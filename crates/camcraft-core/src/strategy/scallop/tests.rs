@@ -211,7 +211,7 @@ fn anticlockwise(path: &Toolpath, keep: impl Fn(&[DVec3]) -> bool) -> Vec<bool> 
         .collect()
 }
 
-/// Climbing has the material the cutter meets on the tool's right, with a
+/// Climbing makes the surface on the tool's right, with a
 /// clockwise spindle, whichever side is still to finish (decision 0096): a
 /// ring down a hole's wall, the wall outside it, goes round anticlockwise,
 /// from the boundary in and from the middle out alike, and cutting

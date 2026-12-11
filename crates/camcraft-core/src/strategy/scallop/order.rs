@@ -30,10 +30,10 @@
 //! boundary in, cut in that order from the boundary in and the other way
 //! from the middle out.
 //!
-//! Climbing with a clockwise spindle has the material the cutter meets on
-//! the tool's right (decision 0096): on a wall, the wall, whichever side is
-//! still to finish, so round a hollow and round a boss alike; on gentle
-//! ground, the side still to finish ([`Cut::reverses`]). Both ways, as
+//! Climbing with a clockwise spindle makes the surface on the tool's right
+//! (decision 0096): on a slope, the slope's, whichever side is still to
+//! finish, so round a hollow and round a boss alike; nearly level, the side
+//! still to finish ([`Cut::reverses`]). Both ways, as
 //! before it, cuts each line toward the side still to finish as climbing
 //! there would, and starts an open pass at whichever end is nearer. Each
 //! closed ring starts where it crosses
@@ -112,6 +112,7 @@ pub(super) fn cut(
         climb_right: params.climb_right,
         seat,
         tolerance: params.tolerance,
+        stepover: params.stepover,
     };
     let inside_out = params.order == PassOrder::InsideOut;
     let mut zones = zones;
@@ -199,18 +200,6 @@ pub(super) fn cut(
     Ok((cut.emit.path, cut.emit.passes))
 }
 
-/// How far round its end from where it touches the surface, toward the side
-/// still to finish, the middle of what a ball takes is taken to lie, as the
-/// sine of that angle: half of a quarter turn. A finish is given the stock
-/// a roughing left, a skin where it finished a wall and terraces a step deep
-/// on gentler ground, which the strategy cannot see; taken as deep as the
-/// tool's radius, the cut reaches a quarter turn round the end from where it
-/// touches, its middle half of that. So the wall's side says where the
-/// ground is steeper than 35°, and the side still to finish where it is
-/// gentler: as the checks read it from the material on the held dish, the
-/// 3D test part and a bowl roughed in 6 mm steps (decision 0096).
-const REACH: f64 = std::f64::consts::FRAC_1_SQRT_2;
-
 /// The height of `run`'s highest point.
 fn top(run: &Run) -> f64 {
     run.points
@@ -234,6 +223,8 @@ struct Cut<'s> {
     /// of each ring where it crosses the seam.
     seat: &'s Seat<'s>,
     tolerance: f64,
+    /// How far apart neighbouring rings are, along the surface.
+    stepover: f64,
 }
 
 impl Cut<'_> {
@@ -318,11 +309,11 @@ impl Cut<'_> {
     /// Both ways, every line goes toward the side still to finish as climbing
     /// would have it there, and an open one may start at either end. Asked to
     /// climb, or to cut conventional, the line goes the way that puts the
-    /// material its cutter meets on the side asked: climbing with a clockwise
-    /// spindle, the tool's right ([`material_on_the_right`](Self::material_on_the_right)).
-    /// A line that meets material on one side along part of it and on the
-    /// other along the rest, round a hollow's wall and then a boss's, goes
-    /// the way that puts the more of it as asked.
+    /// surface its cutter makes on the side asked: climbing with a clockwise
+    /// spindle, the tool's right ([`surface_on_the_right`](Self::surface_on_the_right)).
+    /// A line that makes it on one side along part of it and on the other
+    /// along the rest, round a hollow's wall and then a boss's, goes the way
+    /// that puts the more of it as asked.
     ///
     /// `finish_left`: whether the side still to finish is the run's left as
     /// found. Both ways goes by the higher side, as it always has.
@@ -332,7 +323,7 @@ impl Cut<'_> {
             // Toward the side still to finish, on the right where that is asked.
             return self.toward_higher == right;
         }
-        let met = self.material_on_the_right(run, finish_left);
+        let met = self.surface_on_the_right(run, finish_left);
         if met == 0.0 {
             finish_left == right
         } else {
@@ -340,24 +331,29 @@ impl Cut<'_> {
         }
     }
 
-    /// How far the material a ring's cutter meets stands to its right, as it
-    /// was found, rather than its left: positive to the right, summed along
-    /// it and weighted by length.
+    /// How far the surface a ring leaves is made on its cutter's right, as
+    /// it was found, rather than its left: positive to the right, summed
+    /// along it and weighted by length.
     ///
-    /// What the tool's end takes lies about where it touches the surface: up
-    /// the slope from its axis by the radius times the slope's sine, and
-    /// spread from there round the end toward the side still to finish, its
-    /// middle further round by [`REACH`]: `radius · sin(slope ± that)`, the
-    /// side of the axis it lies on, split into its two parts, the slope's sine
-    /// to the wall's side and its cosine to the side still to finish. So on a
-    /// wall the wall's side, whichever side is still to finish, round a
-    /// hollow and a boss alike; on gentle ground the side still to finish.
-    /// It is what the checks measure from the material (CC244,
-    /// `load/engagement.rs`), worked out here from the
-    /// part, since the strategy does not know the stock it is given. The
-    /// slope is read from where the tool rests dropped either side of the
-    /// ring, a quarter of its radius out.
-    fn material_on_the_right(&self, run: &Run, finish_left: bool) -> f64 {
+    /// A ball touches the surface up the slope from its axis, by its radius
+    /// times the slope's sine, and the strip of surface a ring leaves runs
+    /// half a stepover each way from there, to the ridges it shares with the
+    /// rings beside it. Where it touches further from its axis than half a
+    /// stepover (half the stepover times the slope's cosine, across), the
+    /// edge makes all that strip on the wall's side, so that side says how
+    /// the edge meets the surface it makes, whichever side is still to
+    /// finish, round a hollow and a boss alike: how the grain's reading of
+    /// it says (`load/grain.rs`, decision 0097), climbing pressing the fibres
+    /// in. Nearer level the strip lies across the axis and the fibres in the
+    /// surface, and the side still to finish says, as it always did. The two
+    /// added, the slope's sine to the wall's side and half the stepover times
+    /// its cosine to the side still to finish, say which. The checks' CC244
+    /// reads where most of what the tool takes lies, the stock still to
+    /// take beside the ring included, so on gentle slopes a roughing left
+    /// terraced it may note a ring whose surface climbs. The slope is read
+    /// from where the tool rests dropped either side of the ring, a quarter
+    /// of its radius out.
+    fn surface_on_the_right(&self, run: &Run, finish_left: bool) -> f64 {
         let radius = self.seat.tool().max_radius();
         let out = 0.25 * radius;
         // The side still to finish: right of the line as found, or left.
@@ -395,7 +391,7 @@ impl Cut<'_> {
             } else {
                 (rise.signum(), 0.0)
             };
-            met += pending * (-radius * sine + REACH * radius * cosine * finish);
+            met += pending * (-radius * sine + 0.5 * self.stepover * cosine * finish);
             pending = 0.0;
         }
         met

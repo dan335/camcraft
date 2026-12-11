@@ -22,40 +22,46 @@ and contour already climb unless asked. Should scallop?
 ways* is still offered, for fewer links where the grain does not matter,
 and *conventional* as before.
 
-**Climbing means the material the cutter meets is on the side climbing
-puts it**: the tool's right as it goes, with the spindle turning clockwise
-(a tool turning the other way, the left). That is what the checks measure
-(CC244, `load/sense.rs`): where a ball's end cuts, the side of its axis
-where most of what it takes lies. It is judged ring by ring from the
-surface under the tool, not from which side is still to finish, nor from
-the order the rings are cut in. A ball's end touches the surface up the
-slope from its axis, by its radius times the slope's sine, and what it
-takes spreads from there round the end toward the side still to finish:
-taken as reaching a quarter turn round, as it does in stock as deep as the
-radius, its middle lies an eighth of a turn from the touch. Its side of the
-axis is then the radius times `sin(slope ± 45°)`, split into the slope's
-sine toward the wall and its cosine, times `sin 45°`, toward the side still
-to finish. Summed along the ring by length, the sign says which side the
-ring meets its material on, and the ring goes the way that puts that side
-where it is asked. Where the ground is steeper than 35° the wall decides,
-so a ring round a hollow, its wall outside it, goes anticlockwise to climb,
-and one round a boss clockwise, whichever way round the rings are cut,
-from the boundary in or from the middle out. On gentler ground the side
-still to finish decides, as it always did. The slope is read from where
-the tool rests either side of the ring, a quarter of its radius out; the
-side still to finish from where the next ring lies (the one cut before it,
-for the last), since the rings round a spine are found from the boundary
-in and cut in either order.
+**Climbing means the surface the cutter leaves is made on the side
+climbing puts it**: the tool's right as it goes, with the spindle turning
+clockwise (a tool turning the other way, the left). There the edge comes to
+the surface it makes, pressing its fibres in, which is what a finish in
+wood is for, and how the grain's figures read it (`load/grain.rs`,
+[decision 0097](0097-cut-by-the-grain.md)). It is judged ring by ring from
+the surface under the tool, not from which side is still to finish, nor
+from the order the rings are cut in. A ball touches the surface up the
+slope from its axis, by its radius times the slope's sine, and the strip a
+ring leaves runs half a stepover each way from there, to the ridges it
+shares with the rings beside it. Where the touch is further from the axis
+than half a stepover (times the slope's cosine, across), the edge makes all
+of that strip on the slope's side, which says, whichever side is still to
+finish: so a ring round a hollow, its wall outside it, goes anticlockwise
+to climb, and one round a boss clockwise, from the boundary in or from the
+middle out alike. Nearer level, under 8° for a 6 mm ball at 0.8 mm, the
+strip lies across the axis and the grain in the surface, and the side
+still to finish says, as it always did. The slope's sine times the radius
+toward the slope's side and half the stepover times its cosine toward the
+side still to finish, summed along the ring by length, say which side the
+ring makes its surface on, and the ring goes the way that puts that side
+where it is asked. The slope is read from where the tool rests either side
+of the ring, a quarter of its radius out; the side still to finish from
+where the next ring lies (the one cut before it, for the last), since the
+rings round a spine are found from the boundary in and cut in either
+order.
 
-The 35° is where the checks, reading the cut from the material, part on
-the held parts and a bowl, not a fact of the surface: how far round the
-end the cut reaches depends on the stock the finish is given, a skin where
-a roughing finished a wall and terraces a step deep on gentler ground. A
-strategy does not see that stock. With half a stepover for the reach, the
-first rule tried, the crossover was 8°, and the bowl's wall between 8° and
-30° read against: 29 of its 130 rings, where 35° leaves 9.
+**The checks read another side.** CC244 (`load/sense.rs`) reads where most
+of what the tool takes lies, the stock still to take beside the ring
+included, which says how the chip is cut, not the surface. On a wall the
+two agree. On gentle slopes a roughing left terraced, the terraces stand on
+the side still to finish and the chip is taken there, so CC244 notes rings
+whose surface climbs: on a bowl roughed in 6 mm steps 29 of its 130, down
+its wall under 35°. A rule that followed CC244 instead, the wall deciding
+only above 35°, was tried: CC244 then noted 9 of the bowl's rings, but the
+grain's figures found 447 mm of its 1,484 mm against the grain cut
+conventional, all of it on those gentle slopes, where this rule leaves 1
+mm. A finish is for its surface, so the surface decides.
 
-**A ring that meets material on both sides cannot climb all the way
+**A ring that makes its surface on both sides cannot climb all the way
 round**: one that runs along a hollow's wall and then round a boss's foot,
 as in a pocket with a dome in it, goes the way that puts the more of it,
 weighted as above, climbing. The checks note such a ring (CC244) where more
@@ -90,61 +96,73 @@ on both sides, of the job as the format it was posted in writes it: the
 format a record was taken in kept with it, and each step that changes a
 default given a way back. That was not built.
 
-## What it costs and what it measures
+## What it measures and what it costs
 
-Measured by `crates/camcraft-session/src/finish_sides.rs`, run by hand, on
-two public parts: the held dish (`fixtures/jobs/dish.camcraft`, its finish
-made a scallop) and the 3D test part (`fixtures/jobs/ops-3d.camcraft`, its
-scallop), each roughed as it is held, and by the report of a bowl made for
-the trial (a block 100 by 100 by 25 with a round hollow 80 across and 20
-deep, a 6 mm ball at 0.8 stepover, roughed in 6 mm steps leaving 0.5).
-Sides are the share of the time the checks read the tool cutting on one
-side or the other, at the feeds asked; the rest cuts on both or ahead.
+**Against the grain.** Three parts made for the trial of
+[decision 0097](0097-cut-by-the-grain.md), with the grain along X: a bowl
+(a block 100 by 100 by 25 with a round hollow 80 across and 20 deep), an
+oval hollow (100 by 60, 20 deep, in a block 130 by 90 by 25), each roughed
+in 6 mm steps leaving 0.5 and finished with a 6 mm ball at 0.8 mm, and the
+held dish. The length each scallop finish cuts against the grain, and of
+it how much conventional and how much climbing, from the JSON report's
+`load.grain`, in millimetres:
+
+| part | scallop as before: against, conventional, climbing | scallop climbing: against, conventional, climbing | with the wall deciding above 35° only |
+|---|---|---|---|
+| bowl, saying nothing (both ways before) | 1,475; 1,475; 0 | 1,484; 1; 1,482 | 1,484; 447; 1,037 |
+| bowl, asked to climb | 1,476; 1,476; 0 | the same as above | the same |
+| oval, either | 1,027; 1,027; 0 | 1,057; 0; 1,051 | 1,057; 229; 822 |
+| dish, saying nothing | 887; 238; 636 | 887; 2; 873 | 887; 9; 865 |
+
+The rest of each against length is across, going up or down a slope.
+Pictures of each, coloured by grain from above, show the against stretches
+round the hollows' walls drawn narrow, climbing, where before they were
+wide.
+
+**Which side the checks read.** Measured by
+`crates/camcraft-session/src/finish_sides.rs`, run by hand, on the held dish
+(`fixtures/jobs/dish.camcraft`, its finish made a scallop) and the 3D test
+part (`fixtures/jobs/ops-3d.camcraft`, its scallop), each roughed as it is
+held: the share of the time CC244 reads the tool cutting on one side or the
+other, at the feeds asked; the rest cuts on both or ahead.
 
 | part, region | scallop both ways: climb, conventional | scallop climb: climb, conventional |
 |---|---|---|
-| dish, hollow | 18.0%, 59.7% | 75.4%, 1.9% |
+| dish, hollow | 18.0%, 59.7% | 75.1%, 2.2% |
 | dish, boss outside the rim | 99.6%, 0.1% | 99.6%, 0.1% |
-| dish, all | 67.1%, 23.8% | 90.0%, 0.8% |
-| 3D test part, pocket | 12.0%, 45.4% | 43.6%, 14.2% |
-| 3D test part, dome in it | 89.4%, 0.1% | 89.4%, 0.1% |
-| 3D test part, outside the pocket | 97.4%, 0% | 97.4%, 0% |
-| 3D test part, all | 70.9%, 13.7% | 80.5%, 4.3% |
-| bowl, all | 105 s, 56 s | 139 s, 21 s |
+| dish, all | 67.1%, 23.8% | 89.9%, 0.9% |
+| 3D test part, pocket | 12.0%, 45.4% | 49.9%, 7.9% |
+| 3D test part, dome in it | 89.4%, 0.1% | 83.6%, 5.9% |
+| 3D test part, outside the pocket | 97.4%, 0% | 97.3%, 0% |
+| 3D test part, all | 70.9%, 13.7% | 81.9%, 2.9% |
 
-From the middle out the dish's hollow climbs 97.9% and goes conventional
-none, the 3D test part's pocket 94.8% and none: the rings turn with the
-order, where the side still to finish alone would have turned them round.
+CC244 notes 1 of the dish's 39 passes, at 54%, and 2 of the 3D test part's
+50; from the middle out 1 of the dish's 39 and 10 of the 3D test part's 49.
+On the bowl, 29 of 130. Where they are:
 
-CC244 notes none of the dish's 39 passes, 3 of the 3D test part's 50 and 9
-of the bowl's 130; from the middle out 1 of the dish's 39 and 2 of the 3D
-test part's 49. Where they are, the ring does not know the stock:
+- Rings on gentle slopes a roughing left terraced, the chip taken on the
+  side still to finish while the surface is made on the slope's: down the
+  bowl's wall under 35°, and from the middle out 8 rings down the 3D test
+  part's dome, from (−9.4, −1.7, 14.8) down, 75% to 100%, the dome reading
+  18% climbing and 42% conventional.
+- Rings from the boundary in on a top the stock leaves bare (each stock
+  here is as high as its part), which dip over a hollow's rim where they
+  come near it: the ring's length over the top counts for the side still
+  to finish, where nothing is cut, and what it cuts is over the rim. On the
+  3D test part from (−23.4, 13.7, 20.0), 100%.
+- The dish's ring from (−7.0, −3.5, 2.0), 54%, and from the middle out its
+  ring from (−8.2, 18.6, 10.9) and the 3D test part's first, from (−21.5,
+  −10.0, 12.7), each 100%: not looked into.
 
-- Rings from the boundary in on a top the stock leaves bare (each stock is
-  as high as its part), which dip over a hollow's rim where they come
-  near it: on the bowl 4, from (−36.8, 37.1, 25.0) in, each 100% against;
-  on the 3D test part 3 at its top's height, from (−23.4, 13.7, 20.0) in,
-  each 100%, by where they lie the same. The ring's length
-  over the top votes for the side still to finish, where nothing is cut;
-  what it does cut is over the rim, on the wall's side.
-- Three rings down the bowl's wall at about 30°, from (−29.8, −3.9, 12.3)
-  down, 53% to 84% against: the roughing's terraces put the cut on the
-  wall's side there, a little below 35°.
-- Two rings down the bowl's outside at its corner (−50, −50), below its
-  top, where the block's sides have no stock either.
-- From the middle out, the dish's ring from (−8.2, 18.6, 10.9) and the 3D
-  test part's first, from (−21.5, −10.0, 12.7), and one from
-  (−9.1, −21.6, 19.5), each 100%: not looked into.
-
-Every pass on the dish, the 3D test part and the bowl is a closed ring, so
-climbing costs next to nothing there: on the 3D test part 2 lifts either
-way, one link fewer staying down (38 against 39), 2 mm more fed and a
-second less in all; on the bowl 91 lifts against 92, 806 s against 805.
-Where rings are cut open it costs links: the 3D test part's scallop kept to
+**What it costs.** Every pass on the dish, the 3D test part and the bowl is
+a closed ring, so climbing costs next to nothing there: on the 3D test part
+2 lifts either way, one link fewer staying down (38 against 39), 3 mm more
+fed and a second less in all; on the bowl about 92 lifts either way. Where
+rings are cut open it costs links: the 3D test part's scallop kept to
 ground gentler than 30°, its rings cut open where the ground steepens,
-lifts 15 times against 5, stays down 29 times against 39, rapids 362 mm
-against 140, feeds 2,437 mm against 2,341, and takes 109 s at the feeds
-asked against 99 (118 s against 104 on a machine that moves as the
+lifts 13 times against 5, stays down 31 times against 39, rapids 298 mm
+against 140, feeds 2,418 mm against 2,341, and takes 108 s at the feeds
+asked against 99 (115 s against 104 on a machine that moves as the
 router's).
 
 ## What the 3D spiral and contour do
@@ -156,4 +174,6 @@ conventional round a boss: on the dish the hollow 99.7% climbing and the
 boss outside the rim 71.8% conventional, its one pass noted at 54%; on the
 3D test part the pocket 99.2% and the dome 71.1% climbing, the block's top
 and outside walls 91.5% conventional, 77.6% of the whole, its one pass
-noted at 84%. Left for the owner.
+noted at 84%. By the grain along X, the dish's 3D spiral cuts 638 mm of
+the 919 mm it cuts against the grain conventional. Left for
+the owner.
