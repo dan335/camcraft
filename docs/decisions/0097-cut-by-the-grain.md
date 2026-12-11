@@ -70,11 +70,17 @@ stock's grain there.
   20° is neither, whatever its turn, as the fibres lie too nearly in it for
   its grain's wander to be told from its line. Both bounds stay judgements,
   as 0061's were.
-- **A strength from 0 to 1**, `2|m|`: on a wall the sine of twice its turn
-  from the grain, most at 45°. The oak study behind 0061 found the surface
-  roughest from 30° to 80° and the deepest grooves at 60°, so whatever is
-  worked out from the strength later, as a slower feed, is to be weighed
-  against that, not taken as it is.
+- **A strength from 0 to 1** (`strength`). Stage 1 had `2|m|`, on a wall
+  the sine of twice its turn from the grain, most at 45°; but the oak study
+  behind 0061 found the surface roughest from 30° to 80° and the deepest
+  grooves at 60°, and stage 2 slows by the strength, so it is now that:
+  the angle `β` the fibres make with the surface in the plane the edge
+  cuts in, `atan2(|g·n|, |g·s|)`, read on a roughness through 0 at 20°, ½
+  at 30°, 1 at 60°, ½ at 80° and 0 at 90°, straight between, times how
+  much of the grain lies in that plane, `hypot(g·s, g·n)`. On a wall `β`
+  is its turn from the grain and the second is 1; on a slope the second
+  shrinks as the grain runs out of the plane. Nothing in stage 1 read the
+  strength: its figures, colours and CC240 are as they were.
 - **The travel** (`Travel::of`): conventional where the tool goes within 60°
   of the edge's way, `s·d > ½`, climbing within 60° of the other way, and
   **across** otherwise: a pass up or down a slope, or a plunge, where the
@@ -142,13 +148,90 @@ Nothing reads the measure to lay or change a path; no program moves.
   far it cuts against the grain, conventional and climbing, and how far
   with. A note: nothing here ever fails a job.
 
+### Stage 2: slower against the grain
+
+A switch on each operation, **Use grain direction** (`passes.use_grain`),
+off unless switched on, so no program moves with it off. Every strategy
+that finishes a surface has it (`StrategySpec::uses().grain`); the
+clearings, adaptive, facing, drilling, threads, slots and engraving do not,
+as they leave no surface the grain can tear or their walls are cut again.
+In the app it is offered only where the setup's stock gives a grain and is
+not a metal. On, where the stock gives no grain level in the setup, it
+changes nothing, and **CC255**, a warning, says so and why.
+
+**Where.** In the run, after the operation's passes are made, trimmed and
+ordered, and before they are linked: the passes are cut once more in a copy
+of the stock the operation starts from, as the run's own cut does, to read
+what the tool meets and the surface it leaves, and `GrainReading::of` reads
+them on that. The stock a strategy plans on is not always the material the
+operation cuts, so it is not read. Each run of passes between two links
+still to be planned is cut on its own, as the linker cuts what it links: the
+first try cut the whole path at once, and the simulator cut each such link
+as a rapid, a straight line from one pass's end to the next pass's start,
+through material the next pass was to cut. That pass's first moves then cut
+nothing, and a move that cuts nothing reads nothing: on the trial bowl a
+quarter of the length against the grain went unread. The links come after,
+so a lead or a link is never eased; a transition, a strategy's own move
+along the surface from one pass to the next at the cutting feed, is, as it
+makes the surface it goes over. The reading is the operation's own, as it is, with
+its travel; nothing here depends on how scallop's direction or the path
+sense come to be.
+
+**How much slower** (`path::grain::ease`). Each sample of a cutting move,
+against the grain, weighs `w = strength × travel`, the travel 1 cut
+conventional, ⅔ across (up or down a slope) and ⅓ climbing. It asks for
+`feed × (1 − w (1 − worst))`, `worst` the user's *Feed against the grain*
+(`passes.against_grain_feed`, a percentage, 50): the feed on a stretch as
+much against as any, a wall at 60° to the grain cut conventional. With the
+grain or neither, nothing. A move already slower, at a corner slowed or a
+ramp's feed, keeps the lower: easing only ever lowers a feed.
+
+- **Steps.** A feed asked goes down to a twentieth of the cutting feed, so
+  that a move is not cut at every sample for a feed a few mm/min other.
+- **The floor.** Below a chip about as thin as an edge is round, the tooth
+  rubs, burnishes and tears what it was to cut. Where the tool says its
+  flutes and the operation its speed, a stretch is never fed so slow that
+  the largest chip on it, the feed a tooth times the lead the run reads,
+  comes under `THINNEST`, 0.03 mm, the least of the chip window
+  (decision 0054), rounded up to a step. Where either is not given, the
+  share alone sets the feed: the report says the floor was not known.
+- **Pieces.** A move is cut in two where the feed changes along it, at the
+  edges of the samples it was read at, each piece on the same line or the
+  same arc turning its share: no point moves. A piece shorter than a tenth
+  of the tool is taken into its neighbour, the slower; neighbours at one
+  feed are joined.
+- **No ramp.** The machine's planner (decision 0053) slows before a slower
+  block at its acceleration: from 2000 to 1000 mm/min at 700 mm/s² takes
+  0.6 mm. Writing ramps would add blocks for what the machine does.
+
+**The default is reasoned, not measured.** Half the feed halves the chip a
+tooth takes, and a thinner chip pulls less on the fibres the edge gets under
+before they break; much less would bring a finish's chip, whose largest is
+0.03 to 0.06 mm at the trials' settings, to the floor, where slowing more
+only rubs. No cut in wood was made to set it. An optional test cut would
+refine it: the worst quarter of a disc cut in the user's stock, the feed
+asked lowered until it comes out clean.
+
+**Where it is seen.**
+
+- `load.grain.eased` in the JSON report: the length against, eased and held
+  by the floor; whether the floor was known; the feeds asked, by the share
+  alone and as cut, as a mean over the against length and on the worst
+  stretch, and where; the slowest feed and where; and how much longer at
+  the feeds asked. The machine's predicted time already has the slower
+  feeds in it.
+- The run's line for the operation, the Analyze tab's grain row, and
+  `camcraft picture --color-by grain`, which draws a white line down the
+  middle of each against stretch fed slower and gives the figures in its
+  legend.
+- CC240 fires as before where walls are cut conventional against the
+  grain, eased or not: slower is not cured. Eased, it says how much and the
+  slowest feed.
+
 ### What follows (later stages, not built)
 
-A per-operation switch, **Use grain direction**, off unless switched on, so
-no held program moves. With it on:
+With the same switch on:
 
-- slower through against stretches, by strength, as a transform over the
-  passes like corner slowing;
 - no conventional pass through an against stretch for operations that cut
   both ways;
 - at a wall's outside corners the end grain first and the long sides after;
@@ -194,7 +277,36 @@ and at 30°; each seen from above, coloured by it.
   scallop's length, against 20% across it and 25% at 30°.
 
 So a finish's direction, as each operation means it today, does not say how
-the surface it makes is cut. Stage 3 is to choose each pass's direction by
+the surface it makes is cut.
+
+**Stage 2** was tried on the same parts in maple, grain along X (the block
+at 30°), 6 mm tools of two flutes at 18 000 rev/min, the 50% left as it is,
+each finish run with the switch off and on, timed on a machine moving at
+700 mm/s². Feeds are the mean over the length against the grain: asked, by
+the share alone, as cut.
+
+| Finish | Against | Eased | Feeds, mm/min | Slowest | Time on the machine |
+|---|---|---|---|---|---|
+| disc, contour at 1200 | 533 mm, all climbing | none | 1200, 1036, 1200 | | 75.8 s, the same |
+| block at 30°, contour at 1200 | 883 mm, all climbing | none | 1200, 1080, 1200 | | 79.2 s, the same |
+| bowl, scallop at 2000 | 1476 mm, conventional | 1314 mm | 2000, 1407, 1724 | 1600 | 794.7 to 802.8 s, +1.0% |
+| oval, scallop at 2000 | 1027 mm, conventional | 919 mm | 2000, 1462, 1724 | 1500 | 872.7 to 878.3 s, +0.6% |
+| dish, 3D spiral at 2000 | 944 mm, 695 conventional | 427 mm | 2000, 1441, 1908 | 1600 | 153.0 to 154.6 s, +1.0% |
+
+- **It does little at ordinary finishing settings.** The share alone would
+  take the feed against the grain down by about 30%; the floor lets it go
+  down by 14% on a scallop, 5% on the 3D spiral and not at all on a
+  contour, and holds 87% to 100% of the length against the grain faster
+  than the share asks. These finishes' largest chip at the feed asked is
+  0.032 to 0.049 mm, against a floor of 0.03: a contour's already at it.
+  Where the feed asked is higher, or the tool's flutes or the speed are
+  not given, it slows more.
+- **Where it slows is where it should**: the steep rings near a hollow's
+  rim, most at 45° to the grain, less on the gentler rings in, and nothing
+  where the passes cut with the grain or neither.
+- **Its cost**: cutting the passes once more in a copy of the stock took
+  3.6 to 4.3 s of a 21 to 26 s run of the bowl's job; reading them 0.2 s;
+  easing 0.006 s (measured with a timing print not kept). Stage 3 is to choose each pass's direction by
 this measure where the surface is against the grain.
 
 ## What is not done

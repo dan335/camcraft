@@ -311,7 +311,8 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
   and a metal takes no density.
 - `grain`, which way the fibres run along the stock's top, seen from above:
   `"x"`, `"y"`, or an angle in degrees from X towards Y. Then the checks
-  note walls cut against it (CC240).
+  note walls cut against it (CC240), and a finish may be fed slower where
+  it cuts against it (`passes.use_grain`).
 
 A metal takes no `species`, `density` or `grain`. A layout's stocks must all
 say the same material, of the same grade.
@@ -1442,6 +1443,41 @@ into one of the 37 sharp turns into a notched boss.
 passes = { feed_optimization = { reduced_feed = 600, reduced_feed_distance = 2 } }
 ```
 
+**Use grain direction** (`passes.use_grain`, off by default) feeds a finish
+slower through the stretches it cuts against the stock's grain, where the
+fibres rise out of the surface ahead of the edge and can tear
+([decision 0097](decisions/0097-cut-by-the-grain.md)). Only the feeds
+change: every move goes where it went, a move cut in two on its own line or
+arc where its feed changes along it. Every strategy that finishes a
+surface has it; the clearings, adaptive, facing, drilling, threads, slots
+and engraving do not.
+
+`passes.against_grain_feed` (a percentage above 0, up to 100; 50) is the
+feed on the worst stretch, a wall at 60° to the grain cut conventional, as
+a share of the cutting feed. A milder stretch slows less: by how strongly
+it is against the grain (most from 30° to 80°, deepest at 60°, nothing
+under 20°) and by how the tool travels over it, all of the slowing cut
+conventional, two thirds up or down a slope, a third climbing. Feeds go in
+steps of a twentieth of the cutting feed, and a change over less than a
+tenth of the tool is taken into the slower stretch beside it. A move
+already slower, at a corner feed optimisation slows or at a ramp's feed,
+keeps the slower of the two.
+
+Where the tool says its flutes and the operation its spindle speed, a
+stretch is never fed so slow that its chip comes under 0.03 mm, about as
+thin as an edge cuts rather than rubs: a rubbing edge burnishes and tears
+the fibres it was to cut. Where either is not given, the percentage alone
+sets the feed. The 50% is reasoned from the chip, not measured on wood; a
+test cut in the stock, the feed asked lowered until the worst corner comes
+out clean, says what suits it.
+
+It needs a stock whose `material` gives a `grain` (not a metal), level in
+the setup: on without one it changes nothing, and CC255 says so and why.
+
+```toml
+passes = { feed = 3000, use_grain = true, against_grain_feed = 60 }
+```
+
 **Leads** (`linking.leads`) are how a profile comes onto each ring and goes off
 it, in the waste beside it, the same both ways:
 down a vertical arc (`vertical`), along a straight (`straight`), and round a level
@@ -2220,6 +2256,8 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `passes.feed_optimization.reduced_feed_distance` | every strategy | a length, mm; finite and at least zero | a fifth of the tool | Reduced feed distance (Passes) |
 | `passes.feed_optimization.reduced_feed` | every strategy | a feed, mm/min; finite and greater than zero | half the cutting feed | Reduced feedrate (Passes) |
 | `passes.feed_optimization.only_inner_corners` | every strategy | `true` or `false` | `true` | Only inner corners (Passes) |
+| `passes.use_grain` | every strategy | `true` or `false` | `false` | Use grain direction (Passes) |
+| `passes.against_grain_feed` | every strategy | a percentage; a percentage above 0, up to 100 | 50 | Feed against the grain (Passes) |
 | `passes.holder` | every strategy | a table | given, each of its settings as left out | (Passes) |
 | `passes.holder.mode` | every strategy | `"off"`, `"pull-away"`, `"trim"`, `"fail"` | `"off"` | Shaft and holder (Passes) |
 | `passes.holder.shank_clearance` | every strategy | a length, mm; any | 1 | Shaft clearance (Passes) |
@@ -3038,6 +3076,7 @@ with.
 | CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
 | CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, a drill's band for a drill, and the spindle speeds inside it |
 | CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
+| CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what material stands more than 1 mm over the part

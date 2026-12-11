@@ -24,7 +24,30 @@ something to look at, the first step towards cutting by the grain.
   with the grain's arrow and each operation's figures in its legend; the
   JSON report has them under `load.grain`.
 - CC240, walls cut conventional against the grain, says and fires as
-  before; it now reads the same measure.
+  before; it now reads the same measure, and says when the stretches were
+  fed slower.
+
+**Use grain direction**, a new switch on the Passes tab of every finishing
+operation, off unless you turn it on: the finish is fed slower where it cuts
+against the grain, most on the worst stretches (a wall at about 60° to the
+grain cut conventional) and less on milder ones, and nothing else in its
+path changes. *Feed against the grain* sets the feed on the worst stretch,
+50% of the cutting feed unless you say. Where the tool gives its flutes and
+the operation its speed, no stretch is slowed so far that the chip gets
+thinner than an edge cuts cleanly. The 50% is reasoned, not measured: a test
+cut in your own stock says what suits it. At ordinary finishing feeds the
+chip is already thin, so it slows little: on the trial parts a scallop's
+feed against the grain came down by about a seventh, a contour's not at
+all, and no finish took more than 1% longer. The switch is shown only where
+the stock gives a grain and is not a metal; turned on without one, CC255
+warns that nothing was eased. Programs with the switch off do not change.
+
+- The Analyze tab's grain row, the JSON report (`load.grain.eased`) and
+  `camcraft picture --color-by grain` say how much of the length against
+  the grain was eased, the slowest feed and the mean feed asked, by the
+  percentage and as cut, and how much the chip's floor held faster.
+- The run's line for an operation says how much was eased and how much
+  longer it takes.
 
 The tree is easier to read at a glance
 ([decision 0095](docs/decisions/0095-how-the-tree-is-drawn.md)). Nothing it
