@@ -14,11 +14,11 @@
 
 use std::sync::Arc;
 
+use camcraft_core::cutter::tool::Cutter;
 use camcraft_core::job::{
     Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
 };
 use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::cutter::tool::Cutter;
 use camcraft_core::load::{
     AGAINST, Chips, GrainReading, Grains, Slots, State, TearOut, Unknown, slot_depth, slots,
 };

@@ -1919,7 +1919,10 @@ fn the_measure_agrees_with_the_wall_rule_everywhere() {
     let noted = |d: f64| (AGAINST.0..=AGAINST.1).contains(&d);
     let near_a_bound = |d: f64| (d - AGAINST.0).abs() < 1e-6 || (d - AGAINST.1).abs() < 1e-6;
     let mut checked = 0;
-    for spindle in [SpindleDirection::Clockwise, SpindleDirection::CounterClockwise] {
+    for spindle in [
+        SpindleDirection::Clockwise,
+        SpindleDirection::CounterClockwise,
+    ] {
         for grain in grains {
             for k in 0..7200 {
                 let line = DVec2::from_angle((f64::from(k) * 0.05).to_radians());
@@ -2005,7 +2008,10 @@ fn a_slope_reads_half_its_sine_by_twice_its_turn() {
                 let found = lean(grain, n, cw);
                 assert!((found.strength - 2.0 * expected.abs()).abs() < 1e-9);
                 assert_eq!(found, lean(-grain, n, cw));
-                let dive = (p.sin() * theta.to_radians().cos()).abs().asin().to_degrees();
+                let dive = (p.sin() * theta.to_radians().cos())
+                    .abs()
+                    .asin()
+                    .to_degrees();
                 let turned = theta.to_radians().sin().abs().acos().to_degrees();
                 let banded = dive >= AGAINST.0 && turned <= AGAINST.1;
                 let band = match (banded, expected) {
@@ -2110,7 +2116,10 @@ fn a_ball_on_a_slope_reads_the_slope() {
     assert!((f.against - f.in_material).abs() < 1e-9, "{f:?}");
     assert!((f.conventional - f.against).abs() < 1e-9, "{f:?}");
     let middle = reading.of_move(20).unwrap();
-    assert_eq!((middle.band, middle.travel), (Band::Against, Travel::Conventional));
+    assert_eq!(
+        (middle.band, middle.travel),
+        (Band::Against, Travel::Conventional)
+    );
     assert!((middle.strength() - phi.sin()).abs() < 0.05, "{middle:?}");
     let ccw = GrainReading::of(
         &along(-10.0, 10.0),
@@ -2134,7 +2143,10 @@ fn a_ball_on_a_slope_reads_the_slope() {
     let (met, after) = swept(level, &path, 1);
     let flat_reading = GrainReading::of(&path, &met, &grain, cw, &after, &flat());
     let f = flat_reading.figures;
-    assert!(f.in_material > 15.0 && (f.neutral - f.in_material).abs() < 1e-9, "{f:?}");
+    assert!(
+        f.in_material > 15.0 && (f.neutral - f.in_material).abs() < 1e-9,
+        "{f:?}"
+    );
 }
 
 /// Along a side cut with its wall on the left, the grain at 45° to it: cut

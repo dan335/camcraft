@@ -304,8 +304,7 @@ impl TearOut {
                 let against = |d: DVec2, grain: DVec2| {
                     lean(grain, d.perp().extend(0.0), spindle).band == Band::Against
                 };
-                let Some(along) =
-                    level.filter(|d| here.is_some_and(|grain| against(*d, grain)))
+                let Some(along) = level.filter(|d| here.is_some_and(|grain| against(*d, grain)))
                 else {
                     close(&mut open, &mut out);
                     continue;

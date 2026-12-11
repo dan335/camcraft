@@ -189,6 +189,49 @@ fn the_figures_agree_with_the_runs_report() {
     }
 }
 
+/// Where the stock gives a grain, the figures say how the finish meets it,
+/// and nothing of the roughing, whose walls are cut again; where it gives
+/// none, they have no grain row at all, as before.
+#[test]
+fn the_grain_row_is_for_finishes_on_a_grain() {
+    let scene_of = |text: &str| {
+        let job: Job = crate::test_jobs::read(text).unwrap();
+        let ran = run_setup_zero(&job, &repo(""));
+        Scene::build(
+            &job,
+            &job.setups[0],
+            job.first_machine(0),
+            (&ran.result, &ran.prepared.fixtures),
+        )
+    };
+    let plain = scene_of(JOB);
+    let s = Summary::of(&plain, &Axis::of(&plain, &[0, 1]));
+    assert!(!s.grained && s.grain.is_empty());
+    assert!(
+        figure_rows(&s, &plain, Measure::Metric)
+            .iter()
+            .all(|r| r.0 != "grain")
+    );
+
+    let grained = JOB.replace(
+        "margin = [2.0, 2.0, 2.0]",
+        "margin = [2.0, 2.0, 2.0]\nmaterial = { kind = \"hardwood\", grain = \"x\" }",
+    );
+    let scene = scene_of(&grained);
+    assert!(scene.grained);
+    let s = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
+    assert_eq!(s.grain.len(), 1, "the finish alone");
+    let (op, g) = s.grain[0];
+    assert_eq!(op, 1);
+    assert!(g.in_material > 0.0);
+    let parts = g.with + g.neutral + g.against;
+    assert!((parts - g.in_material).abs() < 1e-6 * g.in_material.max(1.0));
+    let rows = figure_rows(&s, &scene, Measure::Metric);
+    let grain = rows.iter().find(|r| r.0 == "grain").unwrap();
+    assert_eq!(grain.1.len(), 1);
+    assert!(grain.1[0].starts_with("2. finish: "), "{:?}", grain.1);
+}
+
 /// A tool that does not say its flutes: the figures say why there are no
 /// chips, and the time in material is still read.
 #[test]

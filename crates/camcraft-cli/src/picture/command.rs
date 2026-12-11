@@ -69,9 +69,11 @@ fn grained(
         }
     };
     if arrows.is_empty() {
-        return Err("--color-by grain: the setup's stock gives no grain level in it: its \
+        return Err(
+            "--color-by grain: the setup's stock gives no grain level in it: its \
                     material says none, it is a metal, or the setup looks at its side"
-            .into());
+                .into(),
+        );
     }
     let readings: Vec<Option<GrainReading>> = threads.install(|| {
         drawn

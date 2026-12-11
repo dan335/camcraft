@@ -52,7 +52,7 @@ topics! {
     SHOW_TOOLPATHS: "Toolpaths",
         "Shows the toolpaths, coloured by what each move does.";
     COLOR_BY: "Colour by",
-        "Colours each move by its kind, its chip, the speed reached or its depth; where the stock gives a grain, by how a finishing move meets it: with it, neither, or against it, climbing or conventional. Moves in air are faint; the class to look at first is drawn wide.";
+        "Colours each move by its kind, chip, speed reached or depth, or how a finish meets the stock's grain. Moves in air are faint; what to look at first is wide.";
     FINDINGS_ON_PATH: "Findings on the path",
         "Where the checks found something at a move, a mark on the path. Click one to go there.";
     READ_MOVE: "Move",
@@ -102,7 +102,7 @@ topics! {
     AN_REMOVED: "Removed",
         "How much material the simulation took.";
     AN_GRAIN: "Grain",
-        "For each finishing operation, how far it makes a surface against the stock's grain, where fibres rise out of it ahead of the edge and can tear, and of that how far conventional, the edge lifting them, and how far climbing; then how far with the grain, of all it cuts in material. A note only: it never fails a job.";
+        "Each finish's length against the stock's grain, where fibres can tear, and of it how much conventional and climbing; then its length with the grain. A note.";
     GRAPH_CHIP: "Chip per tooth",
         "The thickest chip a tooth takes, against its bit's window, shaded. A pixel's bar runs from the least to the most of the moves in it.";
     GRAPH_SPEED: "Speed",

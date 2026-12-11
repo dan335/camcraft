@@ -293,13 +293,9 @@ fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool)
     }
     ui.horizontal(|ui| {
         ui.label("colour by");
-        choice::select(
-            ui,
-            "color-by",
-            &mut view.view.color_by,
-            &offered,
-            |c| c.name(),
-        )
+        choice::select(ui, "color-by", &mut view.view.color_by, &offered, |c| {
+            c.name()
+        })
         .help(&app::COLOR_BY);
     });
     let by = view.view.color_by;

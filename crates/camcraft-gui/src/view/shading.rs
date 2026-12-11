@@ -278,9 +278,7 @@ impl ColorBy {
     pub fn wide(self, shade: u8) -> bool {
         matches!(
             (self, shade),
-            (ColorBy::Chip, 2 | 4)
-                | (ColorBy::Speed, 4)
-                | (ColorBy::Depth | ColorBy::Grain, 5)
+            (ColorBy::Chip, 2 | 4) | (ColorBy::Speed, 4) | (ColorBy::Depth | ColorBy::Grain, 5)
         )
     }
 
