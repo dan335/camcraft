@@ -6,7 +6,7 @@ use crate::help::figures::{Gap, Margin, Packing};
 
 topics! {
     SHAPE: "Shape",
-        "Around models grows a box round the models by margins. A fixed box is a size you give, placed against them. A sheet is a board of a size you give, its models arranged on it to fit.";
+        "Around models is a box round the models, grown by margins. Fixed box is a size you give, set against them. Sheet is a board you size, the models on it.";
     SHEET_SIZE: "Size",
         "The sheet's length along X, width along Y and thickness, as bought.";
     CORNER: "Corner",
