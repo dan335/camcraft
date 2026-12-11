@@ -19,7 +19,7 @@ topics! {
     WORK_ZERO_POINT: "Work zero",
         "Where X0 Y0 sits, seen from above. Touch off at the same place on the machine.";
     WORK_ZERO_HEIGHT: "Height",
-        "Where Z0 sits: the box's top, middle or bottom. Touch the tool off at that height on the machine. A new setup has it on the stock's bottom, the bed the stock stands on. A program zeroed on the bottom but touched off on the stock's top cuts in the air, a stock's thickness too high; one zeroed on the top but touched off on the bed cuts a stock's thickness too deep, into the stock and the bed.";
+        "Where Z0 sits: the box's top, middle or bottom; a new setup's is the bottom, on the bed. Touch off there: a top zero touched off on the bed cuts too deep.";
     WORK_ZERO_OFFSET: "Offset",
         "Moves the work zero from the chosen point by this much along each axis.";
 }
