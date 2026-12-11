@@ -277,6 +277,45 @@ fn climbing_puts_the_wall_on_the_right_round_a_hollow_and_a_boss() {
     }
 }
 
+/// A ring that rides the stock's top and dips over a rim takes its way from
+/// the dip: the top it rides is left bare and makes no surface (decision
+/// 0096). On a plate whose top is the stock's, with the boundary's side
+/// just inside a hole's rim, the first rings in from it ride the top all
+/// round but there, where they dip over the rim, the hole inside each ring
+/// and the wall outside it: climbing, they go anticlockwise, as down the
+/// hole. Weighed with the top as if it made surface, the long level
+/// stretches outweigh the dip, and they go toward the side still to
+/// finish, clockwise from the boundary in.
+#[test]
+fn a_ring_over_a_bare_top_goes_the_way_its_dip_asks() {
+    let mesh = synthetic::plate_with_hole(20.0, 5.0, 6.0, 64);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(1.0)).unwrap();
+    let area = Region::rectangle(dvec2(-5.75, -10.0), dvec2(14.25, 10.0));
+    // On the top somewhere, and over the rim, the hole inside it, somewhere
+    // else: resting on the rim, not down the hole's wall.
+    let dips = |pass: &[DVec3]| {
+        let low = pass.iter().map(|q| q.z).fold(f64::INFINITY, f64::min);
+        pass.iter().any(|q| q.z > 5.0 - 1e-6)
+            && (4.5..4.95).contains(&low)
+            && pass.iter().any(|q| q.x < -5.0)
+    };
+    let round = |stock_top: f64| {
+        let p = ScallopParams {
+            stock_top,
+            bottom: 1.0,
+            ..params(0.2)
+        };
+        let (path, _) = scallop_finish(&seat, &area, &p).unwrap();
+        anticlockwise(&path, dips)
+    };
+    let bare = round(5.0);
+    assert!(!bare.is_empty(), "no ring rides the top and dips");
+    assert!(bare.iter().all(|&a| a), "{bare:?}");
+    let weighed = round(f64::INFINITY);
+    assert!(weighed.iter().any(|&a| !a), "{weighed:?}");
+}
+
 /// Both ways cuts as it always has: each ring toward the side still to
 /// finish as climbing would have it there, whatever the wall. From the
 /// middle of a dome out, that is outward on the tool's right,
