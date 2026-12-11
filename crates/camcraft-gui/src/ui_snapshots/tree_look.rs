@@ -282,6 +282,14 @@ fn tree_look() {
 
     let stock = rows(&h, "block")[1].center();
     let stocks = rows(&h, "Stocks")[1].center();
+    // The pointer over a group, a heading that only folds, then over a row
+    // that is selected by a click: the first lights only its chevron.
+    h.hover_at(stocks);
+    h.run_steps(2);
+    shoot(&mut h, "tree_hover_group");
+    h.hover_at(stock);
+    h.run_steps(2);
+    shoot(&mut h, "tree_hover_item");
     h.hover_at(stock);
     h.run_steps(1);
     h.drag_at(stock);

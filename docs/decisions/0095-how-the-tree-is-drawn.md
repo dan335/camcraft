@@ -124,6 +124,21 @@ its lit rows, lines and carried label, the + key and Shift+F10, the thin
 bars of a run in flight, and every row's label to a screen reader and to the
 tests, a heading's in its own case.
 
+*Note, 2026-12-11.* The owner: "not everything needs to be highlightable
+and clickable right? like clicking on stocks group does nothing". So a row
+lights under the pointer and takes a click only where the click does
+something seen on that row. A layout's Stocks and Models are headings that
+only fold: a click anywhere on one folds or opens it, as its chevron does;
+it is never selected or lit as a row is, only its chevron brightening under
+the pointer; to a screen reader it is a heading that expands. Holding
+nothing, it has nothing to fold and answers the pointer only by its + and
+its right-click menu, and the keyboard passes it by; holding something, the
+keyboard reaches it, since folding is something to do, and Enter or Space
+folds it. The five sections still select, opening a panel of their own
+(*Add models* where there are none, *New layout*, *New setup*, *Add NC
+program* and *Post all*, the list of variables); whether they too only fold
+is one constant in the tree's code, `SECTIONS_SELECT`.
+
 ## Why
 
 A tree is read by its shape before its words. Headings that look like

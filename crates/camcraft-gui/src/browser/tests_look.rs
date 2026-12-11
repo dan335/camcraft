@@ -3,7 +3,7 @@
 //! and the selected row told from the setup shown.
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use super::*;
 
@@ -272,4 +272,82 @@ fn the_selected_row_and_the_setup_shown_differ() {
     };
     assert_eq!(named(setup).as_deref(), Some("name shown"));
     assert_eq!(named(op).as_deref(), Some("name"));
+}
+
+/// The rows lit this frame.
+fn lit(h: &Harness<'_, Document>) -> Vec<egui::Rect> {
+    h.ctx
+        .data(|d| d.get_temp::<Vec<egui::Rect>>(egui::Id::new("tree-lit")))
+        .unwrap_or_default()
+}
+
+/// A layout's Stocks is a heading that folds: the pointer over it lights
+/// no row, a click folds it and selects nothing, and a second opens it; to
+/// a screen reader it is a heading that expands, saying whether it is open.
+#[test]
+fn a_layouts_group_only_folds() {
+    let mut h = tree(360.0, |_| {});
+    let stocks = h.get_by_label("Stocks").rect();
+    h.hover_at(stocks.center());
+    h.run_steps(2);
+    assert!(
+        !lit(&h).iter().any(|r| r.contains(stocks.center())),
+        "a group is not lit as a row is"
+    );
+    assert_eq!(
+        h.get_by_label("Stocks").accesskit_node().data().is_expanded(),
+        Some(true)
+    );
+    let before = h.state().selection.clone();
+    let rows = |h: &Harness<'_, Document>| h.get_all_by_label("block").count();
+    let open = rows(&h);
+    h.get_by_label("Stocks").click();
+    h.run_steps(3);
+    assert_eq!(h.state().selection, before, "nothing selected");
+    assert_eq!(rows(&h), open - 1, "its stock folded away");
+    assert_eq!(
+        h.get_by_label("Stocks").accesskit_node().data().is_expanded(),
+        Some(false)
+    );
+    h.get_by_label("Stocks").click();
+    h.run_steps(3);
+    assert_eq!(rows(&h), open, "open again");
+}
+
+/// A group holding nothing does not answer the pointer: not lit, a click
+/// on it does nothing. Its + is still there.
+#[test]
+fn an_empty_group_does_not_respond() {
+    let mut h = tree(360.0, |doc| {
+        doc.add_layout();
+    });
+    // The new layout's Models, the lowest: it has none.
+    let empty = h
+        .get_all_by_label("Models")
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .rect();
+    h.hover_at(empty.center());
+    h.run_steps(2);
+    assert!(
+        !lit(&h).iter().any(|r| r.contains(empty.center())),
+        "not lit"
+    );
+    let before = h.state().selection.clone();
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: empty.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().selection, before, "a click does nothing");
+    assert!(
+        h.get_all_by_label("add a model")
+            .any(|p| (p.rect().center().y - empty.center().y).abs() < 2.0),
+        "its + is still there"
+    );
 }

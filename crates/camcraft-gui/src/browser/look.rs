@@ -276,6 +276,10 @@ pub(super) struct Row<'a> {
     pub branch: bool,
     /// The operation the playhead is in: its mark, in the twisty's room.
     pub playhead: bool,
+    /// A heading that only folds: a click anywhere on it folds or opens it,
+    /// as its chevron does; it is never selected or lit as a selectable row
+    /// is. Holding nothing, it takes no click but its menu's.
+    pub folds: bool,
 }
 
 impl<'a> Row<'a> {
@@ -297,7 +301,14 @@ impl<'a> Row<'a> {
             adds: None,
             branch: false,
             playhead: false,
+            folds: false,
         }
+    }
+
+    /// A heading that only folds ([`Row::folds`]).
+    pub fn folds(mut self) -> Self {
+        self.folds = true;
+        self
     }
 
     pub fn depth(mut self, depth: u8) -> Self {
@@ -560,7 +571,9 @@ pub(super) fn row(ui: &mut egui::Ui, mut row: Row<'_>) -> Drawn {
     );
     let line = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), line.y_range());
     let hovered = ui.rect_contains_pointer(line) && !egui::DragAndDrop::has_any_payload(ui.ctx());
-    let selectable = row.style != Style::Note;
+    // A row lights and takes a click only where the click does something
+    // seen on it: a note never, a heading that folds only by its fold.
+    let selectable = row.style != Style::Note && !row.folds;
     light(ui, line, row.selected && selectable, hovered && selectable);
 
     // The columns, from the left: the twisty, the picture, the name; from
@@ -590,7 +603,7 @@ pub(super) fn row(ui: &mut egui::Ui, mut row: Row<'_>) -> Drawn {
     // The twisty, or the playhead's mark in its room.
     let id = row.id;
     if row.branch {
-        twisty_button(ui, id, twisty, row.style);
+        twisty_button(ui, id, twisty, (row.style, row.folds, hovered));
     } else if row.playhead {
         playhead_mark(ui, twisty.center());
     }
@@ -675,25 +688,41 @@ pub(super) fn row(ui: &mut egui::Ui, mut row: Row<'_>) -> Drawn {
         name
     };
 
-    // The row's own response, from the twisty to the status: it selects,
-    // opens its menu and is carried.
+    // The row's own response, from the twisty to the status: it selects, or
+    // for a heading that folds folds, opens its menu and is carried.
     let reach = egui::Rect::from_x_y_ranges(twisty.right()..=end, line.y_range());
     let label = row.label();
-    let sense = if selectable {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
+    let sense = match (row.folds, row.branch) {
+        // Clicked, it folds; the keyboard reaches it to fold it.
+        (true, true) => egui::Sense::click(),
+        // Nothing to fold: its menu alone, and the keyboard passes it by.
+        (true, false) => egui::Sense::CLICK,
+        _ if selectable => egui::Sense::click(),
+        _ => egui::Sense::hover(),
     };
     let mut response = ui.interact(reach, id.with("row"), sense);
+    if row.folds && row.branch && response.clicked() {
+        let mut state =
+            egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
+        state.toggle(ui);
+        state.store(ui.ctx());
+    }
     let selected = row.selected;
     let described: Vec<&str> = laid.iter().map(|l| l.piece.rank.words()).collect();
     response.widget_info(|| {
-        if selectable {
+        if row.folds {
+            egui::WidgetInfo::labeled(egui::WidgetType::CollapsingHeader, true, &label)
+        } else if selectable {
             egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &label)
         } else {
             egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &label)
         }
     });
+    if row.folds && row.branch {
+        let open = is_open(ui.ctx(), id);
+        ui.ctx()
+            .accesskit_node_builder(response.id, |n| n.set_expanded(open));
+    }
     if !described.is_empty() {
         let words = described.join(", ");
         ui.ctx()
@@ -776,7 +805,10 @@ pub(super) fn row(ui: &mut egui::Ui, mut row: Row<'_>) -> Drawn {
         lines.extend(gave_way);
         (!lines.is_empty()).then(|| lines.join("\n"))
     });
-    if let Some(text) = hover {
+    // A heading with nothing to fold says nothing either: only its + and
+    // its menu answer the pointer.
+    let quiet = row.folds && !row.branch;
+    if let Some(text) = hover.filter(|_| !quiet) {
         response = response.on_hover_text(text);
     }
 
@@ -889,17 +921,31 @@ fn draw_rank(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, l: Laid) {
 }
 
 /// A row's twisty, in `rect`: a chevron, down while open, which folds and
-/// opens it.
-fn twisty_button(ui: &mut egui::Ui, id: egui::Id, rect: egui::Rect, style: Style) {
+/// opens it; bright while the pointer is over it. On a heading that only
+/// `folds`, the row is the fold: the chevron brightens while the pointer is
+/// anywhere on the row (`hovered`), and takes no keyboard of its own, the row
+/// taking it to fold.
+fn twisty_button(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    rect: egui::Rect,
+    (style, folds, hovered): (Style, bool, bool),
+) {
     let mut state =
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true);
-    let r = ui.interact(rect, id.with("twisty"), egui::Sense::click());
+    let sense = if folds {
+        egui::Sense::CLICK
+    } else {
+        egui::Sense::click()
+    };
+    let r = ui.interact(rect, id.with("twisty"), sense);
+    let lit = folds && hovered;
     if r.clicked() {
         state.toggle(ui);
         state.store(ui.ctx());
     }
     let open = state.is_open();
-    let color = if r.hovered() {
+    let color = if r.hovered() || lit {
         theme::egui_color(theme::text_1())
     } else {
         theme::egui_color(theme::text_4())

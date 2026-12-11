@@ -216,8 +216,14 @@ NC programs, the job's programs for its machines (its outputs, `[[output]]`
 in the job file), each with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
 layout's two groups are small quiet lines, lighter than a heading and with
 no picture; one holding nothing says *none*, keeps its +, and still takes
-what is dropped on it. They fold as any group does; a click on one selects
-its layout, there being nothing of the group's own to show. A model laid on a sheet says beside it *on* and the sheet's
+what is dropped on it. Each is a heading that only folds: a click anywhere
+on it folds or opens it, as its chevron does, and selects nothing, there
+being nothing of the group's own to show; under the pointer only its
+chevron lights, not the row. One holding nothing has nothing to fold and
+does not answer the pointer, apart from its + and its right-click menu, and
+the keyboard passes it by; one holding something takes the keyboard, and
+Enter or Space folds it. To a screen reader each is a heading that expands,
+saying whether it is open. A model laid on a sheet says beside it *on* and the sheet's
 name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
 layout*; a layout for *New stock*, *Add model* (any of the job's models it

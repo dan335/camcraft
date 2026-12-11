@@ -299,10 +299,26 @@ fn section<'a>(
     name: &str,
     (selection, count): (&Selection, usize),
 ) -> Row<'a> {
-    Row::new(Style::Section, egui::Id::new(("tree", salt, d.id)), name)
-        .selected(d.selection == *selection)
+    let row = Row::new(Style::Section, egui::Id::new(("tree", salt, d.id)), name)
         .count(count)
-        .branch()
+        .branch();
+    if SECTIONS_SELECT {
+        row.selected(d.selection == *selection)
+    } else {
+        row.folds()
+    }
+}
+
+/// Whether a section's heading selects the section, opening its panel, or
+/// only folds, as a layout's Stocks and Models do.
+const SECTIONS_SELECT: bool = true;
+
+/// Section heading `r`, clicked or right-clicked, selects `selection`, where
+/// a section's heading selects ([`SECTIONS_SELECT`]).
+fn section_selects(r: &egui::Response, selection: Selection, edits: &RefCell<Vec<Edit>>) {
+    if SECTIONS_SELECT {
+        selects(r, selection, edits);
+    }
 }
 
 /// The tree for `doc`, its variables' values shown in `m`, down to the foot
@@ -431,7 +447,7 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    selects(&drawn.row, Selection::Variables, edits);
+    section_selects(&drawn.row, Selection::Variables, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "Add variable", edits, || Edit::AddVariable);
     });
@@ -497,7 +513,7 @@ fn models(
     .adds(Adds::Menu("add models or a box", Box::new(adds)));
     let id = head.id;
     let drawn = look::row(ui, head);
-    selects(&drawn.row, Selection::Models, edits);
+    section_selects(&drawn.row, Selection::Models, edits);
     drawn.row.context_menu(adds);
     look::body(ui, id, drawn.line, |ui| {
         for (k, m) in d.job.models.iter().enumerate() {
@@ -610,7 +626,7 @@ fn layouts(
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    selects(&drawn.row, Selection::Layouts, edits);
+    section_selects(&drawn.row, Selection::Layouts, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "New layout", edits, || Edit::AddLayout);
     });
@@ -647,10 +663,10 @@ fn layouts(
 }
 
 /// Layout `l`'s two groups, Stocks and then Models, each with its + and
-/// shown when it holds nothing, in one quiet line that says so; folded and
-/// opened as any group is. A click or a right-click on one selects the
-/// layout, which is what its panel and the view show, there being nothing
-/// of the group's own to show.
+/// shown when it holds nothing, in one quiet line that says so. Each is a
+/// heading that only folds: a click on it folds or opens it, selecting
+/// nothing, there being nothing of the group's own to show; holding nothing,
+/// only its + and its menu answer the pointer.
 fn layout_groups(
     ui: &mut egui::Ui,
     d: &Document,
@@ -661,7 +677,8 @@ fn layout_groups(
     let group = |salt: &str, title: &str, count: usize| {
         let row = Row::new(Style::Group, egui::Id::new((salt, d.id, name)), title)
             .depth(1)
-            .count(count);
+            .count(count)
+            .folds();
         if count > 0 { row.branch() } else { row }
     };
     let row = group("tree layout stocks", "Stocks", l.stocks.len())
@@ -672,7 +689,6 @@ fn layout_groups(
         ));
     let id = row.id;
     let drawn = look::row(ui, row);
-    selects(&drawn.row, Selection::Layout(name.clone()), edits);
     drawn
         .row
         .context_menu(|ui| item(ui, "New stock", edits, || Edit::AddStock(name.clone())));
@@ -700,7 +716,6 @@ fn layout_groups(
         ));
     let id = row.id;
     let drawn = look::row(ui, row);
-    selects(&drawn.row, Selection::Layout(name.clone()), edits);
     drawn
         .row
         .context_menu(|ui| model_adds(ui, d, l, (edits, actions)));
@@ -1004,7 +1019,7 @@ fn setups(
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    selects(&drawn.row, Selection::Setups, edits);
+    section_selects(&drawn.row, Selection::Setups, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "New setup", edits, || Edit::AddSetup);
         ui.separator();
@@ -1185,7 +1200,7 @@ fn outputs(
     ));
     let id = head.id;
     let drawn = look::row(ui, head);
-    selects(&drawn.row, Selection::Outputs, edits);
+    section_selects(&drawn.row, Selection::Outputs, edits);
     drawn.row.context_menu(|ui| {
         item(ui, "Add NC program", edits, || Edit::AddOutput);
         if !d.job.outputs.is_empty() {
@@ -2064,8 +2079,8 @@ mod tests {
 
     /// Under Layouts, each layout, and under it its groups, Stocks and then
     /// Models, each holding its own, untagged; a click on a model laid
-    /// selects it in its layout, on a group the layout, and on the layout the
-    /// layout, which the view then shows.
+    /// selects it in its layout, on a group folds it, selecting nothing, and on
+    /// the layout the layout, which the view then shows.
     #[test]
     fn the_layouts_group_holds_each_layouts_stocks_and_models() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2102,9 +2117,18 @@ mod tests {
             h.query_by_label("stock").is_none() && h.query_by_label("model").is_none(),
             "the groups say what each row is"
         );
+        // A click on a group folds it, and selects nothing: the selection
+        // stays where it was. A second opens it again.
+        let before = h.state().selection.clone();
         h.get_by_label("Stocks").click();
         h.run();
-        assert_eq!(h.state().selection, Selection::Layout("block".into()));
+        h.run();
+        assert_eq!(h.state().selection, before, "a group is not selected");
+        assert_eq!(top(&h, "block").len(), 1, "its stock folded away");
+        h.get_by_label("Stocks").click();
+        h.run();
+        h.run();
+        assert_eq!(top(&h, "block").len(), 2, "open again");
         h.state_mut().select(Selection::Job);
 
         let part = h
