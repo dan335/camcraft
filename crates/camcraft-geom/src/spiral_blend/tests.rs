@@ -127,6 +127,48 @@ fn a_flat_ring_is_a_ring_and_a_flat_disc_a_disc() {
     assert_eq!(band.shape(), Shape::Disc);
 }
 
+/// Two discs whose borders touch at one vertex, the triangles of both one
+/// band: pinched there, its border passing through that vertex twice, so it
+/// is no ring and no disc and has no blend; refused, naming the vertex. As
+/// two pieces of ground do that meet at a point, where an area's boundary
+/// crosses the ground so, or as the ground was once cut where a face of it
+/// ran along the boundary (`strategy::ground::beyond`).
+#[test]
+fn a_band_whose_borders_meet_at_a_vertex_is_pinched() {
+    let one = disc(5.0, 3);
+    let mut points = one.points.clone();
+    let mut tris = one.tris.clone();
+    // The first disc's vertex on +X at its rim, and the second disc, as
+    // the first, moved along +X to touch it there with its vertex on -X.
+    let n = u32::try_from(points.len()).unwrap();
+    let rim = |p: DVec3| (p.length() - 5.0).abs() < 1e-9;
+    let touch = (0..n)
+        .find(|&i| {
+            rim(points[i as usize])
+                && points[i as usize].y.abs() < 1e-9
+                && points[i as usize].x > 0.0
+        })
+        .unwrap();
+    let back = (0..n)
+        .find(|&i| {
+            rim(points[i as usize])
+                && points[i as usize].y.abs() < 1e-9
+                && points[i as usize].x < 0.0
+        })
+        .unwrap();
+    let moved = |i: u32| if i == back { touch } else { n + i };
+    points.extend(one.points.iter().map(|p| *p + DVec3::new(10.0, 0.0, 0.0)));
+    tris.extend(one.tris.iter().map(|c| c.map(moved)));
+    let both = Soup::new(points, tris);
+    assert_eq!(
+        SpiralBand::of(&both, both.all()),
+        Err(Fault::Pinched(touch))
+    );
+    // Either alone is a disc.
+    let alone = SpiralBand::of(&both, (0..u32::try_from(one.tris.len()).unwrap()).collect());
+    assert_eq!(alone.map(|b| b.shape()), Ok(Shape::Disc));
+}
+
 #[test]
 fn on_a_flat_ring_the_blend_is_the_logarithm() {
     let (r1, r2) = (10.0, 30.0);
