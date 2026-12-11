@@ -1,0 +1,84 @@
+# The block made for camcraft's basic operations (fixtures/step/README.md)
+# roughed with an Adaptive, then its walls finished by contour and the last
+# of it cut out by a profile with tabs, both with Use grain direction on
+# (docs/decisions/0097-cut-by-the-grain.md): each closed pass starts on long
+# grain, halfway along a side that runs with the stock's grain, X, and at
+# the outside corners where the edge would leave end grain for long grain,
+# the corner is cut first, from past it and a tool's diameter along the
+# end, before the passes go round: by contour, each such corner at every
+# level one after another. Whole programs posted from this job are held byte for byte
+# (crates/camcraft-session/src/golden.rs).
+
+version = 5
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flutes = 2
+flute_length = 25.0
+shank_diameter = 6.0
+stickout = 30.0
+comment = "6mm flat"
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+# The stock: 10 mm round the block, level with its top, in hard maple with
+# its grain along X.
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "block"
+
+[[layout.stock]]
+name = "maple"
+kind = "around-models"
+margin = [10.0, 10.0, 0.0]
+material = { kind = "hardwood", species = "hard-maple", grain = "x" }
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "block"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 10.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 2.0 } }
+
+# Its walls, outside and in its pockets, a level every 5 mm.
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 5.0, feed = 1200.0, use_grain = true }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 2.0 } }
+
+# Cut out round its outline, through the last 2 mm and a millimetre into
+# the spoilboard, held by tabs.
+[[setup.operation]]
+name = "cut-out"
+strategy = "profile"
+tool = "flat-6"
+passes = { stepdown = 3.0, feed = 1200.0, use_grain = true, tabs = { width = 4.0, height = 2.0, spacing = 90.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, top = { ref = "model-bottom", offset = 2.0 }, bottom = { ref = "model-bottom", offset = -1.0 } }
+
+# Posted for the router, at work offset G54.
+[[output]]
+name = "masso"
+machine = "router"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[machines.router]
+post = "masso"

@@ -1,9 +1,9 @@
 //! Whole programs held byte for byte.
 //!
-//! Fourteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Fifteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/grain-eased.camcraft`,
-//! `fixtures/jobs/slotted.camcraft`,
+//! `fixtures/jobs/grain-walls.camcraft`, `fixtures/jobs/slotted.camcraft`,
 //! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft`,
 //! `fixtures/jobs/v-bit-avoid.camcraft`,
 //! `fixtures/jobs/two-machines.camcraft`,
@@ -489,11 +489,23 @@ fn grain_programs() {
 
 /// The same dish roughed the same way and finished by contour with *Use
 /// grain direction* on: its walls fed slower through the quarters cut
-/// against the stock's grain, never so slow the chip rubs.
+/// against the stock's grain, never so slow the chip rubs, each ring started
+/// where its wall runs most along the grain.
 #[test]
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn grain_eased_programs() {
     holds("grain-eased", "fixtures/jobs/grain-eased.camcraft");
+}
+
+/// The basic operations' block roughed, its walls finished by contour and
+/// cut out by a profile with tabs, both with *Use grain direction* on: each
+/// closed pass started on long grain, and at the corners where the edge
+/// would leave end grain for long grain, the end cut first from past the
+/// corner.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn grain_walls_programs() {
+    holds("grain-walls", "fixtures/jobs/grain-walls.camcraft");
 }
 
 /// A made-up boss with a long pocket in its top, roughed with an Adaptive
