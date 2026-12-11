@@ -17,8 +17,10 @@
 //! own measure of the sides reads a side (`load/sense.rs`, CC244): the tool
 //! cutting on its right (climb, the spindle turning clockwise), on its left
 //! (conventional), or on both or ahead, read where its end cuts from where
-//! that cut lies and where only its side cuts from the side. Times are at
-//! the feeds asked; a move is
+//! that cut lies and where only its side cuts from the side; then the time
+//! it makes a surface, and how it travels at that surface, climbing,
+//! conventional or on both sides, as the checks read a finish
+//! (`SurfaceTravel`, decision 0058). Times are at the feeds asked; a move is
 //! put in a region by where it ends, seen from above. Its costs are the
 //! report's (`camcraft job --json`): lifts, links, fed and rapid lengths,
 //! the time in air, and the time at the feeds asked and on a machine that
@@ -211,7 +213,8 @@ fn measure() {
     ];
     let mut sides = String::from(
         "| part | finish | region | fed s | in material s | sided s | climb | \
-         conventional | both or ahead |\n|---|---|---|---|---|---|---|---|---|\n",
+         conventional | both or ahead | making a surface s | climbing | conventional | \
+         both |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
     );
     let mut table = String::from(COSTS);
     for (part, path, keep, region) in cases {
@@ -236,9 +239,17 @@ fn measure() {
                 );
             }
             let seconds = seconds_of(&op.path, None);
+            let stock = crate::chips::Stock::of(
+                &job,
+                &job.setups[0],
+                &ran.result.places,
+                &ran.result.stocks,
+            );
+            let surface = crate::chips::surface_of(op, k, &stock, &ran.result.keyframes);
             // By region: the time fed, of it in material (its samples
-            // cutting), of that with its side in material, and on which side.
-            let mut by: Vec<(&str, [f64; 6])> = Vec::new();
+            // cutting), of that with its side in material, and on which side;
+            // then on which side read at the surface it makes.
+            let mut by: Vec<(&str, [f64; 9])> = Vec::new();
             for (i, (from, m)) in op.path.steps().enumerate() {
                 if from.is_none() || m.feed.is_none() {
                     continue;
@@ -248,7 +259,7 @@ fn measure() {
                 let slot = match by.iter().position(|(r, _)| *r == at) {
                     Some(j) => &mut by[j].1,
                     None => {
-                        by.push((at, [0.0; 6]));
+                        by.push((at, [0.0; 9]));
                         &mut by.last_mut().unwrap().1
                     }
                 };
@@ -266,8 +277,14 @@ fn measure() {
                     slot[s + 3] += t * f64::from(*count) / n;
                 }
                 slot[2] = slot[3] + slot[4] + slot[5];
+                if let Some(surface) = &surface {
+                    let [climbing, across, conventional] = surface.of_move(i);
+                    for (s, count) in [climbing, conventional, across].iter().enumerate() {
+                        slot[s + 6] += t * f64::from(*count) / n;
+                    }
+                }
             }
-            let all = by.iter().fold([0.0; 6], |mut a, (_, s)| {
+            let all = by.iter().fold([0.0; 9], |mut a, (_, s)| {
                 for (x, y) in a.iter_mut().zip(s) {
                     *x += y;
                 }
@@ -277,15 +294,21 @@ fn measure() {
             by.push(("all", all));
             for (at, s) in &by {
                 let share = |x: f64| 100.0 * x / s[2].max(1e-9);
+                let made = s[6] + s[7] + s[8];
+                let at_surface = |x: f64| 100.0 * x / made.max(1e-9);
                 let _ = writeln!(
                     sides,
-                    "| {part} | {name} | {at} | {:.0} | {:.0} | {:.0} | {:.1}% | {:.1}% | {:.1}% |",
+                    "| {part} | {name} | {at} | {:.0} | {:.0} | {:.0} | {:.1}% | {:.1}% | {:.1}% \
+                     | {made:.0} | {:.1}% | {:.1}% | {:.1}% |",
                     s[0],
                     s[1],
                     s[2],
                     share(s[3]),
                     share(s[4]),
-                    share(s[5])
+                    share(s[5]),
+                    at_surface(s[6]),
+                    at_surface(s[7]),
+                    at_surface(s[8])
                 );
             }
             table.push_str(&costs(part, name, &job, &ran, k));
@@ -297,11 +320,15 @@ fn measure() {
 
 /// Each pass of operation `k` of `job`'s run `ran` that CC244 notes as cut
 /// mostly on the side not asked, printed: where it starts and the share of
-/// its one-sided cutting on that side.
+/// its cutting on that side, read as the checks read it: a finish's at the
+/// surface it makes.
 fn notes(part: &str, name: &str, job: &Job, ran: &crate::Ran, k: usize) {
     let op = &ran.result.operations[k];
-    let spec = &job.setups[0].operations[k];
-    let Some(sense) = crate::sense::sense_of(op, spec, None, None) else {
+    let s = &job.setups[0];
+    let spec = &s.operations[k];
+    let stock = crate::chips::Stock::of(job, s, &ran.result.places, &ran.result.stocks);
+    let surface = crate::chips::surface_of(op, k, &stock, &ran.result.keyframes);
+    let Some(sense) = crate::sense::sense_of(op, spec, None, (None, surface.as_ref())) else {
         return;
     };
     for (first, share) in &sense.against {

@@ -13,10 +13,14 @@
 //! - **Lifts.** Each lift out and back down, and whether going straight
 //!   across at the higher of its two ends would have cut nothing as the
 //!   stock stood ([`Lift`]).
-//! - **Which side.** The time the tool cuts on the right of the way it goes,
-//!   on the left, or both, where its end cuts by where that cut lies, where
-//!   only its side does by the side's ([`Met::sides`](super::engagement::Met)):
-//!   with a clockwise spindle, on the right is climb ([`CLIMB`]).
+//! - **Which side.** The time the tool cuts climbing, conventional, or on
+//!   both sides. A finish's at the surface it makes, as the grain's reading
+//!   reads how the edge meets it ([`SurfaceTravel`]), where the material it
+//!   leaves is known. Else from where what it takes lies, on the right of
+//!   the way it goes or the left: where its end cuts by where that cut
+//!   lies, where only its side does by the side's
+//!   ([`Met::sides`](super::engagement::Met)); with a clockwise spindle, on
+//!   the right is climb ([`CLIMB`]).
 //! - **Turning back.** Consecutive moves in material whose ways differ by
 //!   more than a right angle, and the time the machine slows in material: a
 //!   figure only, as an offset pocket turns back at every ring by design.
@@ -30,6 +34,7 @@
 use glam::DVec3;
 
 use super::engagement::{Engagement, deeper_than};
+use super::grain::SurfaceTravel;
 use crate::job::CutDirection;
 use crate::path::motion::Planned;
 use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
@@ -248,6 +253,10 @@ pub struct Sense {
     /// How long it cuts on each side, in seconds,
     /// by [`SIDES`].
     pub sides: [f64; 3],
+    /// Whether its sides are read at the surface it makes, as a finish's
+    /// are where what it left is known ([`SurfaceTravel`]), rather than from
+    /// where what it takes lies ([`Met::sides`](super::engagement::Met)).
+    pub at_surface: bool,
     /// How many passes, runs of cuts, it cuts on a side.
     pub passes: usize,
     /// The first move of each pass that spends more than half its one-sided
@@ -308,12 +317,18 @@ impl Sense {
     /// What `path` comes to, its tool having met what `met` says, each move
     /// taking as long as `seconds` has it ([`seconds_of`]), on a machine as
     /// `planned` where one says how it moves, asked as `asked` says.
+    ///
+    /// Which side it cuts on is read at the surface it makes where `surface`
+    /// says how its travel meets it, as it is given for a finish: the way a
+    /// finish is asked to cut is the way it makes its surface. Else, as for
+    /// an operation that clears material, where the chip is the point, from
+    /// where what it takes lies.
     pub fn of(
         path: &Toolpath,
         met: &Engagement,
         seconds: &[f64],
         planned: Option<&Planned>,
-        asked: &Asked,
+        (asked, surface): (&Asked, Option<&SurfaceTravel>),
     ) -> Self {
         let moves = path.moves();
         let time = |i: usize| seconds.get(i).copied().unwrap_or(0.0);
@@ -325,7 +340,18 @@ impl Sense {
                 asked.direction,
                 Some(CutDirection::Climb | CutDirection::Conventional)
             ),
+            at_surface: surface.is_some(),
             ..Self::default()
+        };
+        // How many of move `i`'s samples cut on each side, by `SIDES`: at
+        // the surface, climbing on the side climbing is, `CLIMB`, the right,
+        // whichever way the spindle turns.
+        let sides_of = |i: usize| match surface {
+            Some(s) => {
+                let [climbing, across, conventional] = s.of_move(i);
+                [climbing, conventional, across]
+            }
+            None => met.met(i).sides,
         };
         let from_of = |i: usize| i.checked_sub(1).and_then(|k| moves.get(k)).map(|m| m.to);
         let mut slowing = planned.map(|_| 0.0);
@@ -362,7 +388,8 @@ impl Sense {
             }
             // Which side, by its samples' share of its time.
             let n = f64::from(met_i.samples().max(1));
-            for (k, count) in met_i.sides.iter().enumerate() {
+            let sides = sides_of(i);
+            for (k, count) in sides.iter().enumerate() {
                 if let Some(slot) = out.sides.get_mut(k) {
                     *slot += t * f64::from(*count) / n;
                 }
@@ -370,7 +397,7 @@ impl Sense {
             // A pass is a run of cuts.
             if m.role == MoveRole::Cut {
                 let p = pass.get_or_insert((i, [0.0; 3]));
-                for (k, count) in met_i.sides.iter().enumerate() {
+                for (k, count) in sides.iter().enumerate() {
                     if let Some(slot) = p.1.get_mut(k) {
                         *slot += t * f64::from(*count) / n;
                     }

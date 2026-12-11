@@ -111,6 +111,27 @@ operations read.
    an operation is asked to cut one way and a pass, a run of cuts, spends
    more than half its one-sided cutting on the other side: more than half
    is the definition of mostly.
+
+   That is how an operation that clears material is read, where the chip
+   is the point. An operation that finishes, every one that does not clear
+   (`Uses::clears`), is asked to climb or cut conventional at the surface
+   it makes, and so is read there (from 2026-12-11, decision 0096): at each
+   sample the run read, the surfaces the material it leaves has there,
+   each wall at its side, else the ground where the tool touches it, and
+   how the edge meets each as the tool goes, the grain's own reading of it
+   (`Travel::at` and `SurfaceTravel` in `load/grain.rs`, decision 0097),
+   which needs no grain. Climbing at the surface is the right as above.
+   Two walls met each its own way, as in a slot, are both; so is ground
+   whose strip between the cusps lies across the tool's axis, the cells it
+   touches more than half a cell to each side of it across its way: nearly
+   level, made one way on one side and the other on the other, whatever way
+   the plane through it leans by a cusp. (Read without that, the held
+   dish's level floor read 11 rings of a scallop as conventional by the
+   lean of that plane.) Reading a finish by its chip noted rings that make
+   all their surface climbing: on gentle slopes a roughing left terraced,
+   the chip is taken from the terraces on the side still to finish, 29 of
+   a bowl's 130 rings. The report says which reading its figures are
+   (`sides_read`).
 6. **Turning back**: consecutive moves at a feed, both in material, whose
    ways where they meet, an arc's tangent, are more than a right angle
    apart; counted by the kind of the move turned into, and the time moves in

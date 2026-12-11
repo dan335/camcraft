@@ -1574,7 +1574,7 @@ fn two_sides_measured() {
         for (k, op) in ran.result.operations.iter().enumerate() {
             let spec = &job.setups[index].operations[k];
             // The run reads what each tool meets, as `two_sides_runs` asks.
-            let sense = crate::sense::sense_of(op, spec, None, None).unwrap();
+            let sense = crate::sense::sense_of(op, spec, None, (None, None)).unwrap();
             let met = op.engagement.as_deref().unwrap();
             let air: f64 = sense.air.iter().map(|&(_, mm)| mm).sum();
             let (mut fed, mut rapids, mut rapid_mm, mut ups) = (0.0, 0_usize, 0.0, 0_usize);

@@ -48,8 +48,8 @@ pub use chips::{
 };
 pub use engagement::{Engagement, Met, Reading, Recorder, Walls, chip_known, deeper_than};
 pub use grain::{
-    AGAINST, Band, GrainFigures, GrainReading, Grains, Lean, Meeting, Stretch, TearOut, Travel,
-    edge_way, lean,
+    AGAINST, Band, GrainFigures, GrainReading, Grains, Lean, Meeting, Stretch, SurfaceTravel,
+    TearOut, Travel, edge_way, lean,
 };
 pub use window::{SLOT_DEPTH, State, THINNEST, Window, slot_depth, taken};
 

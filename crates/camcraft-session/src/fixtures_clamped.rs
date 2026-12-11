@@ -314,7 +314,7 @@ fn measure() {
                 met,
                 &seconds,
                 None,
-                &crate::sense::asked(&job.setups[0].operations[k]),
+                (&crate::sense::asked(&job.setups[0].operations[k]), None),
             );
             let air: f64 = sense.air.iter().map(|(s, _)| s).sum();
             let said = |code: &str| {

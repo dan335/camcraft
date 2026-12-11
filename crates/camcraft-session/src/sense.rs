@@ -6,6 +6,7 @@
 
 use camcraft_core::fixtures::{Fixtures, Held};
 use camcraft_core::job::{CutDirection, Job, Links, Operation, StrategySpec};
+use camcraft_core::load::SurfaceTravel;
 use camcraft_core::load::sense::{Asked, Sense, seconds_of};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::path::toolpath::Toolpath;
@@ -76,16 +77,18 @@ pub fn held_over<'a>(
 /// machine as `planned` where one says how it moves; a lift whose way
 /// straight across would come within a fixture's clearance, the tool held
 /// over the setup's fixtures as `fixtures` holds it ([`held_over`]), not
-/// one that could have stayed down.
+/// one that could have stayed down; which side a finish cuts on read at the
+/// surface it makes, as `surface` says where it is known
+/// ([`crate::chips::surface_of`]).
 pub fn sense_of(
     op: &OperationResult,
     spec: &Operation,
     planned: Option<&Planned>,
-    fixtures: Option<&Held<'_>>,
+    (fixtures, surface): (Option<&Held<'_>>, Option<&SurfaceTravel>),
 ) -> Option<Sense> {
     let met = op.engagement.as_deref()?;
     let seconds = seconds_of(&op.path, planned);
-    let mut sense = Sense::of(&op.path, met, &seconds, planned, &asked(spec));
+    let mut sense = Sense::of(&op.path, met, &seconds, planned, (&asked(spec), surface));
     if let Some(held) = fixtures {
         sense.kept_off(&op.path, &seconds, |a, b| !held.clear(a, b));
     }
@@ -232,19 +235,32 @@ pub(crate) fn findings(
             Some(CutDirection::Conventional) => ("conventional", "climbing"),
             _ => ("climb", "conventional"),
         };
+        // A finish's, read at the surface it makes; else from where what
+        // the tool takes lies.
+        let (cutting, why) = if s.at_surface {
+            (
+                "making their surface",
+                "read at the surface each pass makes: climbing, the edge comes to it against \
+                 the way the tool goes and presses its fibres in",
+            )
+        } else {
+            (
+                "their one-sided cutting",
+                "with the spindle turning clockwise, climbing has the material on the tool's \
+                 right as it goes",
+            )
+        };
         out.push(note(
             "CC244",
             format!(
-                "{} of {} passes spend more than half their one-sided cutting {other}, though \
-                 {asked_way} was asked; the most, {:.0}%, from {}",
+                "{} of {} passes spend more than half {cutting} {other}, though {asked_way} was \
+                 asked; the most, {:.0}%, from {}",
                 s.against.len(),
                 s.passes,
                 100.0 * worst.1,
                 at(path, worst.0)
             ),
-            "with the spindle turning clockwise, climbing has the material on the tool's \
-             right as it goes"
-                .into(),
+            why.into(),
             worst.0,
         ));
     }

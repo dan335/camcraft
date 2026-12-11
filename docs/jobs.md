@@ -2998,18 +2998,23 @@ program. Each note names its worst move, which the app goes to.
   each operation with any. One across below the stock's floor, through what
   holds the stock, is not one that could have stayed down, nor is one
   whose straight line across comes within a fixture's clearance.
-- **Which side** (CC244): the time the tool cuts on the right of the way
-  it goes, the left, or both. Where a ball's, a bullnose's or a V-bit's end
-  cuts, it is the side most of what that end cuts lies on, the side of the
-  surface it leaves: on a wall the wall's, where it touches, whatever its
-  flutes above take on the other side; on level ground the side the cut
-  reaches across to, or both where it lies about the axis. Where only the
-  tool's side cuts, as a flat cutter's going along, the side its material
-  is on. With the spindle
-  turning clockwise, as `M3` turns it, the right is climb: a tooth meets the
-  material where its chip is thickest and leaves it at the wall. Noted where
-  an operation is asked to cut one way and a pass, a run of cuts, spends more
-  than half its one-sided cutting on the other side.
+- **Which side** (CC244): the time the tool cuts climbing, conventional,
+  or both. An operation that finishes, all but those that clear material
+  (pocket, adaptive, facing), is read at the surface it makes, as the
+  grain's figures read it: each wall it leaves at its side, else the ground
+  where it touches what it leaves, and how the edge meets that surface as
+  the tool goes. Climbing, the edge comes to the surface against the way
+  the tool goes, pressing its fibres in; conventional, with it. On level
+  ground the edge has no way along the surface, and a wall on each side, as
+  in a slot, is met each its own way: both. An operation that clears,
+  where the chip is the point, is read from where what it takes lies: where
+  a ball's, a bullnose's or a V-bit's end cuts, the side most of what that
+  end cuts lies on; where only the tool's side cuts, as a flat cutter's
+  going along, the side its material is on; with the spindle turning
+  clockwise, as `M3` turns it, the right is climb, a tooth meeting the
+  material where its chip is thickest and leaving it at the wall. Noted
+  where an operation is asked to cut one way and a pass, a run of cuts,
+  spends more than half its one-sided cutting the other way.
 - **Turning back**: consecutive moves in material whose ways differ by
   more than a right angle, counted by the kind of move turned into, and how
   much longer moves in material take on the machine than at the feeds

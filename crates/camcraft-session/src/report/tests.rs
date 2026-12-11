@@ -175,6 +175,7 @@ fn full() -> Document {
                     conventional: 1.0,
                     both: 1.0,
                 },
+                sides_read: "surface",
                 passes: 1,
                 against: 1,
                 turns: ByKind::of([1; KINDS.len()]),

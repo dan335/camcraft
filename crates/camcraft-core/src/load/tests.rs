@@ -909,7 +909,7 @@ use super::sense::{Asked, CLIMB, Kind, Sense, Side, seconds_of};
 fn sense_of(s: Stock, path: &Toolpath, asked: &Asked) -> (Engagement, Sense) {
     let met = read_along(s, path, usize::MAX / 2);
     let seconds = seconds_of(path, None);
-    let sense = Sense::of(path, &met, &seconds, None, asked);
+    let sense = Sense::of(path, &met, &seconds, None, (asked, None));
     (met, sense)
 }
 
@@ -2261,6 +2261,74 @@ fn a_ball_on_a_slope_reads_the_slope() {
     assert!(
         f.in_material > 15.0 && (f.neutral - f.in_material).abs() < 1e-9,
         "{f:?}"
+    );
+}
+
+/// A finish asked to climb is held to it at the surface it makes: a ball
+/// along a 45° slope that rises on its left makes the slope with its edge
+/// going its way, conventional, so its one pass is noted, read at the
+/// surface; going back it climbs, and none is. Given no reading of its
+/// surface, as an operation that clears is, it is read from where what it
+/// takes lies.
+#[test]
+fn a_finish_is_held_to_its_way_at_the_surface_it_makes() {
+    let phi = 45.0_f64.to_radians();
+    let s = stock(0.1, |p| (p.y * phi.tan()).clamp(-30.0, 8.0) + 0.5);
+    let tip_z = R / phi.cos() - R;
+    let along = |from: f64, to: f64| {
+        let mut path = Toolpath::new();
+        path.rapid_to(dvec3(from, 0.0, tip_z)).unwrap();
+        for k in 1..=40 {
+            let x = from + (to - from) * f64::from(k) / 40.0;
+            path.feed_to(dvec3(x, 0.0, tip_z), MoveRole::Cut, 2000.0)
+                .unwrap();
+        }
+        path
+    };
+    let cw = SpindleDirection::Clockwise;
+    let finish = Asked {
+        direction: Some(crate::job::CutDirection::Climb),
+        finishing: true,
+        ..asked()
+    };
+    let read = |path: &Toolpath, at_surface: bool| {
+        let (met, after) = swept_by(ball(), s.clone(), path, 1);
+        let surface = SurfaceTravel::of(path, &met, cw, &after, &ball());
+        let seconds = seconds_of(path, None);
+        let surface = Some(&surface).filter(|_| at_surface);
+        Sense::of(path, &met, &seconds, None, (&finish, surface))
+    };
+    let there = read(&along(-10.0, 10.0), true);
+    assert!(there.at_surface);
+    let [climb, conventional, _] = there.sides;
+    assert!(conventional > 0.0 && climb == 0.0, "{:?}", there.sides);
+    assert_eq!((there.passes, there.against.len()), (1, 1), "{there:?}");
+    let back = read(&along(10.0, -10.0), true);
+    let [climb, conventional, _] = back.sides;
+    assert!(climb > 0.0 && conventional == 0.0, "{:?}", back.sides);
+    assert_eq!((back.passes, back.against.len()), (1, 0), "{back:?}");
+    let cut = read(&along(-10.0, 10.0), false);
+    assert!(!cut.at_surface);
+    let [climb, conventional, _] = cut.sides;
+    assert!(climb + conventional > 0.0, "{:?}", cut.sides);
+    // On level ground the groove it leaves lies across its axis, made one
+    // way on one side and the other on the other: both, every sample.
+    let mut level = Toolpath::new();
+    level.rapid_to(dvec3(-10.0, 0.0, -0.3)).unwrap();
+    for k in 1..=40 {
+        let x = -10.0 + 20.0 * f64::from(k) / 40.0;
+        level
+            .feed_to(dvec3(x, 0.0, -0.3), MoveRole::Cut, 2000.0)
+            .unwrap();
+    }
+    let (met, after) = swept_by(ball(), stock(0.1, |_| 0.0), &level, 1);
+    let surface = SurfaceTravel::of(&level, &met, cw, &after, &ball());
+    let [climbing, across, conventional] = (1..=40)
+        .map(|i| surface.of_move(i))
+        .fold([0; 3], |a, m| [a[0] + m[0], a[1] + m[1], a[2] + m[2]]);
+    assert!(
+        across > 0 && climbing + conventional == 0,
+        "{climbing} {across} {conventional}"
     );
 }
 

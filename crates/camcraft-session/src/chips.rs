@@ -20,7 +20,8 @@ use camcraft_core::job::{
 };
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{
-    AGAINST, Chips, GrainReading, Grains, Slots, State, TearOut, Unknown, slot_depth, slots,
+    AGAINST, Chips, GrainReading, Grains, Slots, State, SurfaceTravel, TearOut, Unknown,
+    slot_depth, slots,
 };
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::motion::{Planned, plan};
@@ -59,6 +60,12 @@ pub struct Stock {
     /// Each operation's cutter, its shape, in order: nothing where it names
     /// no tool the job has, or one that cannot be built.
     pub cutters: Vec<Option<Cutter>>,
+    /// Whether each operation finishes what it cuts, in order, rather than
+    /// clearing material another cuts again, as the grain's reading has it:
+    /// the way it is asked to cut is read at the surface it makes
+    /// ([`surface_of`]); a clearing's, where the chip is the point, from
+    /// where what it takes lies.
+    pub finishes: Vec<bool>,
 }
 
 impl Stock {
@@ -88,6 +95,11 @@ impl Stock {
             cutters: tools
                 .iter()
                 .map(|t| t.and_then(|t| t.build().ok()))
+                .collect(),
+            finishes: s
+                .operations
+                .iter()
+                .map(|op| !op.strategy.uses().clears)
                 .collect(),
         }
     }
@@ -134,6 +146,9 @@ pub struct Worked {
     /// Its walls against the grain: nothing where the run did not read what
     /// its tool met, or the stock gives no grain level in the setup.
     pub tear_out: Option<TearOut>,
+    /// How its travel meets the surfaces it makes, where it finishes one
+    /// ([`surface_of`]): what the way it is asked to cut is held to.
+    pub surface: Option<SurfaceTravel>,
     /// What it cut, where the stock says: hardwood where it does not.
     pub material: Option<Material>,
 }
@@ -167,15 +182,17 @@ impl Worked {
             chips,
             power,
             tear_out: None,
+            surface: None,
             material: stock.material,
         }
     }
 
     /// Each of `operations`, in order, side by side, cut from `stock`; and,
-    /// where the stock gives a grain level in the setup, their walls against
-    /// it, each held to the material it leaves, `keyframes[i + 1]` for
-    /// operation `i` ([`SetupResult::keyframes`]), unpacked one at a time, as
-    /// a sheet's is large.
+    /// held to the material each leaves, `keyframes[i + 1]` for operation
+    /// `i` ([`SetupResult::keyframes`]), unpacked one at a time, as a sheet's
+    /// is large: their walls against the grain, where the stock gives a
+    /// grain level in the setup, and how a finish's travel meets the
+    /// surfaces it makes.
     ///
     /// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
     pub fn all(
@@ -190,10 +207,11 @@ impl Worked {
             .map(|(i, op)| Self::of(op, i, motion, stock))
             .collect();
         let grain = &stock.grain;
-        if grain.is_none() {
-            return out;
-        }
         for (i, (worked, op)) in out.iter_mut().zip(operations).enumerate() {
+            let finishes = stock.finishes.get(i).copied().unwrap_or(false);
+            if grain.is_none() && !finishes {
+                continue;
+            }
             let Some(met) = op.engagement.as_deref() else {
                 continue;
             };
@@ -201,10 +219,41 @@ impl Worked {
                 continue;
             };
             let spindle = stock.spindles.get(i).copied().unwrap_or_default();
-            worked.tear_out = Some(TearOut::of(&op.path, met, grain, spindle, &left));
+            if !grain.is_none() {
+                worked.tear_out = Some(TearOut::of(&op.path, met, grain, spindle, &left));
+            }
+            if finishes && op.made.has_paths() {
+                worked.surface = stock
+                    .cutters
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .map(|tool| SurfaceTravel::of(&op.path, met, spindle, &left, &tool));
+            }
         }
         out
     }
+}
+
+/// How `op`, operation `i` of its setup, cut from `stock`, meets the
+/// surfaces it makes along its path ([`SurfaceTravel`]), read from
+/// `keyframes[i + 1]`, the material it leaves: what the way a finish is
+/// asked to cut is held to. Nothing where it does not finish a surface, the
+/// run did not read what its tool met, or its tool is not one the job has.
+pub fn surface_of(
+    op: &OperationResult,
+    i: usize,
+    stock: &Stock,
+    keyframes: &[Arc<PackedStock>],
+) -> Option<SurfaceTravel> {
+    if !stock.finishes.get(i).copied().unwrap_or(false) || !op.made.has_paths() {
+        return None;
+    }
+    let met = op.engagement.as_deref()?;
+    let tool = stock.cutters.get(i).copied().flatten()?;
+    let after = keyframes.get(i + 1)?.unpack().ok()?;
+    let spindle = stock.spindles.get(i).copied().unwrap_or_default();
+    Some(SurfaceTravel::of(&op.path, met, spindle, &after, &tool))
 }
 
 /// How `op`, operation `i` of its setup, cut from `stock`, meets the stock's

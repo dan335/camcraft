@@ -21,7 +21,7 @@ use camcraft_core::fixtures::{Fixtures, Held};
 use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
-use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading};
+use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::motion::{Planned, Reached, plan};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
@@ -210,6 +210,9 @@ pub(crate) struct Made<'a> {
     pub grain: Option<&'a GrainReading>,
     /// What easing its feeds against the grain did, where it was asked.
     pub eased: Option<Eased>,
+    /// How its travel meets the surfaces it makes, where it finishes one:
+    /// which side it cuts on is read there, as the checks read it (CC244).
+    pub surface: Option<&'a SurfaceTravel>,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -307,6 +310,14 @@ impl Scene {
                 camcraft_session::chips::grain_of(run, i, &stock, &result.keyframes)
             })
             .collect();
+        // How each finish's travel meets the surfaces it makes, which side it
+        // cuts on read there, as the checks read it.
+        let surfaces: Vec<Option<SurfaceTravel>> = result
+            .operations
+            .par_iter()
+            .enumerate()
+            .map(|(i, run)| camcraft_session::chips::surface_of(run, i, &stock, &result.keyframes))
+            .collect();
         for (i, run) in result.operations.iter().enumerate() {
             let tool = setup.operations.get(i).and_then(|spec| job.tool_for(spec));
             let held = setup
@@ -330,6 +341,7 @@ impl Scene {
                 dwell: dwell(run),
                 grain: grains.get(i).and_then(Option::as_ref),
                 eased: run.grain_eased,
+                surface: surfaces.get(i).and_then(Option::as_ref),
             });
         }
         scene.finish();
@@ -435,7 +447,13 @@ impl Scene {
             at = s.ends_at;
         }
         let sense = met.zip(made.asked.as_ref()).map(|(m, asked)| {
-            let mut sense = Sense::of(made.path, m, &seconds, planned.as_ref(), asked);
+            let mut sense = Sense::of(
+                made.path,
+                m,
+                &seconds,
+                planned.as_ref(),
+                (asked, made.surface),
+            );
             // A lift a fixture forced is not one that could have stayed down,
             // as the checks' CC243 counts them.
             if let Some(held) = made.fixtures {

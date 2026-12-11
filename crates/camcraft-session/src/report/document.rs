@@ -663,10 +663,14 @@ pub struct SenseReport {
     pub needless_lifts: usize,
     /// How long those take, in seconds.
     pub needless_s: f64,
-    /// How long it is in material with the material on the climb side, the
-    /// conventional side and both, in seconds.
+    /// How long it is in material cutting climbing, conventional and on
+    /// both sides, in seconds.
     pub sides_s: Sides,
-    /// Passes cut with material on one side.
+    /// How `sides_s`, `passes` and `against` are read: `"surface"`, a
+    /// finish's, at the surface it makes; `"cut"`, from where what the tool
+    /// takes lies.
+    pub sides_read: &'static str,
+    /// Passes cut on one side.
     pub passes: usize,
     /// Of them, those mostly the way not asked (CC244).
     pub against: usize,

@@ -346,6 +346,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         dwell: 0.0,
         grain: None,
         eased: None,
+        surface: None,
     });
     scene.finish();
     scene
@@ -1142,6 +1143,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             dwell: 0.0,
             grain: None,
             eased: None,
+            surface: None,
         });
         scene.finish();
         let sense = scene.ops[0].sense.as_ref().unwrap();

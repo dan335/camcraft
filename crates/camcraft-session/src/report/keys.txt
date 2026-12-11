@@ -226,6 +226,7 @@ setups[].operations[].load.sense.needless_lifts
 setups[].operations[].load.sense.needless_s
 setups[].operations[].load.sense.passes
 setups[].operations[].load.sense.sharpest_turn_deg
+setups[].operations[].load.sense.sides_read
 setups[].operations[].load.sense.sides_s
 setups[].operations[].load.sense.sides_s.both
 setups[].operations[].load.sense.sides_s.climb

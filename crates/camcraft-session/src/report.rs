@@ -200,7 +200,13 @@ fn operation_report(
         let sense = spec
             .and_then(|s| {
                 let held = crate::sense::held_over(job, s, op, fixtures);
-                crate::sense::sense_of(op, s, worked.planned.as_ref(), held.as_ref())
+                let surface = crate::chips::surface_of(op, i, stock, keyframes);
+                crate::sense::sense_of(
+                    op,
+                    s,
+                    worked.planned.as_ref(),
+                    (held.as_ref(), surface.as_ref()),
+                )
             })
             .unwrap_or_default();
         let total = time.machine_s.unwrap_or(time.asked_s);
@@ -444,6 +450,7 @@ fn sense_report(s: &Sense) -> SenseReport {
             conventional,
             both,
         },
+        sides_read: if s.at_surface { "surface" } else { "cut" },
         passes: s.passes,
         against: s.against.len(),
         turns: ByKind::of(s.turns),

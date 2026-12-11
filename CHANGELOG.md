@@ -118,14 +118,23 @@ a top with no stock on it, dipping over a rim.
   back to its start: on the 3D test part's scallop kept to ground under
   30°, 13 lifts instead of 5 and 9% longer at the feeds asked.
 
-**The checks read which side a ball cuts on from its end** (CC244,
-[decision 0058](docs/decisions/0058-does-the-path-make-sense.md)): where a
-ball, a bullnose or a V-bit cuts with its end, the side is where that cut
-lies, on a wall the wall's side. They read only the tool's upright side
-before, which on a wall meets the stock still to finish on the other side,
-so a ball finishing a wall read the wrong side or none. Its figures for
-such finishes change, and some notes: the held dish's 3D spiral, asked to
-climb, now reads conventional round its boss. No program changes.
+**The checks read a finish's direction at the surface it makes** (CC244,
+[decision 0058](docs/decisions/0058-does-the-path-make-sense.md)). A
+finishing operation asked to climb or cut conventional is now held to how
+its edge meets the surface it leaves, the walls at its side or the ground
+under it, read as the grain's figures read it; level ground, where the
+edge has no way along the surface, counts as both. Before, a finish was
+read by where most of what it took lay, so a scallop that climbed noted
+rings that made all their surface climbing: 29 of a bowl's 130 rings,
+where now 4 of 54 are, the innermost on its floor, which make nearly all
+their surface on both sides. An operation that clears
+material, a pocket, an adaptive or a facing, is still read by its chip,
+and where a ball, a bullnose or a V-bit cuts with its end that chip's side
+is now where the end's cut lies, on a wall the wall's side, rather than
+its upright side's. The report's `sides_read` says which reading an
+operation's figures are. Figures and notes change for finishes: the held
+dish's 3D spiral, asked to climb, reads conventional round its boss. No
+program changes.
 
 ## 0.23.0 — 2026-12-10
 

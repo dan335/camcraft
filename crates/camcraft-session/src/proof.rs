@@ -463,7 +463,13 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
         let (mut lifts, mut needless, mut air_s, mut read_arc) = (0, 0, 0.0, 0.0);
         let (mut entry_reads, mut starved) = (0, 0);
         if let Some(met) = op.engagement.as_deref() {
-            let mut sense = Sense::of(path, met, &seconds, None, &crate::sense::asked(op_spec));
+            let mut sense = Sense::of(
+                path,
+                met,
+                &seconds,
+                None,
+                (&crate::sense::asked(op_spec), None),
+            );
             // A lift a fixture forced is not one that could have stayed
             // down, as CC243 and the app count them.
             if let Some(held) = crate::sense::held_over(&spec, op_spec, op, &fixtures) {

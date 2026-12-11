@@ -295,7 +295,7 @@ pub fn check(
                     op,
                     spec,
                     worked.planned.as_ref(),
-                    over_fixtures.as_ref(),
+                    (over_fixtures.as_ref(), worked.surface.as_ref()),
                 )
             {
                 findings.extend(crate::sense::findings(&op.path, spec, &sense, resolution));

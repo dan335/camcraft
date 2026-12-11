@@ -446,6 +446,12 @@ impl<'a> Left<'a> {
     /// where its surface is smooth, and at a crease, a flat end's rim, the
     /// slope of what is left there.
     fn ground(&self, tool: &Cutter, tip: DVec3) -> Option<DVec3> {
+        self.touched(tool, tip).map(|(normal, _)| normal)
+    }
+
+    /// The normal of the ground `tool` leaves with its tip at `tip`
+    /// ([`Left::ground`]), and the cells it touches there.
+    fn touched(&self, tool: &Cutter, tip: DVec3) -> Option<(DVec3, Vec<Touch>)> {
         let field = self.field;
         let pitch = field.pitch();
         let axis = tip.truncate();
@@ -523,14 +529,32 @@ impl<'a> Left<'a> {
                 }
             }
         }
-        if let Some(n) = plane_through(&touching, pitch) {
-            return Some(n);
-        }
-        let sum: DVec3 = touching
+        let normal = plane_through(&touching, pitch).or_else(|| {
+            let sum: DVec3 = touching
+                .iter()
+                .filter_map(|t| tool_normal(tool, t.off, pitch).or_else(|| self.slope(t.ix, t.iy)))
+                .sum();
+            sum.try_normalize()
+        })?;
+        Some((normal, touching))
+    }
+
+    /// Whether the cells `touching` a tool, from [`Left::touched`], lie on
+    /// both sides of its axis across its way `along`, more than half a cell
+    /// each side: the strip of ground it leaves between the cusps lies
+    /// across its axis, nearly level, where the ball touches within half a
+    /// stepover of it, and the edge makes it going one way on one side and
+    /// the other on the other.
+    fn astride(&self, touching: &[Touch], along: DVec2) -> bool {
+        let across = along.perp();
+        let half = self.field.pitch() / 2.0;
+        let (least, most) = touching
             .iter()
-            .filter_map(|t| tool_normal(tool, t.off, pitch).or_else(|| self.slope(t.ix, t.iy)))
-            .sum();
-        sum.try_normalize()
+            .map(|t| t.off.dot(across))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, m), d| {
+                (l.min(d), m.max(d))
+            });
+        least < -half && most > half
     }
 
     /// The normal of what is left at cell `(ix, iy)`, from the cells either
@@ -845,6 +869,76 @@ impl GrainReading {
     }
 }
 
+/// How a path's travel meets the surfaces it makes ([`Travel`]), move by
+/// move, read at the samples the run read what its tool met at, where the
+/// material it leaves says what it made: the walls at its side, else the
+/// ground under it, as the grain's reading reads them, needing no grain. A
+/// finish is asked to climb or cut conventional at the surface it makes,
+/// and the checks hold it to that here (CC244, decision 0058).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SurfaceTravel {
+    /// Each move's samples that make a surface, by how they meet it, in
+    /// [`Travel`]'s order: climbing, across or on both sides, conventional.
+    moves: Vec<[u32; 3]>,
+}
+
+impl SurfaceTravel {
+    /// `path`, as `met` read what its tool, `tool`, met, its spindle turning
+    /// `spindle`; the surfaces it makes read from `after`, the material when
+    /// the operation is done. A sample that leaves a wall on each side, as
+    /// in a slot, meets the two each its own way, so on both sides; so does
+    /// one whose ground, the strip between the cusps it touches, lies
+    /// across its axis, nearly level, whatever way the plane through it
+    /// leans.
+    pub fn of(
+        path: &Toolpath,
+        met: &Engagement,
+        spindle: SpindleDirection,
+        after: &Stock,
+        tool: &Cutter,
+    ) -> Self {
+        let left = Left::of(after, met.diameter);
+        let each = sampled(path, met, |i, tip, way| {
+            let walls = standing(&left, met.met(i).walls, (tip, way));
+            if walls == [None, None] {
+                let (normal, touching) = left.touched(tool, tip)?;
+                return Some(match way {
+                    Some(along) if left.astride(&touching, along) => Travel::Across,
+                    _ => Travel::at(normal, way, spindle),
+                });
+            }
+            let mut travels = walls
+                .into_iter()
+                .flatten()
+                .map(|normal| Travel::at(normal, way, spindle));
+            let first = travels.next()?;
+            Some(match travels.next() {
+                Some(other) if other != first => Travel::Across,
+                _ => first,
+            })
+        });
+        let moves = each
+            .into_iter()
+            .map(|samples| {
+                let mut count = [0u32; 3];
+                for travel in samples.into_iter().flatten().flatten() {
+                    if let Some(c) = count.get_mut(travel as usize) {
+                        *c += 1;
+                    }
+                }
+                count
+            })
+            .collect();
+        Self { moves }
+    }
+
+    /// How many of move `i`'s samples make a surface climbing, across or on
+    /// both sides, and conventional: none of a move it does not have.
+    pub fn of_move(&self, i: usize) -> [u32; 3] {
+        self.moves.get(i).copied().unwrap_or_default()
+    }
+}
+
 /// Each move of `path`, as `met` read what its tool met, sample by sample,
 /// `read` of the move's place, where the sample's tip is and which way it
 /// goes along the level, where it goes any way along it: nothing for a
@@ -896,6 +990,23 @@ fn surfaces(
     walls: super::engagement::Walls,
     (tip, way): (DVec3, Option<DVec2>),
 ) -> [Option<DVec3>; 2] {
+    let found = standing(left, walls, (tip, way));
+    if found == [None, None] {
+        [left.ground(tool, tip), None]
+    } else {
+        found
+    }
+}
+
+/// The walls a sample with its tip at `tip`, going `way` along the level
+/// where it goes any way along it, leaves at its side, as `walls` says and
+/// `left` keeps, each by its normal from the part into the air, its left
+/// first.
+fn standing(
+    left: &Left<'_>,
+    walls: super::engagement::Walls,
+    (tip, way): (DVec3, Option<DVec2>),
+) -> [Option<DVec3>; 2] {
     let mut found = [None, None];
     if let Some(along) = way {
         let toward_left = along.perp();
@@ -905,9 +1016,6 @@ fn surfaces(
                 *slot = Some((-toward).extend(0.0));
             }
         }
-    }
-    if found == [None, None] {
-        found = [left.ground(tool, tip), None];
     }
     found
 }
