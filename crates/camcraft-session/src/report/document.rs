@@ -401,6 +401,81 @@ pub struct GrainReport {
     pub against_climbing_mm: f64,
     /// Of the against, going across the edge's way, or straight down.
     pub against_across_mm: f64,
+    /// What *Use grain direction* did, its feeds eased through the stretches
+    /// cut against the grain: `null` where it is off, or the stock gives it
+    /// no grain to use (CC255).
+    pub eased: Option<EasedReport>,
+}
+
+/// What easing an operation's feeds against the grain did, over the length
+/// it cuts against it as read on its passes before they were linked.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct EasedReport {
+    /// How far its passes cut against the grain, in millimetres, as read
+    /// before they were linked: a little other than `against_mm`, read on
+    /// the program.
+    pub against_mm: f64,
+    /// Of that, how far is cut slower than before, in millimetres.
+    pub eased_mm: f64,
+    /// Of that, how far the floor held faster than the share asked, the
+    /// chip there being no thinner than an edge cuts, in millimetres.
+    pub held_by_floor_mm: f64,
+    /// Whether the floor was worked out: the tool's flutes and the spindle's
+    /// speed known. Where not, the share alone set every feed.
+    pub floor_known: bool,
+    /// The feeds along the against length, each a mean over it.
+    pub mean: EasedFeeds,
+    /// The feeds on the stretch weighed most against the grain: `null`
+    /// where none was.
+    pub worst: Option<EasedFeeds>,
+    /// Where that stretch is.
+    pub worst_at: Option<Point>,
+    /// The slowest feed any of it is cut at, in mm/min: `null` where
+    /// nothing was eased.
+    pub slowest_mm_min: Option<f64>,
+    /// Where the middle of that stretch is.
+    pub slowest_at: Option<Point>,
+    /// How much longer the operation takes at the feeds asked, in seconds.
+    pub longer_s: f64,
+}
+
+/// A stretch's feeds, in mm/min: as asked, as the share alone would have
+/// it, and as eased, after the floor.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct EasedFeeds {
+    /// As the path asked.
+    pub asked_mm_min: f64,
+    /// As the share alone would have it.
+    pub share_mm_min: f64,
+    /// As eased.
+    pub eased_mm_min: f64,
+}
+
+impl From<camcraft_core::path::grain::Feeds> for EasedFeeds {
+    fn from(f: camcraft_core::path::grain::Feeds) -> Self {
+        Self {
+            asked_mm_min: f.asked,
+            share_mm_min: f.share,
+            eased_mm_min: f.eased,
+        }
+    }
+}
+
+impl From<camcraft_core::path::grain::Eased> for EasedReport {
+    fn from(e: camcraft_core::path::grain::Eased) -> Self {
+        Self {
+            against_mm: e.against,
+            eased_mm: e.eased,
+            held_by_floor_mm: e.held,
+            floor_known: e.floor,
+            mean: e.mean.into(),
+            worst: e.worst.map(|(f, _)| f.into()),
+            worst_at: e.worst.map(|(_, p)| p.into()),
+            slowest_mm_min: e.slowest.map(|(f, _)| f),
+            slowest_at: e.slowest.map(|(_, p)| p.into()),
+            longer_s: e.longer,
+        }
+    }
 }
 
 impl From<camcraft_core::load::GrainFigures> for GrainReport {
@@ -413,6 +488,7 @@ impl From<camcraft_core::load::GrainFigures> for GrainReport {
             against_conventional_mm: f.conventional,
             against_climbing_mm: f.climbing,
             against_across_mm: f.across,
+            eased: None,
         }
     }
 }

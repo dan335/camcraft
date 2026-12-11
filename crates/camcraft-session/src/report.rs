@@ -250,7 +250,10 @@ fn operation_report(
             grain: spec
                 .filter(|s| !s.strategy.uses().clears)
                 .and_then(|_| crate::chips::grain_of(op, i, stock, keyframes))
-                .map(|g| g.figures.into()),
+                .map(|g| GrainReport {
+                    eased: op.grain_eased.map(Into::into),
+                    ..g.figures.into()
+                }),
         }
     });
     OperationReport {

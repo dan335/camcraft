@@ -653,7 +653,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
         Made::Disabled => format!("{}: turned off", op.name),
         Made::Generated | Made::Relinked | Made::Kept => format!(
             "{}: {} passes, {} links stayed down, {} ramped, {} down a helix, \
-                 removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}",
+                 removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}{}",
             op.name,
             op.passes,
             op.links.stayed_down,
@@ -676,6 +676,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
                 ", slowed at {} corners and {} arcs, {:.0} mm",
                 c.corners, c.arcs, c.slowed
             )),
+            op.grain_eased.as_ref().map_or(String::new(), eased_line),
             match op.made {
                 Made::Kept => ", kept from before",
                 Made::Relinked => ", its passes kept from before",
@@ -684,6 +685,35 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
             timed.map_or(String::new(), |(name, planned)| timing::operation_time(
                 name, planned
             ))
+        ),
+    }
+}
+
+/// What the run's line says of easing the feeds against the grain
+/// (*Use grain direction*): how far of what it cuts against it is cut
+/// slower, how slow, how much longer at the feeds asked, and how far the
+/// floor held, or that there was none.
+fn eased_line(e: &camcraft_core::path::grain::Eased) -> String {
+    let floor = if !e.floor {
+        "; no floor, the tool's flutes or the spindle's speed not given, so the share alone"
+            .to_string()
+    } else if e.held > 0.0 {
+        format!(
+            "; {:.0} mm held faster than asked, the chip no thinner than an edge cuts",
+            e.held
+        )
+    } else {
+        String::new()
+    };
+    match e.slowest {
+        Some((slowest, _)) if e.eased > 0.0 => format!(
+            ", eased {:.0} of {:.0} mm cut against the grain, as slow as {slowest:.0} mm/min, \
+             {:.1} s longer at the feeds asked{floor}",
+            e.eased, e.against, e.longer
+        ),
+        _ => format!(
+            ", none of {:.0} mm cut against the grain eased{floor}",
+            e.against
         ),
     }
 }

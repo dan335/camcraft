@@ -27,6 +27,7 @@ pub mod raster;
 mod tests;
 
 use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
+use camcraft_core::path::grain::Eased;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
@@ -168,8 +169,13 @@ pub struct Grained {
     /// and where, a block's top middle; at the drawing's top left where not
     /// given, the grain running one way over all of it.
     pub arrows: Vec<(Option<DVec3>, DVec2)>,
-    /// What the legend says each operation drawn comes to, by name.
-    pub figures: Vec<(String, GrainFigures)>,
+    /// Each path's operation's cutting feed, in mm/min, where *Use grain
+    /// direction* eased it: a stretch against the grain cut slower than it
+    /// is marked. In the order of [`Scene::paths`].
+    pub eased_below: Vec<Option<f64>>,
+    /// What the legend says each operation drawn comes to, by name, and what
+    /// easing its feeds did, where it did.
+    pub figures: Vec<(String, GrainFigures, Option<Eased>)>,
 }
 
 /// What a picture is of, in a setup's frame.
@@ -355,7 +361,9 @@ fn legend_height_of(width: u32, more: usize) -> u32 {
 /// `options` ask: one for each operation's figures by the grain.
 fn more_rows(scene: &Scene<'_>, options: &Options) -> usize {
     match (options.color_by, scene.grain) {
-        (ColorBy::Grain, Some(g)) if options.shown.paths => g.figures.len(),
+        (ColorBy::Grain, Some(g)) if options.shown.paths => {
+            g.figures.len() + g.figures.iter().filter(|f| f.2.is_some()).count()
+        }
         _ => 0,
     }
 }
@@ -843,6 +851,11 @@ const NEITHER: Rgb = [0x4A, 0x4C, 0x52];
 /// Where it makes one against the grain: vermilion; drawn twice as wide cut
 /// conventional, where torn grain is found.
 const AGAINST: Rgb = [0xD5, 0x5E, 0x00];
+/// Down the middle of a stretch against the grain that *Use grain
+/// direction* cut slower: white, seen on the vermilion.
+const EASED: Rgb = [0xFF, 0xFF, 0xFF];
+/// The layer the eased marks are drawn in, after every colour's.
+const EASED_LAYER: usize = 5;
 /// Where it is in no material, or a move the run did not read: faint.
 const UNREAD: Rgb = [0xC6, 0xCA, 0xD2];
 
@@ -886,7 +899,9 @@ fn draw_grained(
 ) {
     let tolerance = 1.0 / frame.scale;
     let dash = 4.0 * f64::from(thin);
-    for layer in 0..5 {
+    // Each colour a layer, the eased marks last over them all: a sample is
+    // a few pixels long, and the next one's ends would cover its mark.
+    for layer in 0..=EASED_LAYER {
         for (p, path) in paths.iter().enumerate() {
             let reading = grained.readings.get(p).and_then(Option::as_ref);
             let mut along = 0.0;
@@ -913,18 +928,38 @@ fn draw_grained(
                 #[allow(clippy::cast_precision_loss)]
                 let n = samples.len() as f64;
                 for (j, s) in (0u32..).zip(samples) {
+                    let (t0, t1) = (f64::from(j) / n, f64::from(j + 1) / n);
+                    let (a, b) = (m.point_at(from, t0), m.point_at(from, t1));
+                    let (color, width) = grain_pen(*s, thin);
+                    if layer == EASED_LAYER {
+                        // Against the grain and cut slower than the
+                        // operation's feed, eased: white down its middle.
+                        let eased = grained
+                            .eased_below
+                            .get(p)
+                            .copied()
+                            .flatten()
+                            .is_some_and(|feed| m.feed.is_some_and(|f| f < feed));
+                        if eased && s.is_some_and(|s| s.band == Band::Against) {
+                            let mark = Pen {
+                                color: EASED,
+                                width: thin.max(width / 3),
+                                hidden,
+                                dash: None,
+                            };
+                            canvas.line(frame.screen(a), frame.screen(b), mark, 0.0);
+                        }
+                        continue;
+                    }
                     if grain_layer(*s) != layer {
                         continue;
                     }
-                    let (color, width) = grain_pen(*s, thin);
                     let pen = Pen {
                         color,
                         width,
                         hidden,
                         dash: None,
                     };
-                    let (t0, t1) = (f64::from(j) / n, f64::from(j + 1) / n);
-                    let (a, b) = (m.point_at(from, t0), m.point_at(from, t1));
                     canvas.line(frame.screen(a), frame.screen(b), pen, 0.0);
                 }
             }
@@ -1043,9 +1078,13 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
         swatch(canvas, x, y, FIXTURE, "fixture, its clearance");
     }
     if let Some(g) = grained.filter(|_| options.shown.paths) {
-        for (name, f) in &g.figures {
+        for (name, f, eased) in &g.figures {
             y += row;
             font::draw(canvas, &grain_line(name, f), (left, y), s, INK);
+            if let Some(e) = eased {
+                y += row;
+                font::draw(canvas, &eased_line(name, e), (left, y), s, INK);
+            }
         }
     }
 }
@@ -1069,6 +1108,21 @@ fn grain_line(name: &str, f: &GrainFigures) -> String {
         f.conventional,
         f.climbing,
         f.across
+    )
+}
+
+/// What easing operation `name`'s feeds against the grain did, `e`, as the
+/// legend says it: how far of the against is cut slower, the feeds there,
+/// and how far the floor held.
+fn eased_line(name: &str, e: &Eased) -> String {
+    let floor = if e.floor {
+        format!("the thinnest chip held {:.0} mm faster", e.held)
+    } else {
+        "no floor (flutes or speed not given)".to_string()
+    };
+    format!(
+        "{name}: eased {:.0} of {:.0} mm against (marked white down the middle), feed there {:.0} asked, {:.0} by the share, {:.0} eased, mm/min on average, {floor}",
+        e.eased, e.against, e.mean.asked, e.mean.share, e.mean.eased
     )
 }
 

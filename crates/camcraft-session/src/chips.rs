@@ -22,6 +22,7 @@ use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{
     AGAINST, Chips, GrainReading, Grains, Slots, State, TearOut, Unknown, slot_depth, slots,
 };
+use camcraft_core::path::grain::Eased;
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_core::setup::{Placed, grains};
@@ -371,7 +372,7 @@ pub(crate) fn findings(
         out.extend(rubbing(chips, machine));
     }
     if let Some(tear) = &worked.tear_out {
-        out.extend(tear_out(tear, met.diameter));
+        out.extend(tear_out(tear, met.diameter, op.grain_eased.as_ref()));
     }
     let kind = worked.material.map_or(MaterialKind::Hardwood, |m| m.kind);
     let limit = slot_depth(kind) * met.diameter;
@@ -451,11 +452,52 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
     })
 }
 
+/// CC255, where operation `spec` of setup `setup` asks to *Use grain
+/// direction*, its strategy has it, and `op`, as run, eased nothing for it:
+/// the stock gives no grain, is a metal, or its grain stands upright in the
+/// setup, which looks at a side of it. Its feeds are as asked.
+pub(crate) fn grain_unused(
+    job: &Job,
+    setup: &Setup,
+    spec: &camcraft_core::job::Operation,
+    op: &OperationResult,
+) -> Option<Finding> {
+    if !(spec.passes.use_grain && spec.strategy.uses().grain) || op.grain_eased.is_some() {
+        return None;
+    }
+    let why = if job.metal_of(setup).is_some() {
+        "the stock is a metal, which has no grain"
+    } else if job.grain_of(setup).is_none() {
+        "the stock does not say which way its grain runs"
+    } else {
+        "the setup looks at a side of the stock, where its grain stands upright"
+    };
+    Some(Finding {
+        level: Level::Warn,
+        code: "CC255",
+        message: format!(
+            "Use grain direction is on, but {why}: nothing was eased, every feed is as asked"
+        ),
+        detail:
+            "give the stock's material a grain, along X or Y of its layout, or turn the switch off"
+                .into(),
+        at_move: None,
+    })
+}
+
 /// CC240, where a stretch of walls cut conventional against the grain is at
 /// least as long as the bit, `diameter`, is wide: shorter, it is a corner
 /// turning through the grain.
-fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
+fn tear_out(tear: &TearOut, diameter: f64, eased: Option<&Eased>) -> Option<Finding> {
     let longest = tear.longest.filter(|s| s.length >= diameter)?;
+    // Eased, it is cut slower, not cured: said so, and how slow.
+    let eased = eased.filter(|e| e.eased > 0.0).map_or(String::new(), |e| {
+        format!(
+            "; Use grain direction eased {:.0} mm cut against the grain, the slowest at {:.0} mm/min",
+            e.eased,
+            e.slowest.map_or(0.0, |s| s.0)
+        )
+    });
     let climbing = if tear.climbing > 0.0 {
         format!(
             "; {:.0} mm more of wall against the grain is cut climbing, and not noted",
@@ -482,7 +524,7 @@ fn tear_out(tear: &TearOut, diameter: f64) -> Option<Finding> {
         detail: format!(
             "a flag, not a prediction: the grain is taken to run as the stock says, and a \
              board's wanders; cut climbing, the edge would come to the wall pressing the fibres \
-             in rather than lifting them{climbing}"
+             in rather than lifting them{climbing}{eased}"
         ),
         at_move: Some(longest.at),
     })
@@ -717,7 +759,7 @@ mod tests {
             climbing: 12.0,
             longest: Some(stretch(10.0)),
         };
-        let found = tear_out(&tear, 6.0).unwrap();
+        let found = tear_out(&tear, 6.0, None).unwrap();
         assert_eq!(found.code, "CC240");
         assert_eq!(found.at_move, Some(7));
         assert_eq!(
@@ -739,8 +781,75 @@ mod tests {
             longest: Some(stretch(5.0)),
             ..tear
         };
-        assert!(tear_out(&corner, 6.0).is_none());
-        assert!(tear_out(&TearOut::default(), 6.0).is_none());
+        assert!(tear_out(&corner, 6.0, None).is_none());
+        assert!(tear_out(&TearOut::default(), 6.0, None).is_none());
+    }
+
+    /// CC240 eased says so: cut slower, not cured, and how slow.
+    #[test]
+    fn eased_walls_are_still_noted_and_say_so() {
+        use camcraft_core::load::Stretch;
+        let stretch = Stretch {
+            at: 3,
+            from: DVec3::ZERO,
+            to: DVec3::X * 10.0,
+            length: 10.0,
+        };
+        let tear = TearOut {
+            in_material: 100.0,
+            conventional: 40.0,
+            climbing: 0.0,
+            longest: Some(stretch),
+        };
+        let eased = Eased {
+            against: 40.0,
+            eased: 38.0,
+            slowest: Some((1000.0, DVec3::ZERO)),
+            ..Eased::default()
+        };
+        let found = tear_out(&tear, 6.0, Some(&eased)).unwrap();
+        assert_eq!(found.code, "CC240");
+        assert!(
+            found.detail.ends_with(
+                "Use grain direction eased 38 mm cut against the grain, the slowest at 1000 mm/min"
+            ),
+            "{}",
+            found.detail
+        );
+    }
+
+    /// Use grain direction on, and nothing eased for want of a grain: CC255,
+    /// a warning saying why; nothing where the run eased, the switch is off,
+    /// or the strategy has none.
+    #[test]
+    fn use_grain_without_a_grain_warns() {
+        use camcraft_core::job::{Grain, GrainAxis};
+        let mut job = crate::test_support::small_job();
+        let op = crate::test_support::small_op(Some(2), 18000);
+        job.setups[0].operations[0].passes.use_grain = true;
+        let said = |job: &Job, op: &OperationResult| {
+            grain_unused(job, &job.setups[0], &job.setups[0].operations[0], op)
+        };
+        let found = said(&job, &op).unwrap();
+        assert_eq!((found.code, found.level), ("CC255", Level::Warn));
+        assert!(
+            found
+                .message
+                .contains("does not say which way its grain runs"),
+            "{}",
+            found.message
+        );
+        job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Aluminium));
+        assert!(said(&job, &op).unwrap().message.contains("is a metal"));
+        job.layouts[0].stocks[0].material = Some(Material {
+            grain: Some(Grain::Along(GrainAxis::X)),
+            ..Material::of(MaterialKind::Hardwood)
+        });
+        let mut eased = op.clone();
+        eased.grain_eased = Some(Eased::default());
+        assert!(said(&job, &eased).is_none());
+        job.setups[0].operations[0].passes.use_grain = false;
+        assert!(said(&job, &op).is_none());
     }
 
     /// A grain along the stock's X runs along the setup's X where the setup

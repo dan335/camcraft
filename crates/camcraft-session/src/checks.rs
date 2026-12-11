@@ -276,6 +276,10 @@ pub fn check(
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
             findings.extend(crate::chips::findings(op, worked, moving, clears));
+            // CC255, where it asks to use the grain and there is none to use.
+            if let (Some(spec), Some(s)) = (spec, job.setups.get(setup)) {
+                findings.extend(crate::chips::grain_unused(job, s, spec, op));
+            }
             // What cutting a metal asks of the spindle and the tool: CC251 to
             // CC253.
             findings.extend(crate::power::findings(

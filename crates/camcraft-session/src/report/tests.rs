@@ -46,6 +46,14 @@ fn span() -> Span {
     }
 }
 
+fn feeds() -> EasedFeeds {
+    EasedFeeds {
+        asked_mm_min: 2000.0,
+        share_mm_min: 1000.0,
+        eased_mm_min: 1100.0,
+    }
+}
+
 fn by_window() -> ByWindow {
     ByWindow {
         below: 1.0,
@@ -186,6 +194,18 @@ fn full() -> Document {
                 against_conventional_mm: 1.0,
                 against_climbing_mm: 1.0,
                 against_across_mm: 1.0,
+                eased: Some(EasedReport {
+                    against_mm: 3.0,
+                    eased_mm: 2.0,
+                    held_by_floor_mm: 1.0,
+                    floor_known: true,
+                    mean: feeds(),
+                    worst: Some(feeds()),
+                    worst_at: Some(glam::DVec3::ONE.into()),
+                    slowest_mm_min: Some(1000.0),
+                    slowest_at: Some(glam::DVec3::ONE.into()),
+                    longer_s: 1.0,
+                }),
             }),
         }),
     };

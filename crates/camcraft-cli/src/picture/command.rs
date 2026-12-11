@@ -87,11 +87,24 @@ fn grained(
     let figures = drawn
         .iter()
         .zip(&readings)
-        .filter_map(|(&i, r)| Some((result.operations.get(i)?.name.clone(), r.as_ref()?.figures)))
+        .filter_map(|(&i, r)| {
+            let op = result.operations.get(i)?;
+            Some((op.name.clone(), r.as_ref()?.figures, op.grain_eased))
+        })
+        .collect();
+    // The feed a stretch eased is cut slower than: its operation's own.
+    let eased_below = drawn
+        .iter()
+        .map(|&i| {
+            let op = result.operations.get(i)?;
+            op.grain_eased?;
+            op.resolved.as_ref().map(|r| r.feeds.feed)
+        })
         .collect();
     Ok(picture::Grained {
         readings,
         arrows,
+        eased_below,
         figures,
     })
 }
