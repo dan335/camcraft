@@ -18,6 +18,7 @@ camcraft-gui worker::tests::generate_times
 camcraft-session run::tests_sheets::twenty_copies_timed
 camcraft-session fixtures_round::measure
 camcraft-session fixtures_clamped::measure
+camcraft-session finish_sides::measure
 camcraft-session store::tests::what_a_store_holds
 camcraft-session store::tests::read_alone_timed
 camcraft-session proof::baseline

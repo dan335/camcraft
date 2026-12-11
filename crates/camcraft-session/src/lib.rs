@@ -29,6 +29,8 @@ mod coolant;
 mod error;
 pub mod fingerprint;
 mod finish;
+#[cfg(test)]
+mod finish_sides;
 mod fixtures;
 #[cfg(test)]
 mod fixtures_clamped;
