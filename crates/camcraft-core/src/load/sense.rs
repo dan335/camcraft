@@ -257,11 +257,11 @@ pub struct Sense {
     /// are where what it left is known ([`SurfaceTravel`]), rather than from
     /// where what it takes lies ([`Met::sides`](super::engagement::Met)).
     pub at_surface: bool,
-    /// How many passes, runs of cuts, it cuts on a side.
+    /// How many passes, runs of cuts, cut anything.
     pub passes: usize,
-    /// The first move of each pass that spends more than half its one-sided
-    /// cutting on the side it was not asked to, with that share; only where
-    /// it is asked to cut one way.
+    /// The first move of each pass that spends more than half its cutting
+    /// on the side it was not asked to, what it cuts on both sides counting
+    /// as not, with that share; only where it is asked to cut one way.
     pub against: Vec<(usize, f64)>,
     /// How many times it turns back in material, by the kind of the move
     /// after ([`Kind::index`]).
@@ -448,11 +448,14 @@ impl Sense {
             .sum()
     }
 
-    /// A pass ends: count it, and where it is asked to cut one way, whether
-    /// it spends more than half its one-sided cutting on the other side.
+    /// A pass ends: count it, where it cuts, and where it is asked to cut
+    /// one way, whether it spends more than half its cutting the other way,
+    /// what it cuts on both sides or ahead counting as not against it: most
+    /// of a pass is most of what it cuts.
     fn end_pass(&mut self, (first, sides): (usize, [f64; 3]), asked: &Asked) {
-        let [right, left, _] = sides;
-        if right + left <= 0.0 {
+        let [right, left, both] = sides;
+        let cutting = right + left + both;
+        if cutting <= 0.0 {
             return;
         }
         self.passes += 1;
@@ -461,7 +464,7 @@ impl Sense {
             Some(CutDirection::Conventional) => right,
             _ => return,
         };
-        let share = other / (right + left);
+        let share = other / cutting;
         if share > 0.5 {
             self.against.push((first, share));
         }

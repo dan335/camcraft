@@ -102,9 +102,9 @@ against the grain conventional, where they cut 1,475, 1,027 and 238 mm.
 A ring that runs both along a hollow's wall and round a boss's foot, as in
 a pocket with a dome, climbs where most of it is; one running over a top
 the stock leaves bare goes the way the rim it dips over asks. The checks
-(CC244) may still note the innermost rings on a hollow's floor, which make
-nearly all their surface on both sides and the rest the other way, and
-from the middle out the first rings round a summit.
+(CC244) may still note the innermost ring on a hollow's floor, where it
+rounds up into the wall, and a ring that runs both round a boss and along
+a wall.
 *Direction* still offers both ways, which cuts as it did, for fewer links.
 
 - Job files are format 5. A job saved before keeps its meaning: a scallop
@@ -123,17 +123,24 @@ from the middle out the first rings round a summit.
 [decision 0058](docs/decisions/0058-does-the-path-make-sense.md)). A
 finishing operation asked to climb or cut conventional is now held to how
 its edge meets the surface it leaves, the walls at its side or the ground
-under it, read as the grain's figures read it; level ground, where the
-edge has no way along the surface, counts as both. Before, a finish was
-read by where most of what it took lay, so a scallop that climbed noted
-rings that made all their surface climbing: 29 of a bowl's 130 rings,
-where now 4 of 54 are, the innermost on its floor, which make nearly all
-their surface on both sides. An operation that clears
+under it, read as the grain's figures read it, wherever a ball's, a
+bullnose's or a V-bit's end makes it; level ground, where the edge has no
+way along the surface, counts as both. Where only a cutter's upright side
+cuts, as a flat cutter's going along, its side is the one making the wall
+and is read as before. Before, a finish was read by where most of what it
+took lay, so a scallop that climbed noted rings that made all their
+surface climbing: 29 of a bowl's 130 rings, where now 1 of 63 is, the
+innermost on its floor. A pass of any operation is now noted only where
+more than half of all it cuts goes the other way, what it cuts on both
+sides counting as not; it was more than half of what it cut on one side,
+so a profile cutting a slot was noted for the few millimetres it cut on one
+side, and a ring cutting on both sides all but 1% of its way for that 1%.
+The report's `passes` counts every pass that cuts. An operation that clears
 material, a pocket, an adaptive or a facing, is still read by its chip,
 and where a ball, a bullnose or a V-bit cuts with its end that chip's side
 is now where the end's cut lies, on a wall the wall's side, rather than
 its upright side's. The report's `sides_read` says which reading an
-operation's figures are. Figures and notes change for finishes: the held
+operation's figures are. Figures and notes change: the held
 dish's 3D spiral, asked to climb, reads conventional round its boss. No
 program changes.
 

@@ -109,8 +109,11 @@ operations read.
    nothing (`climb_is_on_the_right` steps a tooth round past a strip on
    each side and reads the chip where it meets and leaves it). Noted where
    an operation is asked to cut one way and a pass, a run of cuts, spends
-   more than half its one-sided cutting on the other side: more than half
-   is the definition of mostly.
+   more than half its cutting on the other side: more than half is the
+   definition of mostly. What it cuts on both sides or ahead counts as not
+   against, so that most of a pass is most of what it cuts (from
+   2026-12-11; it was most of its one-sided cutting, so a ring cutting on
+   both sides all but 1% of its way was noted for that 1%).
 
    That is how an operation that clears material is read, where the chip
    is the point. An operation that finishes, every one that does not clear
@@ -132,6 +135,21 @@ operations read.
    the chip is taken from the terraces on the side still to finish, 29 of
    a bowl's 130 rings. The report says which reading its figures are
    (`sides_read`).
+
+   It is read at the surface only where the tool's shaped end decided the
+   sample's side (`CutOn::by_end`): a ball's, a bullnose's, a V-bit's or a
+   taper's profile cutting going along, where what the end takes lies off
+   from the surface it leaves. Where only the upright side cuts, as a flat
+   cutter's going along, the side that cuts is the side that makes the
+   wall, so its arc is already the surface's reading, and it is kept; and
+   what a flat end makes is level floor, which has no side. Read at the
+   surface there, a floor pass beside a recess's wall it did not make
+   fitted its plane through the wall's foot and called a side, and a cut
+   out in a slot as wide as its cutter read the waste's wall as much as
+   the part's: the held four-places job's floor, all 4 of its passes noted
+   at 100%, and the sheet's cut out, 11 of 23, neither true (2026-12-11).
+   A slot cuts on both sides, the part's wall and the waste's alike, and
+   is read so: which of its walls is the part's the stock does not say.
 6. **Turning back**: consecutive moves at a feed, both in material, whose
    ways where they meet, an arc's tangent, are more than a right angle
    apart; counted by the kind of the move turned into, and the time moves in

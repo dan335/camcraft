@@ -30,6 +30,7 @@ use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::engagement::{Engagement, IN_MATERIAL, nearest_cell};
+use super::sense::{SIDES, Side};
 use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::job::SpindleDirection;
 use crate::path::toolpath::{Move, Toolpath};
@@ -787,7 +788,7 @@ impl GrainReading {
         tool: &Cutter,
     ) -> Self {
         let left = Left::of(after, met.diameter);
-        let each = sampled(path, met, |i, tip, way| {
+        let each = sampled(path, met, |i, _, tip, way| {
             let Some(g) = grain.at(tip.truncate()) else {
                 return Meeting::default();
             };
@@ -890,6 +891,15 @@ impl SurfaceTravel {
     /// one whose ground, the strip between the cusps it touches, lies
     /// across its axis, nearly level, whatever way the plane through it
     /// leans.
+    ///
+    /// Read so only where the tool's shaped end decided the sample's side
+    /// ([`CutOn::by_end`](super::engagement::CutOn::by_end)): where only its
+    /// upright side cut, as a flat cutter's going along, the side it cut on
+    /// is the side the wall it makes stands, and that wall is read; a flat
+    /// end makes level floor, which has no side. Read from the material it
+    /// leaves, a flat cutter's floor pass read level floor where its side
+    /// was cutting the wall beside it, and only its stretches against a
+    /// wall where it found one standing.
     pub fn of(
         path: &Toolpath,
         met: &Engagement,
@@ -898,7 +908,20 @@ impl SurfaceTravel {
         tool: &Cutter,
     ) -> Self {
         let left = Left::of(after, met.diameter);
-        let each = sampled(path, met, |i, tip, way| {
+        let each = sampled(path, met, |i, j, tip, way| {
+            let cut = met.cut_on(i, j)?;
+            if !cut.by_end {
+                // The wall its side makes, by its normal into the air.
+                let wall = |along: DVec2| match SIDES.get(usize::from(cut.side)) {
+                    Some(Side::Right) => Some(along.perp().extend(0.0)),
+                    Some(Side::Left) => Some((-along.perp()).extend(0.0)),
+                    _ => None,
+                };
+                return Some(
+                    way.and_then(wall)
+                        .map_or(Travel::Across, |normal| Travel::at(normal, way, spindle)),
+                );
+            }
             let walls = standing(&left, met.met(i).walls, (tip, way));
             if walls == [None, None] {
                 let (normal, touching) = left.touched(tool, tip)?;
@@ -940,13 +963,14 @@ impl SurfaceTravel {
 }
 
 /// Each move of `path`, as `met` read what its tool met, sample by sample,
-/// `read` of the move's place, where the sample's tip is and which way it
-/// goes along the level, where it goes any way along it: nothing for a
-/// sample in no material, and no samples for a move that met none.
+/// `read` of the move's place, the sample's among its, where its tip is and
+/// which way it goes along the level, where it goes any way along it:
+/// nothing for a sample in no material, and no samples for a move that met
+/// none.
 fn sampled<T: Send>(
     path: &Toolpath,
     met: &Engagement,
-    read: impl Fn(usize, DVec3, Option<DVec2>) -> T + Sync,
+    read: impl Fn(usize, usize, DVec3, Option<DVec2>) -> T + Sync,
 ) -> Vec<Vec<Option<T>>> {
     let steps: Vec<(usize, Option<DVec3>, &Move)> = path
         .steps()
@@ -972,7 +996,7 @@ fn sampled<T: Send>(
                         .map(DVec3::truncate)
                         .filter(|d| d.length() > LEVEL)
                         .map(DVec2::normalize);
-                    Some(read(i, tip, way))
+                    Some(read(i, j as usize, tip, way))
                 })
                 .collect()
         })

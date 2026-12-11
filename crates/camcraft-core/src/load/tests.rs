@@ -2330,6 +2330,24 @@ fn a_finish_is_held_to_its_way_at_the_surface_it_makes() {
         across > 0 && climbing + conventional == 0,
         "{climbing} {across} {conventional}"
     );
+    // A flat cutter's side cut, its material on the left: only its upright
+    // side cuts, and the wall it makes is on the side it cuts on, so it is
+    // conventional with a clockwise spindle, read from its side whatever
+    // the material it leaves says, even where a later pass took the wall.
+    let (path, met, after) = along_a_side_cut(2000.0);
+    let total = |s: &SurfaceTravel| {
+        (0..path.len())
+            .map(|i| s.of_move(i))
+            .fold([0; 3], |a, m| [a[0] + m[0], a[1] + m[1], a[2] + m[2]])
+    };
+    for left in [after, stock(0.132, |_| -3.0)] {
+        let [climbing, across, conventional] =
+            total(&SurfaceTravel::of(&path, &met, cw, &left, &flat()));
+        assert!(
+            conventional > 0 && climbing + across == 0,
+            "{climbing} {across} {conventional}"
+        );
+    }
 }
 
 /// Along a side cut with its wall on the left, the grain at 45° to it: cut

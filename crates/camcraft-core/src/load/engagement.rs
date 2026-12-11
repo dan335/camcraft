@@ -225,6 +225,9 @@ pub struct Engagement {
     /// Each sample's leading `f · n`, in [`LEAD_SCALE`]ths; at least one
     /// where anything was in material.
     leads: Vec<u8>,
+    /// Each sample's side, beside its lead: [`CutOn::pack`]ed, or
+    /// [`CutOn::NONE`] where it cut on none going along.
+    cut_on: Vec<u8>,
     /// The tool's diameter, in millimetres.
     pub diameter: f64,
     /// How many flutes the tool has, where the job says.
@@ -318,6 +321,63 @@ impl Engagement {
             .iter()
             .map(|&q| (q > 0).then(|| f64::from(q) / LEAD_SCALE))
     }
+
+    /// Which side sample `j` of move `i` cut on going along, and what of the
+    /// tool decided it ([`Sample::cuts_on`]): nothing where it cut on none,
+    /// or the move has no such sample.
+    pub fn cut_on(&self, i: usize, j: usize) -> Option<CutOn> {
+        let m = self.met(i);
+        if j >= m.samples as usize {
+            return None;
+        }
+        self.cut_on
+            .get(m.first as usize + j)
+            .copied()
+            .and_then(CutOn::unpack)
+    }
+
+    /// Forget every sample from `first` on.
+    fn forget_from(&mut self, first: usize) {
+        self.leads.truncate(first);
+        self.cut_on.truncate(first);
+    }
+}
+
+/// Which side of the way it goes a sample cut on, and what of the tool
+/// decided it ([`Sample::cuts_on`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CutOn {
+    /// The side, by its place in [`super::sense::SIDES`].
+    pub side: u8,
+    /// Whether the tool's shaped end decided it: a ball's, a bullnose's, a
+    /// V-bit's or a taper's profile cutting going along, which cuts the
+    /// surface it leaves where what it takes lies off from it. Else only
+    /// the upright side cut, as a flat cutter's going along, and its arc
+    /// decided: the side that cuts is the side that makes the wall.
+    pub by_end: bool,
+}
+
+impl CutOn {
+    /// Kept for a sample that cut on no side going along.
+    const NONE: u8 = 3;
+    /// The bit kept where the end decided.
+    const BY_END: u8 = 4;
+
+    /// As kept, in a byte.
+    fn pack(on: Option<Self>) -> u8 {
+        on.map_or(Self::NONE, |c| {
+            c.side | if c.by_end { Self::BY_END } else { 0 }
+        })
+    }
+
+    /// As [`CutOn::pack`] kept it.
+    fn unpack(b: u8) -> Option<Self> {
+        let side = b & !Self::BY_END;
+        (side < Self::NONE).then_some(Self {
+            side,
+            by_end: b & Self::BY_END != 0,
+        })
+    }
 }
 
 /// What one sample of a move met: the largest `f · n` over the elements that
@@ -380,6 +440,16 @@ impl Sample {
             });
         }
         (self.arc > 0.0).then_some(self.side)
+    }
+
+    /// [`Sample::cuts_on`], with whether the tool's shaped end decided it:
+    /// never a level end's, which cuts only going down, all of it alike, and
+    /// leaves level floor, `level` saying whether the tool's end is so.
+    pub(crate) fn cut_on(&self, level: bool) -> Option<CutOn> {
+        self.cuts_on().map(|side| CutOn {
+            side,
+            by_end: !level && self.profile.0 > 0.0,
+        })
     }
 }
 
@@ -969,6 +1039,7 @@ impl Recorder {
         for found in samples {
             let Some(s) = found else {
                 self.record.leads.push(0);
+                self.record.cut_on.push(CutOn::NONE);
                 continue;
             };
             any = true;
@@ -977,10 +1048,9 @@ impl Recorder {
             self.record.leads.push(q);
             met.depth = met.depth.max(s.depth as f32);
             met.arc = met.arc.max(s.arc as f32);
-            if let Some(n) = s
-                .cuts_on()
-                .and_then(|side| met.sides.get_mut(usize::from(side)))
-            {
+            let on = s.cut_on(self.level);
+            self.record.cut_on.push(CutOn::pack(on));
+            if let Some(n) = on.and_then(|c| met.sides.get_mut(usize::from(c.side))) {
                 *n += 1;
             }
             met.walls |= s.walls;
@@ -989,13 +1059,13 @@ impl Recorder {
             }
         }
         if !any {
-            self.record.leads.truncate(first);
+            self.record.forget_from(first);
             return;
         }
         // A move's first sample is kept as a `u32`: past that, the move is
         // not kept, and counted.
         let Ok(first) = u32::try_from(first) else {
-            self.record.leads.truncate(first);
+            self.record.forget_from(first);
             self.record.unread += 1;
             return;
         };
@@ -1037,7 +1107,7 @@ impl Recorder {
                 "move {at} is cut after another was read"
             );
             *m = Met::default();
-            self.record.leads.truncate(first);
+            self.record.forget_from(first);
         }
         if cut.removed > 0.0 {
             if self.record.moves.len() <= at {

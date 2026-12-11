@@ -3003,12 +3003,16 @@ program. Each note names its worst move, which the app goes to.
 - **Which side** (CC244): the time the tool cuts climbing, conventional,
   or both. An operation that finishes, all but those that clear material
   (pocket, adaptive, facing), is read at the surface it makes, as the
-  grain's figures read it: each wall it leaves at its side, else the ground
+  grain's figures read it, wherever a ball's, a bullnose's, a V-bit's or a
+  taper's shaped end cuts: each wall it leaves at its side, else the ground
   where it touches what it leaves, and how the edge meets that surface as
   the tool goes. Climbing, the edge comes to the surface against the way
   the tool goes, pressing its fibres in; conventional, with it. On level
   ground the edge has no way along the surface, and a wall on each side, as
-  in a slot, is met each its own way: both. An operation that clears,
+  in a slot, is met each its own way: both. Where only the tool's upright
+  side cuts, as a flat cutter's going along, the side that cuts is the one
+  that makes the wall, and it is read by its chip as below; a flat end
+  makes level floor, which has no side. An operation that clears,
   where the chip is the point, is read from where what it takes lies: where
   a ball's, a bullnose's or a V-bit's end cuts, the side most of what that
   end cuts lies on; where only the tool's side cuts, as a flat cutter's
@@ -3016,7 +3020,8 @@ program. Each note names its worst move, which the app goes to.
   clockwise, as `M3` turns it, the right is climb, a tooth meeting the
   material where its chip is thickest and leaving it at the wall. Noted
   where an operation is asked to cut one way and a pass, a run of cuts,
-  spends more than half its one-sided cutting the other way.
+  spends more than half its cutting the other way, what it cuts on both
+  sides or ahead counting as not.
 - **Turning back**: consecutive moves in material whose ways differ by
   more than a right angle, counted by the kind of move turned into, and how
   much longer moves in material take on the machine than at the feeds
@@ -3105,7 +3110,7 @@ with.
 | CC241 | note    | helix or ramp entries that took less than the tool's own body sunk as deep |
 | CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet material |
 | CC243 | note    | lifts that could have stayed down: straight across would have cut nothing |
-| CC244 | note    | passes asked to cut one way that spend more than half their one-sided cutting the other |
+| CC244 | note    | passes asked to cut one way that spend more than half their cutting the other way, cutting on both sides counting as not |
 | CC245 | note    | a finishing operation cutting deeper than its whole bit           |
 | CC246 | note    | more than half the time in material at the ramp or plunge feed    |
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |

@@ -245,7 +245,7 @@ pub(crate) fn findings(
             )
         } else {
             (
-                "their one-sided cutting",
+                "their cutting",
                 "with the spindle turning clockwise, climbing has the material on the tool's \
                  right as it goes",
             )
