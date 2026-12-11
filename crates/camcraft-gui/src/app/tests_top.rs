@@ -235,8 +235,8 @@ fn a_warned_setups_dot_opens_its_checks() {
     h.run_steps(3);
     let dot = |h: &Harness<'_, App>| {
         let row = button(h, &setup).rect();
-        // The dot's slot is 10 points wide, a spacing before the row.
-        egui::pos2(row.left() - crate::ui::theme::SPACE_3 - 5.0, row.center().y)
+        // The status column is 14 points wide, 4 after the row's reach.
+        egui::pos2(row.right() + 4.0 + 7.0, row.center().y)
     };
     let at = dot(&h);
     h.hover_at(at);

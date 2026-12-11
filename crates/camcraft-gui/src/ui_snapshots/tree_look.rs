@@ -57,7 +57,11 @@ fn in_sight(h: &mut Harness<'_, App>, what: &str, over: &mut Vec<String>) {
         .query_all_by(|n| {
             matches!(
                 n.role(),
-                Role::Label | Role::Button | Role::CheckBox | Role::ComboBox | Role::ProgressIndicator
+                Role::Label
+                    | Role::Button
+                    | Role::CheckBox
+                    | Role::ComboBox
+                    | Role::ProgressIndicator
             ) && std::iter::successors(n.parent(), |p| p.parent()).any(|p| p.locate().0 == inside)
         })
         .map(|n| {
@@ -73,9 +77,9 @@ fn in_sight(h: &mut Harness<'_, App>, what: &str, over: &mut Vec<String>) {
     // say rather than lay out a widget for each word); else every label
     // and button there but the +'s and the bars, whose percent is a label
     // of its own beside them.
-    let drawn = h.ctx.data(|d| {
-        d.get_temp::<Vec<(String, egui::Rect)>>(egui::Id::new("tree-texts-drawn"))
-    });
+    let drawn = h
+        .ctx
+        .data(|d| d.get_temp::<Vec<(String, egui::Rect)>>(egui::Id::new("tree-texts-drawn")));
     let texts: Vec<(String, egui::Rect)> = drawn.map_or_else(
         || {
             nodes
@@ -94,7 +98,10 @@ fn in_sight(h: &mut Harness<'_, App>, what: &str, over: &mut Vec<String>) {
     let mut rows: Vec<f32> = texts.iter().map(|(_, r)| r.center().y).collect();
     rows.sort_by(f32::total_cmp);
     rows.dedup_by(|a, b| (*a - *b).abs() < 6.0);
-    let words: usize = texts.iter().map(|(l, _)| l.split_whitespace().count()).sum();
+    let words: usize = texts
+        .iter()
+        .map(|(l, _)| l.split_whitespace().count())
+        .sum();
     // The +'s drawn, where the tree says which; else every one there.
     let plusses = h
         .ctx
@@ -118,12 +125,19 @@ fn in_sight(h: &mut Harness<'_, App>, what: &str, over: &mut Vec<String>) {
         .collect();
     let widgets: Vec<(String, egui::Rect)> = nodes.into_iter().map(|(l, r, _)| (l, r)).collect();
     let apart = |a: &egui::Rect, b: &egui::Rect| !a.shrink(0.5).intersects(b.shrink(0.5));
-    for list in [&pieces, &widgets] {
-        for (i, (a, ra)) in list.iter().enumerate() {
-            for (b, rb) in list.iter().skip(i + 1) {
-                if !apart(ra, rb) {
-                    over.push(format!("{what}: '{a}' {ra:?} over '{b}' {rb:?}"));
-                }
+    for (i, (a, ra)) in pieces.iter().enumerate() {
+        for (b, rb) in pieces.iter().skip(i + 1) {
+            if !apart(ra, rb) {
+                over.push(format!("{what}: '{a}' {ra:?} over '{b}' {rb:?}"));
+            }
+        }
+    }
+    // A widget may hold another whole, as a row holds the bar of its run;
+    // two lying partly over each other lie over each other.
+    for (i, (a, ra)) in widgets.iter().enumerate() {
+        for (b, rb) in widgets.iter().skip(i + 1) {
+            if !apart(ra, rb) && !ra.contains_rect(*rb) && !rb.contains_rect(*ra) {
+                over.push(format!("{what}: '{a}' {ra:?} over '{b}' {rb:?}"));
             }
         }
     }
@@ -148,7 +162,7 @@ fn look(h: &mut Harness<'_, App>, name: &str, over: &mut Vec<String>) {
 /// Click at `at`, as a pointer would, without asking what is there.
 fn click_at(h: &mut Harness<'_, App>, at: egui::Pos2) {
     h.hover_at(at);
-    h.run();
+    h.run_steps(1);
     for pressed in [true, false] {
         h.input_mut().events.push(egui::Event::PointerButton {
             pos: at,
@@ -156,7 +170,7 @@ fn click_at(h: &mut Harness<'_, App>, at: egui::Pos2) {
             pressed,
             modifiers: egui::Modifiers::NONE,
         });
-        h.run();
+        h.run_steps(1);
     }
     h.run_steps(2);
 }
@@ -311,6 +325,16 @@ fn tree_look() {
     settle(&mut h);
     thin(&mut h, THIN);
     look(&mut h, "tree_look_thin", &mut over);
+    // And with Models and Layouts folded, so its setups are in sight, the
+    // second setup selected.
+    for label in ["Layouts", "Models"] {
+        let row = topmost(&h, label);
+        click_at(&mut h, egui::pos2(row.left() - 8.0, row.center().y));
+    }
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Setup("top copy".into()));
+    }
+    look(&mut h, "tree_look_thin_setups", &mut over);
 
     // A new job, nothing in it yet.
     let mut h = harness_of(OPENING, 1.0);
@@ -320,6 +344,40 @@ fn tree_look() {
     look(&mut h, "tree_look_new_job", &mut over);
 
     assert!(over.is_empty(), "{}", over.join("\n"));
+}
+
+/// Every status a row of the tree shows, at once, as the tree draws them,
+/// in the dark theme and the light.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tree_look_statuses() {
+    let mut themed = false;
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(320.0, 860.0))
+        .wgpu_setup(graphics())
+        .build_ui(move |ui| {
+            // The fonts are bound from the frame after.
+            if !themed {
+                crate::ui::theme::apply(ui.ctx());
+                ui.ctx().request_repaint();
+                themed = true;
+                return;
+            }
+            egui::Frame::new()
+                .fill(ui.visuals().panel_fill)
+                .inner_margin(egui::Margin::same(8))
+                .show(ui, crate::browser::every_status);
+        });
+    h.run_steps(4);
+    shoot(&mut h, "tree_look_statuses");
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "catppuccin-latte")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    crate::ui::theme::set_palette(&h.ctx.clone(), light);
+    h.run_steps(4);
+    shoot(&mut h, "tree_look_statuses_light");
 }
 
 /// A setup's panel, where it says which layout the setup cuts: the jig's,

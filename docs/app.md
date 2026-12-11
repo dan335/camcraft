@@ -158,31 +158,54 @@ Every operation that was planned is built.
 
 ## The tree
 
-First the Job row, the job itself, with its unit beside it in quiet text
-(*mm* or *in*) and no twisty; choosing it shows the job's panel, where the
-unit is changed, and right-clicking it offers *Save*, *Show in folder*
-(its file, once saved) and *Log*. It is the tree's first row, so the arrow keys reach
-it from Variables, and Enter or Space chooses it. As anything chosen does,
-it shows its panel whether Simulate is on or not, and leaves the view as it
-was ([decision 0093](decisions/0093-what-is-shown.md)).
+At the top, *Job*, the job itself, is the tree's title, in larger type,
+with its unit at its right in quiet figures (*mm* or *in*) and no twisty;
+choosing it shows the job's panel, where the unit is changed, and
+right-clicking it offers *Save*, *Show in folder* (its file, once saved)
+and *Log*. It is the tree's first row, so the arrow keys reach it from
+Variables, and Enter or Space chooses it. As anything chosen does, it shows
+its panel whether Simulate is on or not, and leaves the view as it was
+([decision 0093](decisions/0093-what-is-shown.md)).
 
-A row that can have something added has a quiet + at the right end of the
+How the tree is drawn is [decision 0095](decisions/0095-how-the-tree-is-drawn.md)'s.
+Below the title, five sections, each a heading in small spaced capitals
+(folded, with how many it holds beside it), a hairline and some room above it, as the
+panels' own sections are. A heading folds and opens its section by the
+chevron at its left, is chosen and right-clicked as a row is, and takes
+what is dropped on it. Each thing in a section is a row: its chevron where
+it holds anything, a small picture of what kind of thing it is, its name;
+then, at the right end of the tree, in columns, its second-rank words (a
+time, a machine, *untested*, *no tool*), its status, and its +. The
+pictures are in the text's own colour, colour being kept for status: a
+variable's *x*; a box for a model, wherever it stands; a wall of blocks for a
+stock; panels for a layout; three axes for a setup; for an operation its
+family's, layers for clearing, a wave for a finish over the surface, a
+curve for one along an outline in 2D, a ringed dot for holes; and a page
+of code for an NC program. An operation's place stands quiet before its
+name.
+
+A row that can have something added has a + at the right end of the
 tree, the +'s in one column: Variables, Models, Layouts and each layout's
-Stocks and Models, Setups and each setup, and NC programs. Where the row adds one thing, the + adds
+Stocks and Models, Setups and each setup, and NC programs. A heading's +
+always shows, as does a layout's empty Stocks or Models'; a thing's shows
+while its row is under the pointer, chosen, or has the keyboard, and Tab
+reaches it all the same. Where the row adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
 stock*, *New setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
 same words as the row's right-click menu: Models' *Add models…* and *Add
 box*, a layout's Models' the job's models it does not lay and *Add model
 files…*, a setup's groups of operations.
-In a narrow tree a long name gives way to the +. From the keyboard, Space or
+In a narrow tree the name wins: the second-rank words give way, the
+leftmost first, and what gave way is said on hovering the row; only then is
+a long name shortened, and never under the +. From the keyboard, Space or
 Enter presses a + that has the keyboard, and the **+** key (or **=**, on the
 same key on many keyboards) presses the + of the row that has the keyboard,
 or of the row chosen while nothing has it; a menu it opens is gone through
 with the arrow keys, and Enter picks. Generating every setup again stays in
-the Setups row's right-click menu: no small picture says it without meaning
-something else in the app.
+the Setups heading's right-click menu: no small picture says it without
+meaning something else in the app.
 
-Under the Job row five groups: Variables, first, since everything below can read them;
+The five sections: Variables, first, since everything below can read them;
 Models, the shapes the job's files hold; Layouts, each layout with two
 groups under it, Stocks, its blocks of material, and Models, the models
 it lays, each where it places it
@@ -191,9 +214,10 @@ it lays, each where it places it
 operations; and
 NC programs, the job's programs for its machines (its outputs, `[[output]]`
 in the job file), each with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
-layout's two groups are shown when they hold nothing, and fold as any
-group does; a click on one selects its layout, there being nothing of the
-group's own to show. A model laid on a sheet says beside it *on* and the sheet's
+layout's two groups are small quiet lines, lighter than a heading and with
+no picture; one holding nothing says *none*, keeps its +, and still takes
+what is dropped on it. They fold as any group does; a click on one selects
+its layout, there being nothing of the group's own to show. A model laid on a sheet says beside it *on* and the sheet's
 name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
 layout*; a layout for *New stock*, *Add model* (any of the job's models it
@@ -216,24 +240,37 @@ hovering. A click on the tree's empty space, below its last row, selects
 the job too.
 The tree has the whole left column, down to the dock, and scrolls where its
 rows need more.
-Each setup and each operation has its own status dot (not run, running with
-progress, verified, warnings, refused, out of date, turned off). A setup cut on
+Each setup and each operation has its status in one place, a dot in the
+status column at the right end of its row, just before the +: hollow and
+grey not generated, a spinner while generating, filled green generated and
+passing its checks, filled amber with warnings, filled red refused, hollow
+amber out of date, hollow red failed, a dash turned off; an NC program's
+says whether it has been output and is still what the job makes. What a
+dot means is said on hovering it, and a setup's warnings or refusal open
+its checks on a click. While a setup or an operation is generated, its
+second rank has a thin bar with its percent, or what it is doing where
+nothing yet measures it. A setup cut on
 more than one machine (its NC programs name more than one) is generated for
 each, one machine at a time, the one shown first: what a machine cannot change
 is worked out once, and each other machine's run keeps it and reads it anew,
 the rest of the tool against the material, the times and the chips on that
 machine. Only an operation that keeps the shank and holder clear (its Shaft
 and Holder not off) or feeds from the cut, and those after it, is worked out
-for each. Its dot is whichever of its runs asks most to be looked at, and beside it
-the tree says which machine's run the view shows (*on router*). A right-click
+for each. Its dot is whichever of its runs asks most to be looked at, and in its
+second rank the tree says which machine's run the view shows (*on router*). A right-click
 selects its row, as a click does, then opens its menu, so the panel and the
 view are what the menu's command is about; the menu adds, duplicates, moves
 up or down, removes, and turns an operation off or on; a model not found can
-be found elsewhere. A + selects nothing. The setup the view shows has its
-name in bold; while a model or a layout is shown, none has, and the view's
-caption says what is shown. While Simulate is on, the operation the playhead
-is in has a small light mark before its dot, the timeline's playhead in
-small (*the playhead is in this operation* on hovering): it follows the
+be found elsewhere. A + selects nothing. The row chosen is lit across the whole tree, with the
+accent down its left edge; a row under the pointer is shaded, more quietly.
+The setup the view shows has its name in SemiBold and its picture in the
+text's full colour, and is not lit for being shown, so it is told from the
+row chosen at a glance; while a model or a layout is shown, none is, and the view's caption
+says what is shown. While Simulate is on, the operation the playhead is in
+has a small mark at the left end of its row, in the chevron's room, far
+from its status: the timeline's playhead in small, a head on a line in the
+accent (*the playhead is in
+this operation* on hovering): it follows the
 playhead as it plays or is moved, and playing never changes what is
 selected. Selecting a setup shows all its toolpaths, an operation only its
 own.

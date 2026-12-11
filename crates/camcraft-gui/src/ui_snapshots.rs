@@ -1455,18 +1455,24 @@ fn setup_starts_from_nothing() {
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
     h.run_steps(4);
-    // In the tree, and in the panel's refusal.
-    for want in [
-        "'top' has nothing to generate",
-        "setup 'bottom' starts from what setup 'top' left",
-    ] {
-        assert!(
-            h.query_all_by(|n| n.value().is_some_and(|v| v.starts_with(want)))
-                .next()
-                .is_some(),
-            "{want}"
-        );
-    }
+    // In the tree, which paints its words and keeps what it drew for the
+    // tests, and in the panel's refusal.
+    let want = "'top' has nothing to generate";
+    assert!(
+        h.ctx
+            .data(|d| d.get_temp::<Vec<(String, egui::Rect)>>(egui::Id::new("tree-texts-drawn")))
+            .unwrap_or_default()
+            .iter()
+            .any(|(text, _)| text == want),
+        "{want}"
+    );
+    let want = "setup 'bottom' starts from what setup 'top' left";
+    assert!(
+        h.query_all_by(|n| n.value().is_some_and(|v| v.starts_with(want)))
+            .next()
+            .is_some(),
+        "{want}"
+    );
     shoot(&mut h, "setup_starts_from_nothing");
 }
 

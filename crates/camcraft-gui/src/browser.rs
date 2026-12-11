@@ -5,18 +5,20 @@
 //! with the setups it writes.
 //!
 //! Clicking selects, and the properties panel edits what is selected; the
-//! Job row, or a click on the tree's empty space, selects the job itself.
-//! The + at the right end of a row that can have something added adds it, or
-//! opens a menu of what it can; the + key does the same for the row chosen.
-//! The + selects nothing. A right-click selects its row, then opens its menu,
-//! which adds too, and copies, moves and removes. Each
-//! setup shows where it stands: not run, running, verified, with warnings,
-//! refused, or out of date since it ran, for whichever of its machines asks
-//! most to be looked at. Each NC program shows whether it has been output
-//! and is still what the job makes ([decision 0075]).
+//! Job, the tree's title, or a click on the tree's empty space, selects the
+//! job itself. The + at the right end of a row that can have something
+//! added adds it, or opens a menu of what it can; the + key does the same
+//! for the row chosen. The + selects nothing. A right-click selects its
+//! row, then opens its menu, which adds too, and copies, moves and removes.
+//! Each setup shows where it stands: not run, running, verified, with
+//! warnings, refused, or out of date since it ran, for whichever of its
+//! machines asks most to be looked at. Each NC program shows whether it has
+//! been output and is still what the job makes ([decision 0075]). How each
+//! row is drawn is [`look`]'s ([decision 0095]).
 //!
 //! [decision 0075]: ../../../docs/decisions/0075-nc-programs.md
 //! [decision 0091]: ../../../docs/decisions/0091-layouts.md
+//! [decision 0095]: ../../../docs/decisions/0095-how-the-tree-is-drawn.md
 
 use std::cell::RefCell;
 
@@ -37,6 +39,12 @@ use crate::ui::widgets::{self, hint_text};
 use crate::view::scene::clock;
 
 mod drag;
+mod look;
+
+// What the playhead's mark says, which the tests of the app look for.
+#[cfg(all(test, feature = "ui-snapshots"))]
+pub(crate) use look::PLAYHEAD_HERE;
+use look::{Adds, Kind, Look, Piece, Rank, Row, Style};
 
 /// Something the tree asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -240,15 +248,13 @@ fn stage_text(d: &Document, name: &str) -> Option<String> {
 
 /// The thin bar and what it says on the row of setup `name` while its run,
 /// for the machine it is shown for, is in flight, or with `op` on the row
-/// of that operation of it while it is worked on ([`progress::row_bar`]):
+/// of that operation of it while it is worked on ([`progress::row_track`]):
 /// how far it has got, or what it is doing where nothing yet measures it.
-/// Whether it drew one: the row then says nothing else of its run. The only
-/// place a row of the tree shows generating.
-fn worked_on(ui: &mut egui::Ui, d: &Document, name: &str, op: Option<usize>) -> bool {
+/// Where there is one, the row says nothing else of its run. The only place
+/// a row of the tree shows generating.
+fn worked_on(d: &Document, name: &str, op: Option<usize>) -> Option<Piece> {
     let machine = d.shown_machine_of(name);
-    let Some(bar) = d.bar_of(name, machine.as_deref()) else {
-        return false;
-    };
+    let bar = d.bar_of(name, machine.as_deref())?;
     let since = bar.since.map(widgets::elapsed).unwrap_or_default();
     match op {
         None => {
@@ -261,150 +267,42 @@ fn worked_on(ui: &mut egui::Ui, d: &Document, name: &str, op: Option<usize>) -> 
                 },
             };
             let hover = format!("{} · {since}", progress::doing(&bar));
-            progress::row_bar(ui, share, &text, &hover);
+            Some(Piece::new(Rank::Bar(share, text)).hover(hover))
         }
         Some(i) => {
-            let Some(segment) = bar.ops.iter().find(|s| s.index == i) else {
-                return false;
-            };
+            let segment = bar.ops.iter().find(|s| s.index == i)?;
             let Part::Working { done, .. } = segment.part else {
-                return false;
+                return None;
             };
             let hover = progress::part_text(segment.part);
-            progress::row_bar(ui, Some(done), &progress::percent(done), &hover);
+            Some(Piece::new(Rank::Bar(Some(done), progress::percent(done))).hover(hover))
         }
     }
-    true
 }
 
-/// Text quieter than a row's, and smaller, beside it.
-fn beside(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    ui.label(hint_text(text).size(theme::TEXT_SM))
-}
-
-/// A row reading `text` that selects `selection`, clicked or right-clicked:
-/// a right-click selects it before its menu acts, so the panel and the view
-/// are what the menu's command is about ([decision 0093]).
+/// Row `r`, clicked or right-clicked, selects `selection`: a right-click
+/// selects it before its menu acts, so the panel and the view are what the
+/// menu's command is about ([decision 0093]).
 ///
 /// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
-fn row(
-    ui: &mut egui::Ui,
-    doc: &Document,
-    selection: Selection,
-    text: impl Into<egui::WidgetText>,
-    edits: &RefCell<Vec<Edit>>,
-) -> egui::Response {
-    let r = ui.selectable_label(doc.selection == selection, text);
+fn selects(r: &egui::Response, selection: Selection, edits: &RefCell<Vec<Edit>>) {
     if r.clicked() || r.secondary_clicked() {
         edits.borrow_mut().push(Edit::Select(selection));
     }
-    r
 }
 
-/// What a row's + adds.
-enum Adds<'a> {
-    /// One thing, named: the + adds it at once, and says so on hovering it.
-    One(&'a str, Box<dyn FnOnce() + 'a>),
-    /// Several, in the menu the + opens: what they are, on hovering it, and
-    /// the menu's items, the same as the row's right-click menu offers.
-    Menu(&'a str, Box<dyn FnOnce(&mut egui::Ui) + 'a>),
-}
-
-/// A row with a + at the right end of the tree, quiet, where it lines up
-/// with every other row's. `body` lays out the rest of the row in the room
-/// left, the name shortened where the tree is narrow, and returns the row's
-/// own response; `chosen` is whether the row is selected. The + adds what
-/// `adds` says when it is clicked, pressed with Space or Enter, or on the +
-/// key ([`plus_key`]); a menu it opens is gone through with the arrows and
-/// Enter.
-fn with_plus(
-    ui: &mut egui::Ui,
-    chosen: bool,
-    body: impl FnOnce(&mut egui::Ui) -> egui::Response,
-    adds: Adds<'_>,
-) -> egui::Response {
-    let about = match &adds {
-        Adds::One(about, _) | Adds::Menu(about, _) => *about,
-    };
-    // To the tree's right edge as far as it is seen, whatever else is wide.
-    let right = ui.max_rect().right().min(ui.clip_rect().right());
-    let size = egui::vec2(
-        (right - ui.cursor().left()).max(0.0),
-        ui.spacing().interact_size.y,
-    );
-    let (row, plus) = ui
-        .allocate_ui_with_layout(
-            size,
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
-                let plus = widgets::icon_button(ui, widgets::Icon::Plus, about);
-                let row = ui
-                    .with_layout(egui::Layout::left_to_right(egui::Align::Center), body)
-                    .inner;
-                (row, plus)
-            },
-        )
-        .inner;
-    let key = plus_key(ui, chosen, &row, &plus);
-    match adds {
-        Adds::One(_, add) => {
-            if plus.clicked() || key {
-                add();
-            }
-        }
-        Adds::Menu(_, items) => {
-            if key {
-                egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&plus));
-                plus.request_focus();
-            }
-            egui::Popup::menu(&plus).show(items);
-        }
-    }
-    row
-}
-
-/// Whether the + key, or the = key it shares on many keyboards, is pressed
-/// for a row whose response is `row` and whose + is `plus`: while either has
-/// the keyboard, or while nothing has it and the row is `chosen`.
-fn plus_key(ui: &egui::Ui, chosen: bool, row: &egui::Response, plus: &egui::Response) -> bool {
-    let ours =
-        row.has_focus() || plus.has_focus() || (chosen && ui.memory(|m| m.focused().is_none()));
-    ours && ui.input(|i| {
-        !i.modifiers.command
-            && !i.modifiers.alt
-            && (i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals))
-    })
-}
-
-/// A group or item with children, open by default.
-fn branch(
-    ui: &mut egui::Ui,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    header: impl FnOnce(&mut egui::Ui),
-    body: impl FnOnce(&mut egui::Ui),
-) {
-    let id = ui.make_persistent_id(id);
-    let shown =
-        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
-            .show_header(ui, header);
-    let open = shown.is_open();
-    let (_, head, _) = shown.body(body);
-    if !open {
-        drag::open_after_rest(ui, id, head.response.rect);
-    }
-}
-
-/// A row without children, lined up with those that have them. Returns where
-/// it is, across the whole width of the tree.
-fn leaf(ui: &mut egui::Ui, body: impl FnOnce(&mut egui::Ui)) -> egui::Rect {
-    let line = ui
-        .horizontal(|ui| {
-            ui.add_space(ui.spacing().indent);
-            body(ui);
-        })
-        .response
-        .rect;
-    egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), line.y_range())
+/// A section's heading, `name`, holding `count`, selecting `selection`: kept
+/// under `salt` across frames, folded and opened by its twisty.
+fn section<'a>(
+    d: &Document,
+    salt: &str,
+    name: &str,
+    (selection, count): (&Selection, usize),
+) -> Row<'a> {
+    Row::new(Style::Section, egui::Id::new(("tree", salt, d.id)), name)
+        .selected(d.selection == *selection)
+        .count(count)
+        .branch()
 }
 
 /// The tree for `doc`, its variables' values shown in `m`, down to the foot
@@ -417,7 +315,10 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     // A row too long for a narrow tree is shortened, not let run past its
     // edge, where it would push the +'s out of sight.
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+    // The rows lie edge to edge, so the light of one meets the next's.
+    ui.spacing_mut().item_spacing.y = 0.0;
     drag::begin(ui.ctx());
+    look::begin(ui);
     // Where the tree is drawn and what of it is in sight, for the pictures'
     // checks that nothing in it lies over another.
     ui.data_mut(|d| {
@@ -454,24 +355,30 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     actions.into_inner()
 }
 
-/// The job's own row, above the groups and lined up with them, with no
-/// twisty: the job is everything below it. Its unit is said beside it, and
-/// its panel is where the unit is changed. Its menu saves the job and shows
-/// its file in its folder.
+/// The job, the tree's title, above its sections, with no twisty: the job
+/// is everything below it. Its unit is said at its right, and its panel is
+/// where the unit is changed. Its menu saves the job and shows its file in
+/// its folder.
 fn job(
     ui: &mut egui::Ui,
     d: &Document,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
-    leaf(ui, |ui| {
-        let r = row(ui, d, Selection::Job, "Job", edits).help(&topics::app::JOB);
-        beside(
-            ui,
-            match d.job.unit {
-                LengthUnit::Mm => "mm",
-                LengthUnit::Inch => "in",
-            },
-        );
+    let unit = match d.job.unit {
+        LengthUnit::Mm => "mm",
+        LengthUnit::Inch => "in",
+    };
+    let drawn = look::row(
+        ui,
+        Row::new(Style::Title, egui::Id::new(("tree", "job", d.id)), "Job")
+            .selected(d.selection == Selection::Job)
+            .rank(
+                Piece::new(Rank::Figure(unit.into())).hover("the job's unit: its panel changes it"),
+            ),
+    );
+    selects(&drawn.row, Selection::Job, edits);
+    {
+        let r = drawn.row.help(&topics::app::JOB);
         r.context_menu(|ui| {
             let save = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::S);
             if ui
@@ -499,7 +406,7 @@ fn job(
                 ui.close();
             }
         });
-    });
+    }
 }
 
 /// The least of the tree's empty space below its rows, where a click shows
@@ -511,62 +418,60 @@ const BLANK: f32 = 36.0;
 fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Measure) {
     let values = d.job.variable_values();
     let readings = d.job.variable_readings();
-    branch(
-        ui,
-        ("variables", d.id),
-        |ui| {
-            let add = || edits.borrow_mut().push(Edit::AddVariable);
-            with_plus(
-                ui,
-                d.selection == Selection::Variables,
-                |ui| {
-                    row(ui, d, Selection::Variables, "Variables", edits)
-                        .on_hover_text("names any number field can read in a formula")
-                },
-                Adds::One("Add variable", Box::new(add)),
+    let head = section(
+        d,
+        "variables",
+        "Variables",
+        (&Selection::Variables, values.len()),
+    )
+    .hover("names any number field can read in a formula")
+    .adds(Adds::One(
+        "Add variable",
+        Box::new(|| edits.borrow_mut().push(Edit::AddVariable)),
+    ));
+    let id = head.id;
+    let drawn = look::row(ui, head);
+    selects(&drawn.row, Selection::Variables, edits);
+    drawn.row.context_menu(|ui| {
+        item(ui, "Add variable", edits, || Edit::AddVariable);
+    });
+    look::body(ui, id, drawn.line, |ui| {
+        for (name, value) in &values {
+            let selection = Selection::Variable(name.clone());
+            let row = Row::new(
+                Style::Item,
+                egui::Id::new(("tree variable", d.id, name)),
+                name,
             )
-            .context_menu(|ui| {
-                item(ui, "Add variable", edits, || Edit::AddVariable);
+            .kind(Kind::Variable)
+            .selected(d.selection == selection);
+            let row = match value {
+                Err(why) => row
+                    .look(Look::Fault)
+                    .hover(why)
+                    .rank(Piece::new(Rank::Words("cannot be worked out".into()))),
+                Ok(a) => {
+                    let reading = readings.get(name).copied();
+                    let amount = crate::ui::formulas::variable_amount_text(&d.job, reading, *a, m);
+                    row.rank(Piece::new(Rank::Figure(amount)))
+                }
+            };
+            let drawn = look::row(ui, row);
+            selects(&drawn.row, selection, edits);
+            drawn.row.context_menu(|ui| {
+                item(ui, "Rename", edits, || Edit::RenameVariable(name.clone()));
+                item(ui, "Delete", edits, || Edit::DeleteVariable(name.clone()));
             });
-        },
-        |ui| {
-            for (name, value) in &values {
-                leaf(ui, |ui| {
-                    let text = match value {
-                        Err(_) => widgets::error_text(name),
-                        Ok(_) => egui::RichText::new(name),
-                    };
-                    let r = row(ui, d, Selection::Variable(name.clone()), text, edits);
-                    let r = match value {
-                        Err(why) => {
-                            beside(ui, "cannot be worked out");
-                            r.on_hover_text(why)
-                        }
-                        Ok(a) => {
-                            let reading = readings.get(name).copied();
-                            beside(
-                                ui,
-                                crate::ui::formulas::variable_amount_text(&d.job, reading, *a, m),
-                            );
-                            r
-                        }
-                    };
-                    r.context_menu(|ui| {
-                        item(ui, "Rename", edits, || Edit::RenameVariable(name.clone()));
-                        item(ui, "Delete", edits, || Edit::DeleteVariable(name.clone()));
-                    });
-                });
-            }
-        },
-    );
+        }
+    });
 }
 
-/// `text` for the row of `of`, in red where a formula of its cannot be worked
-/// out; and that reason, to hover over.
-fn marked(d: &Document, of: &ExpressionOf, text: &str) -> (egui::RichText, Option<String>) {
+/// How the row of `of` is drawn: at fault where a formula of its cannot be
+/// worked out, and that reason, to hover over.
+fn marked(d: &Document, of: &ExpressionOf) -> (Look, Option<String>) {
     match d.first_fault(of) {
-        Some(why) => (widgets::error_text(text), Some(why)),
-        None => (egui::RichText::new(text), None),
+        Some(why) => (Look::Fault, Some(why)),
+        None => (Look::Plain, None),
     }
 }
 
@@ -578,91 +483,110 @@ fn models(
     edits: &RefCell<Vec<Edit>>,
     actions: &RefCell<Vec<BrowserAction>>,
 ) {
-    branch(
-        ui,
-        ("models", d.id),
-        |ui| {
-            let adds = |ui: &mut egui::Ui| {
-                item(ui, "Add models…", actions, || BrowserAction::AddModels);
-                item(ui, "Add box", edits, || Edit::AddBox);
-            };
-            with_plus(
-                ui,
-                d.selection == Selection::Models,
-                |ui| row(ui, d, Selection::Models, "Models", edits),
-                Adds::Menu("add models or a box", Box::new(adds)),
-            )
-            .context_menu(adds);
-        },
-        |ui| {
-            for (k, m) in d.job.models.iter().enumerate() {
-                let line = leaf(ui, |ui| {
-                    let slot = d.models.get(&m.name);
-                    let (text, fault) = marked(d, &ExpressionOf::Model(m.name.clone()), &m.name);
-                    let text = match slot {
-                        Some(ModelSlot::Failed { .. }) => widgets::error_text(&m.name),
-                        _ => text,
-                    };
-                    let r = row(ui, d, Selection::Model(m.name.clone()), text, edits);
-                    if let Some(ModelSlot::Loading(_)) = slot {
-                        ui.add(egui::Spinner::new().size(10.0));
-                    }
-                    let r = match slot {
-                        Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
-                        _ if fault.is_some() => r.on_hover_text(fault.unwrap_or_default()),
-                        _ if m.box_size.is_some() => r.on_hover_text("a box, made in the job"),
-                        _ => match d.body_said(m) {
-                            Some(body) => r.on_hover_text(format!("{}, {body}", m.path)),
-                            None => r.on_hover_text(&m.path),
-                        },
-                    };
-                    let r = drag::carry(r, drag::Dragged::Model(m.name.clone()), m.name.clone());
-                    row_menu(&r, |ui| {
-                        item(ui, "Duplicate", edits, || {
-                            Edit::DuplicateModel(m.name.clone())
-                        });
-                        let layouts: Vec<&str> =
-                            d.job.layouts.iter().map(|l| l.name.as_str()).collect();
-                        to_menu(
-                            ui,
-                            "Lay in",
-                            &layouts,
-                            |l| {
-                                let edit = if d.job.layout(l).is_some_and(|x| x.holds(&m.name)) {
-                                    Err(format!("layout '{l}' has it already"))
-                                } else {
-                                    Ok(Edit::AddPart((*l).to_string(), m.name.clone()))
-                                };
-                                ((*l).to_string(), edit)
-                            },
-                            edits,
-                        );
-                        up_down(
-                            ui,
-                            (k, d.job.models.len()),
-                            |to| Edit::MoveModelTo(m.name.clone(), to),
-                            edits,
-                        );
-                        // A box has no file to show or to find.
-                        if m.box_size.is_none() {
-                            item(ui, file_manager::SHOW, actions, || {
-                                BrowserAction::Show(m.name.clone())
-                            });
-                            item(ui, "Find it elsewhere…", actions, || {
-                                BrowserAction::Locate(m.name.clone())
-                            });
-                        }
-                        item(ui, "Remove", edits, || Edit::RemoveModel(m.name.clone()));
+    let adds = |ui: &mut egui::Ui| {
+        item(ui, "Add models…", actions, || BrowserAction::AddModels);
+        item(ui, "Add box", edits, || Edit::AddBox);
+    };
+    let head = section(
+        d,
+        "models",
+        "Models",
+        (&Selection::Models, d.job.models.len()),
+    )
+    .hover("the shapes the job's files hold, and its boxes")
+    .adds(Adds::Menu("add models or a box", Box::new(adds)));
+    let id = head.id;
+    let drawn = look::row(ui, head);
+    selects(&drawn.row, Selection::Models, edits);
+    drawn.row.context_menu(adds);
+    look::body(ui, id, drawn.line, |ui| {
+        for (k, m) in d.job.models.iter().enumerate() {
+            let line = {
+                let slot = d.models.get(&m.name);
+                let (look, fault) = marked(d, &ExpressionOf::Model(m.name.clone()));
+                let look = match slot {
+                    Some(ModelSlot::Failed { .. }) => Look::Fault,
+                    _ => look,
+                };
+                let hover = match slot {
+                    Some(ModelSlot::Failed { why, .. }) => why.clone(),
+                    _ if fault.is_some() => fault.unwrap_or_default(),
+                    _ if m.box_size.is_some() => "a box, made in the job".to_string(),
+                    _ => match d.body_said(m) {
+                        Some(body) => format!("{}, {body}", m.path),
+                        None => m.path.clone(),
+                    },
+                };
+                let selection = Selection::Model(m.name.clone());
+                let mut row = Row::new(
+                    Style::Item,
+                    egui::Id::new(("tree model", d.id, &m.name)),
+                    &m.name,
+                )
+                .kind(Kind::Model)
+                .look(look)
+                .hover(hover)
+                .selected(d.selection == selection);
+                if let Some(ModelSlot::Loading(_)) = slot {
+                    row = row.status(|ui| {
+                        ui.add(egui::Spinner::new().size(10.0))
+                            .on_hover_text("loading");
+                        false
                     });
-                });
-                if let Some(edit) = drag::drop_on(ui, line, |what, after, _| {
-                    drag::onto_model(k, what, after, d)
-                }) {
-                    edits.borrow_mut().push(edit);
                 }
+                let drawn = look::row(ui, row);
+                selects(&drawn.row, selection, edits);
+                let r = drag::carry(
+                    drawn.row,
+                    drag::Dragged::Model(m.name.clone()),
+                    m.name.clone(),
+                );
+                row_menu(&r, |ui| {
+                    item(ui, "Duplicate", edits, || {
+                        Edit::DuplicateModel(m.name.clone())
+                    });
+                    let layouts: Vec<&str> =
+                        d.job.layouts.iter().map(|l| l.name.as_str()).collect();
+                    to_menu(
+                        ui,
+                        "Lay in",
+                        &layouts,
+                        |l| {
+                            let edit = if d.job.layout(l).is_some_and(|x| x.holds(&m.name)) {
+                                Err(format!("layout '{l}' has it already"))
+                            } else {
+                                Ok(Edit::AddPart((*l).to_string(), m.name.clone()))
+                            };
+                            ((*l).to_string(), edit)
+                        },
+                        edits,
+                    );
+                    up_down(
+                        ui,
+                        (k, d.job.models.len()),
+                        |to| Edit::MoveModelTo(m.name.clone(), to),
+                        edits,
+                    );
+                    // A box has no file to show or to find.
+                    if m.box_size.is_none() {
+                        item(ui, file_manager::SHOW, actions, || {
+                            BrowserAction::Show(m.name.clone())
+                        });
+                        item(ui, "Find it elsewhere…", actions, || {
+                            BrowserAction::Locate(m.name.clone())
+                        });
+                    }
+                    item(ui, "Remove", edits, || Edit::RemoveModel(m.name.clone()));
+                });
+                drawn.line
+            };
+            if let Some(edit) = drag::drop_on(ui, line, |what, after, _| {
+                drag::onto_model(k, what, after, d)
+            }) {
+                edits.borrow_mut().push(edit);
             }
-        },
-    );
+        }
+    });
 }
 
 /// The Layouts group: each layout, with its groups of stocks and of models
@@ -673,52 +597,60 @@ fn layouts(
     d: &Document,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
-    branch(
-        ui,
-        ("layouts", d.id),
-        |ui| {
-            let add = || edits.borrow_mut().push(Edit::AddLayout);
-            with_plus(
-                ui,
-                d.selection == Selection::Layouts,
-                |ui| {
-                    row(ui, d, Selection::Layouts, "Layouts", edits)
-                        .on_hover_text("where the models stand, and the stocks they are cut from")
-                },
-                Adds::One("New layout", Box::new(add)),
+    let head = section(
+        d,
+        "layouts",
+        "Layouts",
+        (&Selection::Layouts, d.job.layouts.len()),
+    )
+    .hover("where the models stand, and the stocks they are cut from")
+    .adds(Adds::One(
+        "New layout",
+        Box::new(|| edits.borrow_mut().push(Edit::AddLayout)),
+    ));
+    let id = head.id;
+    let drawn = look::row(ui, head);
+    selects(&drawn.row, Selection::Layouts, edits);
+    drawn.row.context_menu(|ui| {
+        item(ui, "New layout", edits, || Edit::AddLayout);
+    });
+    look::body(ui, id, drawn.line, |ui| {
+        for (k, l) in d.job.layouts.iter().enumerate() {
+            let selection = Selection::Layout(l.name.clone());
+            let row = Row::new(
+                Style::Item,
+                egui::Id::new(("tree layout", d.id, &l.name)),
+                &l.name,
             )
-            .context_menu(|ui| {
-                item(ui, "New layout", edits, || Edit::AddLayout);
-            });
-        },
-        |ui| {
-            for (k, l) in d.job.layouts.iter().enumerate() {
-                branch(
-                    ui,
-                    ("layout", d.id, &l.name),
-                    |ui| {
-                        let width = ui.max_rect().x_range();
-                        let selection = Selection::Layout(l.name.clone());
-                        let r = row(ui, d, selection, &l.name, edits);
-                        let r =
-                            drag::carry(r, drag::Dragged::Layout(l.name.clone()), l.name.clone());
-                        row_menu(&r, |ui| layout_menu(ui, d, (k, l), (edits, actions)));
-                        let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
-                        if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
-                            drag::onto_layout((&l.name, k), what, (after, carry), d)
-                        }) {
-                            edits.borrow_mut().push(edit);
-                        }
-                    },
-                    |ui| layout_groups(ui, d, l, (edits, actions)),
-                );
+            .kind(Kind::Layout)
+            .selected(d.selection == selection)
+            .branch();
+            let id = row.id;
+            let drawn = look::row(ui, row);
+            selects(&drawn.row, selection, edits);
+            let r = drag::carry(
+                drawn.row,
+                drag::Dragged::Layout(l.name.clone()),
+                l.name.clone(),
+            );
+            row_menu(&r, |ui| layout_menu(ui, d, (k, l), (edits, actions)));
+            if let Some(edit) = drag::drop_on(ui, drawn.line, |what, after, carry| {
+                drag::onto_layout((&l.name, k), what, (after, carry), d)
+            }) {
+                edits.borrow_mut().push(edit);
             }
-        },
-    );
+            look::body(ui, id, drawn.line, |ui| {
+                layout_groups(ui, d, l, (edits, actions));
+            });
+        }
+    });
 }
 
 /// Layout `l`'s two groups, Stocks and then Models, each with its + and
-/// shown when it holds nothing, folded and opened as any group is.
+/// shown when it holds nothing, in one quiet line that says so; folded and
+/// opened as any group is. A click or a right-click on one selects the
+/// layout, which is what its panel and the view show, there being nothing
+/// of the group's own to show.
 fn layout_groups(
     ui: &mut egui::Ui,
     d: &Document,
@@ -726,105 +658,67 @@ fn layout_groups(
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let name = &l.name;
-    branch(
-        ui,
-        ("layout-stocks", d.id, name),
-        |ui| {
-            let width = ui.max_rect().x_range();
-            let add = || edits.borrow_mut().push(Edit::AddStock(name.clone()));
-            let r = with_plus(
-                ui,
-                false,
-                |ui| {
-                    group_row(
-                        ui,
-                        name,
-                        "Stocks",
-                        "the blocks of material it is cut from",
-                        edits,
-                    )
-                },
-                Adds::One("New stock", Box::new(add)),
-            );
-            r.context_menu(|ui| item(ui, "New stock", edits, || Edit::AddStock(name.clone())));
-            let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
-            if let Some(edit) = drag::drop_on(ui, line, |what, _, carry| {
-                drag::into_stocks(name, what, carry, d)
-            }) {
-                edits.borrow_mut().push(edit);
-            }
-        },
-        |ui| {
-            for (i, s) in l.stocks.iter().enumerate() {
-                let line = stock_row(ui, d, (name, &s.name), edits);
-                if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
-                    drag::onto_stock((name, &s.name, i), what, (after, carry), d)
-                }) {
-                    edits.borrow_mut().push(edit);
-                }
-            }
-        },
-    );
-    branch(
-        ui,
-        ("layout-models", d.id, name),
-        |ui| {
-            let width = ui.max_rect().x_range();
-            let r = with_plus(
-                ui,
-                false,
-                |ui| {
-                    group_row(
-                        ui,
-                        name,
-                        "Models",
-                        "the models it lays, each where it stands",
-                        edits,
-                    )
-                },
-                Adds::Menu(
-                    "add a model",
-                    Box::new(|ui| model_adds(ui, d, l, (edits, actions))),
-                ),
-            );
-            r.context_menu(|ui| model_adds(ui, d, l, (edits, actions)));
-            let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
-            if let Some(edit) = drag::drop_on(ui, line, |what, _, carry| {
-                drag::into_models(name, what, carry, d)
-            }) {
-                edits.borrow_mut().push(edit);
-            }
-        },
-        |ui| {
-            for p in &l.parts {
-                let line = part_row(ui, d, name, p, edits);
-                if let Some(edit) = drag::drop_on(ui, line, |what, _, _| {
-                    drag::onto_laid((name, &p.model), what)
-                }) {
-                    edits.borrow_mut().push(edit);
-                }
-            }
-        },
-    );
-}
-
-/// The row of one of layout `layout`'s groups, reading `title`: a click or a
-/// right-click selects the layout, which is what its panel and the view
-/// show, there being nothing of the group's own to show.
-fn group_row(
-    ui: &mut egui::Ui,
-    layout: &str,
-    title: &str,
-    about: &str,
-    edits: &RefCell<Vec<Edit>>,
-) -> egui::Response {
-    let r = ui.selectable_label(false, title).on_hover_text(about);
-    if r.clicked() || r.secondary_clicked() {
-        edits
-            .borrow_mut()
-            .push(Edit::Select(Selection::Layout(layout.to_string())));
+    let group = |salt: &str, title: &str, count: usize| {
+        let row = Row::new(Style::Group, egui::Id::new((salt, d.id, name)), title)
+            .depth(1)
+            .count(count);
+        if count > 0 { row.branch() } else { row }
+    };
+    let row = group("tree layout stocks", "Stocks", l.stocks.len())
+        .hover("the blocks of material it is cut from")
+        .adds(Adds::One(
+            "New stock",
+            Box::new(|| edits.borrow_mut().push(Edit::AddStock(name.clone()))),
+        ));
+    let id = row.id;
+    let drawn = look::row(ui, row);
+    selects(&drawn.row, Selection::Layout(name.clone()), edits);
+    drawn
+        .row
+        .context_menu(|ui| item(ui, "New stock", edits, || Edit::AddStock(name.clone())));
+    if let Some(edit) = drag::drop_on(ui, drawn.line, |what, _, carry| {
+        drag::into_stocks(name, what, carry, d)
+    }) {
+        edits.borrow_mut().push(edit);
     }
-    r
+    look::body(ui, id, drawn.line, |ui| {
+        for (i, s) in l.stocks.iter().enumerate() {
+            let line = stock_row(ui, d, (name, &s.name), edits);
+            if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
+                drag::onto_stock((name, &s.name, i), what, (after, carry), d)
+            }) {
+                edits.borrow_mut().push(edit);
+            }
+        }
+    });
+
+    let row = group("tree layout models", "Models", l.parts.len())
+        .hover("the models it lays, each where it stands")
+        .adds(Adds::Menu(
+            "add a model",
+            Box::new(|ui| model_adds(ui, d, l, (edits, actions))),
+        ));
+    let id = row.id;
+    let drawn = look::row(ui, row);
+    selects(&drawn.row, Selection::Layout(name.clone()), edits);
+    drawn
+        .row
+        .context_menu(|ui| model_adds(ui, d, l, (edits, actions)));
+    if let Some(edit) = drag::drop_on(ui, drawn.line, |what, _, carry| {
+        drag::into_models(name, what, carry, d)
+    }) {
+        edits.borrow_mut().push(edit);
+    }
+    look::body(ui, id, drawn.line, |ui| {
+        for p in &l.parts {
+            let line = part_row(ui, d, name, p, edits);
+            if let Some(edit) = drag::drop_on(ui, line, |what, _, _| {
+                drag::onto_laid((name, &p.model), what)
+            }) {
+                edits.borrow_mut().push(edit);
+            }
+        }
+    });
 }
 
 /// Layout `l`, `k` of the job's, its menu: a stock or a model added to it
@@ -936,19 +830,29 @@ fn stock_row(
     (layout, stock): (&str, &str),
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Rect {
-    leaf(ui, |ui| {
+    {
         let of = ExpressionOf::Stock {
             layout: layout.to_string(),
             stock: stock.to_string(),
         };
-        let (text, fault) = marked(d, &of, stock);
+        let (look, fault) = marked(d, &of);
         let selection = Selection::Stock(layout.to_string(), stock.to_string());
-        let mut r = row(ui, d, selection, text, edits);
+        let mut row = Row::new(
+            Style::Item,
+            egui::Id::new(("tree stock", d.id, layout, stock)),
+            stock,
+        )
+        .depth(2)
+        .kind(Kind::Stock)
+        .look(look)
+        .selected(d.selection == selection);
         if let Some(why) = fault {
-            r = r.on_hover_text(why);
+            row = row.hover(why);
         }
+        let drawn = look::row(ui, row);
+        selects(&drawn.row, selection, edits);
         let what = drag::Dragged::Stock(layout.to_string(), stock.to_string());
-        let r = drag::carry(r, what, stock.to_string());
+        let r = drag::carry(drawn.row, what, stock.to_string());
         row_menu(&r, |ui| {
             item(ui, "Duplicate", edits, || {
                 Edit::DuplicateStock(layout.to_string(), stock.to_string())
@@ -977,7 +881,8 @@ fn stock_row(
                 Edit::RemoveStock(layout.to_string(), stock.to_string())
             });
         });
-    })
+        drawn.line
+    }
 }
 
 /// The job's layouts but `layout`, by name: where a stock or a model laid in
@@ -1001,43 +906,55 @@ fn part_row(
     p: &camcraft_core::job::LayoutPart,
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Rect {
-    leaf(ui, |ui| {
+    {
         let slot = d.part_slot(layout, p);
         let of = ExpressionOf::Part {
             layout: layout.to_string(),
             model: p.model.clone(),
         };
-        let (text, fault) = marked(d, &of, &p.model);
-        let text = match slot {
-            Some(ModelSlot::Failed { .. }) => widgets::error_text(&p.model),
-            _ => text,
+        let (look, fault) = marked(d, &of);
+        let look = match slot {
+            Some(ModelSlot::Failed { .. }) => Look::Fault,
+            _ => look,
+        };
+        let hover = match slot {
+            Some(ModelSlot::Failed { why, .. }) => why.clone(),
+            _ => match fault {
+                Some(why) => why,
+                None => format!("model '{}' as layout '{layout}' places it", p.model),
+            },
         };
         let selection = Selection::Part(layout.to_string(), p.model.clone());
-        let r = row(ui, d, selection, text, edits);
-        if let Some(ModelSlot::Loading(_)) = slot {
-            ui.add(egui::Spinner::new().size(10.0));
-        }
+        let mut row = Row::new(
+            Style::Item,
+            egui::Id::new(("tree laid", d.id, layout, &p.model)),
+            &p.model,
+        )
+        .depth(2)
+        .kind(Kind::Model)
+        .look(look)
+        .hover(hover)
+        .selected(d.selection == selection);
         match &p.sheet {
             Some(sheet) if p.copies > 1 => {
-                beside(ui, format!("{} on {sheet}", p.copies));
+                row = row.rank(Piece::new(Rank::Words(format!("{} on {sheet}", p.copies))));
             }
             Some(sheet) => {
-                beside(ui, format!("on {sheet}"));
+                row = row.rank(Piece::new(Rank::Words(format!("on {sheet}"))));
             }
             None => {}
         }
-        let r = match slot {
-            Some(ModelSlot::Failed { why, .. }) => r.on_hover_text(why),
-            _ => match fault {
-                Some(why) => r.on_hover_text(why),
-                None => r.on_hover_text(format!(
-                    "model '{}' as layout '{layout}' places it",
-                    p.model
-                )),
-            },
-        };
+        if let Some(ModelSlot::Loading(_)) = slot {
+            row = row.status(|ui| {
+                ui.add(egui::Spinner::new().size(10.0))
+                    .on_hover_text("being placed");
+                false
+            });
+        }
+        let drawn = look::row(ui, row);
+        selects(&drawn.row, selection, edits);
         let what = drag::Dragged::Laid(layout.to_string(), p.model.clone());
-        let r = drag::carry(r, what, p.model.clone());
+        let r = drag::carry(drawn.row, what, p.model.clone());
         row_menu(&r, |ui| {
             let others = other_layouts(d, layout);
             for (label, carry) in [("Move to", Carry::Move), ("Copy to", Carry::Copy)] {
@@ -1063,7 +980,8 @@ fn part_row(
                 Edit::RemovePart(layout.to_string(), p.model.clone())
             });
         });
-    })
+        drawn.line
+    }
 }
 
 /// The Setups group: each setup with its operations. Its menu adds a setup
@@ -1073,36 +991,37 @@ fn setups(
     d: &Document,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
-    branch(
-        ui,
-        ("setups", d.id),
-        |ui| {
-            let add = || edits.borrow_mut().push(Edit::AddSetup);
-            with_plus(
-                ui,
-                d.selection == Selection::Setups,
-                |ui| row(ui, d, Selection::Setups, "Setups", edits),
-                Adds::One("New setup", Box::new(add)),
-            )
-            .context_menu(|ui| {
-                item(ui, "New setup", edits, || Edit::AddSetup);
-                ui.separator();
-                if ui
-                    .button("Generate all again")
-                    .on_hover_text("generates every setup now, keeping what still stands")
-                    .clicked()
-                {
-                    actions.borrow_mut().push(BrowserAction::GenerateAll);
-                    ui.close();
-                }
-            });
-        },
-        |ui| {
-            for (k, s) in d.job.setups.iter().enumerate() {
-                setup(ui, d, (k, s), (edits, actions));
-            }
-        },
-    );
+    let head = section(
+        d,
+        "setups",
+        "Setups",
+        (&Selection::Setups, d.job.setups.len()),
+    )
+    .hover("each time the stock is clamped on the machine, and what is cut then")
+    .adds(Adds::One(
+        "New setup",
+        Box::new(|| edits.borrow_mut().push(Edit::AddSetup)),
+    ));
+    let id = head.id;
+    let drawn = look::row(ui, head);
+    selects(&drawn.row, Selection::Setups, edits);
+    drawn.row.context_menu(|ui| {
+        item(ui, "New setup", edits, || Edit::AddSetup);
+        ui.separator();
+        if ui
+            .button("Generate all again")
+            .on_hover_text("generates every setup now, keeping what still stands")
+            .clicked()
+        {
+            actions.borrow_mut().push(BrowserAction::GenerateAll);
+            ui.close();
+        }
+    });
+    look::body(ui, id, drawn.line, |ui| {
+        for (k, s) in d.job.setups.iter().enumerate() {
+            setup(ui, d, (k, s), (edits, actions));
+        }
+    });
 }
 
 /// One setup, `k` of the job's: where it stands and how far a run has got,
@@ -1116,111 +1035,104 @@ fn setup(
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let name = s.name.clone();
-    branch(
-        ui,
-        ("setup", d.id, &name),
-        |ui| {
-            // The whole width of the tree, + and all, for an operation dropped
-            // on the setup.
-            let width = ui.max_rect().x_range();
-            let selection = Selection::Setup(name.clone());
-            let adds = |ui: &mut egui::Ui| {
-                operation_menus(ui, |strategy| {
-                    edits
-                        .borrow_mut()
-                        .push(Edit::AddOperation(name.clone(), strategy));
-                });
-            };
-            let r = with_plus(
-                ui,
-                d.selection == selection,
-                |ui| setup_row(ui, d, &name, edits, actions),
-                Adds::Menu("add an operation", Box::new(adds)),
-            );
-            let r = drag::carry(r, drag::Dragged::Setup(name.clone()), name.clone());
-            row_menu(&r, |ui| setup_menu(ui, d, &name, (edits, actions)));
-            let line = egui::Rect::from_x_y_ranges(width, r.rect.y_range());
-            let count = s.operations.len();
+    let selection = Selection::Setup(name.clone());
+    let adds = |ui: &mut egui::Ui| {
+        operation_menus(ui, |strategy| {
+            edits
+                .borrow_mut()
+                .push(Edit::AddOperation(name.clone(), strategy));
+        });
+    };
+    let row = setup_row(d, s).adds(Adds::Menu("add an operation", Box::new(adds)));
+    let id = row.id;
+    let drawn = look::row(ui, row);
+    if drawn.status {
+        actions
+            .borrow_mut()
+            .push(BrowserAction::ShowChecks(name.clone()));
+    }
+    selects(&drawn.row, selection, edits);
+    let r = drag::carry(drawn.row, drag::Dragged::Setup(name.clone()), name.clone());
+    row_menu(&r, |ui| setup_menu(ui, d, &name, (edits, actions)));
+    let count = s.operations.len();
+    if let Some(edit) = drag::drop_on(ui, drawn.line, |what, after, carry| {
+        drag::onto_setup((&name, k, count), what, (after, carry), d)
+    }) {
+        edits.borrow_mut().push(edit);
+    }
+    look::body(ui, id, drawn.line, |ui| {
+        let statuses = d.op_statuses(&name);
+        for (i, op) in s.operations.iter().enumerate() {
+            let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
+            let time = op_time(d, &name, i, status);
+            let line = operation_row(ui, d, (&name, i, status, time), op, edits);
             if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
-                drag::onto_setup((&name, k, count), what, (after, carry), d)
+                drag::onto_operation((&name, i), what, (after, carry))
             }) {
                 edits.borrow_mut().push(edit);
             }
-        },
-        |ui| {
-            let statuses = d.op_statuses(&name);
-            for (i, op) in s.operations.iter().enumerate() {
-                let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
-                let time = op_time(d, &name, i, status);
-                let line = operation_row(ui, d, (&name, i, status, time), op, edits);
-                if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
-                    drag::onto_operation((&name, i), what, (after, carry))
-                }) {
-                    edits.borrow_mut().push(edit);
-                }
-            }
-            if s.operations.is_empty() {
-                leaf(ui, |ui| {
-                    ui.label(hint_text("no operations: the setup's + adds one"));
-                });
-            }
-        },
-    );
+        }
+        if s.operations.is_empty() {
+            look::row(
+                ui,
+                Row::new(
+                    Style::Note,
+                    egui::Id::new(("tree no operations", d.id, &name)),
+                    "no operations: the setup's + adds one",
+                )
+                .depth(1),
+            );
+        }
+    });
 }
 
-/// Whether setup `name`'s row is strong, its name in bold: it is the setup
-/// the view shows. None is while a layout or a model is shown, whatever
-/// setup is in hand: the view's caption says what is shown.
+/// Whether setup `name`'s row is strong, its name in SemiBold: it is the
+/// setup the view shows. None is while a layout or a model is shown,
+/// whatever setup is in hand: the view's caption says what is shown.
 fn strong(d: &Document, name: &str) -> bool {
     d.shown_setup() == Some(name)
 }
 
-/// Setup `name`'s row, left of its +: its dot, which opens its checks where
-/// it warned or was refused, its name, strong while the view shows it
-/// ([`strong`]), how far a run has got or how long it machines for, and
-/// which machine's run shows where it has more than one. Returns the name's
-/// response.
-fn setup_row(
-    ui: &mut egui::Ui,
-    d: &Document,
-    name: &str,
-    edits: &RefCell<Vec<Edit>>,
-    actions: &RefCell<Vec<BrowserAction>>,
-) -> egui::Response {
-    let status = d.worst_status(name);
-    if status_dot(ui, status) {
-        actions
-            .borrow_mut()
-            .push(BrowserAction::ShowChecks(name.to_string()));
-    }
-    let (mut text, fault) = marked(d, &ExpressionOf::Setup(name.to_string()), name);
-    // In bold, SemiBold: egui's strong is only a colour, and in the dark
-    // theme the ordinary text's.
-    if strong(d, name) {
-        text = text
-            .strong()
-            .family(egui::FontFamily::Name(theme::SEMIBOLD.into()));
-    }
-    let mut r = row(ui, d, Selection::Setup(name.to_string()), text, edits);
+/// Setup `s`'s row: its name, strong while the view shows it ([`strong`]);
+/// in its second rank which machine's run shows where it has more than one,
+/// and how far a run has got or how long it machines for; its status, which
+/// opens its checks where it warned or was refused.
+fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
+    let name = s.name.as_str();
+    let (look, fault) = marked(d, &ExpressionOf::Setup(name.to_string()));
+    let look = if look == Look::Plain && strong(d, name) {
+        Look::Shown
+    } else {
+        look
+    };
+    let selection = Selection::Setup(name.to_string());
+    let mut row = Row::new(Style::Item, egui::Id::new(("tree setup", d.id, name)), name)
+        .kind(Kind::Setup)
+        .look(look)
+        .selected(d.selection == selection)
+        .branch();
     if let Some(why) = fault {
-        r = r.on_hover_text(why);
-    }
-    if !worked_on(ui, d, name, None) {
-        if let Some(text) = stage_text(d, name) {
-            beside(ui, text);
-        } else if let Some((t, hover)) = setup_time(d, name, d.status(name)) {
-            beside(ui, clock(t)).on_hover_text(hover);
-        }
+        row = row.hover(why);
     }
     // Which machine's run shows, where it is generated for more than one.
     if let Some(i) = d.setup_index(name)
         && d.job.machines_of(i).len() > 1
     {
         let shown = d.shown_machine(i).unwrap_or("no machine").to_string();
-        beside(ui, format!("on {shown}"))
-            .on_hover_text("the machine its run shown was generated for");
+        row = row.rank(
+            Piece::new(Rank::Words(format!("on {shown}")))
+                .hover("the machine its run shown was generated for"),
+        );
     }
-    r
+    if let Some(bar) = worked_on(d, name, None) {
+        row = row.rank(bar);
+    } else if let Some(text) = stage_text(d, name) {
+        row = row.rank(Piece::new(Rank::Words(text)));
+    } else if let Some((t, hover)) = setup_time(d, name, d.status(name)) {
+        row = row.rank(Piece::new(Rank::Figure(clock(t))).hover(hover));
+    }
+    let status = d.worst_status(name);
+    row.status(move |ui| status_dot(ui, status))
 }
 
 /// The NC programs group (the job's outputs, `[[output]]` in its file): each
@@ -1231,53 +1143,81 @@ fn outputs(
     edits: &RefCell<Vec<Edit>>,
     actions: &RefCell<Vec<BrowserAction>>,
 ) {
-    branch(
-        ui,
-        ("outputs", d.id),
-        |ui| {
-            let add = || edits.borrow_mut().push(Edit::AddOutput);
-            with_plus(
-                ui,
-                d.selection == Selection::Outputs,
-                |ui| row(ui, d, Selection::Outputs, "NC programs", edits),
-                Adds::One("Add NC program", Box::new(add)),
+    let head = section(
+        d,
+        "outputs",
+        "NC programs",
+        (&Selection::Outputs, d.job.outputs.len()),
+    )
+    .hover("the programs the machines are given")
+    .adds(Adds::One(
+        "Add NC program",
+        Box::new(|| edits.borrow_mut().push(Edit::AddOutput)),
+    ));
+    let id = head.id;
+    let drawn = look::row(ui, head);
+    selects(&drawn.row, Selection::Outputs, edits);
+    drawn.row.context_menu(|ui| {
+        item(ui, "Add NC program", edits, || Edit::AddOutput);
+        if !d.job.outputs.is_empty() {
+            item(ui, "Post all", actions, || BrowserAction::PostAll);
+        }
+    });
+    look::body(ui, id, drawn.line, |ui| {
+        for o in &d.job.outputs {
+            let name = o.name.clone();
+            let selection = Selection::Output(name.clone());
+            let state = d.output_state(&name);
+            let row = Row::new(
+                Style::Item,
+                egui::Id::new(("tree output", d.id, &name)),
+                &name,
             )
-            .context_menu(|ui| {
-                item(ui, "Add NC program", edits, || Edit::AddOutput);
-                if !d.job.outputs.is_empty() {
-                    item(ui, "Post all", actions, || BrowserAction::PostAll);
+            .kind(Kind::NcProgram)
+            .selected(d.selection == selection)
+            .rank(Piece::new(Rank::Words(o.machine.clone())).hover("the machine it is for"))
+            .status(move |ui| {
+                output_dot(ui, &state);
+                false
+            })
+            .branch();
+            let id = row.id;
+            let drawn = look::row(ui, row);
+            selects(&drawn.row, selection, edits);
+            drawn
+                .row
+                .context_menu(|ui| output_menu(ui, d, &name, edits, actions));
+            look::body(ui, id, drawn.line, |ui| {
+                for s in &o.setups {
+                    look::row(
+                        ui,
+                        Row::new(
+                            Style::Note,
+                            egui::Id::new(("tree output setup", d.id, &name, &s.name)),
+                            &s.name,
+                        )
+                        .depth(1)
+                        .kind(Kind::Setup)
+                        .rank(
+                            Piece::new(Rank::Figure(format!("G{}", s.wcs)))
+                                .hover("the work offset it is written at"),
+                        ),
+                    );
+                }
+                if o.setups.is_empty() {
+                    look::row(
+                        ui,
+                        Row::new(
+                            Style::Note,
+                            egui::Id::new(("tree output none", d.id, &name)),
+                            "writes no setup: tick one in its panel",
+                        )
+                        .depth(1),
+                    );
                 }
             });
-        },
-        |ui| {
-            for o in &d.job.outputs {
-                let name = o.name.clone();
-                branch(
-                    ui,
-                    ("output", d.id, &name),
-                    |ui| {
-                        output_dot(ui, &d.output_state(&name));
-                        let r = row(ui, d, Selection::Output(name.clone()), &name, edits);
-                        r.context_menu(|ui| output_menu(ui, d, &name, edits, actions));
-                        beside(ui, &o.machine);
-                    },
-                    |ui| {
-                        for s in &o.setups {
-                            leaf(ui, |ui| {
-                                ui.label(hint_text(&s.name));
-                                beside(ui, format!("G{}", s.wcs));
-                            });
-                        }
-                        if o.setups.is_empty() {
-                            leaf(ui, |ui| {
-                                ui.label(hint_text("writes no setup: tick one in its panel"));
-                            });
-                        }
-                    },
-                );
-            }
-        },
-    );
+        }
+    });
 }
 
 /// An NC program's menu: post it, show its folder, duplicate, move or delete
@@ -1339,11 +1279,12 @@ fn op_time(d: &Document, name: &str, i: usize, status: OpStatus) -> Option<(f64,
     Some((scene.op_time(i)?, scene.time_hover(asked)))
 }
 
-/// Operation `i` of setup `name`, `op`: where it stands, `status`, its name,
-/// a tag when it is untested, a warning when it has no tool, its machining
-/// time, `time`, once it is made, and its menu. It drags to a new place, and
-/// has the playhead's mark before its dot while the playhead is in it
-/// ([`playhead_in`]). Returns where its row is.
+/// Operation `i` of setup `name`, `op`: its picture, its family's; its place
+/// and name; in its second rank a tag when it is untested, a warning when
+/// it has no tool, and its machining time, `time`, once it is made; where it
+/// stands, `status`, in the status's column; and its menu. It drags to a new
+/// place, and has the playhead's mark at its left while the playhead is in
+/// it ([`playhead_in`]). Returns where its row is.
 fn operation_row(
     ui: &mut egui::Ui,
     d: &Document,
@@ -1351,58 +1292,59 @@ fn operation_row(
     op: &Operation,
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Rect {
-    let mut dot = 0.0;
-    let line = leaf(ui, |ui| {
-        dot = ui.cursor().min.x;
-        op_marker(ui, status);
-        let tool = op.tool.as_deref().unwrap_or("no tool");
-        let text = format!("{}. {}", i + 1, op.name);
-        // Turned off: dim and struck through. A formula of its that cannot be
-        // worked out: red, and why on hovering.
-        let of = ExpressionOf::Operation {
-            setup: name.to_string(),
-            index: i,
-        };
-        let (marked, fault) = marked(d, &of, &text);
-        let shown = if op.enabled {
-            marked
-        } else {
-            hint_text(&text).strikethrough()
-        };
-        let hover = match fault {
-            Some(why) => format!("{tool} · {why}"),
-            None => format!("{tool} · drag to reorder"),
-        };
-        let r = row(
-            ui,
-            d,
-            Selection::Operation(name.to_string(), i),
-            shown,
-            edits,
-        )
-        .on_hover_text(hover);
-        let r = drag::carry(r, drag::Dragged::Operation(name.to_string(), i), text);
-        if !op.strategy.reviewed() {
-            beside(ui, UNTESTED_TAG).on_hover_text(untested_hover());
-        }
-        if op.tool.is_none() {
-            widgets::badge(ui, widgets::Level::Warn, "no tool");
-        }
-        if !worked_on(ui, d, name, Some(i))
-            && let Some((t, hover)) = time
-        {
-            beside(ui, clock(t)).on_hover_text(hover);
-        }
-        row_menu(&r, |ui| operation_menu(ui, d, (name, i), op, edits));
-    });
-    if playhead_in(d, name) == Some(i) {
-        playhead_mark(ui, egui::pos2(dot - 6.0, line.center().y));
+    let tool = op.tool.as_deref().unwrap_or("no tool");
+    let text = format!("{}. {}", i + 1, op.name);
+    // Turned off: quiet and struck through. A formula of its that cannot be
+    // worked out: red, and why on hovering.
+    let of = ExpressionOf::Operation {
+        setup: name.to_string(),
+        index: i,
+    };
+    let (look, fault) = marked(d, &of);
+    let look = if op.enabled { look } else { Look::Off };
+    let hover = match fault {
+        Some(why) => format!("{tool} · {why}"),
+        None => format!("{tool} · drag to reorder"),
+    };
+    let selection = Selection::Operation(name.to_string(), i);
+    let mut row = Row::new(
+        Style::Item,
+        egui::Id::new(("tree operation", d.id, name, i)),
+        &op.name,
+    )
+    .depth(1)
+    .number(i + 1)
+    .kind(Kind::of(&op.strategy))
+    .look(look)
+    .hover(hover)
+    .selected(d.selection == selection)
+    .playhead(playhead_in(d, name) == Some(i));
+    if !op.strategy.reviewed() {
+        row = row.rank(Piece::new(Rank::Pill(UNTESTED_TAG.into())).hover(untested_hover()));
     }
-    line
+    if op.tool.is_none() {
+        row =
+            row.rank(Piece::new(Rank::Warn("no tool".into())).hover("choose a tool in its panel"));
+    }
+    if let Some(bar) = worked_on(d, name, Some(i)) {
+        row = row.rank(bar);
+    } else if let Some((t, hover)) = time {
+        row = row.rank(Piece::new(Rank::Figure(clock(t))).hover(hover));
+    }
+    let row = row.status(move |ui| {
+        op_marker(ui, status);
+        false
+    });
+    let drawn = look::row(ui, row);
+    selects(&drawn.row, selection, edits);
+    let r = drag::carry(
+        drawn.row,
+        drag::Dragged::Operation(name.to_string(), i),
+        text,
+    );
+    row_menu(&r, |ui| operation_menu(ui, d, (name, i), op, edits));
+    drawn.line
 }
-
-/// What the playhead's mark on an operation's row says, on hovering it.
-pub(crate) const PLAYHEAD_HERE: &str = "the playhead is in this operation";
 
 /// The operation of setup `name` whose row has the playhead's mark: the one
 /// the playhead stands in ([`Document::playhead_operation`]), while Simulate
@@ -1415,31 +1357,6 @@ fn playhead_in(d: &Document, name: &str) -> Option<usize> {
             .get(name)
             .is_some_and(|s| crate::playback::playing_back(s, true));
     simulated.then(|| d.playhead_operation(name)).flatten()
-}
-
-/// The playhead's mark, centred on `at` in the gap before an operation's
-/// dot: the timeline's playhead in small, a triangle pointing at the row,
-/// which says what it is on hovering. It is in the text's colour, not the
-/// accent: the accent is the warning dot's colour, and the two stand side by
-/// side.
-fn playhead_mark(ui: &mut egui::Ui, at: egui::Pos2) {
-    let rect = egui::Rect::from_center_size(at, egui::vec2(5.0, 8.0));
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![
-            rect.left_top(),
-            egui::pos2(rect.right(), rect.center().y),
-            rect.left_bottom(),
-        ],
-        theme::egui_color(theme::text_1()),
-        egui::Stroke::NONE,
-    ));
-    let r = ui.interact(
-        rect.expand(3.0),
-        ui.id().with("playhead-mark"),
-        egui::Sense::hover(),
-    );
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, PLAYHEAD_HERE));
-    r.on_hover_text(PLAYHEAD_HERE);
 }
 
 /// An operation's menu: turn it off or on, duplicate, move or delete it, and
@@ -1913,9 +1830,109 @@ fn themed<S>(mut draw: impl FnMut(&mut egui::Ui, &mut S)) -> impl FnMut(&mut egu
     }
 }
 
+/// Every status a row of the tree shows, each on a row of its own drawn as
+/// the tree draws it and named by what it says on hovering: a setup's, an
+/// operation's and an NC program's. For the picture of them all at once.
+#[cfg(all(test, feature = "ui-snapshots"))]
+pub(crate) fn every_status(ui: &mut egui::Ui) {
+    use crate::document::{OpWork, OutputState};
+
+    ui.spacing_mut().item_spacing.y = 0.0;
+    look::begin(ui);
+    let heading = |ui: &mut egui::Ui, name: &str| {
+        look::row(
+            ui,
+            Row::new(Style::Section, egui::Id::new(("every status", name)), name),
+        );
+    };
+    heading(ui, "Setups");
+    for status in [
+        Status::NotRun,
+        Status::Running,
+        Status::Verified,
+        Status::Warnings,
+        Status::Refused,
+        Status::Stale,
+        Status::Stopped,
+        Status::Failed,
+    ] {
+        let text = status_text(status);
+        let mut row = Row::new(Style::Item, egui::Id::new(("every setup", text)), text)
+            .kind(Kind::Setup)
+            .status(move |ui| status_dot(ui, status));
+        if status == Status::Running {
+            row = row.rank(Piece::new(Rank::Bar(Some(0.4), progress::percent(0.4))));
+        }
+        look::row(ui, row);
+    }
+    heading(ui, "Operations");
+    let running = OpStatus::Running {
+        since: std::time::Instant::now(),
+        work: OpWork::Cutting,
+        done: 0.6,
+    };
+    for (n, (status, text)) in [
+        (OpStatus::NotRun, "not generated"),
+        (OpStatus::Waiting, "waiting"),
+        (running, "being generated"),
+        (OpStatus::Done, "generated"),
+        (OpStatus::Warnings, "with warnings"),
+        (OpStatus::Stale, "out of date"),
+        (OpStatus::Failed, "failed"),
+        (OpStatus::Disabled, "turned off"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut row = Row::new(Style::Item, egui::Id::new(("every operation", text)), text)
+            .depth(1)
+            .number(n + 1)
+            .kind(Kind::Clearing)
+            .status(move |ui| {
+                op_marker(ui, status);
+                false
+            });
+        if matches!(status, OpStatus::Running { .. }) {
+            row = row.rank(Piece::new(Rank::Bar(Some(0.6), progress::percent(0.6))));
+        }
+        if status == OpStatus::Disabled {
+            row = row.look(Look::Off);
+        }
+        look::row(ui, row);
+    }
+    heading(ui, "NC programs");
+    for (state, text) in [
+        (OutputState::Writing, "being written"),
+        (OutputState::NotOutput, "not output yet"),
+        (OutputState::Current, "output, still current"),
+        (
+            OutputState::OutOfDate("the job changed".into()),
+            "out of date",
+        ),
+        (
+            OutputState::NotKnown("a model loading".into()),
+            "not known yet",
+        ),
+    ] {
+        look::row(
+            ui,
+            Row::new(Style::Item, egui::Id::new(("every output", text)), text)
+                .kind(Kind::NcProgram)
+                .status(move |ui| {
+                    output_dot(ui, &state);
+                    false
+                }),
+        );
+    }
+}
+
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_plus;
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests_look;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]

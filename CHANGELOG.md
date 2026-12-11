@@ -26,6 +26,28 @@ something to look at, the first step towards cutting by the grain.
 - CC240, walls cut conventional against the grain, says and fires as
   before; it now reads the same measure.
 
+The tree is easier to read at a glance
+([decision 0095](docs/decisions/0095-how-the-tree-is-drawn.md)). Nothing it
+does has changed, and no program changes.
+
+- *Job* is the tree's title. Variables, Models, Layouts, Setups and NC
+  programs are sections, headed in small spaced capitals (folded, with how
+  many each holds), a hairline and some room above, as the panels' sections are.
+- Each row has a small picture of what it is: a variable, a model, a stock,
+  a layout, a setup, an NC program, and an operation's family (clearing, a
+  finish over the surface, an outline in 2D, holes).
+- Status stands in one column at the right end of the tree, the same on
+  every row, saying what it means on hovering; the playhead's mark is at the
+  row's left, so the two are not mistaken.
+- Times, *untested*, a machine and the like stand right-aligned in their own
+  column. In a narrow tree they give way before a name is shortened, and are
+  said on hovering the row.
+- A row's + shows while the row is under the pointer, chosen or has the
+  keyboard; a section's + always shows. Tab and the + key reach it as before.
+- A layout's Stocks and Models are quieter lines; an empty one says *none*.
+- The row chosen is lit across the whole tree; the setup the view shows is
+  in SemiBold, so the two are told apart.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what

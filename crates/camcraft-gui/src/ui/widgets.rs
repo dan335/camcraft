@@ -60,6 +60,29 @@ pub enum Icon {
     RotateCcw,
     /// Stop: Lucide's square.
     Square,
+    /// The tree's pictures of what a row is ([`crate::browser`]): a
+    /// variable, Lucide's variable.
+    Variable,
+    /// A model: Lucide's box.
+    Model,
+    /// A stock, a block of material: Lucide's brick-wall, told from a
+    /// model's box at a glance.
+    Stock,
+    /// A layout, models laid on stock: Lucide's layout-dashboard.
+    Layout,
+    /// A setup, the part on the machine with its work zero: Lucide's
+    /// axis-3d.
+    Setup,
+    /// An operation that clears, in levels: Lucide's layers.
+    Clearing,
+    /// One that finishes a surface: Lucide's waves.
+    Finishing,
+    /// One that follows an outline in 2D: Lucide's spline.
+    Outline,
+    /// One that makes a hole: Lucide's circle-dot.
+    Holes,
+    /// An NC program: Lucide's file-code.
+    NcProgram,
 }
 
 impl Icon {
@@ -91,6 +114,16 @@ impl Icon {
             Icon::ChevronFirst => '\u{e243}',
             Icon::ChevronLast => '\u{e244}',
             Icon::MousePointerClick => '\u{e120}',
+            Icon::Variable => '\u{e473}',
+            Icon::Model => '\u{e061}',
+            Icon::Stock => '\u{e581}',
+            Icon::Layout => '\u{e1c1}',
+            Icon::Setup => '\u{e2fe}',
+            Icon::Clearing => '\u{e529}',
+            Icon::Finishing => '\u{e283}',
+            Icon::Outline => '\u{e38b}',
+            Icon::Holes => '\u{e345}',
+            Icon::NcProgram => '\u{e0c3}',
         }
     }
 
@@ -629,24 +662,6 @@ pub fn tag(ui: &mut egui::Ui, text: &str) -> egui::Response {
         galley,
         theme::egui_color(theme::text_2()),
     );
-    response
-}
-
-/// A status in a word, as `Badge.jsx`: the level's colour on its 12% tint, small
-/// and set in a row beside what it is about.
-pub fn badge(ui: &mut egui::Ui, level: Level, text: &str) -> egui::Response {
-    let color = level.color();
-    let galley = galley(ui, medium(text, theme::TEXT_XS).color(color));
-    let size = egui::vec2(galley.size().x + 12.0, 18.0);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let rgb = match level {
-        Level::Ok => theme::ok(),
-        Level::Warn => theme::warn(),
-        Level::Err => theme::err(),
-    };
-    let painter = ui.painter();
-    painter.rect_filled(rect, theme::RADIUS_SM, Tint { rgb, alpha: 0.12 }.color());
-    painter.galley(rect.center() - galley.size() / 2.0, galley, color);
     response
 }
 

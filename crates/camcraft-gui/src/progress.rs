@@ -43,7 +43,7 @@ const BAR: f32 = 15.0;
 const ALL: f32 = 6.0;
 
 /// The thin bar of a row of the tree: its width and height.
-const ROW_BAR: egui::Vec2 = egui::vec2(28.0, 3.0);
+pub const ROW_BAR: egui::Vec2 = egui::vec2(28.0, 3.0);
 
 /// What the strip shows now.
 #[derive(Debug, Clone, PartialEq)]
@@ -410,25 +410,12 @@ fn fixed(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
     );
 }
 
-/// The thin bar on a row of the tree while it is worked on, filled as far
-/// as `share` has got, empty where there is nothing yet to measure, and
-/// beside it `text`, the percent or what it is doing; `hover` on hovering.
-/// The tree's only bar: a setup's row and an operation's draw it alike.
-pub fn row_bar(ui: &mut egui::Ui, share: Option<f64>, text: &str, hover: &str) {
-    let (rect, gauge) = ui.allocate_exact_size(
-        egui::vec2(ROW_BAR.x, ui.spacing().interact_size.y),
-        egui::Sense::hover(),
-    );
-    track(
-        ui,
-        egui::Rect::from_center_size(rect.center(), ROW_BAR),
-        share,
-    );
-    gauge
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ProgressIndicator, true, text));
-    gauge.on_hover_text(hover);
-    ui.label(widgets::hint_text(text).size(theme::TEXT_SM))
-        .on_hover_text(hover);
+/// The thin bar on a row of the tree while it is worked on, in `rect`
+/// ([`ROW_BAR`] in size), filled as far as `share` has got, empty where
+/// there is nothing yet to measure. The tree's only bar: a setup's row and
+/// an operation's draw it alike, the percent or what it is doing beside it.
+pub fn row_track(ui: &egui::Ui, rect: egui::Rect, share: Option<f64>) {
+    track(ui, rect, share);
 }
 
 #[cfg(test)]

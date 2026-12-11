@@ -328,16 +328,22 @@ fn the_arrows_reach_the_job_row() {
     assert_eq!(h.state().docs[0].selection, Selection::Variables);
 }
 
-/// The unit is said beside the row, quietly, and follows the job's.
+/// The unit is said at the row's right, quietly, and follows the job's.
 #[test]
 fn the_row_says_the_unit() {
     let mut h = app("says", LengthUnit::Mm);
     h.run_steps(3);
     let beside = |h: &Harness<'_, App>, unit: &str| {
+        // The tree paints its words; it keeps what it drew for the tests.
         let row = tree_row(h, "Job").rect();
-        h.query_all_by(|n| n.value().as_deref() == Some(unit))
-            .any(|n| {
-                (n.rect().center().y - row.center().y).abs() < 4.0 && n.rect().left() > row.right()
+        h.ctx
+            .data(|d| d.get_temp::<Vec<(String, egui::Rect)>>(egui::Id::new("tree-texts-drawn")))
+            .unwrap_or_default()
+            .iter()
+            .any(|(text, rect)| {
+                text == unit
+                    && (rect.center().y - row.center().y).abs() < 4.0
+                    && rect.left() > row.center().x
             })
     };
     assert!(beside(&h, "mm"), "no mm beside the Job row");
