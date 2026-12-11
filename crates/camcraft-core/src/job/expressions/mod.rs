@@ -439,6 +439,18 @@ impl Keeps for ModelDef {
     fn formulas(&self) -> &BTreeMap<String, String> {
         &self.expressions
     }
+
+    fn table(&self) -> Option<Table> {
+        let mut t = Table::try_from(self).ok()?;
+        // Left out as drawn, they are there for a formula to set.
+        if !t.contains_key("rotation") {
+            t.insert("rotation".into(), Toml::try_from(self.rotation).ok()?);
+        }
+        if !t.contains_key("scale") {
+            t.insert("scale".into(), Toml::Float(self.scale));
+        }
+        Some(t)
+    }
 }
 
 impl Keeps for LayoutPart {

@@ -1533,6 +1533,8 @@ fn setup_panel() {
             path: repo(&format!("fixtures/step/{file}")).display().to_string(),
             units: None,
             expressions: Default::default(),
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
         job.layouts[0].parts.push(LayoutPart::of(name));
     }
@@ -5686,6 +5688,8 @@ fn fixtures() {
         path: repo("fixtures/step/rail_guide.step").display().to_string(),
         units: None,
         expressions: Default::default(),
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     let over = |offset: f64| Height {
         reference: HeightRef::StockTop,

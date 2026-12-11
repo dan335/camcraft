@@ -724,6 +724,8 @@ mod tests {
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         };
         let at_file = load_job_model(Path::new("/"), &def, 0.05).unwrap();
         let mut part = camcraft_core::job::LayoutPart::of("hinge");
@@ -787,6 +789,8 @@ mod tests {
             name: "gone".into(),
             path: "nowhere/part.step".into(),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         };
         match load_job_model(Path::new("/tmp"), &m, 0.05) {
             Err(SessionError::ModelMissing { name, path }) => {
@@ -810,6 +814,8 @@ mod tests {
             name: "pin".into(),
             path: pins.display().to_string(),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         };
         let m = load_job_model(Path::new("/"), &def, 0.1).unwrap();
         assert_eq!(m.bodies.len(), 5);

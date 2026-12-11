@@ -176,6 +176,9 @@ mod tests_layouts;
 )]
 mod tests_metal;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests_model_turn;
+#[cfg(test)]
 #[allow(
     clippy::unwrap_used,
     clippy::float_cmp,

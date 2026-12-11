@@ -221,6 +221,8 @@ impl Document {
                 // An STL says nothing of its units; millimetres is a start the
                 // person sees, and can change, before anything is cut.
                 units: is_stl(file).then_some(LengthUnit::Mm),
+                rotation: [0.0; 3],
+                scale: 1.0,
             });
             names.push(name);
         }
@@ -261,6 +263,8 @@ impl Document {
             box_size: Some(SIZE),
             body: None,
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
         // A setup made to hold it is the one in hand, the model shown.
         if let Some(made) = self

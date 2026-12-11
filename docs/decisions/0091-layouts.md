@@ -158,6 +158,11 @@ the same block, by what they are and not by a check.
   The owner chose the whole transform on the layout: one place to look for
   everything that changes a model's points, and a model that is only a
   shape.
+
+  *Note, 2026-12-11:* the owner has since given a model a rotation and a
+  scale of its own, for a file drawn the wrong way up or at the wrong size.
+  A layout's transform is added to them. See
+  [decision 0099](0099-how-a-model-reads-its-file.md).
 - **Any angle for a layout's place.** Set aside for the reason above.
 - **The name.** "Layout": the parts are laid out on the board. "Workpiece"
   is used by some for the raw material alone and sits badly on a sheet of

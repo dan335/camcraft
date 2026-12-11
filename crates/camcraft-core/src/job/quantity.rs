@@ -74,7 +74,12 @@ pub enum Scope {
 use Quantity::{Angle, Count, Length, Ratio};
 
 /// A model's.
-const MODEL: &[(&str, Quantity)] = &[("box", Length), ("body", Count)];
+const MODEL: &[(&str, Quantity)] = &[
+    ("box", Length),
+    ("body", Count),
+    ("rotation", Angle),
+    ("scale", Ratio),
+];
 
 /// A part's.
 const PART: &[(&str, Quantity)] = &[

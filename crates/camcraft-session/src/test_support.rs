@@ -73,6 +73,8 @@ fn hinge() -> ModelDef {
         name: "hinge".into(),
         path: fixture("hinge_jig.step").display().to_string(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     }
 }
 

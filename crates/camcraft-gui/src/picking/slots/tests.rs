@@ -11,6 +11,8 @@ fn doc_with_op() -> Document {
             name: m.into(),
             path: format!("{m}.stl"),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
     }
     let setup = doc.job.setups[0].name.clone();

@@ -145,6 +145,12 @@ impl Job {
 
         unique("model", self.models.iter().map(|m| m.name.as_str()))?;
         for model in &self.models {
+            // How its file is read: turned by numbers, and scaled by more
+            // than nothing, as a part is, so never flattened or mirrored.
+            for &v in &model.rotation {
+                limits::model::ROTATION.check(format!("model '{}'.rotation", model.name), v)?;
+            }
+            limits::model::SCALE.check(format!("model '{}'.scale", model.name), model.scale)?;
             match (&model.box_size, model.path.is_empty()) {
                 (Some(size), true) => {
                     for &v in size {

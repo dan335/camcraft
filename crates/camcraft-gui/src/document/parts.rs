@@ -79,6 +79,8 @@ impl Document {
                 name: name.clone(),
                 path: path.clone(),
                 units: None,
+                rotation: [0.0; 3],
+                scale: 1.0,
             });
         }
         let taken = self.take_in(&names);

@@ -66,6 +66,8 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     held_by_top(&mut j, &["p"]);
     let bodies: Bodies<'_> = [("p", &model.body)].into_iter().collect();
@@ -248,6 +250,8 @@ fn others_are_picked_only_whole() {
             name: n.into(),
             path: format!("{n}.stl"),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
     }
     held_by_top(&mut j, &["p"]);
@@ -345,6 +349,8 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
         let m = Arc::new(at_file.placed(&transform).unwrap());
         let bvh = Arc::new(MeshBvh::new(m.mesh()));
@@ -442,6 +448,8 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
         name: "p".into(),
         path: "p.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     held_by_top(&mut j, &["p"]);
     let bodies = Bodies::standing([("p", &two.body, stands.as_slice())]);

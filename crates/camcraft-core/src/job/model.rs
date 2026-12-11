@@ -45,7 +45,10 @@ impl LengthUnit {
 
 /// One model: a design file, or a box the job itself describes. It is a
 /// shape alone and stands nowhere: each layout it is a part of places it
-/// ([`super::LayoutPart`]).
+/// ([`super::LayoutPart`]). How its file is read is its own: the units of an
+/// STL, and a turn and a scale about the file's origin for a file drawn
+/// another way up or at another size ([`ModelDef::matrix`]), which every
+/// layout then places as if the file had been drawn so.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelDef {
@@ -73,11 +76,31 @@ pub struct ModelDef {
     /// guessed. STEP carries its own units.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<LengthUnit>,
+    /// Turns about X, then Y, then Z, in degrees, about the file's origin, after
+    /// its units: for a file drawn another way up. Nothing where it is not
+    /// turned.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub rotation: [f64; 3],
+    /// How much larger than its file says, the same every way, after its
+    /// units: more than zero, so never mirrored. One where it is as drawn.
+    #[serde(default = "unscaled", skip_serializing_if = "is_unscaled")]
+    pub scale: f64,
     /// Settings worked out from formulas, each by its place (`"box.2" =
     /// "board_thickness"`), as an operation's are
     /// ([`Operation::expressions`](super::Operation::expressions)).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expressions: BTreeMap<String, String>,
+}
+
+/// One: a model's scale where its file is read as drawn.
+fn unscaled() -> f64 {
+    1.0
+}
+
+// Serde's `skip_serializing_if` hands the field by reference.
+#[allow(clippy::trivially_copy_pass_by_ref, clippy::float_cmp)]
+fn is_unscaled(v: &f64) -> bool {
+    *v == 1.0
 }
 
 impl ModelDef {
@@ -87,22 +110,46 @@ impl ModelDef {
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("stl"))
     }
+
+    /// From its file's coordinates, in millimetres, to its own: scaled, then
+    /// turned about X, then Y, then Z, about the file's origin, which stays
+    /// where it is. A layout's part is placed from these ([`Transform`]), so
+    /// the whole of where a part stands is the part's matrix times this.
+    pub fn matrix(&self) -> DAffine3 {
+        DAffine3::from_scale_rotation_translation(
+            DVec3::splat(self.scale),
+            turn_of(self.rotation),
+            DVec3::ZERO,
+        )
+    }
+
+    /// Whether it is read as its file has it: not turned, not scaled.
+    pub fn as_drawn(&self) -> bool {
+        is_default(&self.rotation) && is_unscaled(&self.scale)
+    }
 }
 
-/// Where a part sits in its layout: its model's file's points scaled, then
-/// turned, then moved. Everything past loading sees the part where this puts
-/// it; only picks keep the file's coordinates, so they move with it. A model
-/// that is a fixture has one of its own, on the bed.
+/// Turns about X, then Y, then Z, in degrees, as one turn.
+fn turn_of(rotation: [f64; 3]) -> DQuat {
+    let [x, y, z] = rotation.map(f64::to_radians);
+    DQuat::from_rotation_z(z) * DQuat::from_rotation_y(y) * DQuat::from_rotation_x(x)
+}
+
+/// Where a part sits in its layout: its model's points, as the model reads
+/// its file ([`ModelDef::matrix`]), scaled, then turned, then moved: on top
+/// of the model's own turn and scale. Everything past loading sees the part
+/// where this puts it; only picks keep the file's coordinates, so they move
+/// with it. A model that is a fixture has one of its own, on the bed.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 #[serde(default)]
 pub struct Transform {
-    /// Where the file's origin goes, millimetres.
+    /// Where the model's origin, the file's, goes, millimetres.
     pub position: [f64; 3],
     /// Turns about the layout's X, then Y, then Z, in degrees, about the
-    /// file's origin.
+    /// model's origin.
     pub rotation: [f64; 3],
-    /// How much larger along the file's X, Y and Z. Never mirrored: a scale
+    /// How much larger along the model's X, Y and Z. Never mirrored: a scale
     /// must be more than zero.
     pub scale: [f64; 3],
 }
@@ -119,7 +166,8 @@ impl Default for Transform {
 }
 
 impl Transform {
-    /// From the file's coordinates to the layout's.
+    /// From the model's coordinates to the layout's: the file's, where the
+    /// model is read as drawn.
     pub fn matrix(&self) -> DAffine3 {
         DAffine3::from_scale_rotation_translation(
             DVec3::from_array(self.scale),
@@ -130,8 +178,7 @@ impl Transform {
 
     /// Its rotation, as one turn.
     fn turn(&self) -> DQuat {
-        let [x, y, z] = self.rotation.map(f64::to_radians);
-        DQuat::from_rotation_z(z) * DQuat::from_rotation_y(y) * DQuat::from_rotation_x(x)
+        turn_of(self.rotation)
     }
 
     /// The same, then turned the way `orientation` sits: where this put

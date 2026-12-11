@@ -665,6 +665,8 @@ mod tests {
             name: "part".into(),
             path: "part.step".into(),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
         let mut layout = Layout::new("bed");
         layout.parts.push(LayoutPart::of("part"));

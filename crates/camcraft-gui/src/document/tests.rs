@@ -60,6 +60,8 @@ pub(crate) fn with_plate() -> (Document, String) {
         name: "p".into(),
         path: "p.stl".into(),
         units: Some(LengthUnit::Mm),
+        rotation: [0.0; 3],
+        scale: 1.0,
     };
     let body = camcraft_geom::topology::Body::derived(camcraft_geom::synthetic::plate_with_hole(
         20.0, 5.0, 4.0, 32,
@@ -133,6 +135,8 @@ pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
         name: name.into(),
         path: pins().display().to_string(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     };
     let model =
         camcraft_session::load_job_model(std::path::Path::new("/"), &def, tolerance).unwrap();
@@ -262,6 +266,8 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
         name: "q".into(),
         path: "q.stl".into(),
         units: Some(LengthUnit::Mm),
+        rotation: [0.0; 3],
+        scale: 1.0,
     };
     let mesh = camcraft_geom::synthetic::plate_with_hole(20.0, 5.0, 4.0, 32)
         .mapped(|p| p + DVec3::new(60.0, 0.0, 0.0))
@@ -586,6 +592,8 @@ fn a_file_named_another_way_is_the_same_key() {
             name: "part".into(),
             path,
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         };
         ModelKey::of(dir, &def, 0.05)
     };

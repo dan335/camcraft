@@ -143,6 +143,8 @@ fn a_job_round_trips() {
         name: "stl".into(),
         path: "../meshes/other.stl".into(),
         units: Some(LengthUnit::Inch),
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.layouts[0].parts.push(LayoutPart {
         transform: Transform {
@@ -1609,6 +1611,8 @@ fn a_setup_of_two_layouts_is_of_one_material() {
         name: "stray".into(),
         path: "stray.step".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     let e = j.validate().unwrap_err();
     assert_eq!(
@@ -1657,6 +1661,8 @@ fn names_in_a_layout_are_its_own() {
         name: "spare".into(),
         path: "spare.step".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.setups[0].models = vec!["spare".into()];
     assert_eq!(
@@ -1695,6 +1701,8 @@ fn a_setup_needs_the_models_its_stock_is_around() {
         name: "fixture".into(),
         path: "fixture.step".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.layouts[0].parts.push(LayoutPart::of("fixture"));
     j.setups[0].models = vec!["part".into()];

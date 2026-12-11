@@ -228,3 +228,20 @@ fn a_body_of_a_box_an_stl_or_nought_is_refused() {
     assert_eq!(toml::from_str::<Job>(&text).unwrap(), j);
     assert!(!toml::to_string(&house()).unwrap().contains("body ="));
 }
+
+/// A model turned and scaled as its file is read keeps its turn and scale
+/// in each part it is split into: they are facts about the file, which each
+/// part is read from.
+#[test]
+fn a_turned_model_splits_into_turned_parts() {
+    let mut j = house();
+    j.models[0].rotation = [90.0, 0.0, 30.0];
+    j.models[0].scale = 2.0;
+    j.split_model("house", &parts()).unwrap();
+    j.validate().unwrap();
+    for m in &j.models[..3] {
+        assert_eq!(m.rotation, [90.0, 0.0, 30.0], "{}", m.name);
+        assert!((m.scale - 2.0).abs() < f64::EPSILON, "{}", m.name);
+    }
+    assert!(j.models[3].as_drawn(), "the other model is as it was");
+}

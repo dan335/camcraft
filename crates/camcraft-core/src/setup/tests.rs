@@ -14,6 +14,8 @@ fn job(stock: StockSpec) -> Job {
         name: "m".into(),
         path: "m.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     let mut layout = Layout::new("l");
     layout.parts.push(LayoutPart::of("m"));
@@ -116,6 +118,8 @@ fn a_fixed_box_can_be_placed_against_named_models() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["m".into()];
@@ -300,6 +304,8 @@ fn pieces_name_the_models_merged_in_order() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["n".into(), "m".into()];
@@ -453,6 +459,8 @@ fn a_model_with_no_copy_adds_nothing() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["m".into(), "n".into()];
@@ -528,6 +536,8 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
         name: "n".into(),
         path: "n.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     let two = [Stand::NONE, moved[0]];
@@ -582,6 +592,8 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
             name: name.into(),
             path: format!("{name}.stl"),
             units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
         });
     }
     let m = Body::derived(cuboid(DVec3::ZERO, dvec3(40.0, 30.0, 10.0)));
@@ -633,6 +645,8 @@ fn fixtured(stock: StockSpec) -> Job {
         name: "vise".into(),
         path: "vise.stl".into(),
         units: None,
+        rotation: [0.0; 3],
+        scale: 1.0,
     });
     let top = |reference, offset| Height { reference, offset };
     j.setups[0].fixtures = vec![

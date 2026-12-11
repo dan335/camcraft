@@ -32,17 +32,34 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   is shown in the app wherever its parts are listed; the job keys a part by
   its number, which the file's order keeps, not by that name, which a file
   need not give nor keep apart.
+  A model may say how its file is to be read beyond its units, for a file
+  drawn the wrong way up or at the wrong size. `rotation = [90.0, 0.0, 0.0]`
+  turns it in degrees about X, then Y, then Z. The turn is about the file's
+  origin. `scale = 2.0` makes it larger by that much, the same every way.
+  A scale must be more than zero, so a model is never mirrored. Both come
+  after its units and before any layout places it. Both may be formulas, as
+  `box` may. Left out, the model is read as drawn, and a job that leaves
+  them out is written as before. Rotation and scale set here apply in every
+  layout that uses this model. Everything after loading sees the model
+  turned, as if its file had been drawn so: its layouts, sheets, stocks,
+  setups and fixtures. A pick's point stays in the file's own coordinates,
+  so picks follow the turn
+  ([decision 0099](decisions/0099-how-a-model-reads-its-file.md)). Added in
+  0.24.0: 0.23.0 and the builds before it do not read a job that turns or
+  scales a model.
 - **Layouts** ([decision 0091](decisions/0091-layouts.md)): material and the
   models laid out in it, each named, the name its own in the job.
   - Its **models**, each a model laid in the layout, are its
     `[[layout.part]]` tables, each by
     `model` and its `transform`, a position, rotation and scale: `position`
     where the file's origin goes, `rotation` in degrees about the layout's X,
-    then Y, then Z, about that origin, and `scale` along the file's X, Y and
+    then Y, then Z, about that origin, and `scale` along the model's X, Y and
     Z, more than zero (never mirrored), for example `transform = { position =
     [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0], scale = [1.5, 1.5, 1.5]
-    }`. Everything past loading sees the model where it is placed; a pick's
-    point stays where the file has it, so picks move with their model. A model
+    }`. They are added to the model's own rotation and scale, where it has
+    them, in this layout only. Everything past loading sees the model where
+    it is placed; a pick's point stays where the file has it, so picks move
+    with their model. A model
     is laid in a layout at most once, and may be laid in several
     layouts, placed differently in each.
   - Its **stocks** (`[[layout.stock]]`) are blocks of material in the

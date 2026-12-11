@@ -1,6 +1,6 @@
 # The defaults of job format 5
 
-What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 337 keys in all may be left out.
+What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 339 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -39,7 +39,7 @@ The file:
     name = "m"
     path = "m.step"
 
-Its keys: name, path, box, body, units, expressions
+Its keys: name, path, box, body, units, rotation, scale, expressions
 
 Reads as:
 
@@ -49,6 +49,12 @@ ModelDef {
     box_size: None,
     body: None,
     units: None,
+    rotation: [
+        0.0,
+        0.0,
+        0.0,
+    ],
+    scale: 1.0,
     expressions: {},
 }
 
