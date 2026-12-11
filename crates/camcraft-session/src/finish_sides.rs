@@ -13,12 +13,12 @@
 //! at the held finish's stepover and feed.
 //!
 //! For each region, the time fed there, of it the time in material (the
-//! share of each move's samples that cut), and of that the time the tool's
-//! side, upright above its end, is in material, which is what the checks'
-//! own measure of the sides reads (`load/sense.rs`, CC244): with the material
-//! on the tool's right (climb, the spindle turning clockwise), on its left
-//! (conventional), or on both or ahead. A ball's end alone in material, as
-//! on gentle ground, reads no side. Times are at the feeds asked; a move is
+//! share of each move's samples that cut), and of that the time the checks'
+//! own measure of the sides reads a side (`load/sense.rs`, CC244): the tool
+//! cutting on its right (climb, the spindle turning clockwise), on its left
+//! (conventional), or on both or ahead, read where its end cuts from where
+//! that cut lies and where only its side cuts from the side. Times are at
+//! the feeds asked; a move is
 //! put in a region by where it ends, seen from above. Its costs are the
 //! report's (`camcraft job --json`): lifts, links, fed and rapid lengths,
 //! the time in air, and the time at the feeds asked and on a machine that
@@ -210,7 +210,7 @@ fn measure() {
         ),
     ];
     let mut sides = String::from(
-        "| part | finish | region | fed s | in material s | side in material s | climb | \
+        "| part | finish | region | fed s | in material s | sided s | climb | \
          conventional | both or ahead |\n|---|---|---|---|---|---|---|---|---|\n",
     );
     let mut table = String::from(COSTS);

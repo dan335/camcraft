@@ -88,11 +88,21 @@ operations read.
    past the stock, read so. Noted for each operation with any. Where it comes down is
    always known when it comes down, so every lift is asked; one the path
    ends in, never coming back, is no lift.
-5. **Which side** (CC244). The reading splits the side's arc: a sample's
-   material is on the right where the side meets material at the right
-   flank of the way it goes and not the left, on the left the other way,
-   and on both where it meets both, as in a slot, or neither, as straight
-   ahead (`Met::sides`). Every program here turns the spindle clockwise
+5. **Which side** (CC244). A sample cuts on the right where most of what
+   it takes lies right of the way it goes, on the left the other way, and
+   on both where it lies about the axis, as in a slot or straight ahead
+   (`Met::sides`). Where the tool's end cuts, a ball's, a bullnose's or a
+   V-bit's, that is where its end's cutting cells lie across the way,
+   each weighted by the swept area it stands for (`Sample::cuts_on`):
+   on a wall the wall's side, where the end touches it, whatever the
+   flutes above take of the stock on the other side. Where only the side
+   cuts, as a flat cutter's going along, it is the side's arc, the right
+   where the side meets material at the right flank and not the left.
+   (Until 2026-12-10 the side's arc alone was read, so a ball finishing a
+   wall read the stock above its equator, on the side still to finish,
+   and not the wall its end was cutting: a ball along a 60° wall cuts 0.75
+   of its radius to the wall's side, `a_ball_cuts_on_the_side_its_end_cuts`,
+   and read no side.) Every program here turns the spindle clockwise
    (`M3`), and with it the right is climb: a tooth comes round from the
    front to the right, meets the material where its chip, `fz · cos θ`
    across its radius, is thickest and leaves it at the wall, where it is

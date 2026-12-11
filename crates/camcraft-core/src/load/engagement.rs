@@ -169,9 +169,11 @@ pub struct Met {
     /// millimetres ([`MoveCut::removed`]): kept for every move that took any,
     /// read or not, as a rapid's or a link's is not.
     pub removed: f32,
-    /// How many of its samples had the side in material on the right of the
-    /// way it goes only, on the left only, and on both or straight ahead
-    /// ([`super::sense::SIDES`]): a sample whose side met nothing, none.
+    /// How many of its samples cut on the right of the way it goes, on the
+    /// left, and on both or straight ahead ([`super::sense::SIDES`]), as
+    /// [`Sample::cuts_on`] says: where its profile cuts, the side that cut
+    /// lies on; where only its side does, the side's own. A sample that cut
+    /// nothing going along, none.
     pub sides: [u32; 3],
     /// Which sides of the tool left a wall, at any of its samples.
     pub walls: Walls,
@@ -335,6 +337,50 @@ pub(crate) struct Sample {
     pub(crate) side: u8,
     /// Which sides of the tool, square to the way it goes, leave a wall.
     pub(crate) walls: Walls,
+    /// What the profile cut, going along the level: how much, each element
+    /// that cuts weighed by what it sweeps away ([`Recorder::profile`]), and
+    /// of it, how far to the left of the axis it lies, from -1 (all of it at
+    /// the rim on the right) to 1 (on the left), summed with the same
+    /// weights. Nothing where the profile cut nothing, or the tool went
+    /// straight up or down.
+    pub(crate) profile: (f64, f64),
+}
+
+/// How far to one side of the axis, as a share of the radius, the profile's
+/// cut must lie on the whole for the sample to cut on that side, rather than
+/// ahead: a ball stepping over on level ground cuts the crescent beside the
+/// last pass, on the side still to finish, well past it; one riding a
+/// groove its own width, straight ahead.
+const PROFILE_SIDE: f64 = 0.2;
+
+/// The least the profile is taken to lie from upright where it weighs what
+/// it sweeps away ([`Sample::profile`]): its surface over a cell grows as
+/// it stands up toward a ball's equator, and is held to ten times the cell
+/// there.
+const MOST_UPRIGHT: f64 = 0.1;
+
+impl Sample {
+    /// Which side of the way it goes the tool cuts on, by its place in
+    /// [`super::sense::SIDES`]: where its profile cuts (a ball's, a
+    /// bullnose's, a V-bit's: where it cuts the surface it leaves), the side
+    /// most of that lies on, or ahead where it lies about the axis; where
+    /// only its side cuts (a flat cutter's going along, or a ball's flutes
+    /// above its equator over a level its profile is clear of), the side's
+    /// own ([`Tally::done`]). `None` where neither cuts going along.
+    pub(crate) fn cuts_on(&self) -> Option<u8> {
+        let (weight, left) = self.profile;
+        if weight > 0.0 {
+            let mean = left / weight;
+            return Some(if mean <= -PROFILE_SIDE {
+                0
+            } else if mean >= PROFILE_SIDE {
+                1
+            } else {
+                2
+            });
+        }
+        (self.arc > 0.0).then_some(self.side)
+    }
 }
 
 /// Whether the tool, going on along its path from a sample, cuts a cell the
@@ -477,6 +523,7 @@ fn join(side: Option<Sample>, profile: Option<Sample>) -> Option<Sample> {
             across: s.across,
             side: s.side,
             walls: s.walls,
+            profile: p.profile,
         }),
         (s, p) => s.or(p),
     }
@@ -930,8 +977,9 @@ impl Recorder {
             self.record.leads.push(q);
             met.depth = met.depth.max(s.depth as f32);
             met.arc = met.arc.max(s.arc as f32);
-            if s.arc > 0.0
-                && let Some(n) = met.sides.get_mut(usize::from(s.side))
+            if let Some(n) = s
+                .cuts_on()
+                .and_then(|side| met.sides.get_mut(usize::from(side)))
             {
                 *n += 1;
             }
@@ -1207,6 +1255,7 @@ impl Recorder {
         let (r, pitch, origin) = (self.radius, field.pitch(), field.origin());
         let data = field.data();
         let ahead = dir.truncate();
+        let level = ahead.normalize_or_zero();
         // Going level or up, only what is ahead of the axis can move into
         // the material: the profile's normal leans out from the axis.
         let ahead_only = dir.z >= 0.0;
@@ -1280,6 +1329,14 @@ impl Recorder {
                 let s = found.get_or_insert_default();
                 s.lead = s.lead.max(lead);
                 s.depth = s.depth.max(depth.depth(ix, iy, h, tip.z));
+                // What it sweeps away going along: the profile's surface over
+                // the cell, its footprint over how level it lies there, times
+                // how squarely it moves into the material.
+                if level != DVec2::ZERO {
+                    let swept = lead / normal.y.max(MOST_UPRIGHT);
+                    s.profile.0 += swept;
+                    s.profile.1 += swept * level.perp_dot(off) / r;
+                }
             }
         }
         found
@@ -1320,6 +1377,7 @@ fn end<D: Depth>(
                 across: 0.0,
                 side: 2,
                 walls: Walls::default(),
+                profile: (0.0, 0.0),
             });
         }
     }

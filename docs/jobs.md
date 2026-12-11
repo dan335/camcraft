@@ -2995,8 +2995,14 @@ program. Each note names its worst move, which the app goes to.
   each operation with any. One across below the stock's floor, through what
   holds the stock, is not one that could have stayed down, nor is one
   whose straight line across comes within a fixture's clearance.
-- **Which side** (CC244): the time in material with the material on the
-  right of the way the tool goes, the left, or both. With the spindle
+- **Which side** (CC244): the time the tool cuts on the right of the way
+  it goes, the left, or both. Where a ball's, a bullnose's or a V-bit's end
+  cuts, it is the side most of what that end cuts lies on, the side of the
+  surface it leaves: on a wall the wall's, where it touches, whatever its
+  flutes above take on the other side; on level ground the side the cut
+  reaches across to, or both where it lies about the axis. Where only the
+  tool's side cuts, as a flat cutter's going along, the side its material
+  is on. With the spindle
   turning clockwise, as `M3` turns it, the right is climb: a tooth meets the
   material where its chip is thickest and leaves it at the wall. Noted where
   an operation is asked to cut one way and a pass, a run of cuts, spends more

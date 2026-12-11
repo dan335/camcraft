@@ -1010,6 +1010,67 @@ fn the_side_the_material_is_on_is_read() {
     assert!(s.sides[0] > 0.0 && s.sides[1] == 0.0, "{:?}", s.sides);
 }
 
+/// A ball going along a wall `degrees` steep that rises on its left, as a
+/// ring going round a hollow anticlockwise has it, finishing a skin
+/// `skin` thick, measured square to the wall, below the ring before it,
+/// which left the wall finished from `above` along it uphill of where the
+/// ball touches. Where the ball touches the finished wall, its tip, and the
+/// stock.
+fn along_a_wall(degrees: f64, skin: f64, above: f64) -> (DVec3, Stock) {
+    let a = degrees.to_radians();
+    let wall = move |y: f64| y * a.tan();
+    // The ball touches the wall at y = 0, its centre a radius out along the
+    // wall's normal, which leans away from the wall, to -y.
+    let centre = dvec3(0.0, -R * a.sin(), R * a.cos());
+    let tip = centre - dvec3(0.0, 0.0, R);
+    let finished = above * a.cos();
+    let s = stock(0.05, move |p| {
+        if p.y > finished {
+            wall(p.y)
+        } else {
+            wall(p.y) + skin / a.cos()
+        }
+    });
+    (tip, s)
+}
+
+/// The side the tool cuts on is where what it takes lies: a ball going
+/// along a wall that rises on its left cuts the wall's skin where it
+/// touches, a radius times the wall's sine left of its axis, and below it
+/// to where it leaves the skin, the arc `acos(1 − skin/R)` further round:
+/// on a wall steeper than that arc, all of it on the wall's side. So it
+/// cuts on the left, though the skin still to finish is downhill, on its
+/// right, and its flutes above its equator meet nothing there. On level
+/// ground stepping over to the left it cuts on the left, where the cut
+/// reaches across; riding a groove its own width, ahead.
+#[test]
+fn a_ball_cuts_on_the_side_its_end_cuts() {
+    let skin = 0.5;
+    for degrees in [30.0, 45.0, 60.0, 80.0] {
+        let (tip, s) = along_a_wall(degrees, skin, 0.3);
+        let got = sample(ball(), &s, tip, DVec3::X).unwrap();
+        let (weight, left) = got.profile;
+        eprintln!(
+            "a ball along a wall {degrees}° steep: its end's cut {:.2} of its radius left \
+             of its axis on the whole, its side's arc {:.2}",
+            left / weight,
+            got.arc
+        );
+        assert!(left / weight > 0.2, "{degrees}°: {got:?}");
+        assert_eq!(got.cuts_on(), Some(1), "{degrees}°: {got:?}");
+    }
+    // Level, the last pass a stepover to the right, its tip 0.3 down.
+    let step = 1.0;
+    let half = (0.3 * (2.0 * R - 0.3)).sqrt();
+    let s = stock(0.05, move |p| if p.y < half - step { -0.3 } else { 0.0 });
+    let got = sample(ball(), &s, dvec3(0.0, 0.0, -0.3), DVec3::X).unwrap();
+    assert_eq!(got.cuts_on(), Some(1), "{got:?}");
+    // A strip its own width straight ahead, ahead alone.
+    let s = stock(0.05, move |p| if p.y.abs() < half { 0.0 } else { -0.3 });
+    let got = sample(ball(), &s, dvec3(0.0, 0.0, -0.3), DVec3::X).unwrap();
+    assert_eq!(got.cuts_on(), Some(2), "{got:?}");
+}
+
 /// A ramp down back and forth from 2 mm over `top` to 3 mm down, along x
 /// from -5 to 5, then a cut along.
 fn ramp_in(top: f64) -> Toolpath {

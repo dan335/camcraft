@@ -13,9 +13,10 @@
 //! - **Lifts.** Each lift out and back down, and whether going straight
 //!   across at the higher of its two ends would have cut nothing as the
 //!   stock stood ([`Lift`]).
-//! - **Which side.** The time in material with the material on the right of
-//!   the way the tool goes, on the left, or both: with a clockwise spindle,
-//!   on the right is climb ([`CLIMB`]).
+//! - **Which side.** The time the tool cuts on the right of the way it goes,
+//!   on the left, or both, where its end cuts by where that cut lies, where
+//!   only its side does by the side's ([`Met::sides`](super::engagement::Met)):
+//!   with a clockwise spindle, on the right is climb ([`CLIMB`]).
 //! - **Turning back.** Consecutive moves in material whose ways differ by
 //!   more than a right angle, and the time the machine slows in material: a
 //!   figure only, as an offset pocket turns back at every ring by design.
@@ -244,10 +245,10 @@ pub struct Sense {
     /// where each comes back to the material, in seconds: what staying down
     /// could have saved at most, as none of it cuts.
     pub needless_seconds: f64,
-    /// How long it is in material with the material on each side, in seconds,
+    /// How long it cuts on each side, in seconds,
     /// by [`SIDES`].
     pub sides: [f64; 3],
-    /// How many passes, runs of cuts, it cuts with material on a side.
+    /// How many passes, runs of cuts, it cuts on a side.
     pub passes: usize,
     /// The first move of each pass that spends more than half its one-sided
     /// cutting on the side it was not asked to, with that share; only where

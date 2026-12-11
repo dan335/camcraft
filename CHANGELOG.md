@@ -115,6 +115,15 @@ from the middle out round a roughed boss.
   back to its start: on the 3D test part's scallop kept to ground under
   30°, 13 lifts instead of 5 and 9% longer.
 
+**The checks read which side a ball cuts on from its end** (CC244,
+[decision 0058](docs/decisions/0058-does-the-path-make-sense.md)): where a
+ball, a bullnose or a V-bit cuts with its end, the side is where that cut
+lies, on a wall the wall's side. They read only the tool's upright side
+before, which on a wall meets the stock still to finish on the other side,
+so a ball finishing a wall read the wrong side or none. Its figures for
+such finishes change, and some notes: the held dish's 3D spiral, asked to
+climb, now reads conventional round its boss. No program changes.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what
