@@ -171,7 +171,7 @@ pub struct Met {
     pub removed: f32,
     /// How many of its samples cut on the right of the way it goes, on the
     /// left, and on both or straight ahead ([`super::sense::SIDES`]), as
-    /// [`Sample::cuts_on`] says: where its profile cuts, the side that cut
+    /// `Sample::cuts_on` says: where its profile cuts, the side that cut
     /// lies on; where only its side does, the side's own. A sample that cut
     /// nothing going along, none.
     pub sides: [u32; 3],
