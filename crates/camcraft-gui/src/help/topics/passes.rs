@@ -124,6 +124,10 @@ topics! {
     ONLY_INNER_CORNERS: "Only inner corners",
         "Slows only the corners that turn into the material, as a pocket's do, not a boss's. Where the passes cut both ways, every corner is slowed.",
         Figure::FeedOptimization;
+    USE_GRAIN: "Use grain direction",
+        "Cuts slower where the surface is cut against the stock's grain, most where tear-out is worst. Nothing else changes.";
+    AGAINST_GRAIN_FEED: "Feed against the grain",
+        "The feed at the worst stretch, as a share of the feed; milder ones slow less. Never so slow the chip rubs, where flutes and speed are known.";
     SLOT_CLEARING: "Slot clearing",
         "A slot down each closed area's middle, a lap deeper at a time, then cleared from it. A heavier, full-width cut: Most per lap limits it. Try it on scrap first.",
         Figure::SlotClearing;

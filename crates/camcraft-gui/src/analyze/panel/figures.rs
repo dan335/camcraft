@@ -4,6 +4,8 @@
 use eframe::egui;
 
 use super::MM3_PER_IN3;
+use camcraft_core::path::grain::Eased;
+
 use crate::analyze::summary::Summary;
 use crate::help::topics::app;
 use crate::help::{Help, Topic};
@@ -29,6 +31,32 @@ fn distance(m: Measure, mm: f64) -> String {
         Measure::Imperial if mm >= 12.0 * 25.4 => format!("{:.1} ft", mm / (12.0 * 25.4)),
         _ => m.length(mm, 1),
     }
+}
+
+/// What *Use grain direction* did to an operation's feeds, `e`, as the
+/// grain row says it: how much of the against is cut slower, its mean feed
+/// as asked, by the share alone and as cut, and how much the floor held
+/// faster, or that there was none to hold it.
+fn eased_words(m: Measure, e: &Eased) -> String {
+    let feed = |mm: f64| format!("{} {}", m.number(mm, 0), m.feed_unit());
+    let floor = if !e.floor {
+        "; no floor: the tool's flutes or the speed not given".to_string()
+    } else if e.held > 0.0 {
+        format!(
+            "; the floor held {} faster, the chip no thinner than an edge cuts",
+            distance(m, e.held)
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "; eased {} of {} against, at {} asked, {} by the share, {} cut{floor}",
+        distance(m, e.eased),
+        distance(m, e.against),
+        feed(e.mean.asked),
+        feed(e.mean.share),
+        feed(e.mean.eased),
+    )
 }
 
 /// A volume, from cubic millimetres: a small one in cubic millimetres, or
@@ -178,15 +206,16 @@ pub(in crate::analyze) fn figure_rows(
         let mut grain: Vec<String> = s
             .grain
             .iter()
-            .map(|(op, g)| {
+            .map(|(op, g, eased)| {
                 format!(
-                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in material",
+                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in material{}",
                     name(*op),
                     distance(m, g.against),
                     distance(m, g.conventional),
                     distance(m, g.climbing),
                     distance(m, g.with),
-                    distance(m, g.in_material)
+                    distance(m, g.in_material),
+                    eased.map_or(String::new(), |e| eased_words(m, &e))
                 )
             })
             .collect();

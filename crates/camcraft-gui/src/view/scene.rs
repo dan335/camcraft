@@ -22,6 +22,7 @@ use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading};
+use camcraft_core::path::grain::Eased;
 use camcraft_core::path::motion::{Planned, Reached, plan};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::replay::Position;
@@ -157,6 +158,9 @@ pub struct OpSpan {
     /// How far it cuts with the grain, neither or against it, where the
     /// stock gives one and it finishes a surface ([`GrainReading`]).
     pub grain: Option<GrainFigures>,
+    /// What *Use grain direction* did, its feeds eased against the grain,
+    /// where it is on and the stock gives one.
+    pub eased: Option<Eased>,
 }
 
 /// One operation as a scene is built from it ([`Scene::add_operation`]).
@@ -204,6 +208,8 @@ pub(crate) struct Made<'a> {
     ///
     /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
     pub grain: Option<&'a GrainReading>,
+    /// What easing its feeds against the grain did, where it was asked.
+    pub eased: Option<Eased>,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -323,6 +329,7 @@ impl Scene {
                 bend_limit: camcraft_session::power::bend_limit_of(job, run.resolved.as_ref()),
                 dwell: dwell(run),
                 grain: grains.get(i).and_then(Option::as_ref),
+                eased: run.grain_eased,
             });
         }
         scene.finish();
@@ -473,6 +480,7 @@ impl Scene {
             }),
             sense,
             grain: made.grain.map(|g| g.figures),
+            eased: made.eased,
         });
     }
 

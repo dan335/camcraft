@@ -2906,6 +2906,49 @@ fn toolpaths_by_grain() {
     shoot(&mut h, "analyze_grain");
 }
 
+/// A finishing operation's Passes tab on a stock that gives a grain: its
+/// *Grain* section, *Use grain direction* ticked and the feed against the
+/// grain beneath it; then the same stock giving no grain, where the section
+/// is not there; and a roughing's, which has none either.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn operation_passes_use_grain() {
+    use crate::document::Selection;
+    use camcraft_core::job::{Material, MaterialKind};
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/grain-eased.camcraft"));
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Operation("top".into(), 1));
+    }
+    // The Passes tab, scrolled down to its Grain section.
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
+    h.run_steps(12);
+    h.get_by_label("Use grain direction").scroll_to_me();
+    h.run_steps(6);
+    assert!(h.query_by_label("Feed against the grain").is_some());
+    shoot(&mut h, "operation_passes_grain");
+
+    // The roughing has no switch.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Operation("top".into(), 0));
+    }
+    h.run_steps(12);
+    assert!(h.query_by_label("Use grain direction").is_none());
+
+    // A stock that gives no grain: no switch, though the finish has it on.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
+        doc.select(Selection::Operation("top".into(), 1));
+    }
+    h.run_steps(12);
+    assert!(h.query_by_label("Use grain direction").is_none());
+    shoot(&mut h, "operation_passes_no_grain");
+}
+
 /// The example job, its tools giving their flutes, on a machine that says
 /// how it moves, played back: the panel's Info tab on a cut, on the dark
 /// palette and a light one, in air, at the app's least width, on a move with

@@ -339,6 +339,12 @@ pub(super) fn show(
             d.apply(op);
         }
         OperationTab::Passes => {
+            // Its feeds may be eased against the grain only where the stock
+            // gives one: never in a metal, which has none.
+            let grained = made_for.metal.is_none()
+                && doc
+                    .setup(setup)
+                    .is_some_and(|s| doc.job.grain_of(s).is_some());
             let op = doc.operation_mut(setup, index)?;
             let mut d = form(op);
             passes::passes(
@@ -347,6 +353,7 @@ pub(super) fn show(
                 (op, &resolved),
                 &mut d,
                 (least, diameter, spindle, stand_in),
+                grained,
             );
             d.apply(op);
         }

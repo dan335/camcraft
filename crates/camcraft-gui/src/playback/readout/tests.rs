@@ -59,6 +59,7 @@ fn scene(chips: Chipped, machine: bool, cut: Cut) -> Scene {
             power: None,
             sense: None,
             grain: None,
+            eased: None,
         }],
         machine: machine.then(|| "router".into()),
         ..Scene::default()

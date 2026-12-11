@@ -33,13 +33,15 @@ fn words_of(entry: &entries::Entry) -> &'static str {
 
 /// How the operation's passes are laid out. A value left out says what it
 /// comes to for the tool chosen, `diameter` across, as the run would use it,
-/// `r`.
+/// `r`. *Use grain direction* is offered only where `grained`: the setup's
+/// stock gives a grain and is not a metal.
 pub(super) fn passes(
     ui: &mut egui::Ui,
     m: Measure,
     (op, r): (&mut Operation, &Resolved),
     d: &mut Form<Operation>,
     (least, diameter, spindle, stand_in): (StockToLeave, Option<f64>, SpindleDirection, StandIn),
+    grained: bool,
 ) {
     let uses = op.strategy.uses();
     form(ui, "passes", |ui| {
@@ -77,6 +79,34 @@ pub(super) fn passes(
         widgets::section(ui, "Feed optimization");
         feed_optimization(ui, d, m, (&mut op.passes, r), diameter);
     }
+    if uses.grain && grained {
+        widgets::section(ui, "Grain");
+        grain(ui, d, m, &mut op.passes);
+    }
+}
+
+/// *Use grain direction*: ticked to cut slower through the stretches cut
+/// against the stock's grain, then the feed on the worst of them.
+fn grain(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
+    form(ui, "grain", |ui| {
+        d.row(ui, &pass::USE_GRAIN, "passes.use_grain", |ui| {
+            choice::toggle(ui, &mut passes.use_grain, "slower against the grain");
+        });
+        widgets::dependent(ui, passes.use_grain, |ui| {
+            d.row(
+                ui,
+                &pass::AGAINST_GRAIN_FEED,
+                "passes.against_grain_feed",
+                |ui| {
+                    ui.add(
+                        m.entry(&mut passes.against_grain_feed, &entries::AGAINST_GRAIN_FEED)
+                            .step(5.0),
+                    );
+                    ui.label("of the feed, at worst");
+                },
+            );
+        });
+    });
 }
 
 /// The rows of `op`'s strategy's own settings, at the top of the tab, in the

@@ -221,8 +221,9 @@ fn the_grain_row_is_for_finishes_on_a_grain() {
     assert!(scene.grained);
     let s = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
     assert_eq!(s.grain.len(), 1, "the finish alone");
-    let (op, g) = s.grain[0];
+    let (op, g, eased) = s.grain[0];
     assert_eq!(op, 1);
+    assert!(eased.is_none(), "not asked");
     assert!(g.in_material > 0.0);
     let parts = g.with + g.neutral + g.against;
     assert!((parts - g.in_material).abs() < 1e-6 * g.in_material.max(1.0));
@@ -230,6 +231,21 @@ fn the_grain_row_is_for_finishes_on_a_grain() {
     let grain = rows.iter().find(|r| r.0 == "grain").unwrap();
     assert_eq!(grain.1.len(), 1);
     assert!(grain.1[0].starts_with("2. finish: "), "{:?}", grain.1);
+    assert!(!grain.1[0].contains("eased"), "{:?}", grain.1);
+
+    // Asked to use the grain's direction, the row says what easing did,
+    // and what the floor held, its tool's flutes and speed given.
+    let eased = grained.replace(
+        "passes = { stepover = 2.0, feed = 2000.0 }",
+        "passes = { stepover = 2.0, feed = 2000.0, use_grain = true }",
+    );
+    let scene = scene_of(&eased);
+    let s = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
+    let e = s.grain[0].2.unwrap();
+    assert!(e.floor);
+    let rows = figure_rows(&s, &scene, Measure::Metric);
+    let grain = rows.iter().find(|r| r.0 == "grain").unwrap();
+    assert!(grain.1[0].contains("; eased "), "{:?}", grain.1);
 }
 
 /// A tool that does not say its flutes: the figures say why there are no
@@ -329,6 +345,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         bend_limit: 0.025,
         dwell: 0.0,
         grain: None,
+        eased: None,
     });
     scene.finish();
     scene
@@ -446,6 +463,7 @@ fn a_one_move_peak_shows_at_any_width() {
             power: None,
             sense: None,
             grain: None,
+            eased: None,
         }],
         segments,
         ..Scene::default()
@@ -1123,6 +1141,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             bend_limit: 0.025,
             dwell: 0.0,
             grain: None,
+            eased: None,
         });
         scene.finish();
         let sense = scene.ops[0].sense.as_ref().unwrap();
