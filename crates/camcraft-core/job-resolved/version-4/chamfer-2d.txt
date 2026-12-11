@@ -41,6 +41,7 @@ Uses {
     tangent_arcs: false,
     feed_optimization: true,
     clears: false,
+    grain: true,
     fixtures: WholeRoundHoles,
 }
 ```
@@ -74,6 +75,7 @@ Uses {
 | passes.finishing | none |
 | passes.smoothing | none |
 | passes.feed_optimization | none |
+| passes.against_grain | none |
 | linking.safe_distance | 2 |
 | linking.retraction | minimum |
 | linking.reorders | false |
@@ -136,6 +138,7 @@ Uses {
 | passes.finishing | none |
 | passes.smoothing | none |
 | passes.feed_optimization | none |
+| passes.against_grain | none |
 | linking.safe_distance | 2 |
 | linking.retraction | full |
 | linking.reorders | false |
@@ -198,6 +201,7 @@ Uses {
 | passes.finishing | none |
 | passes.smoothing | none |
 | passes.feed_optimization | none |
+| passes.against_grain | none |
 | linking.safe_distance | 2 |
 | linking.retraction | full |
 | linking.reorders | false |
@@ -260,6 +264,7 @@ Uses {
 | passes.finishing | none |
 | passes.smoothing | none |
 | passes.feed_optimization | none |
+| passes.against_grain | none |
 | linking.safe_distance | 2 |
 | linking.retraction | full |
 | linking.reorders | false |
