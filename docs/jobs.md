@@ -1512,8 +1512,8 @@ passes = { feed_optimization = { reduced_feed = 600, reduced_feed_distance = 2 }
 **Use grain direction** (`passes.use_grain`, off by default) feeds a finish
 slower through the stretches it cuts against the stock's grain, where the
 fibres rise out of the surface ahead of the edge and can tear
-([decision 0097](decisions/0097-cut-by-the-grain.md)). Only the feeds
-change: every move goes where it went, a move cut in two on its own line or
+([decision 0097](decisions/0097-cut-by-the-grain.md)). Easing changes
+only the feeds: every move goes where it went, a move cut in two on its own line or
 arc where its feed changes along it. Every strategy that finishes a
 surface has it; the clearings, adaptive, facing, drilling, threads, slots
 and engraving do not.

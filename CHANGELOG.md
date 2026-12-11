@@ -119,8 +119,8 @@ something to look at, the first step towards cutting by the grain.
 **Use grain direction**, a new switch on the Passes tab of every finishing
 operation, off unless you turn it on: the finish is fed slower where it cuts
 against the grain, most on the worst stretches (a wall at about 60° to the
-grain cut conventional) and less on milder ones, and nothing else in its
-path changes. *Feed against the grain* sets the feed on the worst stretch,
+grain cut conventional) and less on milder ones; easing changes only the
+feeds. *Feed against the grain* sets the feed on the worst stretch,
 50% of the cutting feed unless you say. Where the tool gives its flutes and
 the operation its speed, no stretch is slowed so far that the chip gets
 thinner than an edge cuts cleanly. The 50% is reasoned, not measured: a test
