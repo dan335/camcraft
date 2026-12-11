@@ -46,6 +46,7 @@ Uses {
     tangent_arcs: false,
     feed_optimization: false,
     clears: true,
+    grain: false,
     fixtures: Planned,
 }
 ```
@@ -79,6 +80,7 @@ Uses {
 | passes.finishing | none | none | none | none |
 | passes.smoothing | none | none | none | none |
 | passes.feed_optimization | none | none | none | none |
+| passes.against_grain | none | none | none | none |
 | linking.safe_distance | 2 | 2 | 2 | 2 |
 | linking.retraction | minimum | minimum | minimum | minimum |
 | linking.reorders | false | false | false | false |
@@ -145,6 +147,7 @@ Uses {
 | passes.finishing | none | none | none | none |
 | passes.smoothing | none | none | none | none |
 | passes.feed_optimization | none | none | none | none |
+| passes.against_grain | none | none | none | none |
 | linking.safe_distance | 2 | 2 | 2 | 2 |
 | linking.retraction | minimum | minimum | minimum | minimum |
 | linking.reorders | false | false | false | false |
@@ -211,6 +214,7 @@ Uses {
 | passes.finishing | none | none | none | none |
 | passes.smoothing | none | none | none | none |
 | passes.feed_optimization | none | none | none | none |
+| passes.against_grain | none | none | none | none |
 | linking.safe_distance | 2 | 2 | 2 | 2 |
 | linking.retraction | minimum | minimum | minimum | minimum |
 | linking.reorders | false | false | false | false |
@@ -277,6 +281,7 @@ Uses {
 | passes.finishing | none | none | none | none |
 | passes.smoothing | none | none | none | none |
 | passes.feed_optimization | none | none | none | none |
+| passes.against_grain | none | none | none | none |
 | linking.safe_distance | 2 | 2 | 2 | 2 |
 | linking.retraction | minimum | minimum | minimum | minimum |
 | linking.reorders | false | false | false | false |
