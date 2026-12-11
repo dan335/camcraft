@@ -32,6 +32,7 @@ use egui_kittest::kittest::Queryable as _;
 use crate::app::App;
 use crate::ui::field::choice;
 
+mod control_states;
 mod tree_look;
 
 fn output_dir() -> PathBuf {
