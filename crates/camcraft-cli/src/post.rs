@@ -86,7 +86,8 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
         let name = out
             .file_stem()
             .map_or_else(|| "camcraft".into(), |s| s.to_string_lossy().to_string());
-        let (text, report) = program(op, args.wcs, &job.setups[0].origin, &profile, &name)?;
+        let setup = job.setups.first().ok_or("the job has no setup")?;
+        let (text, report) = program(op, args.wcs, &setup.origin, &profile, &name)?;
         write_to(out, &text)?;
         let written = Program {
             path: out.clone(),
