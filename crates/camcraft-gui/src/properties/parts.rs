@@ -373,10 +373,9 @@ struct About {
     volume: Option<f64>,
     /// Where its file's zero is on it.
     origin: Option<Origin>,
-    /// What reading it warned of.
+    /// What reading it warned of. Its notes, what reading it did (faces
+    /// meshed, time taken), are for the job's log, not the panel.
     warnings: Vec<String>,
-    /// What reading it did.
-    notes: Vec<String>,
     /// A box made in the job: its size is set above.
     is_box: bool,
 }
@@ -436,7 +435,6 @@ impl About {
             volume,
             origin: bounds.map(|b| Origin::of(b.min, b.max)),
             warnings: model.warnings.clone(),
-            notes: model.notes.clone(),
             is_box,
         }
     }
@@ -463,10 +461,9 @@ impl About {
         }
     }
 
-    /// What reading it said, under the table: a warning in its colour, a
-    /// note quiet.
+    /// What reading it warned of, under the table, in a warning's colour.
     fn said(&self, ui: &mut egui::Ui) {
-        if self.warnings.is_empty() && self.notes.is_empty() {
+        if self.warnings.is_empty() {
             return;
         }
         ui.add_space(theme::SPACE_2);
@@ -477,9 +474,6 @@ impl About {
                 )
                 .wrap(),
             );
-        }
-        for n in &self.notes {
-            hint(ui, n);
         }
     }
 }
