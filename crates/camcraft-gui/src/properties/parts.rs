@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use camcraft_core::job::limits::model as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{ExpressionOf, LayoutPart, LengthUnit, Setup, Transform};
+use camcraft_core::job::{ExpressionOf, LayoutPart, LengthUnit, ModelDef, Setup, Transform};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
@@ -277,6 +277,13 @@ pub(super) fn model(
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));
     let part = doc.job.models.get(i).and_then(|def| doc.body_said(def));
+    let about = doc
+        .models
+        .get(name)
+        .and_then(ModelSlot::model)
+        .zip(doc.job.models.get(i))
+        .map(|(model, def)| About::of(ui, model, def));
+    let used = Used::of(doc, name);
     let of = ExpressionOf::Model(name.to_string());
     let formulas = doc
         .job
@@ -299,29 +306,44 @@ pub(super) fn model(
                         ui.add(m.field(v, Quantity::Length).within(limits::BOX));
                     });
                 }
-                return;
+            } else {
+                widgets::key_label(ui, "File");
+                ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
+                ui.end_row();
+                if let Some(part) = &part {
+                    widgets::row(ui, &topics::PART, |ui| ui.label(part.as_str()));
+                }
+                if is_stl(&def.path) {
+                    widgets::row(ui, &topics::UNITS, |ui| {
+                        let units = [
+                            (Some(LengthUnit::Mm), "mm"),
+                            (Some(LengthUnit::Inch), "inch"),
+                        ];
+                        typed::named("units", || choice::segmented(ui, &mut def.units, &units));
+                    });
+                }
             }
-            widgets::key_label(ui, "File");
-            ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
-            ui.end_row();
-            if let Some(part) = &part {
-                widgets::row(ui, &topics::PART, |ui| ui.label(part.as_str()));
+            // What is so of it, read only, under what is set: the settings
+            // a model may gain come above.
+            if let Some(about) = &about {
+                about.rows(ui, m);
             }
-            if is_stl(&def.path) {
-                widgets::row(ui, &topics::UNITS, |ui| {
-                    let units = [
-                        (Some(LengthUnit::Mm), "mm"),
-                        (Some(LengthUnit::Inch), "inch"),
-                    ];
-                    typed::named("units", || choice::segmented(ui, &mut def.units, &units));
-                });
-            }
+            used.rows(ui);
         });
         d.apply(def);
     }
 
-    ui.add_space(theme::SPACE_3);
-    loaded_line(ui, m, doc.models.get(name));
+    if about.is_none() {
+        ui.add_space(theme::SPACE_3);
+        loaded_line(ui, m, doc.models.get(name));
+    }
+    if let Some(about) = &about {
+        about.said(ui);
+    }
+    if used.layouts.is_empty() {
+        ui.add_space(theme::SPACE_2);
+        hint(ui, "No layout places it.");
+    }
     if failed
         && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Find it elsewhere…").clicked()
     {
@@ -329,22 +351,224 @@ pub(super) fn model(
     }
     ui.add_space(theme::SPACE_2);
     super::model_actions::split(ui, doc, name);
-    if !doc.job.models.iter().any(|x| x.name == name) {
-        // Split into its parts: it is gone.
-        return;
+}
+
+/// What is so of a loaded model, read from it: its file's own size, what
+/// kind of thing it is, what its numbers were read as, how many bodies its
+/// file holds, its volume where it is closed, where its file's zero is on
+/// it, and what reading it said. Each costs a look at what loading kept,
+/// but the volume, a sum over its triangles kept from frame to frame.
+struct About {
+    /// Its box's size along X, Y and Z, in millimetres, as its file has it.
+    size: Option<glam::DVec3>,
+    /// What it is, in plain words.
+    kind: String,
+    /// What its numbers were read as, and why: not for a box, which has no
+    /// file.
+    units: Option<String>,
+    /// How many bodies its file holds, where it is the whole of a file of
+    /// several.
+    bodies: Option<usize>,
+    /// Its volume in cubic millimetres, where its surface is closed.
+    volume: Option<f64>,
+    /// Where its file's zero is on it.
+    origin: Option<Origin>,
+    /// What reading it warned of.
+    warnings: Vec<String>,
+    /// What reading it did.
+    notes: Vec<String>,
+    /// A box made in the job: its size is set above.
+    is_box: bool,
+}
+
+/// Where a model's file has its zero, against the model's box.
+enum Origin {
+    /// At the box's corner of least X, Y and Z.
+    Corner,
+    /// At the box's middle.
+    Middle,
+    /// At the middle of its bottom.
+    Bottom,
+    /// At the middle of its top.
+    Top,
+    /// Elsewhere: the box's corner of least X, Y and Z, in millimetres.
+    Elsewhere(glam::DVec3),
+}
+
+impl About {
+    fn of(ui: &egui::Ui, model: &std::sync::Arc<camcraft_session::Model>, def: &ModelDef) -> Self {
+        let mesh = model.file.mesh();
+        let bounds = mesh.bounds();
+        // Whether it is closed, every edge between two faces with no open
+        // boundary, and what it then holds: worked out once for the model,
+        // and kept from frame to frame.
+        let id = egui::Id::new(("model volume", std::sync::Arc::as_ptr(model), mesh.len()));
+        let (closed, held) = ui.data(|d| d.get_temp::<(bool, f64)>(id)).unwrap_or_else(|| {
+            let edges = model.file.topology().edges();
+            let closed = edges.iter().all(|e| e.faces.len() >= 2);
+            let held = if closed { enclosed(mesh) } else { 0.0 };
+            ui.data_mut(|d| d.insert_temp(id, (closed, held)));
+            (closed, held)
+        });
+        let is_box = def.box_size.is_some();
+        let kind = if is_box {
+            "a box made in this job".to_string()
+        } else if is_stl(&def.path) {
+            format!(
+                "a mesh of {} triangles, from an STL file",
+                crate::playback::thousands(mesh.len())
+            )
+        } else {
+            let what = if closed { "solid" } else { "surface" };
+            match (def.body, model.bodies.len()) {
+                (None, n) if n > 1 => format!("{n} exact {what}s, from a STEP file"),
+                _ => format!("an exact {what}, from a STEP file"),
+            }
+        };
+        let bodies = (def.body.is_none() && model.bodies.len() > 1).then_some(model.bodies.len());
+        let volume = closed.then_some(held);
+
+        Self {
+            size: bounds.map(|b| b.extent()),
+            kind,
+            units: (!is_box).then(|| model.units.clone()),
+            bodies,
+            volume,
+            origin: bounds.map(|b| Origin::of(b.min, b.max)),
+            warnings: model.warnings.clone(),
+            notes: model.notes.clone(),
+            is_box,
+        }
     }
-    ui.add_space(theme::SPACE_2);
-    let layouts: Vec<&str> = doc
-        .job
-        .layouts
-        .iter()
-        .filter(|l| l.holds(name))
-        .map(|l| l.name.as_str())
-        .collect();
-    if layouts.is_empty() {
-        hint(ui, "No layout places it.");
-    } else {
-        hint(ui, &format!("Laid in {}.", layouts.join(", ")));
+
+    /// Its rows in a [`form`], each a label and what is so.
+    fn rows(&self, ui: &mut egui::Ui, m: Measure) {
+        if let (Some(size), false) = (self.size, self.is_box) {
+            for (axis, v) in ["Size X", "Size Y", "Size Z"].into_iter().zip(size.to_array()) {
+                widgets::row_as(ui, axis, &topics::SIZE, |ui| ui.label(m.length(v, 3)));
+            }
+        }
+        widgets::row(ui, &topics::KIND, |ui| ui.label(&self.kind));
+        if let Some(units) = &self.units {
+            widgets::row(ui, &topics::READ_AS, |ui| ui.label(units));
+        }
+        if let Some(n) = self.bodies {
+            widgets::row(ui, &topics::BODIES, |ui| ui.label(n.to_string()));
+        }
+        if let Some(v) = self.volume {
+            widgets::row(ui, &topics::VOLUME, |ui| ui.label(m.volume(v)));
+        }
+        if let Some(origin) = &self.origin {
+            widgets::row(ui, &topics::ORIGIN, |ui| ui.label(origin.said(m)));
+        }
+    }
+
+    /// What reading it said, under the table: a warning in its colour, a
+    /// note quiet.
+    fn said(&self, ui: &mut egui::Ui) {
+        if self.warnings.is_empty() && self.notes.is_empty() {
+            return;
+        }
+        ui.add_space(theme::SPACE_2);
+        for w in &self.warnings {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(w).color(widgets::Level::Warn.color()),
+                )
+                .wrap(),
+            );
+        }
+        for n in &self.notes {
+            hint(ui, n);
+        }
+    }
+}
+
+impl Origin {
+    /// Where the zero is on a box from `min` to `max`.
+    fn of(min: glam::DVec3, max: glam::DVec3) -> Self {
+        // Near enough: a thousandth of a millimetre, or a millionth of it.
+        let near = |v: f64| v.abs() <= 1e-3_f64.max(1e-6 * (max - min).max_element());
+        let mid = (min + max) / 2.0;
+        let all = |p: glam::DVec3| near(p.x) && near(p.y) && near(p.z);
+        if all(min) {
+            Origin::Corner
+        } else if all(mid) {
+            Origin::Middle
+        } else if near(mid.x) && near(mid.y) && near(min.z) {
+            Origin::Bottom
+        } else if near(mid.x) && near(mid.y) && near(max.z) {
+            Origin::Top
+        } else {
+            Origin::Elsewhere(min)
+        }
+    }
+
+    fn said(&self, m: Measure) -> String {
+        match self {
+            Origin::Corner => "at its corner of least X, Y and Z".into(),
+            Origin::Middle => "at its middle".into(),
+            Origin::Bottom => "at the middle of its bottom".into(),
+            Origin::Top => "at the middle of its top".into(),
+            Origin::Elsewhere(min) => format!(
+                "off it: its least corner at {}, {}, {}",
+                m.number(min.x, 3),
+                m.number(min.y, 3),
+                m.length(min.z, 3)
+            ),
+        }
+    }
+}
+
+/// The volume a closed mesh encloses, in cubic millimetres: the sum of the
+/// tetrahedra each triangle makes with the origin.
+fn enclosed(mesh: &camcraft_geom::mesh::TriMesh) -> f64 {
+    let sum: f64 = (0..mesh.len())
+        .filter_map(|i| mesh.triangle(i))
+        .map(|[a, b, c]| a.dot(b.cross(c)))
+        .sum();
+    (sum / 6.0).abs()
+}
+
+/// Where a model is used: the layouts that place it, and the setups that
+/// cut one of them.
+struct Used {
+    layouts: Vec<String>,
+    setups: Vec<String>,
+}
+
+impl Used {
+    fn of(doc: &Document, name: &str) -> Self {
+        let layouts: Vec<String> = doc
+            .job
+            .layouts
+            .iter()
+            .filter(|l| l.holds(name))
+            .map(|l| l.name.clone())
+            .collect();
+        let setups = doc
+            .job
+            .setups
+            .iter()
+            .filter(|s| layouts.iter().any(|l| s.holds(l)))
+            .map(|s| s.name.clone())
+            .collect();
+        Self { layouts, setups }
+    }
+
+    /// Its rows in a [`form`]: none where nothing places it, which is said
+    /// under the form instead.
+    fn rows(&self, ui: &mut egui::Ui) {
+        if !self.layouts.is_empty() {
+            widgets::row(ui, &topics::LAYOUTS, |ui| {
+                ui.add(egui::Label::new(self.layouts.join(", ")).wrap())
+            });
+        }
+        if !self.setups.is_empty() {
+            widgets::row(ui, &topics::SETUPS, |ui| {
+                ui.add(egui::Label::new(self.setups.join(", ")).wrap())
+            });
+        }
     }
 }
 
@@ -416,7 +640,7 @@ pub(super) fn part(
     }
     hint(
         ui,
-        &format!("Model '{model}' as layout '{layout}' places it."),
+        &format!("Model '{model}' in layout '{layout}'. Moving, turning or scaling it here changes this layout only, not the model's file or other layouts."),
     );
     ui.add_space(theme::SPACE_3);
     let of = ExpressionOf::Part {

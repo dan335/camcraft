@@ -2379,6 +2379,84 @@ position = [160.0, 0.0, 0.0]
     layouts_pass(wide, &path, "_wide");
 }
 
+/// A model's panel for each kind of model: a STEP file's solid laid in a
+/// layout a setup cuts, an STL laid nowhere, a box made in the job, and a
+/// file that is not there. Each panel says what is so of its model under
+/// its settings, in the form's own rows.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn model_panel() {
+    use crate::document::Selection;
+    let dir = output_dir().join("model-panel");
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = format!(
+        r#"version = 4
+tolerance = 0.05
+
+[[model]]
+name = "sled_base"
+path = '{}'
+
+[[model]]
+name = "boss_pocket"
+path = '{}'
+
+[[model]]
+name = "board"
+box = [300.0, 200.0, 18.0]
+
+[[model]]
+name = "gone"
+path = '{}'
+
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "sled_base"
+
+[[layout.part]]
+model = "board"
+
+[[layout.stock]]
+name = "stock"
+kind = "around-models"
+margin = [3.0, 3.0, 2.0]
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "block"
+"#,
+        repo("fixtures/step/sled_base.step").display(),
+        repo("fixtures/stl/boss-pocket.stl").display(),
+        dir.join("not-there.step").display(),
+    );
+    let path = dir.join("model-panel.camcraft");
+    std::fs::write(&path, job).unwrap();
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    // The missing model's question put off, so the view is clear.
+    h.get_by_label("Later").click();
+    h.run_steps(2);
+    for (model, name) in [
+        ("sled_base", "model_panel_step"),
+        ("boss_pocket", "model_panel_stl"),
+        ("board", "model_panel_box"),
+        ("gone", "model_panel_failed"),
+    ] {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.select(Selection::Model(model.into()));
+        settle(&mut h);
+        h.run_steps(4);
+        shoot(&mut h, name);
+    }
+}
+
 /// What is shown is whole in the view: every corner of the box round it
 /// drawn inside it. `what` says which picture.
 fn assert_whole(h: &Harness<'_, App>, what: &str) {

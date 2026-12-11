@@ -3,7 +3,6 @@
 
 use eframe::egui;
 
-use super::MM3_PER_IN3;
 use camcraft_core::path::grain::Eased;
 
 use crate::analyze::summary::Summary;
@@ -57,19 +56,6 @@ fn eased_words(m: Measure, e: &Eased) -> String {
         feed(e.mean.share),
         feed(e.mean.eased),
     )
-}
-
-/// A volume, from cubic millimetres: a small one in cubic millimetres, or
-/// to more places in inches.
-fn volume(m: Measure, mm3: f64) -> String {
-    match m {
-        Measure::Metric if mm3 < 1000.0 => format!("{mm3:.0} mm³"),
-        Measure::Metric => format!("{:.1} cm³", mm3 / 1000.0),
-        Measure::Imperial if mm3 < 0.1 * MM3_PER_IN3 => {
-            format!("{:.4} in³", mm3 / MM3_PER_IN3)
-        }
-        Measure::Imperial => format!("{:.2} in³", mm3 / MM3_PER_IN3),
-    }
 }
 
 /// The figures, as text: each a label and its lines, never blank.
@@ -199,7 +185,7 @@ pub(in crate::analyze) fn figure_rows(
     }
     entries.push(format!("{} lifts", thousands(s.lifts)));
     rows.push(("entries", entries, &app::AN_ENTRIES));
-    rows.push(("removed", vec![volume(m, s.removed)], &app::AN_REMOVED));
+    rows.push(("removed", vec![m.volume(s.removed)], &app::AN_REMOVED));
     // Where the stock gives a grain only, so a job without one reads as it
     // always has.
     if s.grained {
@@ -260,8 +246,8 @@ pub(in crate::analyze) fn sense_rows(
         if let Some((took, own, op)) = n.least {
             entries.push(format!(
                 "the least {} of the {} its body would, in {}",
-                volume(m, took),
-                volume(m, own),
+                m.volume(took),
+                m.volume(own),
                 name(op)
             ));
         }

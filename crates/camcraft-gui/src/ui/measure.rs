@@ -104,6 +104,22 @@ impl Measure {
         format!("{} {}", self.number(mm, metric_decimals), self.unit())
     }
 
+    /// A volume, from cubic millimetres: a small one in cubic millimetres,
+    /// else in cubic centimetres; or in cubic inches, to more places when
+    /// small.
+    pub fn volume(self, mm3: f64) -> String {
+        /// Cubic millimetres in a cubic inch.
+        const MM3_PER_IN3: f64 = 16_387.064;
+        match self {
+            Self::Metric if mm3 < 1000.0 => format!("{mm3:.0} mm³"),
+            Self::Metric => format!("{:.1} cm³", mm3 / 1000.0),
+            Self::Imperial if mm3 < 0.1 * MM3_PER_IN3 => {
+                format!("{:.4} in³", mm3 / MM3_PER_IN3)
+            }
+            Self::Imperial => format!("{:.2} in³", mm3 / MM3_PER_IN3),
+        }
+    }
+
     /// A length with its unit and no trailing zeros, for values a person typed,
     /// such as a tolerance: `0.01 mm`, `0.0003937 in`. Millimetres keep up to four
     /// decimals; inches, which seldom come out round, four significant figures.
