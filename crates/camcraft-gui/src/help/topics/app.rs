@@ -35,10 +35,10 @@ topics! {
         "Shows each setup cut as far as its playhead, with the cutter, and the timeline in the dock. For the whole job. M switches; Space plays.";
     DISPLAY: "Display",
         "What is drawn in the view and how, for what it shows. Shut, a legend stays while the toolpaths or the cut stock are coloured by something to read.";
-    SHOW_BLOCKS: "Blocks' outline",
-        "Shows the edges of the layout's blocks.";
-    SHOW_AXES: "Axes",
-        "Shows the models' own X0 Y0 Z0, where the layout or the model is drawn from.";
+    SHOW_STOCKS: "Stocks' outline",
+        "Shows the edges of the layout's stocks.";
+    SHOW_ZERO: "Zero",
+        "Shows a small grey cross at the zero: in a layout, where its models' positions are measured from; for a model alone, its own zero, as its file has it.";
     SHOW_PART: "Part",
         "Shows the part being machined.";
     SHOW_STOCK: "Stock outline",

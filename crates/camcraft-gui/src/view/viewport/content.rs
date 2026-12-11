@@ -34,6 +34,10 @@ pub enum OutlineKind {
     AxisUnder,
     /// Under the square at the zero, likewise.
     ZeroUnder,
+    /// A layout's or a model's own zero, where positions in it are measured
+    /// from: a small quiet cross, no axes of its own, since a layout has no
+    /// machine zero and the view cube says which way X, Y and Z run.
+    Origin,
     /// A picked edge.
     Selected,
     /// The edge under the pointer.
@@ -307,6 +311,9 @@ pub struct Content<'a> {
     pub hint: Option<&'a str>,
     /// An operation's heights, as planes across the stock.
     pub planes: &'a [Plane],
+    /// What the quiet cross at the zero is, said while the pointer is on it:
+    /// a layout's zero or a model's own ([`OutlineKind::Origin`]).
+    pub zero_said: Option<&'a str>,
 }
 
 /// What changed in the material since it was last uploaded.
@@ -369,6 +376,7 @@ impl Content<'_> {
             preview: None,
             hint: None,
             planes: &[],
+            zero_said: None,
         }
     }
 }

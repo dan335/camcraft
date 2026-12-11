@@ -6471,17 +6471,23 @@ fn the_display_panel() {
     h.state_mut().doc_for_snapshot().unwrap().simulate(false);
     h.run_steps(3);
 
-    // A layout alone: its blocks' outline and its axes; a model alone: its
-    // axes. Simulate means nothing to either.
+    // A layout alone: its stocks' outline and its zero; a model alone: its
+    // zero. Simulate means nothing to either.
     select(&mut h, Selection::Layout("block".into()));
     settle(&mut h);
-    assert!(h.query_by_label("blocks' outline").is_some());
+    assert!(h.query_by_label("stocks' outline").is_some());
     assert!(h.query_by_label("toolpaths").is_none());
     both(&mut h, "display_layout");
+    // The pointer on the layout's zero, its quiet cross, where the view
+    // frames this layout: it says what the cross is.
+    h.hover_at(egui::pos2(370.0, 709.0));
+    // Long enough at rest for a tooltip to show.
+    h.run_steps(45);
+    shoot(&mut h, "display_layout_zero");
     select(&mut h, Selection::Model("sled_base".into()));
     settle(&mut h);
-    assert!(h.query_by_label("axes").is_some());
-    assert!(h.query_by_label("blocks' outline").is_none());
+    assert!(h.query_by_label("zero").is_some());
+    assert!(h.query_by_label("stocks' outline").is_none());
     both(&mut h, "display_model");
 
     // The setup again at the least window: the panel scrolls in what is

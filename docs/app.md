@@ -1239,9 +1239,17 @@ sled_base*; a click on it selects that again. A setup, or one of its
 operations, is shown with every place ([decision 0091](decisions/0091-layouts.md)): each block where its place stands it,
 each copy of a model in it, turned its place's way. A layout, or one of its
 stocks or models, is shown alone in the layout's own coordinates, as the
-layout is drawn, its axes at the models' own zero: its blocks and every
+layout is drawn: its blocks and every
 model, with no setup's toolpaths and no transport bar. A model under Models is shown alone
-as its file has it, with no block. Hovering lights what is under the pointer
+as its file has it, with no block. Neither has a work zero, so neither
+draws the coloured axes a setup's work zero has. A layout that places a
+model by position marks its zero, where those positions are measured from,
+with a small grey cross, which says so under the pointer (*Layout zero:
+positions in this layout are measured from here.*); one whose models a sheet
+arranges has no positions, and no cross. A model alone marks its own zero,
+which its file sets, the same way (*This model's own zero, as its file has
+it.*). The cross has no coloured arms of its own: the view cube says which
+way X, Y and Z run. It shows with the work zero under Display. Hovering lights what is under the pointer
 in each, and *Face up…* and *Face down…* pick on the layout shown; the
 setup's picks (work zero, faces, edges) are made with the setup shown. Each
 keeps its own camera while something else is shown, and is shown again as it
@@ -1291,7 +1299,7 @@ has some, the toolpaths, what they are coloured by with its legend, and the
 kinds of move, each with its count and a box to hide it; simulating, also
 the cutter, each operation's toolpaths with its count, and how the cut stock
 is coloured, *stock* or *compare*, with its legend. For a layout shown
-alone, its blocks' outline and its axes; for a model, its axes. Shut, while
+alone, its stocks' outline and its zero; for a model, its zero. Shut, while
 the toolpaths are coloured by a measure or the cut stock is compared with
 the part, the legend stays under the button, so the colours can still be
 read; coloured by the kind of move, the colours are the moves' own and

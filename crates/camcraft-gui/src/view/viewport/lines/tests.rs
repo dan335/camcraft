@@ -126,6 +126,7 @@ fn every_line_has_a_kind_and_a_colour_of_its_own() {
         OutlineKind::Zero,
         OutlineKind::AxisUnder,
         OutlineKind::ZeroUnder,
+        OutlineKind::Origin,
         OutlineKind::Selected,
         OutlineKind::Hover,
         OutlineKind::Boundary,

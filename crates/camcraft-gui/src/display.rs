@@ -7,8 +7,8 @@
 //! zero, the fixtures, the toolpaths, what they are coloured by with its
 //! legend and the kinds of move with their counts; simulated, also the
 //! cutter, each operation's toolpaths and how the cut stock is coloured,
-//! with its legend. For a layout shown alone, its blocks' outline and its
-//! axes; for a model, its axes.
+//! with its legend. For a layout shown alone, its stocks' outline and its
+//! zero; for a model, its zero.
 //!
 //! Shut, while the toolpaths are coloured by a measure or the cut stock
 //! compared with the part, the legend stays in its place under the button,
@@ -192,11 +192,11 @@ fn contents(ui: &mut egui::Ui, state: &mut SetupState, what: What) {
     let view = &mut state.view;
     match what {
         What::Layout => {
-            choice::toggle(ui, &mut view.view.stock, "blocks' outline").help(&app::SHOW_BLOCKS);
-            choice::toggle(ui, &mut view.view.origin, "axes").help(&app::SHOW_AXES);
+            choice::toggle(ui, &mut view.view.stock, "stocks' outline").help(&app::SHOW_STOCKS);
+            choice::toggle(ui, &mut view.view.origin, "zero").help(&app::SHOW_ZERO);
         }
         What::Model => {
-            choice::toggle(ui, &mut view.view.origin, "axes").help(&app::SHOW_AXES);
+            choice::toggle(ui, &mut view.view.origin, "zero").help(&app::SHOW_ZERO);
         }
         What::Setup { on } => setup(ui, state, on),
     }

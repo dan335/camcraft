@@ -131,7 +131,7 @@ const fn ticked(outline: OutlineKind, color: [u8; 3], shown: ShownWith) -> LineK
 
 /// Every kind of line that is not a move. The kind the shader knows one by is
 /// its place here, after the move roles ([`theme::ROLES`]).
-const LINE_KINDS: [LineKind; 20] = [
+const LINE_KINDS: [LineKind; 21] = [
     ticked(OutlineKind::Stock, theme::MATERIAL, ShownWith::Stock),
     // The grain on the stock's underside: the outline's colour, faint, a hint
     // about the block rather than its geometry, and on that face.
@@ -146,6 +146,8 @@ const LINE_KINDS: [LineKind; 20] = [
     zero_mark(OutlineKind::Zero, theme::GRAY_8, ZERO),
     zero_under(OutlineKind::AxisUnder, AXIS),
     zero_under(OutlineKind::ZeroUnder, ZERO),
+    // A layout's or a model's own zero: thin, in the grey of quiet words.
+    ticked(OutlineKind::Origin, theme::GRAY_8, ShownWith::Origin),
     wide(OutlineKind::Selected, theme::SELECTED),
     wide(OutlineKind::Hover, theme::HOVER),
     wide(OutlineKind::Boundary, theme::BOUNDARY),
@@ -347,7 +349,8 @@ pub(super) fn lines_shown(ends: &[u32], shown: usize) -> u32 {
 }
 
 /// Which of `outline`'s lines are the work zero's mark, its axes and the
-/// square where they meet: from the first of them to the last. They are drawn
+/// square where they meet, or a layout's or model's quiet cross: from the
+/// first of them to the last. They are drawn
 /// faintly where something hides them too, so the zero is found wherever it is.
 pub(super) fn zero_mark_of(outline: &[Outline]) -> std::ops::Range<u32> {
     let marks = |o: &Outline| {
@@ -359,6 +362,7 @@ pub(super) fn zero_mark_of(outline: &[Outline]) -> std::ops::Range<u32> {
                 | OutlineKind::Zero
                 | OutlineKind::AxisUnder
                 | OutlineKind::ZeroUnder
+                | OutlineKind::Origin
         )
     };
     let index = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);

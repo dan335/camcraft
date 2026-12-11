@@ -78,6 +78,10 @@ pub struct Ready {
     pub outline_key: u64,
     /// Tells this made-ready setup's uploads from any other.
     pub key: u64,
+    /// What its zero is, said under the pointer, where a quiet cross marks
+    /// it: a layout's or a model's shown alone. A setup's work zero has its
+    /// coloured axes and says nothing.
+    pub zero_said: Option<&'static str>,
 }
 
 impl Ready {

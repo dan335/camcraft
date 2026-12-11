@@ -50,6 +50,10 @@ const LINE_WIDTH: f32 = 1.25;
 /// seconds: the design system's `--dur-slow`.
 const TURN_SECONDS: f64 = 0.22;
 
+/// How near the pointer must come to a layout's or a model's quiet cross,
+/// in points, for it to say what it is.
+const ZERO_REACH: f32 = 10.0;
+
 fn v3(p: DVec3) -> [f32; 3] {
     [narrow(p.x), narrow(p.y), narrow(p.z)]
 }
@@ -379,6 +383,16 @@ impl Viewport {
         );
 
         paint_over(ui, (rect, response.hovered()), &projector, content);
+        // A layout's or a model's quiet cross says what it is.
+        if let (Some(said), Some(pos)) = (
+            content.zero_said.filter(|_| content.view.origin),
+            response.hover_pos(),
+        ) && projector
+            .screen(DVec3::ZERO)
+            .is_some_and(|at| at.distance(pos) <= ZERO_REACH)
+        {
+            response.clone().on_hover_text_at_pointer(said);
+        }
         // Over everything, and taking the pointer where it is drawn.
         if let Some(action) = viewcube::show(ui, rect, &self.camera) {
             self.act(ui, action);

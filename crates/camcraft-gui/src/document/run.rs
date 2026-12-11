@@ -234,10 +234,27 @@ impl Ready {
     /// The one setup of `job`, made to show a layout or a model alone
     /// ([`super::alone`]), laid out from `bodies` as a setup made ready is,
     /// from the model's own zero, and never run: its blocks drawn where
-    /// `blocks`, else only its parts and the axes at that zero. Its shadow
-    /// is never cast, as nothing is picked on it that needs one.
+    /// `blocks`, else only its parts. Its zero is marked by a quiet cross,
+    /// not a work zero's axes, a layout having no machine zero: a layout's
+    /// (`blocks`) only where it places a model by position, measured from
+    /// there, not one a sheet arranges; a model's always, its own zero, which
+    /// its turn and scale go about. Its shadow is never cast, as nothing is
+    /// picked on it that needs one.
     pub(super) fn alone(job: &Job, bodies: &Bodies<'_>, blocks: bool) -> Self {
         let laid = prepare(job, 0, bodies);
+        let zero_said = if blocks {
+            job.layouts
+                .first()
+                .is_some_and(|l| l.parts.iter().any(|p| p.sheet.is_none()))
+                .then_some(LAYOUT_ZERO)
+        } else {
+            Some(MODEL_ZERO)
+        };
+        let zero = if zero_said.is_some() {
+            Zero::Quiet
+        } else {
+            Zero::Unmarked
+        };
         // The grain as the layout's stocks lay it, the layout as drawn.
         let grain = job
             .setups
@@ -247,7 +264,7 @@ impl Ready {
             .filter(|_| blocks);
         let mut lines = laid
             .as_ref()
-            .map(|p| outline(p, true, grain))
+            .map(|p| outline(p, zero, grain))
             .unwrap_or_default();
         if !blocks {
             lines.retain(|o| !matches!(o.kind, OutlineKind::Stock | OutlineKind::Grain));
@@ -263,7 +280,34 @@ impl Ready {
             grain,
             outline_key: next_key(),
             key: next_key(),
+            zero_said,
         }
+    }
+}
+
+/// What a layout's zero is, said under the pointer.
+pub const LAYOUT_ZERO: &str = "Layout zero: positions in this layout are measured from here.";
+
+/// What a model's own zero is, said under the pointer.
+pub const MODEL_ZERO: &str = "This model's own zero, as its file has it.";
+
+/// How an outline marks the zero it is drawn from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Zero {
+    /// A setup's work zero: its three coloured axes and the square where they
+    /// meet.
+    Work,
+    /// A layout's or a model's own zero: a small quiet cross.
+    Quiet,
+    /// Not marked: a work zero not found, or a layout that places nothing by
+    /// position.
+    Unmarked,
+}
+
+impl Zero {
+    /// A setup's: its work zero where it was `found`.
+    fn work(found: bool) -> Self {
+        if found { Self::Work } else { Self::Unmarked }
     }
 }
 
@@ -1363,7 +1407,7 @@ impl Document {
         };
         let outline = prepared
             .as_ref()
-            .map(|(p, found)| outline(p, *found, grain))
+            .map(|(p, found)| outline(p, Zero::work(*found), grain))
             .unwrap_or_default();
         // Laid out as the job has it, its work zero found: what a run may take.
         let exact = matches!(prepared, Ok((_, true)));
@@ -1404,6 +1448,7 @@ impl Document {
             grain,
             outline_key: next_key(),
             key: next_key(),
+            zero_said: None,
         });
         match (before, after) {
             (Some(b), Some(a)) if b.0 == a.0 && b.1 != a.1 => Some(b.1 - a.1),
@@ -1565,7 +1610,7 @@ impl Document {
             return;
         };
         if let Ok(p) = &ready.prepared {
-            ready.outline = outline(p, ready.exact, grain);
+            ready.outline = outline(p, Zero::work(ready.exact), grain);
             ready.outline_key = next_key();
         }
         ready.grain = grain;
@@ -1702,11 +1747,9 @@ fn grain_lines(b: &Aabb, dir: DVec2) -> Vec<(DVec3, DVec3)> {
 
 /// The stock's edges, its grain on its underside where `grain` says which way it
 /// runs in the setup's level, each fixture's clearance round it at its top
-/// ([`crate::view::fixtures::clearance_lines`]), and the work zero's axes,
-/// sized to the part:
-/// not the axes where the work zero was not `found`, and the part is drawn
-/// from the model's own zero instead.
-fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
+/// ([`crate::view::fixtures::clearance_lines`]), and the zero marked as
+/// `zero` says, sized to the stock.
+fn outline(p: &Prepared, zero: Zero, grain: Option<DVec2>) -> Vec<Outline> {
     let edges = p.stocks.iter().flat_map(box_edges).map(|(a, b)| Outline {
         a,
         b,
@@ -1730,10 +1773,23 @@ fn outline(p: &Prepared, found: bool, grain: Option<DVec2>) -> Vec<Outline> {
             kind: OutlineKind::Fixture,
         });
     let mut out: Vec<Outline> = edges.chain(grained).chain(clear).collect();
-    if !found {
-        return out;
-    }
     let size = p.stock_bounds().extent().length();
+    match zero {
+        Zero::Unmarked => return out,
+        Zero::Quiet => {
+            // A cross through the zero, each arm both ways along an axis.
+            let arm = (size * 0.03).clamp(2.0, 15.0);
+            for axis in [DVec3::X, DVec3::Y, DVec3::Z] {
+                out.push(Outline {
+                    a: -axis * arm,
+                    b: axis * arm,
+                    kind: OutlineKind::Origin,
+                });
+            }
+            return out;
+        }
+        Zero::Work => {}
+    }
     let arm = (size * 0.12).clamp(5.0, 60.0);
     let arms = [
         (DVec3::X, OutlineKind::AxisX),

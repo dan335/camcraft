@@ -7,7 +7,7 @@ topics! {
     UNITS: "Units",
         "What an STL's numbers are in. An STL does not say, so check before cutting.";
     POSITION: "Position",
-        "Moves it along X, Y and Z: in its layout, or on the bed for a model fixture.";
+        "Moves it along X, Y and Z. In a layout, it is measured from the layout's zero, the small grey cross in the view; a model fixture, on the bed.";
     ROTATION: "Rotation",
         "Turns it about X, then Y, then Z: in its layout, or on the bed for a model fixture.";
     SCALE: "Scale",

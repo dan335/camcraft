@@ -365,6 +365,7 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
             .map(|r| (r.preview_key, &r.preview)),
         hint: None,
         planes: &[],
+        zero_said: state.ready.as_ref().and_then(|r| r.zero_said),
     }
 }
 
