@@ -21,7 +21,7 @@ use camcraft_geom::synthetic::{cuboid, prism_round_circle};
 use glam::{DVec2, DVec3};
 
 use super::{Bodies, PrepareError, Prepared};
-use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, Setup, Transform};
+use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, ModelDef, Setup, Transform};
 
 /// One of a setup's fixtures, placed in the setup's frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -112,13 +112,23 @@ fn mesh_of(
                 return Err(PrepareError::EmptyModel(model.clone()));
             }
             // Placed as a part is ([`camcraft_geom::topology::Body::placed`]),
-            // so one at the transform a part had stands where the part did.
+            // so one at the transform a part had stands where the part did:
+            // from its file's body, on top of the model's own turn and scale.
+            let own = job
+                .model(model)
+                .filter(|m| !m.as_drawn())
+                .map(ModelDef::matrix);
             let placed;
-            let body = if *transform == Transform::default() {
-                file
-            } else {
-                placed = file.placed(transform.matrix())?;
-                &placed
+            let body = match own {
+                None if *transform == Transform::default() => file,
+                None => {
+                    placed = file.placed(transform.matrix())?;
+                    &placed
+                }
+                Some(own) => {
+                    placed = file.placed(transform.matrix() * own)?;
+                    &placed
+                }
             };
             // On the bed already: the work zero alone is taken off.
             let origin = prepared.origin;

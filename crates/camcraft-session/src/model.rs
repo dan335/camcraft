@@ -17,7 +17,7 @@ use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
 use camcraft_import::step::{FileCheck, StepBody, StepError, read_step_body};
 use camcraft_import::stl::{ImportError, Units, read_stl};
-use glam::DVec3;
+use glam::{DAffine3, DVec3};
 
 use crate::fingerprint::content_of;
 use crate::{SessionError, fs};
@@ -36,8 +36,13 @@ pub struct Model {
     pub body: Body,
     /// The body's bounds, as it is placed.
     pub bounds: Aabb,
-    /// The body where its file put it, to place it again from.
+    /// The body where its file put it, to place it again from: never turned
+    /// or scaled by the model's own [`ModelDef::matrix`], which `own` holds.
     pub file: Arc<Body>,
+    /// The model's own turn and scale, as the job reads its file
+    /// ([`ModelDef::matrix`]), which every placing of `file` comes after:
+    /// `None` where it is read as drawn, so nothing is multiplied by it.
+    pub own: Option<DAffine3>,
     /// Where it came from.
     pub path: String,
     /// What its file said when it was loaded, as the fingerprint takes a
@@ -63,9 +68,38 @@ impl Model {
         self.body.mesh()
     }
 
-    /// The model placed by `transform` instead, without reading its file again.
+    /// The model placed by `transform` instead, without reading its file again:
+    /// on top of its own turn and scale, from its file's body, so a body is
+    /// never placed from one already placed.
     pub fn placed(&self, transform: &Transform) -> Result<Model, SessionError> {
-        let body = self.file.placed(transform.matrix())?;
+        self.placed_by(match self.own {
+            Some(own) => transform.matrix() * own,
+            None => transform.matrix(),
+        })
+    }
+
+    /// The model as `def` reads its file: turned and scaled about the file's
+    /// origin where it says ([`ModelDef::matrix`]), else as it is.
+    pub fn read_as(self, def: &ModelDef) -> Result<Model, SessionError> {
+        if def.as_drawn() {
+            return Ok(self);
+        }
+        let own = def.matrix();
+        let mut model = self.placed_by(own)?;
+        model.own = Some(own);
+        let [x, y, z] = def.rotation;
+        let e = model.bounds.extent();
+        model.notes.push(format!(
+            "turned {x}°, {y}°, {z}° about X, Y, Z and scaled {}× about its file's origin: \
+             {:.1} x {:.1} x {:.1} mm",
+            def.scale, e.x, e.y, e.z
+        ));
+        Ok(model)
+    }
+
+    /// Its file's body placed by `matrix`, the rest as it is.
+    fn placed_by(&self, matrix: DAffine3) -> Result<Model, SessionError> {
+        let body = self.file.placed(matrix)?;
         let bounds = body.mesh().bounds().ok_or(SessionError::EmptyModel)?;
         // Field by field: cloning the whole model would copy the body only to
         // throw it away.
@@ -73,6 +107,7 @@ impl Model {
             body,
             bounds,
             file: Arc::clone(&self.file),
+            own: self.own,
             path: self.path.clone(),
             content: self.content.clone(),
             units: self.units.clone(),
@@ -264,6 +299,7 @@ pub fn load_model(
     ));
     Ok(Model {
         file: Arc::new(body.clone()),
+        own: None,
         body,
         bounds,
         path: name,
@@ -288,6 +324,7 @@ pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
     let [x, y, z] = size;
     Ok(Model {
         file: Arc::new(body.clone()),
+        own: None,
         body,
         bounds,
         path: String::new(),
@@ -322,7 +359,8 @@ pub fn units_of(unit: Option<LengthUnit>) -> Option<Units> {
 }
 
 /// Load one of a job's models, found relative to `job_dir`, at the job's
-/// tolerance, as its file has it.
+/// tolerance, as the model reads its file: in its units, and turned and
+/// scaled where it says ([`Model::read_as`]).
 pub fn load_job_model(
     job_dir: &Path,
     model: &ModelDef,
@@ -341,15 +379,17 @@ pub fn load_job_model(
             load_model(&path, units_of(model.units), model.body, tolerance)
         }
     };
-    loaded.map_err(|e| SessionError::InModel {
-        name: model.name.clone(),
-        source: Box::new(e),
-    })
+    loaded
+        .and_then(|m| m.read_as(model))
+        .map_err(|e| SessionError::InModel {
+            name: model.name.clone(),
+            source: Box::new(e),
+        })
 }
 
-/// Part `part` of `model`, as its file has it: the model itself where the
-/// part is where its file puts it, else the model placed, for `placed` to
-/// hold.
+/// Part `part` of `model`, as the model reads its file: the model itself where
+/// the part is where the model puts it, else the model placed, for `placed`
+/// to hold.
 pub fn place_part(model: &Model, part: &LayoutPart) -> Result<Option<Model>, SessionError> {
     if part.transform == Transform::default() {
         return Ok(None);
@@ -444,7 +484,7 @@ impl<'a> Models<'a> {
                 .collect();
             bodies = bodies.and_arranged(parts, self.arrangement, &l.name);
         }
-        bodies.with_files(self.files.iter().map(|(&n, &m)| (n, &m.body)))
+        bodies.with_files(self.files.iter().map(|(&n, &m)| (n, m.file.as_ref())))
     }
 }
 
@@ -750,6 +790,84 @@ mod tests {
         let back = placed.placed(&Transform::default()).unwrap();
         assert!(back.bounds.min.distance(at_file.bounds.min) < 1e-9);
         assert!(back.bounds.max.distance(at_file.bounds.max) < 1e-9);
+    }
+
+    /// A model its job reads turned and scaled is its file's body placed by
+    /// that matrix, and keeps the file's body. A layout's transform goes on
+    /// top, from the file's body, as the two as one. A face picked on the
+    /// file, its point in the file's coordinates, is found on it by its
+    /// number. Read as drawn, a model is not placed at all.
+    #[test]
+    fn a_model_reads_its_file_turned_and_scaled() {
+        let def = |rotation: [f64; 3], scale: f64| ModelDef {
+            expressions: Default::default(),
+            box_size: None,
+            body: None,
+            name: "hinge".into(),
+            path: fixture("hinge_jig.step").display().to_string(),
+            units: None,
+            rotation,
+            scale,
+        };
+        let drawn = load_job_model(Path::new("/"), &def([0.0; 3], 1.0), 0.05).unwrap();
+        assert!(drawn.own.is_none());
+        assert_eq!(*drawn.file, drawn.body, "as drawn, the file's body");
+        let turned_def = def([90.0, 0.0, 30.0], 2.0);
+        let turned = load_job_model(Path::new("/"), &turned_def, 0.05).unwrap();
+        let own = turned_def.matrix();
+        assert_eq!(turned.own, Some(own));
+        assert_eq!(*turned.file, drawn.body, "the file's body is kept");
+        let file_points = drawn.mesh().vertices();
+        for (p, q) in file_points.iter().zip(turned.mesh().vertices()) {
+            assert_eq!(own.transform_point3(*p), *q);
+        }
+        let (a, b) = (drawn.bounds.extent(), turned.bounds.extent());
+        // A quarter turn about X stands the file's Y up; the turn about Z
+        // leaves it standing.
+        assert!((b.z - 2.0 * a.y).abs() < 1e-9, "{a} {b}");
+        assert!(
+            turned
+                .notes
+                .iter()
+                .any(|n| n.starts_with("turned 90°, 0°, 30°")),
+            "{:?}",
+            turned.notes
+        );
+
+        // A part at the file's place is the model as its job reads it.
+        let mut part = camcraft_core::job::LayoutPart::of("hinge");
+        assert!(place_part(&turned, &part).unwrap().is_none());
+        part.transform = Transform {
+            position: [100.0, 0.0, 0.0],
+            rotation: [0.0, 0.0, 90.0],
+            scale: [1.0, 1.0, 3.0],
+        };
+        let placed = place_part(&turned, &part).unwrap().unwrap();
+        let whole = part.transform.matrix() * own;
+        for (p, q) in file_points.iter().zip(placed.mesh().vertices()) {
+            assert_eq!(whole.transform_point3(*p), *q);
+        }
+        assert_eq!(placed.own, Some(own));
+
+        // A face picked on the file is the same face of the placed model.
+        let topology = drawn.body.topology();
+        let last = topology.faces().len() - 1;
+        for (face, f) in topology.faces().iter().enumerate() {
+            if ![0, 3, last].contains(&face) {
+                continue;
+            }
+            let first = *f.triangles.first().unwrap();
+            let [p, q, r] = drawn.mesh().triangle(first as usize).unwrap();
+            let face = u32::try_from(face).unwrap();
+            let pick = camcraft_core::job::FeatureRef {
+                model: "hinge".into(),
+                index: face,
+                at: ((p + q + r) / 3.0).to_array(),
+            };
+            let found =
+                camcraft_core::setup::features::find_face(&placed.body, &pick, 1e-6).unwrap();
+            assert_eq!(found.index, face);
+        }
     }
 
     /// A model loaded, STEP or STL, has as its content what the fingerprint

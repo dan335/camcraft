@@ -182,8 +182,9 @@ pub enum Level {
 
 /// What a model was loaded from and where it was placed: when this changes, it
 /// is loaded again, or only placed again when its file is the same. A model
-/// as its file has it is placed nowhere, its transform the default; a part of
-/// a layout is placed where its transform puts it. Where its copies stand on
+/// as its job reads its file, turned and scaled as it says, is placed nowhere,
+/// its transform the default; a part of a layout is placed where its
+/// transform puts it, on top of that. Where its copies stand on
 /// a sheet is not here: a sheet arranged again moves them, and never places
 /// the body again ([`arrange`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,7 +203,10 @@ pub struct ModelKey {
     pub body: Option<u32>,
     /// The machining tolerance it was tessellated for, as bits.
     pub tolerance: u64,
-    /// Its position, rotation and scale, as bits.
+    /// The model's own turn and scale, as its job reads its file, as bits:
+    /// its rotation about X, Y and Z, then its scale.
+    pub own: [u64; 4],
+    /// Its position, rotation and scale in its layout, as bits.
     pub transform: [u64; 9],
 }
 
@@ -220,6 +224,7 @@ impl ModelKey {
             units: def.units,
             body: def.body,
             tolerance: tolerance.to_bits(),
+            own: [def.rotation[0], def.rotation[1], def.rotation[2], def.scale].map(f64::to_bits),
             transform: transform_bits(&Transform::default()),
         }
     }
@@ -454,7 +459,7 @@ impl Document {
         .with_files(
             self.models
                 .iter()
-                .filter_map(|(n, slot)| Some((n.as_str(), &slot.model()?.body))),
+                .filter_map(|(n, slot)| Some((n.as_str(), slot.model()?.file.as_ref()))),
         )
     }
 
@@ -484,7 +489,7 @@ impl Document {
         bodies.with_files(
             self.models
                 .iter()
-                .filter_map(|(n, slot)| Some((n.as_str(), &slot.model()?.body))),
+                .filter_map(|(n, slot)| Some((n.as_str(), slot.model()?.file.as_ref()))),
         )
     }
 

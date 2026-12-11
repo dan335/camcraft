@@ -195,7 +195,7 @@ impl<'a> Bodies<'a> {
     }
 
     /// The same, with `files` the models the fixtures are, by name, each as
-    /// its file has it.
+    /// its file has it, not turned or scaled by the model's own.
     #[must_use]
     pub fn with_files(mut self, files: impl IntoIterator<Item = (&'a str, &'a Body)>) -> Self {
         self.files.extend(files);
@@ -231,7 +231,9 @@ impl<'a> Bodies<'a> {
     }
 
     /// Model `name` as its file has it, if it is given: what a fixture of it
-    /// is placed from.
+    /// is placed from, by the fixture's transform on top of the model's own
+    /// turn and scale ([`ModelDef::matrix`](crate::job::ModelDef::matrix)),
+    /// which this body never has.
     pub fn file(&self, name: &str) -> Option<&'a Body> {
         self.files.get(name).copied()
     }

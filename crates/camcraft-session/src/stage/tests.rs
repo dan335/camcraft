@@ -634,6 +634,7 @@ fn a_model_is_keyed_by_what_it_said() {
         crate::Model {
             bounds: body.mesh().bounds().unwrap(),
             file: std::sync::Arc::new(body.clone()),
+            own: None,
             body,
             path: def.path.clone(),
             content: content.map(str::to_string),

@@ -95,6 +95,16 @@ fn a_whole_file_splits_into_its_parts() {
         doc.log
     );
 
+    // A whole turned and scaled as its file is read splits into parts turned
+    // and scaled the same.
+    let mut turned = with_pins("pins", None);
+    turned.job.models[0].rotation = [0.0, 90.0, 0.0];
+    turned.job.models[0].scale = 0.5;
+    turned.split_into_parts("pins").unwrap();
+    for m in &turned.job.models {
+        assert_eq!((m.rotation, m.scale), ([0.0, 90.0, 0.0], 0.5), "{}", m.name);
+    }
+
     let part = with_pins("pin", Some(2));
     assert_eq!(part.splits_into("pin"), 0, "a part is not split again");
     let (plate, _) = with_plate();
@@ -142,6 +152,53 @@ fn a_side_of_a_plate_turned_up_keeps_its_place() {
     );
     // Turned so again, nothing changes: no step to undo.
     assert!(!doc.turn_face_up(("Layout 1", "p"), west, on(west), false));
+}
+
+/// On a model its job reads turned, a face is turned up as the model stands
+/// turned, not as its file has it: the plate's top, which the model's
+/// quarter turn about X faces towards -Y, comes up, and the side that turn
+/// already put up is up already.
+#[test]
+fn a_face_of_a_turned_model_is_turned_up_as_it_stands() {
+    use crate::document::ModelSlot;
+    let (mut doc, _) = with_plate();
+    let def = &mut doc.job.models[0];
+    def.rotation = [90.0, 0.0, 0.0];
+    let own = def.matrix();
+    let def = def.clone();
+    let model = doc.models["p"].model().unwrap().clone();
+    let turned = std::sync::Arc::new((*model).clone().read_as(&def).unwrap());
+    let bvh = std::sync::Arc::new(camcraft_geom::bvh::MeshBvh::new(turned.mesh()));
+    let key = crate::document::ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
+    doc.models
+        .insert("p".into(), ModelSlot::Ready(key, turned, bvh));
+    // Faces found by their sides in the file; clicked where the turned
+    // model has them.
+    let topology = model.body.topology();
+    let facing = |want: DVec3| {
+        topology
+            .faces()
+            .iter()
+            .position(|f| {
+                matches!(f.kind, FaceKind::Plane { normal, .. } if normal.distance(want) < 1e-9)
+            })
+            .unwrap() as u32
+    };
+    let on = |face: u32| {
+        let f = &topology.faces()[face as usize];
+        let [a, b, c] = model.mesh().triangle(f.triangles[0] as usize).unwrap();
+        (a + b + c) / 3.0
+    };
+    // The file's +Y side is up already.
+    let up = facing(DVec3::Y);
+    assert!(!doc.turn_face_up(("Layout 1", "p"), up, own.transform_point3(on(up)), false));
+    // The file's top faces -Y: turned up, the part's turn on top of the
+    // model's own takes it to +Z.
+    let top = facing(DVec3::Z);
+    assert!(doc.turn_face_up(("Layout 1", "p"), top, own.transform_point3(on(top)), false));
+    let whole = doc.job.layouts[0].parts[0].transform.matrix() * own;
+    let now = whole.transform_vector3(DVec3::Z);
+    assert!(now.distance(DVec3::Z) < 1e-9, "the top faces {now}");
 }
 
 /// A formula of the rotation or the position is replaced, as typing a

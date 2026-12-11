@@ -798,6 +798,48 @@ fn fixtures_stand_where_the_frame_says() {
     }
 }
 
+/// A fixture of a model its job reads turned and scaled stands turned and
+/// scaled: its file's points by the fixture's transform on top of the
+/// model's own, placed once from the file, the work zero taken off.
+#[test]
+fn a_fixture_of_a_turned_model_stands_turned() {
+    let (part, vise) = part_and_vise();
+    let bodies: Bodies<'_> = [("m", &part), ("vise", &vise)].into_iter().collect();
+    let mut j = fixtured(StockSpec::AroundModels {
+        models: vec![],
+        margin: [3.0, 4.0, 2.0],
+        below: 1.0,
+    });
+    let model = j.models.iter_mut().find(|m| m.name == "vise").unwrap();
+    model.rotation = [0.0, 0.0, 90.0];
+    model.scale = 2.0;
+    let own = model.matrix();
+    let transform = crate::job::Transform {
+        position: [-60.0, 0.0, 0.0],
+        ..Default::default()
+    };
+    if let crate::job::FixtureShape::Model { transform: t, .. } = &mut j.setups[0].fixtures[2].shape
+    {
+        *t = transform;
+    }
+    let p = prepare(&j, 0, &bodies).unwrap();
+    let whole = transform.matrix() * own;
+    let placed = &p.fixtures[2].mesh;
+    for (v, &q) in placed.vertices().iter().zip(vise.mesh().vertices()) {
+        let want = whole.transform_point3(q) - p.places[0].frame.origin;
+        assert!(v.distance(want) < 1e-9, "{v} for {want}");
+    }
+    let (b, drawn) = (placed.bounds().unwrap(), vise.mesh().bounds().unwrap());
+    assert!(
+        (b.extent().x - 2.0 * drawn.extent().y).abs() < 1e-9,
+        "turned and doubled"
+    );
+    assert!(
+        (b.extent().y - 2.0 * drawn.extent().x).abs() < 1e-9,
+        "turned and doubled"
+    );
+}
+
 /// Fixtures stand beside the part, never in it: the same setup with and
 /// without them has the same part, pieces, faces, bounds, stock, frame,
 /// heights and shadow, however the part sits; and the vise is not machined.

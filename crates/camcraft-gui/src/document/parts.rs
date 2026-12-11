@@ -2,6 +2,7 @@
 //! that is the whole file split into its parts, and a part of a layout turned
 //! so that a face of it is up.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use camcraft_core::job::face_up::turned_up;
@@ -223,7 +224,22 @@ impl Document {
         let Some(was) = l.part(model).cloned() else {
             return false;
         };
-        let Some(t) = turned_up(&was.transform, normal, file.mesh().vertices(), placed) else {
+        // The part's transform turns the model as it reads its file, so the
+        // face and the points are taken turned and scaled as the model says.
+        let (normal, points) = match loaded.own {
+            None => (normal, Cow::Borrowed(file.mesh().vertices())),
+            Some(turn) => (
+                turn.transform_vector3(normal).normalize(),
+                Cow::Owned(
+                    file.mesh()
+                        .vertices()
+                        .iter()
+                        .map(|&p| turn.transform_point3(p))
+                        .collect(),
+                ),
+            ),
+        };
+        let Some(t) = turned_up(&was.transform, normal, &points, placed) else {
             return false;
         };
         let mut turned = was.clone();

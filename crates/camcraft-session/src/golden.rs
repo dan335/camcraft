@@ -56,6 +56,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
+use camcraft_core::job::Job;
 use camcraft_core::threads::Threads;
 use camcraft_post::profile::Profile;
 use camcraft_post::render::build_line;
@@ -151,8 +152,12 @@ struct Posted {
 ///
 /// [decision 0054]: ../../../docs/decisions/0054-the-chip-a-tooth-takes.md
 fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>) {
-    let spec = read_job(job).unwrap();
-    let dir = job_dir(job);
+    posted_job(&read_job(job).unwrap(), &job_dir(job), threads)
+}
+
+/// The same for job `spec`, its files found from `dir`.
+fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>) {
+    let (spec, dir) = (spec.clone(), dir.to_path_buf());
     let all: Vec<usize> = (0..spec.setups.len()).collect();
     let loaded = threads.install(|| load_models(&spec, &dir, &all)).unwrap();
     let models = models_of(&loaded);
@@ -223,7 +228,7 @@ fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>)
             let name = p.path.file_name().unwrap().to_string_lossy().into_owned();
             let stem = p.path.file_stem().unwrap().to_string_lossy().into_owned();
             let held = unbuilt(&p.text, &builtin_named(&p.profile), &stem)
-                .unwrap_or_else(|e| panic!("{} names no build: {e}", job.display()));
+                .unwrap_or_else(|e| panic!("{} names no build: {e}", dir.display()));
             (name, Posted { text: p.text, held })
         })
         .collect();
@@ -428,6 +433,42 @@ fn passes_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn dish_programs() {
     holds("dish", "fixtures/jobs/dish.camcraft");
+}
+
+/// A model turned as its job reads its file is placed as one turned by its
+/// layout: the dish turned 30° about Z on its layout, and the same turn on
+/// its model instead, post the same programs, byte for byte, and not those
+/// of the dish unturned (decision 0099).
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_model_turned_on_itself_posts_as_turned_in_its_layout() {
+    let path = root().join("fixtures/jobs/dish.camcraft");
+    let plain = read_job(&path).unwrap();
+    let mut by_layout = plain.clone();
+    by_layout.layouts[0].parts[0].transform.rotation = [0.0, 0.0, 30.0];
+    let mut by_model = plain.clone();
+    by_model.models[0].rotation = [0.0, 0.0, 30.0];
+    let dir = job_dir(&path);
+    let threads = Threads::new(8).unwrap();
+    let texts = |job: &Job| -> BTreeMap<String, String> {
+        posted_job(job, &dir, &threads)
+            .0
+            .into_iter()
+            .map(|(name, p)| (name, p.text))
+            .collect()
+    };
+    let (layout, model) = (texts(&by_layout), texts(&by_model));
+    assert!(!layout.is_empty());
+    for (name, text) in &layout {
+        let same = &model[name];
+        assert!(text == same, "{name}: {}", first_difference(text, same));
+    }
+    assert_eq!(layout.len(), model.len());
+    let unturned = texts(&plain);
+    assert!(
+        layout.iter().any(|(name, text)| unturned[name] != *text),
+        "the turn moved nothing"
+    );
 }
 
 /// The same dish roughed the same way and finished with a grain finish:

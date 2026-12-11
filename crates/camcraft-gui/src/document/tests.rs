@@ -70,6 +70,7 @@ pub(crate) fn with_plate() -> (Document, String) {
     let model = Arc::new(Model {
         bounds: body.mesh().bounds().unwrap(),
         file: Arc::new(body.clone()),
+        own: None,
         body,
         path: "p.stl".into(),
         content: None,
@@ -277,6 +278,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     let model = Arc::new(Model {
         bounds: body.mesh().bounds().unwrap(),
         file: Arc::new(body.clone()),
+        own: None,
         body,
         path: "q.stl".into(),
         content: None,
@@ -571,6 +573,33 @@ fn saving_a_new_job_beside_its_model_loads_nothing_again() {
         "laid out as it was"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A model's own rotation or scale changed is a model to read again: its key
+/// is another, so the model as loaded is wanted afresh, while a key with the
+/// same turn and scale is the same key.
+#[test]
+fn a_models_own_turn_or_scale_reads_it_again() {
+    let (mut doc, _) = with_plate();
+    assert!(doc.wanted_loads().is_empty());
+    let key = |def: &ModelDef| ModelKey::of(Path::new("/"), def, 0.05);
+    let plain = doc.job.models[0].clone();
+    let mut turned = plain.clone();
+    turned.rotation = [0.0, 0.0, 90.0];
+    let mut scaled = plain.clone();
+    scaled.scale = 2.0;
+    assert_ne!(key(&turned), key(&plain));
+    assert_ne!(key(&scaled), key(&plain));
+    assert_ne!(key(&scaled), key(&turned));
+    assert_eq!(key(&turned.clone()), key(&turned));
+    doc.job.models[0].rotation = [0.0, 0.0, 90.0];
+    let wanted = doc.wanted_loads();
+    assert!(
+        wanted
+            .iter()
+            .any(|l| l.what == SlotOf::Model("p".into()) && matches!(l.how, Wanted::Read)),
+        "{wanted:?}"
+    );
 }
 
 /// However a model's file is named, from wherever, it is one key: with `..`
