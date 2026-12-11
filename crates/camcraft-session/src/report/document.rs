@@ -408,6 +408,43 @@ pub struct GrainReport {
     /// cut against the grain: `null` where it is off, or the stock gives it
     /// no grain to use (CC255).
     pub eased: Option<EasedReport>,
+    /// What *Use grain direction* did to its closed passes round walls:
+    /// each started on long grain, and the corners where its edge would
+    /// leave end grain cut first. `null` where it is off, or the
+    /// operation cuts no closed pass round a wall: only contour finishing,
+    /// a profile and a 2D chamfer do.
+    pub walls: Option<WallsReport>,
+}
+
+/// What reading an operation's closed passes round walls against the grain
+/// came to: each a count.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct WallsReport {
+    /// Closed passes at the walls read, each started on the side most
+    /// along the grain; a pass at each level counted at it.
+    pub passes: u64,
+    /// Outside corners they turn.
+    pub corners: u64,
+    /// Of those, weak: the edge leaves end grain there for long grain.
+    pub weak_corners: u64,
+    /// Weak corners cut on their own, from past them, before their pass
+    /// went round.
+    pub cut_first: u64,
+    /// Weak corners with no room to be cut so, clear of the part and within
+    /// the area: cut as the pass went round.
+    pub no_room: u64,
+}
+
+impl From<camcraft_core::path::walls::WallCount> for WallsReport {
+    fn from(c: camcraft_core::path::walls::WallCount) -> Self {
+        Self {
+            passes: c.passes,
+            corners: c.corners,
+            weak_corners: c.weak,
+            cut_first: c.first,
+            no_room: c.no_room,
+        }
+    }
 }
 
 /// What easing an operation's feeds against the grain did, over the length
@@ -492,6 +529,7 @@ impl From<camcraft_core::load::GrainFigures> for GrainReport {
             against_climbing_mm: f.climbing,
             against_across_mm: f.across,
             eased: None,
+            walls: None,
         }
     }
 }

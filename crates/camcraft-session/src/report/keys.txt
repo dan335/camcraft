@@ -237,6 +237,12 @@ setups[].operations[].load.grain.eased.worst_at.y
 setups[].operations[].load.grain.eased.worst_at.z
 setups[].operations[].load.grain.in_material_mm
 setups[].operations[].load.grain.neutral_mm
+setups[].operations[].load.grain.walls
+setups[].operations[].load.grain.walls.corners
+setups[].operations[].load.grain.walls.cut_first
+setups[].operations[].load.grain.walls.no_room
+setups[].operations[].load.grain.walls.passes
+setups[].operations[].load.grain.walls.weak_corners
 setups[].operations[].load.grain.with_mm
 setups[].operations[].load.in_air_s
 setups[].operations[].load.in_material_s

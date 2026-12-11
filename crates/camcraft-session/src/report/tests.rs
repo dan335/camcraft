@@ -208,6 +208,13 @@ fn full() -> Document {
                     slowest_at: Some(glam::DVec3::ONE.into()),
                     longer_s: 1.0,
                 }),
+                walls: Some(WallsReport {
+                    passes: 1,
+                    corners: 4,
+                    weak_corners: 2,
+                    cut_first: 2,
+                    no_room: 0,
+                }),
             }),
         }),
     };

@@ -23,6 +23,7 @@ use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::walls::WallCount;
 use camcraft_core::path::motion::{Planned, Reached, plan};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::replay::Position;
@@ -161,6 +162,9 @@ pub struct OpSpan {
     /// What *Use grain direction* did, its feeds eased against the grain,
     /// where it is on and the stock gives one.
     pub eased: Option<Eased>,
+    /// What *Use grain direction* did to its closed passes round walls:
+    /// started on long grain, the weak corners cut first.
+    pub walls: Option<WallCount>,
 }
 
 /// One operation as a scene is built from it ([`Scene::add_operation`]).
@@ -213,6 +217,9 @@ pub(crate) struct Made<'a> {
     /// How its travel meets the surfaces it makes, where it finishes one:
     /// which side it cuts on is read there, as the checks read it (CC244).
     pub surface: Option<&'a SurfaceTravel>,
+    /// What reading its closed passes round walls against the grain came
+    /// to, where it was asked.
+    pub walls: Option<WallCount>,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -345,6 +352,7 @@ impl Scene {
                 grain: grains.get(i).and_then(Option::as_ref),
                 eased: run.grain_eased,
                 surface: surfaces.get(i).and_then(Option::as_ref),
+                walls: run.detail.walls(),
             });
         }
         scene.finish();
@@ -502,6 +510,7 @@ impl Scene {
             sense,
             grain: made.grain.map(|g| g.figures),
             eased: made.eased,
+            walls: made.walls,
         });
     }
 

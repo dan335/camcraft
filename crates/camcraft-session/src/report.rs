@@ -259,6 +259,7 @@ fn operation_report(
                 .and_then(|_| crate::chips::grain_of(op, i, stock, keyframes))
                 .map(|g| GrainReport {
                     eased: op.grain_eased.map(Into::into),
+                    walls: op.detail.walls().map(Into::into),
                     ..g.figures.into()
                 }),
         }

@@ -28,6 +28,7 @@ mod tests;
 
 use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::walls::WallCount;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
@@ -137,6 +138,9 @@ pub enum ColorBy {
     /// How each stretch in material meets the stock's grain: with it,
     /// neither, or against it, climbing or conventional.
     Grain,
+    /// The order the cuts are made in: from the first to the last along a
+    /// ramp of colours, each place the tool comes down numbered in turn.
+    Order,
 }
 
 /// How a picture is drawn.
@@ -176,6 +180,9 @@ pub struct Grained {
     /// What the legend says each operation drawn comes to, by name, and what
     /// easing its feeds did, where it did.
     pub figures: Vec<(String, GrainFigures, Option<Eased>)>,
+    /// What reading each operation drawn's closed passes round walls against
+    /// the grain came to, by name, where it read any.
+    pub walls: Vec<(String, WallCount)>,
 }
 
 /// What a picture is of, in a setup's frame.
@@ -362,7 +369,7 @@ fn legend_height_of(width: u32, more: usize) -> u32 {
 fn more_rows(scene: &Scene<'_>, options: &Options) -> usize {
     match (options.color_by, scene.grain) {
         (ColorBy::Grain, Some(g)) if options.shown.paths => {
-            g.figures.len() + g.figures.iter().filter(|f| f.2.is_some()).count()
+            g.figures.len() + g.figures.iter().filter(|f| f.2.is_some()).count() + g.walls.len()
         }
         _ => 0,
     }
@@ -522,6 +529,7 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Result<Canvas, String> {
                 draw_grained(&mut canvas, &frame, (scene.paths, grained), thin, hidden);
                 draw_arrows(&mut canvas, &frame, &grained.arrows, thin);
             }
+            (ColorBy::Order, _) => draw_ordered(&mut canvas, &frame, scene.paths, thin, hidden),
             _ => {
                 for path in scene.paths {
                     draw_path(&mut canvas, &frame, path, thin, hidden);
@@ -967,6 +975,115 @@ fn draw_grained(
     }
 }
 
+/// The first cut's colour, drawn by the order of the cuts: a blue...
+const FIRST: Rgb = [0x00, 0x5A, 0xC8];
+/// ...and the last's, vermilion, the ramp between them through a muted
+/// purple, which an eye that does not tell red from green follows as well.
+const LAST: Rgb = [0xD5, 0x5E, 0x00];
+/// How many numbers a picture by the order of the cuts carries at most: past
+/// so many, every so many'th place the tool comes down is numbered.
+const MOST_NUMBERS: usize = 80;
+
+/// The colour a cut `t` of the way from the first to the last is drawn in.
+fn order_color(t: f64) -> Rgb {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |a: u8, b: u8| {
+        let v = f64::from(a) + (f64::from(b) - f64::from(a)) * t;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let v = v.round().clamp(0.0, 255.0) as u8;
+        v
+    };
+    [
+        mix(FIRST[0], LAST[0]),
+        mix(FIRST[1], LAST[1]),
+        mix(FIRST[2], LAST[2]),
+    ]
+}
+
+/// Whether a move of `role` cuts, or goes along with the tool down: drawn
+/// in the order's colours.
+fn down(role: MoveRole) -> bool {
+    matches!(
+        role,
+        MoveRole::Cut | MoveRole::Lead | MoveRole::Ramp | MoveRole::Transition
+    )
+}
+
+/// `paths`, in the order they are cut: each move with the tool down in the
+/// colour of how far along all of them it is, first to last
+/// ([`order_color`]), the rest faint and thin, rapids dashed; and each
+/// place the tool comes down numbered in turn, every so many'th where there
+/// are more than [`MOST_NUMBERS`]. What is behind something drawn by more
+/// than `hidden` millimetres left out, where it is given.
+fn draw_ordered(
+    canvas: &mut Canvas,
+    frame: &Frame,
+    paths: &[&Toolpath],
+    thin: u32,
+    hidden: Option<f64>,
+) {
+    let tolerance = 1.0 / frame.scale;
+    let dash = 4.0 * f64::from(thin);
+    // How long all the moves with the tool down are, and where each place it
+    // comes down is.
+    let mut total = 0.0;
+    let mut starts: Vec<DVec3> = Vec::new();
+    for path in paths {
+        let mut was = false;
+        for (from, m) in path.steps() {
+            let Some(from) = from else { continue };
+            let is = down(m.role);
+            if is {
+                total += m.length(from);
+                if !was {
+                    starts.push(from);
+                }
+            }
+            was = is;
+        }
+    }
+    let mut along = 0.0;
+    let mut dashed = 0.0;
+    for path in paths {
+        for (from, m) in path.steps() {
+            let Some(mut at) = from else { continue };
+            let is = down(m.role);
+            let pen = Pen {
+                color: if is {
+                    order_color(if total > 0.0 { along / total } else { 0.0 })
+                } else {
+                    UNREAD
+                },
+                width: if is { 2 * thin } else { thin },
+                hidden,
+                dash: (m.role == MoveRole::Rapid).then_some(dash),
+            };
+            if is {
+                along += m.length(at);
+            }
+            for p in m.chords(at, tolerance) {
+                dashed = canvas.line(frame.screen(at), frame.screen(p), pen, dashed);
+                at = p;
+            }
+        }
+    }
+    // Numbered over everything, a little up and right of where it comes
+    // down.
+    let s = text_scale(canvas.width());
+    let every = starts.len().div_ceil(MOST_NUMBERS).max(1);
+    for (k, p) in starts.iter().enumerate().filter(|(k, _)| k % every == 0) {
+        let q = frame.screen(*p);
+        #[allow(clippy::cast_possible_truncation)]
+        let (x, y) = (q.x as i64 + 2 * s, q.y as i64 - 8 * s);
+        let total = starts.len().max(1);
+        #[allow(clippy::cast_precision_loss)]
+        let color = order_color(k as f64 / total as f64);
+        let text = (k + 1).to_string();
+        canvas.rect(x - s, y - s, font::width(&text, s) + 2 * s, 9 * s, BACKGROUND);
+        font::draw(canvas, &text, (x, y), s, color);
+    }
+}
+
 /// The grain's arrows, each a line along the grain as the picture sees it
 /// with a head at both ends, a twelfth of the picture wide, in the legend's
 /// ink and over everything, named: at its place, or at the drawing's top
@@ -1043,8 +1160,18 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
     let grained = scene.grain.filter(|_| options.color_by == ColorBy::Grain);
     if options.shown.paths {
         let mut x = left;
-        match grained {
-            Some(_) => {
+        match (options.color_by, grained) {
+            (ColorBy::Order, _) => {
+                for (color, name) in [
+                    (FIRST, "cut first"),
+                    (order_color(0.5), "then"),
+                    (LAST, "cut last: numbered where the tool comes down, in turn"),
+                    (UNREAD, "tool up, rapids dashed"),
+                ] {
+                    x = swatch(canvas, x, y, color, name);
+                }
+            }
+            (_, Some(_)) => {
                 for (color, name) in [
                     (WITH, "with the grain"),
                     (NEITHER, "neither"),
@@ -1054,7 +1181,7 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
                     x = swatch(canvas, x, y, color, name);
                 }
             }
-            None => {
+            (_, None) => {
                 for (color, name) in ROLES {
                     x = swatch(canvas, x, y, color, name);
                 }
@@ -1086,7 +1213,29 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
                 font::draw(canvas, &eased_line(name, e), (left, y), s, INK);
             }
         }
+        for (name, w) in &g.walls {
+            y += row;
+            font::draw(canvas, &walls_line(name, w), (left, y), s, INK);
+        }
     }
+}
+
+/// What reading operation `name`'s closed passes round walls against the
+/// grain came to, `w`, as the legend says it.
+fn walls_line(name: &str, w: &WallCount) -> String {
+    let room = if w.no_room > 0 {
+        format!(", {} with no room past the corner", w.no_room)
+    } else {
+        String::new()
+    };
+    format!(
+        "{name}: {} closed {} started where most along the grain, {} of {} outside corners weak, {} of them cut first{room}",
+        w.passes,
+        if w.passes == 1 { "pass" } else { "passes" },
+        w.weak,
+        w.corners,
+        w.first
+    )
 }
 
 /// What operation `name` comes to by the grain, `f`, as the legend says it.

@@ -92,6 +92,13 @@ fn grained(
             Some((op.name.clone(), r.as_ref()?.figures, op.grain_eased))
         })
         .collect();
+    let walls = drawn
+        .iter()
+        .filter_map(|&i| {
+            let op = result.operations.get(i)?;
+            Some((op.name.clone(), op.detail.walls()?))
+        })
+        .collect();
     // The feed a stretch eased is cut slower than: its operation's own.
     let eased_below = drawn
         .iter()
@@ -106,6 +113,7 @@ fn grained(
         arrows,
         eased_below,
         figures,
+        walls,
     })
 }
 
@@ -176,8 +184,10 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         .unpack()?;
     // The paths up to it; coloured by the grain, its own alone, or every
     // operation's where none is asked, as the surfaces an operation makes
-    // are what the grain is read at, and an earlier one's are cut again.
-    let drawn: Vec<usize> = match (by_grain, upto) {
+    // are what the grain is read at, and an earlier one's are cut again;
+    // by the order of the cuts, its own alone too, the order in it.
+    let own = by_grain || args.color_by == picture::ColorBy::Order;
+    let drawn: Vec<usize> = match (own, upto) {
         (true, Some(i)) => vec![i],
         _ => (0..=last).collect(),
     };

@@ -4,6 +4,7 @@
 use eframe::egui;
 
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::walls::WallCount;
 
 use crate::analyze::summary::Summary;
 use crate::help::topics::app;
@@ -56,6 +57,31 @@ fn eased_words(m: Measure, e: &Eased) -> String {
         feed(e.mean.share),
         feed(e.mean.eased),
     )
+}
+
+/// What *Use grain direction* did to an operation's closed passes round
+/// walls, `w`, as the grain row says it: how many were started on long
+/// grain, how many of their outside corners are weak, and how many end
+/// corners were cut first, and how many had no room to be.
+fn walls_words(w: &WallCount) -> String {
+    let room = if w.no_room > 0 {
+        format!(", {} with no room past the corner", thousands_u64(w.no_room))
+    } else {
+        String::new()
+    };
+    format!(
+        "; {} closed {} started where most along the grain, {} of {} outside corners weak, {} of them cut first{room}",
+        thousands_u64(w.passes),
+        if w.passes == 1 { "pass" } else { "passes" },
+        thousands_u64(w.weak),
+        thousands_u64(w.corners),
+        thousands_u64(w.first)
+    )
+}
+
+/// A count with its thousands apart, as [`thousands`] writes one.
+fn thousands_u64(n: u64) -> String {
+    thousands(usize::try_from(n).unwrap_or(usize::MAX))
 }
 
 /// The figures, as text: each a label and its lines, never blank.
@@ -192,16 +218,17 @@ pub(in crate::analyze) fn figure_rows(
         let mut grain: Vec<String> = s
             .grain
             .iter()
-            .map(|(op, g, eased)| {
+            .map(|(op, g, eased, walls)| {
                 format!(
-                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in the stock{}",
+                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in the stock{}{}",
                     name(*op),
                     distance(m, g.against),
                     distance(m, g.conventional),
                     distance(m, g.climbing),
                     distance(m, g.with),
                     distance(m, g.in_material),
-                    eased.map_or(String::new(), |e| eased_words(m, &e))
+                    eased.map_or(String::new(), |e| eased_words(m, &e)),
+                    walls.map_or(String::new(), |w| walls_words(&w))
                 )
             })
             .collect();

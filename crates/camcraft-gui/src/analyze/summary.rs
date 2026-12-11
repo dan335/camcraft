@@ -5,6 +5,7 @@ use camcraft_core::load::power::Law;
 use camcraft_core::load::sense::{Deep, KINDS, Sense};
 use camcraft_core::load::{ByState, GrainFigures, Unknown, Window};
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::walls::WallCount;
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
 
 use super::series::Axis;
@@ -201,7 +202,7 @@ pub struct Summary {
     pub grained: bool,
     /// How each finishing operation read meets the grain, where the stock
     /// gives one: by its place in the setup.
-    pub grain: Vec<(usize, GrainFigures, Option<Eased>)>,
+    pub grain: Vec<(usize, GrainFigures, Option<Eased>, Option<WallCount>)>,
 }
 
 /// Why an operation has no chips, as the tab says it.
@@ -255,7 +256,7 @@ impl Summary {
                 out.sense.add(section.op, sense);
             }
             if let Some(g) = span.grain {
-                out.grain.push((section.op, g, span.eased));
+                out.grain.push((section.op, g, span.eased, span.walls));
             }
             match &span.power {
                 Some(Ok(p)) => {
