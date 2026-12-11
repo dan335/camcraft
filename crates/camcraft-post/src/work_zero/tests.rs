@@ -70,6 +70,10 @@ fn each_kind_of_work_zero_says_where_it_is() {
             picked("bracket", Snap::EdgeMiddle),
             "Work zero G54: the middle of an edge of model bracket",
         ),
+        (
+            picked("jig (left) [2]", Snap::Vertex),
+            "Work zero G54: a corner of model jig left 2",
+        ),
     ];
     for (origin, want) in cases {
         assert_eq!(lines(54, &origin, false)[0], want, "{origin:?}");
@@ -142,8 +146,8 @@ fn spec(wcs: u8, origin: Origin, op_name: &str) -> (Toolpath, ProgramSpec) {
 
 /// In every built-in profile the lines are comments in its own form, after
 /// the header and before the first operation's, each opened and closed once
-/// whatever the model's name holds: a bracket comes out as the profile's
-/// stand-in, a letter outside ASCII as the profile lets it.
+/// whatever the model's name holds: a bracket in it is left out, a letter
+/// outside ASCII written as the profile lets it.
 #[test]
 fn every_profile_writes_it_as_its_own_comments() {
     let bottom = box_point(BoxOf::Stock, Along::Min, Along::Min, Along::Min, [0.0; 3]);
@@ -190,7 +194,7 @@ fn every_profile_writes_it_as_its_own_comments() {
             );
         } else {
             assert_eq!(
-                line, "(Work zero G54: a corner of model jig [left] é)",
+                line, "(Work zero G54: a corner of model jig left é)",
                 "{name}"
             );
         }

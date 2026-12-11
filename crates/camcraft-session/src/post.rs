@@ -181,9 +181,9 @@ pub fn program_spec(
             _ => None,
         },
         // Where its zero is, said in the program's header for the operator
-        // ([decision 0100]).
+        // ([decision 0101]).
         //
-        // [decision 0100]: ../../../docs/decisions/0100-the-program-says-its-work-zero.md
+        // [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
         work_zero: Some(origin.clone()),
     }
 }

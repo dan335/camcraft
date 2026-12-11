@@ -1,5 +1,5 @@
 //! Where a program's work zero is, in words for the operator to read before
-//! cutting ([decision 0100]).
+//! cutting ([decision 0101]).
 //!
 //! A program zeroed on the stock's top and touched off on the bed cuts the
 //! stock's thickness too deep, and the other way round cuts in the air. So
@@ -10,7 +10,7 @@
 //! own cleaning between them and the file
 //! ([`Profile::comment`](crate::profile::Profile::comment)).
 //!
-//! [decision 0100]: ../../../docs/decisions/0100-the-program-says-its-work-zero.md
+//! [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
 
 use std::fmt::Write as _;
 
@@ -42,7 +42,7 @@ pub fn lines(wcs: u8, origin: &Origin, inches: bool) -> Vec<String> {
                 Snap::CircleCenter => "the centre of a round edge",
                 Snap::EdgeMiddle => "the middle of an edge",
             };
-            format!("{what} of model {}", point.model)
+            format!("{what} of model {}", unbracketed(&point.model))
         }
     };
     if [&dx, &dy, &dz].iter().any(|d| *d != "0") {
@@ -86,6 +86,16 @@ fn across(x: Along, y: Along) -> String {
         (Some(edge), None) | (None, Some(edge)) => format!("middle of the {edge} edge"),
         (None, None) => "centre".to_string(),
     }
+}
+
+/// A model's name with no bracket of any kind in it, the words around one
+/// a space apart: a bracket in the line would read as the comment ending, or
+/// as a stand-in for one, at the machine. `jig (left)` is `jig left`.
+fn unbracketed(name: &str) -> String {
+    name.split(|c: char| "()[]{}<>".contains(c) || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Where up the box.

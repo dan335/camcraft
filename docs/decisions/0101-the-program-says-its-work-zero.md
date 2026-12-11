@@ -1,4 +1,4 @@
-# 0100 — The program says where its work zero is
+# 0101 — The program says where its work zero is
 
 **Status:** decided, 2026-12-11, the owner's approval ("yes, add it"). Built
 in the post. Every posted program moves: two comment lines under its header,
@@ -37,7 +37,11 @@ to go by, and it is not at the machine.
   corner, the middle of an edge, the centre) and where up it (`top`,
   `halfway up`, `bottom`); `the model's own zero`; or the kind of point
   picked and the model's name (`a corner of model bracket`). An offset
-  follows in the program's unit: `, moved X1.5 Y0 Z-2 mm`.
+  follows in the program's unit: `, moved X1.5 Y0 Z-2 mm`. Plain words for
+  the man at the machine: `stock` for the block, `bed` for the table under
+  it, and no bracket inside the text, so a model's name is written without
+  any it has (`jig (left)` as `jig left`), where any other comment would
+  have the profile's stand-in.
 - **Where Z is zeroed on the stock's bottom or top, a second line says what
   to do**: `(Touch off Z on the bed.)` or `(Touch off Z on the top of the
   stock.)`, with `and set Z0 2 mm above it` where the offset moves Z. Two

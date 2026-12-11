@@ -48,7 +48,7 @@
 //! it. A revision of 1 is left out, so a setup posted before posts had
 //! revisions, by a post still at 1, reads as it did; the inch profiles were
 //! raised to 2 by 0.19.1's feed words, and every built-in profile once more
-//! by the lines saying where the work zero is (decision 0100), so a setup
+//! by the lines saying where the work zero is (decision 0101), so a setup
 //! posted by a build before those reads as out of date. 0.19.0's drilling
 //! dwell came before revisions, and is not told. When a setup's files
 //! are written, its fingerprint is recorded in the NC program's entry for it

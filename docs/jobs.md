@@ -3688,7 +3688,7 @@ theirs reads `(CAMCRAFT 0.11.1 A1B2C3D)`.
 
 Under the header, before the first operation, every program says where its
 work zero is, on which work offset, so the operator reads it before cutting
-([decision 0100](decisions/0100-the-program-says-its-work-zero.md)):
+([decision 0101](decisions/0101-the-program-says-its-work-zero.md)):
 
 ```text
 (Work zero G54: stock, front left corner, bottom)
@@ -3708,8 +3708,9 @@ of the stock.`, and where the offset moves Z, how far from there Z0 is:
 one operation says it again before one cut at another offset or zero, which
 no posting makes today (one program holds one setup). The lines are the
 profile's own comments, cleaned as every comment is: the Centroid profiles
-write them in capitals without the colon or the apostrophe, and a model's
-name with a bracket in it has the profile's stand-in, `[`, in its place.
+write them in capitals without the colon or the apostrophe. A model's name
+is written without any bracket it has, `jig (left)` as `jig left`, so
+nothing in the line reads as the comment ending.
 
 The Masso profiles number blocks from `N10` in fives, comments not, never past
 five digits: after `N99995` the numbering starts again from `N10` (a profile's

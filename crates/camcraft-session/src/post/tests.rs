@@ -133,7 +133,7 @@ posted = "fd722ecc3426137200dcdc849925c46663d056d856efc9dd05f1163bf5d0e978"
 /// The SHA-256 of each program camcraft 0.16.1 posted of
 /// [`FORMAT_TWO_POSTED`], by where it wrote it, its line naming the build
 /// left out, and the lines saying its work zero that a program has had since
-/// (decision 0100) left out of this build's.
+/// (decision 0101) left out of this build's.
 const FORMAT_TWO_PROGRAMS: [(&str, &str); 3] = [
     (
         "top-01-face.nc",
