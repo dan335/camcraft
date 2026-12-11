@@ -1849,6 +1849,20 @@ with a cut of Lucide for icons (`assets/fonts/`). `src/ui/widgets.rs` has the co
 egui lacks: buttons by role, tabs, cards, tags, diagnostics, status dots, empty
 states.
 
+A control with an on and an off says which it is by three things at once,
+never by colour alone: the accent (a fill, an edge or an underline),
+SemiBold words, and words that are the strongest in it, the off ones
+quiet ([decision 0098](decisions/0098-how-a-control-says-it-is-on.md)). A
+row of choices (millimetres or inches, climb or conventional) is one sunken
+track with the options flat in it, the chosen one a piece filled with the
+accent. A box ticked is filled with the accent and ticked in the words that
+read on it. A button that stays lit while what it opens is open (the top
+line's Tools, Machines, Settings, Checks and Log, a job's tab, the Display
+button, an option in a drop-down list) has the accent's tint and an edge in
+it. A tab showing is underlined in the accent. Every theme is held to it by
+tests; the UI picture `control_states` draws each shared control in each
+state side by side.
+
 ## Seeing the real UI without a screen
 
 ```sh

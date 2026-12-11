@@ -13,6 +13,7 @@
 
 use eframe::egui;
 
+use crate::ui::contrast::SEEN;
 use crate::ui::theme::{self, Palette};
 
 /// What a field is doing, for how it is drawn.
@@ -43,11 +44,6 @@ pub fn frame(p: &Palette, state: State) -> (egui::Color32, egui::Stroke) {
     (theme::egui_color(fill), stroke)
 }
 
-/// The least contrast the focus ring and the error frame have with what is
-/// behind them, the page and the field: the web's least for a part of a
-/// control that must be seen (WCAG 2.2, 1.4.11).
-const SEEN: f64 = 3.0;
-
 /// The least contrast a resting field's frame has with what is behind it:
 /// enough to find the field, which its value and its place in a row tell
 /// too.
@@ -75,26 +71,7 @@ pub fn rest(p: &Palette) -> [u8; 3] {
 /// `c`, or as little of the way from it to the text as gives it `least`
 /// contrast with the page and the field both.
 fn standing_out(c: [u8; 3], p: &Palette, least: f64) -> [u8; 3] {
-    let enough = |c: [u8; 3]| [p.bg, p.surface_1].iter().all(|b| contrast(c, *b) >= least);
-    (0..=20)
-        .map(|k| mix(c, p.text_1, f64::from(k) / 20.0))
-        .find(|m| enough(*m))
-        .unwrap_or(p.text_1)
-}
-
-/// `t` of the way from `a` to `b`.
-fn mix(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
-    // Between two bytes, so a byte: nothing is cut off.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let channel = |a: u8, b: u8| {
-        let v = f64::from(a) + (f64::from(b) - f64::from(a)) * t;
-        v.round().clamp(0.0, 255.0) as u8
-    };
-    [
-        channel(a[0], b[0]),
-        channel(a[1], b[1]),
-        channel(a[2], b[2]),
-    ]
+    crate::ui::contrast::standing_out(c, p, least, &[p.bg, p.surface_1])
 }
 
 /// A field's frame in `rect` for `state`, with its notch where it is wrong,
@@ -204,36 +181,11 @@ pub fn paint_focus_ring(ctx: &egui::Context) {
     }
 }
 
-/// The relative luminance of `c`, as the web's contrast guidelines define it.
-fn luminance(c: [u8; 3]) -> f64 {
-    let channel = |v: u8| {
-        let v = f64::from(v) / 255.0;
-        if v <= 0.040_45 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2])
-}
-
-/// The contrast between `a` and `b`, from 1 (none) to 21 (black on white).
-fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
-    let (la, lb) = (luminance(a), luminance(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::contrast::contrast;
     use crate::ui::{desktop, themes};
-
-    /// Black on white is the most there is, and a colour on itself none.
-    #[test]
-    fn contrast_is_the_webs() {
-        assert!((contrast([0; 3], [255; 3]) - 21.0).abs() < 1e-9);
-        assert!((contrast([40, 80, 120], [40, 80, 120]) - 1.0).abs() < 1e-9);
-    }
 
     /// How far apart `a` and `b` look, as the distance between them in
     /// Oklab: 0 the same, about 0.02 the least an eye tells apart side by

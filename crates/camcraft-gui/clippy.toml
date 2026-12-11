@@ -13,4 +13,8 @@ disallowed-methods = [
     { path = "egui::Ui::radio_value", reason = "use ui::field::choice::segmented, a few choices all in sight" },
     { path = "egui::RadioButton::new", reason = "use ui::field::choice::segmented, a few choices all in sight" },
     { path = "egui::Ui::toggle_value", reason = "use ui::field::choice::toggle or segmented" },
+    { path = "egui::Ui::selectable_label", reason = "use ui::widgets::lit_button, whose words say it is on more strongly than an unlit one's (decision 0098)" },
+    { path = "egui::Ui::selectable_value", reason = "use ui::field::choice::segmented, or ui::widgets::lit_button (decision 0098)" },
+    { path = "egui::Button::selectable", reason = "use ui::widgets::lit_button, or ui::field::choice::segmented for a few choices (decision 0098)" },
+    { path = "egui::Button::selected", reason = "use ui::widgets::lit_button (decision 0098)" },
 ]

@@ -178,7 +178,8 @@ impl List<'_> {
         name: impl Into<egui::WidgetText>,
         why: &str,
     ) -> bool {
-        let mut r = self.ui.selectable_label(chosen, name.into());
+        let name: egui::WidgetText = name.into();
+        let mut r = widgets::lit_button(self.ui, chosen, name.text(), theme::TEXT_BASE, None);
         if !why.is_empty() {
             r = r.on_hover_text(why);
         }
@@ -295,31 +296,63 @@ pub fn segmented_said<T: Clone + PartialEq>(
     why: impl Fn(&T) -> String,
 ) -> egui::Response {
     let was = value.clone();
-    let mut ids = Vec::with_capacity(options.len());
-    let mut response = ui
-        .horizontal(|ui| {
-            for (option, name) in options {
-                let chosen = *value == *option;
-                // Only the one chosen takes the keyboard from Tab: the
-                // arrows go among the rest.
-                let sense = if chosen {
-                    egui::Sense::click()
-                } else {
-                    egui::Sense::CLICK
-                };
-                let mut r = ui.add(egui::Button::selectable(chosen, *name).sense(sense));
-                let hover = why(option);
-                if !hover.is_empty() {
-                    r = r.on_hover_text(hover);
-                }
-                if r.clicked() {
-                    *value = option.clone();
-                }
-                typed::note_input(Input::Segmented, r.id);
-                ids.push(r.id);
-            }
+    let base = ui.next_auto_id();
+    // Each option as it reads chosen and not: as wide as the heavier, so
+    // choosing one moves nothing.
+    let galleys: Vec<_> = options
+        .iter()
+        .map(|(_, name)| {
+            (
+                widgets::text_galley(ui, name, SEGMENT_TEXT, theme::SEMIBOLD),
+                widgets::text_galley(ui, name, SEGMENT_TEXT, ""),
+            )
         })
-        .response;
+        .collect();
+    let widths: Vec<f32> = galleys
+        .iter()
+        .map(|(on, off)| on.size().x.max(off.size().x) + 2.0 * SEGMENT_PAD)
+        .collect();
+    let size = egui::vec2(
+        widths.iter().sum::<f32>() + 2.0 * TRACK_INSET,
+        theme::CONTROL_SM,
+    );
+    let (track, mut response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let mut ids = Vec::with_capacity(options.len());
+    let mut pieces = Vec::with_capacity(options.len());
+    let mut x = track.left() + TRACK_INSET;
+    for (k, ((option, name), width)) in options.iter().zip(&widths).enumerate() {
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(x, track.top() + TRACK_INSET),
+            egui::vec2(*width, track.height() - 2.0 * TRACK_INSET),
+        );
+        x += width;
+        let chosen = *value == *option;
+        // Only the one chosen takes the keyboard from Tab: the arrows go
+        // among the rest.
+        let sense = if chosen {
+            egui::Sense::click()
+        } else {
+            egui::Sense::CLICK
+        };
+        let mut r = ui.interact(rect, base.with(k), sense);
+        r.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), chosen, *name)
+        });
+        let hover = why(option);
+        if !hover.is_empty() {
+            r = r.on_hover_text(hover);
+        }
+        if r.clicked() {
+            *value = option.clone();
+        }
+        typed::note_input(Input::Segmented, r.id);
+        ids.push(r.id);
+        pieces.push((rect, r.hovered(), r.is_pointer_button_down_on()));
+    }
+    if ui.is_rect_visible(track) {
+        let chosen: Vec<bool> = options.iter().map(|(o, _)| *value == *o).collect();
+        paint_segmented(ui, track, &pieces, &chosen, galleys);
+    }
     let focused = ui.memory(|m| m.focused());
     if let Some((k, &id)) = ids.iter().enumerate().find(|(_, id)| Some(**id) == focused) {
         ui.memory_mut(|m| {
@@ -355,16 +388,146 @@ pub fn segmented_said<T: Clone + PartialEq>(
     response
 }
 
-/// A box ticked for `on`, `text` beside it. Space ticks it, as a click does.
+/// A row of choices' words.
+const SEGMENT_TEXT: f32 = theme::TEXT_BASE;
+/// Between an option's words and its edges.
+const SEGMENT_PAD: f32 = 8.0;
+/// Between the track's edge and the pieces in it.
+const TRACK_INSET: f32 = 2.0;
+
+/// A row of choices drawn in `track` as one thing (decision 0098): a sunk
+/// track with a hairline, the options flat in it with quiet words, the one
+/// chosen a piece filled with the accent, its words heavier and the
+/// strongest. Each piece's rect, whether the pointer is over it and whether
+/// it is pressed; which is chosen; each option's words, heavy and not.
+fn paint_segmented(
+    ui: &egui::Ui,
+    track: egui::Rect,
+    pieces: &[(egui::Rect, bool, bool)],
+    chosen: &[bool],
+    galleys: Vec<(std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>)>,
+) {
+    use crate::ui::on;
+    let p = theme::palette();
+    let painter = ui.painter();
+    let radius = egui::CornerRadius::same(theme::RADIUS_SM);
+    painter.rect(
+        track,
+        radius,
+        theme::egui_color(on::track(&p)),
+        egui::Stroke::new(1.0, theme::egui_color(p.border)),
+        egui::StrokeKind::Inside,
+    );
+    let (fill, words) = on::filled(&p);
+    let off = on::option_off(&p);
+    for (((rect, hovered, pressed), is), (heavy, plain)) in
+        pieces.iter().zip(chosen).zip(galleys)
+    {
+        let (galley, color) = if *is {
+            painter.rect_filled(*rect, radius, theme::egui_color(fill));
+            (heavy, words)
+        } else {
+            let shade = if *pressed {
+                Some(p.press_overlay())
+            } else if *hovered {
+                Some(p.hover_overlay())
+            } else {
+                None
+            };
+            if let Some(tint) = shade {
+                painter.rect_filled(*rect, radius, tint.color());
+            }
+            (plain, off)
+        };
+        let at = rect.center() - galley.size() / 2.0;
+        painter.galley(at, galley, theme::egui_color(color));
+    }
+}
+
+/// A box ticked for `on`, `text` beside it (decision 0098): ticked, the box
+/// is filled with the accent and the tick drawn in the words that read on
+/// it; not, it is an empty field's frame. Space ticks it, as a click does.
 pub fn toggle(
     ui: &mut egui::Ui,
     on: &mut bool,
     text: impl Into<egui::WidgetText>,
 ) -> egui::Response {
-    #[allow(clippy::disallowed_methods)]
-    let r = ui.checkbox(on, text);
+    let icon = ui.spacing().icon_width;
+    let gap = ui.spacing().icon_spacing;
+    let galley = text.into().into_galley(
+        ui,
+        None,
+        (ui.available_width() - icon - gap).max(0.0),
+        egui::TextStyle::Button,
+    );
+    let size = egui::vec2(
+        icon + gap + galley.size().x,
+        galley.size().y.max(ui.spacing().interact_size.y),
+    );
+    let (rect, mut r) = ui.allocate_exact_size(size, egui::Sense::click());
+    if r.clicked() {
+        *on = !*on;
+        r.mark_changed();
+    }
+    let ticked = *on;
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::Checkbox,
+            ui.is_enabled(),
+            ticked,
+            galley.text(),
+        )
+    });
+    if ui.is_rect_visible(rect) {
+        let state = (r.hovered(), r.is_pointer_button_down_on());
+        let at = egui::pos2(rect.left() + icon / 2.0, rect.center().y);
+        paint_box(ui, egui::Rect::from_center_size(at, egui::vec2(icon, icon)), ticked, state);
+        let text_at = egui::pos2(rect.left() + icon + gap, rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(text_at, galley, theme::egui_color(theme::text_1()));
+    }
     typed::note_input(Input::Toggle, r.id);
     r
+}
+
+/// A toggle's box in `rect`: filled with the accent and ticked where
+/// `ticked`, an empty field's frame where not; a shade over it while the
+/// pointer is over it or presses it.
+fn paint_box(ui: &egui::Ui, rect: egui::Rect, ticked: bool, (hovered, pressed): (bool, bool)) {
+    use crate::ui::on;
+    let p = theme::palette();
+    let painter = ui.painter();
+    let radius = egui::CornerRadius::same(theme::RADIUS_SM);
+    if ticked {
+        let (fill, words) = on::filled(&p);
+        painter.rect_filled(rect, radius, theme::egui_color(fill));
+        let r = rect.shrink(3.0);
+        painter.add(egui::Shape::line(
+            vec![
+                egui::pos2(r.left(), r.center().y + 0.5),
+                egui::pos2(r.left() + r.width() * 0.38, r.bottom() - 0.5),
+                egui::pos2(r.right(), r.top() + 0.5),
+            ],
+            egui::Stroke::new(1.75, theme::egui_color(words)),
+        ));
+    } else {
+        painter.rect(
+            rect,
+            radius,
+            theme::egui_color(p.surface_1),
+            egui::Stroke::new(1.0, theme::egui_color(super::look::rest(&p))),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let shade = if pressed {
+        Some(p.press_overlay())
+    } else if hovered {
+        Some(p.hover_overlay())
+    } else {
+        None
+    };
+    if let Some(tint) = shade {
+        painter.rect_filled(rect, radius, tint.color());
+    }
 }
 
 #[cfg(all(test, feature = "ui-snapshots"))]

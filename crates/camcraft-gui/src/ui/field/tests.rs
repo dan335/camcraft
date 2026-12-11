@@ -826,3 +826,102 @@ fn space_ticks_a_toggle() {
     h.run();
     assert!(*h.state());
 }
+
+/// Every control with an on and an off says which it is to what reads the
+/// window, a screen reader or a test, as well as by its look (decision
+/// 0098): a row of choices which is chosen, a box whether it is ticked, a
+/// button that stays lit whether it is, a tab whether it shows.
+#[test]
+fn every_control_says_whether_it_is_on() {
+    use crate::ui::widgets;
+    let mut h = Harness::new_ui_state(
+        |ui, (unit, ticked, tab): &mut (u8, bool, usize)| {
+            // Drawn once the theme's fonts are: the tabs' are its own.
+            if !ui.fonts(|f| f.definitions().font_data.contains_key("plex")) {
+                return;
+            }
+            choice::segmented(ui, unit, &[(0, "millimetres"), (1, "inches")]);
+            choice::toggle(ui, ticked, "flood the cut");
+            widgets::lit_button(ui, true, "Machines", 14.0, None);
+            widgets::lit_button(ui, false, "Tools", 14.0, None);
+            widgets::tabs(
+                ui,
+                tab,
+                &[widgets::Tab::new("Models"), widgets::Tab::new("Position")],
+            );
+        },
+        (1_u8, true, 0_usize),
+    );
+    crate::ui::theme::apply(&h.ctx);
+    h.run();
+    // egui says a widget's on or off as accesskit's toggled.
+    let on = |h: &Harness<'_, (u8, bool, usize)>, label: &str| {
+        h.get_by_label(label).accesskit_node().toggled()
+    };
+    let (yes, no) = (
+        Some(egui::accesskit::Toggled::True),
+        Some(egui::accesskit::Toggled::False),
+    );
+    assert_eq!(on(&h, "inches"), yes);
+    assert_eq!(on(&h, "millimetres"), no);
+    assert_eq!(on(&h, "flood the cut"), yes);
+    assert_eq!(on(&h, "Machines"), yes);
+    assert_eq!(on(&h, "Tools"), no);
+    assert_eq!(on(&h, "Models"), yes);
+    assert_eq!(on(&h, "Position"), no);
+}
+
+/// The widest rows of choices the app has fit a form in the properties
+/// panel as wide as it opens, beside their label, their options side by
+/// side and none over another.
+#[test]
+fn the_widest_rows_of_choices_fit_the_panel() {
+    use crate::help::topics::passes;
+    use crate::ui::widgets;
+    let rows: [&[(u8, &str)]; 4] = [
+        &[(0, "both ways"), (1, "climb"), (2, "conventional")],
+        &[(0, "clockwise"), (1, "counter-clockwise")],
+        &[(0, "on the curve"), (1, "left"), (2, "right")],
+        &[(0, "off"), (1, "pull away"), (2, "trim"), (3, "fail")],
+    ];
+    for options in rows {
+        // The properties panel as it opens, less its margins.
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(380.0 - 2.0 * 8.0, 80.0))
+            .build_ui_state(
+                move |ui, v: &mut (u8, Option<egui::Rect>)| {
+                    // Drawn once the theme's fonts are.
+                    if !ui.fonts(|f| f.definitions().font_data.contains_key("plex")) {
+                        return;
+                    }
+                    widgets::form(ui, "widest", |ui| {
+                        widgets::row(ui, &passes::DIRECTION_2D, |ui| {
+                            let r = choice::segmented(ui, &mut v.0, options);
+                            v.1 = Some(r.rect);
+                        });
+                    });
+                },
+                (0_u8, None),
+            );
+        // The theme's fonts, the heavier words among them, from the frame
+        // after.
+        crate::ui::theme::apply(&h.ctx);
+        h.run();
+        let track = h.state().1.unwrap();
+        let room = h.ctx.content_rect();
+        assert!(
+            room.contains_rect(track),
+            "{options:?}: {track:?} not within {room:?}"
+        );
+        let pieces: Vec<egui::Rect> = options
+            .iter()
+            .map(|(_, name)| h.get_by_label(name).rect())
+            .collect();
+        for (k, a) in pieces.iter().enumerate() {
+            assert!(track.contains_rect(*a), "{options:?}: a piece outside its track");
+            for b in pieces.iter().skip(k + 1) {
+                assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{options:?}: over another");
+            }
+        }
+    }
+}

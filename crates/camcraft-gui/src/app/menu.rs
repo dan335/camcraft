@@ -156,7 +156,7 @@ fn job_tabs(
         if doc.dirty() {
             title.push_str(" •");
         }
-        let r = ui.selectable_label(i == active, title);
+        let r = widgets::lit_button(ui, i == active, &title, crate::ui::theme::TEXT_BASE, None);
         let r = match &doc.path {
             Some(p) => r.on_hover_text(p.display().to_string()),
             None => r.on_hover_text("not saved yet"),

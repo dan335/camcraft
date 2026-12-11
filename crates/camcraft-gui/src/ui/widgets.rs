@@ -601,9 +601,14 @@ pub fn aside_icon_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> egui::Re
 fn button_colors(variant: Variant) -> (egui::Color32, egui::Color32, egui::Stroke) {
     let hairline = |c| egui::Stroke::new(1.0, c);
     match variant {
+        // Its words in whichever of the page's colour and the text's reads
+        // on the theme's accent (decision 0098).
         Variant::Primary => (
             theme::egui_color(theme::accent()),
-            theme::egui_color(theme::bg()),
+            theme::egui_color(crate::ui::on::words_on(
+                &theme::palette(),
+                theme::accent(),
+            )),
             egui::Stroke::NONE,
         ),
         Variant::Secondary => (
@@ -905,13 +910,18 @@ pub fn tabs(ui: &mut egui::Ui, selected: &mut usize, tabs: &[Tab<'_>]) -> bool {
         for (i, tab) in tabs.iter().enumerate() {
             ui.scope(|ui| {
                 let on = *selected == i;
-                let label = galley(ui, medium(tab.label, CONTROL_TEXT));
+                // The tab showing in heavier words, the room for them kept
+                // whichever shows, so choosing one moves none.
+                let heavy = text_galley(ui, tab.label, CONTROL_TEXT, theme::SEMIBOLD);
+                let plain = galley(ui, medium(tab.label, CONTROL_TEXT));
+                let room = heavy.size().x.max(plain.size().x);
+                let label = if on { heavy } else { plain };
                 let count = tab
                     .count
                     .map(|n| galley(ui, mono(n.to_string(), theme::TEXT_XS)));
                 let extra = count.as_ref().map_or(0.0, |g| 6.0 + g.size().x)
                     + if tab.flagged { 6.0 + DOT } else { 0.0 };
-                let width = label.size().x + extra + 2.0 * theme::SPACE_4;
+                let width = room + extra + 2.0 * theme::SPACE_4;
                 let (rect, response) =
                     ui.allocate_exact_size(egui::vec2(width, TAB_HEIGHT), egui::Sense::click());
                 response.widget_info(|| {
@@ -940,9 +950,8 @@ pub fn tabs(ui: &mut egui::Ui, selected: &mut usize, tabs: &[Tab<'_>]) -> bool {
                 let painter = ui.painter();
                 let mut x = rect.left() + theme::SPACE_4;
                 let mid = rect.center().y;
-                let label_width = label.size().x;
                 painter.galley(egui::pos2(x, mid - label.size().y / 2.0), label, text);
-                x += label_width;
+                x += room;
                 if let Some(g) = count {
                     x += 6.0;
                     let w = g.size().x;
@@ -1159,6 +1168,102 @@ pub fn empty_state(
             ui.ctx().data_mut(|d| d.insert_temp(id, used));
         });
     });
+}
+
+/// `text` on one line at `size`, in the named font `family` (as
+/// [`theme::SEMIBOLD`]), or the body's where it is empty or not loaded yet
+/// (before the theme's fonts are, as in a bare test): to paint, its colour
+/// given when it is.
+pub fn text_galley(
+    ui: &egui::Ui,
+    text: &str,
+    size: f32,
+    family: &str,
+) -> std::sync::Arc<egui::Galley> {
+    let mut rich = egui::RichText::new(text).size(size);
+    let named = egui::FontFamily::Name(family.into());
+    if !family.is_empty() && ui.fonts(|f| f.definitions().families.contains_key(&named)) {
+        rich = rich.family(named);
+    }
+    galley(ui, rich)
+}
+
+/// A button that stays lit while what it stands for is on, a window open or
+/// a job shown (decision 0098): lit, it is tinted and edged in the accent,
+/// its words heavier and the strongest; not, its words are quiet, with no
+/// frame, or on `frame` with a hairline where it is given (over the view).
+/// As wide as its heavier words, so lighting it moves nothing; across its
+/// column in a list that lays its items so. Words at `size`.
+pub fn lit_button(
+    ui: &mut egui::Ui,
+    on: bool,
+    text: &str,
+    size: f32,
+    frame: Option<egui::Color32>,
+) -> egui::Response {
+    use crate::ui::on as lit;
+    let heavy = text_galley(ui, text, size, theme::SEMIBOLD);
+    let plain = text_galley(ui, text, size, "");
+    let pad = theme::SPACE_3;
+    let words = heavy.size().x.max(plain.size().x);
+    let mut width = words + 2.0 * pad;
+    if ui.layout().horizontal_justify() {
+        width = width.max(ui.available_width());
+    }
+    let height = (heavy.size().y + 2.0 * theme::SPACE_1).max(ui.spacing().interact_size.y);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), on, text)
+    });
+    if ui.is_rect_visible(rect) {
+        let p = theme::palette();
+        let ground = p.surface_1;
+        let radius = egui::CornerRadius::same(theme::RADIUS_SM);
+        let painter = ui.painter();
+        let (galley, color) = if on {
+            let (_, words) = lit::lit(&p, ground);
+            if let Some(fill) = frame {
+                painter.rect_filled(rect, radius, fill);
+            }
+            painter.rect(
+                rect,
+                radius,
+                p.selection().color(),
+                egui::Stroke::new(1.0, theme::egui_color(lit::fill(&p))),
+                egui::StrokeKind::Inside,
+            );
+            (heavy, words)
+        } else {
+            if let Some(fill) = frame {
+                painter.rect(
+                    rect,
+                    radius,
+                    fill,
+                    egui::Stroke::new(1.0, theme::egui_color(p.border)),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            (plain, lit::unlit(&p, ground))
+        };
+        let shade = if response.is_pointer_button_down_on() {
+            Some(p.press_overlay())
+        } else if response.hovered() {
+            Some(p.hover_overlay())
+        } else {
+            None
+        };
+        if let Some(tint) = shade {
+            painter.rect_filled(rect, radius, tint.color());
+        }
+        let x = if ui.layout().horizontal_justify() {
+            rect.left() + pad
+        } else {
+            rect.center().x - galley.size().x / 2.0
+        };
+        let at = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
+        painter.galley(at, galley, theme::egui_color(color));
+    }
+    response
 }
 
 /// `text` laid out on one line, to paint.

@@ -197,7 +197,7 @@ fn draw(ui: &mut egui::Ui, c: &mut Cell) -> egui::Response {
 /// A job's tab, a tool library's source: a word lit while it is the one
 /// chosen.
 fn selectable(ui: &mut egui::Ui, on: bool, text: &str) -> egui::Response {
-    ui.selectable_label(on, text)
+    widgets::lit_button(ui, on, text, crate::ui::theme::TEXT_BASE, None)
 }
 
 /// Whether `control` has a cell in `column`.
@@ -231,6 +231,8 @@ fn shot(h: &mut Harness<'_, Cell>, control: Control, column: usize) -> Option<im
             m.surrender_focus(f);
         }
     });
+    // No list left open from the cell before.
+    egui::Popup::close_all(&h.ctx);
     *h.state_mut() = Cell::new(control, column);
     h.run_steps(3);
     let at = h.state().at?;
@@ -308,11 +310,18 @@ fn to_px(points: f32, scale: f32) -> u32 {
     px
 }
 
-/// `img`'s left `width` pixels laid into `out` at `x`, `y`.
+/// `img`'s left `width` pixels laid over `out` at `x`, `y`, what is clear in
+/// it showing the sheet's ground.
 fn paste(out: &mut image::RgbaImage, img: &image::RgbaImage, x: u32, y: u32, width: u32) {
     for (px, py, p) in img.enumerate_pixels() {
         if px < width && x + px < out.width() && y + py < out.height() {
-            out.put_pixel(x + px, y + py, *p);
+            let under = *out.get_pixel(x + px, y + py);
+            let a = u16::from(p[3]);
+            let mix = |k: usize| {
+                let v = (u16::from(p[k]) * a + u16::from(under[k]) * (255 - a)) / 255;
+                u8::try_from(v).unwrap_or(u8::MAX)
+            };
+            out.put_pixel(x + px, y + py, image::Rgba([mix(0), mix(1), mix(2), 255]));
         }
     }
 }

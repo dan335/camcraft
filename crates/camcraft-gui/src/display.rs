@@ -83,22 +83,8 @@ pub fn show(
         .constrain_to(view)
         .show(&ctx, |ui| {
             drawn_in(ui);
-            let color = if open {
-                theme::text_1()
-            } else {
-                theme::text_2()
-            };
-            ui.add(
-                egui::Button::new(
-                    egui::RichText::new(DISPLAY)
-                        .size(theme::TEXT_SM)
-                        .color(theme::egui_color(color)),
-                )
-                .fill(ground(open))
-                .stroke(edge())
-                .corner_radius(2.0),
-            )
-            .help(&app::DISPLAY)
+            widgets::lit_button(ui, open, DISPLAY, theme::TEXT_SM, Some(ground(open)))
+                .help(&app::DISPLAY)
         })
         .inner;
     if button.clicked() {

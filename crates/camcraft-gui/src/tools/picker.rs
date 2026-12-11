@@ -186,8 +186,7 @@ impl ToolPicker {
 
     fn sources(&mut self, ui: &mut egui::Ui, job: &Job, library: &Folder) {
         let text = format!("In this job ({})", job.tools.len());
-        if ui
-            .selectable_label(self.source == Source::Job, text)
+        if widgets::lit_button(ui, self.source == Source::Job, &text, theme::TEXT_BASE, None)
             .clicked()
         {
             self.source = Source::Job;
@@ -203,10 +202,8 @@ impl ToolPicker {
                 let indent = path.len() as f32 * 14.0;
                 ui.add_space(indent);
                 let here = self.source == Source::Library(path.clone());
-                if ui
-                    .selectable_label(here, format!("{name} ({count})"))
-                    .clicked()
-                {
+                let label = format!("{name} ({count})");
+                if widgets::lit_button(ui, here, &label, theme::TEXT_BASE, None).clicked() {
                     self.source = Source::Library(path.clone());
                 }
             });

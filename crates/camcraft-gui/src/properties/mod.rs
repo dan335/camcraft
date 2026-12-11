@@ -509,8 +509,7 @@ fn cannot_generate(ui: &mut egui::Ui, doc: &Document, name: &str) {
 /// A button that opens a window, `about` it on hover, lit while it is open
 /// and closing it when pressed again: whether it was pressed.
 pub(crate) fn window_button(ui: &mut egui::Ui, open: bool, text: &str, about: &str) -> bool {
-    let r = ui
-        .add(egui::Button::selectable(open, text))
+    let r = widgets::lit_button(ui, open, text, theme::TEXT_BASE, None)
         .on_hover_text(if open {
             format!("{about}: click to close it")
         } else {
