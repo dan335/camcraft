@@ -211,6 +211,7 @@ pub(super) fn scallop_paths(
         slope_from,
         slope_to,
         bottom,
+        stock_top: work.heights.stock_top,
         ..Default::default()
     };
     // Its passes go up and down walls as they go over the rest: on steep

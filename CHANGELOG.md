@@ -100,10 +100,11 @@ still to finish. Coloured by grain, a bowl, an oval hollow and the dish
 roughed and finished so, with the grain along X, cut 1 mm, none and 2 mm
 against the grain conventional, where they cut 1,475, 1,027 and 238 mm.
 A ring that runs both along a hollow's wall and round a boss's foot, as in
-a pocket with a dome, climbs where most of it is. The checks (CC244), which
-read where most of what the tool takes lies, can still note rings as cut
-against the way asked on gentle slopes a roughing left terraced, and over
-a top with no stock on it, dipping over a rim.
+a pocket with a dome, climbs where most of it is; one running over a top
+the stock leaves bare goes the way the rim it dips over asks. The checks
+(CC244) may still note the innermost rings on a hollow's floor, which make
+nearly all their surface on both sides and the rest the other way, and
+from the middle out the first rings round a summit.
 *Direction* still offers both ways, which cuts as it did, for fewer links.
 
 - Job files are format 5. A job saved before keeps its meaning: a scallop

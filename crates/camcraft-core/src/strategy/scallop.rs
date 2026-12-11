@@ -158,6 +158,9 @@ pub struct ScallopParams {
     /// The lowest the rings below where the tool leaves the part go: the
     /// operation's Bottom, where the surface they run over is cut.
     pub bottom: f64,
+    /// The top of the stock: a ring's length where the tool rests there or
+    /// above makes no surface, and has no say in which way it climbs.
+    pub stock_top: f64,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
 }
@@ -177,6 +180,7 @@ impl Default for ScallopParams {
             max_nodes: 1 << 23,
             ramp: 2f64.to_radians(),
             bottom: f64::NEG_INFINITY,
+            stock_top: f64::INFINITY,
             watch: Watch::default(),
         }
     }

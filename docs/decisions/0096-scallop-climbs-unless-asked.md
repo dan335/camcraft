@@ -49,17 +49,28 @@ where the next ring lies (the one cut before it, for the last), since the
 rings round a spine are found from the boundary in and cut in either
 order.
 
-**The checks read another side.** CC244 (`load/sense.rs`) reads where most
-of what the tool takes lies, the stock still to take beside the ring
-included, which says how the chip is cut, not the surface. On a wall the
-two agree. On gentle slopes a roughing left terraced, the terraces stand on
-the side still to finish and the chip is taken there, so CC244 notes rings
-whose surface climbs: on a bowl roughed in 6 mm steps 29 of its 130, down
-its wall under 35°. A rule that followed CC244 instead, the wall deciding
-only above 35°, was tried: CC244 then noted 9 of the bowl's rings, but the
-grain's figures found 447 mm of its 1,484 mm against the grain cut
-conventional, all of it on those gentle slopes, where this rule leaves 1
-mm. A finish is for its surface, so the surface decides.
+**The checks read the same side** (from 2026-12-11). CC244 reads a finish
+at the surface it makes, as the grain's figures do: the walls at the
+tool's side, else the ground where it touches what it leaves, level ground
+as both ([decision 0058](0058-does-the-path-make-sense.md), item 5). It read
+before where most of what the tool takes lies, the stock still to take
+beside the ring included, which says how the chip is cut, not the surface.
+On a wall the two agree. On gentle slopes a roughing left terraced, the
+terraces stand on the side still to finish and the chip is taken there, so
+it noted rings whose surface climbs: on a bowl roughed in 6 mm steps 29 of
+its 130, down its wall under 35°. A rule that followed that reading, the
+wall deciding only above 35°, was tried: it then noted 9 of the bowl's
+rings, but the grain's figures found 447 mm of its 1,484 mm against the
+grain cut conventional, all of it on those gentle slopes, where this rule
+leaves 1 mm. A finish is for its surface, so the surface decides, and the
+check reads it there.
+
+**A ring over a bare top** has no say there: where the tool rests at the
+stock's top or above it cuts nothing and makes no surface, so a ring that
+runs over a top the stock leaves bare and dips over a rim goes the way the
+rim asks. Counted, that length, nearly level, spoke for the side still to
+finish and outweighed the rim: every stock here is as high as its part, and
+the checks noted such rings on the 3D test part and the bowl.
 
 **A ring that makes its surface on both sides cannot climb all the way
 round**: one that runs along a hollow's wall and then round a boss's foot,
@@ -123,36 +134,56 @@ wide.
 `crates/camcraft-session/src/finish_sides.rs`, run by hand, on the held dish
 (`fixtures/jobs/dish.camcraft`, its finish made a scallop) and the 3D test
 part (`fixtures/jobs/ops-3d.camcraft`, its scallop), each roughed as it is
-held: the share of the time CC244 reads the tool cutting on one side or the
-other, at the feeds asked; the rest cuts on both or ahead.
+held: the share of the time the tool cuts climbing or conventional, at the
+feeds asked, read as CC244 reads a finish now, at the surface it makes,
+and as it read it before, by where most of what the tool takes lies; the
+rest is on both sides, or ahead.
 
-| part, region | scallop both ways: climb, conventional | scallop climb: climb, conventional |
-|---|---|---|
-| dish, hollow | 18.0%, 59.7% | 75.1%, 2.2% |
-| dish, boss outside the rim | 99.6%, 0.1% | 99.6%, 0.1% |
-| dish, all | 67.1%, 23.8% | 89.9%, 0.9% |
-| 3D test part, pocket | 12.0%, 45.4% | 49.9%, 7.9% |
-| 3D test part, dome in it | 89.4%, 0.1% | 83.6%, 5.9% |
-| 3D test part, outside the pocket | 97.4%, 0% | 97.3%, 0% |
-| 3D test part, all | 70.9%, 13.7% | 81.9%, 2.9% |
+| part, region | both ways, at the surface | climb, by the chip | climb, at the surface |
+|---|---|---|---|
+| dish, hollow | 0.2%, 64.7% | 75.1%, 2.2% | 64.6%, 0.1% |
+| dish, boss outside the rim | 99.5%, 0% | 99.6%, 0.1% | 99.5%, 0% |
+| dish, all | 60.0%, 25.7% | 89.9%, 0.9% | 85.6%, 0.1% |
+| 3D test part, pocket | 3.0%, 78.7% | 51.2%, 6.6% | 73.3%, 7.9% |
+| 3D test part, dome in it | 80.5%, 0% | 83.6%, 5.9% | 74.4%, 5.8% |
+| 3D test part, outside the pocket | 97.4%, 0% | 97.4%, 0% | 97.4%, 0% |
+| 3D test part, all | 69.4%, 22.1% | 82.3%, 2.5% | 88.6%, 2.7% |
 
-CC244 notes 1 of the dish's 39 passes, at 54%, and 2 of the 3D test part's
-50; from the middle out 1 of the dish's 39 and 10 of the 3D test part's 49.
-On the bowl, 29 of 130. Where they are:
+From the middle out, the 3D test part's dome reads 18.2% climbing and
+42.3% conventional by the chip, 77.6% and 4.5% at the surface.
 
-- Rings on gentle slopes a roughing left terraced, the chip taken on the
-  side still to finish while the surface is made on the slope's: down the
-  bowl's wall under 35°, and from the middle out 8 rings down the 3D test
-  part's dome, from (−9.4, −1.7, 14.8) down, 75% to 100%, the dome reading
-  18% climbing and 42% conventional.
-- Rings from the boundary in on a top the stock leaves bare (each stock
-  here is as high as its part), which dip over a hollow's rim where they
-  come near it: the ring's length over the top counts for the side still
-  to finish, where nothing is cut, and what it cuts is over the rim. On the
-  3D test part from (−23.4, 13.7, 20.0), 100%.
-- The dish's ring from (−7.0, −3.5, 2.0), 54%, and from the middle out its
-  ring from (−8.2, 18.6, 10.9) and the 3D test part's first, from (−21.5,
-  −10.0, 12.7), each 100%: not looked into.
+Read by the chip, CC244 noted 1 of the dish's 39 passes and 2 of the 3D
+test part's 50; from the middle out 1 of the dish's 39 and 10 of the 3D
+test part's 49, 8 of them down the dome; on a bowl 29 of 130 and on an
+oval hollow 24 of 162. Read at the surface, with a ring's length over a
+bare top having no say, it notes none of the dish's 28 passes cut on one
+side, nor of its 30 from the middle out; 3 of the 3D test part's 54, and from the middle
+out 5 of 54; 4 of the bowl's 54 and 7 of the oval's 49. Where they are:
+
+- The innermost rings on a hollow's floor, where it rounds up into its
+  wall: the bowl's four from (−9.5, −0.5, 5.6) in, the oval's six from
+  (22.5, 3.5, 7.4) in. Nearly all their surface is made on both sides, the
+  floor lying across the tool's axis, and the rest, where they ride up the
+  rounding, conventional: of the bowl's four, 58%, 16%, 1% and 1% of their
+  samples. Where the ground is that near level, this rule says the side
+  still to finish, as it always did, and the check reads both; where it
+  rises, the check reads the slope's side. True as read, and of little
+  surface.
+- From the middle out, the first two rings round the dome's top, from
+  (−8.4, −0.4, 15.0), 100%: with no ring inside them, the cap they make is
+  inside them, on the slope's side, while this rule, the ground nearly
+  level, says the side still to finish, outside. True.
+- Rings both round the dome's foot and along the pocket's wall, which
+  cannot climb all the way round (above): from (−21.5, −10.0, 12.7) either
+  way round, 55% and 52%, from (−17.5, 7.3, 10.0), 67%, and from the middle
+  out from (−9.4, −7.7, 11.4), 54%. True, by a little.
+- A ring riding the bare top within a hundredth or two of it all round,
+  near the outside: the oval's from (49.3, −29.7, 25.0), at its block's
+  corner, and the 3D test part's from (−25.7, 15.3, 20.0) and, from the
+  middle out, (−9.0, −16.7, 20.0), each 100%. Not looked into: a known
+  limit. Of the rings over a bare top that the checks noted before the
+  top had no say, the bowl's two, at its block's corner, the oval's other
+  and five of the 3D test part's seven are no longer noted.
 
 **What it costs.** Every pass on the dish, the 3D test part and the bowl is
 a closed ring, so climbing costs next to nothing there: on the 3D test part
@@ -167,13 +198,14 @@ router's).
 
 ## What the 3D spiral and contour do
 
-Read the same way, contour asked to climb climbs: the 3D test part's 24
-passes 19 s climbing, none conventional, none noted. The 3D spiral, which
-has one way round for the whole surface, climbs round a hollow and cuts
-conventional round a boss: on the dish the hollow 99.7% climbing and the
-boss outside the rim 71.8% conventional, its one pass noted at 54%; on the
-3D test part the pocket 99.2% and the dome 71.1% climbing, the block's top
-and outside walls 91.5% conventional, 77.6% of the whole, its one pass
-noted at 84%. By the grain along X, the dish's 3D spiral cuts 638 mm of
-the 919 mm it cuts against the grain conventional. Left for
-the owner.
+Read at the surface, contour asked to climb climbs: the 3D test part's 22
+passes cut on one side 17 s climbing, none conventional, none noted. The 3D
+spiral, which has one way round for the whole surface, climbs round a
+hollow and cuts conventional round a boss: on the dish the hollow 72.6%
+climbing and the boss outside the rim 99.4% conventional, its one pass
+noted at 68%; on the 3D test part the pocket 92.2% climbing, the dome 70.5%
+and the block's top and outside walls 97.9% conventional, 85.8% of the
+whole, its one pass noted at 89%. (By the chip, before: the dish's boss
+71.8% conventional, noted at 54%; the 3D test part's dome 71.1% climbing,
+noted at 84%.) By the grain along X, the dish's 3D spiral cuts 638 mm of
+the 919 mm it cuts against the grain conventional. Left for the owner.

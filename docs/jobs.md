@@ -445,10 +445,12 @@ clockwise, from the boundary in or from the middle out alike; nearly
 level, where the ball touches within half a stepover of its axis (under
 8° for a 6 mm ball at 0.8 mm), the side still to finish. A ring that runs
 along a hollow's wall and round a boss's foot goes the way most of it
-climbs. The checks (CC244) read instead where most of what the tool takes
-lies, the stock still to take included, so they may note a ring whose
-surface climbs: on gentle slopes a roughing left terraced, and where a
-ring runs over a top the stock leaves bare and dips over a rim. An open
+climbs; where it runs over a top the stock leaves bare, cutting nothing,
+it goes the way the rim it dips over asks. The checks (CC244) read the
+surface each ring makes, level ground as both, so they may note the
+innermost rings on a hollow's floor, which make nearly all their surface
+on both sides and the rest by the slope, and from the middle out the
+first rings round a summit, which make the cap inside them. An open
 pass is cut the way asked, the tool going back to its start. Both ways cuts
 each ring toward the side still to finish and each open pass from its
 nearer end, for fewer links; a file of format 4 or before that leaves the

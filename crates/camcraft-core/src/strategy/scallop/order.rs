@@ -113,6 +113,7 @@ pub(super) fn cut(
         seat,
         tolerance: params.tolerance,
         stepover: params.stepover,
+        stock_top: params.stock_top,
     };
     let inside_out = params.order == PassOrder::InsideOut;
     let mut zones = zones;
@@ -208,6 +209,11 @@ fn top(run: &Run) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
+/// How far under the stock's top, in millimetres, the tool may rest and
+/// still be taken to rest on it: what the arithmetic of dropping it loses.
+/// A ring dipping a hundredth over a rim cuts there.
+const ON_TOP: f64 = 1.0e-6;
+
 /// Cutting the rings into the path, in order, from where the tool is.
 struct Cut<'s> {
     emit: Emit,
@@ -225,6 +231,9 @@ struct Cut<'s> {
     tolerance: f64,
     /// How far apart neighbouring rings are, along the surface.
     stepover: f64,
+    /// The top of the stock: where the tool rests at it or above, it cuts
+    /// nothing and makes no surface.
+    stock_top: f64,
 }
 
 impl Cut<'_> {
@@ -347,12 +356,12 @@ impl Cut<'_> {
     /// in. Nearer level the strip lies across the axis and the fibres in the
     /// surface, and the side still to finish says, as it always did. The two
     /// added, the slope's sine to the wall's side and half the stepover times
-    /// its cosine to the side still to finish, say which. The checks' CC244
-    /// reads where most of what the tool takes lies, the stock still to
-    /// take beside the ring included, so on gentle slopes a roughing left
-    /// terraced it may note a ring whose surface climbs. The slope is read
+    /// its cosine to the side still to finish, say which. The slope is read
     /// from where the tool rests dropped either side of the ring, a quarter
-    /// of its radius out.
+    /// of its radius out. A stretch where the tool rests at the stock's top
+    /// or above, at its middle, makes no surface and counts for nothing: a ring
+    /// over a top the stock leaves bare, dipping over a rim, goes the way
+    /// its rim asks.
     fn surface_on_the_right(&self, run: &Run, finish_left: bool) -> f64 {
         let radius = self.seat.tool().max_radius();
         let out = 0.25 * radius;
@@ -366,6 +375,12 @@ impl Cut<'_> {
             let (Some(a), Some(b)) = (run.points.get(i), run.points.get((i + 1) % n)) else {
                 continue;
             };
+            let mid = (*a + *b).truncate() * 0.5;
+            let rest = |p: glam::DVec2| self.seat.drop_at(p.x, p.y);
+            // Resting on the stock's top, it cuts nothing.
+            if rest(mid).is_some_and(|z| z >= self.stock_top - ON_TOP) {
+                continue;
+            }
             let along = (*b - *a).truncate();
             pending += along.length();
             if pending < out && i + 1 < segments {
@@ -374,8 +389,6 @@ impl Cut<'_> {
             let Some(left) = along.try_normalize().map(|w| w.perp()) else {
                 continue;
             };
-            let mid = (*a + *b).truncate() * 0.5;
-            let rest = |p: glam::DVec2| self.seat.drop_at(p.x, p.y);
             // How steeply the part rises to the line's left: dropped where
             // nothing is under the tool, the other side is taken as higher.
             let rise = match (rest(mid + out * left), rest(mid - out * left)) {
