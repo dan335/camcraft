@@ -2804,9 +2804,14 @@ operation's length in material, and where the longest such stretch runs;
 the app marks it on the path and lists it in the analysis with the other
 notes. Round a disc it is two opposite quarters, a third
 of the edge. It is a flag, not a prediction: a board's grain wanders. A
-surface a ball or flat finishes over a slope is not noted: its edge runs
-level round the tool however the tool travels, and nothing found says which
-way of travelling over a slope tears.
+surface a ball or flat finishes over a slope is not noted, but it is read
+([decision 0097](decisions/0097-cut-by-the-grain.md)): its edge runs level
+round the tool, along the slope's contour, however the tool travels, and it
+is against the grain where the fibres rise out of the slope ahead of it,
+more strongly the steeper the slope. The app can colour the toolpaths by
+it, and the analysis, `camcraft picture --color-by grain` and the JSON
+report's `load.grain` say how far each finishing operation cuts with the
+grain and against it, conventional and climbing.
 
 ### What cutting a metal asks
 

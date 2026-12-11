@@ -162,9 +162,40 @@ along a move, and where on the move it is (`GrainReading::samples`).
 
 ## Result
 
-The trial of stage 0 on plain shapes (a disc, a square block, a round bowl
-hollow and an oval one), grain along X, along Y and at 30°, is in the
-branch's notes, with the pictures it was judged by.
+Stage 0 tried the measure on plain shapes, in maple with a clockwise
+spindle: a disc and a square block finished by contour and 2D profile, a
+round bowl hollow and an oval one in a block finished by scallop, and the
+repository's made-up dish by 3D spiral and scallop; grain along X, along Y
+and at 30°; each seen from above, coloured by it.
+
+- **The two opposite quarters, every time**, as predicted: grain along X,
+  against between +X and +Y and between −X and −Y, outside the disc, inside
+  the bowl and the oval, and on both of the dish's walls alike; turned with
+  the grain. Round the disc a third of the length is against, from 10° to
+  70° round it: CC240's band.
+- **A square block with its sides along the grain or across it reads
+  nothing on them**: they are neither. The tear-out at its corners is the
+  edge breaking out of end grain as it leaves, which this measure does not
+  see; stage 4 is for it. Turned 30°, its long sides are against all along.
+- **Scallop in a hollow cuts every surface it makes against the grain
+  conventional**, asked to climb or both ways: 1 475 mm of 1 476 against
+  in the bowl, all of it in the oval. Its rings there run clockwise seen
+  from above, as its posted program shows. Its *climb* puts the side still
+  to finish on the tool's right, which from the rim down is the inside of
+  the hollow, below the tool. But a ball makes the surface up the slope from
+  its tip, and there the edge leaves the surface into the material. The
+  path-sense reading of 0058, which reads the side the material stands on,
+  calls the same passes climbing. On a dish's outside, a boss, scallop
+  climbs most of it.
+- **The 3D spiral climbs a hollow's wall and cuts a boss's conventional**:
+  it turns one way all over, and the same turn meets the two walls from
+  opposite sides.
+- An oval hollow has least against with its length along the grain: 12% of
+  scallop's length, against 20% across it and 25% at 30°.
+
+So a finish's direction, as each operation means it today, does not say how
+the surface it makes is cut. Stage 3 is to choose each pass's direction by
+this measure where the surface is against the grain.
 
 ## What is not done
 

@@ -151,6 +151,7 @@ What the app's analysis and the checks CC238 to CC246 read
 | `chips` | The chip each tooth takes ([decision 0054](decisions/0054-the-chip-a-tooth-takes.md)): `material` and whether it was `assumed`; a steel's `grade` and whether it was `grade_assumed`, and in a metal what the `tool` is made of and whether it was `tool_assumed` (each `null` and `false` in wood, a board or a plastic, [decision 0083](decisions/0083-metals.md)); the window `diameter_mm`, `least_mm` and `most_mm`, `at_machine_speeds`, `seconds` and `length_mm` each `{below, inside, above}` the window, `largest_mm` and `largest_at`; and `power`, below. `null` where it could not be worked out. |
 | `chips.power` | In a metal, what it asks of the spindle and the tool ([decision 0083](decisions/0083-metals.md), [jobs.md](jobs.md#what-cutting-a-metal-asks)): the metal's `kc1` (N/mm²) and `mc`; `worked_s`, the time in material its power is worked out for, and `not_worked_s`, cutting with its end alone not going straight down; `most_kw` and `most_at`, `typical_kw` (half the time asks this or less), `most_torque_nm`; where the machine says its power and a speed to rate it at (`rated_rpm` or `max_rpm`), `spindle_torque_nm` at its speed, the most as its `torque_share` (1 is all of it) and `over_spindle_s` asking more (CC251), else each `null`; `most_bend_mm` and `most_bend_at` at the tool's tip, `bend_limit_mm` it is held to and `over_bend_s` past it (CC252); `over_spindle_s` and `over_bend_s` are 0 where the most does not pass the limit; `stickout_mm` taken and whether `stickout_assumed`. `null` in wood, a board or a plastic, or where the tool does not say its flutes. |
 | `no_chips` | Why there are no chips, in words; `null` where there are. |
+| `grain` | How a finishing operation meets the stock's grain where it makes a surface ([decision 0097](decisions/0097-cut-by-the-grain.md)), in millimetres of its path: `in_material_mm`, of it `with_mm`, `neutral_mm` and `against_mm`, and of against `against_conventional_mm`, `against_climbing_mm` and `against_across_mm` (going up or down a slope, or down). `null` for an operation that clears material (its walls are cut again), and where the stock gives no grain level in the setup. A note: nothing in it fails a job. |
 | `sense` | Whether its path makes sense, measure by measure: `entries` into material down a helix or ramp, of them `starved` (CC241); `air`, for each kind of fed move (`cut`, `lead`, `link`, `ramp`, `helix`, `plunge`, `retract`) `{seconds, mm}` through air; `above_s` and `highest_above_mm` fed down before meeting material (CC242); `lifts`, of them `needless_lifts` that could have stayed down, taking `needless_s` (CC243); `sides_s` `{climb, conventional, both}`; `passes` cut with material on one side, of them `against` the way asked (CC244); `turns` back in material by the kind of the move after, and the `sharpest_turn_deg`; `slowing_s` in material on the machine; a finish's `deeper_than_half` and `deeper_than_bit` `{seconds, mm}` and `deepest_finish_mm` (CC245); `in_material_s`, of it `entry_feed_s` at the ramp or plunge feed (CC246). |
 
 ### An NC program: `programs[]`
@@ -883,6 +884,11 @@ writes nothing else.
   above the legend is refused, naming the least there is at that width (254
   at 1600).
 - `--fit all|part`: fit everything shown (the default), or the part alone.
+- `--color-by kind|grain`: the paths coloured by the kind of move (the
+  default), or by how each stretch of a cutting move meets the stock's grain
+  ([decision 0097](decisions/0097-cut-by-the-grain.md)), below. Refused
+  where the setup's stock gives no grain level in it: its material says
+  none, it is a metal, or the setup looks at its side.
 
 What it draws:
 
@@ -929,6 +935,23 @@ the material as it left it:
 ```sh
 camcraft picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
 camcraft picture examples/rail-jig.camcraft --operation rough --view top -o rail-jig-rough.png
+```
+
+**By the grain**, `--color-by grain` draws the paths of the operation
+`--operation` names, or of every operation where none is named, each
+stretch of a cutting move as the run's chip reading samples it: **blue**
+where it makes its surface with the grain, **dark grey** neither (level
+ground, a surface the fibres lie nearly in or run nearly square into, or no
+surface the operation keeps), **vermilion** against it, drawn twice as wide,
+and four times where it cuts conventional, lifting the fibres; moves and
+stretches in air in pale grey, under the rest. An arrow marked *grain* shows the grain's line, one in each
+block where the blocks' grains differ. The legend gives each operation's
+length in material and how much of it is with, neither and against, and of
+against how much conventional, climbing and across. The three colours are
+told apart by every common kind of colour blindness.
+
+```sh
+camcraft picture fixtures/jobs/grain.camcraft --operation grain --view top --color-by grain -o grain.png
 ```
 
 The same run gives the same bytes on one thread as on eight: the picture is

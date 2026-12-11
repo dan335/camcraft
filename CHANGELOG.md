@@ -4,6 +4,28 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**How a finish meets the wood's grain**, where the stock says which way its
+grain runs ([decision 0097](docs/decisions/0097-cut-by-the-grain.md)): for
+every stretch of a finishing operation's path, whether it makes its surface
+with the grain, against it (where fibres rise out of the surface ahead of
+the edge and can tear), or neither, on sloped ground as on walls, and
+whether it cuts conventional or climbing there. No program changes: it is
+something to look at, the first step towards cutting by the grain.
+
+- The toolpaths can be coloured by **grain**, offered where the setup's
+  stock gives one and is not a metal: with in blue, neither in grey, against
+  in amber, and against conventional drawn wide.
+- The Analyze tab's figures say, for each finishing operation, how far it
+  cuts against the grain, how much of that conventional and how much
+  climbing, and how far with it.
+- `camcraft picture --color-by grain` draws the same, stretch by stretch,
+  with the grain's arrow and each operation's figures in its legend; the
+  JSON report has them under `load.grain`.
+- CC240, walls cut conventional against the grain, says and fires as
+  before; it now reads the same measure.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what
