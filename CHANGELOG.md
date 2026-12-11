@@ -174,7 +174,7 @@ arrowheads, a finish a mountain and a hole a drill, each read as a picture
 at the size it is drawn.
 
 **A model's panel** says what is so of it in rows under its settings: its
-size along X, Y and Z as its file has it, what kind of model it is, what its
+size along X, Y and Z as the job reads its file, what kind of model it is, what its
 numbers were read as, how many bodies its file holds, its volume where it is
 closed, where its file's zero is on it, the layouts it is in and the setups
 that cut it, and what reading its file warned of.

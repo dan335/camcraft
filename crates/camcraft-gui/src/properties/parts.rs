@@ -359,7 +359,8 @@ pub(super) fn model(
 /// it, and what reading it said. Each costs a look at what loading kept,
 /// but the volume, a sum over its triangles kept from frame to frame.
 struct About {
-    /// Its box's size along X, Y and Z, in millimetres, as its file has it.
+    /// Its box's size along X, Y and Z, in millimetres, as the job reads its
+    /// file.
     size: Option<glam::DVec3>,
     /// What it is, in plain words.
     kind: String,
@@ -396,7 +397,9 @@ enum Origin {
 
 impl About {
     fn of(ui: &egui::Ui, model: &std::sync::Arc<camcraft_session::Model>, def: &ModelDef) -> Self {
-        let mesh = model.file.mesh();
+        // The model as the job uses it, as loaded: never its file's body as
+        // drawn, which a model's own turn or scale may change.
+        let mesh = model.mesh();
         let bounds = mesh.bounds();
         // Whether it is closed, every edge between two faces with no open
         // boundary, and what it then holds: worked out once for the model,
@@ -405,7 +408,7 @@ impl About {
         let (closed, held) = ui
             .data(|d| d.get_temp::<(bool, f64)>(id))
             .unwrap_or_else(|| {
-                let edges = model.file.topology().edges();
+                let edges = model.body.topology().edges();
                 let closed = edges.iter().all(|e| e.faces.len() >= 2);
                 let held = if closed { enclosed(mesh) } else { 0.0 };
                 ui.data_mut(|d| d.insert_temp(id, (closed, held)));
