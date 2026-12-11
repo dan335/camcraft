@@ -380,6 +380,57 @@ fn tree_look_statuses() {
     shoot(&mut h, "tree_look_statuses_light");
 }
 
+/// No text or button in the setup's panel, in sight, over another: `what`
+/// names the picture, for the failure.
+fn panel_apart(h: &mut Harness<'_, App>, what: &str) {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT as _;
+    h.run_steps(2);
+    let sight = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("setup-panel-rect")))
+        .expect("the setup's panel is drawn");
+    let inside = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Id>(egui::Id::new("setup-panel-ui")))
+        .expect("the setup's panel is drawn")
+        .accesskit_id();
+    let texts: Vec<(String, egui::Rect)> = h
+        .query_all_by(|n| {
+            matches!(
+                n.role(),
+                Role::Label
+                    | Role::Link
+                    | Role::Button
+                    | Role::CheckBox
+                    | Role::ComboBox
+                    | Role::Tab
+            ) && std::iter::successors(n.parent(), |p| p.parent()).any(|p| p.locate().0 == inside)
+        })
+        .map(|n| {
+            let a = n.accesskit_node();
+            (
+                a.label().or_else(|| a.value()).unwrap_or_default(),
+                n.rect(),
+            )
+        })
+        .filter(|(_, r)| r.width() > 0.0 && sight.contains_rect(*r))
+        .collect();
+    assert!(!texts.is_empty(), "{what}: nothing found in the panel");
+    for (i, (a, ra)) in texts.iter().enumerate() {
+        for (b, rb) in texts.iter().skip(i + 1) {
+            assert!(
+                !ra.shrink(0.5).intersects(rb.shrink(0.5)),
+                "{what}: '{a}' {ra:?} over '{b}' {rb:?}"
+            );
+        }
+    }
+    println!(
+        "{what}: {} texts in the panel, none over another",
+        texts.len()
+    );
+}
+
 /// A setup's panel, where it says which layout the setup cuts: the jig's,
 /// with its one place; then with two more of the same layout and one of a
 /// second. Each at the size the app opens at and at the least.
@@ -393,9 +444,11 @@ fn setup_layout() {
         h.set_size(OPENING);
         h.run_steps(4);
         shoot(h, name);
+        panel_apart(h, name);
         h.set_size(LEAST);
         h.run_steps(4);
         shoot(h, &format!("{name}_least"));
+        panel_apart(h, &format!("{name}_least"));
         h.set_size(OPENING);
         h.run_steps(4);
     };

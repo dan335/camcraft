@@ -249,7 +249,10 @@ says whether it has been output and is still what the job makes. What a
 dot means is said on hovering it, and a setup's warnings or refusal open
 its checks on a click. While a setup or an operation is generated, its
 second rank has a thin bar with its percent, or what it is doing where
-nothing yet measures it. A setup cut on
+nothing yet measures it. Where the job has more than one layout, a setup's
+second rank says which it cuts, with the layout's picture (*board*, or
+*board ×2, lid* for several places); it is the first word to give way in a
+narrow tree. A setup cut on
 more than one machine (its NC programs name more than one) is generated for
 each, one machine at a time, the one shown first: what a machine cannot change
 is worked out once, and each other machine's run keeps it and reads it anew,
@@ -569,7 +572,14 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   operation's path and reads it anew, so *At the playhead*, *Colour by
   chip*, the analysis and the checks, CC238 and the walls against the
   grain, CC240, follow the new material.
-- **Setup**, on tabs:
+- **Setup**: above its tabs, its **Layout**, the layout it cuts, so it is
+  found where a person looks first. Holding one place, it is that place's
+  own chooser, the same setting as the **Layout** on the place's card under
+  Position: changed here, the place holds the new layout, one step to undo.
+  Holding several, it says what they hold (*3 places: board ×2, lid*), a
+  link that opens the Position tab, where each place's is chosen. Holding
+  none, it says *none* and chooses the layout that stands at its first
+  place, as Position does. Then, on tabs:
   - *Models*: **Models machined**, a card of the models of every layout it
     holds, each once, that it machines, each with a remove button but
     the last, since a setup machines something; a model taken out takes its
@@ -578,7 +588,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     has it, and with more than one place a line under the card says so. Add
     lists its layouts' others; **Select in view…** picks them in the view,
     where the other models show faintly. Under it, a line naming the stocks
-    it is cut from, each layout's. Then **Starts from**: *A fresh block*, or
+    it is cut from (*Cut from Stock 1*), each layout's where it holds more
+    than one. Then **Starts from**: *A fresh block*, or
     what one of the job's other setups left
     ([decision 0079](decisions/0079-material-beneath-the-top.md)). It offers
     only the setups the job takes: not the setup itself, not one that starts

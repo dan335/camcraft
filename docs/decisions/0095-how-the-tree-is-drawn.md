@@ -86,6 +86,12 @@ the second-rank words give way from the left, before the name is shortened,
 and what gave way is said on hovering the row. An operation's place is drawn
 quiet before its name; its label is still *1. rough*.
 
+**A setup says which layout it cuts**, where the job has more than one: the
+layout's picture and its name first in the setup's second rank (*board*, or
+*board ×2, lid* where it stands several places), the first word to give way
+in a narrow tree. With one layout in the job there is nothing to tell, and
+nothing is said. The setup's panel says it too, above its tabs.
+
 **Fewer + at rest.** A section's + always shows, and so does an empty
 layout group's, adding being all there is to do there. Any other row's +
 shows while the row is under the pointer, selected or has the keyboard; it

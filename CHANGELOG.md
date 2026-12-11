@@ -48,6 +48,12 @@ does has changed, and no program changes.
 - The row chosen is lit across the whole tree; the setup the view shows is
   in SemiBold, so the two are told apart.
 
+A setup's panel says which layout it cuts in a **Layout** row above its
+tabs, and chooses it there: the same setting as its place's card under
+Position. A setup with several places says what they hold (*3 places:
+board ×2, lid*), and a click opens Position. In the tree, where the job has
+more than one layout, a setup's row says which it cuts.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what

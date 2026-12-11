@@ -84,6 +84,12 @@ pub(super) fn show(
         return None;
     }
     let id = ui.id().with(("setup", name));
+    // Where the panel is drawn and what of it is in sight, for the pictures'
+    // checks that nothing in it lies over another.
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new("setup-panel-ui"), ui.unique_id());
+        d.insert_temp(egui::Id::new("setup-panel-rect"), ui.clip_rect());
+    });
     if header(ui, "Setup", id, name, (doc, Selection::Setup(name.into()))) {
         return None;
     }
@@ -142,6 +148,9 @@ pub(super) fn show(
     let layouts_before: Vec<String> = s.places.iter().map(|p| p.layout.clone()).collect();
     let mut d = Form::of(&*s, &def).formulas(formulas);
     let mut asked = None;
+
+    // Which layout it cuts, above its tabs, where it is looked for first.
+    cuts(ui, &mut d, &mut s.places, &layout_names);
 
     let tabs = [
         Tab::new("Models")
@@ -217,8 +226,10 @@ pub(super) fn show(
                      Position.",
                 );
             }
-            ui.add_space(theme::SPACE_3);
-            hint(ui, &cut_from(&stock_names));
+            if let Some(text) = cut_from(&stock_names) {
+                ui.add_space(theme::SPACE_3);
+                hint(ui, &text);
+            }
             ui.add_space(theme::SPACE_4);
             form(ui, "starts-from", |ui| {
                 d.row(ui, &topics::STARTS_FROM, "starts_from", |ui| {
@@ -277,15 +288,62 @@ pub(super) fn show(
     fixtures::show(ui, doc, m, name, (picks, why_not), actions)
 }
 
+/// Which layout the setup cuts, a row of its own above its tabs ([`places`]
+/// holds the same and more): holding one place, the chooser of that place's
+/// card, the same setting; holding more, what they hold, *3 places: board
+/// ×2, lid*, a link to Position, where each place's is chosen; holding none,
+/// the chooser that stands one at its first place, as Position has.
+fn cuts(ui: &mut egui::Ui, d: &mut Form<Setup>, places: &mut Vec<LayoutPlace>, layouts: &[String]) {
+    let mut to_position = false;
+    form(ui, "setup-cuts", |ui| {
+        if places.len() > 1 {
+            let text = format!(
+                "{} places: {}",
+                places.len(),
+                crate::browser::places_text(places)
+            );
+            // Not a setting of its own: what the places hold, each set
+            // on its card.
+            widgets::row(ui, &topics::LAYOUT, |ui| {
+                if ui
+                    .link(text)
+                    .on_hover_text("each place's layout is chosen under Position")
+                    .clicked()
+                {
+                    to_position = true;
+                }
+            });
+        } else if let Some(one) = places.first_mut() {
+            d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
+                layout_choice(ui, "setup-cuts", &mut one.layout, layouts);
+            });
+        } else {
+            let mut first = String::new();
+            d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
+                layout_choice(ui, "setup-cuts", &mut first, layouts);
+            });
+            if !first.is_empty() {
+                places.push(LayoutPlace::of(first));
+            }
+        }
+    });
+    if to_position {
+        ui.data_mut(|d| d.insert_temp(egui::Id::new(TAB), POSITION));
+    }
+    ui.add_space(theme::SPACE_3);
+}
+
 /// What the setup cuts, said of its layouts' stocks, `stocks`, each with
-/// its layout's name: "Cut from its layout's Stock 1." for one layout.
-fn cut_from(stocks: &[(String, Vec<String>)]) -> String {
-    match stocks {
-        [] => "It holds no layout yet: choose one under Position.".into(),
+/// its layout's name: "Cut from Stock 1." for one layout, whose name the
+/// Layout row above says ([`cuts`]). Nothing where it holds no layout: the
+/// Layout row says so.
+fn cut_from(stocks: &[(String, Vec<String>)]) -> Option<String> {
+    Some(match stocks {
+        [] => return None,
         [(_, s)] if s.is_empty() => {
             "Its layout has no stock yet: the setup needs material to cut.".into()
         }
-        [(_, s)] => format!("Cut from its layout's {}.", s.join(", ")),
+        [(_, s)] => format!("Cut from {}.", s.join(", ")),
         many => {
             let each: Vec<String> = many
                 .iter()
@@ -296,7 +354,7 @@ fn cut_from(stocks: &[(String, Vec<String>)]) -> String {
                 .collect();
             format!("Cut from its layouts' stocks: {}.", each.join("; "))
         }
-    }
+    })
 }
 
 /// The setup's places, `places`, each a card: its layout, chosen among
@@ -321,7 +379,7 @@ fn places(
         let mut first = String::new();
         form(ui, ("place", 0), |ui| {
             d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
-                layout_choice(ui, 0, &mut first, layouts);
+                layout_choice(ui, ("place-layout", 0), &mut first, layouts);
             });
         });
         if !first.is_empty() {
@@ -360,7 +418,7 @@ fn places(
             |ui| {
                 form(ui, ("place", k), |ui| {
                     d.row(ui, &topics::LAYOUT, &format!("place.{k}.layout"), |ui| {
-                        layout_choice(ui, k, &mut place.layout, layouts);
+                        layout_choice(ui, ("place-layout", k), &mut place.layout, layouts);
                     });
                 });
                 ui.add_space(theme::SPACE_2);
@@ -505,16 +563,17 @@ fn orientation(ui: &mut egui::Ui, d: &mut Form<Setup>, k: usize, o: &mut Orienta
     }
 }
 
-/// The layout place `k` holds, `layout`, chosen among `layouts`: another
-/// chosen, the place holds that one the same way up where it was.
-fn layout_choice(ui: &mut egui::Ui, k: usize, layout: &mut String, layouts: &[String]) {
+/// The layout a place holds, `layout`, chosen among `layouts` in the list
+/// kept as `id`: another chosen, the place holds that one the same way up
+/// where it was.
+fn layout_choice(ui: &mut egui::Ui, id: impl egui::AsId, layout: &mut String, layouts: &[String]) {
     let shown = if layout.is_empty() {
         "none".to_string()
     } else {
         layout.clone()
     };
     let mut chosen = None;
-    choice::Select::new(("place-layout", k), shown).show(ui, |list| {
+    choice::Select::new(id, shown).show(ui, |list| {
         for l in layouts {
             if list.option(*l == *layout, l.as_str()) {
                 chosen = Some(l.clone());

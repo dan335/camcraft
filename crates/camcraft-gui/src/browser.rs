@@ -1024,6 +1024,28 @@ fn setups(
     });
 }
 
+/// The layouts a setup's `places` hold, by name, each with how many of them
+/// stand it where more than one does: *board ×2, lid*.
+pub(crate) fn places_text(places: &[camcraft_core::job::LayoutPlace]) -> String {
+    let mut each: Vec<(&str, usize)> = Vec::new();
+    for p in places {
+        match each.iter_mut().find(|(l, _)| *l == p.layout) {
+            Some((_, n)) => *n += 1,
+            None => each.push((&p.layout, 1)),
+        }
+    }
+    each.iter()
+        .map(|(l, n)| {
+            if *n > 1 {
+                format!("{l} ×{n}")
+            } else {
+                (*l).to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// One setup, `k` of the job's: where it stands and how far a run has got,
 /// then its operations. Its row is carried to another place among the
 /// setups, and takes a setup, an operation or a layout let go on it; each
@@ -1094,9 +1116,10 @@ fn strong(d: &Document, name: &str) -> bool {
 }
 
 /// Setup `s`'s row: its name, strong while the view shows it ([`strong`]);
-/// in its second rank which machine's run shows where it has more than one,
-/// and how far a run has got or how long it machines for; its status, which
-/// opens its checks where it warned or was refused.
+/// in its second rank the layouts it cuts where the job has more than one,
+/// which machine's run shows where it has more than one, and how far a run
+/// has got or how long it machines for; its status, which opens its checks
+/// where it warned or was refused.
 fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
     let name = s.name.as_str();
     let (look, fault) = marked(d, &ExpressionOf::Setup(name.to_string()));
@@ -1113,6 +1136,12 @@ fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
         .branch();
     if let Some(why) = fault {
         row = row.hover(why);
+    }
+    // What it cuts, where the job has more than one layout to cut: the
+    // first to give way in a narrow tree.
+    if d.job.layouts.len() > 1 && !s.places.is_empty() {
+        let cuts = places_text(&s.places);
+        row = row.rank(Piece::new(Rank::Layout(cuts.clone())).hover(format!("cuts {cuts}")));
     }
     // Which machine's run shows, where it is generated for more than one.
     if let Some(i) = d.setup_index(name)

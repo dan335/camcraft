@@ -186,6 +186,8 @@ pub(super) enum Rank {
     Pill(String),
     /// A fault in a word, on the warning's tint: *no tool*.
     Warn(String),
+    /// The layout a setup cuts: its picture and its name.
+    Layout(String),
     /// The thin bar of a run in flight, as far as it has got, and its
     /// percent or what it is doing.
     Bar(Option<f64>, String),
@@ -196,7 +198,12 @@ impl Rank {
     /// description to a screen reader.
     fn words(&self) -> &str {
         match self {
-            Rank::Words(t) | Rank::Figure(t) | Rank::Pill(t) | Rank::Warn(t) | Rank::Bar(_, t) => t,
+            Rank::Words(t)
+            | Rank::Figure(t)
+            | Rank::Pill(t)
+            | Rank::Warn(t)
+            | Rank::Layout(t)
+            | Rank::Bar(_, t) => t,
         }
     }
 }
@@ -478,7 +485,7 @@ struct Laid {
 fn rank_text(rank: &Rank) -> egui::RichText {
     let quiet = theme::egui_color(theme::text_3());
     match rank {
-        Rank::Words(t) | Rank::Bar(_, t) => {
+        Rank::Words(t) | Rank::Layout(t) | Rank::Bar(_, t) => {
             egui::RichText::new(t).size(theme::TEXT_SM).color(quiet)
         }
         Rank::Figure(t) => widgets::mono(t, theme::TEXT_SM).color(quiet),
@@ -491,6 +498,7 @@ fn rank_text(rank: &Rank) -> egui::RichText {
 fn rank_extra(rank: &Rank) -> f32 {
     match rank {
         Rank::Pill(_) | Rank::Warn(_) => 12.0,
+        Rank::Layout(_) => 12.0 + 4.0,
         Rank::Bar(..) => ROW_BAR.x + 4.0,
         Rank::Words(_) | Rank::Figure(_) => 0.0,
     }
@@ -838,6 +846,24 @@ fn draw_rank(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, l: Laid) {
                 g,
                 egui::Color32::PLACEHOLDER,
             );
+        }
+        Rank::Layout(_) => {
+            let icon = painter.text(
+                egui::pos2(rect.left(), y),
+                egui::Align2::LEFT_CENTER,
+                Icon::Layout.glyph(),
+                egui::FontId::proportional(theme::TEXT_SM),
+                theme::egui_color(theme::text_3()),
+            );
+            record(ui, "picture", icon, None);
+            let at = text_at(rect.right() - g.size().x);
+            record(
+                ui,
+                "rank",
+                egui::Rect::from_min_size(at, g.size()),
+                Some(&words),
+            );
+            painter.galley(at, g, egui::Color32::PLACEHOLDER);
         }
         Rank::Bar(share, _) => {
             let track =

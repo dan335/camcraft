@@ -157,3 +157,94 @@ fn a_morph_on_a_model_at_two_places_is_refused_on_its_operation() {
         "the operation's panel says: {why}"
     );
 }
+
+/// Whether the panel shows `text`, a label's or a link's.
+fn says(h: &Harness<'_, (Document, Picking)>, text: &str) -> bool {
+    h.query_all_by(|n| n.label().as_deref() == Some(text) || n.value().as_deref() == Some(text))
+        .next()
+        .is_some()
+}
+
+/// The setup's panel on its Models tab, the setup of `doc` selected.
+fn on_models(mut doc: Document, setup: &str) -> Harness<'static, (Document, Picking)> {
+    doc.select(Selection::Setup(setup.to_string()));
+    doc.active = Some(setup.to_string());
+    let mut h = panel(doc);
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0usize));
+    h.run_steps(2);
+    h
+}
+
+/// The Layout row above the tabs is the place's own setting: a layout
+/// chosen there is the one its place holds, and undoing takes it back as
+/// one step.
+#[test]
+fn the_layout_row_changes_the_place_and_undoes_as_one() {
+    let (mut doc, setup) = with_plate();
+    load_all(&mut doc);
+    let first = doc.job.layouts[0].name.clone();
+    let second = doc.add_layout();
+    doc.checkpoint();
+    let before = doc.job.clone();
+    let mut h = on_models(doc, &setup);
+    // On the Models tab, the Layout row's chooser is the only one.
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some(first.as_str())
+    })
+    .click();
+    h.run_steps(2);
+    h.get_by_label(&second).click();
+    h.run_steps(3);
+    let (doc, _) = h.state_mut();
+    assert_eq!(doc.job.setups[0].places[0].layout, second);
+    doc.checkpoint();
+    assert!(doc.undo().is_some(), "something to undo");
+    assert_eq!(doc.job, before, "one undo takes it all back");
+}
+
+/// Holding several places, the row says what they hold, and is a way to
+/// the Position tab, where each is chosen.
+#[test]
+fn several_places_say_what_they_hold_and_lead_to_position() {
+    let (doc, setup) = at_two_places();
+    let layout = doc.job.layouts[0].name.clone();
+    let mut h = on_models(doc, &setup);
+    let text = format!("2 places: {layout} ×2");
+    assert!(says(&h, &text), "the row says: {text}");
+    assert!(!says(&h, "Add place"), "on the Models tab");
+    // A link, to a screen reader a label that is clicked.
+    h.query_all_by(|n| {
+        n.role() == egui::accesskit::Role::Label && n.value().as_deref() == Some(text.as_str())
+    })
+    .next()
+    .unwrap()
+    .click();
+    h.run_steps(3);
+    assert!(says(&h, "Add place"), "the Position tab is open");
+}
+
+/// Holding no layout, the row says none and chooses one, as the Position
+/// tab does; the Models tab does not say it again.
+#[test]
+fn a_setup_holding_no_layout_chooses_one_in_its_row() {
+    let (mut doc, setup) = with_plate();
+    load_all(&mut doc);
+    let layout = doc.job.layouts[0].name.clone();
+    doc.job.setups[0].places.clear();
+    let mut h = on_models(doc, &setup);
+    assert!(
+        !says(&h, "It holds no layout yet: choose one under Position."),
+        "said once, in the row"
+    );
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("none")
+    })
+    .click();
+    h.run_steps(2);
+    h.get_by_label(&layout).click();
+    h.run_steps(3);
+    let (doc, _) = h.state();
+    assert_eq!(doc.job.setups[0].places.len(), 1);
+    assert_eq!(doc.job.setups[0].places[0].layout, layout);
+}

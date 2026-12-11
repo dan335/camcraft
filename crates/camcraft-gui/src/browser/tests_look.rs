@@ -157,6 +157,57 @@ fn the_second_rank_gives_way_to_the_name() {
     );
 }
 
+/// A setup says which layout it cuts where the job has more than one, the
+/// first word to give way in a narrow tree; with one, nothing.
+#[test]
+fn a_setup_says_its_layout_where_there_are_more() {
+    let name = "underside, second clamping";
+    let change = |doc: &mut Document| {
+        doc.add_layout();
+        let last = doc.job.setups.len() - 1;
+        doc.job.setups[last].name = name.into();
+    };
+    let cut = |h: &Harness<'_, Document>| h.state().job.layouts[0].name.clone();
+
+    let h = tree(420.0, change);
+    let layout = cut(&h);
+    let row = button(&h, name).rect();
+    let on_row: Vec<String> = texts(&h)
+        .into_iter()
+        .filter(|(_, r)| (r.center().y - row.center().y).abs() < 4.0)
+        .map(|(t, _)| t)
+        .collect();
+    assert!(on_row.contains(&name.to_string()), "{on_row:?}");
+    assert!(
+        on_row.contains(&layout),
+        "the layout it cuts is said: {on_row:?}"
+    );
+
+    let h = tree(300.0, change);
+    let row = button(&h, name).rect();
+    let on_row: Vec<String> = texts(&h)
+        .into_iter()
+        .filter(|(_, r)| (r.center().y - row.center().y).abs() < 4.0)
+        .map(|(t, _)| t)
+        .collect();
+    assert!(
+        on_row.contains(&name.to_string()),
+        "the name is drawn whole: {on_row:?}"
+    );
+    assert!(!on_row.contains(&layout), "the layout gave way: {on_row:?}");
+
+    // With one layout in the job, a setup does not say which it cuts.
+    let h = tree(420.0, |_| {});
+    let layout = cut(&h);
+    let row = button(&h, "top").rect();
+    assert!(
+        !texts(&h)
+            .iter()
+            .any(|(t, r)| *t == layout && (r.center().y - row.center().y).abs() < 4.0),
+        "one layout: nothing to say"
+    );
+}
+
 /// Every kind of row has a picture, from the icon font the app bundles:
 /// egui's own fonts have none of them, so it is the bundled one that draws.
 #[test]
