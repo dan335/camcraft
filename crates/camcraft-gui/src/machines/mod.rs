@@ -50,7 +50,7 @@ use crate::undo::Edited;
 use editor::machine_fields;
 
 /// Why a System machine cannot be changed, and what to do instead.
-const LOCKED: &str = "The System machines can't be changed; copy one to your machines to change it";
+const LOCKED: &str = "You can't change a System machine. Copy it to your machines to change it.";
 
 /// What copying a System machine out is called.
 const COPY_OUT: &str = "Copy to my machines";
@@ -422,7 +422,7 @@ impl MachineManager {
                     Some(Icon::Plus),
                     "New machine",
                 )
-                .on_hover_text("make a new machine of your own")
+                .on_hover_text("make a new machine")
                 .clicked()
                 {
                     self.new_machine();
@@ -453,7 +453,7 @@ impl MachineManager {
             // back, or to take what another computer wrote.
             if level == Level::Err
                 && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Read again")
-                    .on_hover_text("Reads the library from its file. Changes not saved are lost.")
+                    .on_hover_text("Reads the library again from its file. You lose changes that are not saved.")
                     .clicked()
             {
                 self.reload();
@@ -491,7 +491,7 @@ impl MachineManager {
                 .show(ui, |ui| {
                     widgets::hint(
                         ui,
-                        "None yet. Make a new one, or copy a System machine to start from.",
+                        "No machines of yours yet. Make a new one, or copy a System machine to start from.",
                     );
                 });
         }
@@ -533,7 +533,7 @@ impl MachineManager {
                 ui,
                 Icon::Search,
                 "No machine selected",
-                "Pick one from the list to see and edit it, or make a new one.",
+                "Choose one from the list to see and change it, or make a new one.",
                 |ui| {
                     new = widgets::button(
                         ui,
@@ -576,7 +576,8 @@ impl MachineManager {
                 ui.memory_mut(|m| m.request_focus(id));
             }
             if !original.spindle.is_empty() {
-                widgets::tag(ui, &original.spindle).on_hover_text("what its spindle takes");
+                widgets::tag(ui, &original.spindle)
+                    .on_hover_text("what its spindle holds tools in");
             }
             if locked {
                 widgets::tag(ui, "System").on_hover_text("built in, read-only");
@@ -586,7 +587,7 @@ impl MachineManager {
         ui.horizontal(|ui| {
             if locked {
                 ui.label(widgets::hint_text(
-                    "One of the System machines, which can't be changed.",
+                    "This is a System machine, so you can't change it.",
                 ));
                 ui.add_space(theme::SPACE_3);
                 if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Copy), COPY_OUT)

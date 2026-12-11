@@ -51,7 +51,7 @@ pub fn machine_select(
             match offered.machines {
                 None => list.note("The machine library could not be read."),
                 Some(mine) if mine.is_empty() => {
-                    list.note("None yet: add them in the machine library.");
+                    list.note("No machines yet. Add them in the machine library.");
                 }
                 Some(mine) => {
                     for name in mine.keys() {

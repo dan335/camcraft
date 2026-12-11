@@ -3,39 +3,39 @@
 
 topics! {
     NAME: "Name",
-        "What the machine is called. Renamed here, it stays the machine of every job that uses it.";
+        "The machine's name. If you rename it, every job that uses this machine keeps using it.";
     POST: "Post",
-        "The controller that drives it, which its programs are written for. File… loads a machine profile of your own, kept best beside the library.";
+        "The controller that runs this machine. camcraft writes its programs in that controller's language. File… loads a machine profile you made.";
     DESCRIPTION: "Description",
-        "What the machine is, for you: its make, its size, its spindle.";
+        "A note for you about this machine, such as its make, its size and its spindle.";
     SPINDLE: "Takes tools in",
-        "What the spindle takes a tool in, such as ER20 or ISO30. For your records.";
+        "The collet or taper your spindle holds tools in, such as ER20 or ISO30. It is for your records, and it picks the holder drawn on the Nose tab.";
     SLOWEST: "Slowest speed",
-        "The slowest the spindle turns, from its nameplate or manual. A program asking slower fails its checks. Not said, not checked.";
+        "The slowest speed your spindle turns. A job that asks for a slower speed fails its checks. If you leave it empty, it is not checked.";
     FASTEST: "Fastest speed",
-        "The fastest the spindle turns, from its nameplate or manual. A program asking faster fails its checks. Not said, not checked.";
+        "The fastest speed your spindle turns. A job that asks for a faster speed fails its checks. If you leave it empty, it is not checked.";
     POWER: "Power",
-        "The spindle's power from its nameplate, in kW (1 hp is 0.746 kW). With the speed it has all of it from, it gives the spindle's torque.";
+        "Your spindle's power in kW. One horsepower is 0.746 kW. camcraft uses it to warn you when a cut in metal needs more torque than your spindle has.";
     RATED: "Full power from",
-        "The speed from which the spindle has all its power: its nameplate's rated speed. Below it, its torque stays the same. Not said, its fastest.";
+        "The speed at which your spindle reaches full power. Its label calls this the rated speed. If you leave it empty, camcraft uses the fastest speed.";
     REVERSES: "Reverses",
-        "Whether the spindle can turn counter-clockwise too. A tool turning that way on one that cannot fails the checks. Not said, not checked.";
+        "Whether your spindle can also turn counter-clockwise. A tool that turns that way on a spindle that cannot fails the checks. Not sure means it is not checked.";
     COOLANT: "Coolant",
-        "The coolant the machine has. A tool asking for coolant it does not have is noted. Not said, not checked.";
+        "The coolant your machine has. A tool that wants coolant your machine does not have gets a note. If you leave it empty, it is not checked.";
     CONVENTIONAL: "Rough conventional",
-        "On for a machine whose screws have play, which climbing pulls into the cutter. A new clearing operation in a metal on it cuts conventional.";
+        "Turn this on if your machine's screws have play. Climb cutting pulls the cutter into that play. New clearing operations in metal then cut conventional.";
     FASTEST_FEED: "Fastest feed",
-        "The fastest feed asked outside rapids, where the machine is less rigid than its top speeds. Adaptive clearing and a preset worked out for a metal read it.";
+        "The fastest feed camcraft uses while cutting. It is often below the top speeds, as a machine is less stiff when it cuts. Adaptive and metal presets use it.";
     HOLDERS: "Tools in holders",
-        "On for a tool changer whose tools sit in holders of their own: the nose is checked above each tool's holder. Off, the nose holds the bit itself.";
+        "Turn this on for a tool changer, where each tool sits in its own holder. The nose is then checked above each holder. Off, the bit sits in the nose's collet.";
     NOSE_SECTION: "Nose section",
-        "One step of the nose, counted upward: its diameter (Ø) at the bottom and top, and its length (L). A ruler is close enough.";
+        "One piece of the nose, counted from the bottom up. Enter its diameter (Ø) at the bottom and at the top, and its length (L). A ruler is accurate enough.";
     MOTION: "Motion",
-        "How the machine moves, so a run's times are its own; not said, they are its length over its feeds. Start from the kind most like it, then put in its own.";
+        "How fast your machine really moves, so run times come out close to real. Choose Start from… with the machine most like yours, then enter your own numbers.";
     TOP_SPEED: "Top speed",
-        "The fastest each axis goes, X, Y and Z. Rapids go at it. Copy your controller's maximum rates; a timed run of the machine fits them better.";
+        "The fastest each axis moves, and the speed of rapid moves. Your controller's settings call it max rate or max velocity. If it is too high, times come out short.";
     ACCELERATION: "Acceleration",
-        "How quickly each axis speeds up and slows down, X, Y and Z. Copy your controller's settings; a timed run of the machine fits them better.";
+        "How quickly each axis speeds up and slows down. Your controller's settings list it for each axis. If it is too high, run times come out too short.";
     JUNCTION: "Junction deviation",
-        "How far the machine may stray from a corner going round it: more takes corners faster. GRBL's $11; others call it a corner or path tolerance.";
+        "How far your machine may cut inside a corner to keep its speed. More takes corners faster. GRBL calls it $11, and other controllers call it corner tolerance.";
 }

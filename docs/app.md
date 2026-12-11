@@ -1722,8 +1722,8 @@ edited on the right, on tabs:
 - *General*: its *Post*, the controller that drives it, which every NC
   program on it writes its programs with: a built-in profile, or **File…**
   for a profile of your own, best kept in the library's folder, where it is
-  found from wherever the library is moved; its description, and whether its
-  tools sit in holders of their own, as on a tool changer. The System
+  found from wherever the library is moved; its description, and whether
+  each tool sits in its own holder, as on a tool changer. The System
   machines post for Masso, a spindle or a kind of mill saying nothing of the
   controller of the machine it is on, but for the Langmuir MR-1, sold with
   one control, which posts `cutcontrol`.
@@ -1737,25 +1737,26 @@ edited on the right, on tabs:
   holder. With none entered, a line under them says what alone is checked
   and how to start. **Start from…** puts a System machine's nose in its place, the collet spindles listed first by
   diameter, then the tool changers by taper, each saying on hover what it is
-  and where its figures are from. Beside them it is drawn with a bit (6 mm,
+  and where its figures are from. Beside them, or above them where the window
+  is too narrow for both, it is drawn with a bit (6 mm,
   sticking out 25 mm; 1/4 in, sticking out 1 in, in inches), on a tool changer in a built-in
   holder of its taper, for scale.
 - *Spindle*: what it *Takes tools in* (ER20, ISO30), and what it does, each
-  figure left *not said* until given and unchecked while it is: its
+  figure left *not set* until given and unchecked while it is: its
   *Slowest speed* and *Fastest speed*, its *Power* and the speed it has
   *Full power from* (left out, its fastest), with a line saying the torque
-  they give, whether it *Reverses*, the *Coolant* the machine has (flood,
+  they give, whether it *Reverses* (*Not sure* leaves it unchecked), the *Coolant* the machine has (flood,
   mist, or neither), and whether it should *Rough conventional*, its screws
   having play. **Start from…** puts a System mill's figures in their place:
   the Langmuir MR-1's, or a benchtop mill's or a machining centre's, which
   are starting points. A program asking a speed it does not turn at, or to
   turn backwards where it cannot, fails its checks (CC118, CC119); coolant it
   does not have is noted (CC250) ([jobs.md](jobs.md#what-its-spindle-does)).
-- *Motion*: first a line saying what motion is and that run times are
-  predicted from it; then how it moves, in rows laid out as the Spindle tab's: each axis's
+- *Motion*: first a line saying that these numbers make the run times shown
+  close to the machine's, and that without them times come out too short; then how it moves, in rows laid out as the Spindle tab's: each axis's
   *Top speed* and *Acceleration*, the *Junction deviation*, and the *Fastest
   feed*. The first seven are given all together or not at all: until they
-  are, each row says *not said* and has no field, and a run's time is its
+  are, each row says *not set* and has no field, and a run's time is its
   length over its feeds. **Start from…** opens a menu of kinds of machine,
   lightest built first: a light router driven by belts, a router driven by
   lead screws, a fast gantry router with ball screws, and a heavy cast-iron

@@ -81,7 +81,7 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
             let file = !camcraft_session::is_builtin_post(&machine.post);
             choice::select(ui, "post", &mut machine.post, &builtin, String::clone);
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
-                .on_hover_text("load a machine profile file of your own")
+                .on_hover_text("load a machine profile from a file")
                 .clicked()
             {
                 profile = true;
@@ -101,16 +101,16 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
             choice::toggle(
                 ui,
                 &mut machine.holders,
-                "its tools sit in holders of their own, as on a tool changer",
+                "each tool sits in its own holder, as on a tool changer",
             );
         });
     });
     ui.add_space(theme::SPACE_5);
     hint(
         ui,
-        "Changes here apply to every job that uses this machine: at once in jobs open \
-         now, and in others when they are next opened. NC programs already made for it \
-         will need to be generated again.",
+        "Changes here apply to every job that uses this machine. Jobs that are open \
+         change at once, and other jobs change when you next open them. NC programs \
+         already made for this machine need to be generated again.",
     );
     profile
 }
@@ -153,14 +153,14 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         });
         widgets::row(ui, &topics::SLOWEST, |ui| {
             let field = rpm("min_rpm", limits::LEAST_RPM, (None, fastest));
-            choice::optional(ui, &mut machine.min_rpm, 0, "not said", field);
+            choice::optional(ui, &mut machine.min_rpm, 0, NOT_SET, field);
         });
         widgets::row(ui, &topics::FASTEST, |ui| {
             let field = rpm("max_rpm", limits::MOST_RPM, (below_fastest, None));
-            choice::optional(ui, &mut machine.max_rpm, 24_000, "not said", field);
+            choice::optional(ui, &mut machine.max_rpm, 24_000, NOT_SET, field);
         });
         widgets::row(ui, &topics::POWER, |ui| {
-            choice::optional(ui, &mut machine.power, 2.2, "not said", |ui, kw| {
+            choice::optional(ui, &mut machine.power, 2.2, NOT_SET, |ui, kw| {
                 ui.add(
                     field::number(kw)
                         .of(Quantity::Power)
@@ -170,8 +170,8 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             });
         });
         let rated_absent = match machine.max_rpm {
-            Some(most) => format!("its fastest, {most} rev/min"),
-            None => "not said".to_string(),
+            Some(most) => format!("its fastest speed, {most} rev/min"),
+            None => NOT_SET.to_string(),
         };
         let rated_start = machine.max_rpm.unwrap_or(24_000);
         widgets::row(ui, &topics::RATED, |ui| {
@@ -188,33 +188,27 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             choice::segmented(
                 ui,
                 &mut machine.reverses,
-                &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
+                &[(None, "Not sure"), (Some(true), "Yes"), (Some(false), "No")],
             );
         });
         widgets::row(ui, &topics::COOLANT, |ui| {
-            choice::optional(
-                ui,
-                &mut machine.coolant,
-                Vec::new(),
-                "not said",
-                |ui, had| {
-                    for (kind, name) in [(Coolant::Flood, "Flood"), (Coolant::Mist, "Mist")] {
-                        let mut has = had.contains(&kind);
-                        if choice::toggle(ui, &mut has, name).changed() {
-                            had.retain(|c| *c != kind);
-                            if has {
-                                had.push(kind);
-                            }
+            choice::optional(ui, &mut machine.coolant, Vec::new(), NOT_SET, |ui, had| {
+                for (kind, name) in [(Coolant::Flood, "Flood"), (Coolant::Mist, "Mist")] {
+                    let mut has = had.contains(&kind);
+                    if choice::toggle(ui, &mut has, name).changed() {
+                        had.retain(|c| *c != kind);
+                        if has {
+                            had.push(kind);
                         }
                     }
-                },
-            );
+                }
+            });
         });
         widgets::row(ui, &topics::CONVENTIONAL, |ui| {
             choice::toggle(
                 ui,
                 &mut machine.rough_conventional,
-                "its screws have play: rough conventional",
+                "its screws have play, so rough conventional",
             );
         });
     });
@@ -231,9 +225,10 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
     ui.add_space(theme::SPACE_4);
     hint(
         ui,
-        "From its nameplate or its maker's sheet. A program asking a speed it does not turn \
-         at, or to turn backwards on a spindle that cannot, fails its checks; a figure not \
-         said is not checked.",
+        "These are your spindle's limits: its slowest and fastest speed, its power, and \
+         whether it can run in reverse. They are on the label on the spindle or in its \
+         manual. A job that asks for a speed outside these limits, or for reverse on a \
+         spindle that cannot, fails its checks. A limit you leave empty is not checked.",
     );
 }
 
@@ -245,10 +240,13 @@ pub(super) fn torque_said(machine: &Machine) -> Option<String> {
     let at = |rpm: u32| machine.torque_at(f64::from(rpm)).unwrap_or(low);
     Some(match machine.max_rpm.filter(|most| *most > rated) {
         Some(most) => format!(
-            "Torque {low:.2} N·m up to {rated} rev/min, then falling to {:.2} N·m at {most}.",
+            "Your spindle's torque is {low:.2} N·m up to {rated} rev/min. It falls to {:.2} \
+             N·m at {most} rev/min.",
             at(most)
         ),
-        None => format!("Torque {low:.2} N·m at every speed up to {rated} rev/min."),
+        None => {
+            format!("Your spindle's torque is {low:.2} N·m at every speed up to {rated} rev/min.")
+        }
     })
 }
 
@@ -282,69 +280,87 @@ fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
         }
     })
     .response
-    .on_hover_text("fill these in from a System mill's spindle, then change what differs");
+    .on_hover_text("copy a System mill's spindle settings, then change what is different on yours");
 }
 
-/// The nose: a drawing of it holding a bit, beside its segments.
+/// The nose: a drawing of it holding a bit, beside its sections where the
+/// window is wide enough for both, and above them where it is not, so the
+/// sections' table and the words under it are never cut off.
 fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m: Measure) {
     // What the nose is, before anything about this one.
     hint(
         ui,
-        "The nose is the end of the spindle that reaches down around the tool: its \
-         collet nut, or where a tool's holder goes in, and the body above it. Enter its \
-         shape and camcraft checks that it never hits the stock or a fixture.",
+        "The nose is the end of the spindle around the tool. It is the collet nut, or \
+         the place a tool's holder goes in, and the spindle's body above it. Enter its \
+         shape, and camcraft checks that it never hits the stock or a fixture.",
     );
     ui.add_space(theme::SPACE_4);
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(PICTURE);
-            let (bit, said) = scale_bit(m, machine);
-            paint_tool(ui, &bit, Some(machine), m);
-            ui.add_space(theme::SPACE_2);
-            ui.label(
-                egui::RichText::new(said)
-                    .size(theme::TEXT_SM)
-                    .color(theme::egui_color(theme::text_4())),
-            );
+    if ui.available_width() >= PICTURE + theme::SPACE_6 + SECTIONS {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| nose_picture(ui, machine, m));
+            ui.add_space(theme::SPACE_6);
+            ui.vertical(|ui| nose_sections(ui, machine, system, m));
         });
-        ui.add_space(theme::SPACE_6);
-        ui.vertical(|ui| {
-            segments(
-                ui,
-                ("nose-segments", "Nose sections", &topics::NOSE_SECTION),
-                ("nose", limits::NOSE),
-                &mut machine.nose,
-                m,
-                |ui, nose| start_nose(ui, nose, system),
-            );
-            ui.add_space(theme::SPACE_4);
-            hint(
-                ui,
-                match (machine.holders, machine.nose.is_empty()) {
-                    (true, true) => {
-                        "No nose entered yet, so only each tool's holder is checked, nothing \
-                         above it. Choose Start from… to copy a common spindle's, or add its \
-                         sections yourself, measured upward from where the holder meets the \
-                         spindle."
-                    }
-                    (true, false) => {
-                        "The sections run upward, the first starting where a tool's holder \
-                         meets the spindle: the end that takes the holder, then the body."
-                    }
-                    (false, true) => {
-                        "No nose entered yet, so only the bit and its shank are checked (and \
-                         a holder, for a tool given one of its own). Choose Start from… to \
-                         copy a common spindle's, or add its sections yourself, measured \
-                         upward from the face of the collet nut."
-                    }
-                    (false, false) => {
-                        "The sections run upward, the first starting at the face of the \
-                         collet nut, where the bit comes out: the nut, then the spindle's body."
-                    }
-                },
-            );
-        });
-    });
+    } else {
+        ui.vertical(|ui| nose_picture(ui, machine, m));
+        ui.add_space(theme::SPACE_5);
+        nose_sections(ui, machine, system, m);
+    }
+}
+
+/// How wide the nose's table of sections is: a number, three sizes and the ×
+/// that takes a section out.
+const SECTIONS: f32 = 500.0;
+
+/// The drawing of the nose holding a bit, with what it is drawn with under it.
+fn nose_picture(ui: &mut egui::Ui, machine: &Machine, m: Measure) {
+    ui.set_width(PICTURE);
+    let (bit, said) = scale_bit(m, machine);
+    paint_tool(ui, &bit, Some(machine), m);
+    ui.add_space(theme::SPACE_2);
+    ui.label(
+        egui::RichText::new(said)
+            .size(theme::TEXT_SM)
+            .color(theme::egui_color(theme::text_4())),
+    );
+}
+
+/// The nose's sections, and under them what to enter and where to measure
+/// from.
+fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m: Measure) {
+    segments(
+        ui,
+        ("nose-segments", "Nose sections", &topics::NOSE_SECTION),
+        ("nose", limits::NOSE),
+        &mut machine.nose,
+        m,
+        |ui, nose| start_nose(ui, nose, system),
+    );
+    ui.add_space(theme::SPACE_4);
+    hint(
+        ui,
+        match (machine.holders, machine.nose.is_empty()) {
+            (true, true) => {
+                "You have not entered a nose yet, so camcraft checks only each tool's \
+                 holder. Choose Start from… to copy a common spindle's nose. Or add the \
+                 sections yourself, measured upward from where the holder meets the spindle."
+            }
+            (true, false) => {
+                "The sections run upward. The first starts where a tool's holder meets the \
+                 spindle. Enter the end that takes the holder first, then the body."
+            }
+            (false, true) => {
+                "You have not entered a nose yet, so camcraft checks only the bit, its shank \
+                 and the tool's holder if it has one. Choose Start from… to copy a common \
+                 spindle's nose. Or add the sections yourself, measured upward from the face \
+                 of the collet nut."
+            }
+            (false, false) => {
+                "The sections run upward. The first starts at the face of the collet nut, \
+                 where the bit comes out. Enter the nut first, then the spindle's body."
+            }
+        },
+    );
 }
 
 /// A menu of the System machines' noses, one chosen put in place of `nose`:
@@ -390,7 +406,7 @@ fn start_nose(
         }
     })
     .response
-    .on_hover_text("copy the nose of a common spindle, then change what differs");
+    .on_hover_text("copy a common spindle's nose, then change what is different on yours");
 }
 
 /// The bit a nose is drawn holding, for scale, and what the drawing says of it:
@@ -412,11 +428,11 @@ fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
         })
         .flatten();
     let said = match (&holder, machine.holders) {
-        (Some(h), _) => format!("Drawn with {bit} of holder {}, for scale.", h.name),
+        (Some(h), _) => format!("Shown with {bit} in holder {}, for scale.", h.name),
         (None, true) => {
-            format!("Drawn with {bit} and no holder: no built-in holder fits this spindle.")
+            format!("Shown with {bit} and no holder, because no built-in holder fits this spindle.")
         }
-        (None, false) => format!("Drawn with {bit}, for scale."),
+        (None, false) => format!("Shown with {bit}, for scale."),
     };
     let tool = ToolSpec {
         kind: ToolKind::Flat,
@@ -434,17 +450,17 @@ fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
 /// The axes, in the order a machine's figures keep them.
 const AXES: [&str; 3] = ["X", "Y", "Z"];
 
-/// What a row says while the machine says nothing of how it moves.
-const NOT_SAID: &str = "not said";
+/// What a row shows while it is left empty, on the Spindle and Motion tabs.
+const NOT_SET: &str = "not set";
 
 /// What the × on the first row of the Motion tab says, and does.
-const CLEAR_MOTION: &str = "clear every figure of how it moves";
+const CLEAR_MOTION: &str = "clear all of these numbers";
 
 /// How the machine moves and the fastest feed it is asked, in `m`'s units,
 /// in rows laid out as the Spindle tab's ([decision 0053]): each axis's
 /// *Top speed* and *Acceleration* and the *Junction deviation*, then the
 /// *Fastest feed*. The seven figures of how it moves are all given or none:
-/// while none is, each row says "not said" and is no field, since a figure
+/// while none is, each row says "not set" and is no field, since a figure
 /// typed into one could not be kept without inventing the other six.
 /// **Start from…** puts a kind of machine's figures in every row; the ×
 /// ending the first row, or any of their fields' menus, takes them all out
@@ -465,8 +481,9 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     // What motion is, before its figures.
     hint(
         ui,
-        "Motion is how fast the machine moves and speeds up along each axis. With it, \
-         camcraft predicts how long a program takes on this machine.",
+        "These numbers tell camcraft how fast your machine really moves, so the run \
+         times it shows are close to what you will see. Leave them empty and times are \
+         worked out from the feed rates alone, which comes out too short.",
     );
     ui.add_space(theme::SPACE_4);
     let mut clear = false;
@@ -520,7 +537,7 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
                     m.speed_number(v),
                     m.feed_unit()
                 ),
-                None => NOT_SAID.to_string(),
+                None => NOT_SET.to_string(),
             };
             choice::optional(
                 ui,
@@ -546,18 +563,17 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     }
     ui.add_space(theme::SPACE_4);
     let said = match (machine.motion.is_some(), started) {
-        (false, _) => "Nothing entered yet, so a run's time is each move's length over its \
-                       feed, leaving out speeding up and slowing down. Choose Start from… \
-                       with the kind of machine most like it, then put in its own figures \
-                       from its controller's axis settings."
+        (false, _) => "You have not entered these numbers yet. Choose Start from… and \
+                       pick the kind of machine most like yours. Then change each number \
+                       to your own, from your controller's axis settings."
             .to_string(),
         (true, Some(kind)) => format!(
-            "These are the figures of “{kind}”, a starting point, not this machine's own. \
-             Put in its own from its controller's axis settings."
+            "These are the numbers of “{kind}”. They are a starting point, not your \
+             machine's own. Change each one to yours, from your controller's axis settings."
         ),
-        (true, None) => {
-            "From the controller's axis settings. Predicted run times use them.".to_string()
-        }
+        (true, None) => "These numbers come from your controller's axis settings. The run \
+                         times camcraft shows use them."
+            .to_string(),
     };
     hint(ui, &said).help(&topics::MOTION);
 }
@@ -565,7 +581,7 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
 /// One figure of how the machine moves, in its row: where the machine says
 /// how it moves, its field, `add`, which its menu offers to leave out, and
 /// where `first` the × that takes every figure out; where it does not,
-/// "not said", which is no field. Whether every figure was asked to be taken
+/// "not set", which is no field. Whether every figure was asked to be taken
 /// out.
 fn motion_figure(
     ui: &mut egui::Ui,
@@ -574,8 +590,8 @@ fn motion_figure(
     add: impl FnOnce(&mut egui::Ui, &mut f64),
 ) -> bool {
     let Some(v) = figure else {
-        // `--text-4`, the quietest, as the Spindle tab's figures not said.
-        ui.label(egui::RichText::new(NOT_SAID).color(theme::egui_color(theme::text_4())));
+        // `--text-4`, the quietest, as the Spindle tab's rows not set.
+        ui.label(egui::RichText::new(NOT_SET).color(theme::egui_color(theme::text_4())));
         return false;
     };
     let ((), asked) = field::may_leave_out(ui, |ui| add(ui, v));
@@ -609,7 +625,7 @@ fn start_motion<'k>(
         }
     })
     .response
-    .on_hover_text("fill these in from a kind of machine's figures, then change what differs");
+    .on_hover_text("copy the numbers of a machine like yours, then change what is different");
     picked
 }
 
@@ -838,7 +854,7 @@ mod tests {
     }
 
     /// A machine that says nothing of how it moves shows every row, each
-    /// saying "not said", and no field to type a figure into.
+    /// saying "not set", and no field to type a figure into.
     #[test]
     fn not_said_shows_the_rows_and_no_fields() {
         let h = motion_tab(Machine::default());
@@ -847,7 +863,7 @@ mod tests {
         }
         assert_eq!(fields(&h), 0, "no figure to type into");
         assert_eq!(
-            h.query_all_by_label(NOT_SAID).count(),
+            h.query_all_by_label(NOT_SET).count(),
             8,
             "the seven figures and the fastest feed"
         );
@@ -864,7 +880,7 @@ mod tests {
             assert_eq!(h.state().motion, Some(kind.motion), "{}", kind.name);
             assert_eq!(fields(&h), 7, "{}: a field a figure", kind.name);
             assert!(
-                h.query_by_label_contains(&format!("These are the figures of “{}”", kind.name))
+                h.query_by_label_contains(&format!("These are the numbers of “{}”", kind.name))
                     .is_some(),
                 "says whose they are"
             );

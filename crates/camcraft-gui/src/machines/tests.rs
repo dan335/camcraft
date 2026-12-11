@@ -93,7 +93,9 @@ fn the_spindle_tab_says_its_torque() {
     let mill = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
     assert_eq!(
         super::editor::torque_said(&mill).as_deref(),
-        Some("Torque 4.75 N·m up to 5030 rev/min, then falling to 2.98 N·m at 8000.")
+        Some(
+            "Your spindle's torque is 4.75 N·m up to 5030 rev/min. It falls to 2.98 N·m at 8000 rev/min."
+        )
     );
     let router = Machine {
         power: Some(2.2),
@@ -102,7 +104,7 @@ fn the_spindle_tab_says_its_torque() {
     };
     assert_eq!(
         super::editor::torque_said(&router).as_deref(),
-        Some("Torque 0.88 N·m at every speed up to 24000 rev/min.")
+        Some("Your spindle's torque is 0.88 N·m at every speed up to 24000 rev/min.")
     );
     assert_eq!(super::editor::torque_said(&Machine::default()), None);
 }
