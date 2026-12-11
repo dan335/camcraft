@@ -79,7 +79,7 @@ pub struct Figures {
     pub position: String,
     /// The kind of move, and its colour.
     pub kind: (String, [u8; 3]),
-    /// The speed reached, of the feed asked.
+    /// The speed reached, of the set feed.
     pub speed: String,
     /// The chip.
     pub chip: ChipFigure,
@@ -127,7 +127,7 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
             m.speed_number(f64::from(r)),
             m.speed_number(f)
         ),
-        (Some(f), None) => format!("{} {unit} asked", m.speed_number(f)),
+        (Some(f), None) => format!("{} {unit} set", m.speed_number(f)),
         (None, Some(r)) => format!("{} {unit}, rapid", m.speed_number(f64::from(r))),
         (None, None) => "rapid".into(),
     };
@@ -137,7 +137,7 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
         clock(scene.total_time()),
         match &scene.machine {
             Some(name) => format!("on machine '{name}'"),
-            None => "at the feeds asked".into(),
+            None => "at the set feeds".into(),
         }
     );
     let (cut_text, removal) = match cut.contact {
@@ -176,23 +176,26 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
 }
 
 /// What the stock is made of, as the panel says it, `op`'s chips held to its
-/// window: a steel by its grade, and what was taken where the stock or the
-/// tool does not say.
+/// window: a steel by its grade, and what was taken where the stock's or the
+/// tool's material is not set.
 fn material(scene: &Scene, op: &OpSpan) -> String {
     let Some(m) = scene.material else {
         return format!(
-            "{}, as the stock does not say",
+            "{}, because the stock's material is not set",
             MaterialKind::Hardwood.name()
         );
     };
     let mut text = m.name().to_string();
     if m.grade.is_none() && m.grade_taken().is_some() {
-        text.push_str(", as the stock does not say its grade");
+        text.push_str(", because the stock's grade is not set");
     }
     if let Some(Ok(c)) = &op.chips
         && let Some(tool) = c.window.tool.filter(|_| c.tool_assumed)
     {
-        text.push_str(&format!("; the tool taken as {}", tool.name()));
+        text.push_str(&format!(
+            ". The tool is taken as {}, because its material is not set",
+            tool.name()
+        ));
     }
     text
 }

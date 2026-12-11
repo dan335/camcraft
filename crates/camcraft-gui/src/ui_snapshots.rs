@@ -4770,11 +4770,7 @@ fn choices() {
                         c.start = Some(r.id);
                     });
                     widgets::row(ui, &library::CENTRE_CUTTING, |ui| {
-                        choice::segmented(
-                            ui,
-                            &mut c.centre_cutting,
-                            &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
-                        );
+                        choice::segmented(ui, &mut c.centre_cutting, &choice::NOT_SURE_YES_NO);
                     });
                     widgets::row(ui, &app::UNITS, |ui| {
                         let units = Measure::ALL.map(|m| (m, m.name()));

@@ -1280,7 +1280,7 @@ fn output_menu(
     let why_not = d.output_blocker(name);
     if ui
         .add_enabled(why_not.is_none(), egui::Button::new("Post"))
-        .on_hover_text("writes its programs into its folder")
+        .on_hover_text("Writes this NC program's files into its folder.")
         .on_disabled_hover_text(why_not.unwrap_or_default())
         .clicked()
     {

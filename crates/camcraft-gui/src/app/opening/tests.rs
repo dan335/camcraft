@@ -149,7 +149,10 @@ fn a_missing_file_says_it_is_no_longer_there() {
     let folder = dir.file_name().unwrap().to_string_lossy().into_owned();
     assert!(failed.advice.contains(&folder), "{}", failed.advice);
     let system = failed.system.as_deref().unwrap();
-    assert!(system.starts_with("The system said: "), "{system}");
+    assert!(
+        system.starts_with("The reason the system gave: "),
+        "{system}"
+    );
     assert!(system.contains("os error"), "{system}");
     assert!(!failed.retry);
 }

@@ -91,7 +91,7 @@ pub(super) fn finding(ui: &mut egui::Ui, f: &Finding, goes: bool) -> bool {
                 None,
                 "go there",
             )
-            .on_hover_text("go there, and show the stock as it stands there")
+            .on_hover_text("Goes there and shows the stock as it is at that point.")
             .clicked();
         }
     };

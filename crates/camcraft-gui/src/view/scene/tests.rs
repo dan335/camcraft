@@ -187,7 +187,7 @@ fn machining_time_is_length_over_feed() {
 }
 
 /// Where the machine it is generated for says how it moves, every move takes
-/// as long as it does on it, and the hover gives the time at the feeds asked
+/// as long as it does on it, and the hover gives the time at the set feeds
 /// beside it.
 #[test]
 fn machining_time_is_the_machines_where_it_says_how_it_moves() {
@@ -229,7 +229,7 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
     assert_eq!(
         timed.time_hover(Some(90.0)),
         "machining time on machine 'router', speeding up and slowing down as it does; \
-         1:30 at the feeds asked"
+         1:30 at the set feeds"
     );
 }
 
@@ -282,7 +282,7 @@ linking = {{ plunge_feed = 300.0 }}
 }
 
 /// A drilling's pause at the bottom of each hole is in the app's time, on
-/// the machine and at the feeds asked, as the run's report counts it: half a
+/// the machine and at the set feeds, as the run's report counts it: half a
 /// second at each of two holes is a second more than its moves take.
 #[test]
 fn a_drillings_pauses_are_in_the_apps_time() {

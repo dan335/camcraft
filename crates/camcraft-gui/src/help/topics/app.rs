@@ -58,7 +58,7 @@ topics! {
     READ_MOVE: "Move",
         "The kind of move under the playhead, in the colour its kind is drawn in.";
     READ_SPEED: "Speed",
-        "The fastest the machine reaches on this move, against the feed asked for, when the NC program's machine has its motion set. Otherwise, the feed asked for.";
+        "The fastest the machine reaches on this move, against the set feed, when the NC program's machine has its motion set. Otherwise, the set feed.";
     READ_CHIP: "Chip",
         "The thickest chip a tooth takes on this move, against the range its bit wants. The gauge shows where most of its cutting time falls.";
     READ_CUT: "Depth and width",
@@ -80,13 +80,13 @@ topics! {
     READ_FOUND: "Found",
         "What the checks found at this move, if anything. It matches the marks on the path and the flags.";
     READ_TIME: "Time",
-        "Where the playhead is in the program, out of the whole run time. The time uses the NC program's machine motion when it is set, or else the feeds asked for.";
+        "Where the playhead is in the program, out of the whole run time. The time uses the NC program's machine motion when it is set, or else the set feeds.";
     ANALYZE: "Analyze",
         "What the tool does in the operations read: numbers, graphs under the timeline, the cutting time by chip thickness, and what the checks found.";
     AN_OPERATIONS: "Operations",
         "Which operations are read, end to end in machine order. An operation selected in the tree is read alone. Anything else selected reads the whole setup.";
     AN_TIME: "Time",
-        "How long the operations read take. It uses the NC program's machine motion when it is set, and shows the time at the feeds asked for too.";
+        "How long the operations read take. It uses the NC program's machine motion when it is set, and shows the time at the set feeds too.";
     AN_FED: "Fed",
         "How far the tool moves at a feed, in the stock and in air. Rapid moves are left out.";
     AN_MATERIAL: "In the stock",
@@ -94,7 +94,7 @@ topics! {
     AN_CHIPS: "Chips",
         "How the cutting time splits between chips thinner than the bit's range, in it and thicker, each bit against its own range. Then the largest chip.";
     AN_POWER: "Power",
-        "In a metal: the most power and torque asked of the spindle, its share of what the spindle has, how long it asks more, and how far a tool bends.";
+        "In a metal: the most power and torque the cut needs from the spindle, its share of what the spindle has, how long it needs more, and how far the tool bends.";
     AN_DEEPEST: "Deepest",
         "The deepest the stock the tool cuts was above its tip, and how far it cuts at full width, where chips can escape only by the flutes.";
     AN_ENTRIES: "Entries",
@@ -106,7 +106,7 @@ topics! {
     GRAPH_CHIP: "Chip per tooth",
         "The thickest chip a tooth takes, with its bit's range shaded. Each pixel's bar runs from the least to the most of the moves in it.";
     GRAPH_SPEED: "Speed",
-        "The fastest the machine reaches on each move at a feed, solid, and the feed asked for, dashed. Rapid moves are left out.";
+        "The fastest the machine reaches on each move at a feed, solid, and the set feed, dashed. Rapid moves are left out.";
     GRAPH_DEPTH: "Depth of cut",
         "How deep the stock the tool cuts was above its tip. The dashed line is half the bit. A full-width cut deeper than it is flagged.";
     GRAPH_WIDTH: "Width of cut",
@@ -120,7 +120,7 @@ topics! {
     CHIP_BARS: "Time by chip",
         "How the cutting time splits by chip thickness, against the ranges its bits want.";
     SENSE: "Does the path make sense",
-        "What the path does that is worth asking about, read from what the tool met. Past a limit the job sets, the checks note it. A note never fails a job.";
+        "Things in the path worth a look, found from what the tool met. Past a limit the job sets, the checks note them. A note never fails a job.";
     SN_ENTRIES: "Entries",
         "Each helix or ramp entry's cut, against the tool's own body sunk as deep. An entry makes room for the tool, so one that cuts less found little stock there.";
     SN_AIR: "Fed in air",

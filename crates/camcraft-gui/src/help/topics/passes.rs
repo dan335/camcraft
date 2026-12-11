@@ -64,7 +64,7 @@ topics! {
         "Adds a level at each flat face and at each peak, where the part stops rising. Floors and tops are then left with just the stock to leave, not a stepdown's step.",
         Figure::FlatAreas;
     RAMP_FLAT_AREAS: "Flat areas",
-        "Adds a level at each flat face. A wall that stands on one is cut down to it and once round there, not left with a stepdown's step above it.",
+        "Adds a level at each flat face. A wall that rises from one is cut down to it and once round there, not left with a stepdown's step above it.",
         Figure::FlatAreas;
     DIRECTION_PENCIL: "Direction",
         "Both ways starts each line at its nearer end. One way keeps the wall on the tool's right, which climbs with a clockwise spindle. Other way keeps it on the left.",
@@ -82,7 +82,7 @@ topics! {
     DIRECTION_MORPH: "Direction",
         "One way runs each pass as the first picked curve runs, closed ones clockwise. Other way is the reverse. Both ways turns each pass the other way from the last.";
     MIN_FLAT_STEPDOWN: "Minimum stepdown",
-        "A flat or peak less than this below the level above gets no level of its own, so that much is left on it. If it is empty, none.";
+        "A flat or peak less than this below the level above gets no level, so that much is left on it. If it is empty, none.";
     MIN_AXIAL_ENGAGEMENT: "Minimum axial engagement",
         "Fine and shallow levels that cut less depth than this are left out, so the flutes never just skim. If it is empty, none.";
     SHALLOW_AREAS: "Shallow areas",
@@ -186,7 +186,7 @@ topics! {
         "How long each tab is along the cut, at its top.",
         Figure::Tab(Tab::Width);
     TAB_HEIGHT: "Height",
-        "How far each tab's top stands above the bottom of the cut.",
+        "How high each tab's top is above the bottom of the cut.",
         Figure::Tab(Tab::Height);
     TAB_SPACING: "Spacing",
         "About how far apart tabs are round each loop. There are always at least two to a loop.",

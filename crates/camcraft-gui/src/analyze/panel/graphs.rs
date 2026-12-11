@@ -89,7 +89,7 @@ pub(super) fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option
             topic: &app::GRAPH_SPEED,
             bars: Trace::Reached,
             line: Some(Trace::Asked),
-            legend: Some("solid reached, dashed asked"),
+            legend: Some("solid is the speed reached, dashed is the feed set"),
             from_zero: true,
             at_least: 0.0,
         },
@@ -641,7 +641,7 @@ fn reasons(f: &Frame<'_>, empty: bool, g: &Graph) -> Vec<Reason> {
                 .map(|(_, why)| format!("no power: {why}")),
             _ if empty && k == 0 => {
                 let why = if g.bars == Trace::Reached {
-                    "no machine motion is set, so only the feeds asked for"
+                    "no machine motion is set, so only the set feeds"
                 } else {
                     "not read on this run"
                 };
@@ -741,9 +741,9 @@ fn reading(f: &Frame<'_>, cols: &Columns, g: &Graph, plot: egui::Rect, x: f32) -
         })
     };
     let value = match (figure(g.bars), g.line.and_then(figure)) {
-        (Some(v), Some(asked)) => format!("{v} reached, {asked} asked"),
+        (Some(v), Some(asked)) => format!("{v} reached, {asked} set"),
         (Some(v), None) => v,
-        (None, Some(asked)) => format!("{asked} asked"),
+        (None, Some(asked)) => format!("{asked} set"),
         (None, None) if column.is_none() => "past its end".into(),
         (None, None) if g.bars == Trace::Reached => "rapid".into(),
         (None, None) => "in air".into(),

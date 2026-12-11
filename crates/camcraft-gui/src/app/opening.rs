@@ -203,7 +203,7 @@ impl OpenFailed {
             path,
             cause,
             advice,
-            system: Some(format!("The system said: {source}")),
+            system: Some(format!("The reason the system gave: {source}")),
             retry,
             seen: false,
         }

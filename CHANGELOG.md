@@ -182,7 +182,7 @@ and Post tabs say first what they are; a nose and a holder are made of
 **The whole app speaks plainly.** Every help line, panel note, hover and
 status line was gone over for a reader new to it: it says what a thing is,
 then what it is for, then what to do, in full sentences that speak to you.
-About 440 texts changed. Among them:
+About 480 texts changed. Among them:
 
 - A setting left empty reads *not set* everywhere, where it read *not said*
   or *not given*; a spindle that may reverse, and a tool that may cut at its
@@ -193,6 +193,8 @@ About 440 texts changed. Among them:
   come out too short; each Motion row says where the number is found.
 - "Material" is only what a stock is made of: the tool is "in the stock",
   not "in material".
+- Analyze, the playback readout and the view's speed shading speak of the
+  *set feed*, where they said the *feed asked*.
 - The Nose tab puts its drawing above its sections where the window is too
   narrow for both, so the sections and the words under them are no longer
   cut off.

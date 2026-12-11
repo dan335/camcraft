@@ -291,7 +291,7 @@ fn models_list(
             title,
             topic: None,
             all,
-            empty: "Every model of its layout.",
+            empty: "Every model in this layout.",
             pick: None,
             more: None,
             withheld: None,

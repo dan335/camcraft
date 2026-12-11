@@ -273,9 +273,12 @@ pub fn paint_tool(ui: &mut egui::Ui, tool: &ToolSpec, machine: Option<&Machine>,
     );
     if !d.assumed.is_empty() {
         ui.label(
-            egui::RichText::new(format!("assumed, not given: {}", d.assumed.join(", ")))
-                .size(theme::TEXT_SM)
-                .color(theme::egui_color(theme::text_4())),
+            egui::RichText::new(format!(
+                "Not set, so the drawing guesses them: {}.",
+                d.assumed.join(", ")
+            ))
+            .size(theme::TEXT_SM)
+            .color(theme::egui_color(theme::text_4())),
         );
     }
 }

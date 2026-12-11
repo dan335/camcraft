@@ -138,7 +138,7 @@ pub fn quantities(s: &Summary) -> Vec<Quantity> {
     let only = |applies: bool, v: Option<f64>| v.filter(|_| applies);
     vec![
         q(Figures, "time", Time, Some(s.time)),
-        q(Figures, "at the feeds asked", Time, s.asked),
+        q(Figures, "at the set feeds", Time, s.asked),
         q(Figures, "fed", Length, Some(s.fed)),
         q(Figures, "in the stock", Time, s.material),
         q(Figures, "in air", Time, s.air()),

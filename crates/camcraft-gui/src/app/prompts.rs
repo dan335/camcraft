@@ -277,7 +277,7 @@ impl App {
             ui,
             &format!("{title}: models not found"),
             |ui| {
-                ui.label("These are not where the job says. Find each, or leave it for now.");
+                ui.label("These files are not where the job expects them. Find each one, or leave it for now.");
                 for name in missing {
                     ui.horizontal(|ui| {
                         ui.label(&name);

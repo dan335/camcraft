@@ -39,7 +39,7 @@ fn distance(m: Measure, mm: f64) -> String {
 fn eased_words(m: Measure, e: &Eased) -> String {
     let feed = |mm: f64| format!("{} {}", m.number(mm, 0), m.feed_unit());
     let floor = if !e.floor {
-        "; no floor: the tool's flutes or the speed not given".to_string()
+        "; no floor: the tool's flutes or the speed not set".to_string()
     } else if e.held > 0.0 {
         format!(
             "; the floor held {} faster, the chip no thinner than an edge cuts",
@@ -49,7 +49,7 @@ fn eased_words(m: Measure, e: &Eased) -> String {
         String::new()
     };
     format!(
-        "; eased {} of {} against, at {} asked, {} by the share, {} cut{floor}",
+        "; eased {} of {} against, at {} set, {} by the share, {} cut{floor}",
         distance(m, e.eased),
         distance(m, e.against),
         feed(e.mean.asked),
@@ -74,9 +74,9 @@ pub(in crate::analyze) fn figure_rows(
     let time = match (&scene.machine, s.asked) {
         (Some(machine), Some(asked)) => vec![
             format!("{} on machine '{machine}'", clock(s.time)),
-            format!("{} at the feeds asked", clock(asked)),
+            format!("{} at the set feeds", clock(asked)),
         ],
-        _ => vec![format!("{} at the feeds asked, estimated", clock(s.time))],
+        _ => vec![format!("{} at the set feeds, estimated", clock(s.time))],
     };
     rows.push(("time", time, &app::AN_TIME));
     rows.push(("fed", vec![distance(m, s.fed)], &app::AN_FED));
@@ -302,7 +302,7 @@ pub(in crate::analyze) fn sense_rows(
         )];
         if n.against > 0 {
             sides.push(format!(
-                "{} of {} passes mostly the way not asked",
+                "{} of {} passes mostly the other way from the one set",
                 thousands(n.against),
                 thousands(n.passes)
             ));

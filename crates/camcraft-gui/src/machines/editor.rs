@@ -185,11 +185,7 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
             );
         });
         widgets::row(ui, &topics::REVERSES, |ui| {
-            choice::segmented(
-                ui,
-                &mut machine.reverses,
-                &[(None, "Not sure"), (Some(true), "Yes"), (Some(false), "No")],
-            );
+            choice::segmented(ui, &mut machine.reverses, &choice::NOT_SURE_YES_NO);
         });
         widgets::row(ui, &topics::COOLANT, |ui| {
             choice::optional(ui, &mut machine.coolant, Vec::new(), NOT_SET, |ui, had| {

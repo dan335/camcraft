@@ -1,6 +1,6 @@
 //! The toolpaths coloured by what the tool did on each move: by the kind of
 //! move, as they always have been, or by its chip against the bit's window,
-//! the speed the machine reaches against the feed asked, or how deep it cut
+//! the speed the machine reaches against the set feed, or how deep it cut
 //! ([decision 0056]); or, where the stock gives a grain, by how the move
 //! meets it ([decision 0097]).
 //!
@@ -26,7 +26,7 @@ pub enum ColorBy {
     Kind,
     /// The chip against the window its bit wants.
     Chip,
-    /// The speed the machine reaches against the feed asked.
+    /// The speed the machine reaches against the set feed.
     Speed,
     /// How deep the material stood above the tip, against the bit's diameter.
     Depth,
@@ -192,7 +192,7 @@ impl ColorBy {
             ColorBy::Speed => &[
                 "in air",
                 "speed not known",
-                "at the feed asked",
+                "at the set feed",
                 "slowed, over half the feed",
                 "under half the feed",
             ],

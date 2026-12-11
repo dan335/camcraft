@@ -280,7 +280,7 @@ fn stop_button(ui: &mut egui::Ui, strip: &progress::Strip) -> Option<Asked> {
 /// That `what`, a model or a layout, has no program.
 fn alone(ui: &mut egui::Ui, what: &str) {
     ui.label(widgets::hint_text(format!(
-        "{what} has no program of its own. Select a setup, or one of its operations, to see it cut."
+        "{what} has no program. Programs belong to setups. Select a setup, or one of its operations, to see it cut."
     )));
 }
 

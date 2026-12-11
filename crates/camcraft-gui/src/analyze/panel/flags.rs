@@ -102,7 +102,7 @@ pub(super) fn steep(ui: &mut egui::Ui, ran: &RanSetup, ops: &[usize], m: Measure
             ));
             if widgets::button(ui, Variant::Ghost, Size::Sm, None, "show me")
                 .on_hover_text(
-                    "take the playhead to its move, and show the stock as it stands there",
+                    "Takes the playhead to its move and shows the stock as it is at that point.",
                 )
                 .clicked()
             {

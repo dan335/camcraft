@@ -353,7 +353,7 @@ is a choice of its own, kept with the setup's view
 the setup for more than one machine, *as run on*, at the right of the dock
 under the view, chooses which, and it starts on the first NC program's
 machine. Selecting an NC program changes nothing of it; its panel has, under
-each setup it writes, *Show it as run on …*, which selects the setup and
+each setup it writes, *See it run on …*, which selects the setup and
 chooses that program's machine. A machine chosen that no longer writes the
 setup gives way to the first NC program's again. Changing one NC program's
 machine leaves another machine's results as they were.
@@ -724,13 +724,13 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     them, the first four and how many more; and *Post automatically*. Where
     the machine's post changes no tool (`cutcontrol`) and one file for each
     setup would hold more than one tool, Post is greyed and the panel says
-    *Cannot post yet* and why: write one file for each tool.
+    *You cannot post yet* and why: write one file for each tool.
   - *Setups*: each setup of the job, ticked where it writes it, and under a
     ticked one the *Work offset* it is cut at on this machine, its *File
     name* (letters, digits, `-` and `_`; left empty, the setup's own name)
     and its *Operations*: *All*, those added later too, with **Choose…** to
     tick them one by one, the list shown wherever not all are written; and
-    *Show it as run on …*, which selects the setup and shows its run on this
+    *See it run on …*, which selects the setup and shows its run on this
     program's machine.
 
   A job made new in the app has one machine, *My machine*, which says
@@ -924,7 +924,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   ([job guide](jobs.md), decision 0097). On a stock with no grain the
   section is not shown; a job that has the switch on there is warned
   (CC255). The Analyze tab's grain row then says
-  how much of the length against the grain was eased, its mean feed asked,
+  how much of the length against the grain was eased, its mean set feed,
   by the percentage alone and as cut, and how much the chip's floor held
   faster. Above *Smoothing*, every 3D strategy, the 2D
   chamfer and drilling have *Shaft and holder*: off, pull away (finishes over the part only), trim
@@ -1255,8 +1255,7 @@ model by position marks its zero, where those positions are measured from,
 with a small grey cross, which says so under the pointer (*Layout zero:
 positions in this layout are measured from here.*); one whose models a sheet
 arranges has no positions, and no cross. A model alone marks its own zero,
-which its file sets, the same way (*This model's own zero, as its file has
-it.*). The cross has no coloured arms of its own: the view cube says which
+which its file sets, the same way (*This model's zero, from its file.*). The cross has no coloured arms of its own: the view cube says which
 way X, Y and Z run. It shows with the work zero under Display. Hovering lights what is under the pointer
 in each, and *Face up…* and *Face down…* pick on the layout shown; the
 setup's picks (work zero, faces, edges) are made with the setup shown. Each
@@ -1393,7 +1392,7 @@ gouged and the deepest, and how many rapid moves went through the stock,
 by operation on hover; *Generate* where it is not generated or out of
 date and no setup of the job is generating; and at the right *as run on*,
 where the setup is written for more than one machine. A model or a layout
-shown, the line says it has no program of its own. While anything of the
+shown, the line says it has no program, as programs belong to setups. While anything of the
 job generates, the line has Stop at its right and the generating bars under
 it ([Running and checking](#running-and-checking)), above the transport with Simulate on; they
 take the window's width, never more than half of what the dock may, and
@@ -1432,7 +1431,7 @@ Machining time is length over feed, rapids at an assumed 5000 mm/min, unless
 the machine its run is generated for, its NC program's, says how it moves
 ([jobs.md](jobs.md#how-a-machine-moves)): then every time shown, in the
 tree and on the clock, is the machine's, speeding up and slowing down as it
-does, and its hover gives the time at the feeds asked beside it. A
+does, and its hover gives the time at the set feeds beside it. A
 drilling's *Dwell* is in its time where it happens: the tool stands at the
 bottom of each hole for it, the clock running, and the graphs read
 nothing there, as nothing moves. How the material keeps up is in
@@ -1446,8 +1445,8 @@ dock opened, *At the playhead* says what the tool does on the move under
 way, a row each: the operation, and its tool by its name in the job and how wide it
 is; the kind of move, in its colour, and which move it is of how many; the
 fastest the
-machine gets to on it of the feed asked (*2,690 of 5,842 mm/min*), or only
-the feed asked where the machine does not say how it moves; its largest
+machine gets to on it of the set feed (*2,690 of 5,842 mm/min*), or only
+the set feed where the machine does not say how it moves; its largest
 chip against the window its bit wants (*0.071 mm, under 0.150 to 0.200*), with
 three small boxes, thin, in the window and thick, the one where most of its
 time in material falls filled; how deep the material it cuts stood over the tip and
@@ -1462,7 +1461,7 @@ kW, 1.26 N·m, 43% of the spindle*), and how far it bends the tool at its tip
 (*0.042 mm at the tip*), or why not: a move cutting with its end alone, not
 straight down, is *not worked out*, and one going straight down bends
 nothing ([jobs.md](jobs.md#what-cutting-a-metal-asks)); the time, *12:40 of 28:06*, on
-the machine or at the feeds asked; where the tool's tip is, *X12.40 Y-3.00 Z-6.20 mm*; and how many things the checks
+the machine or at the set feeds; where the tool's tip is, *X12.40 Y-3.00 Z-6.20 mm*; and how many things the checks
 found at the move, each then shown under the rows as the checks window
 shows it. In air the cutting rows are a dash and the chip says *in air*. A
 fed move shorter than a hundredth of a millimetre, as a path has where it
@@ -1478,7 +1477,7 @@ legend and the line on how to move the view stay there.
 
 *Colour by*, in the Display panel over the toolpaths, colours them by the kind
 of move, as they always were; by the chip, thin, in the window or thick; by
-the speed reached against the feed asked, at it, slowed, or under half of
+the speed reached against the set feed, at it, slowed, or under half of
 it; or by the depth of cut against the bit's diameter, up to a quarter, half,
 one, or more. A legend under it gives each class's colour and how many moves
 fall in it, and why where a measure cannot be worked out. Moves in air are
@@ -1516,7 +1515,7 @@ changes. A line under them says plainly what is read and what chose it:
 *Reading 1. rough and 2. finish, as picked here; the tree has 1. rough
 selected.* What it holds:
 
-- **Figures**: the time, on the machine and at the feeds asked; how far the
+- **Figures**: the time, on the machine and at the set feeds; how far the
   tool goes at a feed; how long in the stock and in air; how the time cutting
   splits between a chip thin, in the window and thick, and the largest, the
   row naming the operations it covers where some have no chips; the
@@ -1541,7 +1540,7 @@ selected.* What it holds:
   named on the timeline over them: the chip per tooth, its bit's window shaded and
   named; in a metal, the power each move asks, what the spindle has at each
   operation's speed dashed and named across it, a column past it drawn as a
-  chip too thick is; the speed the machine reaches, and the feed asked, dashed above it;
+  chip too thick is; the speed the machine reaches, and the set feed, dashed above it;
   the depth of cut, half the bit dashed and named; the width of cut, a share
   of the bit; the removal a minute, over a quarter of a second of cutting at
   least; and the height of the tip. In each pixel the least to the most of

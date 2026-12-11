@@ -163,9 +163,9 @@ pub struct Summary {
     /// Whether their paths make sense.
     pub sense: SenseSum,
     /// How long they take, in seconds: on the machine where the setup's says
-    /// how it moves, else at the feeds asked.
+    /// how it moves, else at the set feeds.
     pub time: f64,
-    /// How long at the feeds asked, where timed on a machine.
+    /// How long at the set feeds, where timed on a machine.
     pub asked: Option<f64>,
     /// How far the tool goes at a feed, in millimetres.
     pub fed: f64,

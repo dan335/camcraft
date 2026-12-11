@@ -87,7 +87,7 @@ fn cutting() -> Cut {
     }
 }
 
-/// Cutting: the kind in its colour, the speed reached of the feed asked, the
+/// Cutting: the kind in its colour, the speed reached of the set feed, the
 /// chip against the window with where most of its time falls, how deep and
 /// how wide, what it takes a minute, and the time on the machine.
 #[test]
@@ -120,7 +120,10 @@ fn a_cut_says_what_the_tool_does() {
     assert_eq!(f.tool, None);
     assert_eq!(f.step, "2 of 3");
     assert_eq!(f.position, "X0.5 Y0 Z0 mm");
-    assert_eq!(f.material, "hardwood, as the stock does not say");
+    assert_eq!(
+        f.material,
+        "hardwood, because the stock's material is not set"
+    );
     let mut named = scene_without_machine();
     named.ops[0].tool = Some("rough-3/8-flat".into());
     let f = figures(&named, at, Measure::Metric).unwrap();
@@ -138,7 +141,7 @@ fn a_cut_says_what_the_tool_does() {
     let f = figures(&named, at, Measure::Metric).unwrap();
     assert_eq!(
         f.material,
-        "mild steel, as the stock does not say its grade; the tool taken as carbide"
+        "mild steel, because the stock's grade is not set. The tool is taken as carbide, because its material is not set"
     );
     named.material = Some(Material {
         grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
@@ -149,12 +152,12 @@ fn a_cut_says_what_the_tool_does() {
     }
     let f = figures(&named, at, Measure::Metric).unwrap();
     assert_eq!(f.material, "pre-hardened alloy steel");
-    // In inches, and at the feeds asked where no machine says how it moves.
+    // In inches, and at the set feeds where no machine says how it moves.
     let plain = scene_without_machine();
     let f = figures(&plain, at, Measure::Imperial).unwrap();
-    assert_eq!(f.speed, "230.0 in/min asked");
+    assert_eq!(f.speed, "230.0 in/min set");
     assert_eq!(f.cut.as_deref(), Some("0.386 in deep, 19% of the bit wide"));
-    assert!(f.time.ends_with(", at the feeds asked"), "{}", f.time);
+    assert!(f.time.ends_with(", at the set feeds"), "{}", f.time);
     let ChipFigure::Chip { text, .. } = &f.chip else {
         panic!("{:?}", f.chip);
     };
@@ -185,7 +188,7 @@ fn the_findings_shown_are_where_the_tool_is() {
     );
 }
 
-/// [`cutting`], at the feeds asked.
+/// [`cutting`], at the set feeds.
 fn scene_without_machine() -> Scene {
     scene(
         chips(),

@@ -147,11 +147,7 @@ impl Cell {
 fn draw(ui: &mut egui::Ui, c: &mut Cell) -> egui::Response {
     match c.control {
         Control::Units => choice::segmented(ui, &mut c.units, &[(0, "millimetres"), (1, "inches")]),
-        Control::YesNo => choice::segmented(
-            ui,
-            &mut c.yes_no,
-            &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
-        ),
+        Control::YesNo => choice::segmented(ui, &mut c.yes_no, &choice::NOT_SURE_YES_NO),
         Control::Toggle => choice::toggle(ui, &mut c.on, "flood the cut"),
         // Where these were drawn is what a cell needs of them.
         Control::WindowButton => {

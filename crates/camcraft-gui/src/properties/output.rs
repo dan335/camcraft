@@ -256,8 +256,10 @@ pub(super) fn show(
                     continue;
                 };
                 if ui
-                    .link(format!("Show it as run on {machine}"))
-                    .on_hover_text("selects the setup, and shows its run on this program's machine")
+                    .link(format!("See it run on {machine}"))
+                    .on_hover_text(
+                        "Selects the setup and shows how it runs on this program's machine.",
+                    )
                     .clicked()
                 {
                     see = Some(setup.clone());
@@ -728,7 +730,7 @@ fn machine_line(
 pub fn state_words(state: &OutputState) -> (&'static str, Option<String>) {
     match state {
         OutputState::Writing => ("Writing its programs", None),
-        OutputState::NotOutput => ("Not output yet", None),
+        OutputState::NotOutput => ("Not posted yet", None),
         OutputState::Current => (
             "Up to date",
             Some("The programs in its folder match the job as it is now.".to_string()),
@@ -737,7 +739,8 @@ pub fn state_words(state: &OutputState) -> (&'static str, Option<String>) {
         OutputState::NotKnown(why) => (
             "Not known yet",
             Some(format!(
-                "Posted, but camcraft can't tell yet whether it is up to date: {why}."
+                "It was posted, but camcraft cannot tell yet whether it is up to date. {}",
+                sentence(why)
             )),
         ),
     }
@@ -765,7 +768,7 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
                 widgets::button(ui, Variant::Primary, Size::Md, None, "Post")
             })
             .inner
-            .on_hover_text("writes its programs into its folder")
+            .on_hover_text("Writes this NC program's files into its folder.")
             .on_disabled_hover_text(blocker.clone().unwrap_or_default());
         if post.clicked() {
             actions.push(PropAction::PostOutput(name.to_string()));
@@ -777,7 +780,7 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
     let to_write = !matches!(state, OutputState::Current | OutputState::Writing);
     if let Some(blocker) = blocker.filter(|_| to_write) {
         ui.add_space(theme::SPACE_2);
-        hint(ui, &format!("Cannot post yet: {blocker}."));
+        hint(ui, &format!("You cannot post yet. {}", sentence(&blocker)));
     }
 }
 

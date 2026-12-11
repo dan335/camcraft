@@ -92,7 +92,7 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 }
 
 /// The figures for the whole setup add up to what the run's report says of
-/// each operation: the time on the machine and at the feeds asked, the
+/// each operation: the time on the machine and at the set feeds, the
 /// distance at a feed, the material removed, the chips' shares of the time
 /// in material and the largest chip; and one operation's are its own.
 #[test]
@@ -298,7 +298,7 @@ fn slot() -> Scene {
 }
 
 /// [`slot`] cut at `feed`, on the machine where `machine`, else timed at
-/// the feeds asked.
+/// the set feeds.
 fn slot_at(feed: f64, machine: bool) -> Scene {
     let mut s = Stock::block(dvec2(-40.0, -20.0), dvec2(40.0, 20.0), 0.0, -20.0, 0.1).unwrap();
     let mut path = Toolpath::new();
@@ -564,7 +564,7 @@ fn the_tab_follows_the_tree() {
 }
 
 /// Two readings side by side: the same slot at 3000 and at 1500 mm/min,
-/// timed at the feeds asked. Worked by hand: 8 mm down and 8 mm up at 1000,
+/// timed at the set feeds. Worked by hand: 8 mm down and 8 mm up at 1000,
 /// 0.96 s, and 80 mm along at the feed, 1.6 s or 3.2 s; so the second takes
 /// 1.6 s longer, 62.5% more, feeds as far, 96 mm, and takes the same.
 #[test]

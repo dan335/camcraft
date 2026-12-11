@@ -62,7 +62,7 @@ fn a_moves_chip_is_where_most_of_its_time_falls() {
     );
 }
 
-/// The speed reached against the feed asked: at it from 95%, slowed down to
+/// The speed reached against the set feed: at it from 95%, slowed down to
 /// half, and under half; not known where no machine says; a rapid in air,
 /// read or not.
 #[test]

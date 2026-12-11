@@ -243,11 +243,7 @@ fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
         });
     });
     d.row(ui, &lib::CENTRE_CUTTING, "centre_cutting", |ui| {
-        choice::segmented(
-            ui,
-            &mut tool.centre_cutting,
-            &[(None, "Not sure"), (Some(true), "Yes"), (Some(false), "No")],
-        );
+        choice::segmented(ui, &mut tool.centre_cutting, &choice::NOT_SURE_YES_NO);
     });
 }
 

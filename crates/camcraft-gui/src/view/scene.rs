@@ -141,7 +141,7 @@ pub struct OpSpan {
     pub count: usize,
     /// Its cutter, as triangles, tip at the origin.
     pub cutter: Vec<[Vec3; 3]>,
-    /// How long it would take at the feeds asked for, in seconds, where the
+    /// How long it would take at the set feeds, in seconds, where the
     /// scene is timed on a machine that says how it moves.
     pub asked: Option<f64>,
     /// Its tool's diameter, in millimetres: what a depth of cut is measured
@@ -515,7 +515,7 @@ impl Scene {
         self.segments.last().map_or(0.0, |s| s.ends_at)
     }
 
-    /// How long the whole program would take at the feeds asked for, in
+    /// How long the whole program would take at the set feeds, in
     /// seconds, where it is timed on a machine.
     pub fn asked_time(&self) -> Option<f64> {
         self.machine.as_ref()?;
@@ -523,13 +523,13 @@ impl Scene {
     }
 
     /// What a machining time is, for the hover over it: on the machine,
-    /// beside `asked`, its time at the feeds asked, where the scene is timed
+    /// beside `asked`, its time at the set feeds, where the scene is timed
     /// on one; otherwise an estimate.
     pub fn time_hover(&self, asked: Option<f64>) -> String {
         match (&self.machine, asked) {
             (Some(m), Some(a)) => format!(
                 "machining time on machine '{m}', speeding up and slowing down as it \
-                 does; {} at the feeds asked",
+                 does; {} at the set feeds",
                 clock(a)
             ),
             _ => "machining time, estimated".into(),

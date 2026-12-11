@@ -276,6 +276,11 @@ impl List<'_> {
     }
 }
 
+/// The three answers to a yes-or-no fact that may be left unknown, for
+/// [`segmented`]: every such row in the app reads the same.
+pub const NOT_SURE_YES_NO: [(Option<bool>, &str); 3] =
+    [(None, "Not sure"), (Some(true), "Yes"), (Some(false), "No")];
+
 /// One of a few, all in sight side by side, the one chosen lit: each of
 /// `options` a value and what it reads as. The response covers them all,
 /// changed when another is chosen.

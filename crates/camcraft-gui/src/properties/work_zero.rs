@@ -46,7 +46,7 @@ impl On {
         match self {
             On::Stock => "the stock",
             On::ModelBox => "the models' box",
-            On::ModelZero => "the model's own zero",
+            On::ModelZero => "the model's zero",
             On::Picked => "a point picked on a model",
         }
     }
