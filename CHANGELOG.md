@@ -22,6 +22,30 @@ has. Every program changes by these two lines and nothing else. Every
 built-in post's revision is raised, so a setup posted by an earlier build
 shows as out of date: post it again.
 
+**Generating no longer moves the dock.** While a setup generates, its bars
+fade in over the foot of the 3D view, on a dark band: a thin bar for all,
+the percent and time, and a line saying what is being done, with a row for
+each setup where several generate, or when you point at the band or click
+its arrow. The band lingers a moment at full when all is generated, then
+fades out. A drag that starts on it still turns the view. The dock keeps
+its size and layout throughout, and Stop now appears where Generate was, at
+the right end of the dock's line
+([decision 0101](docs/decisions/0101-generating-over-the-view.md)). No
+program changes.
+
+**Fixtures have a tab and a place in the tree.** A setup's panel has a
+Fixtures tab, between Models and Position, with how many fixtures the setup
+has. Its first line says what fixtures are and that camcraft keeps the tool
+clear of them. In the tree, each setup now has two groups, Operations and
+Fixtures. Each has its own + and shows *none* when empty. Click a fixture to
+see its card on the Fixtures tab, with the fixture lit in the view.
+Right-click one to copy or remove it. A fixture you add is selected, so its
+card is in sight. No program changes.
+
+**A long machine name no longer wraps the NC program's link.** "See it run
+on" and the machine's name stay on one line, cut short where the panel is
+narrow, and the whole name shows when you point at it.
+
 **A new setup is zeroed on the bed.** Its work zero is now at the bottom,
 front-left corner of the stock, where the stock sits on the bed, not on its
 top. Touch the tool off on the bed. The same corner is used when you change

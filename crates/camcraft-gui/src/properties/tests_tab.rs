@@ -320,7 +320,7 @@ fn tab_goes_through_a_setups_places() {
     doc.select(Selection::Setup(setup));
     let mut h = panel(doc);
     h.ctx
-        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2usize));
     h.run();
     let job_before = h.state().job.clone();
     let fields = number_fields(&h);

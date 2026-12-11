@@ -618,3 +618,9 @@ second setup starts from its first, at the size the app opens at and at
 the least, and generating with Simulate on over the last run's material
 kept, dark and light, holding the dock's text apart; `generating_as_it_goes`
 takes the example generating by itself.
+
+**2026-12-11: the bars moved over the view.** Generating made the dock grow
+and shrink. [Decision 0101](0101-generating-over-the-view.md) lays the bars
+over the foot of the 3D view instead, keeps the dock's size and arrangement
+still, and gives Generate and Stop one fixed place at the line's right end.
+`generating_in_the_dock` is now `generating_over_the_view`.

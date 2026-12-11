@@ -166,7 +166,10 @@ impl Slot {
                     s.fixtures
                         .iter()
                         .any(|f| f.name == *fixture && f.model().is_none())
-                }) && doc.selection == Selection::Setup(setup.clone())
+                }) && match &doc.selection {
+                    Selection::Setup(s) | Selection::Fixture(s, _) => s == setup,
+                    _ => false,
+                }
             }
             Slot::Faces { setup, op }
             | Slot::Edges { setup, op }

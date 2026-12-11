@@ -27,7 +27,7 @@ use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
 use crate::document::{
-    Carry, Document, Level, ModelSlot, OpStatus, Selection, Status, nothing_to_generate,
+    Carry, Document, Level, ModelSlot, NewFixture, OpStatus, Selection, Status, nothing_to_generate,
 };
 use crate::help::{Help as _, topics};
 use crate::progress;
@@ -106,6 +106,11 @@ enum Edit {
     DuplicateOperation(String, usize),
     RemoveOperation(String, usize),
     MoveOperation(String, usize, isize),
+    /// Add a fixture to a setup, and select it.
+    AddFixture(String, NewFixture),
+    /// A fixture of a setup, by the setup's name and its.
+    DuplicateFixture(String, String),
+    RemoveFixture(String, String),
     /// An operation, by setup and place, moved or copied to a setup and
     /// place.
     CarryOperation {
@@ -155,10 +160,10 @@ pub fn status_text(status: Status) -> &'static str {
         Status::Running => "generating",
         Status::Verified => "passed its checks",
         Status::Warnings => "passed its checks, with warnings",
-        Status::Refused => "checks FAILED, so it would be refused",
+        Status::Refused => "its checks failed, so its program would be refused",
         Status::Stale => "out of date, and generates again once editing settles",
         Status::Stopped => "stopped, and generates again when it changes",
-        Status::Failed => "generating it FAILED, and it tries again when it changes",
+        Status::Failed => "generating it failed, and it tries again when it changes",
     }
 }
 
@@ -349,7 +354,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     variables(ui, d, &edits, m);
     models(ui, d, &edits, &actions);
     layouts(ui, d, (&edits, &actions));
-    setups(ui, d, (&edits, &actions));
+    setups(ui, d, (&edits, &actions), m);
     outputs(ui, d, &edits, &actions);
     // The rest of the tree, empty, down to the foot of the column, or a row
     // and a half below the last where the rows scroll: clicked, the job
@@ -1019,6 +1024,7 @@ fn setups(
     ui: &mut egui::Ui,
     d: &Document,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+    m: Measure,
 ) {
     let head = section(
         d,
@@ -1048,7 +1054,7 @@ fn setups(
     });
     look::body(ui, id, drawn.line, |ui| {
         for (k, s) in d.job.setups.iter().enumerate() {
-            setup(ui, d, (k, s), (edits, actions));
+            setup(ui, d, (k, s), (edits, actions), m);
         }
     });
 }
@@ -1076,31 +1082,34 @@ pub(crate) fn places_text(places: &[camcraft_core::job::LayoutPlace]) -> String 
 }
 
 /// One setup, `k` of the job's: where it stands and how far a run has got,
-/// then its operations. Its row is carried to another place among the
-/// setups, and takes a setup, an operation or a layout let go on it; each
-/// operation's row takes an operation let go before or after it.
+/// then its two groups, Operations and Fixtures ([`setup_groups`]). Its row
+/// is carried to another place among the setups, and takes a setup, an
+/// operation or a layout let go on it.
 fn setup(
     ui: &mut egui::Ui,
     d: &Document,
     (k, s): (usize, &Setup),
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+    m: Measure,
 ) {
     let name = s.name.clone();
     let selection = Selection::Setup(name.clone());
-    let adds = |ui: &mut egui::Ui| {
-        operation_menus(ui, |strategy| {
-            edits
-                .borrow_mut()
-                .push(Edit::AddOperation(name.clone(), strategy));
-        });
-    };
-    let row = setup_row(d, s).adds(Adds::Menu("add an operation", Box::new(adds)));
+    // Its groups have the +'s, as a layout's do.
+    let row = setup_row(d, s);
     let id = row.id;
     let drawn = look::row(ui, row);
     if drawn.status {
         actions
             .borrow_mut()
             .push(BrowserAction::ShowChecks(name.clone()));
+    }
+    // The + key on it presses its Operations' +, the setup opened to show
+    // it: the press is kept until that row is drawn.
+    let operations = egui::Id::new(("tree setup operations", d.id, &name));
+    if look::plus_pressed(ui, &drawn.row, d.selection == selection) {
+        look::open(ui.ctx(), id);
+        look::open(ui.ctx(), operations);
+        ui.data_mut(|m| m.insert_temp(operations.with("keyed"), true));
     }
     selects(&drawn.row, selection, edits);
     let r = drag::carry(drawn.row, drag::Dragged::Setup(name.clone()), name.clone());
@@ -1112,28 +1121,118 @@ fn setup(
         edits.borrow_mut().push(edit);
     }
     look::body(ui, id, drawn.line, |ui| {
-        let statuses = d.op_statuses(&name);
+        setup_groups(ui, d, (k, s), edits, m);
+    });
+}
+
+/// Setup `s`'s two groups, `k` of the job's: Operations, then Fixtures, each
+/// with its + and shown when it holds nothing, in one quiet line that says
+/// *none*. Each is a heading that only folds, as a layout's groups are
+/// ([`layout_groups`]). Operations takes an operation let go on it, to its
+/// end, and each operation's row one let go before or after it.
+fn setup_groups(
+    ui: &mut egui::Ui,
+    d: &Document,
+    (k, s): (usize, &Setup),
+    edits: &RefCell<Vec<Edit>>,
+    m: Measure,
+) {
+    let name = &s.name;
+    let group = |salt: &str, title: &str, count: usize| {
+        let row = Row::new(Style::Group, egui::Id::new((salt, d.id, name)), title)
+            .depth(1)
+            .count(count)
+            .folds();
+        if count > 0 { row.branch() } else { row }
+    };
+
+    let count = s.operations.len();
+    let add_operation = |ui: &mut egui::Ui| {
+        operation_menus(ui, |strategy| {
+            edits
+                .borrow_mut()
+                .push(Edit::AddOperation(name.clone(), strategy));
+        });
+    };
+    let row = group("tree setup operations", "Operations", count);
+    let keyed = ui
+        .data_mut(|m| m.remove_temp::<bool>(row.id.with("keyed")))
+        .unwrap_or(false);
+    let row = row
+        .hover("what is cut in this setup, in order. Drag one to reorder it")
+        .adds(Adds::Menu("add an operation", Box::new(add_operation)))
+        .keyed(keyed);
+    let id = row.id;
+    let drawn = look::row(ui, row);
+    drawn.row.context_menu(add_operation);
+    if let Some(edit) = drag::drop_on(ui, drawn.line, |what, _, carry| {
+        matches!(what, drag::Dragged::Operation(..))
+            .then(|| drag::onto_setup((name, k, count), what, (false, carry), d))
+            .flatten()
+    }) {
+        edits.borrow_mut().push(edit);
+    }
+    look::body(ui, id, drawn.line, |ui| {
+        let statuses = d.op_statuses(name);
         for (i, op) in s.operations.iter().enumerate() {
             let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
-            let time = op_time(d, &name, i, status);
-            let line = operation_row(ui, d, (&name, i, status, time), op, edits);
+            let time = op_time(d, name, i, status);
+            let line = operation_row(ui, d, (name, i, status, time), op, edits);
             if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
-                drag::onto_operation((&name, i), what, (after, carry))
+                drag::onto_operation((name, i), what, (after, carry))
             }) {
                 edits.borrow_mut().push(edit);
             }
         }
-        if s.operations.is_empty() {
-            look::row(
-                ui,
-                Row::new(
-                    Style::Note,
-                    egui::Id::new(("tree no operations", d.id, &name)),
-                    "no operations yet. The setup's + adds one",
-                )
-                .depth(1),
-            );
+    });
+
+    let add_fixture = |ui: &mut egui::Ui| {
+        if let Some(new) = crate::properties::add_fixture_menu(ui, d, m, name) {
+            edits.borrow_mut().push(Edit::AddFixture(name.clone(), new));
+            ui.close();
         }
+    };
+    let row = group("tree setup fixtures", "Fixtures", s.fixtures.len())
+        .hover("the clamps, screws, vises and jigs on the table, which the tool keeps clear of")
+        .adds(Adds::Menu("add a fixture", Box::new(add_fixture)));
+    let id = row.id;
+    let drawn = look::row(ui, row);
+    drawn.row.context_menu(add_fixture);
+    look::body(ui, id, drawn.line, |ui| {
+        for f in &s.fixtures {
+            fixture_row(ui, d, name, &f.name, edits);
+        }
+    });
+}
+
+/// Fixture `fixture` of setup `setup`'s row: clicked, it is selected and
+/// shows on its setup's Fixtures tab. Its menu copies or removes it, as its
+/// card does.
+fn fixture_row(
+    ui: &mut egui::Ui,
+    d: &Document,
+    setup: &str,
+    fixture: &str,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    let selection = Selection::Fixture(setup.to_string(), fixture.to_string());
+    let row = Row::new(
+        Style::Item,
+        egui::Id::new(("tree fixture", d.id, setup, fixture)),
+        fixture,
+    )
+    .depth(2)
+    .kind(Kind::Fixture)
+    .selected(d.selection == selection);
+    let drawn = look::row(ui, row);
+    selects(&drawn.row, selection, edits);
+    row_menu(&drawn.row, |ui| {
+        item(ui, "Duplicate", edits, || {
+            Edit::DuplicateFixture(setup.to_string(), fixture.to_string())
+        });
+        item(ui, "Remove", edits, || {
+            Edit::RemoveFixture(setup.to_string(), fixture.to_string())
+        });
     });
 }
 
@@ -1370,7 +1469,7 @@ fn operation_row(
         egui::Id::new(("tree operation", d.id, name, i)),
         &op.name,
     )
-    .depth(1)
+    .depth(2)
     .number(i + 1)
     .kind(Kind::of(&op.strategy))
     .look(look)
@@ -1666,8 +1765,8 @@ pub fn menu_items(
 }
 
 /// A submenu for each group of operations, then the Untested one, `add`
-/// called with what the one picked starts from. A setup's + and its
-/// right-click menu both show them.
+/// called with what the one picked starts from. A setup's Operations + and
+/// its right-click menu both show them.
 pub fn operation_menus(ui: &mut egui::Ui, mut add: impl FnMut(StrategySpec)) {
     let mut button = |ui: &mut egui::Ui, (label, strategy): NewOperation| {
         if ui.button(label).clicked() {
@@ -1820,6 +1919,17 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         }
         Edit::SetEnabled(s, i, on) => {
             doc.set_enabled(&s, i, on);
+        }
+        Edit::AddFixture(s, new) => {
+            doc.add_fixture(&s, &new);
+        }
+        Edit::DuplicateFixture(s, f) => {
+            if let Some(copy) = doc.duplicate_fixture(&s, &f) {
+                doc.select(Selection::Fixture(s, copy));
+            }
+        }
+        Edit::RemoveFixture(s, f) => {
+            doc.remove_fixture(&s, &f);
         }
         Edit::CarryOperation { from, to, carry } => {
             doc.carry_operation((&from.0, from.1), (&to.0, to.1), carry);

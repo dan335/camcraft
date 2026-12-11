@@ -198,7 +198,10 @@ left stands in the simulation and in CC206 as any other.
 
 ### The app
 
-A *Fixtures* list on the setup's Parts tab, each a card: its shape, size,
+A *Fixtures* list on the setup's Parts tab (since 2026-12-11 a *Fixtures*
+tab of its own, between Models and Position, and a Fixtures group under the
+setup in the tree: [decision 0094](0094-tree-groups-and-drag-and-drop.md)),
+each a card: its shape, size,
 where (each axis against the stock or at a work coordinate, or picked on the
 stock in the view, as the work zero is), how high above the stock, and its
 clearance; added as a box, a cylinder or from a model of the job. Fixtures

@@ -596,6 +596,7 @@ impl Document {
         self.selection = match &self.selection {
             Selection::Setup(s) if s == from => Selection::Setup(to),
             Selection::Operation(s, i) if s == from => Selection::Operation(to, *i),
+            Selection::Fixture(s, f) if s == from => Selection::Fixture(to, f.clone()),
             other => other.clone(),
         };
         Ok(())

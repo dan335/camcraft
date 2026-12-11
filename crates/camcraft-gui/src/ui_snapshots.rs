@@ -1558,7 +1558,11 @@ fn setup_panel() {
         doc.select(Selection::Setup("top".into()));
         doc.active = Some("top".into());
     }
-    for (tab, name) in [(0_usize, "setup_parts"), (1, "setup_position")] {
+    for (tab, name) in [
+        (0_usize, "setup_parts"),
+        (1, "setup_fixtures"),
+        (2, "setup_position"),
+    ] {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), tab));
         h.run_steps(3);
         shoot(&mut h, name);
@@ -1574,7 +1578,7 @@ fn setup_panel() {
             offset: [0.0, 0.0, 1.5],
         };
     }
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1_usize));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
     h.run_steps(4);
     shoot(&mut h, "setup_work_zero_grid");
 
@@ -1969,7 +1973,7 @@ fn stock_material() {
     shoot(&mut h, "stock_material_steel_graded");
 }
 
-/// The operations a setup's + offers: the 3D group, with only those
+/// The operations a setup's Operations + offers: the 3D group, with only those
 /// reviewed; the Untested group, with the rest under the names of their
 /// groups; and the example's parallel finish, untested, its panel and its row
 /// in the tree saying so.
@@ -2512,7 +2516,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
     settle(&mut h);
     // Its places' panel, where they are added.
     h.ctx
-        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2usize));
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     doc.select(Selection::Setup("four".into()));
     doc.active = Some("four".into());
@@ -5183,23 +5187,23 @@ fn tree_panel() {
     }
 }
 
-/// Generating shown in the dock ([decision 0093], as built: generating in
-/// the dock): a job whose second setup starts from what its first left,
-/// both generated at once: the bar for all, the first's split into its
-/// operations, the one in work named, the second waiting its turn, each
-/// with its Stop, and the tree's rows with their thin bars; at the size the
-/// app opens at and at the least it lets it be, dark and light, no text in
-/// the dock over another. Stop all stops both. Then the first generated
-/// again with Simulate on, the material of its last run kept: the bars over
-/// the transport; and Stop.
+/// Generating laid over the foot of the view ([decision 0101]), on a job
+/// whose second setup starts from what its first left: at rest; one setup
+/// generating; both, the second waiting its turn; the overlay lingering at
+/// full once the top is generated; a run that failed, its words in the
+/// dock's line; and one stopped. Then, with Simulate on, the top generated
+/// again with its last run's material kept. Each at the size the app opens
+/// at and at the least it lets it be, dark and light, no text in the dock
+/// or the overlay over another. Through all of it the dock keeps its
+/// rectangle, and Generate's place, where Stop shows, keeps its own.
 ///
-/// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
+/// [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
-fn generating_in_the_dock() {
+fn generating_over_the_view() {
     use crate::document::Selection;
 
-    let dir = output_dir().join("generating-in-the-dock");
+    let dir = output_dir().join("generating-over-the-view");
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
@@ -5225,11 +5229,29 @@ fn generating_in_the_dock() {
     let both = |h: &mut Harness<'_, App>, name: &str| {
         shoot(h, name);
         dock_text_apart(h, name);
+        overlay_text_apart(h, name);
         crate::ui::theme::set_palette(&h.ctx.clone(), light);
         h.run_steps(2);
         shoot(h, &format!("{name}_light"));
         crate::ui::theme::set_palette(&h.ctx.clone(), crate::ui::theme::Palette::CAMCRAFT);
         h.run_steps(2);
+    };
+    // The dock's rectangle, and the place Generate and Stop share.
+    let rects = |h: &Harness<'_, App>| {
+        let get = |id: &str| {
+            h.ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(id)))
+                .unwrap_or_else(|| panic!("no {id}"))
+        };
+        (get("dock-rect"), get("dock-slot"))
+    };
+    let same = |h: &Harness<'_, App>, at_rest: (egui::Rect, egui::Rect), when: &str| {
+        let now = rects(h);
+        assert_eq!(now, at_rest, "{when}: the dock or its Generate place moved");
+        println!(
+            "{when}: dock {:?}, Generate's place {:?}, as at rest",
+            now.0, now.1
+        );
     };
     let stop = |h: &mut Harness<'_, App>, label: &str| {
         h.get_by(|n| {
@@ -5245,11 +5267,16 @@ fn generating_in_the_dock() {
         }
         assert!(!h.state().generating_any_for_snapshot(), "{label} stops it");
     };
-
-    for (size, window) in [
-        (egui::vec2(1280.0, 820.0), ""),
-        (egui::vec2(820.0, 520.0), "_least"),
-    ] {
+    // Until the worker is idle, a moment apart.
+    let finish = |h: &mut Harness<'_, App>| {
+        let deadline = Instant::now() + Duration::from_secs(600);
+        while h.state().busy().is_some() || h.state().generating_any_for_snapshot() {
+            assert!(Instant::now() < deadline, "it never finished generating");
+            std::thread::sleep(Duration::from_millis(20));
+            h.step();
+        }
+    };
+    let open = |size: egui::Vec2| {
         let mut h = harness_of(size, 1.0);
         let ctx = h.ctx.clone();
         h.state_mut().open_job(&ctx, path.clone());
@@ -5258,37 +5285,147 @@ fn generating_in_the_dock() {
             .select_for_snapshot(Selection::Setup("top".into()));
         h.state_mut().doc_for_snapshot().unwrap().active = Some("top".into());
         h.run_steps(3);
-        h.state_mut().generate_all_for_snapshot(&ctx);
-        // Past the moment before the bars appear, and the first part way.
+        h
+    };
+
+    for (size, window) in [
+        (egui::vec2(1280.0, 820.0), ""),
+        (egui::vec2(820.0, 520.0), "_least"),
+    ] {
+        let mut h = open(size);
+        let ctx = h.ctx.clone();
+        both(&mut h, &format!("generating_at_rest{window}"));
+        let at_rest = rects(&h);
+
+        // One setup: the overlay over the view, Stop in Generate's place.
+        h.state_mut().start_run(&ctx);
         wait(&mut h, 24);
         assert!(
             h.state().generating_any_for_snapshot(),
             "generated before it could be seen"
         );
+        same(&h, at_rest, "generating one");
+        both(&mut h, &format!("generating_one{window}"));
+        stop(&mut h, "Stop");
+        h.run_steps(3);
+        same(&h, at_rest, "stopped");
+        both(&mut h, &format!("generating_stopped{window}"));
+
+        // Both, the second waiting for the first: a row for each.
+        h.state_mut().generate_all_for_snapshot(&ctx);
+        wait(&mut h, 24);
+        assert!(h.state().generating_any_for_snapshot());
+        same(&h, at_rest, "generating both");
         both(&mut h, &format!("generating_all{window}"));
         stop(&mut h, "Stop all");
+
+        // A run that failed: the overlay goes at once, and the dock's line
+        // says why.
+        h.state_mut().start_run(&ctx);
+        wait(&mut h, 16);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let running = doc.setups["top"].running.as_ref().expect("the top runs");
+        let seq = running.seq;
+        // The worker told to stop, and its word, when it comes, dropped.
+        running.control.stop();
+        doc.finished(seq, Err(camcraft_session::SessionError::EmptyModel));
+        wait(&mut h, 8);
+        same(&h, at_rest, "failed");
+        both(&mut h, &format!("generating_failed{window}"));
+        finish(&mut h);
+
+        // The top generated whole: the overlay stays a moment at full.
+        h.state_mut().start_run(&ctx);
+        let deadline = Instant::now() + Duration::from_secs(600);
+        loop {
+            h.step();
+            let lingering = !h.state().generating_any_for_snapshot()
+                && h.ctx
+                    .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("progress-overlay-rect")))
+                    .is_some()
+                && h.state().outcome().is_some_and(|r| r.finished);
+            if lingering {
+                break;
+            }
+            assert!(Instant::now() < deadline, "it never finished generating");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        same(&h, at_rest, "lingering");
+        shoot(&mut h, &format!("generating_linger{window}"));
+        overlay_text_apart(&mut h, "lingering");
+        finish(&mut h);
+        h.run_steps(3);
+        same(&h, at_rest, "after");
     }
 
-    // Simulate on, the top generated, then changed and generated again:
-    // its last run's material kept, played back under the bars.
-    let mut h = harness_of(egui::vec2(1280.0, 820.0), 1.0);
-    let ctx = h.ctx.clone();
-    h.state_mut().open_job(&ctx, path);
-    settle(&mut h);
-    h.state_mut()
-        .select_for_snapshot(Selection::Setup("top".into()));
-    h.state_mut().doc_for_snapshot().unwrap().active = Some("top".into());
-    h.state_mut().start_run(&ctx);
-    settle(&mut h);
-    let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.simulate(true);
-    doc.job.setups[0].operations[1].passes.stepover *= 1.5;
-    h.run_steps(4);
-    h.state_mut().start_run(&ctx);
-    wait(&mut h, 16);
-    assert!(h.state().generating_any_for_snapshot());
-    both(&mut h, "generating_simulating");
-    stop(&mut h, "Stop");
+    // Simulate on, the top generated, then changed and generated again: its
+    // last run's material kept, played back under the overlay.
+    for (size, window) in [
+        (egui::vec2(1280.0, 820.0), ""),
+        (egui::vec2(820.0, 520.0), "_least"),
+    ] {
+        let mut h = open(size);
+        let ctx = h.ctx.clone();
+        h.state_mut().start_run(&ctx);
+        settle(&mut h);
+        finish(&mut h);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.simulate(true);
+        h.run_steps(4);
+        let at_rest = rects(&h);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.job.setups[0].operations[1].passes.stepover *= 1.5;
+        h.run_steps(4);
+        h.state_mut().start_run(&ctx);
+        wait(&mut h, 16);
+        assert!(h.state().generating_any_for_snapshot());
+        same(&h, at_rest, "simulating, generating");
+        both(&mut h, &format!("generating_simulating{window}"));
+        stop(&mut h, "Stop");
+        h.run_steps(3);
+        same(&h, at_rest, "simulating, stopped");
+    }
+}
+
+/// No text in the overlay over another: every label and button drawn in it
+/// apart from every other, `what` saying when. Nothing where it is not shown.
+fn overlay_text_apart(h: &mut Harness<'_, App>, what: &str) {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::NodeT as _;
+    h.run_steps(1);
+    let Some(inside) = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Id>(egui::Id::new("progress-overlay-ui")))
+    else {
+        return;
+    };
+    let inside = inside.accesskit_id();
+    let texts: Vec<(String, egui::Rect)> = h
+        .query_all_by(|n| {
+            matches!(n.role(), Role::Label | Role::Button)
+                && std::iter::successors(n.parent(), |p| p.parent()).any(|p| p.locate().0 == inside)
+        })
+        .map(|n| {
+            let a = n.accesskit_node();
+            (
+                a.label().or_else(|| a.value()).unwrap_or_default(),
+                n.rect(),
+            )
+        })
+        .filter(|(l, r)| !l.is_empty() && r.width() > 0.0)
+        .collect();
+    for (i, (a, ra)) in texts.iter().enumerate() {
+        for (b, rb) in texts.iter().skip(i + 1) {
+            assert!(
+                !ra.shrink(0.5).intersects(rb.shrink(0.5)),
+                "{what}: '{a}' {ra:?} over '{b}' {rb:?}"
+            );
+        }
+    }
+    println!(
+        "{what}: {} texts in the overlay, none over another",
+        texts.len()
+    );
 }
 
 /// The viewport alone, drawing a stock built by hand: what nothing runs yet,
@@ -5776,7 +5913,7 @@ fn fixtures() {
             }
         }
     }
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1_usize));
     h.run_steps(2);
     // Far enough out to see the stock whole, the fixtures round it.
     h.state_mut()

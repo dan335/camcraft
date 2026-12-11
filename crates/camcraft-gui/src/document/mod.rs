@@ -351,6 +351,9 @@ pub enum Selection {
     Setup(String),
     /// One operation: its setup's name and its place in it.
     Operation(String, usize),
+    /// One fixture: its setup's name and its own. Its setup's panel shows
+    /// it, on the Fixtures tab.
+    Fixture(String, String),
     /// The NC programs group.
     Outputs,
     /// One NC program, by name.
@@ -837,6 +840,7 @@ impl Document {
             self.selection = match &self.selection {
                 Selection::Setup(s) if *s == from => Selection::Setup(to),
                 Selection::Operation(s, i) if *s == from => Selection::Operation(to, *i),
+                Selection::Fixture(s, f) if *s == from => Selection::Fixture(to, f.clone()),
                 other => other.clone(),
             };
         }
@@ -852,6 +856,9 @@ impl Document {
             Selection::Part(l, m) => self.job.layout(l).is_some_and(|l| l.holds(m)),
             Selection::Setup(s) => setups.contains(&s.as_str()),
             Selection::Operation(s, i) => self.operation(s, *i).is_some(),
+            Selection::Fixture(s, f) => self
+                .setup(s)
+                .is_some_and(|s| s.fixtures.iter().any(|x| x.name == *f)),
             _ => true,
         };
         if !ok {

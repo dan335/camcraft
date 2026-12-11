@@ -68,12 +68,14 @@ pub(crate) enum Kind {
     /// One that makes a hole.
     Holes,
     NcProgram,
+    /// A fixture of a setup, holding the work down.
+    Fixture,
 }
 
 impl Kind {
     /// Every kind.
     #[cfg(all(test, feature = "ui-snapshots"))]
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Variable,
         Kind::Model,
         Kind::Stock,
@@ -84,6 +86,7 @@ impl Kind {
         Kind::Outline,
         Kind::Holes,
         Kind::NcProgram,
+        Kind::Fixture,
     ];
 
     /// Its picture.
@@ -99,6 +102,7 @@ impl Kind {
             Kind::Outline => Icon::Outline,
             Kind::Holes => Icon::Holes,
             Kind::NcProgram => Icon::NcProgram,
+            Kind::Fixture => Icon::Fixture,
         }
     }
 
@@ -280,6 +284,9 @@ pub(super) struct Row<'a> {
     /// as its chevron does; it is never selected or lit as a selectable row
     /// is. Holding nothing, it takes no click but its menu's.
     pub folds: bool,
+    /// The + key was pressed for the row it belongs to, which has no + of
+    /// its own: its + answers as if pressed for it ([`plus_pressed`]).
+    pub keyed: bool,
 }
 
 impl<'a> Row<'a> {
@@ -302,6 +309,7 @@ impl<'a> Row<'a> {
             branch: false,
             playhead: false,
             folds: false,
+            keyed: false,
         }
     }
 
@@ -371,6 +379,13 @@ impl<'a> Row<'a> {
         self
     }
 
+    /// The + key pressed for another row, whose + this one's is
+    /// ([`Row::keyed`]).
+    pub fn keyed(mut self, keyed: bool) -> Self {
+        self.keyed = keyed;
+        self
+    }
+
     /// Its label: its name, an operation's with its place before it.
     fn label(&self) -> String {
         match self.number {
@@ -395,6 +410,21 @@ pub(super) struct Drawn {
 /// Whether the folded or open row `id` is open: open until folded.
 pub(super) fn is_open(ctx: &egui::Context, id: egui::Id) -> bool {
     egui::collapsing_header::CollapsingState::load_with_default_open(ctx, id, true).is_open()
+}
+
+/// Open the folded row `id`.
+pub(super) fn open(ctx: &egui::Context, id: egui::Id) {
+    let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ctx, id, true);
+    state.set_open(true);
+    state.store(ctx);
+}
+
+/// Whether the + key is pressed for the row whose response is `row`, a row
+/// with no + of its own whose + is another row's: while it has the
+/// keyboard, or while nothing has it and the row is `chosen`.
+pub(super) fn plus_pressed(ui: &egui::Ui, row: &egui::Response, chosen: bool) -> bool {
+    let ours = row.has_focus() || (chosen && ui.memory(|m| m.focused().is_none()));
+    ours && plus_keys(ui)
 }
 
 /// The rows branch row `id` holds, `body`, drawn while it is open; folded,
@@ -822,7 +852,7 @@ pub(super) fn row(ui: &mut egui::Ui, mut row: Row<'_>) -> Drawn {
         plus_button(
             ui,
             (id, plus),
-            (adds, at_rest),
+            (adds, at_rest, row.keyed),
             (&response, hovered || selected, selected),
         );
     }
@@ -1013,7 +1043,7 @@ fn playhead_mark(ui: &mut egui::Ui, at: egui::Pos2) {
 fn plus_button(
     ui: &mut egui::Ui,
     (id, rect): (egui::Id, egui::Rect),
-    (adds, at_rest): (Adds<'_>, bool),
+    (adds, at_rest, keyed): (Adds<'_>, bool, bool),
     (row, lit, chosen): (&egui::Response, bool, bool),
 ) {
     let plus = ui.interact(rect, id.with("plus"), egui::Sense::click());
@@ -1057,7 +1087,7 @@ fn plus_button(
         });
     }
     let plus = plus.on_hover_text(&about);
-    let key = plus_key(ui, chosen, row, &plus);
+    let key = keyed || plus_key(ui, chosen, row, &plus);
     match adds {
         Adds::One(_, add) => {
             if plus.clicked() || key {
@@ -1080,7 +1110,12 @@ fn plus_button(
 fn plus_key(ui: &egui::Ui, chosen: bool, row: &egui::Response, plus: &egui::Response) -> bool {
     let ours =
         row.has_focus() || plus.has_focus() || (chosen && ui.memory(|m| m.focused().is_none()));
-    ours && ui.input(|i| {
+    ours && plus_keys(ui)
+}
+
+/// Whether the + key, or the = key it shares on many keyboards, is pressed.
+fn plus_keys(ui: &egui::Ui) -> bool {
+    ui.input(|i| {
         !i.modifiers.command
             && !i.modifiers.alt
             && (i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals))

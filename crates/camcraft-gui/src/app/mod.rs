@@ -160,6 +160,9 @@ pub struct App {
     /// Where the dock's top was last drawn, or infinity with no job open:
     /// the windows are kept above it ([`App::dock`]).
     dock_top: f32,
+    /// What generates, as the dock had it this frame, laid over the foot of
+    /// the view ([`crate::progress::overlay`]).
+    generating: Option<crate::progress::Strip>,
     /// Whether the log window is open.
     log_open: bool,
     /// Whether the checks window is open.
@@ -231,6 +234,7 @@ impl App {
             themes,
             settings_open: false,
             dock_top: f32::INFINITY,
+            generating: None,
             log_open: said.iter().any(|(level, _)| *level == Level::Error),
             checks_open: false,
             recent,
@@ -1354,10 +1358,11 @@ impl App {
         let ctx = ui.ctx().clone();
         let run_on = self.run_on_choice();
         let auto = self.settings.generate;
-        let asked = match self.docs.get_mut(self.active) {
+        let (asked, generating) = match self.docs.get_mut(self.active) {
             Some(doc) => crate::dock::show(ui, doc, run_on.as_ref(), m, auto),
-            None => Vec::new(),
+            None => (Vec::new(), None),
         };
+        self.generating = generating;
         // What is left above it is the rest of the window: its foot is the
         // dock's top, which the windows keep above next frame.
         self.dock_top = ui.available_rect_before_wrap().bottom();
@@ -1444,6 +1449,13 @@ impl App {
         // Under it, the Display panel's button, and the panel or the legend.
         let (captioned, caption) = self.caption(ui, view_rect);
         let displayed = self.display(ui, view_rect, caption);
+        // Generating, over the foot of the view, on top of what it draws.
+        if let Some(id) = self.docs.get(self.active).map(|d| d.id) {
+            let stops = crate::progress::overlay(ui, view_rect, self.generating.as_ref(), id);
+            for setup in stops {
+                self.once_taken(&ctx, false, move |app, _| app.stop_generating(&setup));
+            }
+        }
         // A frame with a GPU that drew the material uploads whatever of
         // it changed; one that did not leaves it for one that does.
         if drew_live

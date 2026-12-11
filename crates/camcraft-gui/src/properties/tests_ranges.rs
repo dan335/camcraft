@@ -249,7 +249,7 @@ fn every_fields_range_is_the_checks() {
             *y = FixturePlace::At { coordinate: 10.0 };
         }
         doc.select(Selection::Setup(setup.clone()));
-        for k in 0..2_usize {
+        for k in 0..3_usize {
             h.ctx
                 .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
             look(&mut h, &format!("{new:?} clamp, setup tab {k}"), "setup.0");

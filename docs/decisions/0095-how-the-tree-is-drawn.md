@@ -78,6 +78,14 @@ now has a mountain, a surface's peaks. The hole's ringed dot read as a radio
 button, a control; it now has a drill. The box, the wall, the panels, the
 layers, the curve and the file of code were kept.
 
+*Note, 2026-12-11.* A setup's fixtures now have rows of their own
+([decision 0094](0094-tree-groups-and-drag-and-drop.md)), and a fixture
+has a pin, a thing that holds work down. It was chosen from the same icon
+font by drawing the likely ones at 14 px beside the tree's others: the pin
+read at once and cannot be taken for the model's box or the stock's wall.
+A magnet, a hand, a stamp, a nut and a lock were drawn too: the stamp and
+the hand were not clear at that size, and the rest say something else.
+
 **Status in one column.** A setup's, an operation's and an NC program's
 status stand in one column at the right end of the tree, just left of the +,
 the same way on every row; each says what it is on hovering, a setup's

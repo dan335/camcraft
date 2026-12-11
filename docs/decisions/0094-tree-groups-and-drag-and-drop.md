@@ -135,3 +135,22 @@ a glance, and give each its own + where the one + offered both. Dragging is
 how a tree is reordered and filled everywhere else a person has used one;
 the menu items make every drag possible without a mouse, and the shared
 commands mean a drop and its menu item cannot differ.
+
+## Later: a setup's groups (2026-12-11)
+
+A setup now has two groups under it, built by the same rule as a layout's:
+**Operations**, which holds the operations as the setup did, with its +,
+reordering and dragging between setups as before, and takes an operation let
+go on it, to its end; and **Fixtures**, a row a fixture, a click on one
+selecting it (`Selection::Fixture`), which shows its setup's panel on the
+Fixtures tab with its card brought into sight and its fixture lit in the
+view. Fixtures' + offers what the tab's **Add** offers, and a fixture's
+right-click menu its card's **Duplicate** and **Remove**. Each group shows
+when empty and says *none*, as a layout's do; the setup's line that said it
+had no operations yet is gone with it. The setup's own row has no + now,
+as a layout's has none: its groups have them. Its right-click menu still
+adds an operation, and the + key on it, or on it chosen, opens its
+Operations' menu, opening the setup first where it is folded. It still takes a dropped setup, operation or
+layout. No row was added for the layout a setup cuts: the setup's row
+already names it where the job has more than one. Operations stand one
+level deeper than they did.

@@ -64,47 +64,61 @@ fn row_and_plus(h: &Harness<'_, Document>, label: &str, plus: &str) -> (egui::Re
     (row, plus)
 }
 
-/// A section's + shows at rest; a setup's shows while it is selected,
-/// hovered or has the keyboard, and not otherwise. Tab from the row reaches
-/// its + all the same, and the + key on it opens what it adds.
+/// The lowest row labelled `label`: the copy's group, under the
+/// setup's.
+fn lowest<'h>(h: &'h Harness<'_, Document>, label: &'h str) -> egui_kittest::Node<'h> {
+    h.query_all_by(|n| n.label().as_deref() == Some(label))
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap_or_else(|| panic!("no row '{label}'"))
+}
+
+/// A section's + shows at rest, as does a group's holding nothing; one
+/// holding something shows its + while it is hovered or has the keyboard,
+/// and not otherwise. Tab from the row reaches its + all the same, and the +
+/// key on it opens what it adds. A setup's own row has none: its groups
+/// have them, as a layout's do.
 #[test]
 fn a_rows_plus_shows_when_it_is_wanted() {
-    let mut h = tree(360.0, |_| {});
+    let mut h = tree(360.0, |doc| {
+        doc.setup_mut("top copy").unwrap().fixtures.clear();
+    });
     let shown = |h: &Harness<'_, Document>, rect: egui::Rect| plusses_shown(h).contains(&rect);
+    let on_line = |h: &Harness<'_, Document>, row: egui::Rect, plus: &str| {
+        h.get_all_by_label(plus)
+            .map(|n| n.rect())
+            .find(|p| (p.center().y - row.center().y).abs() < 2.0)
+    };
 
-    // At rest: the sections' +'s, and the selected setup's.
+    // At rest: the sections' +'s, and an empty group's.
     let (_, section) = row_and_plus(&h, "Setups", "New setup");
-    let (_, top) = row_and_plus(&h, "top", "add an operation");
-    let (copy_row, copy) = row_and_plus(&h, "top copy", "add an operation");
     assert!(shown(&h, section), "a section's + always shows");
-    assert!(shown(&h, top), "the selected setup's + shows");
-    assert!(!shown(&h, copy), "another setup's + is hidden at rest");
+    let empty = on_line(&h, lowest(&h, "Fixtures").rect(), "add a fixture").unwrap();
+    assert!(shown(&h, empty), "an empty group's + always shows");
+    let top = button(&h, "top").rect();
+    assert!(
+        on_line(&h, top, "add an operation").is_none(),
+        "a setup's row has no +"
+    );
+    let copy_row = lowest(&h, "Operations").rect();
+    let copy = on_line(&h, copy_row, "add an operation").unwrap();
+    assert!(!shown(&h, copy), "a group's + is hidden at rest");
 
     // Hovered.
     h.hover_at(copy_row.center());
     h.run_steps(2);
-    assert!(shown(&h, copy), "the hovered setup's + shows");
+    assert!(shown(&h, copy), "the hovered group's + shows");
     h.hover_at(egui::pos2(copy_row.center().x, 790.0));
     h.run_steps(2);
     assert!(!shown(&h, copy), "hidden again once the pointer leaves");
 
-    // Selected.
-    h.state_mut().select(Selection::Setup("top copy".into()));
-    h.run_steps(2);
-    assert!(shown(&h, copy), "the selected setup's + shows");
-    assert!(!shown(&h, top), "the other's is hidden once it is not");
-    h.state_mut().select(Selection::Setup("top".into()));
-    h.run_steps(2);
-    assert!(!shown(&h, copy));
-
     // The keyboard on the row, then Tab to its +: shown, and the + key on
     // it opens its menu.
-    button(&h, "top copy").focus();
+    lowest(&h, "Operations").focus();
     h.run_steps(2);
     assert!(shown(&h, copy), "the + of the row with the keyboard shows");
     h.key_press(egui::Key::Tab);
     h.run_steps(2);
-    let id = egui::Id::new(("tree setup", h.state().id, "top copy")).with("plus");
+    let id = egui::Id::new(("tree setup operations", h.state().id, "top copy")).with("plus");
     assert_eq!(
         h.ctx.memory(|m| m.focused()),
         Some(id),

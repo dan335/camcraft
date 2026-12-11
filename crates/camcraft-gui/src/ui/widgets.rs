@@ -86,6 +86,8 @@ pub enum Icon {
     Holes,
     /// An NC program: Lucide's file-code.
     NcProgram,
+    /// A fixture, a thing holding the work down: Lucide's pin.
+    Fixture,
 }
 
 impl Icon {
@@ -127,6 +129,7 @@ impl Icon {
             Icon::Outline => '\u{e38b}',
             Icon::Holes => '\u{e58d}',
             Icon::NcProgram => '\u{e0c3}',
+            Icon::Fixture => '\u{e259}',
         }
     }
 

@@ -28,6 +28,7 @@ mod stock;
 mod variables;
 mod work_zero;
 
+pub(crate) use fixtures::add_menu as add_fixture_menu;
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
 pub use output::output_dot;
 pub(crate) use parts::size_text;
@@ -217,7 +218,24 @@ pub fn show(
             }
         }
         Selection::Setup(name) => {
-            fixture = setup::show(ui, doc, m, &name, (picks, open.checks), &mut actions);
+            fixture = setup::show(
+                ui,
+                doc,
+                m,
+                (&name, None),
+                (picks, open.checks),
+                &mut actions,
+            );
+        }
+        Selection::Fixture(name, chosen) => {
+            fixture = setup::show(
+                ui,
+                doc,
+                m,
+                (&name, Some(&chosen)),
+                (picks, open.checks),
+                &mut actions,
+            );
         }
         Selection::Operation(setup, index) => {
             operation_tab = operation::show(
@@ -1104,7 +1122,8 @@ mod tests {
                 Selection::Setup(setup.clone()),
                 Some(0_usize),
             ),
-            ("setup's position", Selection::Setup(setup.clone()), Some(1)),
+            ("setup's fixtures", Selection::Setup(setup.clone()), Some(1)),
+            ("setup's position", Selection::Setup(setup.clone()), Some(2)),
             ("NC program", Selection::Output("masso".into()), None),
             ("NC programs", Selection::Outputs, None),
             ("layout", Selection::Layout("Layout 1".into()), None),

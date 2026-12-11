@@ -137,7 +137,8 @@ fn a_model_of_the_job_is_laid_from_the_models_group() {
     );
 }
 
-/// A setup's + opens the groups of operations, as its right-click menu does.
+/// A setup's Operations + opens the groups of operations, as the setup's
+/// right-click menu does.
 #[test]
 fn a_setup_offers_its_operations() {
     let mut h = tree(360.0);
@@ -194,6 +195,48 @@ fn the_plus_key() {
         h.query_by_label("Add model files…").is_some(),
         "its menu is open"
     );
+}
+
+/// A setup has no + of its own: the + key on it, or on it chosen while
+/// nothing has the keyboard, opens its Operations' menu, the setup opened
+/// first where it was folded; Enter on an operation adds it.
+#[test]
+fn the_plus_key_on_a_setup_adds_an_operation() {
+    let mut h = tree(360.0);
+    let count = h.state().0.job.setups[0].operations.len();
+    let setup_id = egui::Id::new(("tree setup", h.state().0.id, "top"));
+    let surrender = |h: &mut Harness<'_, (Document, Vec<BrowserAction>)>| {
+        h.ctx.memory_mut(|m| {
+            if let Some(id) = m.focused() {
+                m.surrender_focus(id);
+            }
+        });
+        h.run_steps(2);
+    };
+    for folded in [false, true] {
+        if folded {
+            let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+                &h.ctx, setup_id, true,
+            );
+            state.set_open(false);
+            state.store(&h.ctx);
+        }
+        h.state_mut().0.selection = Selection::Setup("top".into());
+        h.key_press(egui::Key::Escape);
+        surrender(&mut h);
+        assert!(h.query_by_label_contains("3D").is_none(), "no menu yet");
+        h.key_press(egui::Key::Plus);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label_contains("3D").is_some(),
+            "folded {folded}: the + key on the setup opens its Operations' menu"
+        );
+        assert!(look::is_open(&h.ctx, setup_id), "the setup is open");
+    }
+    h.get_by_label_contains("3D").click();
+    h.run_steps(2);
+    press(&mut h, "Contour");
+    assert_eq!(h.state().0.job.setups[0].operations.len(), count + 1);
 }
 
 /// Every + is at the right end of the tree, in one column, past the end of

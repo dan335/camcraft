@@ -135,8 +135,8 @@ were refused, each of which selects the setup; the Checks window shows the
 setup in hand. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
 Setups row's (*Generate all again*). Programs are written from the tree's NC programs group
-([Posting](#posting)). Operations are in three groups, in a setup's + and
-its right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
+([Posting](#posting)). Operations are in three groups, in a setup's
+Operations + and its right-click menu alike: 2D (face, 2D adaptive clearing, pocket,
 profile, slot, trace, thread, bore, circular, engrave, 2D chamfer), 3D
 (adaptive clearing, pocket clearing, then parallel, scallop, 3D spiral,
 grain finish, contour, ramp, flat, pencil, project, morph, spiral, radial and morphed
@@ -181,26 +181,32 @@ variable's sliders, a named number to change; a box for a model, wherever it sta
 stock; panels for a layout; three axes with arrowheads for a setup; for an operation its
 family's, layers for clearing, a mountain for a finish over the surface, a
 curve for one along an outline in 2D, a drill for holes; and a page
-of code for an NC program. An operation's place stands quiet before its
+of code for an NC program; and a pin for a fixture, a thing holding the
+work down. An operation's place stands quiet before its
 name.
 
 A row that can have something added has a + at the right end of the
 tree, the +'s in one column: Variables, Models, Layouts and each layout's
-Stocks and Models, Setups and each setup, and NC programs. A heading's +
-always shows, as does a layout's empty Stocks or Models'; a thing's shows
+Stocks and Models, Setups and each setup's Operations and Fixtures, and NC
+programs. A heading's + always shows, as does an empty group's; a
+thing's shows
 while its row is under the pointer, chosen, or has the keyboard, and Tab
 reaches it all the same. Where the row adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
 stock*, *New setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
 same words as the row's right-click menu: Models' *Add models…* and *Add
 box*, a layout's Models' the job's models it does not lay and *Add model
-files…*, a setup's groups of operations.
+files…*, a setup's Operations the groups of operations, its Fixtures'
+*Box*, *Cylinder* and the models that can be a fixture, as the Fixtures
+tab's **Add** offers.
 In a narrow tree the name wins: the second-rank words give way, the
 leftmost first, and what gave way is said on hovering the row; only then is
 a long name shortened, and never under the +. From the keyboard, Space or
 Enter presses a + that has the keyboard, and the **+** key (or **=**, on the
 same key on many keyboards) presses the + of the row that has the keyboard,
-or of the row chosen while nothing has it; a menu it opens is gone through
+or of the row chosen while nothing has it; on a setup, which has no + of its
+own, it opens its Operations' menu, the setup opened first where it is
+folded; a menu it opens is gone through
 with the arrow keys, and Enter picks. Generating every setup again stays in
 the Setups heading's right-click menu: no small picture says it without
 meaning something else in the app.
@@ -210,12 +216,13 @@ Models, the shapes the job's files hold; Layouts, each layout with two
 groups under it, Stocks, what its models are cut from, and Models, each
 where it sits on its stocks
 ([decision 0091](decisions/0091-layouts.md),
-[decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)); Setups, each setup with its
-operations; and
+[decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)); Setups, each setup with two
+groups under it, Operations, in the order they cut, and Fixtures, the
+clamps, screws, vises and jigs on the table, a row each; and
 NC programs, the job's programs for its machines (its outputs, `[[output]]`
 in the job file), each with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
-layout's two groups are small quiet lines, lighter than a heading and with
-no picture; one holding nothing says *none*, keeps its +, and still takes
+layout's and a setup's two groups are small quiet lines, lighter than a
+heading and with no picture; one holding nothing says *none*, keeps its +, and still takes
 what is dropped on it. Each is a heading that only folds: a click anywhere
 on it folds or opens it, as its chevron does, and selects nothing, there
 being nothing of the group's own to show; under the pointer only its
@@ -233,10 +240,14 @@ its Stocks for *New stock* and its Models for what its + offers; a stock to
 duplicate it, move or copy it to another layout (*Move to*, *Copy to*) or
 remove it; a layout's model to move or copy it to another layout or for
 *Take out of layout*; one of the job's models for *Lay in* a layout, *Move
-up* and *Move down*. Selecting a model under Models
+up* and *Move down*; a setup's Operations for what its + offers, its
+Fixtures for the same, and a fixture to duplicate or remove it, as its card
+does.
+Selecting a fixture shows its setup's panel on the Fixtures tab, its card
+brought into sight and its fixture lit in the view. Selecting a model under Models
 shows it alone in the view, as its file has it; selecting a layout, one of
 its stocks or one of its models shows that layout alone, in its own
-coordinates, its blocks and every model; selecting a setup, or one of its operations, shows the setup
+coordinates, its blocks and every model; selecting a setup, or one of its operations or fixtures, shows the setup
 with every place ([The view](#the-view)). Each variable
 shows what it comes to beside its name, and is red, with why on hovering,
 where it cannot be worked out; right-click Variables to add one, a variable
@@ -619,9 +630,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     block, and generated after it; where the job refuses the start, as after
     a place is added to one of the two, the reason is said there instead. A copy of a setup starts
     where its original does; a new setup, and the setting put back, starts
-    from a fresh block. Under that, **Fixtures**
-    ([decision 0080](decisions/0080-fixtures.md)), the clamps, screws and
-    vises standing on the table, a card each: its name, which can be changed,
+    from a fresh block.
+  - *Fixtures*, its count the number of fixtures
+    ([decision 0080](decisions/0080-fixtures.md)). Its first line says what
+    they are: *Fixtures are the clamps, screws, vises and jigs on the table
+    during this setup. camcraft keeps the tool clear of them and fails a
+    program that would hit one.* Then a card each: its name, which can be changed,
     and its shape. A box has its size along X and Y and its angle, a
     cylinder its diameter, a model fixture which of the job's models it is,
     any of them, the setup's own too, since it has its own position
@@ -648,8 +662,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     these is one step to undo, named for the fixture and the setup (*add
     fixture clamp to setup top*), and a changed fixture puts the setup out
     of date. The card under the pointer, or holding the field being edited,
-    is lit in the view, its fixture drawn in the amber of picked faces. A model renamed or removed says in the log which
-    fixtures went with it.
+    is lit in the view, its fixture drawn in the amber of picked faces; else
+    the fixture selected in the tree, whose card is brought into sight when
+    it is selected. A fixture added, here or in the tree, is selected, so its
+    card shows on this tab; picking one on the stock opens this tab too.
+    Another tab chosen while a fixture is selected selects its setup. A
+    model renamed or removed says in the log which fixtures went with it.
   - *Position*, its count the number of places: its **places**, a card
     each, *Place 1*, *Place 2* and on ([decision 0091](decisions/0091-layouts.md)).
     A place is one spot on the bed where the setup stands a layout, one way
@@ -1173,21 +1191,29 @@ over the material and cut into it in order, so the result is the same as one
 after another. Generating takes every core but one, which keeps the window
 drawing.
 
-While it runs, half a second in, the dock shows it as bars under its line
-([Simulate and the dock](#simulate-and-the-dock)): one for everything
-generating, its percent and for how long, then one for each setup
-generating or waiting its turn, split into its operations, each an equal
-share. An operation made, or kept from the run before (drawn quiet), is
+While it runs, half a second in, it fades in over the foot of the 3D view
+([Simulate and the dock](#simulate-and-the-dock)), on a dark band so it
+reads over whatever the view shows: a thin bar for everything generating,
+its percent and for how long, and a line saying what is being done (*Setup
+'top': 2. finish 25% · cutting. 1 more is waiting its turn.*). Under them,
+where more than one setup is generating or waiting, or while the pointer is
+over the band, or after its arrow was clicked, there is a row for each
+setup, up to four (fewer where the view is low), split into its operations,
+each an equal share; the rest are counted under them. An operation made, or kept from the run before (drawn quiet), is
 full; the one in work fills as it goes and is named at the row's right with
 its percent and whether it is working out its passes or cutting them; the
 others' names are in their segments where they fit, and on hovering where
 not. While a setup lays out its models and stock nothing yet measures it,
 and its bar says so rather than show a number. A setup waiting its turn
-says for which. Once all is generated the bars stay a moment at full; a run
-stopped or failed goes at once, the line saying *Stopping* while its work
-winds down. **Stop** at the line's right stops it, or
-**Stop all** where more than one shows, which stops those waiting too; each
-setup's row has its own Stop where there is more than one. The tree says
+says for which. Once all is generated the band stays a moment at full,
+then fades out; a run stopped or failed goes at once, the dock's line
+saying *Stopping* while its work winds down, or why it failed. **Stop**, at
+the dock line's right end where *Generate* is when nothing generates, stops
+it, or **Stop all** where more than one shows, which stops those waiting
+too; each setup's row has its own Stop where there is more than one. The
+band takes the pointer only on its arrow and its Stops: a drag that starts
+on it turns the view, and a click on it reaches the view under it. The
+dock itself never changes its size or what is where while generating. The tree says
 the same on each row being worked on, the setup's and each operation's, a
 thin bar with the percent, or *verifying* and *checking* once its
 operations are made; an operation waiting for those before it has a hollow
@@ -1415,14 +1441,16 @@ line: the switch; what the setup shown is, *Generated*, *Out of date*,
 *Generating it failed* and why, each saying more on hover; beside *Generated*, what its run found,
 *Verified: no gouges.*, or in red *NOT verified* with how many columns it
 gouged and the deepest, and how many rapid moves went through the stock,
-by operation on hover; *Generate* where it is not generated or out of
-date and no setup of the job is generating; and at the right *as run on*,
-where the setup is written for more than one machine. A model or a layout
-shown, the line says it has no program, as programs belong to setups. While anything of the
-job generates, the line has Stop at its right and the generating bars under
-it ([Running and checking](#running-and-checking)), above the transport with Simulate on; they
-take the window's width, never more than half of what the dock may, and
-scroll past four setups.
+by operation on hover; at the right *as run on*, where the setup is written
+for more than one machine; and at the right end one place, the same width
+whatever it holds, for *Generate*, where the setup is not generated or out
+of date and no setup of the job is generating, and for *Stop* while
+anything generates. A model or a layout shown, the line says it has no
+program, as programs belong to setups. Generating never changes the dock:
+it shows over the foot of the view instead
+([Running and checking](#running-and-checking),
+[decision 0101](decisions/0101-generating-over-the-view.md)), at most 212
+points tall, with Simulate on or off.
 
 Simulate on, under the line: start, previous operation, step back, play
 backwards, play, step on, next operation and end, the estimated machining

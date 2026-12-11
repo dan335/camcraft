@@ -107,7 +107,7 @@ fn a_work_zero_on_a_model_at_two_places_is_refused_where_it_is_set() {
     let mut h = panel(doc);
     // The work zero is on the Position tab.
     h.ctx
-        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1usize));
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2usize));
     h.run();
     h.run();
     assert!(

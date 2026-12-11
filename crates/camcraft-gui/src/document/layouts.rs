@@ -122,12 +122,14 @@ impl Document {
         self.job.layout(layout).map(|l| l.name.as_str())
     }
 
-    /// The setup in hand: the one selected, or whose operation is, else the
+    /// The setup in hand: the one selected, or whose operation or fixture is, else the
     /// one the view shows, else the first.
     pub fn setup_in_hand(&self) -> Option<String> {
         let exists = |s: &String| self.setup(s).is_some();
         match &self.selection {
-            Selection::Setup(s) | Selection::Operation(s, _) => Some(s.clone()),
+            Selection::Setup(s) | Selection::Operation(s, _) | Selection::Fixture(s, _) => {
+                Some(s.clone())
+            }
             _ => None,
         }
         .filter(exists)

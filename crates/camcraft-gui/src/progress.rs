@@ -1,8 +1,9 @@
-//! Generating, shown as bars ([decision 0093], as built: generating in the
-//! dock): in the dock while anything generates, one bar for all, then one
-//! for each run in flight or waiting its turn, split into its operations,
-//! the one under way named with how far it has got; and in the tree, a thin
-//! bar on the row of each setup and operation being worked on.
+//! Generating, shown as bars ([decision 0101]): laid over the foot of the 3D
+//! view while anything generates, so the dock under it keeps its size; one
+//! thin bar for all, words saying what is being done, and a row for each
+//! run in flight or waiting its turn, split into its operations, the one
+//! under way named with how far it has got; and in the tree, a thin bar on
+//! the row of each setup and operation being worked on.
 //!
 //! Every bar is as honest as what it measures: each operation of a run an
 //! equal share, as the percent counts it; one laying out, with nothing yet
@@ -11,7 +12,7 @@
 //! [`APPEAR`], so a run that is over at once does not flash; and stays
 //! [`LINGER`] at full once what it made is done, so its end is seen.
 //!
-//! [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
+//! [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
 
 use std::time::{Duration, Instant};
 
@@ -41,6 +42,30 @@ const BAR: f32 = 15.0;
 
 /// The height of the bar for all.
 const ALL: f32 = 6.0;
+
+/// How long the overlay takes to fade in, and out.
+pub const FADE: Duration = Duration::from_millis(200);
+
+/// The most runs given a row each; more are counted under them.
+const ROWS_MOST: usize = 4;
+
+/// The overlay's margin inside its scrim.
+const PAD: f32 = 8.0;
+
+/// The height of the overlay's first line: the bar for all.
+const HEAD: f32 = 20.0;
+
+/// The height of a line of words in the overlay.
+const WORDS: f32 = 18.0;
+
+/// The widest the overlay is, however wide the view.
+const WIDEST: f32 = 820.0;
+
+/// How much of the scrim's colour covers the view under it.
+const SCRIM: f32 = 0.9;
+
+/// The room the button opening a run's row takes.
+const TOGGLE: f32 = 24.0;
 
 /// The thin bar of a row of the tree: its width and height.
 pub const ROW_BAR: egui::Vec2 = egui::vec2(28.0, 3.0);
@@ -139,97 +164,323 @@ fn full(bar: &Bar) -> Bar {
     bar
 }
 
-/// The strip, at most `most` tall: the bar for all, then a bar for each
-/// run, scrolled past what fits. Each run's has its own Stop where there is
-/// more than one. The setups whose Stop was pressed.
-pub fn strip(ui: &mut egui::Ui, strip: &Strip, most: f32) -> Vec<String> {
+/// What the overlay keeps from frame to frame, for one job: the strip last
+/// shown, so it can fade out after it has gone; where it was drawn, so the
+/// pointer over it shows each run's row; and whether its rows were opened by
+/// a click.
+#[derive(Debug, Clone, Default)]
+struct Over {
+    last: Option<Strip>,
+    rect: Option<egui::Rect>,
+    opened: bool,
+}
+
+/// Generating, laid over the foot of the 3D view `view` for job `job`
+/// ([decision 0101]): a thin bar for all, its percent and time, and words
+/// saying what is being done, on a scrim; under them a row for each run
+/// where there are several, or where the pointer is over it or its rows
+/// were opened, four at the most. It fades in once `strip` shows, stays
+/// while it lingers at full, and fades out after; with animations off, it
+/// comes and goes at once. Only its own controls take the pointer: it is
+/// drawn in the view's own `ui`, after the view, its text not selectable,
+/// so a drag that starts on it turns the view. The setups whose Stop was
+/// pressed.
+///
+/// [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
+pub fn overlay(
+    ui: &mut egui::Ui,
+    view: egui::Rect,
+    strip: Option<&Strip>,
+    job: u64,
+) -> Vec<String> {
+    let ctx = ui.ctx().clone();
+    let id = egui::Id::new(("progress-overlay", job));
+    let mut over: Over = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    if let Some(s) = strip {
+        over.last = Some(s.clone());
+    }
+    let fade = if ui.style().animation_time > 0.0 {
+        FADE.as_secs_f32()
+    } else {
+        0.0
+    };
+    let opacity = ctx.animate_bool_with_time(id.with("fade"), strip.is_some(), fade);
     let mut asked = Vec::new();
-    all_row(ui, strip);
-    let several = strip.bars.len() > 1;
-    // A row is as tall as its Stop.
-    let row = theme::CONTROL_SM + ui.spacing().item_spacing.y;
-    // Four runs in sight at the most, and never more than it is given.
-    #[allow(clippy::cast_precision_loss)]
-    let tall = (row * strip.bars.len().min(4) as f32)
-        .min(most - row)
-        .max(row);
-    egui::ScrollArea::vertical()
-        .id_salt("progress-strip")
-        .max_height(tall)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            for bar in &strip.bars {
-                if run_row(ui, bar, several && !strip.lingering) {
-                    asked.push(bar.setup.clone());
-                }
-            }
-        });
+    let shown = match over.last.clone() {
+        Some(shown) if opacity > 0.0 => shown,
+        _ => {
+            ctx.data_mut(|d| {
+                d.insert_temp(id, Over::default());
+                d.remove::<egui::Rect>(egui::Id::new("progress-overlay-rect"));
+            });
+            return asked;
+        }
+    };
+    let several = shown.bars.len() > 1;
+    let hovered = over
+        .rect
+        .zip(ctx.pointer_hover_pos())
+        .is_some_and(|(r, p)| r.contains(p));
+    // Four rows at the most, and no more than half the view holds.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let fit = ((view.height() / 2.0 - height(ui, 0, true)) / run_height(ui))
+        .floor()
+        .max(1.0) as usize;
+    let rows = if several || hovered || over.opened {
+        shown.bars.len().min(ROWS_MOST).min(fit)
+    } else {
+        0
+    };
+    let more = shown.bars.len().saturating_sub(rows);
+    let rect = place(ui, view, rows, rows > 0 && more > 0);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("progress-overlay", job))
+            .max_rect(rect.shrink(PAD))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_opacity(opacity);
+    // What is drawn in it, for a picture to tell it from what is under it.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("progress-overlay-ui"), child.unique_id()));
+    child.style_mut().interaction.selectable_labels = false;
+    // The scrim, so its words read over whatever the view shows.
+    child.painter().rect(
+        rect,
+        theme::RADIUS_SM,
+        theme::egui_color(theme::surface_1()).gamma_multiply(SCRIM),
+        egui::Stroke::new(1.0, theme::egui_color(theme::border())),
+        egui::StrokeKind::Inside,
+    );
+    let cols = Cols::of(rect.width() - 2.0 * PAD);
+    if all_row(
+        &mut child,
+        &shown,
+        cols,
+        !several && !shown.lingering,
+        over.opened,
+    ) {
+        over.opened = !over.opened;
+    }
+    child.add(
+        egui::Label::new(widgets::hint_text(now_doing(&shown)))
+            .truncate()
+            .selectable(false),
+    );
+    if rows > 0 {
+        child.add_space(theme::SPACE_1);
+        asked = runs(&mut child, &shown, rows, cols);
+        if more > 0 {
+            child.label(widgets::hint_text(format!("and {more} more")));
+        }
+    }
+    over.rect = Some(rect);
+    ctx.data_mut(|d| d.insert_temp(id, over));
+    // Where it was drawn, for a picture and a test to find it.
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("progress-overlay-rect"), rect));
     asked
 }
 
-/// The bar for all, under the dock's line: how far every run has got
-/// together, and for how long.
-fn all_row(ui: &mut egui::Ui, strip: &Strip) {
+/// The room left under the band: the view's line saying how to move it
+/// stays in sight below it.
+const UNDER: f32 = 28.0;
+
+/// Where the overlay is drawn in the view `view`, with `rows` runs' rows
+/// and a line counting the rest where `more`: across the view's foot, above
+/// its line saying how to move it, a margin from its sides, no wider than
+/// [`WIDEST`].
+fn place(ui: &egui::Ui, view: egui::Rect, rows: usize, more: bool) -> egui::Rect {
+    let width = (view.width() - 2.0 * theme::SPACE_3).clamp(0.0, WIDEST);
+    let height = height(ui, rows, more).min(view.height() - theme::SPACE_3 - UNDER);
+    egui::Rect::from_min_size(
+        egui::pos2(
+            view.center().x - width / 2.0,
+            view.bottom() - UNDER - height,
+        ),
+        egui::vec2(width, height),
+    )
+}
+
+/// How tall the overlay is with `rows` runs' rows, and a line counting the
+/// rest where `more`.
+fn height(ui: &egui::Ui, rows: usize, more: bool) -> f32 {
+    let gap = ui.spacing().item_spacing.y;
+    let line = HEAD + gap + WORDS;
+    #[allow(clippy::cast_precision_loss)]
+    let rows = if rows > 0 {
+        theme::SPACE_1 + gap + rows as f32 * run_height(ui)
+    } else {
+        0.0
+    };
+    let more = if more { WORDS + gap } else { 0.0 };
+    2.0 * PAD + line + rows + more
+}
+
+/// The most the overlay is ever: four runs' rows and the line under them.
+#[cfg(test)]
+fn most_height(ui: &egui::Ui) -> f32 {
+    height(ui, ROWS_MOST, true)
+}
+
+/// How tall a run's row is: as tall as its Stop.
+fn run_height(ui: &egui::Ui) -> f32 {
+    theme::CONTROL_SM + ui.spacing().item_spacing.y
+}
+
+/// The widths of the columns naming each run and saying what it does, in an
+/// overlay `width` wide: as they are where there is room, less where the
+/// view is narrow, so the bars between them keep a width to be read.
+#[derive(Debug, Clone, Copy)]
+struct Cols {
+    names: f32,
+    doing: f32,
+}
+
+impl Cols {
+    fn of(width: f32) -> Self {
+        Self {
+            names: NAMES.min(width * 0.25),
+            doing: DOING.min(width * 0.32),
+        }
+    }
+}
+
+/// What is being done, in a sentence: the first run in flight and what it
+/// is doing, and how many more there are; or, lingering, what was generated.
+fn now_doing(strip: &Strip) -> String {
+    let n = strip.bars.len();
+    if strip.lingering {
+        return match strip.bars.as_slice() {
+            [one] => format!("Setup '{}' is generated.", one.setup),
+            _ => format!("{n} setups are generated."),
+        };
+    }
+    let first = strip
+        .bars
+        .iter()
+        .find(|b| b.since.is_some())
+        .or_else(|| strip.bars.first());
+    let Some(first) = first else {
+        return String::new();
+    };
+    let now = format!("Setup '{}': {}.", first.setup, doing(first));
+    let waiting = strip.bars.iter().filter(|b| b.since.is_none()).count();
+    let others = n - 1;
+    let waiting = if first.since.is_none() {
+        waiting.saturating_sub(1)
+    } else {
+        waiting
+    };
+    match (others, waiting) {
+        (0, _) => now,
+        (1, 0) => format!("{now} 1 more is generating."),
+        (o, 0) => format!("{now} {o} more are generating."),
+        (1, 1) => format!("{now} 1 more is waiting its turn."),
+        (o, w) if w == o => format!("{now} {w} more are waiting their turn."),
+        (o, w) => format!("{now} {} more are generating, and {w} waiting.", o - w),
+    }
+}
+
+/// The bar for all: how far every run has got together, and for how long;
+/// with a button opening each run's row at its right where `toggle`, the
+/// rows `opened` or not. Whether it was pressed.
+fn all_row(ui: &mut egui::Ui, strip: &Strip, cols: Cols, toggle: bool, opened: bool) -> bool {
     let share = if strip.lingering {
         Some(1.0)
     } else {
         overall(&strip.bars)
     };
-    ui.horizontal(|ui| {
-        let title = if strip.lingering {
-            "Generated"
-        } else {
-            "Generating"
-        };
-        fixed(ui, NAMES, |ui| {
-            ui.label(egui::RichText::new(title).strong())
-                .help(&app::GENERATING);
-        });
-        let width = (ui.available_width() - DOING - ui.spacing().item_spacing.x).max(40.0);
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(width, ALL), egui::Sense::hover());
-        let said = match share {
-            Some(s) => format!("{} of everything generating", percent(s)),
-            None => "laying out: nothing yet to measure".into(),
-        };
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::ProgressIndicator, true, &said)
-        });
-        track(ui, rect, share);
-        let time = strip.since.map(widgets::elapsed);
-        let text = match (share, time) {
-            (Some(s), Some(t)) => format!("{} · {t}", percent(s)),
-            (Some(s), None) => percent(s),
-            (None, Some(t)) => format!("laying out · {t}"),
-            (None, None) => "laying out".into(),
-        };
-        fixed(ui, DOING, |ui| {
-            ui.label(widgets::mono(text, theme::TEXT_SM));
-        });
-    });
+    let mut pressed = false;
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), HEAD),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            let title = if strip.lingering {
+                "Generated"
+            } else {
+                "Generating"
+            };
+            fixed(ui, cols.names, |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(title).strong()).selectable(false))
+                    .help(&app::GENERATING);
+            });
+            let button = if toggle { TOGGLE } else { 0.0 };
+            let width =
+                (ui.available_width() - cols.doing - button - 2.0 * ui.spacing().item_spacing.x)
+                    .max(40.0);
+            let (rect, response) =
+                ui.allocate_exact_size(egui::vec2(width, ALL), egui::Sense::hover());
+            let said = match share {
+                Some(s) => format!("{} of everything generating", percent(s)),
+                None => "laying out: nothing yet to measure".into(),
+            };
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::ProgressIndicator, true, &said)
+            });
+            track(ui, rect, share);
+            let time = strip.since.map(widgets::elapsed);
+            let text = match (share, time) {
+                (Some(s), Some(t)) => format!("{} · {t}", percent(s)),
+                (Some(s), None) => percent(s),
+                (None, Some(t)) => format!("laying out · {t}"),
+                (None, None) => "laying out".into(),
+            };
+            fixed(ui, cols.doing, |ui| {
+                ui.add(egui::Label::new(widgets::mono(text, theme::TEXT_SM)).selectable(false));
+            });
+            if toggle {
+                let (icon, tip) = if opened {
+                    (widgets::Icon::ChevronDown, "Hide the run's operations.")
+                } else {
+                    (widgets::Icon::ChevronUp, "Show the run's operations.")
+                };
+                pressed = widgets::icon_button(ui, icon, tip).clicked();
+            }
+        },
+    );
+    pressed
+}
+
+/// The first `rows` runs of `strip`, a row each, in columns `cols`. Each
+/// run's row has its own Stop where there is more than one and they are
+/// still generating. The setups whose Stop was pressed.
+fn runs(ui: &mut egui::Ui, strip: &Strip, rows: usize, cols: Cols) -> Vec<String> {
+    let mut asked = Vec::new();
+    let stop = strip.bars.len() > 1 && !strip.lingering;
+    for bar in strip.bars.iter().take(rows) {
+        if run_row(ui, bar, cols, stop) {
+            asked.push(bar.setup.clone());
+        }
+    }
+    asked
 }
 
 /// A run's row: its setup's name and how far it has got, its bar split into
 /// its operations, and what it is doing; with its own Stop where `stop`.
 /// Whether that was pressed.
-fn run_row(ui: &mut egui::Ui, bar: &Bar, stop: bool) -> bool {
+fn run_row(ui: &mut egui::Ui, bar: &Bar, cols: Cols, stop: bool) -> bool {
     let mut pressed = false;
     ui.horizontal(|ui| {
-        fixed(ui, NAMES, |ui| {
+        fixed(ui, cols.names, |ui| {
             let name = match &bar.machine {
                 Some(m) => format!("{} · on {m}", bar.setup),
                 None => bar.setup.clone(),
             };
-            ui.label(name);
+            ui.add(egui::Label::new(name).selectable(false));
             if let Some(s) = bar.share() {
-                ui.label(widgets::hint_text(percent(s)).size(theme::TEXT_SM));
+                ui.add(
+                    egui::Label::new(widgets::hint_text(percent(s)).size(theme::TEXT_SM))
+                        .selectable(false),
+                );
             }
         });
         let button = if stop { 64.0 } else { 0.0 };
         let width =
-            (ui.available_width() - DOING - button - 2.0 * ui.spacing().item_spacing.x).max(40.0);
+            (ui.available_width() - cols.doing - button - 2.0 * ui.spacing().item_spacing.x)
+                .max(40.0);
         segmented(ui, bar, width);
-        fixed(ui, DOING, |ui| {
-            ui.label(widgets::hint_text(doing(bar)))
+        fixed(ui, cols.doing, |ui| {
+            ui.add(egui::Label::new(widgets::hint_text(doing(bar))).selectable(false))
                 .on_hover_text(doing_at_length(bar));
         });
         if stop {
@@ -240,7 +491,7 @@ fn run_row(ui: &mut egui::Ui, bar: &Bar, stop: bool) -> bool {
                 Some(widgets::Icon::Square),
                 "Stop",
             )
-            .on_hover_text(format!("stop generating setup '{}'", bar.setup))
+            .on_hover_text(format!("Stops generating setup '{}'.", bar.setup))
             .clicked();
         }
     });

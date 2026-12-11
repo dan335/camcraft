@@ -68,11 +68,11 @@ pub struct Alone {
 
 impl Showing {
     /// What `selection` shows, where it has a shape: a setup (an operation
-    /// its setup), a layout (a stock or a part its layout) or a model; with
+    /// or a fixture its setup), a layout (a stock or a part its layout) or a model; with
     /// the operation, for an operation.
     pub fn of(selection: &Selection) -> Option<(Self, Option<usize>)> {
         match selection {
-            Selection::Setup(s) => Some((Self::Setup(s.clone()), None)),
+            Selection::Setup(s) | Selection::Fixture(s, _) => Some((Self::Setup(s.clone()), None)),
             Selection::Operation(s, i) => Some((Self::Setup(s.clone()), Some(*i))),
             Selection::Model(m) => Some((Self::Model(m.clone()), None)),
             Selection::Layout(l) | Selection::Stock(l, _) | Selection::Part(l, _) => {

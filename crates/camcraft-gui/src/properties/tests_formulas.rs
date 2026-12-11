@@ -199,7 +199,7 @@ fn a_formula_typed_into_a_field_is_kept() {
     let before = formulas(&doc);
     let mut h = panel(doc, Measure::Metric);
     h.ctx
-        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 1_usize));
+        .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
     h.run();
     // After its one place's position, X, Y and Z, which take numbers only.
     type_into(&mut h, 3, "-target_height");
@@ -372,7 +372,7 @@ pub(super) fn every_panel(
     look(h, "part on a sheet", &format!("layout.0.part.{at}"));
     // A setup's tabs.
     h.state_mut().select(Selection::Setup(setup.into()));
-    for k in 0..2_usize {
+    for k in 0..3_usize {
         h.ctx
             .data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), k));
         look(h, &format!("setup tab {k}"), "setup.0");

@@ -1,6 +1,7 @@
 //! The strip's moments: it appears only once generating has gone on a
 //! moment, stays a moment at full once what it showed is generated, and
-//! goes at once where it was stopped or failed; and what it draws.
+//! goes at once where it was stopped or failed; and what it draws over the
+//! view: its words, its height, its fading, and that it takes no drag.
 
 use std::thread::sleep;
 
@@ -138,6 +139,63 @@ fn what_it_says_is_honest() {
     assert_eq!(doing(&bar("top", 0.25)), "2. finish 25% · cutting");
 }
 
+/// The words under the bar say what is being done: the run in flight and
+/// how many more, or, lingering, what was generated.
+#[test]
+fn the_words_say_what_is_being_done() {
+    let one = Strip {
+        bars: vec![bar("top", 0.25)],
+        since: Some(Instant::now()),
+        lingering: false,
+    };
+    assert_eq!(now_doing(&one), "Setup 'top': 2. finish 25% · cutting.");
+    let mut waiting = bar("second", 0.0);
+    waiting.since = None;
+    let two = Strip {
+        bars: vec![bar("top", 0.25), waiting],
+        ..one.clone()
+    };
+    assert_eq!(
+        now_doing(&two),
+        "Setup 'top': 2. finish 25% · cutting. 1 more is waiting its turn."
+    );
+    let three = Strip {
+        bars: vec![bar("top", 0.25), bar("side", 0.5), bar("bottom", 0.1)],
+        ..one.clone()
+    };
+    assert_eq!(
+        now_doing(&three),
+        "Setup 'top': 2. finish 25% · cutting. 2 more are generating."
+    );
+    let done = Strip {
+        lingering: true,
+        ..one
+    };
+    assert_eq!(now_doing(&done), "Setup 'top' is generated.");
+}
+
+/// The overlay is never taller than four runs' rows and the line counting
+/// the rest, in the app's spacing: 212 points, and less in a view too low
+/// for four, which gets as many rows as half of it holds.
+#[test]
+fn the_overlay_has_a_greatest_height() {
+    let ctx = egui::Context::default();
+    // Each frame's font textures are let go of, as no painter takes them.
+    let frame = |draw: &mut dyn FnMut(&mut egui::Ui)| {
+        ctx.run_ui(egui::RawInput::default(), |ui| draw(ui))
+            .textures_delta
+            .clear();
+    };
+    frame(&mut |ui| theme::apply(ui.ctx()));
+    frame(&mut |ui| {
+        let most = most_height(ui);
+        assert!((most - 212.0).abs() < 0.5, "{most}");
+        assert!(height(ui, 0, false) < height(ui, 1, false));
+        assert!(height(ui, ROWS_MOST, false) < most);
+        println!("the overlay's greatest height: {most} points");
+    });
+}
+
 #[cfg(feature = "ui-snapshots")]
 mod drawn {
     use egui_kittest::Harness;
@@ -163,7 +221,8 @@ mod drawn {
                         fonts = true;
                         return;
                     }
-                    asked.extend(super::strip(ui, &strip, 400.0));
+                    let cols = Cols::of(ui.available_width());
+                    asked.extend(super::runs(ui, &strip, 3, cols));
                 },
                 Vec::new(),
             )
@@ -237,5 +296,62 @@ mod drawn {
                 );
             }
         }
+    }
+
+    /// A drag that starts on the overlay's words turns what is under it, as
+    /// one on the view turns the view: only its own controls take the
+    /// pointer.
+    #[test]
+    fn a_drag_on_it_is_the_views() {
+        let strip = Strip {
+            bars: vec![bar("top", 0.4)],
+            since: Some(Instant::now()),
+            lingering: false,
+        };
+        let mut fonts = false;
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(900.0, 500.0))
+            .build_ui_state(
+                move |ui, dragged: &mut f32| {
+                    if !fonts {
+                        theme::apply(ui.ctx());
+                        fonts = true;
+                        return;
+                    }
+                    let view = ui.available_rect_before_wrap();
+                    let under = ui.allocate_rect(view, egui::Sense::click_and_drag());
+                    *dragged += under.drag_delta().length();
+                    overlay(ui, view, Some(&strip), 7);
+                },
+                0.0,
+            );
+        h.run_steps(3);
+        let over = h
+            .ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("progress-overlay-rect")))
+            .unwrap();
+        let at = egui::pos2(over.left() + PAD + 30.0, over.bottom() - PAD - WORDS / 2.0);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let path = [at, at + egui::vec2(20.0, 0.0), at + egui::vec2(60.0, -10.0)];
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        h.input_mut().events.push(button(at, true));
+        h.step();
+        for p in &path[1..] {
+            h.input_mut().events.push(egui::Event::PointerMoved(*p));
+            h.step();
+        }
+        h.input_mut().events.push(button(path[2], false));
+        h.step();
+        assert!(
+            *h.state() > 30.0,
+            "the drag went to the view: {}",
+            h.state()
+        );
     }
 }

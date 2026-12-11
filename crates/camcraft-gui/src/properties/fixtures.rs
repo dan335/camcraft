@@ -1,10 +1,11 @@
-//! A setup's fixtures, on its Parts tab under its models and stock: a card
+//! A setup's fixtures, on its Fixtures tab: a card
 //! each, its name, its shape and size, where it stands against the stock and
 //! how high, and its clearance; a way to add a box, a round post or one of
 //! the job's models, and to copy or remove each ([decision 0080]).
 //!
 //! The card under the pointer, or holding the field being edited, is lit in
-//! the view.
+//! the view; else the fixture selected in the tree, whose card is brought
+//! into sight when it is selected.
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
@@ -68,13 +69,14 @@ enum Asked {
     Rename(String, String),
 }
 
-/// Setup `setup`'s fixtures, edited; `why_not` says why none can be placed
-/// by picking, where none can. The fixture to light in the view, if any.
+/// Setup `setup`'s fixtures, edited, `chosen` the one selected in the tree;
+/// `why_not` says why none can be placed by picking, where none can. The
+/// fixture to light in the view, if any.
 pub(super) fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
-    setup: &str,
+    (setup, chosen): (&str, Option<&str>),
     (picks, why_not): (ViewPicks<'_>, Option<&str>),
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
@@ -131,6 +133,15 @@ pub(super) fn show(
         .and_then(|f| ui.ctx().read_response(f))
         .map(|r| r.rect);
     let names: Vec<String> = s.fixtures.iter().map(|f| f.name.clone()).collect();
+    // The fixture selected in the tree, its card brought into sight the
+    // frame it is selected, and lit while no other is.
+    let seen = egui::Id::new("fixture-brought-into-sight");
+    let brought = chosen.map(|c| format!("{setup}/{c}"));
+    let in_sight = ui.data(|d| d.get_temp::<Option<String>>(seen)).flatten() == brought;
+    if !in_sight && brought.is_none() {
+        ui.data_mut(|d| d.insert_temp(seen, brought.clone()));
+    }
+    let mut chosen_lit = None;
     for (i, f) in s.fixtures.iter_mut().enumerate() {
         if i > 0 {
             ui.add_space(theme::SPACE_3);
@@ -153,7 +164,16 @@ pub(super) fn show(
         let rect = card.response.rect;
         if ui.rect_contains_pointer(rect) || inside.is_some_and(|r| rect.contains_rect(r)) {
             lit = Some(name);
+        } else if chosen == Some(name.as_str()) {
+            chosen_lit = Some(name);
         }
+        if chosen == Some(f.name.as_str()) && !in_sight {
+            card.response.scroll_to_me(Some(egui::Align::Min));
+            ui.data_mut(|d| d.insert_temp(seen, brought.clone()));
+        }
+    }
+    if lit.is_none() {
+        lit = chosen_lit;
     }
     match asked {
         Some(Asked::Add(new)) => {
@@ -173,6 +193,17 @@ pub(super) fn show(
         None => {}
     }
     lit
+}
+
+/// The Add popup's list for setup `setup`, as the tree's Fixtures group
+/// offers it: the one clicked.
+pub(crate) fn add_menu(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    m: Measure,
+    setup: &str,
+) -> Option<NewFixture> {
+    add_list(ui, m, &doc.fixture_models(setup))
 }
 
 /// What the Add popup says of a new box and a new cylinder, their sizes in

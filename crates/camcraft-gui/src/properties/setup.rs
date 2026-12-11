@@ -1,6 +1,6 @@
-//! A setup's panel: which of its layouts' parts it machines, and what holds
-//! them (Parts: its fixtures are in [`fixtures`]), and where it stands each
-//! layout, which way up, and where zero is (Position). Its stocks are its
+//! A setup's panel: which of its layouts' parts it machines (Models), what
+//! is on the table with them (Fixtures: in [`fixtures`]), and where it stands
+//! each layout, which way up, and where zero is (Position). Its stocks are its
 //! layouts' ([decision 0091]). What the machine is told is its NC programs'
 //! ([decision 0075]): a line says which write it, each a way to it.
 //!
@@ -28,10 +28,16 @@ use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 /// keeps the place.
 const TAB: &str = "setup-tab";
 
-/// The setup's tabs, by their place: what it machines and from what, and
-/// where each layout stands and where zero is.
+/// The setup's tabs, by their place: what it machines and from what, what
+/// is on the table with it, and where each layout stands and where zero is.
 const PARTS: usize = 0;
-const POSITION: usize = 1;
+const FIXTURES: usize = 1;
+const POSITION: usize = 2;
+
+/// What the Fixtures tab says first.
+const FIXTURES_ARE: &str = "Fixtures are the clamps, screws, vises and jigs on the table during this \
+                            setup. camcraft keeps the tool clear of them and fails a program that \
+                            would hit one.";
 
 /// Why a place cannot be copied yet.
 const WAIT: &str = "waits until its models have loaded, to place the copy clear of the others";
@@ -58,24 +64,28 @@ fn standing(
     actions: &mut Vec<PropAction>,
 ) {
     let status = doc.worst_status(name);
-    ui.horizontal(|ui| {
-        ui.label(widgets::hint_text(crate::browser::status_text(status)));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if super::window_button(ui, checks_open, "Checks", "what its checks found") {
-                actions.push(PropAction::ToggleChecks);
-            }
+    // The button first, at the right: the words wrap in the room it leaves.
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+        if super::window_button(ui, checks_open, "Checks", "what its checks found") {
+            actions.push(PropAction::ToggleChecks);
+        }
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+            ui.add(
+                egui::Label::new(widgets::hint_text(crate::browser::status_text(status))).wrap(),
+            );
         });
     });
     ui.add_space(theme::SPACE_3);
 }
 
-/// Setup `name`'s panel. The fixture its Parts tab lights in the view, if
-/// any ([`fixtures::show`]). `checks_open` lights its Checks button.
+/// Setup `name`'s panel, on its Fixtures tab where fixture `chosen` is
+/// selected. The fixture its Fixtures tab lights in the view, if any
+/// ([`fixtures::show`]). `checks_open` lights its Checks button.
 pub(super) fn show(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
-    name: &str,
+    (name, chosen): (&str, Option<&str>),
     (picks, checks_open): (ViewPicks<'_>, bool),
     actions: &mut Vec<PropAction>,
 ) -> Option<String> {
@@ -156,26 +166,32 @@ pub(super) fn show(
         Tab::new("Models")
             .count(machined.len())
             .flagged(machined.is_empty() || stock_names.iter().all(|(_, s)| s.is_empty())),
+        Tab::new("Fixtures").count(s.fixtures.len()),
         Tab::new("Position")
             .count(s.places.len())
             .flagged(origin_lost || overlap.is_some()),
     ];
     let picking = match picks.armed {
-        Some(Slot::Models { .. } | Slot::PlaceFixture { .. }) => Some(PARTS),
+        Some(Slot::Models { .. }) => Some(PARTS),
+        Some(Slot::PlaceFixture { .. }) => Some(FIXTURES),
         Some(Slot::WorkZero { .. }) => Some(POSITION),
         _ => None,
     };
-    let page = widgets::remembered_tabs(ui, egui::Id::new(TAB), &tabs, 0, picking);
-    // Another tab chosen while picking stops it: what is picked is out of sight.
+    // A fixture selected in the tree shows on its tab.
+    let wanted = picking.or(chosen.map(|_| FIXTURES));
+    let page = widgets::remembered_tabs(ui, egui::Id::new(TAB), &tabs, 0, wanted);
+    // Another tab chosen while picking stops it: what is picked is out of
+    // sight. A fixture selected goes out of sight too, and the setup is
+    // what is selected then.
     if picking.is_some_and(|p| p != page) {
         actions.push(PropAction::Disarm);
     }
+    let unchosen = chosen.is_some() && page != FIXTURES;
     // Drawn once the setup's own settings are put back: they edit the job
     // through the document.
     let mut fixtures_shown = false;
     match page {
         PARTS => {
-            fixtures_shown = true;
             let mut list = machined.clone();
             let last = machined.len() == 1;
             names_with(
@@ -250,6 +266,11 @@ pub(super) fn show(
                 );
             }
         }
+        FIXTURES => {
+            fixtures_shown = true;
+            hint(ui, FIXTURES_ARE);
+            ui.add_space(theme::SPACE_3);
+        }
         _ => {
             places(
                 ui,
@@ -281,11 +302,13 @@ pub(super) fn show(
         None if layouts_now != layouts_before => doc.keep_to_places(name),
         None => {}
     }
+    if unchosen {
+        doc.select(Selection::Setup(name.to_string()));
+    }
     if !fixtures_shown {
         return None;
     }
-    ui.add_space(theme::SPACE_4);
-    fixtures::show(ui, doc, m, name, (picks, why_not), actions)
+    fixtures::show(ui, doc, m, (name, chosen), (picks, why_not), actions)
 }
 
 /// Which layout the setup cuts, a row of its own above its tabs ([`places`]

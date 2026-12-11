@@ -255,13 +255,18 @@ pub(super) fn show(
                 let Some(k) = k else {
                     continue;
                 };
-                if ui
-                    .link(format!("See it run on {machine}"))
-                    .on_hover_text(
-                        "Selects the setup and shows how it runs on this program's machine.",
-                    )
-                    .clicked()
-                {
+                // One line, however long the machine's name: cut short with
+                // an ellipsis, and whole on hovering.
+                let see_it = ui
+                    .scope(|ui| {
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        ui.link(format!("See it run on {machine}"))
+                    })
+                    .inner
+                    .on_hover_text(format!(
+                        "Selects the setup and shows how it runs on {machine}."
+                    ));
+                if see_it.clicked() {
                     see = Some(setup.clone());
                 }
                 let Some(entry) = o.setups.get_mut(k) else {

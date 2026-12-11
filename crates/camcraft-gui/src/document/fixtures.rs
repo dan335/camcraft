@@ -154,7 +154,7 @@ fn other_side(place: FixturePlace) -> FixturePlace {
 
 impl Document {
     /// Add a fixture of kind `new` to setup `setup`, after its others, and
-    /// show the setup: a box or a cylinder called "clamp", standing half on
+    /// select it, which shows its setup on the Fixtures tab: a box or a cylinder called "clamp", standing half on
     /// the stock's left side; a model called as it is, standing where the
     /// first of the setup's layouts to have it as a part places it, else
     /// where its file does.
@@ -183,7 +183,7 @@ impl Document {
             *transform = t;
         }
         s.fixtures.push(fixture);
-        self.select(Selection::Setup(setup.to_string()));
+        self.select(Selection::Fixture(setup.to_string(), name.clone()));
         Some(name)
     }
 
@@ -208,25 +208,30 @@ impl Document {
     }
 
     /// Rename fixture `from` of setup `setup` to `to`: no two of a setup's
-    /// fixtures share a name.
+    /// fixtures share a name. Selected, it stays selected.
     pub fn rename_fixture(&mut self, setup: &str, from: &str, to: &str) -> Result<(), String> {
         let Some(s) = self.setup_mut(setup) else {
             return Err(format!("there is no setup '{setup}'"));
         };
         let to = checked_name(to, "fixture", s.fixtures.iter().map(|f| &*f.name), from)?;
-        match s.fixtures.iter_mut().find(|f| f.name == from) {
-            Some(f) => {
-                f.name = to;
-                Ok(())
-            }
-            None => Err(format!("setup '{setup}' has no fixture '{from}'")),
+        let Some(f) = s.fixtures.iter_mut().find(|f| f.name == from) else {
+            return Err(format!("setup '{setup}' has no fixture '{from}'"));
+        };
+        f.name.clone_from(&to);
+        if self.selection == Selection::Fixture(setup.to_string(), from.to_string()) {
+            self.selection = Selection::Fixture(setup.to_string(), to);
         }
+        Ok(())
     }
 
-    /// Remove fixture `name` of setup `setup`.
+    /// Remove fixture `name` of setup `setup`: selected, its setup is
+    /// selected instead.
     pub fn remove_fixture(&mut self, setup: &str, name: &str) {
         if let Some(s) = self.setup_mut(setup) {
             s.fixtures.retain(|f| f.name != name);
+        }
+        if self.selection == Selection::Fixture(setup.to_string(), name.to_string()) {
+            self.selection = Selection::Setup(setup.to_string());
         }
     }
 
