@@ -182,21 +182,24 @@ fn the_moves_read_the_machine_only_where_it_can_change_them() {
     );
 }
 
-/// The moves read the stock's grain only through [`Work::grain`], which
-/// gives it only where [`grain_shapes`] says it can change them, a grain
-/// finish's: the field holding it is named nowhere else in the run. And
-/// the paths after a grain finish follow the grain too, through the
-/// material it leaves.
+/// The moves read the stock's grain only through [`Work::grain`] and
+/// [`Work::grains`], which give it only where [`grain_shapes`] says it can
+/// change them, a grain finish's and a finish's that uses the grain's
+/// direction: the fields holding it are named nowhere else in the run. And
+/// the paths after either follow the grain too, through the material it
+/// leaves.
 ///
 /// [`Work::grain`]: super::operation::Work
+/// [`Work::grains`]: super::operation::Work
 #[test]
 fn the_moves_read_the_grain_only_where_it_can_change_them() {
     let named = named_in_run("stock_grain");
-    // Where it is held, where it is given, and where it is read.
+    // Where each of the two is held, where it is given, and where it is
+    // read.
     assert_eq!(
         named.len(),
-        3,
-        "the grain is named outside Work::grain:\n{}",
+        6,
+        "the grain is named outside Work::grain and Work::grains:\n{}",
         named.join("\n")
     );
     let job: Job = toml::from_str(JOB).unwrap();
@@ -206,6 +209,14 @@ fn the_moves_read_the_grain_only_where_it_can_change_them() {
     assert!(grain_shapes(&ops[0]));
     assert!(reaches_paths(&ops, 1, grain_shapes));
     assert!(!reaches_passes(&ops, 1, grain_shapes), "a parallel finish");
+    // A finish asked to use the grain's direction, its feeds eased against
+    // it; not a roughing, which has no such switch.
+    let mut finish = job.setups[0].operations[1].clone();
+    assert!(!grain_shapes(&finish));
+    finish.passes.use_grain = true;
+    assert!(grain_shapes(&finish));
+    finish.strategy = StrategySpec::named("adaptive").unwrap();
+    assert!(!grain_shapes(&finish));
 }
 
 /// Each line of the run's code, its tests left out, that names `field`

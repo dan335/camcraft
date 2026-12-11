@@ -51,7 +51,7 @@ pub use grain::{
     AGAINST, Band, GrainFigures, GrainReading, Grains, Lean, Meeting, Stretch, TearOut, Travel,
     edge_way, lean,
 };
-pub use window::{SLOT_DEPTH, State, Window, slot_depth, taken};
+pub use window::{SLOT_DEPTH, State, THINNEST, Window, slot_depth, taken};
 
 #[cfg(test)]
 #[allow(

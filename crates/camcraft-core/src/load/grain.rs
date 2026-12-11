@@ -81,10 +81,12 @@ pub enum Band {
 pub struct Lean {
     /// With it, against it, or neither.
     pub band: Band,
-    /// How strongly, from 0 to 1: `2 |(g · s)(g · n)|`, the grain `g`, the
-    /// edge's way `s` and the surface's normal `n`; one on an upright wall
-    /// at 45° to the grain, nothing on level ground, on a wall along the
-    /// grain or square to it. Given in every band.
+    /// How strongly, from 0 to 1, as the surface it leaves is rough
+    /// ([`strength`]): by the angle the fibres meet the surface at, in the
+    /// plane the edge cuts in, as an oak study found the roughness, and by
+    /// how much of them crosses the edge's path rather than lying along its
+    /// edge. Nothing on level ground, on a wall along the grain or square to
+    /// it; one on an upright wall at 60° to it. Given in every band.
     pub strength: f64,
 }
 
@@ -137,8 +139,49 @@ pub fn lean(grain: DVec2, normal: DVec3, spindle: SpindleDirection) -> Lean {
     };
     Lean {
         band,
-        strength: (2.0 * m.abs()).min(1.0),
+        strength: strength(along, out),
     }
+}
+
+/// How rough a surface cut against the grain comes out, by the angle the
+/// fibres meet it at in the plane the edge cuts in, in degrees: none under
+/// 20°, half at 30°, the most at 60°, half again at 80° and none square to
+/// it, straight between. The oak study behind decision 0061 found the
+/// surface roughest from 30° to 80° and its grooves deepest at 60°; under
+/// 20° the fibres lie too nearly in the surface to be told from it, as the
+/// bands have it ([`AGAINST`]). A judgement on its figures, not a fit.
+const ROUGH: [(f64, f64); 5] = [
+    (20.0, 0.0),
+    (30.0, 0.5),
+    (60.0, 1.0),
+    (80.0, 0.5),
+    (90.0, 0.0),
+];
+
+/// How strongly the edge meets the fibres where `along` of the grain's unit
+/// runs along the edge's way and `out` of it out of the surface, from 0 to
+/// 1: [`ROUGH`] at the angle they meet the surface at in the plane the edge
+/// cuts in, `atan(|out| / |along|)`, which on an upright wall is the wall's
+/// turn from the grain; times how much of them lies in that plane,
+/// `√(along² + out²)`, the rest lying along the edge, which shears it
+/// rather than getting under it. On a slope that share grows as it
+/// steepens: the fibres lie in a gentle slope, along the edge that cuts it.
+pub fn strength(along: f64, out: f64) -> f64 {
+    let across = along.hypot(out).min(1.0);
+    if across <= 0.0 {
+        return 0.0;
+    }
+    let angle = out.abs().atan2(along.abs()).to_degrees();
+    let rough = ROUGH
+        .windows(2)
+        .find_map(|w| match w {
+            [(a0, r0), (a1, r1)] if angle >= *a0 && angle <= *a1 => {
+                Some(r0 + (r1 - r0) * (angle - a0) / (a1 - a0))
+            }
+            _ => None,
+        })
+        .unwrap_or(0.0);
+    (rough * across).clamp(0.0, 1.0)
 }
 
 /// How the travel meets the surface the edge makes: whether the edge leaves

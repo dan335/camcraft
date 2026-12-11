@@ -42,6 +42,7 @@ impl StrategySpec {
             tangent_arcs: false,
             feed_optimization: true,
             clears: false,
+            grain: true,
             // Cut out where it would come within a clearance, unless it says
             // otherwise: what it lays is laid where the part says.
             fixtures: KeepsClear::Trimmed,
@@ -265,6 +266,7 @@ impl StrategySpec {
             // round it, so it waits for them to be cut.
             StrategySpec::PocketClearing { .. } => Uses {
                 clears: true,
+                grain: false,
                 rest: true,
                 depths: Depths::Required,
                 entries: &[Entry::Helix, Entry::Ramp, Entry::Plunge],
@@ -283,6 +285,7 @@ impl StrategySpec {
             // left, so it waits for them to be cut.
             StrategySpec::Adaptive { rest_machining, .. } => Uses {
                 clears: true,
+                grain: false,
                 load: true,
                 cut_step: false,
                 rest: rest_machining,
@@ -303,6 +306,7 @@ impl StrategySpec {
             // it, a pocket's middle before its walls.
             StrategySpec::Pocket { .. } => Uses {
                 clears: true,
+                grain: false,
                 boundary: false,
                 outline: true,
                 finishing: true,
@@ -334,6 +338,7 @@ impl StrategySpec {
             // floor to leave anything on, down to the part's top.
             StrategySpec::Face { .. } => Uses {
                 clears: true,
+                grain: false,
                 boundary: false,
                 stock_to_leave: Leave::Axial,
                 bottom: Some(HeightRef::ModelTop),
@@ -381,6 +386,7 @@ impl StrategySpec {
                 tangent_arcs: false,
                 feed_optimization: false,
                 clears: false,
+                grain: false,
                 // A hole whole or not at all.
                 fixtures: KeepsClear::Whole,
             },
@@ -448,6 +454,8 @@ impl StrategySpec {
                 bottom: Some(HeightRef::ModelBottom),
                 smoothing: false,
                 feed_optimization: false,
+                // It makes no surface along the grain to ease.
+                grain: false,
                 fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
@@ -465,6 +473,8 @@ impl StrategySpec {
                 reach: Reach::Tools(2),
                 top: Some(HeightRef::StockTop),
                 bottom: Some(HeightRef::Selection),
+                // It makes no surface along the grain to ease.
+                grain: false,
                 fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
@@ -531,6 +541,8 @@ impl StrategySpec {
                 top: None,
                 bottom: None,
                 feed_optimization: false,
+                // It makes no surface along the grain to ease.
+                grain: false,
                 fixtures: KeepsClear::Whole,
                 ..cuts_loops
             },
@@ -543,6 +555,7 @@ impl StrategySpec {
             // asked; it has no flats to find and no fine stepdown.
             StrategySpec::Adaptive2d { .. } => Uses {
                 clears: true,
+                grain: false,
                 boundary: false,
                 outline: true,
                 load: true,
@@ -695,6 +708,14 @@ pub struct Uses {
     ///
     /// [decision 0054]: ../../../../docs/decisions/0054-the-chip-a-tooth-takes.md
     pub clears: bool,
+    /// Its feeds may be eased through the stretches it cuts against the
+    /// stock's grain (*Use grain direction*, [decision 0097]): a finish's, the
+    /// surface it makes being the part's. Not a roughing's, whose surfaces are
+    /// cut again, nor a drill's, a thread's, an engraving's or a slot's,
+    /// which make no surface along the grain to ease.
+    ///
+    /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
+    pub grain: bool,
     /// How it keeps the tool clear of a setup's fixtures.
     pub fixtures: KeepsClear,
 }

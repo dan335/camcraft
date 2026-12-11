@@ -87,7 +87,7 @@ pub(super) fn chart(kind: MaterialKind) -> Option<&'static Chart> {
 /// of 10–15 µm (a review of edge preparation in wood cutting, Torkghashghaei
 /// et al. 2023), under which an edge rubs more than it cuts. A judgement,
 /// not a measured limit: none is published for wood.
-pub(super) const THINNEST: f64 = 0.03;
+pub const THINNEST: f64 = 0.03;
 
 /// The wood charts' rule for cutting deeper than a diameter: the chip load
 /// at two diameters deep is cut by a quarter, and at three by half, of the

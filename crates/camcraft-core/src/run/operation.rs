@@ -23,10 +23,11 @@ use crate::job::{
     ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
-use crate::load::{Reading, Recorder};
+use crate::load::{GrainReading, Grains, Reading, Recorder, THINNEST};
 use crate::path::avoid::machined_only;
 use crate::path::corners::{CornerParams, CornerReport, slow_corners};
 use crate::path::fit::{FitReport, fit_arcs};
+use crate::path::grain::{EaseParams, Eased, ease};
 use crate::path::held::{
     Clear, HeldClearance, HeldDrop, clear_of_fixtures, keep_clear, skip_unreached,
 };
@@ -38,7 +39,7 @@ use crate::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{TabParams, add_tabs};
 use crate::path::tangent::fit_tangent_arcs;
-use crate::path::toolpath::{Move, Toolpath};
+use crate::path::toolpath::{Move, MoveRole, Toolpath};
 use crate::path::trim::within_heights;
 use crate::setup::features::{Chain, FeatureError, Picking, picked_chains};
 use crate::setup::{Bodies, Level, Prepared};
@@ -156,6 +157,10 @@ pub(super) struct Work<'a> {
     /// it alike, looking down on its layout's top or its bottom: read only
     /// through [`Work::grain`].
     pub(super) stock_grain: Level,
+    /// How the setup's places lay its stock's grain, block by block where
+    /// they lay it differently, as the reading of its moves takes it: read
+    /// only through [`Work::grains`].
+    pub(super) stock_grains: &'a Grains,
     /// The material the setup starts from, where it starts from what earlier
     /// setups left ([decision 0079]): what a clearing that starts from its
     /// blocks reads where they still hold material.
@@ -222,19 +227,23 @@ pub fn machine_shapes(op: &Operation) -> bool {
 }
 
 /// Whether the grain of the stock an operation cuts can change its moves:
-/// a grain finish lays its lines along it ([decision 0067]), and no other
-/// operation's moves read it. What is read of every operation's moves does,
+/// a grain finish lays its lines along it ([decision 0067]), and a finish
+/// asked to *Use grain direction* eases its feeds against it
+/// ([decision 0097]); no other operation's moves read it. What is read of
+/// every operation's moves does,
 /// the walls cut against it (CC240), so a run made again after the grain
 /// turned keeps every other operation's paths, before the first this holds
 /// of, and reads them anew ([decision 0061]).
 ///
-/// The moves read the grain only through [`Work::grain`], which gives it
-/// only where this holds.
+/// The moves read the grain only through [`Work::grain`] and
+/// [`Work::grains`], which give it only where this holds.
 ///
 /// [decision 0067]: ../../../../docs/decisions/0067-grain-finish.md
+/// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 /// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 pub fn grain_shapes(op: &Operation) -> bool {
     matches!(op.strategy, StrategySpec::GrainFinish { .. })
+        || (op.passes.use_grain && op.strategy.uses().grain)
 }
 
 /// Whether the material a setup starts from, where it starts from what other
@@ -299,6 +308,14 @@ impl<'a> Work<'a> {
         } else {
             Level::One(None)
         }
+    }
+
+    /// The grain as easing its feeds reads it, sample by sample: the stock's,
+    /// where it asks for them eased ([`grain_shapes`]); else none.
+    fn grains(&self) -> Option<&'a Grains> {
+        (self.grain_shapes && self.resolved.passes.against_grain.is_some())
+            .then_some(self.stock_grains)
+            .filter(|g| !g.is_none())
     }
 
     /// Its tool held over the part as it meets it, to drop onto it.
@@ -1099,6 +1116,66 @@ fn corners_slowed(
     Ok((slowed, Some(report)))
 }
 
+/// `ordered`, operation `work`'s passes, fed slower through the stretches
+/// they cut against the stock's grain ([`crate::path::grain`]), and what
+/// that did, where the operation asks and the stock gives a grain; else
+/// none. They are read on a copy of `stock`, the material as it stands
+/// before the operation, with the passes cut into it unlinked: the surface
+/// they leave, which the reading reads, is what linking them leaves, links
+/// cutting nothing of it.
+fn grain_eased(
+    work: &Work<'_>,
+    ordered: &Toolpath,
+    stock: &Stock,
+) -> Result<Option<(Toolpath, Eased)>, RunError> {
+    let r = work.resolved;
+    let (Some(worst), Some(grains)) = (r.passes.against_grain, work.grains()) else {
+        return Ok(None);
+    };
+    let tool = work.tool.base();
+    let mut after = stock.clone();
+    let Some(mut recorder) = Recorder::new(tool, work.spec.flutes, &after) else {
+        return Ok(None);
+    };
+    // Each run of passes between two unplanned links cut on its own, as the
+    // linker cuts what it links: a link is a straight line from one pass to
+    // the next, which the simulator would cut as a rapid, through material
+    // the next pass is to cut, and a move that cuts nothing reads nothing.
+    let moves = ordered.moves();
+    let mut start = 0;
+    for end in (1..moves.len())
+        .filter(|&k| moves.get(k).is_some_and(|m| m.role == MoveRole::Link))
+        .chain([moves.len()])
+    {
+        let chunk = moves.get(start..end).unwrap_or_default();
+        if chunk.len() > 1 {
+            let mut reading = Reading::new(Some(&mut recorder), chunk, start);
+            after.sweep_watched(&sim_moves_of(chunk), work.tool, &mut reading);
+        }
+        start = end;
+    }
+    let met = recorder.finish();
+    let read = GrainReading::of(ordered, &met, grains, work.spec.spindle, &after, tool);
+    // The chip is known where the spindle's speed and the flutes are.
+    let teeth = work
+        .spec
+        .flutes
+        .filter(|&f| f > 0 && r.feeds.rpm > 0)
+        .map(|f| f64::from(f) * f64::from(r.feeds.rpm));
+    let params = EaseParams {
+        feed: r.feeds.feed,
+        worst,
+        teeth,
+        thinnest: THINNEST,
+        // A tenth of the tool: a change of feed over less is over before
+        // the tool has passed it.
+        shortest: 0.1 * work.spec.diameter,
+    };
+    Ok(Some(
+        ease(ordered, &read, &met, &params).map_err(in_op(work.name))?,
+    ))
+}
+
 /// `target`, less each feature whose own passes, worked out alone, would
 /// bring the tool within a fixture's clearance as `held` holds it, and what
 /// each fixture so kept from being cut: a feature half cut, a hole drilled
@@ -1613,6 +1690,14 @@ pub(super) fn cut_operation(
         None => (ordered, passes),
     };
     indexed(name, ordered)?;
+    // Fed slower through the stretches it cuts against the grain, where it
+    // asks: read on the material it really cuts, as it stands now.
+    let eased = grain_eased(work, ordered, stock)?;
+    let (ordered, grain_eased) = match &eased {
+        Some((path, report)) => (path, Some(*report)),
+        None => (ordered, None),
+    };
+    indexed(name, ordered)?;
 
     // Traverses clear the material as it stood before the operation, and go
     // from one part of the setup to another as its retraction says.
@@ -1712,6 +1797,7 @@ pub(super) fn cut_operation(
         deepest_cut_descent_mm: deepest,
         smoothing,
         corners,
+        grain_eased,
         warnings,
         planned: Some(Arc::clone(planned)),
         assembly,
@@ -2033,6 +2119,7 @@ fn result_of(
         links: LinkReport::default(),
         smoothing: None,
         corners: None,
+        grain_eased: None,
         clearance_z: 0.0,
         steep_cut_descents: 0,
         deepest_cut_descent_mm: 0.0,

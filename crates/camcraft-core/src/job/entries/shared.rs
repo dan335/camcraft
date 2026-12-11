@@ -2,7 +2,7 @@
 //! what it cuts and is kept to, its heights, its passes and its linking.
 
 use super::{End, Entry, Kind, LeftOut, Range, Tab, Value, entries};
-use crate::job::quantity::Quantity::{Angle, Count, Feed, Length, Speed};
+use crate::job::quantity::Quantity::{Angle, Count, Feed, Length, Percent, Speed};
 use crate::job::resolve::{self, LEAD_SIZE, SPINDLE_SPEED};
 use crate::job::{GRAIN_FINISH, HeightRef, Operation, Outline};
 
@@ -370,6 +370,21 @@ entries! {
     ONLY_INNER_CORNERS = Entry::switch("passes.feed_optimization.only_inner_corners")
         .is(Value::Switch(true))
         .label("Only inner corners", "passes::ONLY_INNER_CORNERS", Tab::Passes);
+    /// Feeds eased through the stretches cut against the grain.
+    USE_GRAIN = Entry::switch("passes.use_grain")
+        .label("Use grain direction", "passes::USE_GRAIN", Tab::Passes);
+    /// The feed on the stretch cut most against it.
+    AGAINST_GRAIN_FEED = Entry::number(
+        "passes.against_grain_feed",
+        Percent,
+        Range {
+            least: End::Past(0.0),
+            most: End::At(100.0),
+            words: "a percentage above 0, up to 100",
+        },
+    )
+    .at(50.0)
+    .label("Feed against the grain", "passes::AGAINST_GRAIN_FEED", Tab::Passes);
     /// How the shank and holder are kept off the material.
     HOLDER = Entry::other("passes.holder", Kind::Group, LeftOut::Is(Value::On)).on(Tab::Passes);
     /// What is done where they would touch.

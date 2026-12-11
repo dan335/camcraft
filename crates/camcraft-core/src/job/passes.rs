@@ -66,6 +66,22 @@ pub struct Passes {
     /// asked ([`crate::path::corners`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feed_optimization: Option<FeedOptimization>,
+    /// Its cuts fed slower through the stretches they cut against the
+    /// stock's grain, for a strategy that may be
+    /// ([`Uses::grain`](super::Uses::grain)): off until asked
+    /// ([`crate::path::grain`], [decision 0097]).
+    ///
+    /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub use_grain: bool,
+    /// The feed on a stretch cut as much against the grain as any can be,
+    /// conventional, as a percentage of the cutting feed: the rest are
+    /// slowed less, by how strongly they are against it and how they are cut.
+    #[serde(
+        default = "default_against_grain_feed",
+        skip_serializing_if = "is_default_against_grain_feed"
+    )]
+    pub against_grain_feed: f64,
     /// How its tool's shank and holder are kept off the material
     /// ([decision 0021]). Every program is checked for them whatever this
     /// says; it says how near counts, and what generating does about them.
@@ -107,6 +123,10 @@ impl Default for HolderClearance {
     }
 }
 
+default_number!(
+    default_against_grain_feed,
+    is_default_against_grain_feed = 50.0
+);
 default_number!(default_shank_clearance, is_default_shank_clearance = 1.0);
 default_number!(default_holder_clearance, is_default_holder_clearance = 5.0);
 
@@ -141,6 +161,8 @@ impl Default for Passes {
             smoothing: false,
             smoothing_tolerance: None,
             feed_optimization: None,
+            use_grain: false,
+            against_grain_feed: default_against_grain_feed(),
             holder: HolderClearance::default(),
         }
     }
@@ -394,6 +416,14 @@ impl Operation {
     pub(crate) fn smoothing(&self, tolerance: f64) -> Option<f64> {
         (self.passes.smoothing && self.strategy.uses().smoothing)
             .then(|| self.passes.smoothing_tolerance.unwrap_or(tolerance))
+    }
+
+    /// The feed on the stretch cut most against the grain, as a share of the
+    /// cutting feed, with *Use grain direction* on and a strategy that may
+    /// have it. `None` where its feeds are not eased.
+    pub(super) fn against_grain(&self) -> Option<f64> {
+        (self.passes.use_grain && self.strategy.uses().grain)
+            .then(|| self.passes.against_grain_feed / 100.0)
     }
 
     /// Its feed optimisation, sized for a tool of `radius`, when it is asked

@@ -192,6 +192,9 @@ pub struct OperationResult {
     pub smoothing: Option<crate::path::fit::FitReport>,
     /// What feed optimisation did, where it was asked for.
     pub corners: Option<crate::path::corners::CornerReport>,
+    /// What easing its feeds against the grain did, where *Use grain
+    /// direction* is on and the stock gives a grain ([`crate::path::grain`]).
+    pub grain_eased: Option<crate::path::grain::Eased>,
     /// The clearance height, resolved: where the tool arrives and leaves, and
     /// where a drilling cycle crosses between holes; raised, where the setup
     /// has fixtures, to every fixture's top and its clearance, if that is

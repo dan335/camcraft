@@ -1958,7 +1958,8 @@ fn the_measure_agrees_with_the_wall_rule_everywhere() {
 /// clockwise spindle, whichever way along it the tool goes, whichever side
 /// of it the tool is on and whichever way along the grain is given;
 /// anticlockwise, with it; a counter-clockwise spindle the other way round.
-/// Along and square across the grain, neither. Its strength is `sin 2α`.
+/// Along and square across the grain, neither. Its strength is the oak
+/// study's roughness at its turn: half at 30°.
 #[test]
 fn a_wall_turned_clockwise_from_the_grain_is_against_it() {
     let cw = SpindleDirection::Clockwise;
@@ -1971,7 +1972,7 @@ fn a_wall_turned_clockwise_from_the_grain_is_against_it() {
             for n in [wall(line), -wall(line)] {
                 let found = lean(grain, n, cw);
                 assert_eq!(found.band, Band::Against);
-                assert!((found.strength - 60.0_f64.to_radians().sin()).abs() < 1e-9);
+                assert!((found.strength - 0.5).abs() < 1e-9, "{found:?}");
                 assert_eq!(lean(grain, n, ccw).band, Band::With);
             }
         }
@@ -1989,9 +1990,50 @@ fn a_wall_turned_clockwise_from_the_grain_is_against_it() {
     assert_eq!(band(85.0), Band::Neutral);
 }
 
+/// The roughness the oak study found, by the angle the fibres meet the
+/// surface at, straight between its points: none to 20°, half at 30°, all
+/// at 60°, half at 80°, none square to it. Written out here apart from the
+/// code's table.
+fn rough(deg: f64) -> f64 {
+    if deg <= 20.0 || deg >= 90.0 {
+        0.0
+    } else if deg <= 30.0 {
+        (deg - 20.0) / 20.0
+    } else if deg <= 60.0 {
+        0.5 + (deg - 30.0) / 60.0
+    } else if deg <= 80.0 {
+        1.0 - (deg - 60.0) / 40.0
+    } else {
+        0.5 - (deg - 80.0) / 20.0
+    }
+}
+
+/// On an upright wall the strength is the roughness at its turn from the
+/// grain: most at 60°, half at 30° and 80°, none at 20° or less.
+#[test]
+fn a_walls_strength_is_its_roughness() {
+    let cw = SpindleDirection::Clockwise;
+    let x = DVec2::X;
+    for (deg, want) in [
+        (10.0, 0.0),
+        (20.0, 0.0),
+        (30.0, 0.5),
+        (45.0, 0.75),
+        (60.0, 1.0),
+        (80.0, 0.5),
+        (85.0, 0.25),
+    ] {
+        let line = DVec2::from_angle(-f64::to_radians(deg));
+        let found = lean(x, line.perp().extend(0.0), cw).strength;
+        assert!((found - want).abs() < 1e-9, "{deg}: {found}");
+    }
+}
+
 /// On a surface sloping `φ` from level whose normal points `θ` from the grain,
-/// seen from above, the measure reads `−½ sin φ sin 2θ`: its strength is
-/// `sin φ |sin 2θ|`, nothing on level ground, and its band is against where
+/// seen from above, the measure reads `−½ sin φ sin 2θ`. Of the grain's unit,
+/// `|sin θ|` runs along the edge's way and `sin φ |cos θ|` out of the surface:
+/// its strength is the roughness at the angle those make, times how much of
+/// the grain they are; nothing on level ground. Its band is against where
 /// that is below nothing and the fibres run out at 20° or more within 80° of
 /// the edge's way; the same for either way along the grain.
 #[test]
@@ -2005,8 +2047,16 @@ fn a_slope_reads_half_its_sine_by_twice_its_turn() {
                 let (p, t) = (phi.to_radians(), (theta + grain_deg).to_radians());
                 let n = dvec3(p.sin() * t.cos(), p.sin() * t.sin(), p.cos());
                 let expected = -0.5 * p.sin() * (2.0 * theta.to_radians()).sin();
+                let (along, out) = (
+                    theta.to_radians().sin().abs(),
+                    (p.sin() * theta.to_radians().cos()).abs(),
+                );
+                let strength = rough(out.atan2(along).to_degrees()) * along.hypot(out);
                 let found = lean(grain, n, cw);
-                assert!((found.strength - 2.0 * expected.abs()).abs() < 1e-9);
+                assert!(
+                    phi == 0.0 && found.strength == 0.0 || (found.strength - strength).abs() < 1e-9,
+                    "{found:?} {strength}"
+                );
                 assert_eq!(found, lean(-grain, n, cw));
                 let dive = (p.sin() * theta.to_radians().cos())
                     .abs()
@@ -2084,7 +2134,7 @@ fn the_travel_says_how_the_edge_meets_the_surface() {
 /// A ball finishing a slope of 45° along its level line, the grain at 45° to
 /// it: the ground under it is read where the ball touches it, up the slope
 /// from its tip, the slope's own normal within a few degrees; against the
-/// grain all along, at the measure's strength, `sin 45°`; conventional going
+/// grain all along, at about the slope's own strength; conventional going
 /// the way the edge goes, climbing going back. With a counter-clockwise
 /// spindle, with the grain. A flat end on level ground is neither.
 #[test]
@@ -2120,7 +2170,11 @@ fn a_ball_on_a_slope_reads_the_slope() {
         (middle.band, middle.travel),
         (Band::Against, Travel::Conventional)
     );
-    assert!((middle.strength() - phi.sin()).abs() < 0.05, "{middle:?}");
+    let slope = lean(DVec2::from_angle(45.0_f64.to_radians()), normal, cw).strength;
+    assert!(
+        (middle.strength() - slope).abs() < 0.05,
+        "{middle:?} {slope}"
+    );
     let ccw = GrainReading::of(
         &along(-10.0, 10.0),
         &met,

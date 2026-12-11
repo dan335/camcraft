@@ -214,6 +214,10 @@ pub struct PassesUsed {
     pub smoothing: Option<f64>,
     /// Its feed optimisation, every size its own or the tool's. None: none.
     pub feed_optimization: Option<FeedOptimizationSizes>,
+    /// The feed on the stretch it cuts most against the stock's grain, as a
+    /// share of the cutting feed, from above nothing to one: *Use grain
+    /// direction* on. None: its feeds are not eased by the grain.
+    pub against_grain: Option<f64>,
     /// How its tool's shank and holder are kept off the material.
     pub holder: HolderClearance,
 }
@@ -782,6 +786,7 @@ impl Operation {
                 finishing: self.finishing(diameter),
                 smoothing: self.smoothing(job.tolerance),
                 feed_optimization: self.feed_optimization(radius),
+                against_grain: self.against_grain(),
                 holder: self.passes.holder,
             },
             linking: LinkingUsed {

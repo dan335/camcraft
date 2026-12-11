@@ -71,6 +71,9 @@ mod tests_exact;
 )]
 mod tests_gouge;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests_grain_ease;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_grain_finish;
 #[cfg(test)]
@@ -116,7 +119,7 @@ use crate::job::{
     SurfaceAction, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
-use crate::load::{Reading, Recorder};
+use crate::load::{Grains, Reading, Recorder};
 use crate::path::simadapt::sim_moves;
 use crate::setup::features::{FeatureError, Picking, group_faces};
 use crate::setup::{Bodies, Level, Prepared};
@@ -478,6 +481,15 @@ pub fn run_prepared_from(
         grain: job
             .grain_of(setup)
             .map_or(Level::One(None), |g| prepared.level(g.direction())),
+        // Read sample by sample, block by block where places lay it
+        // differently; a metal has none.
+        grains: crate::setup::grains(
+            &prepared.places,
+            &prepared.stocks,
+            job.grain_of(setup)
+                .filter(|_| job.metal_of(setup).is_none())
+                .map(|g| g.direction()),
+        ),
         threads,
         started_from: &started_from,
         carried: carried.as_ref(),
@@ -606,6 +618,9 @@ struct Shared<'a> {
     /// along it where the stock gives one and every place lays it alike,
     /// looking down on its layout's top or its bottom.
     grain: Level,
+    /// How its places lay its stock's grain, block by block where they lay
+    /// it differently; none in a metal.
+    grains: Grains,
     /// What all of it is worked on.
     threads: &'a Threads,
     /// The setups whose material it starts from, by name.
@@ -653,6 +668,7 @@ impl<'a> Shared<'a> {
             watch,
             generated_for: self.machine,
             stock_grain: self.grain,
+            stock_grains: &self.grains,
             carried: self.carried,
             fixtures: self.fixtures,
             went_round: (0..self.fixtures.len())

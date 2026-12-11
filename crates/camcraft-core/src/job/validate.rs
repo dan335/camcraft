@@ -862,6 +862,13 @@ impl Operation {
         if let Some(t) = self.passes.smoothing_tolerance.filter(|_| uses.smoothing) {
             within(field, &entries::SMOOTHING_TOLERANCE, t)?;
         }
+        if self.passes.use_grain && uses.grain {
+            within(
+                field,
+                &entries::AGAINST_GRAIN_FEED,
+                self.passes.against_grain_feed,
+            )?;
+        }
         if let Some(f) = self
             .passes
             .feed_optimization
