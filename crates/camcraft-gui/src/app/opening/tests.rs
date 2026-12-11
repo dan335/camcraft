@@ -183,7 +183,7 @@ fn a_file_that_is_no_job_keeps_its_words() {
     assert_eq!(failed.cause, Cause::NotAJob);
     assert_eq!(
         failed.advice,
-        "It is not a camcraft job: a job file is text, and this is not."
+        "It is not a camcraft job. A job file is text, and this file is not."
     );
 }
 

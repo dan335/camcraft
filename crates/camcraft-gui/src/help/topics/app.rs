@@ -2,43 +2,43 @@
 
 topics! {
     JOB: "Job",
-        "The job itself, its unit beside it. Chosen, its panel shows the unit lengths are in, its file, tolerance and tools. Right-click to save it.";
+        "The job itself, with its unit beside it. Select it to see the unit lengths are in, its file, its tolerance and its tools. Right-click it to save it.";
     NAME: "Name",
-        "What it is called in the tree. No two of the same kind may share a name.";
+        "Its name in the tree. Two things of the same kind can't have the same name.";
     TOLERANCE: "Tolerance",
         "How closely toolpaths follow the part. Smaller is more accurate but slower to work out.";
     UNITS: "Units for new jobs",
-        "The unit a new job starts in and the libraries show. A job shows its own, beside its Job row and chosen on its panel. Files and programs stay in millimetres.";
+        "The unit a new job starts in, and the unit the libraries show. Each job has its own unit, beside its Job row. Files and programs stay in millimetres.";
     DECIMALS: "Decimals shown",
-        "The most places a length shows, in millimetres and in inches. Zeros after the last that counts are left off; typed into, a field shows all of its value.";
+        "The most decimal places a length shows, in millimetres and in inches. Zeros at the end are left off. While you type in a field, it shows its whole value.";
     DRAG: "Drag to change",
-        "Dragging a number field left or right changes it, once the pointer has plainly moved. Off, a field is changed only by typing and the arrow keys.";
+        "Drag a number field left or right to change it, once the pointer has clearly moved. When this is off, you change a field only by typing and with the arrow keys.";
     THEME: "Theme",
-        "The window's colours: the desktop's theme, camcraft's own, one Omarchy ships, or a colors.toml palette of your own in the themes folder.";
+        "The window's colours: your desktop's theme, camcraft's theme, one that Omarchy ships, or a colors.toml palette you made, in the themes folder.";
     GENERATE: "Generate",
-        "Works out each setup's toolpaths by itself as soon as an edit settles, keeping toolpaths the edit did not change. Off, a setup is generated only when asked.";
+        "Works out each setup's toolpaths by itself once an edit settles, and keeps the toolpaths the edit did not change. When it is off, you generate a setup yourself.";
     GENERATING: "Generating",
-        "How far it has got: a bar for all, then each setup's, split into its operations, each an equal share. One kept from the last run is full.";
+        "How far generating has got: one bar for all, then one for each setup, split into its operations in equal shares. A toolpath kept from the last run is full.";
     SHARED_FOLDER: "Shared folder",
-        "Your tools, machines, themes and these settings, the same on every computer that uses this folder. Nothing another computer changed is written over.";
+        "Your tools, machines, themes and these settings, the same on every computer that uses this folder. camcraft never writes over what another computer changed.";
     STOP_AT_PROBLEMS: "Stop at problems",
-        "Pauses playback on reaching a failed check, a warning or a steep descent.";
+        "Pauses playback when it reaches a failed check, a warning or a steep descent.";
     STOP_AT_OPERATION_END: "Stop at each operation's end",
         "Pauses playback as each operation finishes.";
     SPEED: "Speed",
-        "How much machining time plays each second. [ and ] change it.";
+        "How much machining time plays in each second. The [ and ] keys change it.";
     RUN_ON: "As run on",
-        "Which machine's run of the setup is shown, where its NC programs write it for more than one. Each machine may cut it otherwise.";
+        "Which machine's run of the setup is shown, when its NC programs write it for more than one machine. Each machine may cut it differently.";
     CAPTION: "What the view shows",
-        "What the view shows, named. Selecting the job or a group leaves the view on it. Click to select it again.";
+        "The name of what the view shows. Selecting the job or a group leaves the view as it is. Click the name to select it again.";
     SIMULATE: "Simulate",
-        "Shows each setup cut as far as its playhead, with the cutter, and the timeline in the dock. For the whole job. M switches; Space plays.";
+        "Shows each setup cut up to its playhead, with the cutter, and the timeline in the dock. It is for the whole job. M switches it, and Space plays.";
     DISPLAY: "Display",
-        "What is drawn in the view and how, for what it shows. Shut, a legend stays while the toolpaths or the cut stock are coloured by something to read.";
+        "What the view draws and how. When the panel is closed, a legend stays while the toolpaths or the cut stock are coloured by something you can read.";
     SHOW_STOCKS: "Stocks' outline",
         "Shows the edges of the layout's stocks.";
     SHOW_ZERO: "Zero",
-        "Shows a small grey cross at the zero: in a layout, where its models' positions are measured from; for a model alone, its own zero, as its file has it.";
+        "Shows a small grey cross at the zero. In a layout, the models' positions are measured from it. For a model shown alone, it is the zero in the model's file.";
     SHOW_PART: "Part",
         "Shows the part being machined.";
     SHOW_STOCK: "Stock outline",
@@ -52,97 +52,97 @@ topics! {
     SHOW_TOOLPATHS: "Toolpaths",
         "Shows the toolpaths, coloured by what each move does.";
     COLOR_BY: "Colour by",
-        "Colours each move by its kind, chip, speed reached or depth, or how a finish meets the stock's grain. Moves in air are faint; what to look at first is wide.";
+        "Colours each move by its kind, chip, speed reached or depth, or by how a finish meets the grain. Moves in air are faint, and what to look at first is wide.";
     FINDINGS_ON_PATH: "Findings on the path",
-        "Where the checks found something at a move, a mark on the path. Click one to go there.";
+        "A mark on the path where the checks found something at a move. Click a mark to go there.";
     READ_MOVE: "Move",
         "The kind of move under the playhead, in the colour its kind is drawn in.";
     READ_SPEED: "Speed",
-        "The fastest the machine gets to on this move, of the feed asked, where the NC program's machine says how it moves; otherwise the feed asked.";
+        "The fastest the machine reaches on this move, against the feed asked for, when the NC program's machine has its motion set. Otherwise, the feed asked for.";
     READ_CHIP: "Chip",
-        "The thickest chip a tooth takes on this move, against the window its bit wants. The gauge shows where most of its time in material falls.";
+        "The thickest chip a tooth takes on this move, against the range its bit wants. The gauge shows where most of its cutting time falls.";
     READ_CUT: "Depth and width",
-        "How deep the material it cuts stood over the tip, and how wide a share of the bit cut: a share w has an arc of its side in material whose cosine is 1 - 2w.";
+        "How deep the stock it cuts was above the tip, and what share of the bit's width cuts. A share w has an arc of its side in the stock whose cosine is 1 - 2w.";
     READ_REMOVAL: "Removal",
-        "How much material the simulation takes a minute here: over a quarter of a second of cutting at least, as one move of a moment cannot say it.";
+        "How much stock the simulation removes per minute here. It is measured over at least a quarter of a second of cutting, because a single short move can't show it.";
     READ_OPERATION: "Operation",
         "The operation the playhead is in.";
     READ_MATERIAL: "Material",
-        "What the stock is made of, whose window the chip is held to; hardwood where the stock does not say. Set on the stock.";
+        "What the stock is made of, which sets the chip range. Hardwood is used when the stock's material is not set. You set it on the stock.";
     READ_POWER: "Power",
-        "In a metal, the most power this move asks of the spindle, its torque, and its share of the torque the spindle has at its speed, where the machine says.";
+        "In a metal, the most power and torque this move needs from the spindle, and its share of the torque the spindle has at its speed, if its power is set.";
     READ_BEND: "Bend",
-        "In a metal, how far this move bends the tool at its tip, pushed by the mean force at its edge and held at its stick-out. Straight down bends nothing.";
+        "In a metal, how far this move bends the tool at its tip, from the mean force at its edge and its stickout. Going straight down bends nothing.";
     READ_TOOL: "Tool",
         "The operation's tool, by its name in the job, and how wide it is.";
     READ_POSITION: "Tool at",
         "Where the tool's tip is at the playhead.";
     READ_FOUND: "Found",
-        "What the checks found at this move, if anything; the same as the marks on the path and the flags.";
+        "What the checks found at this move, if anything. It matches the marks on the path and the flags.";
     READ_TIME: "Time",
-        "Where the playhead is in the program, of how long it all takes: on the NC program's machine where it says how it moves, else at the feeds asked.";
+        "Where the playhead is in the program, out of the whole run time. The time uses the NC program's machine motion when it is set, or else the feeds asked for.";
     ANALYZE: "Analyze",
-        "What the tool does over the operations read: figures, graphs under the timeline on its time, the time cutting by chip thickness, and what the checks found.";
+        "What the tool does in the operations read: numbers, graphs under the timeline, the cutting time by chip thickness, and what the checks found.";
     AN_OPERATIONS: "Operations",
-        "Which operations are read, end to end in machine order. An operation selected in the tree is read alone; anything else, the whole setup.";
+        "Which operations are read, end to end in machine order. An operation selected in the tree is read alone. Anything else selected reads the whole setup.";
     AN_TIME: "Time",
-        "How long the operations read take: on the NC program's machine where it says how it moves, with the time at the feeds asked; else at the feeds asked.";
+        "How long the operations read take. It uses the NC program's machine motion when it is set, and shows the time at the feeds asked for too.";
     AN_FED: "Fed",
-        "How far the tool goes at a feed, in material and in air. Rapids are left out.";
-    AN_MATERIAL: "In material",
-        "How much of the time the tool is in material and how much in air, as the run read what it met.";
+        "How far the tool moves at a feed, in the stock and in air. Rapid moves are left out.";
+    AN_MATERIAL: "In the stock",
+        "How much of the time the tool is in the stock and how much in air, as the run found it.";
     AN_CHIPS: "Chips",
-        "How the time cutting splits between a chip thinner than its bit's window, in it and thicker, each bit against its own; and the largest chip.";
+        "How the cutting time splits between chips thinner than the bit's range, in it and thicker, each bit against its own range. Then the largest chip.";
     AN_POWER: "Power",
-        "In a metal, the most power asked of the spindle, its torque and its share of the spindle's; how long it asks more; and the most a tool bends, against its limit.";
+        "In a metal: the most power and torque asked of the spindle, its share of what the spindle has, how long it asks more, and how far a tool bends.";
     AN_DEEPEST: "Deepest",
-        "The deepest the material the tool cuts stood over its tip, and how far it cuts its full width, where chips have only the flutes to leave by.";
+        "The deepest the stock the tool cuts was above its tip, and how far it cuts at full width, where chips can escape only by the flutes.";
     AN_ENTRIES: "Entries",
-        "How the tool goes down into material: down a helix, a ramp or straight down. A lift is each time it retracts.";
+        "How the tool goes down into the stock: down a helix, a ramp or straight down. A lift is each time it retracts.";
     AN_REMOVED: "Removed",
-        "How much material the simulation took.";
+        "How much stock the simulation removed.";
     AN_GRAIN: "Grain",
-        "Each finish's length against the stock's grain, where fibres can tear, and of it how much conventional and climbing; then its length with the grain. A note.";
+        "Each finish's length against the stock's grain, where fibres can tear, and how much of that is conventional and how much climb. Then its length with the grain.";
     GRAPH_CHIP: "Chip per tooth",
-        "The thickest chip a tooth takes, against its bit's window, shaded. A pixel's bar runs from the least to the most of the moves in it.";
+        "The thickest chip a tooth takes, with its bit's range shaded. Each pixel's bar runs from the least to the most of the moves in it.";
     GRAPH_SPEED: "Speed",
-        "The fastest the machine gets to on each move at a feed, solid, and the feed asked, dashed. Rapids are left out.";
+        "The fastest the machine reaches on each move at a feed, solid, and the feed asked for, dashed. Rapid moves are left out.";
     GRAPH_DEPTH: "Depth of cut",
-        "How deep the material the tool cuts stood over its tip. The dashed line is half the bit: a full-width cut past it is flagged.";
+        "How deep the stock the tool cuts was above its tip. The dashed line is half the bit. A full-width cut deeper than it is flagged.";
     GRAPH_WIDTH: "Width of cut",
-        "How wide a share of the bit its side cuts: all of it in a slot.";
+        "What share of the bit's width its side cuts. In a slot, it is all of it.";
     GRAPH_POWER: "Power",
-        "In a metal, the power each move asks of the spindle. Dashed, what the spindle has at the operation's speed, where the machine says its power.";
+        "In a metal, the power each move needs from the spindle. Dashed, what the spindle has at the operation's speed, when the machine's power is set.";
     GRAPH_REMOVAL: "Removal",
-        "How much material the simulation takes a minute, over a quarter of a second of cutting at least, as one move of a moment cannot say it.";
+        "How much stock the simulation removes per minute, measured over at least a quarter of a second of cutting, because a single short move can't show it.";
     GRAPH_HEIGHT: "Height",
-        "Where the tool's tip is, up and down, rapids and all.";
+        "The height of the tool's tip, rapid moves included.";
     CHIP_BARS: "Time by chip",
-        "How the time cutting splits by the thickness of the chip, against the windows its bits want.";
+        "How the cutting time splits by chip thickness, against the ranges its bits want.";
     SENSE: "Does the path make sense",
-        "What the path does that is worth asking about, read from what the tool met. Past a limit the job sets, the checks note it; a note never fails a job.";
+        "What the path does that is worth asking about, read from what the tool met. Past a limit the job sets, the checks note it. A note never fails a job.";
     SN_ENTRIES: "Entries",
-        "Each helix or ramp entry's take, against the tool's own body sunk as deep: an entry opens room for the tool, and one taking less found little there.";
+        "Each helix or ramp entry's cut, against the tool's own body sunk as deep. An entry makes room for the tool, so one that cuts less found little stock there.";
     SN_AIR: "Fed in air",
-        "How long and how far each kind of move is fed through air, at its feed rather than a rapid's speed.";
+        "How long and how far each kind of move is fed through air, at its feed instead of at rapid speed.";
     SN_ABOVE: "Above",
-        "How long entries are fed down before they meet material, and the highest start, against the safe distance the job feeds from.";
+        "How long entries are fed down before they meet the stock, and the highest start, against the safe distance the job feeds from.";
     SN_LIFTS: "Lifts",
-        "Lifts out and back down, and those that could have stayed down: straight across at the higher end would have cut nothing in the stock then.";
+        "Lifts out and back down, and those that could have stayed down because a straight move across at the higher end would have cut nothing.";
     SN_SIDES: "Side",
-        "The time in material with the material on the tool's right, climb with a clockwise spindle, its left, conventional, or both, as in a slot.";
+        "The time in the stock with the stock on the tool's right (climb, with a clockwise spindle), on its left (conventional), or on both, as in a slot.";
     SN_TURNS: "Turning",
-        "How often consecutive moves in material turn back by more than a right angle, and how long the machine slowing in material takes.";
+        "How often one cutting move turns back from the last by more than a right angle, and how long the machine spends slowing in the stock.";
     SN_FINISH: "Finish",
-        "How far a finishing operation cuts deeper than half its bit, and than all of it: roughing work done with a finishing pass.";
+        "How far a finishing operation cuts deeper than half its bit, and deeper than all of it. That is roughing work done by a finishing pass.";
     SN_ENTRY_FEED: "Entry feeds",
-        "The share of the time in material fed at the ramp or plunge feed. Past half, the slow feed is doing most of the work.";
+        "The share of the cutting time fed at the ramp or plunge feed. Past half, the slow feed is doing most of the work.";
     AN_KEEP: "Keep to compare",
-        "Holds this reading, to set what is read later against it: after a change of settings, say. It is never saved, and goes when the job closes.";
+        "Keeps this reading, so you can compare a later one with it, for example after you change settings. It is never saved, and it goes when the job closes.";
     AN_SIDE_BY_SIDE: "Added up or side by side",
-        "With two operations read: their figures added up, or the first against the second, a column each with the difference.";
+        "With two operations read: their numbers added up, or the first against the second, a column each, with the difference.";
     AN_DIFFERENCE: "Difference",
-        "The second less the first, and where a figure is a quantity, that as a share of the first. A number with its sign, not a judgement.";
+        "The second minus the first, and, where it is a quantity, that as a share of the first. It is a number with its sign, not a judgement.";
     FLAGS: "Flags",
         "What the checks found in the operations read. Show me takes the playhead to the move a finding is at.";
     STEEP: "Steep descents",

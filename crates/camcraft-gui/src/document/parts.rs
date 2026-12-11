@@ -138,7 +138,7 @@ impl Document {
             None => {
                 self.note(
                     Level::Warn,
-                    format!("Model '{name}' was not split: it is not loaded yet."),
+                    format!("Model '{name}' was not split, because it is not loaded yet."),
                 );
                 return None;
             }

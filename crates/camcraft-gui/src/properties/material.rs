@@ -54,15 +54,14 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
         &topics::MATERIAL,
         |ui| {
             if said {
-                clear = widgets::icon_button(ui, Icon::X, "say nothing of what it is made of")
-                    .clicked();
+                clear = widgets::icon_button(ui, Icon::X, "clear what it is made of").clicked();
             }
         },
         |ui| {
             let Some(given) = material.as_mut() else {
                 hint(
                     ui,
-                    "Not said: a run's chips are held to hardwood's chart, and the run says so.",
+                    "Not set. A run checks the chips against hardwood's chart, and tells you so.",
                 );
                 ui.add_space(theme::SPACE_3);
                 form(ui, "material-start", |ui| {
@@ -132,29 +131,29 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
 /// What a run makes of `m`, said under the card.
 fn what_it_does(m: &Material) -> String {
     let chips = if m.kind == MaterialKind::SoftPlastic {
-        "No chart of the chips a bit wants was found for soft plastic, so a run does not measure \
+        "There is no chart of the chips a bit wants in soft plastic, so a run does not measure \
          its chips."
             .to_string()
     } else if m.kind.is_metal() {
         let taken = if m.grade.is_none() && m.grade_taken().is_some() {
-            ", as its grade is not said"
+            ", because its grade is not set"
         } else {
             ""
         };
         format!(
-            "A run's chips are held to published charts for {}{taken}, for a tool of the \
-             material it says, carbide where it does not.",
+            "A run checks the chips against published charts for {}{taken}, for a tool of the \
+             material it is set to, or carbide if it is not set.",
             m.name()
         )
     } else {
         format!(
-            "A run's chips are held to a bit maker's chart for {}.",
+            "A run checks the chips against a bit maker's chart for {}.",
             m.kind.name()
         )
     };
     let density = m
         .density()
-        .map(|d| format!(" Its density, {d:.0} kg/m³, is kept for the force a cut takes."))
+        .map(|d| format!(" Its density, {d:.0} kg/m³, is used for the force a cut takes."))
         .unwrap_or_default();
     let grain = if m.grain.is_some() {
         " Walls cut against the grain are noted."
@@ -209,7 +208,7 @@ fn grade_choice(ui: &mut egui::Ui, m: &mut Material) {
         .collect();
     let mut picked = m.grade;
     choice::select(ui, "material-grade", &mut picked, &options, |g| match g {
-        None => "not said: mild".to_string(),
+        None => "not set, so mild".to_string(),
         Some(g) => g.name().to_string(),
     });
     m.grade = picked;
@@ -228,7 +227,7 @@ fn wood_choice(ui: &mut egui::Ui, m: &mut Material) {
         .collect();
     let mut picked = now;
     choice::select(ui, "material-wood", &mut picked, &options, |w| match w {
-        Wood::Unsaid => "not said".to_string(),
+        Wood::Unsaid => "not set".to_string(),
         Wood::Species(s) => format!("{} ({:.0} kg/m³)", s.name(), s.density()),
         Wood::Density => "density typed in…".to_string(),
     });
@@ -248,7 +247,7 @@ fn wood_choice(ui: &mut egui::Ui, m: &mut Material) {
 fn density_choice(ui: &mut egui::Ui, m: &mut Material) {
     let mut typed = m.density.is_some();
     choice::select(ui, "material-density", &mut typed, &[false, true], |t| {
-        if *t { "typed in…" } else { "not said" }
+        if *t { "typed in…" } else { "not set" }
     });
     if typed != m.density.is_some() {
         m.density = typed.then_some(NEW_DENSITY);
@@ -266,7 +265,7 @@ fn grain_choice(ui: &mut egui::Ui, m: &mut Material) {
     let mut picked = now;
     let options = [Runs::Unsaid, Runs::X, Runs::Y, Runs::Angle];
     choice::select(ui, "material-grain", &mut picked, &options, |r| match r {
-        Runs::Unsaid => "not said",
+        Runs::Unsaid => "not set",
         Runs::X => "along X",
         Runs::Y => "along Y",
         Runs::Angle => "at an angle…",

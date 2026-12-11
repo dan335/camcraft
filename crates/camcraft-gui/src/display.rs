@@ -319,16 +319,16 @@ fn shades(ui: &mut egui::Ui, by: ColorBy, scene: &Scene) {
     }
     let why = match by {
         ColorBy::Speed if scene.machine.is_none() => Some(
-            "No machine, or the NC program's machine does not say how it moves, so no speed reached is known.",
+            "There is no machine, or its motion is not set, so the speed reached is not known.",
         ),
         ColorBy::Chip if scene.ops.iter().all(|o| !matches!(o.chips, Some(Ok(_)))) => Some(
-            "No operation's chips are worked out: its tool must say its flutes, and it needs a spindle speed.",
+            "No chips are worked out. An operation's tool needs its flutes set, and it needs a spindle speed.",
         ),
         ColorBy::Grain if !scene.grained => Some(
-            "The stock gives no grain level in this setup: its material says none, it is a metal, or the setup looks at its side.",
+            "The stock has no grain on top in this setup. Its grain is not set, it is a metal, or the setup cuts its side.",
         ),
         ColorBy::Grain => Some(
-            "Only finishing operations are read: a roughing's walls are cut again. Against, conventional is drawn wide.",
+            "Only finishing operations are read, because a roughing's walls are cut again. Against the grain, conventional is drawn wide.",
         ),
         _ => None,
     };
@@ -443,8 +443,8 @@ fn legend(ui: &mut egui::Ui, state: &SetupState, shut: Shut) {
 fn filled_note(filled: u64) -> Option<String> {
     (filled > 0).then(|| {
         format!(
-            "{} {} of the stock {} more than two hollows one above another: \
-             those above the lowest two are drawn filled in. The simulation \
+            "{} {} of the stock {} more than two hollows one above another. \
+             The ones above the lowest two are drawn filled in. The simulation \
              keeps them all.",
             camcraft_session::checks::thousands(filled),
             if filled == 1 { "column" } else { "columns" },
@@ -467,8 +467,8 @@ mod tests {
         assert_eq!(
             super::filled_note(1).as_deref(),
             Some(
-                "1 column of the stock has more than two hollows one above another: \
-                 those above the lowest two are drawn filled in. The simulation keeps them all."
+                "1 column of the stock has more than two hollows one above another. \
+                 The ones above the lowest two are drawn filled in. The simulation keeps them all."
             )
         );
         assert!(

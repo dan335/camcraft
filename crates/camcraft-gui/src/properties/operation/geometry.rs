@@ -107,7 +107,7 @@ fn drawn_boundary(ui: &mut egui::Ui, op: &Operation, diameter: Option<f64>, pick
     if picks.shown.is_some_and(|s| s.waiting) {
         hint(
             ui,
-            "Working out the part's silhouette: the boundary is drawn once it is.",
+            "Working out the part's silhouette. The boundary is drawn when it is ready.",
         );
         return;
     }
@@ -170,56 +170,56 @@ fn drawn_boundary(ui: &mut egui::Ui, op: &Operation, diameter: Option<f64>, pick
 fn what_to_pick(strategy: &StrategySpec) -> Option<&'static str> {
     if matches!(strategy, StrategySpec::Project { .. }) {
         return Some(
-            "Pick the edges to follow, open or closed: each is seen from above and dropped \
-             onto the part, the tool run along it where it rests, within the boundary. Edges \
-             joined end to end are followed as one.",
+            "Pick the edges to follow, open or closed. Each edge is seen from above and \
+             dropped onto the part, and the tool runs along it where it rests, inside the \
+             boundary. Edges joined end to end are followed as one.",
         );
     }
     if matches!(strategy, StrategySpec::Morph { .. }) {
         return Some(
-            "Pick the two curves to morph between, both open or both closed: the passes \
-             change shape from the one into the other a stepover apart, each dropped onto the \
-             part, within the boundary. Edges joined end to end are one curve.",
+            "Pick the two curves to morph between, both open or both closed. The passes \
+             change shape from one curve into the other, a stepover apart, each dropped \
+             onto the part inside the boundary. Edges joined end to end are one curve.",
         );
     }
     if matches!(strategy, StrategySpec::Thread { .. }) {
         return Some(
-            "Pick the round wall of each hole to thread, bored to size first: it is \
-             threaded from its own bottom to its own top. Only holes with straight walls \
-             are threaded; a boss is not yet.",
+            "Pick the round wall of each hole to thread, after it is bored to size. Each \
+             hole is threaded from its bottom to its top. Only holes with straight walls \
+             are threaded. Bosses are not threaded yet.",
         );
     }
     let uses = strategy.uses();
     Some(match (uses.holes, uses.curves) {
         (Some(Holes::Walls), _) => {
-            "Pick the round wall of each hole or boss: it is cut from its own top down \
-             to its own bottom, from inside a hole and round the outside of a boss. \
-             Only straight walls are cut."
+            "Pick the round wall of each hole or boss. Each is cut from its top down to \
+             its bottom, from inside a hole and round the outside of a boss. Only straight \
+             walls are cut."
         }
         (Some(Holes::Rims), _) => {
-            "Pick the round edge at the top of each hole: it is drilled down to its \
-             own bottom, where its wall ends. Pick its bottom edge too to drill to \
-             there instead."
+            "Pick the round edge at the top of each hole. Each hole is drilled down to its \
+             bottom, where its wall ends. To drill down to its bottom edge instead, pick \
+             that edge too."
         }
         (None, Some(Curves::Slots)) => {
-            "Pick the edges round each slot's floor, or its floor: it is cut along its \
-             middle from the Top down to the floor. A slot has two sides a constant \
-             width apart and round ends; the tool may be no wider."
+            "Pick the edges round each slot's floor, or the floor itself. Each slot is cut \
+             along its middle from the Top down to the floor. A slot has two straight sides \
+             and round ends, and the tool can be no wider than the slot."
         }
         (None, Some(Curves::Traced)) => {
-            "Pick the edges to follow, open or closed: the tool follows each at its own \
-             height, on it or its radius beside it. Edges joined end to end are \
+            "Pick the edges to follow, open or closed. The tool follows each edge at its \
+             height, either on it or its radius beside it. Edges joined end to end are \
              followed as one."
         }
         (None, Some(Curves::Chamfered)) => {
-            "Pick the edges to chamfer, or faces to chamfer all their edges: a sharp \
-             edge, or the lower edge of a chamfer the model has. A click takes the loop \
+            "Pick the edges to chamfer, or faces to chamfer all of their edges. An edge can \
+             be sharp, or the lower edge of a chamfer the model has. A click takes the loop \
              an edge goes round, or the edges running on from it."
         }
         (None, Some(Curves::Engraved)) => {
-            "Pick the rim of each shape to engrave, and of any island in it, or its floor: \
-             the V follows its middle, as deep as its flank touches the walls. A shape \
-             sunk less deep than the V goes is cut into."
+            "Pick the rim of each shape to engrave, and of any island in it, or its floor. \
+             The V follows the shape's middle, as deep as its sides touch the walls. A \
+             shape less deep than the V reaches is cut into."
         }
         (None, None) => return None,
     })
@@ -334,14 +334,14 @@ fn outline_form(ui: &mut egui::Ui, d: &mut Form<Operation>, op: &mut Operation) 
             ui,
             match side {
                 ProfileSide::Outside => {
-                    "Cuts a part out: the tool runs round outside the contour, and \
+                    "Cuts a part out. The tool runs round outside the contour, and \
                      inside any hole in it."
                 }
                 ProfileSide::Inside => {
-                    "Cuts a hole out: the tool runs round inside the contour, and \
+                    "Cuts a hole out. The tool runs round inside the contour, and \
                      outside anything left standing in it."
                 }
-                ProfileSide::On => "Cuts a groove: the tool's centre runs on the contour.",
+                ProfileSide::On => "Cuts a groove. The tool's centre runs on the contour.",
             },
         );
     }
@@ -390,8 +390,8 @@ fn face_form(
     }
     hint(
         ui,
-        "Faces the stock's top flat, down to the Bottom height. The tool reaches a \
-         radius past what is faced, and every pass runs off it.",
+        "Faces the stock's top flat, down to the Bottom height. The tool reaches one \
+         radius past the faced area, and every pass runs off the stock.",
     );
 }
 
@@ -423,7 +423,8 @@ fn rest_form(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op: &mut Op
         });
         hint(
             ui,
-            "What the operations above this one cut is not material: it waits for them.",
+            "What the operations above this one cut away is no longer stock, so this \
+             operation is generated after them.",
         );
     }
     true
@@ -496,10 +497,10 @@ fn boundary_form(
 /// What the view shows for an operation's boundary.
 fn boundary_hint(g: &MachiningBoundary) -> &'static str {
     if g.needs_room() {
-        "The tool only touches the part's walls: nothing outside them is cut. An \
+        "The tool only touches the part's walls, so nothing outside them is cut. An \
          additional offset makes room for a channel round the part."
     } else {
-        "In the view at the stock's top: the boundary, where the tool's centre may go, \
+        "The view shows, at the stock's top, the boundary where the tool's centre may go, \
          and hatched, what is cut outside the part."
     }
 }

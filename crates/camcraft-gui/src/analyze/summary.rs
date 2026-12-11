@@ -207,7 +207,7 @@ pub struct Summary {
 /// Why an operation has no chips, as the tab says it.
 pub fn why(unknown: Option<Unknown>) -> &'static str {
     match unknown {
-        Some(Unknown::Flutes) => "the tool does not say its flutes",
+        Some(Unknown::Flutes) => "the tool's flutes are not set",
         Some(Unknown::Spindle) => "the operation has no spindle speed",
         Some(Unknown::Window(_)) => "no chip chart was found for what the stock is made of",
         None => "not read on this run",

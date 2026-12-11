@@ -315,7 +315,7 @@ pub fn part_text(part: Part) -> String {
 pub fn work_words(work: OpWork) -> &'static str {
     match work {
         OpWork::Planning => "working out its passes",
-        OpWork::Cutting => "linking its passes and cutting them into the material",
+        OpWork::Cutting => "linking its passes and cutting them into the stock",
     }
 }
 

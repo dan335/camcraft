@@ -75,7 +75,9 @@ impl Picked {
             ),
             (true, None) => format!("Reading {which}, as picked here."),
             (false, Some(_)) => format!("Reading {which}, selected in the tree."),
-            (false, None) => format!("Reading {which}: no operation is selected in the tree."),
+            (false, None) => {
+                format!("Reading {which}, because no operation is selected in the tree.")
+            }
         }
     }
 

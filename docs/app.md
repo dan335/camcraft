@@ -557,16 +557,16 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   along, have sketches in their help.
 
   Every stock has a *Material* card under its fields
-  ([decision 0061](decisions/0061-what-the-stock-is-made-of.md)). Not said,
-  it says a run's chips are held to hardwood's chart, and offers the kinds to
+  ([decision 0061](decisions/0061-what-the-stock-is-made-of.md)). Not set,
+  it says a run checks the chips against hardwood's chart, and offers the kinds to
   start from. The kinds drop down under four headings: wood, boards,
   plastics and metals. Said, it has the kind; for softwood and hardwood the
   wood, a species from the list with its density beside it, or a density
-  typed in; for a steel its grade, not said (taken as mild) or one from the
+  typed in; for a steel its grade, not set (taken as mild) or one from the
   list ([decision 0083](decisions/0083-metals.md)); for aluminium or brass
   nothing more, a change to any metal dropping its species, density and
   grain; for the rest a density
-  typed in or not; and but for a metal the grain, not said, along
+  typed in or not; and but for a metal the grain, not set, along
   X, along Y or at an angle, with the angle's row when it is one. A line under
   them says what a run makes of it, and an ✕ in its header says nothing of
   the material again. A grain given is drawn on the stock's underside in the
@@ -1517,7 +1517,7 @@ changes. A line under them says plainly what is read and what chose it:
 selected.* What it holds:
 
 - **Figures**: the time, on the machine and at the feeds asked; how far the
-  tool goes at a feed; how long in material and in air; how the time cutting
+  tool goes at a feed; how long in the stock and in air; how the time cutting
   splits between a chip thin, in the window and thick, and the largest, the
   row naming the operations it covers where some have no chips; the
   deepest cut and how far it cuts full width; how it goes down into the
@@ -1533,7 +1533,7 @@ selected.* What it holds:
   is fed through air; how far entries are fed down before they meet
   material; lifts, and those that could have stayed down; the time with the
   material on the tool's right (climb), its left (conventional) or both;
-  turning back in material and the time slowing in it takes; a finish cutting
+  turning back in the stock and the time slowing in it takes; a finish cutting
   deeper than half its bit or all of it; and the share of the time in
   material at the entry feeds ([decision 0058](decisions/0058-does-the-path-make-sense.md),
   and [the job guide](jobs.md#does-the-path-make-sense) for the notes).

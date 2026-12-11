@@ -179,6 +179,24 @@ for it will need to be generated again; the Nose, Motion, Holder, Presets
 and Post tabs say first what they are; a nose and a holder are made of
 *sections*.
 
+**The whole app speaks plainly.** Every help line, panel note, hover and
+status line was gone over for a reader new to it: it says what a thing is,
+then what it is for, then what to do, in full sentences that speak to you.
+About 440 texts changed. Among them:
+
+- A setting left empty reads *not set* everywhere, where it read *not said*
+  or *not given*; a spindle that may reverse, and a tool that may cut at its
+  centre, offer *Not sure*, which is not checked.
+- The Spindle tab says what its limits are, where to find them and what
+  happens when a job asks for more; the Motion tab says that its numbers
+  make the run times close to the machine's, and that without them times
+  come out too short; each Motion row says where the number is found.
+- "Material" is only what a stock is made of: the tool is "in the stock",
+  not "in material".
+- The Nose tab puts its drawing above its sections where the window is too
+  narrow for both, so the sections and the words under them are no longer
+  cut off.
+
 **The tree's pictures**: a variable has sliders, a setup three axes with
 arrowheads, a finish a mountain and a hole a drill, each read as a picture
 at the size it is drawn.

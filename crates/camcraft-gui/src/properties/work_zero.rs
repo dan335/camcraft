@@ -117,7 +117,7 @@ pub(super) fn show(
                 }
                 Origin::Point { .. } => picked_row(ui, origin, picks),
                 Origin::ModelOrigin { .. } => {
-                    hint(ui, "Where the design's own zero is, turned with the model.");
+                    hint(ui, "The zero in the model's file, turned with the model.");
                 }
             }
             ui.add_space(theme::SPACE_3);

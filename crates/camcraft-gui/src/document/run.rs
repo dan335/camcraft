@@ -289,7 +289,7 @@ impl Ready {
 pub const LAYOUT_ZERO: &str = "Layout zero: positions in this layout are measured from here.";
 
 /// What a model's own zero is, said under the pointer.
-pub const MODEL_ZERO: &str = "This model's own zero, as its file has it.";
+pub const MODEL_ZERO: &str = "This model's zero, from its file.";
 
 /// How an outline marks the zero it is drawn from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -944,7 +944,7 @@ impl Document {
                     } else {
                         (
                             Level::Error,
-                            format!("{who} did NOT pass its checks: it would be refused"),
+                            format!("{who} did NOT pass its checks, so it would be refused"),
                         )
                     });
                     let made = RanSetup {

@@ -6,35 +6,35 @@ use crate::help::figures::{Gap, Margin, Packing};
 
 topics! {
     SHAPE: "Shape",
-        "Around models is a box round the models, grown by margins. Fixed box is a size you give, set against them. Sheet is a board you size, the models on it.";
+        "Around models is a box that grows round the models by margins. Fixed box is a size you give. Sheet is a board you size, with the models arranged on it.";
     SHEET_SIZE: "Size",
-        "The sheet's length along X, width along Y and thickness, as bought.";
+        "The sheet's length along X, its width along Y and its thickness, as you bought it.";
     CORNER: "Corner",
-        "Where the sheet's front-left bottom corner is, whatever its models.";
+        "Where the sheet's front-left bottom corner is. It stays there whatever models are on the sheet.";
     SPACING: "Spacing",
-        "The least gap between two models, seen from above. Leave at least the cutter's width to cut between them.",
+        "The smallest gap between two models, seen from above. Leave at least the cutter's width, so it can cut between them.",
         Figure::SheetGap(Gap::Spacing);
     BORDER: "Border",
-        "The least gap between a model and the sheet's edge, seen from above.",
+        "The smallest gap between a model and the sheet's edge, seen from above.",
         Figure::SheetGap(Gap::Border);
     ROTATION: "Rotation",
-        "The turns about Z a model may be given to fit. None keeps every model turned as it is, for grain that must run one way.";
+        "How far a model may be turned about Z to fit. None keeps every model turned as it is, for grain that must run one way.";
     STEP: "Step",
         "A model may be turned by any whole number of this many degrees.";
     FROM: "Pack from",
-        "The corner the first models go in, seen from above: the front is towards −Y, the left towards −X.",
+        "The corner the first models go in, seen from above. The front is towards −Y, and the left is towards −X.",
         Figure::Packing(Packing::From);
     ALONG: "Along",
-        "The direction the sheet is used up in: models fill across it first, so an offcut is left whole at the far end.",
+        "The direction the sheet is used up in. Models fill across it first, so the offcut is left whole at the far end.",
         Figure::Packing(Packing::Along);
     SEAT: "Seat",
-        "Bottom sets each model on the sheet's bottom face, to be cut out of it. Top puts its highest point level with the sheet's top.";
+        "Bottom sets each model on the sheet's bottom face, to be cut out of it. Top puts the model's highest point level with the sheet's top.";
     PARTS: "Models",
-        "The models arranged on this sheet. The sheet puts each where it fits, so a model on it cannot be moved by hand. A model can be on one sheet of a layout only.";
+        "The models arranged on this sheet. The sheet puts each one where it fits, so you can't move a model on it by hand. A model can be on only one sheet of a layout.";
     COPIES: "Copies",
-        "How many of this model to fit on the sheet. What is picked on one copy is picked on every copy. Copies with no room are left out; the rest are cut.";
+        "How many of this model to fit on the sheet. What you pick on one copy is picked on every copy. Copies with no room are left out, and the rest are cut.";
     GRAIN: "Grain",
-        "The turns this model may take instead of the sheet's. None, or a half turn, keeps its grain running the way the model is drawn.";
+        "How far this model may be turned instead of the sheet's setting. None, or a half turn, keeps its grain running the way the model is drawn.";
     GRAIN_STEP: "Grain step",
         "This model's copies may be turned by any whole number of this many degrees.";
     SIZE: "Size",
@@ -42,31 +42,31 @@ topics! {
     POSITION: "Position",
         "Where the block sits along each axis: centred on the models, past one side of them, or at a coordinate.";
     OFFSET: "Offset",
-        "How far the block's side is past the models', or the coordinate its low side is at.";
+        "How far the block's side is past the models' side, or the coordinate of its low side.";
     MARGIN_X: "X margin",
-        "Material beyond the models on each side along X.",
+        "Extra stock beyond the models on each side along X.",
         Figure::Margin(Margin::X);
     MARGIN_Y: "Y margin",
-        "Material beyond the models on each side along Y.",
+        "Extra stock beyond the models on each side along Y.",
         Figure::Margin(Margin::Y);
     MARGIN_TOP: "Top margin",
-        "Material above the models' top, for facing off.",
+        "Extra stock above the models' top, to face off.",
         Figure::Margin(Margin::Top);
     MARGIN_UNDER: "Margin underneath",
-        "Material below the models' bottom, so cutting through leaves a clean edge.",
+        "Extra stock below the models' bottom, so cutting through leaves a clean edge.",
         Figure::Margin(Margin::Under);
     MATERIAL: "Material",
-        "What the block is made of. The kind is enough: a run's chips are held to a chart for it. Not said, hardwood's is used, and the run says so.";
+        "What the stock is made of. The kind is enough, because a run checks the chips against a chart for it. If it is not set, hardwood is used, and the run tells you.";
     KIND: "Kind",
-        "A wood, a board, a plastic or a metal: it picks the chart of the chips a tool wants. Soft plastics have none, so their chips are not measured.";
+        "A wood, a board, a plastic or a metal. It picks the chart of the chips a tool wants. Soft plastics have no chart, so their chips are not measured.";
     GRADE: "Grade",
-        "The steel as bought: mild, alloy annealed or pre-hardened, or tool steel annealed. It picks the steel's figures. Not said, mild is taken.";
+        "The steel as you bought it: mild, alloy annealed or pre-hardened, or tool steel annealed. It picks the steel's cutting data. If it is not set, mild is used.";
     WOOD: "Wood",
-        "The species, if it is on the list, or its density typed in. The force a cut takes follows the wood's density; the chips do not need it.";
+        "The species if it is on the list, or else its density typed in. The force a cut takes depends on the wood's density. The chips do not need it.";
     DENSITY: "Density",
-        "How heavy the material is, in kilograms a cubic metre, dried for use indoors: hard maple is about 700, the pines on the list 390 to 570.";
+        "How heavy the material is, in kilograms per cubic metre, dried for indoor use. Hard maple is about 700, and the pines on the list are 390 to 570.";
     GRAIN_RUNS: "Grain",
-        "Which way the fibres run along the block's top. A run reading the chips notes walls cut against it, where tear-out is likely. The view draws it on the block.";
+        "Which way the wood fibres run along the stock's top. A run notes walls cut against the grain, where tear-out is likely. The view draws the grain on the stock.";
     GRAIN_ANGLE: "Grain angle",
         "The grain's angle from X towards Y, seen from above, in degrees.";
 }

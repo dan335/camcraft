@@ -82,12 +82,12 @@ pub(in crate::analyze) fn figure_rows(
     rows.push(("fed", vec![distance(m, s.fed)], &app::AN_FED));
     let material = match (s.material, s.air()) {
         (Some(inside), Some(air)) => vec![
-            format!("{} in material, {}", clock(inside), pct(inside, s.time)),
+            format!("{} in the stock, {}", clock(inside), pct(inside, s.time)),
             format!("{} in air, {}", clock(air), pct(air, s.time)),
         ],
         _ => vec!["not read on this run".into()],
     };
-    rows.push(("in material", material, &app::AN_MATERIAL));
+    rows.push(("in the stock", material, &app::AN_MATERIAL));
     let mut chips = Vec::new();
     if let Some(c) = &s.chips {
         let all = c.seconds.total();
@@ -194,7 +194,7 @@ pub(in crate::analyze) fn figure_rows(
             .iter()
             .map(|(op, g, eased)| {
                 format!(
-                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in material{}",
+                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in the stock{}",
                     name(*op),
                     distance(m, g.against),
                     distance(m, g.conventional),
@@ -239,7 +239,7 @@ pub(in crate::analyze) fn sense_rows(
     let mut rows = Vec::new();
     if n.entries > 0 {
         let mut entries = vec![format!(
-            "{} helix or ramp entries into material; {} took less than the tool's own body",
+            "{} helix or ramp entries into the stock; {} took less than the tool's own body",
             thousands(n.entries),
             thousands(n.starved)
         )];
@@ -272,7 +272,7 @@ pub(in crate::analyze) fn sense_rows(
         rows.push((
             "above",
             vec![format!(
-                "{} fed down before meeting material; the highest {} up, in {}",
+                "{} fed down before meeting the stock; the highest {} up, in {}",
                 clock(n.above_seconds),
                 m.length(h, 2),
                 name(op)
@@ -317,16 +317,16 @@ pub(in crate::analyze) fn sense_rows(
         .map(|(k, c)| format!("{} into a {}", thousands(c), k.name()))
         .collect();
     let mut turning = vec![if by.is_empty() {
-        "never turns back in material".into()
+        "never turns back in the stock".into()
     } else {
         format!(
-            "turns back in material {}: {}",
+            "turns back in the stock {}: {}",
             thousands(turns),
             by.join(", ")
         )
     }];
     if let Some(t) = n.slowing {
-        turning.push(format!("slowing in material takes {}", clock(t)));
+        turning.push(format!("slowing in the stock takes {}", clock(t)));
     }
     rows.push(("turning", turning, &app::SN_TURNS));
     let (half, bit) = (n.deeper_than_half, n.deeper_than_bit);
@@ -351,7 +351,7 @@ pub(in crate::analyze) fn sense_rows(
         rows.push((
             "entry feeds",
             vec![format!(
-                "{} of the time in material at the ramp or plunge feed",
+                "{} of the time in the stock at the ramp or plunge feed",
                 pct(n.entry_feed, n.in_material)
             )],
             &app::SN_ENTRY_FEED,

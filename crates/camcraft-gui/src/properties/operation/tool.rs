@@ -78,8 +78,8 @@ pub(super) fn tool(
                     })
                     .inner
                     .on_disabled_hover_text(
-                        "A System library bit's number can't be changed: copy it to your \
-                         library, or renumber the other tool",
+                        "You can't change a System library bit's number. Copy it to your \
+                         library, or renumber the other tool.",
                     );
                 if r.clicked() {
                     actions.push(PropAction::Renumber(t.to_string()));
@@ -127,13 +127,13 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
     ui.horizontal_wrapped(|ui| match standing {
         Standing::Follows(place) => {
             let whose = if place.is_system() {
-                "the System library's"
+                "the System library"
             } else {
-                "the tool library's"
+                "the tool library"
             };
-            hint(ui, &format!("Follows {whose} '{}'.", place.name())).on_hover_text(place.label());
+            hint(ui, &format!("This tool is linked to '{}' in {whose}.", place.name())).on_hover_text(place.label());
             if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Show in tool library")
-                .on_hover_text("edit it there: changes apply to every job that uses it")
+                .on_hover_text("change it there, and the change applies to every job that uses it")
                 .clicked()
             {
                 actions.push(PropAction::ShowTool(tool.to_string()));
@@ -142,19 +142,19 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
         Standing::NotInLibrary => {
             hint(
                 ui,
-                "Not in the tool library any more: the job keeps its copy as it is.",
+                "This tool is no longer in the tool library. The job keeps its copy as it is.",
             );
         }
         Standing::NotLinked => {
             hint(
                 ui,
-                "Not from the tool library: the job's own copy, which a change to the library does not touch.",
+                "This tool is not from the tool library. It belongs to this job, and changes to the library don't touch it.",
             );
         }
         Standing::NotRead => {
             hint(
                 ui,
-                "The tool library could not be read, so this tool does not follow it now.",
+                "The tool library could not be read, so this tool is not linked to it for now.",
             );
         }
     });

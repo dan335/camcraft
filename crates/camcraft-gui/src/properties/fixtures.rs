@@ -120,7 +120,7 @@ pub(super) fn show(
     if s.fixtures.is_empty() {
         hint(
             ui,
-            "None: add the clamps, screws and vises that hold the stock, to see them beside the part.",
+            "No fixtures yet. Add the clamps, screws and vises that hold the stock, to see them beside the part.",
         );
     }
     let focused = ui
@@ -210,11 +210,11 @@ fn add_list(ui: &mut egui::Ui, m: Measure, models: &[String]) -> Option<NewFixtu
     if models.is_empty() {
         hint(
             ui,
-            "No model can be one: add the fixture's model to the job, but not to this setup.",
+            "No model can be a fixture yet. Add the fixture's model to the job, but not to this setup.",
         );
     }
     for model in models {
-        if item(ui, model, "Where its own place puts it") {
+        if item(ui, model, "Where the model's position puts it") {
             picked = Some(NewFixture::Model(model.clone()));
         }
     }

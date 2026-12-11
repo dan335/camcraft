@@ -34,7 +34,9 @@ pub(super) fn chip_bars(ui: &mut egui::Ui, f: &Frame<'_>) {
             .summary
             .no_chips
             .first()
-            .map_or("no chips: never in material", |(_, w)| w.as_str());
+            .map_or("no chips, because it never cuts the stock", |(_, w)| {
+                w.as_str()
+            });
         ui.label(widgets::hint_text(format!("No chips: {why}.")));
         return;
     };

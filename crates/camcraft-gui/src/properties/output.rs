@@ -605,7 +605,7 @@ const FILE_GAP: f32 = theme::SPACE_1;
 fn file_rows(ui: &mut egui::Ui, written: &[String]) {
     if written.is_empty() {
         widgets::row(ui, &topics::WRITES, |ui| {
-            ui.label(widgets::hint_text("Nothing yet: tick a setup below."));
+            ui.label(widgets::hint_text("No files yet. Tick a setup below."));
         });
         return;
     }
@@ -668,9 +668,12 @@ fn machine_line(
     match standing {
         Standing::Follows(place) => {
             let whose = if place.is_system() {
-                format!("Follows the System machine '{}'.", place.name())
+                format!("This program uses the System machine '{}'.", place.name())
             } else {
-                format!("Follows '{}' in the machine library.", place.name())
+                format!(
+                    "This program uses '{}' from the machine library.",
+                    place.name()
+                )
             };
             hint(ui, &whose);
             ui.add_space(theme::SPACE_2);
@@ -681,7 +684,7 @@ fn machine_line(
                 None,
                 "Show in machine library",
             )
-            .on_hover_text("edit it there, with its post processor and how it moves: changes apply to every job that uses it")
+            .on_hover_text("change it there, with its post processor and motion. Changes apply to every job that uses it")
             .clicked()
             {
                 actions.push(PropAction::ShowMachine(machine.to_string()));
@@ -689,9 +692,9 @@ fn machine_line(
         }
         Standing::NotInLibrary | Standing::NotLinked => {
             let why = if *standing == Standing::NotLinked {
-                "The job's own, not from the machine library: nothing there changes it."
+                "This machine belongs to the job, not the machine library. Changes there don't touch it."
             } else {
-                "No longer in the machine library: the job keeps its copy as it is."
+                "This machine is no longer in the machine library. The job keeps its copy as it is."
             };
             hint(ui, why);
             ui.add_space(theme::SPACE_2);
@@ -703,7 +706,7 @@ fn machine_line(
                 "Open machine library",
             )
             .on_hover_text(
-                "make a machine there, then choose it here; later changes to it apply here too",
+                "make a machine there, then choose it here. Later changes to it apply here too",
             )
             .clicked()
             {
@@ -713,7 +716,7 @@ fn machine_line(
         Standing::NotRead => {
             hint(
                 ui,
-                "The machine library could not be read, so the machine does not follow it now.",
+                "The machine library could not be read, so the machine is not linked to it for now.",
             );
         }
     }
@@ -728,13 +731,13 @@ pub fn state_words(state: &OutputState) -> (&'static str, Option<String>) {
         OutputState::NotOutput => ("Not output yet", None),
         OutputState::Current => (
             "Up to date",
-            Some("The programs in its folder are what the job makes now.".to_string()),
+            Some("The programs in its folder match the job as it is now.".to_string()),
         ),
         OutputState::OutOfDate(why) => ("Out of date", Some(sentence(why))),
         OutputState::NotKnown(why) => (
             "Not known yet",
             Some(format!(
-                "Output, but whether it is current is not known yet: {why}."
+                "Posted, but camcraft can't tell yet whether it is up to date: {why}."
             )),
         ),
     }

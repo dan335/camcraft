@@ -230,7 +230,9 @@ impl App {
                         answer(ui, Variant::Primary, "Save all and quit")
                     })
                     .inner
-                    .on_disabled_hover_text("a new job needs a place first: save it with Save As");
+                    .on_disabled_hover_text(
+                        "a new job needs a place first, so save it with Save As",
+                    );
                 if save.clicked() {
                     *then = Some(Box::new(|app: &mut Self| {
                         let ids: Vec<DocId> = app
@@ -347,7 +349,7 @@ impl App {
                     choice::toggle(
                         ui,
                         &mut ticked,
-                        "I know why, and want these programs anyway",
+                        "I know why, and I want these programs anyway",
                     );
                     anyway.set(ticked);
                 }

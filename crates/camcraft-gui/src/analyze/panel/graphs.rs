@@ -61,7 +61,9 @@ pub(super) fn tick(v: f64) -> String {
 /// operations. Returns the program's time clicked or dragged to.
 pub(super) fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option<f64> {
     if f.length <= 0.0 {
-        ui.label(widgets::hint_text("Nothing to read: no moves."));
+        ui.label(widgets::hint_text(
+            "Nothing to read, because there are no moves.",
+        ));
         return None;
     }
     if let Some(o) = &f.other {
@@ -138,7 +140,7 @@ pub(super) fn graphs(ui: &mut egui::Ui, f: &Frame<'_>, cols: &Columns) -> Option
                 topic: &app::GRAPH_POWER,
                 bars: Trace::Power,
                 line: None,
-                legend: Some("dashed: what the spindle has"),
+                legend: Some("dashed, what the spindle has"),
                 from_zero: true,
                 // So what the spindle has is on the scale.
                 at_least: f
@@ -639,7 +641,7 @@ fn reasons(f: &Frame<'_>, empty: bool, g: &Graph) -> Vec<Reason> {
                 .map(|(_, why)| format!("no power: {why}")),
             _ if empty && k == 0 => {
                 let why = if g.bars == Trace::Reached {
-                    "no machine says how it moves: only the feeds asked"
+                    "no machine motion is set, so only the feeds asked for"
                 } else {
                     "not read on this run"
                 };

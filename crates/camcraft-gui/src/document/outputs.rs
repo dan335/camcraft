@@ -531,7 +531,7 @@ impl Document {
             return Some(format!("there is no NC program '{name}'"));
         };
         if o.setups.is_empty() {
-            return Some("it writes no setup: tick one".into());
+            return Some("it writes no setup yet, so tick one".into());
         }
         let beside = o
             .folder

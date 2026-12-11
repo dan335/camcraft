@@ -342,7 +342,7 @@ pub(super) fn model(
     }
     if used.layouts.is_empty() {
         ui.add_space(theme::SPACE_2);
-        hint(ui, "No layout places it.");
+        hint(ui, "No layout has it.");
     }
     if failed
         && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Find it elsewhere…").clicked()

@@ -65,8 +65,8 @@ pub(crate) fn question(
         &format!("{file} holds {} parts", bodies.len()),
         |ui| {
             ui.label(
-                "Add it as one model, or as a model for each part, each where the file \
-                 puts it, to turn and lay out on its own.",
+                "Add it as one model, or as a model for each part. Each part stays where the file \
+                 puts it, and you can turn and arrange each one by itself.",
             );
             ui.add_space(theme::SPACE_2);
             egui::ScrollArea::vertical()

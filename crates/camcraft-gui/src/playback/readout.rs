@@ -241,7 +241,7 @@ fn chip(s: &Segment, op: &OpSpan, m: Measure) -> ChipFigure {
             } else {
                 format!("it moves {}", m.length(along, 3))
             };
-            return ChipFigure::None(format!("none: {moves}, too little to cut"));
+            return ChipFigure::None(format!("none, because {moves}, which is too little to cut"));
         }
         Contact::Air => return ChipFigure::InAir,
         Contact::Unread => return ChipFigure::None("not read on this run".into()),
@@ -250,13 +250,16 @@ fn chip(s: &Segment, op: &OpSpan, m: Measure) -> ChipFigure {
     let chips = match &op.chips {
         None => return ChipFigure::None("not read on this run".into()),
         Some(Err(Unknown::Flutes)) => {
-            return ChipFigure::None("none: the tool does not say its flutes".into());
+            return ChipFigure::None("none, because the tool's flutes are not set".into());
         }
         Some(Err(Unknown::Spindle)) => {
-            return ChipFigure::None("none: the operation has no spindle speed".into());
+            return ChipFigure::None("none, because the operation has no spindle speed".into());
         }
         Some(Err(Unknown::Window(kind))) => {
-            return ChipFigure::None(format!("not measured: no chip chart for {}", kind.name()));
+            return ChipFigure::None(format!(
+                "not measured, because there is no chip chart for {}",
+                kind.name()
+            ));
         }
         Some(Ok(c)) => c,
     };
@@ -319,9 +322,9 @@ fn power(s: &Segment, op: &OpSpan, m: Measure) -> PowerFigure {
     }
     let p = match &op.power {
         None => return none("not read on this run"),
-        Some(Err(Unknown::Flutes)) => return none("none: the tool does not say its flutes"),
+        Some(Err(Unknown::Flutes)) => return none("none, because the tool's flutes are not set"),
         Some(Err(Unknown::Spindle)) => {
-            return none("none: the operation has no spindle speed");
+            return none("none, because the operation has no spindle speed");
         }
         Some(Err(Unknown::Window(_))) => return none("none worked out"),
         Some(Ok(p)) => p,
@@ -335,7 +338,7 @@ fn power(s: &Segment, op: &OpSpan, m: Measure) -> PowerFigure {
     }
     let bend = match cut.bend.map(f64::from) {
         Some(b) if b > 0.0 => format!("{} at the tip", m.length(b, 3)),
-        _ => "none: straight down".into(),
+        _ => "none, straight down".into(),
     };
     PowerFigure {
         power: Some(text),
@@ -560,7 +563,7 @@ fn gauge(ui: &mut egui::Ui, state: Option<State>, shares: [f64; 3]) {
     let pct = |v: f64| format!("{:.0}%", 100.0 * v);
     let [thin, inside, thick] = shares;
     response.on_hover_text(format!(
-        "of its time in material: {} thin, {} in the window, {} thick",
+        "of its cutting time: {} thin, {} in range, {} thick",
         pct(thin),
         pct(inside),
         pct(thick)

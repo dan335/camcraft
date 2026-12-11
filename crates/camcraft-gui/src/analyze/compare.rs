@@ -140,7 +140,7 @@ pub fn quantities(s: &Summary) -> Vec<Quantity> {
         q(Figures, "time", Time, Some(s.time)),
         q(Figures, "at the feeds asked", Time, s.asked),
         q(Figures, "fed", Length, Some(s.fed)),
-        q(Figures, "in material", Time, s.material),
+        q(Figures, "in the stock", Time, s.material),
         q(Figures, "in air", Time, s.air()),
         q(
             Figures,

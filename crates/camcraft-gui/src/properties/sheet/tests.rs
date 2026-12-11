@@ -293,7 +293,7 @@ fn add_offers_only_models_no_other_sheet_holds() {
     assert_eq!(withheld, ["b"]);
     assert_eq!(
         why,
-        "The others are on sheet 'second': a model goes on one sheet only."
+        "The others are on sheet 'second'. A model goes on one sheet only."
     );
     let all: Vec<String> = job.models().map(str::to_string).collect();
     let names = Names {

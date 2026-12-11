@@ -872,7 +872,7 @@ fn feed_optimization(
                 choice::toggle(
                     ui,
                     &mut f.only_inner_corners,
-                    "those turning into the material",
+                    "those turning into the stock",
                 );
             },
         );
@@ -1490,8 +1490,8 @@ fn tabs(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, tabs: &mut Optio
     });
     hint(
         ui,
-        "Tabs go evenly round each loop cut at the deepest level, and every cut \
-         over one rides over its top.",
+        "Tabs are spaced evenly round each loop cut at the deepest level. Every cut \
+         that crosses a tab goes over its top.",
     );
 }
 
@@ -1644,9 +1644,9 @@ fn spiral_3d_way(anticlockwise: bool) -> &'static str {
 /// a wall round a hollow is on its right going anticlockwise.
 fn spiral_3d_walls(spindle: SpindleDirection, anticlockwise: bool) -> &'static str {
     if spiral_3d_stored(spindle, anticlockwise) == CutDirection::Climb {
-        "Climbs on walls round a hollow; cuts walls round a boss conventionally."
+        "Climbs on walls round a hollow, and cuts walls round a boss conventional."
     } else {
-        "Climbs on walls round a boss; cuts walls round a hollow conventionally."
+        "Climbs on walls round a boss, and cuts walls round a hollow conventional."
     }
 }
 

@@ -185,7 +185,7 @@ pub(super) fn show(
                     title: "Models machined",
                     topic: None,
                     all: &part_names,
-                    empty: "Its layouts have no models yet: add some to machine them.",
+                    empty: "Its layouts have no models yet. Add some to machine them.",
                     pick: Some((
                         Slot::Models {
                             setup: name.to_string(),
@@ -244,8 +244,8 @@ pub(super) fn show(
                 hint(
                     ui,
                     &format!(
-                        "Simulated, checked and played back from what '{from}' left of each \
-                         block, and generated after it."
+                        "It is simulated, checked and played back from what '{from}' left of each \
+                         block, and it is generated after that setup."
                     ),
                 );
             }
@@ -341,7 +341,7 @@ fn cut_from(stocks: &[(String, Vec<String>)]) -> Option<String> {
     Some(match stocks {
         [] => return None,
         [(_, s)] if s.is_empty() => {
-            "Its layout has no stock yet: the setup needs material to cut.".into()
+            "Its layout has no stock yet. The setup needs stock to cut.".into()
         }
         [(_, s)] => format!("Cut from {}.", s.join(", ")),
         many => {
@@ -372,7 +372,7 @@ fn places(
 ) {
     if places.is_empty() {
         // Holding nothing yet: the layout chosen is its first place.
-        hint(ui, "It cuts no layout yet: choose the layout to cut.");
+        hint(ui, "It cuts no layout yet. Choose the layout to cut.");
         let mut first = String::new();
         form(ui, ("place", 0), |ui| {
             d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
@@ -399,7 +399,7 @@ fn places(
                     .add_enabled_ui(!only, |ui| widgets::icon_button(ui, Icon::Trash, "Remove"))
                     .inner
                     .on_disabled_hover_text(
-                        "A setup needs one place at least: the spot where it cuts a layout",
+                        "A setup needs at least one place, the spot where it cuts a layout",
                     );
                 if remove.clicked() {
                     *asked = Some(PlaceAsk::Remove(k));
@@ -472,7 +472,7 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         ui.spacing_mut().item_spacing.x = 0.0;
         if writers.is_empty() {
             ui.label(widgets::hint_text(
-                "No NC program writes this setup: tick it in one under ",
+                "No NC program writes this setup. Tick it in one under ",
             ));
             if ui.link("NC programs").clicked() {
                 go = Some(Selection::Outputs);
@@ -499,8 +499,8 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         hint(
             ui,
             &format!(
-                "Shown as run on {shown}. Its NC programs write it for more than one machine: \
-                 choose which under the view, beside \"as run on\"."
+                "Shown as run on {shown}. Its NC programs write it for more than one machine. \
+                 Choose which under the view, beside \"as run on\"."
             ),
         );
     }

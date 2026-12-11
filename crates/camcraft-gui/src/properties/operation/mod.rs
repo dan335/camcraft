@@ -166,19 +166,19 @@ fn started(op: &Operation, def: &Operation) -> Operation {
 fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool) -> String {
     if drilling {
         return format!(
-            "Its defaults are {}'s: each hole pecked as its depth needs, and a hole through \
-             drilled past its far face.",
+            "Its defaults are for {}. Each hole is pecked as its depth needs, and a hole through \
+             is drilled past its far face.",
             named(metal.kind, metal.grade)
         );
     }
     let conventional = if rough_conventional {
-        ", roughing conventional, as its machine asks"
+        ". Roughing cuts conventional, as its machine is set to"
     } else {
         ""
     };
     format!(
-        "Its defaults are {}'s: into material down a helix, or a ramp, no steeper than {}°; \
-         {} mm left by roughing{conventional}.",
+        "Its defaults are for {}. The tool goes into the stock down a helix or a ramp, no \
+         steeper than {}°, and roughing leaves {} mm{conventional}.",
         named(metal.kind, metal.grade),
         metal.ramp,
         METAL_STOCK_TO_LEAVE

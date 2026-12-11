@@ -193,7 +193,7 @@ impl OpenFailed {
             ),
             Cause::NotAllowed => "This account is not allowed to read it.".into(),
             Cause::NotAJob => {
-                "It is not a camcraft job: a job file is text, and this is not.".into()
+                "It is not a camcraft job. A job file is text, and this file is not.".into()
             }
             Cause::Unreadable => "It could not be read.".into(),
         };

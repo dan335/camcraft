@@ -60,9 +60,8 @@ const GRAPHS_LEAST: f32 = 480.0;
 const GAP: f32 = 17.0;
 
 /// What opens the dock says, and what closes it.
-pub const OPEN: &str =
-    "Open the dock: what is at the playhead, and the analysis (or double-click the timeline)";
-pub const CLOSE: &str = "Close the dock (or double-click the timeline)";
+pub const OPEN: &str = "Open the dock, with what is at the playhead and the analysis. Double-clicking the timeline also opens it.";
+pub const CLOSE: &str = "Close the dock. Double-clicking the timeline also closes it.";
 
 /// Where whether the dock is opened is kept.
 fn opened_id() -> egui::Id {
@@ -303,13 +302,13 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) -> Opti
                 .bar_of(name, doc.shown_machine_of(name).as_deref())
                 .is_none() =>
         {
-            ("Stopping: what it has made is kept.".into(), None)
+            ("Stopping. What it has made is kept.".into(), None)
         }
         Status::Running => {
             ui.spinner();
             let text = match doc.generated_share(name) {
                 Some(share) => format!("Generating: {}.", progress::percent(share)),
-                None => "Generating: laying out the models and stock.".into(),
+                None => "Generating. Arranging the models and stock.".into(),
             };
             (text, None)
         }
@@ -318,8 +317,8 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) -> Opti
             None => ("Not generated.".into(), None),
         },
         Status::Stopped => (
-            "Stopped: what shows is as far as it got.".into(),
-            Some("It generates again once it changes.".into()),
+            "Stopped. What shows is as far as it got.".into(),
+            Some("It generates again when it changes.".into()),
         ),
         // What went wrong, in the line and whole on hovering; the log has
         // the rest.
@@ -331,18 +330,18 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) -> Opti
                 )),
             ),
             None => (
-                "Generating it failed: see the log.".into(),
+                "Generating it failed. See the log.".into(),
                 Some("What shows is as far as it got.".into()),
             ),
         },
         Status::Stale if unfit => (
-            "Out of date: shown as designed until it is generated again.".into(),
+            "Out of date. It is shown as designed until it is generated again.".into(),
             Some("A model, the stock or the layout changed since it was generated.".into()),
         ),
         Status::Stale => (
-            "Out of date: what shows was made before the setup changed.".into(),
+            "Out of date. What shows was made before the setup changed.".into(),
             Some(
-                "It generates again as soon as editing settles, where Generate is on in Settings."
+                "It generates again as soon as editing settles, if Generate is on in Settings."
                     .into(),
             ),
         ),

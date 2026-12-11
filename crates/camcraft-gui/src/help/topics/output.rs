@@ -3,31 +3,31 @@
 
 topics! {
     MACHINE_CARD: "Machine",
-        "The machine this NC program's programs are for, and the post processor they are written with. Both are edited in the machine library.";
+        "The machine this NC program is for, and the post processor that writes it. You change both in the machine library.";
     MACHINE: "Machine",
-        "The machine its setups are cut on: the job's own, one of your machines or a System one. A library machine is edited in the Machines window.";
+        "The machine its setups are cut on: the job's own, one of your machines or a System one. You change a library machine in the Machines window.";
     POST_PROCESSOR: "Post processor",
-        "The controller its programs are written for. It is the machine's: change it on the machine, in the machine library.";
+        "The controller its programs are written for. It belongs to the machine, so change it on the machine, in the machine library.";
     TOOL_NUMBERS: "Tool numbers",
-        "Each tool's number in this machine's changer, for every NC program on it. Left empty, the tool's own number.";
+        "Each tool's number in this machine's tool changer, for every NC program on it. If it is empty, the tool's number in the library is used.";
     FILES_CARD: "Files",
-        "What Post writes, and where: the folder, one file for each setup, each operation or each tool, and the names they get.";
+        "What Post writes, and where: the folder, one file for each setup, operation or tool, and the files' names.";
     FOLDER: "Folder",
-        "Where its programs are written: beside the job file unless Choose… puts them elsewhere.";
+        "Where its programs are written. They go beside the job file, unless you choose another folder with Choose….";
     FILES: "Programs",
-        "One file for each setup, the tools changed inside it; one for each operation; or one for each tool, for changing and zeroing tools by hand between files.";
+        "One file for each setup, with tool changes inside it. Or one for each operation. Or one for each tool, if you change and zero tools by hand between files.";
     WRITES: "Writes",
-        "The files Post writes into the folder, named as they will be. An operation turned off, or that cuts nothing, writes none.";
+        "The files Post writes into the folder, with the names they will have. An operation that is turned off, or that cuts nothing, writes no file.";
     AUTO: "Post automatically",
-        "Writes its programs once every setup it writes is generated and passes its checks. Never where a check failed.";
+        "Writes its programs once every setup it writes is generated and passes its checks. It never writes them when a check failed.";
     SETUPS: "Setups",
-        "The job's setups. A ticked one is written by this NC program, at its work offset and under its file name.";
+        "The job's setups. This NC program writes each ticked one, at its work offset and under its file name.";
     SETUP: "Setup",
-        "Ticked, this NC program writes the setup. Unticked, it leaves it out.";
+        "When it is ticked, this NC program writes the setup. When it is not, the setup is left out.";
     WCS: "Work offset",
         "Which of the machine's work offsets the setup is cut at. Touch off into the same one.";
     FILE: "File name",
-        "What the setup's programs are named after: letters, digits, - and _. Left empty, the setup's own name.";
+        "The name of the setup's program files: letters, digits, - and _. If it is empty, the setup's name is used.";
     OPERATIONS: "Operations",
-        "Which of the setup's operations it writes. All takes those added later too.";
+        "Which of the setup's operations it writes. All includes operations you add later.";
 }

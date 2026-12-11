@@ -40,7 +40,7 @@ pub(super) fn linking(
                     &mut op.linking.retraction,
                     &[Retraction::Minimum, Retraction::Full],
                     |r| match r {
-                        Retraction::Minimum => "minimum, clear of the material",
+                        Retraction::Minimum => "minimum, clear of the stock",
                         Retraction::Full => "full, to the retract height",
                     },
                 );

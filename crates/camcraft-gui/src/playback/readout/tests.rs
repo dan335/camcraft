@@ -258,9 +258,12 @@ fn a_move_of_almost_nothing_is_not_in_air() {
     for (to, said) in [
         (
             DVec3::new(0.001, 0.0, 0.0),
-            "none: it moves 0.001 mm, too little to cut",
+            "none, because it moves 0.001 mm, which is too little to cut",
         ),
-        (DVec3::ZERO, "none: it does not move, too little to cut"),
+        (
+            DVec3::ZERO,
+            "none, because it does not move, which is too little to cut",
+        ),
     ] {
         let mut s = scene(Some(Err(Unknown::Flutes)), true, cutting());
         s.segments[2].b = to;
@@ -287,11 +290,11 @@ fn no_chip_says_why() {
     for (chips, why) in [
         (
             Some(Err(Unknown::Flutes)),
-            "none: the tool does not say its flutes",
+            "none, because the tool's flutes are not set",
         ),
         (
             Some(Err(Unknown::Spindle)),
-            "none: the operation has no spindle speed",
+            "none, because the operation has no spindle speed",
         ),
         (None, "not read on this run"),
     ] {
@@ -392,7 +395,7 @@ fn a_cut_in_a_metal_says_what_it_asks() {
     let f = figures(&metal(down, Some(Ok(op_power(None)))), at, Measure::Metric).unwrap();
     assert_eq!(
         f.power.unwrap().bend.as_deref(),
-        Some("none: straight down")
+        Some("none, straight down")
     );
     // Its end alone, not worked out; a tool that does not say its flutes;
     // not read.
@@ -410,7 +413,7 @@ fn a_cut_in_a_metal_says_what_it_asks() {
     );
     assert_eq!(
         said(asked, Some(Err(Unknown::Flutes))),
-        "none: the tool does not say its flutes"
+        "none, because the tool's flutes are not set"
     );
     assert_eq!(said(asked, None), "not read on this run");
     // In air, blank.

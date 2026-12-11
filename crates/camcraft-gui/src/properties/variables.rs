@@ -66,8 +66,8 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
     ui.add_space(theme::SPACE_2);
     hint(
         ui,
-        "A variable is a named number, such as stock_height, that any number field \
-         can use in a formula, such as (stock_height - 1.2) / 2. Right-click a field \
+        "A variable is a named number, for example stock_height, that any number field \
+         can use in a formula, for example (stock_height - 1.2) / 2. Right-click a field \
          to make one from its value.",
     );
     ui.add_space(theme::SPACE_3);
@@ -235,7 +235,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
         Some(Icon::Plus),
         "Add variable",
     )
-    .on_hover_text("a new variable, at nought, to name and give a number or formula")
+    .on_hover_text("a new variable set to 0, to name and give a number or formula")
     .clicked()
     {
         actions.push(Action::Add);
@@ -291,7 +291,7 @@ pub(super) fn asking(ctx: &egui::Context, doc: &mut Document) {
             &format!("Delete variable {name}?"),
             |ui| {
                 ui.label(
-                    "These formulas read it. Without it they cannot be worked out, and their \
+                    "These formulas use it. Without it they can't be worked out, and their \
                      settings keep the numbers they last came to:",
                 );
                 ui.add_space(theme::SPACE_2);

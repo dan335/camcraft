@@ -8,12 +8,12 @@ topics! {
         "The height the tool arrives at and leaves from. Keep it above clamps and anything else in the way.",
         Figure::Height(PlaneKind::Clearance);
     RETRACT: "Retract",
-        "The height the tool lifts to between cuts. Lower saves time, but keep it clear of the material.",
+        "The height the tool lifts to between cuts. Lower saves time, but keep it clear of the stock.",
         Figure::Height(PlaneKind::Retract);
     TOP: "Top",
-        "The highest level cut. Left empty, the strategy's own: the part's top, or the stock's.",
+        "The highest level cut. If it is empty, the strategy's own, which is the part's top or the stock's.",
         Figure::Height(PlaneKind::Top);
     BOTTOM: "Bottom",
-        "The deepest level cut. Left empty, the strategy's own: usually the part's bottom.",
+        "The deepest level cut. If it is empty, the strategy's own, which is usually the part's bottom.",
         Figure::Height(PlaneKind::Bottom);
 }

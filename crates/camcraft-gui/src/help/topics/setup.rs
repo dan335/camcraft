@@ -5,21 +5,21 @@ topics! {
     PLACE: "Place",
         "A spot on the machine's bed where this setup cuts a layout, one way up. Add places to cut one layout several times, or several layouts, in one program.";
     LAYOUT: "Layout",
-        "The layout this setup cuts: its stocks and the models on them. To cut it more than once, or another layout beside it, add places under Position.";
+        "The layout this setup cuts: its stocks and the models on them. To cut it more than once, or to cut another layout beside it, add places under Position.";
     PLACE_POSITION: "Position",
-        "How far this place's stocks are moved on the bed along X, Y and Z. Two places' stocks may not overlap seen from above: leave room for clamps.";
+        "How far this place's stocks are moved on the bed along X, Y and Z. Two places' stocks may not overlap seen from above. Leave room for clamps.";
     STARTS_FROM: "Starts from",
-        "A fresh block, or what another setup left of it. Its simulation, checks and playback begin from there, and it is generated after that setup.";
+        "A fresh block, or what another setup left of it. Simulation, checks and playback start from there, and this setup is generated after that one.";
     UP_Z: "Up (Z)",
         "Which face of the layout is on top, towards the spindle: Z+ as drawn, Z- upside down, or a side.";
     ALONG_X: "Along X",
-        "With that face on top, which way round it lies: the layout's direction that runs along the machine's X.";
+        "With that face on top, which way round the layout is turned: the direction of the layout that runs along the machine's X.";
     WORK_ZERO_ON: "On",
-        "What the work zero is measured from: the stock, the models' box, or the model's own zero.";
+        "What the work zero is measured from: the stock, the models' box, or the model's zero in its file.";
     WORK_ZERO_POINT: "Work zero",
-        "Where X0 Y0 sits, seen from above. Touch off at the same place on the machine.";
+        "Where X0 Y0 is, seen from above. Touch off at the same place on the machine.";
     WORK_ZERO_HEIGHT: "Height",
-        "Where Z0 sits: the box's top, middle or bottom; a new setup's is the bottom, on the bed. Touch off there: a top zero touched off on the bed cuts too deep.";
+        "The height of Z0: the box's top, middle or bottom. Touch off there. A program zeroed on the top but touched off on the bed cuts a stock's thickness too deep.";
     WORK_ZERO_OFFSET: "Offset",
         "Moves the work zero from the chosen point by this much along each axis.";
 }

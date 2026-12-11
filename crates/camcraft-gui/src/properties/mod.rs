@@ -204,7 +204,7 @@ pub fn show(
                 "Setups",
                 "A setup is one way the stock is clamped on the machine: which layout it \
                  cuts, which way up, and the operations that cut it. Select a setup to see \
-                 it; Generate, at the foot of the window, works out its toolpaths. \
+                 it. Generate, at the foot of the window, works out its toolpaths. \
                  The + on this row in the tree adds a setup.",
                 doc.job
                     .setups
@@ -327,7 +327,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
     let next = if parts == 0 {
         "Add a model below, then select it in the tree to move it on the stock."
     } else if on_sheet {
-        "A sheet arranges its models: select one in the tree to set its copies \
+        "A sheet arranges its models. Select one in the tree to set its copies \
          and turns, or a stock to set its size."
     } else {
         "Select a model in the tree to move, turn or scale it here, or a stock \
@@ -585,7 +585,7 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
             ui,
             widgets::Level::Err,
             &format!(
-                "The unit was not changed: these formulas would not come to what they do.\n{why}"
+                "The unit was not changed, because these formulas would no longer give the same values.\n{why}"
             ),
             |_| {},
         );
@@ -660,7 +660,10 @@ fn job(
         |_| {},
         |ui| {
             if doc.job.tools.is_empty() {
-                hint(ui, "None yet: an operation's Select tool brings one in.");
+                hint(
+                    ui,
+                    "No tools in this job yet. An operation's Select tool adds one.",
+                );
             }
             egui::Grid::new("job-tools")
                 .num_columns(4)
@@ -679,7 +682,7 @@ fn job(
                         if used.contains(name) {
                             ui.label("");
                         } else {
-                            hint(ui, "unused; dropped on save");
+                            hint(ui, "unused, so it is dropped when you save");
                         }
                         ui.end_row();
                     }

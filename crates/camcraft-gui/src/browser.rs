@@ -153,10 +153,10 @@ pub fn status_text(status: Status) -> &'static str {
         Status::Running => "generating",
         Status::Verified => "passed its checks",
         Status::Warnings => "passed its checks, with warnings",
-        Status::Refused => "checks FAILED: it would be refused",
-        Status::Stale => "out of date: generating again once editing settles",
-        Status::Stopped => "stopped: generates again once it changes",
-        Status::Failed => "generating it FAILED: tries again once it changes",
+        Status::Refused => "checks FAILED, so it would be refused",
+        Status::Stale => "out of date, and generates again once editing settles",
+        Status::Stopped => "stopped, and generates again when it changes",
+        Status::Failed => "generating it FAILED, and it tries again when it changes",
     }
 }
 
@@ -358,7 +358,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     );
     let (_, space) = ui.allocate_exact_size(rest, egui::Sense::click());
     if space
-        .on_hover_text("the job: its unit, file, tolerance and tools")
+        .on_hover_text("the job, with its unit, file, tolerance and tools")
         .clicked()
     {
         edits.borrow_mut().push(Edit::Select(Selection::Job));
@@ -389,7 +389,8 @@ fn job(
         Row::new(Style::Title, egui::Id::new(("tree", "job", d.id)), "Job")
             .selected(d.selection == Selection::Job)
             .rank(
-                Piece::new(Rank::Figure(unit.into())).hover("the job's unit: its panel changes it"),
+                Piece::new(Rank::Figure(unit.into()))
+                    .hover("the job's unit, which you change on its panel"),
             ),
     );
     selects(&drawn.row, Selection::Job, edits);
@@ -440,7 +441,7 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
         "Variables",
         (&Selection::Variables, values.len()),
     )
-    .hover("names any number field can read in a formula")
+    .hover("names any number field can use in a formula")
     .adds(Adds::One(
         "Add variable",
         Box::new(|| edits.borrow_mut().push(Edit::AddVariable)),
@@ -619,7 +620,7 @@ fn layouts(
         "Layouts",
         (&Selection::Layouts, d.job.layouts.len()),
     )
-    .hover("stocks with models arranged on them: select one to see it")
+    .hover("stocks with models arranged on them. Select one to see it")
     .adds(Adds::One(
         "New layout",
         Box::new(|| edits.borrow_mut().push(Edit::AddLayout)),
@@ -709,7 +710,7 @@ fn layout_groups(
     });
 
     let row = group("tree layout models", "Models", l.parts.len())
-        .hover("the models on its stocks: select one to move it")
+        .hover("the models on its stocks. Select one to move it")
         .adds(Adds::Menu(
             "add a model",
             Box::new(|ui| model_adds(ui, d, l, (edits, actions))),
@@ -937,7 +938,7 @@ fn part_row(
             _ => match fault {
                 Some(why) => why,
                 None => format!(
-                    "model '{}' in layout '{layout}': select it to move it there",
+                    "model '{}' in layout '{layout}'. Select it to move it there",
                     p.model
                 ),
             },
@@ -1118,7 +1119,7 @@ fn setup(
                 Row::new(
                     Style::Note,
                     egui::Id::new(("tree no operations", d.id, &name)),
-                    "no operations: the setup's + adds one",
+                    "no operations yet. The setup's + adds one",
                 )
                 .depth(1),
             );
@@ -1257,7 +1258,7 @@ fn outputs(
                         Row::new(
                             Style::Note,
                             egui::Id::new(("tree output none", d.id, &name)),
-                            "writes no setup: tick one in its panel",
+                            "writes no setup yet. Tick one in its panel",
                         )
                         .depth(1),
                     );
@@ -1478,7 +1479,9 @@ fn generate_item(
     if doc.status(name) == Status::Running {
         if ui
             .button("Stop generating")
-            .on_hover_text("what it has made is kept; it generates again once the setup changes")
+            .on_hover_text(
+                "what it has made is kept, and it generates again when the setup changes",
+            )
             .clicked()
         {
             actions
@@ -1620,13 +1623,13 @@ const CHECK_UNTESTED: &str = "check its program with extra care";
 /// What the Untested group and an untested operation's tag say under the
 /// pointer.
 pub fn untested_hover() -> String {
-    format!("not gone over closely yet: {CHECK_UNTESTED}")
+    format!("not gone over closely yet, so {CHECK_UNTESTED}")
 }
 
 /// What an untested operation's own tab says of it.
 pub fn untested_note() -> String {
     format!(
-        "This operation is untested: it has not been gone over closely yet, so {CHECK_UNTESTED}."
+        "This operation is untested. It has not been gone over closely yet, so {CHECK_UNTESTED}."
     )
 }
 

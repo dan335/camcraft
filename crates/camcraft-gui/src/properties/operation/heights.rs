@@ -102,19 +102,19 @@ fn about(op: &Operation) -> Option<&'static str> {
     let uses = op.strategy.uses();
     match op.strategy {
         StrategySpec::Trace { .. } => Some(
-            "It follows each picked edge at its own height, moved by the axial offset: \
-             it has no Top or Bottom. With a full retraction it lifts to the Retract \
+            "It follows each picked edge at its own height, moved by the axial offset. \
+             It has no Top or Bottom. With a full retraction it lifts to the Retract \
              height between passes.",
         ),
         StrategySpec::Chamfer2d { .. } => Some(
             "It chamfers each picked edge at its own height, the tip the chamfer's depth \
-            and the tip offset below it: it has no Top or Bottom. It lifts to the \
+            and the tip offset below it. It has no Top or Bottom. It lifts to the \
             Retract height between edges.",
         ),
         StrategySpec::Engrave { .. } => Some(
             "It engraves each shape from its own top, the height of its picked rim or of \
-            the walls round its picked floor, down to its depth, on the Passes tab: it has \
-            no Top or Bottom. With a full retraction it lifts to the Retract height \
+            the walls round its picked floor, down to its depth, set on the Passes tab. It \
+            has no Top or Bottom. With a full retraction it lifts to the Retract height \
             between shapes.",
         ),
         StrategySpec::Slot { .. } => Some(
@@ -123,7 +123,7 @@ fn about(op: &Operation) -> Option<&'static str> {
              instead.",
         ),
         _ if uses.links == Links::OverPart => Some(
-            "It follows the part, trimmed to the Top and Bottom: what of each pass is \
+            "It follows the part, trimmed to the Top and Bottom. Any part of a pass \
              above the Top or below the Bottom is not cut. Without them, it follows \
              the part all the way down.",
         ),
@@ -133,12 +133,12 @@ fn about(op: &Operation) -> Option<&'static str> {
         ),
         StrategySpec::Ramp { .. } => Some(
             "Without a Top or Bottom, its levels run from the stock's top down to the \
-             part's bottom. Each wall is gone down from the level above its top ring, \
+             part's bottom. Each wall is cut down from the level above its top ring, \
              and it lifts to the Retract height between walls.",
         ),
         StrategySpec::Flat { .. } => Some(
-            "Only the flats between the Top and Bottom are finished; without them, \
-             every flat of the part.",
+            "Only the flats between the Top and Bottom are finished. Without them, \
+             every flat of the part is finished.",
         ),
         StrategySpec::Drill { .. } => Some(
             "Each hole starts at its picked rim and goes down to its own bottom, where \
@@ -152,8 +152,8 @@ fn about(op: &Operation) -> Option<&'static str> {
              instead.",
         ),
         StrategySpec::Thread { .. } => Some(
-            "Each hole is threaded from the bottom of its picked wall to its top, its \
-             helical leads a little past each. A Top or Bottom set takes every one from \
+            "Each hole is threaded from the bottom of its picked wall to its top, with \
+             its helical leads a little past each end. A Top or Bottom set takes every one from \
              or to there instead. It lifts to the Retract height between holes.",
         ),
         StrategySpec::Profile { .. }

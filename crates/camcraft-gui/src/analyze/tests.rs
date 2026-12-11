@@ -265,7 +265,7 @@ fn no_flutes_says_why() {
     assert!(s.chips.is_none());
     assert_eq!(
         s.no_chips,
-        vec![(0, "the tool does not say its flutes".into())]
+        vec![(0, "the tool's flutes are not set".into())]
     );
     let material = s.material.unwrap();
     assert!(
@@ -277,17 +277,14 @@ fn no_flutes_says_why() {
     let chips = rows.iter().find(|r| r.0 == "chips").unwrap();
     assert_eq!(
         chips.1,
-        vec!["1. rough: none, the tool does not say its flutes"]
+        vec!["1. rough: none, the tool's flutes are not set"]
     );
     // Read with one that has them, the shares say whose they are.
     let both = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
     let rows = figure_rows(&both, &scene, Measure::Metric);
     let chips = rows.iter().find(|r| r.0 == "chips").unwrap();
     assert!(chips.1[0].starts_with("of 2. finish: "), "{:?}", chips.1);
-    assert_eq!(
-        chips.1[2],
-        "1. rough: none, the tool does not say its flutes"
-    );
+    assert_eq!(chips.1[2], "1. rough: none, the tool's flutes are not set");
 }
 
 /// The made-up slot's tool: a 6 mm flat end mill of two flutes.
@@ -562,7 +559,7 @@ fn the_tab_follows_the_tree() {
     p.follow(None);
     assert_eq!(
         p.says(3, name),
-        "Reading the whole setup: no operation is selected in the tree."
+        "Reading the whole setup, because no operation is selected in the tree."
     );
 }
 
@@ -838,7 +835,7 @@ fn turns_back_traced() {
                 .push(k);
         }
         println!(
-            "turns back in material, {}: kind, shorter move, angle: count",
+            "turns back in the stock, {}: kind, shorter move, angle: count",
             span.name
         );
         for ((kinds, l, a), ks) in &table {

@@ -322,8 +322,8 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
     };
     // Nothing laid out: why, where the setup cannot be.
     let empty = match &state.ready {
-        Some(r) if r.overlap => "Two of its places overlap: move one under Position",
-        Some(r) if r.prepared.is_err() => "It cannot be laid out: its panel says why",
+        Some(r) if r.overlap => "Two of its places overlap. Move one under Position",
+        Some(r) if r.prepared.is_err() => "It can't be arranged. Its panel shows why",
         _ => NO_MODEL,
     };
     Content {

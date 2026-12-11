@@ -388,9 +388,9 @@ pub(super) fn on_other_sheets(layout: &Layout, stock: &str) -> Option<(Vec<Strin
     let named: Vec<String> = sheets.iter().map(|s| format!("'{s}'")).collect();
     let why = match named.as_slice() {
         [] => return None,
-        [one] => format!("The others are on sheet {one}: a model goes on one sheet only."),
+        [one] => format!("The others are on sheet {one}. A model goes on one sheet only."),
         _ => format!(
-            "The others are on sheets {}: a model goes on one sheet only.",
+            "The others are on sheets {}. A model goes on one sheet only.",
             named.join(", ")
         ),
     };
@@ -493,7 +493,7 @@ pub(super) fn panel(
             title: topics::PARTS.title,
             topic: Some(&topics::PARTS),
             all: cx.models,
-            empty: "None yet: add the models to arrange on it.",
+            empty: "No models on it yet. Add the models to arrange on it.",
             pick: None,
             more: None,
             withheld: cx
@@ -568,7 +568,7 @@ fn status(ui: &mut egui::Ui, s: &Shown, m: Measure, chosen: &mut Option<String>)
     if let Now::Arranging(Some(_)) = s.now {
         hint(
             ui,
-            "Being arranged: the view shows the last arrangement until this one is done.",
+            "Arranging. The view shows the last arrangement until this one is done.",
         );
         return;
     }
@@ -1043,7 +1043,7 @@ fn part_row(
                         theme::egui_color(theme::text_3())
                     };
                     ui.label(widgets::mono(placed_text(laid), theme::TEXT_SM).color(color))
-                        .on_hover_text("of its copies, how many the sheet places");
+                        .on_hover_text("how many of its copies fit on the sheet");
                 }
             });
         },
