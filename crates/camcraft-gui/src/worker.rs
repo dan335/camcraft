@@ -261,12 +261,23 @@ struct Pending {
 #[derive(Default)]
 pub struct Worker {
     pending: Vec<Pending>,
+    /// How many words have come in, progress and replies, for a picture to
+    /// tell work still under way from work that has stopped.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    heard: u64,
 }
 
 impl Worker {
     /// Whether nothing at all is running.
     pub fn idle(&self) -> bool {
         self.pending.is_empty()
+    }
+
+    /// How many words have come in: more since last asked, and the work is
+    /// still under way.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn heard(&self) -> u64 {
+        self.heard
     }
 
     /// Start `request` for `doc`, tagged `task`.
@@ -321,6 +332,10 @@ impl Worker {
                 }
             }
         });
+        #[cfg(all(test, feature = "ui-snapshots"))]
+        {
+            self.heard += out.len() as u64;
+        }
         out
     }
 }

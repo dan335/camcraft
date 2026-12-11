@@ -46,14 +46,31 @@ fn repo(path: &str) -> PathBuf {
         .join(path)
 }
 
+/// How long the worker may say nothing before a picture gives up on it: a
+/// piece of work that tells nothing as it goes (a job opened, a model loaded)
+/// says its one word when it is done, and a machine busy with other work
+/// makes it slower, not silent for ever.
+const WORKER_QUIET: Duration = Duration::from_secs(600);
+
 /// Step frames until the worker has replied, and anything the reply started (a
-/// job's models, once it has opened) has finished too.
+/// job's models, once it has opened) has finished too: for as long as it is
+/// still saying something, however busy the machine is, and until it has
+/// said nothing for [`WORKER_QUIET`].
 fn settle(harness: &mut Harness<'_, App>) {
-    let deadline = Instant::now() + Duration::from_secs(600);
+    let mut heard = harness.state().worker_heard_for_snapshot();
+    let mut since = Instant::now();
     loop {
         harness.step();
         while harness.state().busy().is_some() {
-            assert!(Instant::now() < deadline, "the worker never finished");
+            let now = harness.state().worker_heard_for_snapshot();
+            if now != heard {
+                (heard, since) = (now, Instant::now());
+            }
+            assert!(
+                since.elapsed() < WORKER_QUIET,
+                "the worker never finished: nothing from it for {} s, {heard} words in all",
+                WORKER_QUIET.as_secs()
+            );
             std::thread::sleep(Duration::from_millis(50));
             harness.step();
         }
@@ -67,14 +84,25 @@ fn settle(harness: &mut Harness<'_, App>) {
 }
 
 /// Step frames until the playback material stands, shaded, where the playhead
-/// is, for no longer than `secs`; then let the frames after it land.
-fn catch_up(harness: &mut Harness<'_, App>, secs: u64) {
-    let deadline = Instant::now() + Duration::from_secs(secs);
+/// is; then let the frames after it land. It waits for as long as the
+/// material's thread is still saying something, however busy the machine is,
+/// and gives up once it has said nothing for `quiet` seconds: the longest it
+/// is silent is at the start, while it turns the program into moves and
+/// shades the first image.
+fn catch_up(harness: &mut Harness<'_, App>, quiet: u64) {
+    let quiet = Duration::from_secs(quiet);
     harness.run_steps(2);
+    let mut heard = harness.state_mut().live_heard_for_snapshot();
+    let mut since = Instant::now();
     while !harness.state_mut().live_caught_up_for_snapshot() {
+        let now = harness.state_mut().live_heard_for_snapshot();
+        if now != heard {
+            (heard, since) = (now, Instant::now());
+        }
         assert!(
-            Instant::now() < deadline,
-            "the material never caught up: {}",
+            since.elapsed() < quiet,
+            "the material never caught up: nothing from it for {} s; {}",
+            quiet.as_secs(),
             harness.state_mut().live_why_for_snapshot()
         );
         std::thread::sleep(Duration::from_millis(20));

@@ -74,6 +74,8 @@ fn without_a_thread() -> (Sender<Update>, LiveStock) {
         voids_filled: 0,
         reached: None,
         shaded: false,
+        #[cfg(feature = "ui-snapshots")]
+        heard: 0,
     };
     (tx, live)
 }

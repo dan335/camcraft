@@ -118,6 +118,10 @@ pub struct LiveStock {
     reached: Option<Goal>,
     /// Whether the thread had shaded every cell, as of its last word.
     shaded: bool,
+    /// How many words the thread has sent, for a picture to tell material
+    /// still on its way from material that has stopped coming.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    heard: u64,
 }
 
 impl LiveStock {
@@ -152,6 +156,8 @@ impl LiveStock {
             voids_filled: 0,
             reached: None,
             shaded: false,
+            #[cfg(all(test, feature = "ui-snapshots"))]
+            heard: 0,
         })
     }
 
@@ -171,6 +177,10 @@ impl LiveStock {
     /// Take in what the thread has said.
     pub fn poll(&mut self) {
         while let Ok(update) = self.from_thread.try_recv() {
+            #[cfg(all(test, feature = "ui-snapshots"))]
+            {
+                self.heard += 1;
+            }
             match update.change {
                 Some(Change::Full(nx, ny)) => {
                     self.pending = Some(DirtyTiles::new(nx, ny));
@@ -209,6 +219,13 @@ impl LiveStock {
     #[cfg(all(test, feature = "ui-snapshots"))]
     pub fn settled(&self) -> bool {
         self.caught_up() && self.shaded
+    }
+
+    /// How many words the thread has sent: more since last asked, and the
+    /// material is still on its way.
+    #[cfg(all(test, feature = "ui-snapshots"))]
+    pub fn heard(&self) -> u64 {
+        self.heard
     }
 
     /// Whether there is material to draw: the thread has filled the image, and

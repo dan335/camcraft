@@ -578,8 +578,29 @@ impl App {
             },
             _ => "no ready or no run".into(),
         };
-        let live = s.live.as_ref().map(|l| (l.caught_up(), l.settled()));
-        format!("ran {ran}, paths fit {fit}, live (caught up, settled) {live:?}; {places}")
+        let live = s
+            .live
+            .as_ref()
+            .map(|l| (l.caught_up(), l.settled(), l.heard()));
+        format!(
+            "ran {ran}, paths fit {fit}, live (caught up, settled, words) {live:?}; {places}"
+        )
+    }
+
+    /// How many words the showing setup's playback material has had from its
+    /// thread: more since last asked, and it is still on its way. Only the
+    /// snapshot harness asks.
+    pub fn live_heard_for_snapshot(&mut self) -> u64 {
+        self.state_for_snapshot()
+            .and_then(|s| s.live.as_ref())
+            .map_or(0, crate::stock::live::LiveStock::heard)
+    }
+
+    /// How many words the worker has had from its threads, progress and
+    /// replies: more since last asked, and it is still working. Only the
+    /// snapshot harness asks.
+    pub fn worker_heard_for_snapshot(&self) -> u64 {
+        self.worker.heard()
     }
 
     /// Open or close the Checks window, as a setup's Checks button does. Only the
