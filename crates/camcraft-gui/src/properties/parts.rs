@@ -291,9 +291,15 @@ pub(super) fn model(
         .get(i)
         .map(|def| crate::ui::formulas::of(doc, &of, def, None, m));
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
-        // Its own as it is: a box's size has no default to differ from.
-        let same = def.clone();
-        let mut d = Form::of(&*def, &same).formulas(formulas);
+        // Its own as it is, a box's size having no default to differ from,
+        // but read as drawn: its rotation and scale differ from that.
+        let drawn = ModelDef {
+            rotation: [0.0; 3],
+            scale: 1.0,
+            ..def.clone()
+        };
+        let mut d = Form::of(&*def, &drawn).formulas(formulas);
+        let turn_kept = def.expressions.keys().any(|k| k.starts_with("rotation"));
         form(ui, "model", |ui| {
             if let Some(size) = &mut def.box_size {
                 // A box made in the job: its size in place of a file.
@@ -335,6 +341,7 @@ pub(super) fn model(
                     });
                 }
             }
+            turn_rows(ui, &mut d, m, def, turn_kept);
             // What is so of it, read only, under what is set: the settings
             // a model may gain come above.
             if let Some(about) = &about {
@@ -343,6 +350,10 @@ pub(super) fn model(
             used.rows(ui);
         });
         d.apply(def);
+        hint(
+            ui,
+            "Rotation and scale set here apply in every layout that uses this model.",
+        );
     }
 
     if about.is_none() {
@@ -363,6 +374,68 @@ pub(super) fn model(
     }
     ui.add_space(theme::SPACE_2);
     super::model_actions::split(ui, doc, name);
+}
+
+/// A model's Rotation, its quarter turns and its Scale: how its file is read,
+/// in every layout. The quarter turns are greyed where a formula sets the
+/// rotation, which they would fight.
+fn turn_rows(
+    ui: &mut egui::Ui,
+    d: &mut Form<ModelDef>,
+    m: Measure,
+    def: &mut ModelDef,
+    kept: bool,
+) {
+    d.row(ui, &topics::MODEL_ROTATION, "rotation", |ui| {
+        field::narrow(ui, |ui| {
+            let axes = ["X ", "Y ", "Z "].into_iter().zip(def.rotation.iter_mut());
+            for (k, (axis, v)) in axes.enumerate() {
+                ui.add(
+                    m.field(v, Quantity::Angle)
+                        .within(limits::ROTATION)
+                        .prefix(axis)
+                        .setting(format!("rotation.{k}")),
+                );
+            }
+        });
+    });
+    widgets::row(ui, &topics::QUARTER_TURN, |ui| {
+        ui.horizontal(|ui| {
+            for (axis, about) in [
+                ("X", glam::DVec3::X),
+                ("Y", glam::DVec3::Y),
+                ("Z", glam::DVec3::Z),
+            ] {
+                let turn = ui
+                    .add_enabled_ui(!kept, |ui| {
+                        widgets::button(
+                            ui,
+                            Variant::Secondary,
+                            Size::Sm,
+                            None,
+                            &format!("{axis} +90°"),
+                        )
+                    })
+                    .inner
+                    .on_hover_text(format!("Turns the model a quarter turn about {axis}."))
+                    .on_disabled_hover_text(
+                        "A formula sets the rotation. Clear it to turn the model by quarter turns.",
+                    );
+                if turn.clicked() {
+                    def.rotation = quarter_turn(def.rotation, about);
+                }
+            }
+        });
+    });
+    d.row(ui, &topics::MODEL_SCALE, "scale", |ui| {
+        field::narrow(ui, |ui| {
+            ui.add(
+                m.field(&mut def.scale, Quantity::Ratio)
+                    .within(limits::SCALE)
+                    .setting("scale"),
+            );
+        });
+    });
 }
 
 /// What is so of a loaded model, read from it: its file's own size, what
@@ -672,6 +745,21 @@ pub(super) fn part(
             "Model '{model}' in layout '{layout}'. Moving, turning or scaling it here changes this layout only, not the model's file or other layouts."
         ),
     );
+    if let Some(already) = doc
+        .job
+        .models
+        .iter()
+        .find(|d| d.name == model)
+        .and_then(already_turned)
+    {
+        ui.add_space(theme::SPACE_2);
+        hint(
+            ui,
+            &format!(
+                "This model is already {already}. What you set here is added to that, in this layout only."
+            ),
+        );
+    }
     ui.add_space(theme::SPACE_3);
     let of = ExpressionOf::Part {
         layout: layout.to_string(),
@@ -745,6 +833,51 @@ pub(super) fn part(
         "No setup machines it.",
         "Machined by",
     );
+}
+
+/// How model `def` reads its file, where it does not read it as drawn:
+/// "turned 90° about X and scaled 2×".
+#[allow(clippy::float_cmp)]
+fn already_turned(def: &ModelDef) -> Option<String> {
+    let number = |v: f64| {
+        let s = format!("{v:.3}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    let turns: Vec<String> = ["X", "Y", "Z"]
+        .into_iter()
+        .zip(def.rotation)
+        .filter(|(_, a)| *a != 0.0)
+        .map(|(axis, a)| format!("{}° about {axis}", number(a)))
+        .collect();
+    let turned = match turns.as_slice() {
+        [] => None,
+        [one] => Some(format!("turned {one}")),
+        [first @ .., last] => Some(format!("turned {} and {last}", first.join(", "))),
+    };
+    let scaled = (def.scale != 1.0).then(|| format!("scaled {}×", number(def.scale)));
+    match (turned, scaled) {
+        // A list of turns ends in "and" already: a comma keeps the scale apart.
+        (Some(t), Some(s)) if turns.len() > 1 => Some(format!("{t}, and {s}")),
+        (Some(t), Some(s)) => Some(format!("{t} and {s}")),
+        (t, s) => t.or(s),
+    }
+}
+
+/// `rotation`, turns about X, then Y, then Z, in degrees, then a quarter turn
+/// more about `about`, the axis as the model now stands: the same three
+/// turns that come to that, each from -180° to 180°, to a millionth of a
+/// degree, so four quarter turns come back to where they started.
+pub(super) fn quarter_turn(rotation: [f64; 3], about: glam::DVec3) -> [f64; 3] {
+    use glam::{DQuat, EulerRot};
+    let [x, y, z] = rotation.map(f64::to_radians);
+    let now = DQuat::from_euler(EulerRot::ZYX, z, y, x);
+    let turned = DQuat::from_axis_angle(about, std::f64::consts::FRAC_PI_2) * now;
+    let (z, y, x) = turned.to_euler(EulerRot::ZYX);
+    [x, y, z].map(|a| {
+        let d = (a.to_degrees() * 1e6).round() / 1e6;
+        // -180° is 180°, and -0° is 0°.
+        if d <= -180.0 { d + 360.0 } else { d + 0.0 }
+    })
 }
 
 /// What sheet `sheet` asks of part `p`, which it lays: how many copies, and
@@ -950,3 +1083,6 @@ pub(super) fn all_model_bounds(doc: &Document, layout: &str) -> Option<camcraft_
         .filter_map(|p| bodies.get(layout, &p.model)?.bounds())
         .reduce(|a, b| a.union(&b))
 }
+
+#[cfg(test)]
+mod tests;

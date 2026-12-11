@@ -30,6 +30,12 @@ topics! {
         "Grows or shrinks the model. 1× is the size in its file.";
     UNIFORM: "Uniform",
         "Keeps the scale the same along X, Y and Z.";
+    MODEL_ROTATION: "Rotation",
+        "Turns the model about its file's zero, about X, then Y, then Z. Use it for a file drawn the wrong way up. Every layout that uses the model sees it turned.";
+    QUARTER_TURN: "Quarter turn",
+        "Turns the model 90° more about X, Y or Z, as it now stands. Four turns about one axis bring it back.";
+    MODEL_SCALE: "Scale",
+        "Grows or shrinks the model the same every way. Use it for a file drawn at the wrong size. 1× is the size in its file. Every layout sees it scaled.";
     PART: "Part",
         "Which part of its file this model is, counted in the file's order. The rest of the file is left out.";
     FACE_UP: "Face up",

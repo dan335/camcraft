@@ -2460,6 +2460,32 @@ layout = "block"
         h.run_steps(4);
         shoot(&mut h, name);
     }
+    // The board given a quarter turn about X from its panel, and scaled
+    // twice its size: its panel, then its part's, which says so.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.select(Selection::Model("board".into()));
+    settle(&mut h);
+    h.get_by_label("X +90°").click();
+    h.run_steps(2);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let board = doc
+        .job
+        .models
+        .iter_mut()
+        .find(|d| d.name == "board")
+        .unwrap();
+    #[allow(clippy::float_cmp)] // rounded to a millionth: exactly this
+    let turned = board.rotation == [90.0, 0.0, 0.0];
+    assert!(turned, "the quarter turn: {:?}", board.rotation);
+    board.scale = 2.0;
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "model_panel_turned");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.select(Selection::Part("block".into(), "board".into()));
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "model_panel_turned_part");
 }
 
 /// What is shown is whole in the view: every corner of the box round it

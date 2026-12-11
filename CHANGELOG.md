@@ -280,9 +280,11 @@ A **model can now be turned and scaled**, for a file drawn the wrong way up
 or at the wrong size
 ([decision 0099](docs/decisions/0099-how-a-model-reads-its-file.md)). The
 model's rotation and scale apply in every layout that uses the model. A
-layout's rotation and scale are added on top, in that layout only. For now they are set in the job file,
-as `rotation` and `scale` under `[[model]]`. The model's panel gets its rows
-next. A job that does not use them is read, cut and written as before.
+layout's rotation and scale are added on top, in that layout only. The model's panel has **Rotation**,
+**Quarter turn** buttons (*X +90°*, *Y +90°*, *Z +90°*) and **Scale**, and a
+layout's model says when its model is already turned or scaled. In the job
+file they are `rotation` and `scale` under `[[model]]`. A job that does not
+use them is read, cut and written as before.
 
 ## 0.23.0 — 2026-12-10
 

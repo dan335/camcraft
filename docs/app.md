@@ -452,7 +452,18 @@ operation takes it, unless the tolerance is finer, and the panel says so.
 
 - **Model**: a shape, as its file has it: its file, units for an STL, the body
   of the file it is, and its size; which layouts it is laid in. Where it
-  stands is each layout's, not its own. Right-click a model in the tree to
+  stands is each layout's, not its own.
+
+  How its file is read is the model's, in every layout that uses it:
+  **Rotation**, turns about X, then Y, then Z, about the file's zero, for a
+  file drawn the wrong way up; **Quarter turn**, buttons *X +90°*, *Y +90°*
+  and *Z +90°*, which turn the model 90° more about that axis as it now
+  stands, so four bring it back (greyed while a formula sets the rotation);
+  and **Scale**, the same every way, for a file drawn at the wrong size. The
+  panel says under them that they apply in every layout that uses the
+  model. They are `rotation` and `scale` under `[[model]]` in the job file.
+
+  Right-click a model in the tree to
   duplicate it (see [The tree](#the-tree)). *Show in
   folder*, in the same menu, shows the model's file in the system's file
   manager: picked out in its folder on Windows and macOS, its folder opened
@@ -495,8 +506,10 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   panel says *placed by sheet 'sheet'* in its place, its rotation and scale
   say which way up it stands, and its copies and the turns it may take (as
   the sheet, or its own) are on it, as they are on the sheet's panel. Under
-  them, *Take out of layout*, and which setups machine it. A model's own
-  panel has only its shape, and says which layouts it is laid in.
+  them, *Take out of layout*, and which setups machine it. Where the model
+  itself is turned or scaled, the panel says so under its heading, for
+  example *This model is already turned 90° about X and scaled 2×. What you
+  set here is added to that, in this layout only.*
 
   **Face up…** and **Face down…**, in a layout's model's panel, wait for a click on a
   flat face of that model in the view, and turn the model so that face

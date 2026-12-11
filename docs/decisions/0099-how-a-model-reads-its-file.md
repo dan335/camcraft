@@ -1,8 +1,10 @@
 # 0099 — How a model reads its file: a rotation and a scale of its own
 
 **Status:** decided, 2026-12-11, the owner's approval of the design that
-day. Built in the job file and wherever a model is loaded and placed; the
-app's panel rows come after. No program moves. · **Milestone:** unreleased
+day. Built in the job file and wherever a model is loaded and placed, and
+on the model's panel: Rotation, quarter-turn buttons about X, Y and Z as
+the model stands, and Scale; a layout's model says when its model is
+already turned or scaled. No program moves. · **Milestone:** unreleased
 
 ## Question
 
