@@ -32,7 +32,7 @@
 //!
 //! Climbing with a clockwise spindle has the material the cutter meets on
 //! the tool's right (decision 0096): on a wall, the wall, whichever side is
-//! still to finish, so round a hollow and round a boss alike; on level
+//! still to finish, so round a hollow and round a boss alike; on gentle
 //! ground, the side still to finish ([`Cut::reverses`]). Both ways, as
 //! before it, cuts each line toward the side still to finish as climbing
 //! there would, and starts an open pass at whichever end is nearer. Each
@@ -110,7 +110,6 @@ pub(super) fn cut(
         toward_higher: false,
         direction: params.direction,
         climb_right: params.climb_right,
-        stepover: params.stepover,
         seat,
         tolerance: params.tolerance,
     };
@@ -200,6 +199,18 @@ pub(super) fn cut(
     Ok((cut.emit.path, cut.emit.passes))
 }
 
+/// How far round its end from where it touches the surface, toward the side
+/// still to finish, the middle of what a ball takes is taken to lie, as the
+/// sine of that angle: half of a quarter turn. A finish is given the stock
+/// a roughing left, a skin where it finished a wall and terraces a step deep
+/// on gentler ground, which the strategy cannot see; taken as deep as the
+/// tool's radius, the cut reaches a quarter turn round the end from where it
+/// touches, its middle half of that. So the wall's side says where the
+/// ground is steeper than 35°, and the side still to finish where it is
+/// gentler: as the checks read it from the material on the held dish, the
+/// 3D test part and a bowl roughed in 6 mm steps (decision 0096).
+const REACH: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
 /// The height of `run`'s highest point.
 fn top(run: &Run) -> f64 {
     run.points
@@ -219,8 +230,6 @@ struct Cut<'s> {
     /// Whether climbing has the material on the tool's right, as with a
     /// clockwise spindle.
     climb_right: bool,
-    /// How far apart neighbouring rings are, along the surface.
-    stepover: f64,
     /// The part: where the material a ring meets stands, and to put a point
     /// of each ring where it crosses the seam.
     seat: &'s Seat<'s>,
@@ -262,18 +271,44 @@ impl Cut<'_> {
     /// still to finish, so each ring steps to the next along one straight
     /// line seen from above.
     fn runs(&mut self, runs: Vec<Run>) -> Result<(), StrategyError> {
+        self.runs_beside(runs, None)
+    }
+
+    /// [`Cut::runs`], where the runs are a ring of a sequence: `beside`,
+    /// the ring cut after it, still to finish, or where it is the last, the
+    /// one cut before it, finished.
+    ///
+    /// The side still to finish is told for climbing and conventional from
+    /// where that ring lies, not from which side of a line as found is higher:
+    /// rings round a spine are measured out from it, so their higher side is
+    /// the one finished, from the boundary in.
+    fn runs_beside(
+        &mut self,
+        runs: Vec<Run>,
+        beside: Option<(&[Run], bool)>,
+    ) -> Result<(), StrategyError> {
+        let both_ways = self.direction == CutDirection::BothWays;
         let mut each = Vec::with_capacity(runs.len());
         for mut run in runs {
-            let reverse = self.reverses(&run);
+            // The side still to finish of the run as found: its left, or not.
+            let finish_left = beside
+                .and_then(|(ring, next)| side_of(&run, ring).map(|left| left == next))
+                .unwrap_or(self.toward_higher);
+            let reverse = self.reverses(&run, finish_left);
             if reverse {
                 run.points.reverse();
             }
             if run.closed {
                 self.on_the_seam(&mut run);
             }
-            each.push((run, Some(self.toward_higher != reverse)));
+            // Both ways, by the higher side, as it always was.
+            let finish_left = if both_ways {
+                self.toward_higher
+            } else {
+                finish_left
+            };
+            each.push((run, Some(finish_left != reverse)));
         }
-        let both_ways = self.direction == CutDirection::BothWays;
         self.emit.nearest_first_on_a_seam(each, both_ways)
     }
 
@@ -288,16 +323,18 @@ impl Cut<'_> {
     /// A line that meets material on one side along part of it and on the
     /// other along the rest, round a hollow's wall and then a boss's, goes
     /// the way that puts the more of it as asked.
-    fn reverses(&self, run: &Run) -> bool {
+    ///
+    /// `finish_left`: whether the side still to finish is the run's left as
+    /// found. Both ways goes by the higher side, as it always has.
+    fn reverses(&self, run: &Run, finish_left: bool) -> bool {
         let right = self.climb_right != (self.direction == CutDirection::Conventional);
-        // Toward the side still to finish, on the right where that is asked.
-        let finishing = self.toward_higher == right;
         if self.direction == CutDirection::BothWays {
-            return finishing;
+            // Toward the side still to finish, on the right where that is asked.
+            return self.toward_higher == right;
         }
-        let met = self.material_on_the_right(run);
+        let met = self.material_on_the_right(run, finish_left);
         if met == 0.0 {
-            finishing
+            finish_left == right
         } else {
             (met > 0.0) != right
         }
@@ -307,23 +344,24 @@ impl Cut<'_> {
     /// was found, rather than its left: positive to the right, summed along
     /// it and weighted by length.
     ///
-    /// Where the tool meets it, the material is the skin the finish takes off
-    /// the surface. Along a ring the cutter is in it on two sides: up the
-    /// slope, where it touches the surface, the tool's radius out from its
-    /// axis on a wall and nothing on level ground (the radius times the sine
-    /// of the slope); and on the side still to finish, the next ring's
-    /// stepover of skin not yet taken, about half of it beyond where the tool
-    /// touches, square to the surface (half the stepover times the slope's
-    /// cosine). Where the two sides differ, as down a hollow's wall from the
-    /// boundary in, the greater says; on level ground it is the side still to
-    /// finish alone, as it always was, and on a wall the wall. The slope is
-    /// read from where the tool rests dropped either side of the ring, a
-    /// quarter of its radius out.
-    fn material_on_the_right(&self, run: &Run) -> f64 {
+    /// What the tool's end takes lies about where it touches the surface: up
+    /// the slope from its axis by the radius times the slope's sine, and
+    /// spread from there round the end toward the side still to finish, its
+    /// middle further round by [`REACH`]: `radius · sin(slope ± that)`, the
+    /// side of the axis it lies on, split into its two parts, the slope's sine
+    /// to the wall's side and its cosine to the side still to finish. So on a
+    /// wall the wall's side, whichever side is still to finish, round a
+    /// hollow and a boss alike; on gentle ground the side still to finish.
+    /// It is what the checks measure from the material (CC244,
+    /// `load/engagement.rs`), worked out here from the
+    /// part, since the strategy does not know the stock it is given. The
+    /// slope is read from where the tool rests dropped either side of the
+    /// ring, a quarter of its radius out.
+    fn material_on_the_right(&self, run: &Run, finish_left: bool) -> f64 {
         let radius = self.seat.tool().max_radius();
         let out = 0.25 * radius;
         // The side still to finish: right of the line as found, or left.
-        let finish = if self.toward_higher { -1.0 } else { 1.0 };
+        let finish = if finish_left { -1.0 } else { 1.0 };
         let n = run.points.len();
         let segments = if run.closed { n } else { n.saturating_sub(1) };
         let mut met = 0.0;
@@ -357,7 +395,7 @@ impl Cut<'_> {
             } else {
                 (rise.signum(), 0.0)
             };
-            met += pending * (-radius * sine + 0.5 * self.stepover * cosine * finish);
+            met += pending * (-radius * sine + REACH * radius * cosine * finish);
             pending = 0.0;
         }
         met
@@ -384,11 +422,50 @@ impl Cuts<Pass> for Cut<'_> {
         if !runs.is_empty() {
             self.runs(runs)?;
         }
-        for group in sequences.into_iter().flatten() {
-            if !group.is_empty() {
-                self.runs(group)?;
+        for groups in sequences {
+            let groups: Vec<Vec<Run>> = groups.into_iter().filter(|g| !g.is_empty()).collect();
+            for (k, group) in groups.iter().enumerate() {
+                // The ring cut after it, still to finish; the last, the one
+                // before it, finished.
+                let beside = match groups.get(k + 1) {
+                    Some(next) => Some((next.as_slice(), true)),
+                    None => k
+                        .checked_sub(1)
+                        .and_then(|p| groups.get(p))
+                        .map(|before| (before.as_slice(), false)),
+                };
+                self.runs_beside(group.clone(), beside)?;
             }
         }
         Ok(())
     }
+}
+
+/// Which side of `run` as it runs, seen from above, the rings `ring` lie
+/// on, by most of a few of their points, each against the piece of `run`
+/// nearest it: `true` its left. `None` where none can say.
+fn side_of(run: &Run, ring: &[Run]) -> Option<bool> {
+    let n = run.points.len();
+    let pieces = if run.closed { n } else { n.saturating_sub(1) };
+    let points: Vec<glam::DVec2> = ring
+        .iter()
+        .flat_map(|r| r.points.iter().map(|p| p.truncate()))
+        .collect();
+    let every = (points.len() / 16).max(1);
+    let mut votes = 0i32;
+    for q in points.iter().step_by(every) {
+        let nearest = (0..pieces)
+            .filter_map(|i| {
+                let a = run.points.get(i)?.truncate();
+                let b = run.points.get((i + 1) % n)?.truncate();
+                let ab = b - a;
+                let t = ((*q - a).dot(ab) / ab.length_squared().max(1e-18)).clamp(0.0, 1.0);
+                Some((q.distance(a + t * ab), ab.perp_dot(*q - a)))
+            })
+            .min_by(|x, y| x.0.total_cmp(&y.0));
+        if let Some((_, across)) = nearest {
+            votes += if across > 0.0 { 1 } else { -1 };
+        }
+    }
+    (votes != 0).then_some(votes > 0)
 }

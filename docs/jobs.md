@@ -439,13 +439,15 @@ run up the wall from its foot. It cuts
 `direction = "climb"` unless `"conventional"` or `"both-ways"`
 ([decision 0096](decisions/0096-scallop-climbs-unless-asked.md)). Climbing,
 each ring goes the way that puts the material its cutter meets on the
-tool's right, with a clockwise spindle: on a wall the wall, so round a
-hollow anticlockwise and round a boss clockwise, from the boundary in or
-from the middle out alike; on level ground the side still to finish. A ring
-that runs along a hollow's wall and round a boss's foot goes the way most
-of it climbs. The checks (CC244) read the side the stock left stands on,
-which on gentle ground can be the side still to finish, so they may note a
-ring there, as from the middle out round a terraced boss. An open
+tool's right, with a clockwise spindle: where the ground is steeper than
+35° the wall, so round a hollow anticlockwise and round a boss clockwise,
+from the boundary in or from the middle out alike; on gentler ground the
+side still to finish, where the ball's cut lies there. A ring that runs
+along a hollow's wall and round a boss's foot goes the way most of it
+climbs. The ring does not know the stock it is given, so the checks
+(CC244), which read it, may note one: where it runs over a top the stock
+leaves bare and dips over a rim, or where a roughing's terraces put the
+cut on the wall's side on ground a little gentler than 35°. An open
 pass is cut the way asked, the tool going back to its start. Both ways cuts
 each ring toward the side still to finish and each open pass from its
 nearer end, for fewer links; a file of format 4 or before that leaves the

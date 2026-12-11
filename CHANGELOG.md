@@ -94,13 +94,16 @@ pass, where a boundary, a slope limit or a face avoided cuts a ring open,
 from whichever end was nearer. Inside a hollow, as a bowl, that put the
 wall the cutter meets on the conventional side. A new scallop, in the app
 or from `camcraft post --strategy scallop`, now climbs: each ring goes the
-way that puts the material it meets on the climbing side, the wall on a
-wall, round a hollow and round a boss alike. On the held dish every ring in
-its hollow now climbs, where every one went conventional. A ring that runs
-both along a hollow's wall and round a boss's foot, as in a pocket with a
-dome, climbs where most of it is. The checks can still note a ring as cut
-against the way asked where the stock left stands on its other side, as
-from the middle out round a roughed boss.
+way that puts the material it meets on the climbing side: the wall where
+the ground is steeper than 35°, round a hollow and round a boss alike, and
+on gentler ground the side still to finish. On the held dish its hollow now
+climbs 75% of the time it cuts on one side and goes conventional 2%, where
+it went conventional 60%. A ring that runs both along a hollow's wall and
+round a boss's foot, as in a pocket with a dome, climbs where most of it
+is. The checks can still note a few rings as cut against the way asked:
+over a top with no stock on it, dipping over a rim, and where a roughing's
+terraces put the cut on the wall's side on ground a little gentler than
+35°.
 *Direction* still offers both ways, which cuts as it did, for fewer links.
 
 - Job files are format 5. A job saved before keeps its meaning: a scallop
@@ -113,7 +116,7 @@ from the middle out round a roughed boss.
 - Where every ring is closed, as on a bowl, climbing costs nothing. Where
   rings are cut open, each open pass is cut the way asked and the tool goes
   back to its start: on the 3D test part's scallop kept to ground under
-  30°, 13 lifts instead of 5 and 9% longer.
+  30°, 15 lifts instead of 5 and 10% longer at the feeds asked.
 
 **The checks read which side a ball cuts on from its end** (CC244,
 [decision 0058](docs/decisions/0058-does-the-path-make-sense.md)): where a

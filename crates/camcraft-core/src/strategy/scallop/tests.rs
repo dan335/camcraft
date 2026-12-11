@@ -223,7 +223,11 @@ fn climbing_puts_the_wall_on_the_right_round_a_hollow_and_a_boss() {
     let mesh = synthetic::plate_with_hole(12.0, 5.0, 6.0, 64);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let seat = part.under(&ball(1.0)).unwrap();
-    let in_the_hole = |pass: &[DVec3]| pass.iter().all(|q| q.truncate().length() < 5.5);
+    // Down the hole's upright wall, below where the ball rolls over its rim.
+    let in_the_hole = |pass: &[DVec3]| {
+        pass.iter()
+            .all(|q| q.truncate().length() < 5.5 && q.z < 3.9)
+    };
     let on_the_plate = |pass: &[DVec3]| pass.iter().all(|q| q.truncate().length() > 7.5);
     for order in [PassOrder::OutsideIn, PassOrder::InsideOut] {
         for (direction, wall_anticlockwise) in [

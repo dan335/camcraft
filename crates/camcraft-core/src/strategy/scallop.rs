@@ -139,7 +139,8 @@ pub struct ScallopParams {
     /// Which way round.
     pub order: PassOrder,
     /// Which way each pass cuts: climbing, the material its cutter meets on
-    /// the side climbing puts it, on a wall the wall (decision 0096).
+    /// the side climbing puts it, the wall where steeper than 35° (decision
+    /// 0096).
     pub direction: CutDirection,
     /// Whether climbing puts the material on the tool's right, as it does
     /// with a clockwise spindle.
