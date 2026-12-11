@@ -6,7 +6,6 @@ the same notes at more length.
 
 ## Unreleased
 
-<<<<<<< HEAD
 **A new setup is zeroed on the bed.** Its work zero is now at the bottom,
 front-left corner of the stock, where the stock sits on the bed, not on its
 top. Touch the tool off on the bed. The same corner is used when you change
