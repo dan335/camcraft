@@ -211,6 +211,13 @@ impl Travel {
             _ => Travel::Across,
         }
     }
+
+    /// How the travel `way` meets a surface whose normal, from the part into
+    /// the air, is `normal`, its spindle turning `spindle` ([`edge_way`]):
+    /// across on level ground, where the edge has no way along it.
+    pub fn at(normal: DVec3, way: Option<DVec2>, spindle: SpindleDirection) -> Self {
+        edge_way(normal, spindle).map_or(Travel::Across, |edge| Travel::of(edge, way))
+    }
 }
 
 /// A stretch of a path, over consecutive moves, that cuts a wall against
@@ -756,45 +763,19 @@ impl GrainReading {
         tool: &Cutter,
     ) -> Self {
         let left = Left::of(after, met.diameter);
-        let steps: Vec<(usize, Option<DVec3>, &Move)> = path
-            .steps()
-            .enumerate()
-            .map(|(i, (from, m))| (i, from, m))
-            .collect();
-        let each: Vec<Vec<Option<Meeting>>> = steps
-            .par_iter()
-            .map(|&(i, from, m)| {
-                let e = met.met(i);
-                let Some(from) = from.filter(|_| e.engaged()) else {
-                    return Vec::new();
-                };
-                let n = f64::from(e.samples().max(1));
-                (0u32..)
-                    .zip(met.leads(i))
-                    .map(|(j, lead)| {
-                        lead?;
-                        let t = (f64::from(j) + 0.5) / n;
-                        let tip = m.point_at(from, t);
-                        let way = m
-                            .tangent_at(from, t)
-                            .map(DVec3::truncate)
-                            .filter(|d| d.length() > LEVEL)
-                            .map(DVec2::normalize);
-                        let Some(g) = grain.at(tip.truncate()) else {
-                            return Some(Meeting::default());
-                        };
-                        Some(meeting(&left, tool, e.walls, (tip, way), (g, spindle)))
-                    })
-                    .collect()
-            })
-            .collect();
+        let each = sampled(path, met, |i, tip, way| {
+            let Some(g) = grain.at(tip.truncate()) else {
+                return Meeting::default();
+            };
+            meeting(&left, tool, met.met(i).walls, (tip, way), (g, spindle))
+        });
         let mut out = Self::default();
-        for ((_, from, m), samples) in steps.iter().zip(each) {
+        for ((from, m), samples) in path.steps().zip(each) {
             let share = match (from, samples.len()) {
                 (Some(from), n) if n > 0 => {
                     #[allow(clippy::cast_precision_loss)]
                     let n = n as f64;
-                    m.length(*from) / n
+                    m.length(from) / n
                 }
                 _ => 0.0,
             };
@@ -864,10 +845,77 @@ impl GrainReading {
     }
 }
 
+/// Each move of `path`, as `met` read what its tool met, sample by sample,
+/// `read` of the move's place, where the sample's tip is and which way it
+/// goes along the level, where it goes any way along it: nothing for a
+/// sample in no material, and no samples for a move that met none.
+fn sampled<T: Send>(
+    path: &Toolpath,
+    met: &Engagement,
+    read: impl Fn(usize, DVec3, Option<DVec2>) -> T + Sync,
+) -> Vec<Vec<Option<T>>> {
+    let steps: Vec<(usize, Option<DVec3>, &Move)> = path
+        .steps()
+        .enumerate()
+        .map(|(i, (from, m))| (i, from, m))
+        .collect();
+    steps
+        .par_iter()
+        .map(|&(i, from, m)| {
+            let e = met.met(i);
+            let Some(from) = from.filter(|_| e.engaged()) else {
+                return Vec::new();
+            };
+            let n = f64::from(e.samples().max(1));
+            (0u32..)
+                .zip(met.leads(i))
+                .map(|(j, lead)| {
+                    lead?;
+                    let t = (f64::from(j) + 0.5) / n;
+                    let tip = m.point_at(from, t);
+                    let way = m
+                        .tangent_at(from, t)
+                        .map(DVec3::truncate)
+                        .filter(|d| d.length() > LEVEL)
+                        .map(DVec2::normalize);
+                    Some(read(i, tip, way))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The surfaces a sample with its tip at `tip`, going `way` along the level
+/// where it goes any way along it, makes, each by its normal from the part
+/// into the air: each wall it leaves at its side, as `walls` says and `left`
+/// keeps, its left first; else the ground under it, where it touches what
+/// is left.
+fn surfaces(
+    left: &Left<'_>,
+    tool: &Cutter,
+    walls: super::engagement::Walls,
+    (tip, way): (DVec3, Option<DVec2>),
+) -> [Option<DVec3>; 2] {
+    let mut found = [None, None];
+    if let Some(along) = way {
+        let toward_left = along.perp();
+        let sides = [(walls.left, toward_left), (walls.right, -toward_left)];
+        for (slot, (wall, toward)) in found.iter_mut().zip(sides) {
+            if wall && left.stands(tip, toward) {
+                *slot = Some((-toward).extend(0.0));
+            }
+        }
+    }
+    if found == [None, None] {
+        found = [left.ground(tool, tip), None];
+    }
+    found
+}
+
 /// How a sample with its tip at `tip`, going `way` along the level where it
 /// goes any way along it, meets the grain `g` with its spindle turning
-/// `spindle`: at each wall it leaves at its side, as `walls` says and
-/// `left` keeps; else at the ground under it; the worse of two walls.
+/// `spindle`, at the surfaces it makes ([`surfaces`]): the worse of two
+/// walls.
 fn meeting(
     left: &Left<'_>,
     tool: &Cutter,
@@ -875,21 +923,12 @@ fn meeting(
     (tip, way): (DVec3, Option<DVec2>),
     (g, spindle): (DVec2, SpindleDirection),
 ) -> Meeting {
-    let at = |normal: DVec3| {
-        let travel = edge_way(normal, spindle).map_or(Travel::Across, |s| Travel::of(s, way));
-        Meeting::of(lean(g, normal, spindle), travel)
-    };
-    let mut found: Option<Meeting> = None;
-    if let Some(along) = way {
-        let toward_left = along.perp();
-        for (wall, toward) in [(walls.left, toward_left), (walls.right, -toward_left)] {
-            if wall && left.stands(tip, toward) {
-                let m = at((-toward).extend(0.0));
-                found = Some(found.map_or(m, |f| f.worse(m)));
-            }
-        }
-    }
-    found
-        .or_else(|| left.ground(tool, tip).map(at))
+    let at =
+        |normal: DVec3| Meeting::of(lean(g, normal, spindle), Travel::at(normal, way, spindle));
+    surfaces(left, tool, walls, (tip, way))
+        .into_iter()
+        .flatten()
+        .map(at)
+        .reduce(Meeting::worse)
         .unwrap_or_default()
 }
