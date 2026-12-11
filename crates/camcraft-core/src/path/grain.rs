@@ -64,6 +64,10 @@ pub const CLIMBING: f64 = 1.0 / 3.0;
 /// The steps feeds go in, as a share of the feed asked.
 const STEP: f64 = 0.05;
 
+/// Two feeds closer than this, in mm/min, are one: far finer than any
+/// controller is told a feed, and the steps are a twentieth of the feed.
+const SAME: f64 = 1.0e-3;
+
 /// How a path's feeds are eased against the grain.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EaseParams {
@@ -280,7 +284,7 @@ fn pieces(wanted: &[f64], share: f64, shortest: f64) -> Vec<(usize, usize, f64)>
     let mut out: Vec<(usize, usize, f64)> = Vec::new();
     for (k, &f) in wanted.iter().enumerate() {
         match out.last_mut() {
-            Some(last) if last.2 == f => last.1 = k + 1,
+            Some(last) if (last.2 - f).abs() < SAME => last.1 = k + 1,
             _ => out.push((k, k + 1, f)),
         }
     }
@@ -319,7 +323,7 @@ fn joined(pieces: Vec<(usize, usize, f64)>) -> Vec<(usize, usize, f64)> {
     let mut out: Vec<(usize, usize, f64)> = Vec::with_capacity(pieces.len());
     for p in pieces {
         match out.last_mut() {
-            Some(last) if last.2 == p.2 => last.1 = p.1,
+            Some(last) if (last.2 - p.2).abs() < SAME => last.1 = p.1,
             _ => out.push(p),
         }
     }

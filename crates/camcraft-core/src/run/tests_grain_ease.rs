@@ -101,7 +101,7 @@ fn against_the_grain_is_eased_and_nothing_moves() {
             continue;
         }
         let f = m.feed.unwrap();
-        assert!(f <= 2000.0 && f >= 1000.0, "{m:?}");
+        assert!((1000.0..=2000.0).contains(&f), "{m:?}");
     }
     assert!(on.path.moves().len() >= off.path.moves().len());
 }
