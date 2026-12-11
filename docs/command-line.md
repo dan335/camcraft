@@ -174,7 +174,7 @@ What the app's analysis and the checks CC238 to CC246 read
 | `chips` | The chip each tooth takes ([decision 0054](decisions/0054-the-chip-a-tooth-takes.md)): `material` and whether it was `assumed`; a steel's `grade` and whether it was `grade_assumed`, and in a metal what the `tool` is made of and whether it was `tool_assumed` (each `null` and `false` in wood, a board or a plastic, [decision 0083](decisions/0083-metals.md)); the window `diameter_mm`, `least_mm` and `most_mm`, `at_machine_speeds`, `seconds` and `length_mm` each `{below, inside, above}` the window, `largest_mm` and `largest_at`; and `power`, below. `null` where it could not be worked out. |
 | `chips.power` | In a metal, what it asks of the spindle and the tool ([decision 0083](decisions/0083-metals.md), [jobs.md](jobs.md#what-cutting-a-metal-asks)): the metal's `kc1` (N/mm²) and `mc`; `worked_s`, the time in material its power is worked out for, and `not_worked_s`, cutting with its end alone not going straight down; `most_kw` and `most_at`, `typical_kw` (half the time asks this or less), `most_torque_nm`; where the machine says its power and a speed to rate it at (`rated_rpm` or `max_rpm`), `spindle_torque_nm` at its speed, the most as its `torque_share` (1 is all of it) and `over_spindle_s` asking more (CC251), else each `null`; `most_bend_mm` and `most_bend_at` at the tool's tip, `bend_limit_mm` it is held to and `over_bend_s` past it (CC252); `over_spindle_s` and `over_bend_s` are 0 where the most does not pass the limit; `stickout_mm` taken and whether `stickout_assumed`. `null` in wood, a board or a plastic, or where the tool does not say its flutes. |
 | `no_chips` | Why there are no chips, in words; `null` where there are. |
-| `grain` | How a finishing operation meets the stock's grain where it makes a surface ([decision 0097](decisions/0097-cut-by-the-grain.md)), in millimetres of its path: `in_material_mm`, of it `with_mm`, `neutral_mm` and `against_mm`, and of against `against_conventional_mm`, `against_climbing_mm` and `against_across_mm` (going up or down a slope, or down). `null` for an operation that clears material (its walls are cut again), and where the stock gives no grain level in the setup. A note: nothing in it fails a job. Where *Use grain direction* (`passes.use_grain`) fed it slower against the grain, `eased`, else `null`: `against_mm`, how far its passes cut against the grain, as read before they were linked (the leads and links linking adds are not eased, so it can be a little less than the figure above), of it `eased_mm` cut slower and `held_by_floor_mm` held faster than the percentage asked so that the chip is no thinner than an edge cuts; `floor_known`, `false` where the tool's flutes or the spindle's speed are not given and the percentage alone set every feed; `mean` and `worst`, the feeds along the against length as a mean over it and on the stretch weighed most against the grain, each `asked_mm_min`, `share_mm_min` (by the percentage alone) and `eased_mm_min` (as cut), with `worst_at`; `slowest_mm_min` and `slowest_at`, the slowest feed any of it is cut at and where; and `longer_s`, how much longer it takes at the feeds asked (the machine's predicted time, `time`, already has it). |
+| `grain` | How a finishing operation meets the stock's grain where it makes a surface ([decision 0097](decisions/0097-cut-by-the-grain.md)), in millimetres of its path: `in_material_mm`, of it `with_mm`, `neutral_mm` and `against_mm`, and of against `against_conventional_mm`, `against_climbing_mm` and `against_across_mm` (going up or down a slope, or down). `null` for an operation that clears material (its walls are cut again), and where the stock gives no grain level in the setup. A note: nothing in it fails a job. Where *Use grain direction* (`passes.use_grain`) fed it slower against the grain, `eased`, else `null`: `against_mm`, how far its passes cut against the grain, as read before they were linked (the leads and links linking adds are not eased, so it can be a little less than the figure above), of it `eased_mm` cut slower and `held_by_floor_mm` held faster than the percentage asked so that the chip is no thinner than an edge cuts; `floor_known`, `false` where the tool's flutes or the spindle's speed are not given and the percentage alone set every feed; `mean` and `worst`, the feeds along the against length as a mean over it and on the stretch weighed most against the grain, each `asked_mm_min`, `share_mm_min` (by the percentage alone) and `eased_mm_min` (as cut), with `worst_at`; `slowest_mm_min` and `slowest_at`, the slowest feed any of it is cut at and where; and `longer_s`, how much longer it takes at the feeds asked (the machine's predicted time, `time`, already has it). Where *Use grain direction* ordered a contour's, a 2D profile's or a 2D chamfer's passes round walls, `walls`, else `null`: `passes`, the closed passes at the walls read, each started on the side most along the grain, a pass at each level counted at it; `corners`, their outside corners; `weak_corners`, of those where the edge would run out of end grain onto long grain; `cut_first`, the corners cut on their own before their pass went round (none where the pass is cut conventional, which comes to them in that order); and `no_room`, weak corners with no room to be cut so, cut as their pass went round. |
 | `sense` | Whether its path makes sense, measure by measure: `entries` into material down a helix or ramp, of them `starved` (CC241); `air`, for each kind of fed move (`cut`, `lead`, `link`, `ramp`, `helix`, `plunge`, `retract`) `{seconds, mm}` through air; `above_s` and `highest_above_mm` fed down before meeting material (CC242); `lifts`, of them `needless_lifts` that could have stayed down, taking `needless_s` (CC243); `sides_s` `{climb, conventional, both}`, read as `sides_read` says: `"surface"`, a finish's, at the surface it makes where its cutter's shaped end makes it and by the side that cuts where only its upright side does, or `"cut"`, from where what the tool takes lies, as an operation's that clears is and a finish's whose tool the job does not have; `passes` that cut, of them those `held` to the way it is asked to cut (none where it is asked no one way, and not a pass laid whichever way the one before left the tool, as lines back and forth are), and of those `against` it, more than half of what they cut the other way (CC244), read the same way; `turns` back in material by the kind of the move after, and the `sharpest_turn_deg`; `slowing_s` in material on the machine; a finish's `deeper_than_half` and `deeper_than_bit` `{seconds, mm}` and `deepest_finish_mm` (CC245); `in_material_s`, of it `entry_feed_s` at the ramp or plunge feed (CC246). |
 
 ### An NC program: `programs[]`
@@ -911,11 +911,12 @@ writes nothing else.
   above the legend is refused, naming the least there is at that width (254
   at 1600).
 - `--fit all|part`: fit everything shown (the default), or the part alone.
-- `--color-by kind|grain`: the paths coloured by the kind of move (the
-  default), or by how each stretch of a cutting move meets the stock's grain
-  ([decision 0097](decisions/0097-cut-by-the-grain.md)), below. Refused
-  where the setup's stock gives no grain level in it: its material says
-  none, it is a metal, or the setup looks at its side.
+- `--color-by kind|grain|order`: the paths coloured by the kind of move (the
+  default), by how each stretch of a cutting move meets the stock's grain
+  ([decision 0097](decisions/0097-cut-by-the-grain.md)), or by the order
+  the cuts are made in, both below. By the grain is refused where the
+  setup's stock gives no grain level in it: its material says none, it is a
+  metal, or the setup looks at its side.
 
 What it draws:
 
@@ -979,11 +980,27 @@ direction* fed an operation slower against the grain, its stretches against
 the grain on a move fed below the operation's feed have a white line down
 their middle, and the legend gives a second line for it: how much was eased,
 the slowest feed, and the mean feed asked, by the percentage alone and as
-cut. The three colours are told apart by every common kind of colour
-blindness.
+cut. Where *Use grain direction* ordered an operation's walls, a third line
+gives how many closed passes it started on the side most along the grain,
+how many of their outside corners were weak and how many were cut first,
+and how many had no room to be. The three colours are told apart by every
+common kind of colour blindness.
 
 ```sh
 camcraft picture fixtures/jobs/grain.camcraft --operation grain --view top --color-by grain -o grain.png
+```
+
+**By the order**, `--color-by order` draws the paths of the operation
+`--operation` names, or of every operation where none is named, each move
+with the tool down in a colour from **blue**, the first cut, through a
+muted purple to **vermilion**, the last, by how far along all of them it
+is; the moves with the tool up faint and thin, rapids dashed. Each place
+the tool comes down is numbered in turn, every so many'th where there are
+more than 80. It shows, for one, the corners *Use grain direction* cuts
+first before a contour's rings go round:
+
+```sh
+camcraft picture fixtures/jobs/grain-walls.camcraft --operation walls --color-by order -o walls.png
 ```
 
 The same run gives the same bytes on one thread as on eight: the picture is

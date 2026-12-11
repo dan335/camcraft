@@ -963,14 +963,18 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   inner corners are slowed. Below that, where the setup's stock gives a
   grain and is not a metal, every strategy that finishes a surface has
   *Grain*: *Use grain direction*, ticked to feed slower where the finish
-  cuts against the grain, and under it *Feed against the grain*, the feed
+  cuts against the grain and, on a contour, a 2D profile or a 2D chamfer,
+  to start each pass round a wall on long grain and cut first the corners
+  where the edge would leave end grain, and under it *Feed against the grain*, the feed
   on the worst stretch as a percentage of the cutting feed, 50 unless given
   ([job guide](jobs.md), decision 0097). On a stock with no grain the
   section is not shown; a job that has the switch on there is warned
   (CC255). The Analyze tab's grain row then says
   how much of the length against the grain was eased, its mean set feed,
   by the percentage alone and as cut, and how much the chip's floor held
-  faster. Above *Smoothing*, every 3D strategy, the 2D
+  faster; and where the walls were ordered, how many passes were started on
+  the side most along the grain, how many of their outside corners were
+  weak and how many of those were cut first. Above *Smoothing*, every 3D strategy, the 2D
   chamfer and drilling have *Shaft and holder*: off, pull away (finishes over the part only), trim
   (*skip holes* for drilling) or fail, then the shaft and holder clearances.
   Profiles can leave tabs, from *Passes*: shape,

@@ -1,8 +1,8 @@
 # 0097 — Cut by the grain: how every cutting move meets it
 
 **Status:** decided, 2026-12-10, from the owner's approval of the plan that
-day; stages 0 and 1 built. No program moves from them. · **Milestone:**
-unreleased
+day; stages 0, 1, 2 and 4 built. No program moves with *Use grain
+direction* off. · **Milestone:** unreleased
 
 ## Question
 
@@ -228,15 +228,100 @@ asked lowered until it comes out clean.
   grain, eased or not: slower is not cured. Eased, it says how much and the
   slowest feed.
 
+### Stage 4: walls cut by the grain
+
+With the same switch on, contour, 2D profile and 2D chamfer read each
+closed pass round a wall against the grain (`path::walls`), start it on long
+grain and cut its weak corners first; a ramp finish only starts each wall on
+long grain, and trace is left as it is. With the switch off nothing moves.
+
+**The reading** (`Wall::read`), one place for every strategy and for stage
+3. A corner is where the pass turns a sixth of a turn or more within two
+tool radii of itself: round a sharp corner the tool's centre turns a
+quarter in half pi radii, and a rounding up to nine tenths of the tool's
+radius still turns enough; a disc has none. A corner is outside where the
+pass turns round the part. Between corners are faces, each as far across
+the grain as the sines of its wall's angles to it come to, weighed by
+length. Seen from above a clockwise spindle's edge sweeps along a wall the
+way a pass runs with the part on its left, so at each corner it leaves one
+face and comes onto the other. An outside corner is **weak** where the face
+it leaves is more across the grain than the face it comes onto, by 0.2 of a
+sine: there the edge runs out of end grain with nothing beyond to hold its
+last fibres. With the grain along X and a clockwise spindle a rectangle's
+weak corners are +X+Y and −X−Y, whichever way it is cut; a
+counter-clockwise spindle, or the grain along Y, makes them the other two.
+
+**Where a pass starts.** Halfway along the longest stretch whose wall runs
+within 20° of the grain, the band that reads neither with nor against it, a
+tool's radius clear of every corner; where there is none, as on a block with
+the grain at 30° to its sides, halfway along the face least across. Never at
+a corner and never on end grain, where a start and its end leave their mark
+most. Leads, and a contour's ramp onto its next ring, go where the start is.
+
+**Weak corners cut first.** A climbing pass comes to the face the edge
+leaves at a corner after the face it comes onto: at a weak corner it cuts
+the end grain last, with the long side's stock beyond already gone, and
+what splits off comes out of the finished long side. So before the pass
+goes round, each weak corner is cut on its own: from past the corner, the
+tool's radius and a millimetre out along the end's line, round it and a
+tool's diameter along the end, then a millimetre off the wall into the
+waste. Its edge leaves the corner into the long side's stock, which is still
+there; what it splits off goes along the grain inside that stock, which the
+pass takes after. The pass then goes round once as it would, its start
+where the reading puts it, and meets the end's stock a diameter and a
+radius from the corner, where the fibres have the part's own beside them
+back to the corner. An end shorter than two diameters is cut whole.
+
+- **Conventional gets the order free**: it comes to the face the edge
+  leaves first, so nothing is cut first. It is not the answer, as it lifts
+  the fibres wherever the wall runs against the grain (stage 0, CC240).
+- **Only the weak corners.** At the others a climbing pass already cuts the
+  face more across first.
+- **Room.** The way in past the corner and the way off the wall must be
+  clear: for a contour within its area and with the tool held clear of the
+  part; for a profile in the waste or beside the ring; for a chamfer no
+  nearer the edge than the pass and clear of its lift. Without room the
+  corner is cut as the pass goes round, and counted.
+- **Tabs** stay where they were: the pass still goes round whole, and a cut
+  over a tab is lifted over it as any other move is.
+- **Levels.** A contour with no passes off its walls cuts each weak corner
+  at every level one after another, from the top down, before its rings: the
+  linker goes across and down from one to the next where the stock as cut
+  lets it, and lifts where it does not. Each corner's cut at a level meets
+  what the same cut at the level above left, as it would level by level.
+  With passes off the walls, and in a profile, each level's corners are cut
+  at that level, after the passes off the wall there: they take the stock
+  first.
+- **Passes off the walls** are started on long grain only: the pass at the
+  wall after them takes what they split off, and cutting their corners first
+  too doubled what the order cost.
+- **Inside corners** have the start and stage 2's easing only.
+
+**The lighter last pass is left out.** A last pass at the wall taking less
+would thin the chip below what an edge cuts. At 1200 mm/min on two flutes at
+18 000 rev/min a tooth takes 0.033 mm; 0.5 mm at the wall on a 6 mm tool
+thins that to about 0.55 of it, 0.018 mm, already under stage 2's floor of
+0.03 mm; two steps of 0.25 mm thin it to about 0.40, 0.013 mm, which
+rubs.
+
+**Where it is seen.** `load.grain.walls` in the JSON report: closed passes
+read, outside corners, weak ones, corners cut first and those without room;
+the run's line for the operation; the Analyze tab's grain row;
+`camcraft picture --color-by grain`'s legend; and `camcraft picture
+--color-by order`, which colours an operation's cuts from first to last and
+numbers each place the tool comes down.
+
+**Roughing is not ordered.** An adaptive or a pocket's clearing cuts the
+same corners first, in heavier cuts, and its own exit at a weak corner can
+split off more than the half millimetre it leaves. Nothing here addresses
+it.
+
 ### What follows (later stages, not built)
 
 With the same switch on:
 
 - no conventional pass through an against stretch for operations that cut
   both ways;
-- at a wall's outside corners the end grain first and the long sides after;
-  closed passes starting on long grain; the last pass eased through against
-  stretches;
 - a hole's last pass eased through its against quarters, and a note where
   roughing cuts conventional against the grain.
 
@@ -308,6 +393,52 @@ the share alone, as cut.
   3.6 to 4.3 s of a 21 to 26 s run of the bowl's job; reading them 0.2 s;
   easing 0.006 s (measured with a timing print not kept). Stage 3 is to choose each pass's direction by
 this measure where the surface is against the grain.
+
+**Stage 4** was tried on five shapes 12 mm tall in maple, grain along X (the
+block also at 30°), with a clockwise spindle and a 6 mm flat at 1200 mm/min
+after a roughing leaving 0.5 mm: a block, an L, a T, and a block with one
+end rounded large and the other small. Each was finished by contour, six
+levels; by contour with a finishing pass 0.25 mm off the wall, two rings a
+level; and cut out by a profile, two levels. Each ran with the switch off,
+and on with each order, timed on a machine moving at 700 mm/s². The figures
+are how much longer the finish took than one loop, started on long grain:
+
+| Finish, one loop | Whole ends first | Ends first, rest open | Every across face first | Corner, 1 diameter | 2 diameters | 3 diameters | 1 diameter, levels grouped |
+|---|---|---|---|---|---|---|---|
+| block, contour, 91.2 s | +44.6 s | +24.5 | +49.2 | +24.6 | +28.2 | +31.8 | **+20.0** |
+| block at 30°, contour, 91.2 s | +39.4 | +24.5 | +39.6 | +19.4 | +23.0 | +26.6 | **+20.1** |
+| L, contour, 103.0 s | +63.9 | +37.8 | +71.9 | +34.2 | +39.4 | +50.3 | **+29.5** |
+| T, contour, 105.7 s | +51.7 | +36.0 | +73.4 | +35.5 | +39.6 | +48.1 | **+29.4** |
+| rounded block, contour, 88.4 s | +20.8 | −8.5 | +21.9 | +11.3 | +13.1 | +14.9 | **+9.9** |
+| block, contour with a finishing pass, 194.1 s | +47.5 | +31.2 | +55.2 | **+23.6** | +28.0 | +32.3 | |
+| L, the same, 218.5 s | +71.9 | +53.9 | +84.7 | **+36.5** | +42.8 | +56.1 | |
+| block, profile, 28.1 s | +14.9 | +39.0 | +14.3 | **+8.4** | +9.6 | +10.8 | +8.9 |
+| L, profile, 32.1 s | +21.7 | +51.2 | +21.1 | **+11.6** | +13.3 | +18.2 | +12.5 |
+
+- **Every across face first gains nothing** for its cost: at the corners
+  that are not weak a climbing pass already cuts it first.
+- **The rest cut open** is cheapest on a contour but drops the closed pass:
+  tabs could not stay, its stretches start at corners, and it lifts more on
+  a profile and with finishing passes.
+- **Whole ends** cost most in the pass's second run along ends already cut,
+  about 600 mm at the cutting feed on the block's contour, taking nothing:
+  every order removed the same 1358.5 mm³. A diameter along the end cuts
+  that to a few millimetres a corner and the time added by about half.
+- **Grouping the levels** cut the block's lifts from 13 to 3 and the L's
+  and T's from 19 and 18 to 4, and saved 1.5 to 6 s; on a profile it saved
+  nothing, and with whole ends it cost more, as the way back along each end
+  is longer. So a contour groups and a profile does not.
+- Cutting the corners of the passes off the walls too, by the whole end,
+  doubled the cost (+94.8 s against +47.5 on the block).
+- No order made a rapid through the stock or a steep descent cutting.
+
+**What it costs, plainly**: a contour of six levels takes 11% to 29% longer
+(10 to 30 s on 90 to 105 s), one with a finishing pass 5% to 21%, and a
+profile of two levels 15% to 36%. Most of it is lifting off and coming down
+at each corner and the run on past it. Seen from above, each weak corner's
+end is cut back to a step a diameter along, the long side's half millimetre
+running whole up to the corner; the loops then go round from halfway along
+a long side.
 
 ## What is not done
 

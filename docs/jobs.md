@@ -360,7 +360,8 @@ material = { kind = "hardwood", species = "hard-maple", grain = "x" }
 - `grain`, which way the fibres run along the stock's top, seen from above:
   `"x"`, `"y"`, or an angle in degrees from X towards Y. Then the checks
   note walls cut against it (CC240), and a finish may be fed slower where
-  it cuts against it (`passes.use_grain`).
+  it cuts against it and its walls cut corners first and start on long
+  grain (`passes.use_grain`).
 
 A metal takes no `species`, `density` or `grain`. A layout's stocks must all
 say the same material, of the same grade.
@@ -1535,6 +1536,22 @@ the fibres it was to cut. Where either is not given, the percentage alone
 sets the feed. The 50% is reasoned from the chip, not measured on wood; a
 test cut in the stock, the feed asked lowered until the worst corner comes
 out clean, says what suits it.
+
+On a contour, a 2D profile or a 2D chamfer it also orders the passes round
+walls. Each closed pass starts halfway along a stretch of its wall that runs
+with the grain, never at a corner or on end grain; a ramp finish starts each
+wall the same way. And at each outside corner where the edge would run out
+of end grain onto a long side already cut (with the grain along X and a
+clockwise spindle, a block's +X+Y and −X−Y corners), a climbing pass cuts
+the corner first, on its own: in from past the corner, along the end a tool
+diameter, and a millimetre off the wall, before going round as before. A
+contour with no finishing passes cuts each such corner at every level one
+after another before its rings. Where there is no room past a corner
+(another model, the area's edge, the part) the corner is cut as the pass
+goes round. Tabs stay where they were. A pass cut conventional already
+comes to those corners in that order and cuts nothing first. It costs time:
+in the trials a contour of six levels took 11% to 29% longer and a profile
+of two levels 15% to 36%.
 
 It needs a stock whose `material` gives a `grain` (not a metal), level in
 the setup: on without one it changes nothing, and CC255 says so and why.

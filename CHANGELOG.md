@@ -138,6 +138,25 @@ warns that nothing was eased. Programs with the switch off do not change.
 - The run's line for an operation says how much was eased and how much
   longer it takes.
 
+**Use grain direction** now also orders a wall's passes on a contour, a 2D
+profile and a 2D chamfer, where corners break out: each pass round a wall
+starts halfway along a side that runs with the grain, never at a corner or
+on end grain, and each outside corner where the cutter would run out of end
+grain onto a long side already cut is cut first, on its own, from past the
+corner and a cutter's width along the end, so the fibres that split off
+there go with stock the pass takes after. A contour does each such corner
+at every level one after another, without lifting where the stock as cut
+allows. It costs time: on the trial parts a contour of six levels took 11%
+to 29% longer and a profile of two levels 15% to 36%. A ramp finish starts
+each wall on long grain too. Programs with the switch off do not change;
+jobs that had it on change.
+
+- The run's line, the Analyze tab's grain row, the JSON report
+  (`load.grain.walls`) and the picture's grain legend say how many corners
+  were weak and how many were cut first.
+- `camcraft picture --color-by order` colours the paths from the first cut
+  to the last and numbers each place the cutter comes down.
+
 The tree is easier to read at a glance
 ([decision 0095](docs/decisions/0095-how-the-tree-is-drawn.md)). Nothing it
 does has changed, and no program changes.
