@@ -792,8 +792,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   which its stepdown takes that full-width cut's cross-section, and its fine
   stepdown, on for a new 3D adaptive, so what it leaves over a slope for a
   finish is no taller than that cut
-  ([decision 0064](decisions/0064-how-deep-and-how-wide-adaptive-cuts.md)). Scallop's stepover starts as parallel's, and its *Passes* has both
-  ways, climb or conventional, outside in or inside out (from the edge of a
+  ([decision 0064](decisions/0064-how-deep-and-how-wide-adaptive-cuts.md)). Scallop's stepover starts as parallel's, and its *Passes* has climb
+  (a new one's), conventional or both ways, outside in or inside out (from the edge of a
   hole or a face avoided, where there is one), and the slopes it finishes
   between, walls included. A 3D spiral's, one continuous spiral over the
   part whose turns follow its edges and are ovals round the middle of a

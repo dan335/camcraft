@@ -27,8 +27,13 @@ pub enum StrategySpec {
     /// from the boundary, so the cusp between them is the same on a slope as on
     /// the flat.
     Scallop {
-        /// Which way each pass cuts.
-        #[serde(default, skip_serializing_if = "is_default")]
+        /// Which way each pass cuts: climbing unless asked, as a contour's
+        /// and a 3D spiral's ([decision 0096]). A file of format 4 or before
+        /// that leaves it out cut both ways, and is read so
+        /// ([`super::migrate`]).
+        ///
+        /// [decision 0096]: ../../../../docs/decisions/0096-scallop-climbs-unless-asked.md
+        #[serde(default = "climb", skip_serializing_if = "is_climb")]
         direction: CutDirection,
         /// From the boundary in, or from the middle out.
         #[serde(default, skip_serializing_if = "is_default")]
@@ -1351,9 +1356,9 @@ pub enum FaceDirection {
 /// Which way a strategy's passes cut, where it has the choice: scallop, contour,
 /// flat, spiral and morphed spiral finishing, and adaptive clearing.
 ///
-/// Each strategy says what its default is: scallop and pencil go both ways,
-/// and the rest climb where a job file leaves it out; a new spiral or morphed
-/// spiral starts both ways ([`StrategySpec::fresh`]).
+/// Each strategy says what its default is: pencil goes both ways, and the
+/// rest climb where a job file leaves it out (scallop since format 5); a new
+/// spiral or morphed spiral starts both ways ([`StrategySpec::fresh`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CutDirection {

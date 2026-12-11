@@ -168,7 +168,7 @@ impl Default for ScallopParams {
             feed: 1000.0,
             max_cut_step: 0.5,
             order: PassOrder::OutsideIn,
-            direction: CutDirection::BothWays,
+            direction: CutDirection::Climb,
             climb_right: true,
             slope_from: 0.0,
             slope_to: std::f64::consts::FRAC_PI_2,

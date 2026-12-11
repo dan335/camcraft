@@ -11,7 +11,7 @@
 # The app writes this file when you save; comments written by hand do not survive
 # a save from the app.
 
-version = 4
+version = 5
 tolerance = 0.05
 
 [tools.flat-6]

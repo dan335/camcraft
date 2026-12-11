@@ -7,7 +7,7 @@
 # against a thicker blank without editing a number, and still reads correctly in six
 # months. Absolute values are available but have to be asked for.
 
-version = 4
+version = 5
 tolerance = 0.05
 
 [tools.rough-6-flat]

@@ -7,6 +7,10 @@
 > end, and it has no rings round the walls, so what is said of Scallop's order
 > and of its rings below is as it was decided here, not as it is.
 
+> **Amended by [decision 0096](0096-scallop-climbs-unless-asked.md).** A
+> new Scallop, and one whose direction a file of format 5 leaves out, climbs:
+> it no longer starts both ways.
+
 ## Question
 
 On `ops_3d` with faces avoided ([decision 0033](0033-surface-groups.md)),

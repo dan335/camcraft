@@ -473,6 +473,50 @@ fn the_defaults_are_the_formats() {
     );
 }
 
+/// The format before this build's still means what its record says of each
+/// strategy: every strategy's probe in its record, read as a file of that
+/// format through the step to this build's ([`super::migrate`]), reads as
+/// the record says, whatever this format's own defaults are. A default the
+/// step's format changed is one the step must keep.
+#[test]
+fn the_last_formats_strategies_read_as_recorded() {
+    let before = JOB_VERSION - 1;
+    let held = std::fs::read_to_string(record_of(before))
+        .unwrap()
+        .replace("\r\n", "\n");
+    let mut read_back = Vec::new();
+    for section in held.split("\n## Strategy ").skip(1) {
+        let (name, rest) = section.split_once('\n').unwrap();
+        let probe = rest
+            .split_once("The file:\n\n")
+            .and_then(|(_, r)| r.split_once("\n\nIts keys:"))
+            .unwrap()
+            .0;
+        let recorded = rest.split_once("Reads as:\n\n").unwrap().1;
+        let recorded = recorded.split_once("\n\n").map_or(recorded, |(r, _)| r);
+        let probe: Vec<&str> = probe.lines().map(str::trim).collect();
+        let text = format!(
+            "version = {before}\n[[setup]]\nname = \"s\"\n[[setup.operation]]\n{}\n",
+            probe.join("\n")
+        );
+        let mut file: toml::Table = toml::from_str(&text).unwrap();
+        let from = super::migrate::migrate(&mut file, &mut Vec::new()).unwrap();
+        assert_eq!(from, Some(before));
+        let op = super::migrate::operations_mut(&mut file)
+            .next()
+            .unwrap()
+            .clone();
+        let read: Operation = toml::Value::Table(op).try_into().unwrap();
+        assert_eq!(
+            format!("{:#?}", read.strategy),
+            recorded.trim_end(),
+            "strategy {name} of format {before}, read by this build"
+        );
+        read_back.push(name.to_string());
+    }
+    assert_eq!(read_back, strategy_names());
+}
+
 /// A section given as an empty table means what leaving it out does: two
 /// ways of saying nothing, which must not say two things.
 #[test]

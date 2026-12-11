@@ -268,7 +268,7 @@ entries! {
     // Scallop and flat.
     /// Which way each pass cuts.
     SCALLOP_DIRECTION = Entry::choice("direction", CUT_DIRECTION)
-        .named("both-ways")
+        .named("climb")
         .only(&["scallop"])
         .label("Direction", "passes::DIRECTION_SCALLOP", Tab::Passes);
     /// From the boundary in, or the middle out.

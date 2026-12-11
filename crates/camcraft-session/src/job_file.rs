@@ -403,8 +403,56 @@ mod tests {
             migrate::FORMATS.steps[0],
             migrate::FORMATS.steps[1],
             migrate::FORMATS.steps[2],
+            migrate::FORMATS.steps[3],
         ],
     };
+
+    /// A scallop of a format-4 file that leaves its direction out cut both
+    /// ways, and still does: saved, the file is this build's format and says
+    /// so, and reads back the same. The same file of this build's format
+    /// climbs (decision 0096). The held fixtures' scallops, kept in format 1,
+    /// cut both ways.
+    #[test]
+    fn an_old_scallop_still_cuts_both_ways_and_saves_saying_so() {
+        use camcraft_core::job::CutDirection;
+        let ops = "[[setup]]\nname = \"top\"\n\
+                   [[setup.operation]]\nname = \"finish\"\nstrategy = \"scallop\"\n";
+        let file = parse_job_file(&format!("version = 4\n{ops}"), "old.camcraft").unwrap();
+        assert_eq!(file.read_from, Some(4));
+        let direction = |job: &Job| job.setups[0].operations[0].strategy.direction();
+        assert_eq!(direction(&file.job), Some(CutDirection::BothWays));
+        let saved = job_text(&file.job).unwrap();
+        assert!(
+            saved.contains(&format!("version = {JOB_VERSION}\n"))
+                && saved.contains("direction = \"both-ways\""),
+            "{saved}"
+        );
+        let again = parse_job_file(&saved, "saved").unwrap();
+        assert_eq!((again.read_from, &again.job), (None, &file.job));
+
+        let now = parse_job_file(&format!("version = {JOB_VERSION}\n{ops}"), "new").unwrap();
+        assert_eq!(direction(&now.job), Some(CutDirection::Climb));
+        assert!(!job_text(&now.job).unwrap().contains("direction"));
+
+        for path in [
+            "fixtures/jobs/ops-3d.camcraft",
+            "fixtures/jobs/passes.camcraft",
+        ] {
+            let job = open_job(&repo(path)).unwrap().job;
+            let scallops: Vec<_> = job
+                .setups
+                .iter()
+                .flat_map(|s| &s.operations)
+                .filter(|o| o.strategy.name() == "scallop")
+                .map(|o| o.strategy.direction())
+                .collect();
+            assert!(!scallops.is_empty(), "{path}");
+            assert!(
+                scallops.iter().all(|d| *d == Some(CutDirection::BothWays)),
+                "{path}: {scallops:?}"
+            );
+        }
+    }
 
     /// A file of an older format is read through its steps as this build's
     /// job, says which format it was read from, and is read from its own

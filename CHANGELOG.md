@@ -87,6 +87,23 @@ sides to the Bottom as it does with a margin
 ([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md#the-area-a-tolerance-past-the-sweep-2026-12-11)).
 Jobs whose stock has a margin cut as before.
 
+**Scallop climbs** unless asked otherwise, as contour and the 3D spiral do
+([decision 0096](docs/decisions/0096-scallop-climbs-unless-asked.md)). It
+cut both ways: closed rings climbing, but each open pass, where a boundary,
+a slope limit or a face avoided cuts a ring open, from whichever end was
+nearer, so in wood every other open pass went conventional. A new scallop,
+in the app or from `camcraft post --strategy scallop`, now climbs every
+pass; *Direction* still offers both ways, for less linking.
+
+- Job files are format 5. A job saved before keeps its meaning: a scallop
+  that left its direction out is read as cutting both ways, and saving the
+  job writes `direction = "both-ways"` into it. A setup with a scallop that
+  was posted reads as needing to be posted again, once; it posts the same
+  program.
+- Where every ring is closed, as on a bowl, nothing changes. Where rings are
+  cut open, each open pass is cut as laid, so the tool goes back to its
+  start between them.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what

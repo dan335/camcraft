@@ -84,7 +84,12 @@ impl Formats<'_> {
 }
 
 /// The steps from each older format to the next, oldest first.
-const STEPS: &[Step] = &[setups_to_nc_programs, to_format_three, to_layouts];
+const STEPS: &[Step] = &[
+    setups_to_nc_programs,
+    to_format_three,
+    to_layouts,
+    scallop_cut_both_ways,
+];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
 /// into NC programs ([`super::NcProgram`]).
@@ -917,6 +922,21 @@ fn put_list(file: &mut toml::Table, key: &str, list: Vec<toml::Table>) {
     }
 }
 
+/// Format 4 to 5: a scallop that leaves its `direction` out climbs
+/// ([decision 0096]), where it cut both ways. Every scallop operation that
+/// leaves it out is given `direction = "both-ways"`, so it cuts as it did;
+/// one that says it is left as it is, and no other strategy is touched.
+///
+/// [decision 0096]: ../../../../docs/decisions/0096-scallop-climbs-unless-asked.md
+fn scallop_cut_both_ways(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
+    for op in operations_mut(file) {
+        if op.get("strategy").and_then(toml::Value::as_str) == Some("scallop") {
+            keep_default(op, &["direction"], "both-ways".into())?;
+        }
+    }
+    Ok(())
+}
+
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
 pub const FORMATS: Formats<'static> = Formats {
     oldest: 1,
@@ -1195,6 +1215,70 @@ strategy = \"pocket\"
                 .as_table()
                 .is_some_and(|p| p.contains_key("finishing"))
         }));
+    }
+
+    /// A format-4 scallop that leaves its direction out cut both ways, and
+    /// is read as saying so; one that says its direction keeps it, and no
+    /// other strategy is given one. In a file of format 5 a scallop that
+    /// leaves it out climbs.
+    #[test]
+    fn a_format_four_scallop_still_cuts_both_ways() {
+        use crate::job::{CutDirection, Operation};
+        const OPS: &str = "[[setup]]
+name = \"top\"
+            [[setup.operation]]
+name = \"unsaid\"
+strategy = \"scallop\"
+            [[setup.operation]]
+name = \"said\"
+strategy = \"scallop\"
+direction = \"conventional\"
+            [[setup.operation]]
+name = \"contour\"
+strategy = \"contour\"
+            [[setup.operation]]
+name = \"pencil\"
+strategy = \"pencil\"
+";
+        let directions = |f: &mut toml::Table| -> Vec<(Option<String>, Option<CutDirection>)> {
+            operations_mut(f)
+                .map(|op| {
+                    let said = op.get("direction").and_then(toml::Value::as_str);
+                    let read: Operation = toml::Value::Table(op.clone()).try_into().unwrap();
+                    (said.map(str::to_string), read.strategy.direction())
+                })
+                .collect()
+        };
+        let mut f = file(&format!("version = 4\n{OPS}"));
+        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(Some(4)));
+        assert_eq!(f["version"].as_integer(), Some(5));
+        assert_eq!(
+            directions(&mut f),
+            [
+                (Some("both-ways".into()), Some(CutDirection::BothWays)),
+                (
+                    Some("conventional".into()),
+                    Some(CutDirection::Conventional)
+                ),
+                (None, Some(CutDirection::Climb)),
+                (None, Some(CutDirection::BothWays)),
+            ]
+        );
+
+        let mut f = file(&format!("version = 5\n{OPS}"));
+        assert!(migrate(&mut f, &mut Vec::new()).is_ok());
+        assert_eq!(
+            directions(&mut f),
+            [
+                (None, Some(CutDirection::Climb)),
+                (
+                    Some("conventional".into()),
+                    Some(CutDirection::Conventional)
+                ),
+                (None, Some(CutDirection::Climb)),
+                (None, Some(CutDirection::BothWays)),
+            ]
+        );
     }
 
     /// Format 1's setups become NC programs: one for each post, machine and

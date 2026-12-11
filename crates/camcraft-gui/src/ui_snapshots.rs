@@ -2274,7 +2274,7 @@ fn layouts_at_places() {
     let dir = output_dir().join("layouts-at-places");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 4
+        r#"version = 5
 tolerance = 0.05
 
 [tools.rough-6-flat]

@@ -3,7 +3,7 @@ use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::setup::frame::{Axis, Orientation};
 
 const SAMPLE: &str = r#"
-version = 4
+version = 5
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -83,7 +83,7 @@ fn parses_a_complete_job() {
 #[test]
 fn defaults_fill_in_what_is_omitted() {
     let minimal = r#"
-version = 4
+version = 5
 [tools.t]
 kind = "ball"
 diameter = 6.0
@@ -447,7 +447,7 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 4\n", "version = 4\nunits = \"mm\"\n");
+    refused("version = 5\n", "version = 5\nunits = \"mm\"\n");
     // A model is a shape: where it stands is a part's.
     refused(
         "path = \"part.step\"\n",
@@ -3877,8 +3877,8 @@ stepovers = 2
     cone.validate().unwrap();
 }
 
-/// Scallop reads with its defaults, both ways from the boundary in on
-/// every slope, and writes back only what differs; its stepover is parallel's,
+/// Scallop reads with its defaults, climbing from the boundary in on every
+/// slope (decision 0096), and writes back only what differs; its stepover is parallel's,
 /// its passes kept in its field's order, each piece from its nearer end, and a
 /// slope range that is no range is refused.
 #[test]
@@ -3890,12 +3890,14 @@ fn scallop_reads_with_its_defaults() {
     let mut j: Job = toml::from_str(&text).unwrap();
     j.validate().unwrap();
     let scallop = StrategySpec::Scallop {
-        direction: CutDirection::BothWays,
+        direction: CutDirection::Climb,
         order: PassOrder::OutsideIn,
         slope_from: 0.0,
         slope_to: 90.0,
     };
     assert_eq!(j.setups[0].operations[1].strategy, scallop);
+    assert_eq!(StrategySpec::named("scallop"), Some(scallop));
+    assert!(!scallop.cuts_both_ways() && scallop.one_way());
     let written = toml::to_string(&j).unwrap();
     assert!(written.contains("strategy = \"scallop\""), "{written}");
     for default in ["direction", "order", "slope_from", "slope_to"] {
@@ -3921,13 +3923,13 @@ fn scallop_reads_with_its_defaults() {
     );
 
     op.strategy = StrategySpec::Scallop {
-        direction: CutDirection::Climb,
+        direction: CutDirection::BothWays,
         order: PassOrder::InsideOut,
         slope_from: 10.0,
         slope_to: 60.0,
     };
     let written = toml::to_string(&j).unwrap();
-    assert!(written.contains("direction = \"climb\""), "{written}");
+    assert!(written.contains("direction = \"both-ways\""), "{written}");
     assert!(written.contains("order = \"inside-out\""), "{written}");
     assert_eq!(toml::from_str::<Job>(&written).unwrap(), j);
 
@@ -4449,9 +4451,12 @@ fn passes_are_turned_round_where_they_cut_both_ways() {
     let named = |name: &str| StrategySpec::named(name).unwrap();
     assert!(op(named("parallel")).reverses());
     // A new one of each starts both ways.
-    for name in ["scallop", "spiral", "radial", "morphed-spiral"] {
+    for name in ["spiral", "radial", "morphed-spiral"] {
         assert!(op(named(name)).reverses(), "{name}");
     }
+    // A new scallop climbs, as one whose direction a file leaves out does
+    // (decision 0096): its open passes are cut as laid.
+    assert!(!op(named("scallop")).reverses());
     // As a job file that leaves the direction out reads them: a spiral climbs.
     for name in ["spiral", "morphed-spiral"] {
         let read = Operation {
@@ -4501,12 +4506,14 @@ fn a_new_spiral_cuts_both_ways_and_says_so() {
         let read = StrategySpec::named(name).unwrap();
         assert_eq!(read.direction(), Some(CutDirection::Climb), "{name}");
     }
-    // Scallop and radial start both ways already, as a file leaving it out.
-    for name in ["scallop", "radial"] {
-        let s = StrategySpec::named(name).unwrap();
-        assert_eq!(s.fresh(), s, "{name}");
-        assert!(s.cuts_both_ways(), "{name}");
-    }
+    // Radial starts both ways already, as a file leaving it out; scallop
+    // climbs, new or read (decision 0096).
+    let radial = StrategySpec::named("radial").unwrap();
+    assert_eq!(radial.fresh(), radial);
+    assert!(radial.cuts_both_ways());
+    let scallop = StrategySpec::named("scallop").unwrap();
+    assert_eq!(scallop.fresh(), scallop);
+    assert_eq!(scallop.direction(), Some(CutDirection::Climb));
 }
 
 /// A new flat finish goes straight down onto each ring; one whose entry a job

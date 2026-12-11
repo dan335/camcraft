@@ -436,8 +436,11 @@ it, the spine last
 Up an
 upright wall above a face avoided, as a pocket's above its floor, the rings
 run up the wall from its foot. It cuts
-`direction = "both-ways"` (closed rings climbing, open passes from their nearer
-end) unless `"climb"` or `"conventional"`, `order = "outside-in"` unless
+`direction = "climb"`, every pass climbing, unless `"conventional"` or
+`"both-ways"` (closed rings climbing, open passes from their nearer end, for
+less linking; [decision 0096](decisions/0096-scallop-climbs-unless-asked.md):
+a file of format 4 or before that leaves it out cuts both ways, as it always
+did), `order = "outside-in"` unless
 `"inside-out"`, and only where the surface is between `slope_from` and
 `slope_to` degrees from level (0 and 90). The edge of a face avoided is an edge
 of its rings, as the boundary is: they are laid round what is avoided, a pass
@@ -2065,7 +2068,7 @@ own.
 
 ### Format
 
-A job file says which format it is written in, `version = 4`. What a file of a
+A job file says which format it is written in, `version = 5`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -2073,9 +2076,9 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 4's are recorded in
-`crates/camcraft-core/job-defaults/version-4.txt`, and format 3's, 2's and
-1's are kept in `version-3.txt`, `version-2.txt` and `version-1.txt`: what
+So the defaults are part of the format. Format 5's are recorded in
+`crates/camcraft-core/job-defaults/version-5.txt`, and format 4's, 3's, 2's
+and 1's are kept in `version-4.txt` to `version-1.txt`: what
 the least a file may say of each thing reads as, every setting of it, each
 strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
@@ -2151,11 +2154,21 @@ since the record is now taken of the job's new shape; posting it again
 writes the same program, but where the setup cuts blocks that stand apart,
 which are now cut one after another.
 
+Format 5 made a scallop climb where it leaves its `direction` out
+([decision 0096](decisions/0096-scallop-climbs-unless-asked.md)); until
+then it cut both ways. Read as format 5, every scallop of a format-4 file
+that leaves its direction out is given `direction = "both-ways"`, so it
+cuts as it did, and says so when it is saved. A program recorded as posted
+from a setup with a scallop that cuts both ways or climbs reads as needing
+to be posted again, once, since the record is taken of the job as this
+format writes it; posting it again writes the same program. A build that
+writes format 4 does not read format 5.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 4
-written_by = "camcraft 0.22.0"
+version = 5
+written_by = "camcraft 0.24.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
@@ -2317,7 +2330,7 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `padding_front` | face | a length, mm; finite | 0 | Front padding (Geometry) |
 | `padding_back` | face | a length, mm; finite | 0 | Back padding (Geometry) |
 | `angle` | parallel | an angle, degrees; any | 0 | Pass angle (Passes) |
-| `direction` | scallop | `"both-ways"`, `"climb"`, `"conventional"` | `"both-ways"` | Direction (Passes) |
+| `direction` | scallop | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `order` | scallop, flat | `"outside-in"`, `"inside-out"` | `"outside-in"` | Order (Passes) |
 | `direction` | flat, ramp | `"both-ways"`, `"climb"`, `"conventional"` | `"climb"` | Direction (Passes) |
 | `flat_areas` | ramp | `true` or `false` | `true` | Flat areas (Passes) |

@@ -10,6 +10,11 @@
 > it has some, and the passes are cut in its order, each closed ring started
 > on one straight seam.
 
+> **Amended by [decision 0096](0096-scallop-climbs-unless-asked.md).** Its
+> default direction is climb from job format 5: every pass climbing. Both
+> ways is still offered, and a file of format 4 or before that leaves the
+> direction out still cuts both ways.
+
 ## Question
 
 Parallel finishing lays its passes a stepover apart seen from above. On a slope

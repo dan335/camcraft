@@ -26,7 +26,7 @@ use glam::{DVec2, DVec3};
 /// quarter round and moved 200 mm along X in layout `turned`; a block round
 /// each, and a setup holding each that faces its block.
 const JOB: &str = r#"
-version = 4
+version = 5
 tolerance = 0.1
 
 [tools.flat-6]
@@ -175,7 +175,7 @@ fn a_model_in_two_layouts_is_cut_where_each_puts_it() {
 /// tests stand the layouts at more places. The tool's flutes are long
 /// enough for any wall of the jig, whichever way up.
 const PLACED: &str = r#"
-version = 4
+version = 5
 tolerance = 0.1
 
 [tools.flat-6]
@@ -678,7 +678,7 @@ fn what_several_places_cannot_do_is_refused() {
 /// strategy that works over an area rather than a pick: each run on the
 /// blocks as they start, for [`crossings_measured`].
 const SWEEP: &str = r#"
-version = 4
+version = 5
 tolerance = 0.1
 
 [tools.flat-6]
@@ -984,7 +984,7 @@ fn leftover_listed() {
 /// second 5 mm taller, at two places 80 mm apart, and two 2D operations over
 /// the whole stock, each cut half a millimetre down from the top.
 const HEIGHTS: &str = r#"
-version = 4
+version = 5
 tolerance = 0.1
 
 [tools.flat-6]
