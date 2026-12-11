@@ -275,6 +275,7 @@ setups[].operations[].load.sense.deeper_than_half.seconds
 setups[].operations[].load.sense.deepest_finish_mm
 setups[].operations[].load.sense.entries
 setups[].operations[].load.sense.entry_feed_s
+setups[].operations[].load.sense.held
 setups[].operations[].load.sense.highest_above_mm
 setups[].operations[].load.sense.in_material_s
 setups[].operations[].load.sense.lifts

@@ -441,9 +441,8 @@ mod tests {
         );
         let f = cc244(SpindleDirection::CounterClockwise);
         assert!(
-            f.detail.contains(
-                "turning counter-clockwise, climbing has the stock on the tool's left"
-            ),
+            f.detail
+                .contains("turning counter-clockwise, climbing has the stock on the tool's left"),
             "{}",
             f.detail
         );
