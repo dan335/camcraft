@@ -32,6 +32,7 @@ fn flag_job(args: &PostArgs) -> Fallible<(JobSpec, Model)> {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "model".into(),
         path: args.model.display().to_string(),

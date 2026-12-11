@@ -249,6 +249,106 @@ fn a_format_two_job_posts_as_it_did() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A job of each shape it makes, side by side, finished from above with a
+/// ball: run, it fails no check and gouges nothing; posted twice, it posts
+/// the same program byte for byte; saved and read again, it is the same job.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_job_of_each_shape_posts_the_same_each_time() {
+    const SHAPES: &str = r#"version = 2
+tolerance = 0.05
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 30.0
+shank_diameter = 6.0
+stickout = 60.0
+
+[[model]]
+name = "cylinder"
+shape = { kind = "cylinder", diameter = 30.0, height = 20.0 }
+transform = { position = [20.0, 20.0, 0.0] }
+
+[[model]]
+name = "tube"
+shape = { kind = "tube", outer = 30.0, inner = 16.0, height = 20.0 }
+transform = { position = [60.0, 20.0, 0.0] }
+
+[[model]]
+name = "cone"
+shape = { kind = "cone", bottom = 30.0, top = 0.0, height = 20.0 }
+transform = { position = [100.0, 20.0, 0.0] }
+
+[[model]]
+name = "sphere"
+shape = { kind = "sphere", diameter = 20.0 }
+transform = { position = [20.0, 60.0, 0.0] }
+
+[[model]]
+name = "dome"
+shape = { kind = "dome", diameter = 30.0 }
+transform = { position = [60.0, 60.0, 0.0] }
+
+[[model]]
+name = "wedge"
+shape = { kind = "wedge", length = 30.0, width = 30.0, height = 20.0 }
+transform = { position = [85.0, 45.0, 0.0] }
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [4.0, 4.0, 1.0]
+
+[[setup]]
+name = "top"
+models = ["cylinder", "tube", "cone", "sphere", "dome", "wedge"]
+stocks = ["block"]
+
+[[setup.operation]]
+name = "finish"
+strategy = "parallel"
+tool = "ball-6"
+
+[setup.operation.passes]
+stepover = 2.0
+feed = 2000.0
+
+[[output]]
+name = "masso"
+
+[[output.setup]]
+name = "top"
+"#;
+    let dir = scratch("shapes");
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = parse_job(SHAPES, "shapes").unwrap();
+    let post = |job: &Job| -> Vec<String> {
+        let loaded = load_models(job, &dir, &[0]).unwrap();
+        let ran = run_setup(job, 0, &crate::models_of(&loaded)).unwrap();
+        assert_eq!(ran.checks.failures().count(), 0, "{:?}", ran.checks);
+        assert_eq!(ran.result.verify.gouged, 0);
+        let p = plan(job, &ran, &dir).unwrap();
+        p.programs.iter().map(|g| g.text.clone()).collect()
+    };
+    let first = post(&job);
+    assert_eq!(first.len(), 1);
+    assert!(
+        first[0].lines().count() > 1000,
+        "{} lines",
+        first[0].lines().count()
+    );
+    assert_eq!(post(&job), first, "posted again");
+    let saved = dir.join("shapes.camcraft");
+    crate::write_job(&saved, &job).unwrap();
+    let again = crate::read_job(&saved).unwrap();
+    assert_eq!(again, job);
+    assert_eq!(post(&again), first, "saved and read again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The file names of what `p` would write.
 fn names(p: &Posting) -> Vec<String> {
     p.programs

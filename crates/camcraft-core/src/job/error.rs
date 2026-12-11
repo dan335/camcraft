@@ -52,13 +52,14 @@ pub enum JobError {
         /// Which model.
         model: String,
     },
-    /// A model is neither a file nor a box, or says it is both.
+    /// A model is not one of a file, a box or a shape, or is more than one,
+    /// or its box or shape cannot be made.
     #[error("model '{model}' {why}")]
     ModelSource {
         /// Which model.
         model: String,
         /// What is wrong with it.
-        why: &'static str,
+        why: String,
     },
     /// A machine is named that the job does not have.
     #[error("{owner} is cut on machine '{machine}', which is not in the job")]

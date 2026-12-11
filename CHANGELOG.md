@@ -46,6 +46,18 @@ until it is asked for, so a job opens as fast as before. No program changes.
 [Decision 0100](docs/decisions/0100-a-models-measures.md) says how they are
 found.
 
+**More shapes beside the box.** The Models menu in the tree now adds a
+cylinder, a tube, a cone, a sphere, a dome or a wedge as well as a box, with
+no drawing needed. Set its sizes on the model's panel. Each size can be a
+formula. A round shape stands on the zero with its middle on the Z axis. A
+wedge stands as a box does, its corner at the zero. Its round faces are true
+cylinders, cones and spheres, as a STEP file's are, so they are measured
+and picked as exactly. In the job file a shape is written
+`shape = { kind = "cylinder", diameter = 40.0, height = 20.0 }`. A cone's top
+cannot be wider than its bottom: turn the cone over with the model's
+rotation instead. No program changes.
+[Decision 0102](docs/decisions/0102-shapes-a-job-makes.md) says why.
+
 **How a finish meets the wood's grain**, where the stock says which way its
 grain runs ([decision 0097](docs/decisions/0097-cut-by-the-grain.md)): for
 every stretch of a finishing operation's path, whether it makes its surface

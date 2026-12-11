@@ -277,6 +277,7 @@ pub(super) fn owners_job(unit: LengthUnit) -> Job {
         name: "board".into(),
         path: String::new(),
         box_size: Some([1.0, 1.0, 1.0]),
+        shape: None,
         body: None,
         units: None,
         expressions: formulas(&[("box.0", "x"), ("box.1", "y"), ("box.2", "target_height")]),
@@ -368,6 +369,34 @@ fn each_kind_of_thing_keeps_formulas() {
     assert!(job.work_out_expressions().is_empty());
     assert_eq!(job.models[0].box_size, Some([4.0, 3.0, 0.75]));
     assert_eq!(job.setups[0].operations[0].passes.stepdown, Some(0.15));
+}
+
+/// A shape's sizes keep formulas at `shape.<size>`, lengths in the job's
+/// unit, as a box's do.
+#[test]
+fn a_shapes_sizes_keep_formulas() {
+    let mut job = owners_job(LengthUnit::Inch);
+    let m = &mut job.models[0];
+    m.box_size = None;
+    m.shape = Some(crate::job::Shape::Tube {
+        outer: 1.0,
+        inner: 0.5,
+        height: 1.0,
+    });
+    m.expressions = [("shape.outer", "x"), ("shape.height", "target_height")]
+        .iter()
+        .map(|(s, t)| ((*s).to_string(), (*t).to_string()))
+        .collect();
+    let faults = job.work_out_expressions();
+    assert!(faults.is_empty(), "{faults:?}");
+    assert_eq!(
+        job.models[0].shape,
+        Some(crate::job::Shape::Tube {
+            outer: 101.6,
+            inner: 0.5,
+            height: 19.05
+        })
+    );
 }
 
 /// A setting that is a whole number takes what its formula comes to, to the

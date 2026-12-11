@@ -56,6 +56,7 @@ pub(crate) fn with_plate() -> (Document, String) {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "p".into(),
         path: "p.stl".into(),
@@ -133,6 +134,7 @@ pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body,
         name: name.into(),
         path: pins().display().to_string(),
@@ -264,6 +266,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "q".into(),
         path: "q.stl".into(),
@@ -644,6 +647,7 @@ fn a_file_named_another_way_is_the_same_key() {
         let def = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: "part".into(),
             path,
@@ -2615,6 +2619,37 @@ fn a_box_is_added_as_a_model_with_no_file() {
     doc.job.models[0].box_size = Some([10.0, 20.0, 30.0]);
     assert_ne!(doc.wanted_loads()[0].key, key);
 
+    super::rebase(&mut doc.job, Path::new("/a"), Path::new("/b/c"));
+    assert!(doc.job.models.iter().all(|m| m.path.is_empty()));
+}
+
+/// Each shape is added as a box is: a model with no file, named for its
+/// kind, of sizes the job takes, selected, and loaded again when a size
+/// changes.
+#[test]
+fn a_shape_is_added_as_a_box_is() {
+    use camcraft_core::job::Shape;
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let names: Vec<String> = Shape::ALL.iter().map(|s| doc.add_shape(*s)).collect();
+    assert_eq!(
+        names,
+        ["Cylinder", "Tube", "Cone", "Sphere", "Dome", "Wedge"]
+    );
+    assert_eq!(doc.add_shape(Shape::ALL[0]), "Cylinder 2");
+    assert_eq!(doc.selection, Selection::Model("Cylinder 2".into()));
+    for def in &doc.job.models {
+        assert!(def.path.is_empty() && def.box_size.is_none() && def.is_made());
+        assert_eq!(def.shape.and_then(|s| s.fault()), None);
+    }
+    let key = doc.wanted_loads()[0].key.clone();
+    assert_eq!(key.path, PathBuf::new());
+    *doc.job.models[0]
+        .shape
+        .as_mut()
+        .unwrap()
+        .size_mut("height")
+        .unwrap() = 10.0;
+    assert_ne!(doc.wanted_loads()[0].key, key);
     super::rebase(&mut doc.job, Path::new("/a"), Path::new("/b/c"));
     assert!(doc.job.models.iter().all(|m| m.path.is_empty()));
 }

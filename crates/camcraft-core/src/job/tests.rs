@@ -139,6 +139,7 @@ fn a_job_round_trips() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "stl".into(),
         path: "../meshes/other.stl".into(),
@@ -1607,6 +1608,7 @@ fn a_setup_of_two_layouts_is_of_one_material() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "stray".into(),
         path: "stray.step".into(),
@@ -1657,6 +1659,7 @@ fn names_in_a_layout_are_its_own() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "spare".into(),
         path: "spare.step".into(),
@@ -1697,6 +1700,7 @@ fn a_setup_needs_the_models_its_stock_is_around() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "fixture".into(),
         path: "fixture.step".into(),
@@ -4887,7 +4891,7 @@ fn a_model_is_a_file_or_a_box() {
             "path = \"part.step\"\nbox = [1.0, 1.0, 1.0]",
             "one or the other",
         ),
-        ("", "give it a path or a box"),
+        ("", "give it a path, a box or a shape"),
         ("box = [300.0, 0.0, 25.0]", "model 'part'.box"),
         (
             "box = [300.0, 150.0, 25.0]\nunits = \"inch\"",
@@ -4895,6 +4899,113 @@ fn a_model_is_a_file_or_a_box() {
         ),
     ] {
         let j: Job = toml::from_str(&boxed(model)).unwrap();
+        let e = j.validate().unwrap_err().to_string();
+        assert!(e.contains(says), "{model:?}: {e}");
+    }
+}
+
+/// A model may be a shape the job makes: read and written as `shape`, with
+/// its kind and sizes, and no path. Each kind's sizes are its own; a size
+/// of nothing, a tube's hole as wide as it, a cone wider at its top, a shape
+/// with a file or a box, units and a body are refused, each saying which
+/// model and what is wrong in words.
+#[test]
+fn a_model_may_be_a_shape() {
+    let file = "path = \"part.step\"";
+    let made = |with: &str| SAMPLE.replace(file, with);
+    for (text, shape) in [
+        (
+            "shape = { kind = \"cylinder\", diameter = 40.0, height = 20.0 }",
+            Shape::Cylinder {
+                diameter: 40.0,
+                height: 20.0,
+            },
+        ),
+        (
+            "shape = { kind = \"tube\", outer = 40.0, inner = 30.0, height = 20.0 }",
+            Shape::Tube {
+                outer: 40.0,
+                inner: 30.0,
+                height: 20.0,
+            },
+        ),
+        (
+            "shape = { kind = \"cone\", bottom = 40.0, top = 0.0, height = 30.0 }",
+            Shape::Cone {
+                bottom: 40.0,
+                top: 0.0,
+                height: 30.0,
+            },
+        ),
+        (
+            "shape = { kind = \"sphere\", diameter = 50.0 }",
+            Shape::Sphere { diameter: 50.0 },
+        ),
+        (
+            "shape = { kind = \"dome\", diameter = 50.0 }",
+            Shape::Dome { diameter: 50.0 },
+        ),
+        (
+            "shape = { kind = \"wedge\", length = 60.0, width = 30.0, height = 20.0 }",
+            Shape::Wedge {
+                length: 60.0,
+                width: 30.0,
+                height: 20.0,
+            },
+        ),
+    ] {
+        let j: Job = toml::from_str(&made(text)).unwrap();
+        j.validate().unwrap();
+        assert_eq!(j.models[0].shape, Some(shape));
+        let written = toml::to_string(&j.models[0]).unwrap();
+        assert!(
+            written.contains(&format!("kind = \"{}\"", shape.kind())),
+            "{written}"
+        );
+        assert!(
+            !written.contains("path") && !written.contains("box"),
+            "{written}"
+        );
+        let back: ModelDef = toml::from_str(&written).unwrap();
+        assert_eq!(back.shape, Some(shape));
+    }
+    assert!(toml::from_str::<Job>(&made("shape = { kind = \"sphere\", height = 5.0 }")).is_err());
+
+    for (model, says) in [
+        (
+            "shape = { kind = \"sphere\", diameter = 0.0 }",
+            "model 'part' has a sphere diameter of 0, which must be more than nothing",
+        ),
+        (
+            "shape = { kind = \"cone\", bottom = 40.0, top = -1.0, height = 30.0 }",
+            "model 'part' has a cone top of -1, which must be nothing or more",
+        ),
+        (
+            "shape = { kind = \"tube\", outer = 30.0, inner = 30.0, height = 20.0 }",
+            "model 'part' is a tube whose inner diameter is not less than its outer diameter",
+        ),
+        (
+            "shape = { kind = \"cone\", bottom = 10.0, top = 40.0, height = 30.0 }",
+            "model 'part' is a cone wider at its top than at its foot",
+        ),
+        (
+            "path = \"part.step\"\nshape = { kind = \"dome\", diameter = 50.0 }",
+            "model 'part' has a file and is a dome too: it is one or the other",
+        ),
+        (
+            "box = [1.0, 1.0, 1.0]\nshape = { kind = \"dome\", diameter = 50.0 }",
+            "model 'part' is a box and a shape too: it is one or the other",
+        ),
+        (
+            "shape = { kind = \"dome\", diameter = 50.0 }\nunits = \"inch\"",
+            "model 'part' is a dome, which is in millimetres and takes no units",
+        ),
+        (
+            "shape = { kind = \"dome\", diameter = 50.0 }\nbody = 1",
+            "model 'part' is a dome, which has no bodies",
+        ),
+    ] {
+        let j: Job = toml::from_str(&made(model)).unwrap();
         let e = j.validate().unwrap_err().to_string();
         assert!(e.contains(says), "{model:?}: {e}");
     }

@@ -22,7 +22,7 @@
 
 use std::cell::RefCell;
 
-use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, Setup, StrategySpec};
+use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, Setup, Shape, StrategySpec};
 use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
@@ -96,6 +96,8 @@ enum Edit {
     /// Take a part out of a layout, its model staying in the job.
     RemovePart(String, String),
     AddBox,
+    /// Add a model the job makes as a shape: a cylinder, a tube and so on.
+    AddShape(Shape),
     AddSetup,
     DuplicateSetup(String),
     RemoveSetup(String),
@@ -502,7 +504,13 @@ fn models(
 ) {
     let adds = |ui: &mut egui::Ui| {
         item(ui, "Add models…", actions, || BrowserAction::AddModels);
+        // The shapes the job makes, the box first.
         item(ui, "Add box", edits, || Edit::AddBox);
+        for shape in Shape::ALL {
+            item(ui, &format!("Add {}", shape.kind()), edits, || {
+                Edit::AddShape(shape)
+            });
+        }
     };
     let head = section(
         d,
@@ -510,8 +518,8 @@ fn models(
         "Models",
         (&Selection::Models, d.job.models.len()),
     )
-    .hover("the shapes the job's files hold, and its boxes")
-    .adds(Adds::Menu("add models or a box", Box::new(adds)));
+    .hover("the shapes the job's files hold, and the shapes it makes")
+    .adds(Adds::Menu("add models or a shape", Box::new(adds)));
     let id = head.id;
     let drawn = look::row(ui, head);
     section_selects(&drawn.row, Selection::Models, edits);
@@ -528,7 +536,9 @@ fn models(
                 let hover = match slot {
                     Some(ModelSlot::Failed { why, .. }) => why.clone(),
                     _ if fault.is_some() => fault.unwrap_or_default(),
-                    _ if m.box_size.is_some() => "a box, made in the job".to_string(),
+                    _ if m.is_made() => {
+                        format!("a {}, made in the job", m.shape.map_or("box", |s| s.kind()))
+                    }
                     _ => match d.body_said(m) {
                         Some(body) => format!("{}, {body}", m.path),
                         None => m.path.clone(),
@@ -584,8 +594,8 @@ fn models(
                         |to| Edit::MoveModelTo(m.name.clone(), to),
                         edits,
                     );
-                    // A box has no file to show or to find.
-                    if m.box_size.is_none() {
+                    // A box or a shape has no file to show or to find.
+                    if !m.is_made() {
                         item(ui, file_manager::SHOW, actions, || {
                             BrowserAction::Show(m.name.clone())
                         });
@@ -1774,6 +1784,9 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         }
         Edit::AddBox => {
             doc.add_box();
+        }
+        Edit::AddShape(shape) => {
+            doc.add_shape(shape);
         }
         Edit::DuplicateModel(n) => {
             doc.duplicate_model(&n);

@@ -197,6 +197,9 @@ pub struct ModelKey {
     pub path: PathBuf,
     /// A box's size, as bits, for a model that is one and has no file.
     pub box_size: Option<[u64; 3]>,
+    /// A shape's kind and sizes, as bits, for a model that is one and has no
+    /// file.
+    pub shape: Option<(&'static str, Vec<u64>)>,
     /// What an STL's numbers mean.
     pub units: Option<LengthUnit>,
     /// Which body of its file it is, where it is one.
@@ -215,12 +218,17 @@ impl ModelKey {
     /// it.
     pub fn of(dir: &Path, def: &ModelDef, tolerance: f64) -> Self {
         Self {
-            // A box has no file.
-            path: match def.box_size {
-                Some(_) => PathBuf::new(),
-                None => named(&resolve(dir, &def.path)),
+            // A box or a shape has no file.
+            path: if def.is_made() {
+                PathBuf::new()
+            } else {
+                named(&resolve(dir, &def.path))
             },
             box_size: def.box_size.map(|s| s.map(f64::to_bits)),
+            shape: def.shape.map(|s| {
+                let sizes = s.sizes().iter().map(|(_, v)| v.to_bits()).collect();
+                (s.kind(), sizes)
+            }),
             units: def.units,
             body: def.body,
             tolerance: tolerance.to_bits(),
@@ -854,8 +862,8 @@ pub const NEW_MACHINE: &str = "My machine";
 /// machines' profiles that are files rather than built in, found from the
 /// job's folder, and its NC programs' folders.
 fn rebase(job: &mut Job, from: &Path, to: &Path) {
-    // A box has no file to find.
-    for m in job.models.iter_mut().filter(|m| m.box_size.is_none()) {
+    // A box or a shape has no file to find.
+    for m in job.models.iter_mut().filter(|m| !m.is_made()) {
         m.path = moved(&m.path, from, to);
     }
     for m in job.machines.values_mut() {

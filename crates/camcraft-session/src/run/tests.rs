@@ -197,6 +197,7 @@ fn several_placed_models_are_cut_where_they_are() {
         .iter()
         .map(|&(name, ..)| ModelDef {
             box_size: None,
+            shape: None,
             body: None,
             name: name.into(),
             ..hinge.clone()

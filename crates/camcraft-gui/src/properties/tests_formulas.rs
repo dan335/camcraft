@@ -176,6 +176,21 @@ fn a_formula_typed_into_a_field_is_kept() {
     assert_eq!(m.expressions["box.0"], "stock_height");
     assert!((m.box_size.unwrap()[0] - 38.1).abs() < 1e-9, "1.5 in");
 
+    // A shape's sizes, as a box's: a tube's inner diameter, its second.
+    let (mut doc, _) = owners_job(LengthUnit::Inch);
+    let tube = doc.add_shape(camcraft_core::job::Shape::ALL[1]);
+    doc.select(Selection::Model(tube.clone()));
+    let mut h = panel(doc, Measure::Metric);
+    type_into(&mut h, 1, "stock_height / 2");
+    let m = h.state().job.model(&tube).unwrap();
+    assert_eq!(m.expressions["shape.inner"], "stock_height / 2");
+    let (key, inner) = m.shape.unwrap().sizes()[1];
+    assert_eq!(key, "inner");
+    assert!(
+        (inner - 19.05).abs() < 1e-9,
+        "0.75 in, from a stock 1.5 in high"
+    );
+
     // A setup's work zero, moved so its offsets show.
     let (mut doc, _) = owners_job(LengthUnit::Inch);
     doc.job.setups[0].origin =

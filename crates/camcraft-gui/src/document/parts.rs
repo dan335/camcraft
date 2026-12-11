@@ -76,6 +76,7 @@ impl Document {
             self.job.models.push(ModelDef {
                 expressions: Default::default(),
                 box_size: None,
+                shape: None,
                 body: Some(body),
                 name: name.clone(),
                 path: path.clone(),
@@ -120,7 +121,7 @@ impl Document {
         let whole = self
             .job
             .model(name)
-            .is_some_and(|m| m.body.is_none() && m.box_size.is_none());
+            .is_some_and(|m| m.body.is_none() && !m.is_made());
         match self.models.get(name).and_then(ModelSlot::model) {
             Some(m) if whole && m.bodies.len() > 1 => m.bodies.len(),
             _ => 0,

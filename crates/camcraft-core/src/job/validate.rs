@@ -151,51 +151,69 @@ impl Job {
                 limits::model::ROTATION.check(format!("model '{}'.rotation", model.name), v)?;
             }
             limits::model::SCALE.check(format!("model '{}'.scale", model.name), model.scale)?;
-            match (&model.box_size, model.path.is_empty()) {
-                (Some(size), true) => {
+            let source = |why: String| JobError::ModelSource {
+                model: model.name.clone(),
+                why,
+            };
+            // What it is made as, where the job makes it.
+            let made = match (&model.box_size, &model.shape) {
+                (Some(_), Some(_)) => {
+                    return Err(source(
+                        "is a box and a shape too: it is one or the other".into(),
+                    ));
+                }
+                (Some(size), None) => {
                     for &v in size {
                         limits::model::BOX.check(format!("model '{}'.box", model.name), v)?;
                     }
+                    Some("box")
+                }
+                (None, Some(shape)) => {
+                    if let Some(why) = shape.fault() {
+                        return Err(source(why));
+                    }
+                    Some(shape.kind())
+                }
+                (None, None) => None,
+            };
+            match (made, model.path.is_empty()) {
+                (Some(kind), false) => {
+                    return Err(source(format!(
+                        "has a file and is a {kind} too: it is one or the other"
+                    )));
+                }
+                (None, true) => {
+                    return Err(source(
+                        "has no file and is not a box or a shape: give it a path, a box or a shape"
+                            .into(),
+                    ));
+                }
+                (Some(kind), true) => {
                     if model.units.is_some() {
-                        return Err(JobError::ModelSource {
-                            model: model.name.clone(),
-                            why: "is a box, which is in millimetres and takes no units",
-                        });
+                        return Err(source(format!(
+                            "is a {kind}, which is in millimetres and takes no units"
+                        )));
                     }
                     if model.body.is_some() {
-                        return Err(JobError::ModelSource {
-                            model: model.name.clone(),
-                            why: "is a box, which has no bodies to choose one of: leave body out",
-                        });
+                        return Err(source(format!(
+                            "is a {kind}, which has no bodies to choose one of: leave body out"
+                        )));
                     }
                 }
                 (None, false) => match model.body {
                     Some(b) if !limits::model::BODY.holds(f64::from(b)) => {
-                        return Err(JobError::ModelSource {
-                            model: model.name.clone(),
-                            why: "names body 0, and a file's bodies are counted from 1",
-                        });
+                        return Err(source(
+                            "names body 0, and a file's bodies are counted from 1".into(),
+                        ));
                     }
                     Some(_) if model.is_stl() => {
-                        return Err(JobError::ModelSource {
-                            model: model.name.clone(),
-                            why: "is an STL file, which has no bodies to choose one of: leave body out",
-                        });
+                        return Err(source(
+                            "is an STL file, which has no bodies to choose one of: leave body out"
+                                .into(),
+                        ));
                     }
                     _ => {}
                 },
-                (Some(_), false) => {
-                    return Err(JobError::ModelSource {
-                        model: model.name.clone(),
-                        why: "has a file and is a box too: it is one or the other",
-                    });
-                }
-                (None, true) => {
-                    return Err(JobError::ModelSource {
-                        model: model.name.clone(),
-                        why: "has no file and is not a box: give it a path or a box",
-                    });
-                }
             }
         }
         unique("layout", self.layouts.iter().map(|l| l.name.as_str()))?;

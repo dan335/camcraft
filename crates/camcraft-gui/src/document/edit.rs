@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use camcraft_core::job::{
     Job, LayoutPart, LayoutPlace, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation,
-    Origin, OutputSetup, Setup, StrategySpec, ToolSpec, Transform,
+    Origin, OutputSetup, Setup, Shape, StrategySpec, ToolSpec, Transform,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
@@ -215,6 +215,7 @@ impl Document {
             self.job.models.push(ModelDef {
                 expressions: Default::default(),
                 box_size: None,
+                shape: None,
                 body: None,
                 name: name.clone(),
                 path: self.job_path_for(file),
@@ -255,12 +256,28 @@ impl Document {
     pub fn add_box(&mut self) -> String {
         /// A board 300 by 150 and 25 thick, millimetres.
         const SIZE: [f64; 3] = [300.0, 150.0, 25.0];
-        let name = free("Box", self.job.models.iter().map(|m| m.name.as_str()));
+        self.add_made("Box", Some(SIZE), None)
+    }
+
+    /// Add `shape` as a model, as [`Document::add_box`] adds a box, named
+    /// for its kind. Returns the name given.
+    pub fn add_shape(&mut self, shape: Shape) -> String {
+        let kind = shape.kind();
+        let mut base = kind[..1].to_ascii_uppercase();
+        base.push_str(&kind[1..]);
+        self.add_made(&base, None, Some(shape))
+    }
+
+    /// Add a model the job makes, a box of `box_size` or `shape`, named from
+    /// `base`, as [`Document::add_box`] says.
+    fn add_made(&mut self, base: &str, box_size: Option<[f64; 3]>, shape: Option<Shape>) -> String {
+        let name = free(base, self.job.models.iter().map(|m| m.name.as_str()));
         self.job.models.push(ModelDef {
             expressions: Default::default(),
             name: name.clone(),
             path: String::new(),
-            box_size: Some(SIZE),
+            box_size,
+            shape,
             body: None,
             units: None,
             rotation: [0.0; 3],

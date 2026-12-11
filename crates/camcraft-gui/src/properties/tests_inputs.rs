@@ -87,6 +87,7 @@ fn every_input_of_a_jobs_panels_is_a_field_naming_its_setting() {
     let (doc, setup) = owners_job(LengthUnit::Mm);
     let mut doc = doc;
     let boxed = doc.add_box();
+    let tube = doc.add_shape(camcraft_core::job::Shape::ALL[1]);
     let mut h = panel(doc, Measure::Metric);
     let mut wrong = Vec::new();
     let mut seen = 0;
@@ -95,6 +96,8 @@ fn every_input_of_a_jobs_panels_is_a_field_naming_its_setting() {
     };
     h.state_mut().select(Selection::Job);
     look(&mut h, "job", "");
+    h.state_mut().select(Selection::Model(tube));
+    look(&mut h, "tube", "");
     every_panel(&mut h, (&setup, &boxed), &mut look);
     let output = h.state().job.outputs[0].name.clone();
     h.state_mut().select(Selection::Output(output));

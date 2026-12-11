@@ -661,6 +661,7 @@ mod tests {
         before.models.push(ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: "part".into(),
             path: "part.step".into(),

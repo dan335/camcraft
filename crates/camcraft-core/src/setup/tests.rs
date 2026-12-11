@@ -10,6 +10,7 @@ fn job(stock: StockSpec) -> Job {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "m".into(),
         path: "m.stl".into(),
@@ -114,6 +115,7 @@ fn a_fixed_box_can_be_placed_against_named_models() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -300,6 +302,7 @@ fn pieces_name_the_models_merged_in_order() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -455,6 +458,7 @@ fn a_model_with_no_copy_adds_nothing() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -532,6 +536,7 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "n".into(),
         path: "n.stl".into(),
@@ -588,6 +593,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
         j.models.push(ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: name.into(),
             path: format!("{name}.stl"),
@@ -641,6 +647,7 @@ fn fixtured(stock: StockSpec) -> Job {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "vise".into(),
         path: "vise.stl".into(),

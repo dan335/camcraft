@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
 use camcraft_core::control::Watch;
-use camcraft_core::job::{Job, LayoutPart, LengthUnit, ModelDef, Transform};
+use camcraft_core::job::{Job, LayoutPart, LengthUnit, ModelDef, Shape, Transform};
 use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::measure::{Measures, measure};
@@ -353,8 +353,55 @@ pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
     // Two triangles a side, side by side: `cuboid` makes them in that order.
     let labels = (0..6).flat_map(|side| [side, side]).collect();
     let body = Body::with_faces(mesh, labels, 6).map_err(|_| SessionError::EmptyModel)?;
-    let bounds = body.mesh().bounds().ok_or(SessionError::EmptyModel)?;
     let [x, y, z] = size;
+    made_model(body, format!("a box {x} x {y} x {z} mm, made by the job"))
+}
+
+/// A solid `shape` a job describes instead of naming a file, its round faces
+/// meshed to `tolerance` as a file's are, and each face's exact surface known
+/// as a STEP file's is ([`camcraft_geom::shapes`]): a round one on Z0 about
+/// the Z axis, a wedge with its corner of least X, Y and Z at the origin.
+pub fn shape_model(shape: &Shape, tolerance: f64) -> Result<Model, SessionError> {
+    use camcraft_geom::shapes;
+    let body = match *shape {
+        Shape::Cylinder { diameter, height } => shapes::cylinder(diameter, height, tolerance),
+        Shape::Tube {
+            outer,
+            inner,
+            height,
+        } => shapes::tube(outer, inner, height, tolerance),
+        Shape::Cone {
+            bottom,
+            top,
+            height,
+        } => shapes::cone(bottom, top, height, tolerance),
+        Shape::Sphere { diameter } => shapes::sphere(diameter, tolerance),
+        Shape::Dome { diameter } => shapes::dome(diameter, tolerance),
+        Shape::Wedge {
+            length,
+            width,
+            height,
+        } => shapes::wedge(length, width, height),
+    }
+    .ok_or(SessionError::EmptyModel)?;
+    let sizes: Vec<String> = shape
+        .sizes()
+        .iter()
+        .map(|(key, v)| format!("{key} {v}"))
+        .collect();
+    made_model(
+        body,
+        format!(
+            "a {} of {} mm, made by the job",
+            shape.kind(),
+            sizes.join(", ")
+        ),
+    )
+}
+
+/// A model the job makes, of `body`, with `note` saying what it is.
+fn made_model(body: Body, note: String) -> Result<Model, SessionError> {
+    let bounds = body.mesh().bounds().ok_or(SessionError::EmptyModel)?;
     Ok(Model {
         file: Arc::new(body.clone()),
         own: None,
@@ -364,7 +411,7 @@ pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
         path: String::new(),
         content: None,
         units: "mm".into(),
-        notes: vec![format!("a box {x} x {y} x {z} mm, made by the job")],
+        notes: vec![note],
         warnings: Vec::new(),
         bodies: Vec::new(),
     })
@@ -400,9 +447,10 @@ pub fn load_job_model(
     model: &ModelDef,
     tolerance: f64,
 ) -> Result<Model, SessionError> {
-    let loaded = match model.box_size {
-        Some(size) => box_model(size),
-        None => {
+    let loaded = match (model.box_size, &model.shape) {
+        (Some(size), _) => box_model(size),
+        (None, Some(shape)) => shape_model(shape, tolerance),
+        (None, None) => {
             let path = fs::resolve(job_dir, &model.path);
             if !path.exists() {
                 return Err(SessionError::ModelMissing {
@@ -794,6 +842,7 @@ mod tests {
         let def = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
@@ -836,6 +885,7 @@ mod tests {
         let def = |rotation: [f64; 3], scale: f64| ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: "hinge".into(),
             path: fixture("hinge_jig.step").display().to_string(),
@@ -930,6 +980,69 @@ mod tests {
         assert_eq!(box_model([1.0; 3]).unwrap().content, None);
     }
 
+    /// Each shape a job makes is loaded as a box is, with no file: where the
+    /// job's sizes put it, its faces exact, said in its notes, and measured
+    /// with the plain answers: no corner a tool must fit anywhere, and the
+    /// tube's bore a hole through it as wide as its inside.
+    #[test]
+    fn each_shape_is_made_where_its_sizes_put_it() {
+        use camcraft_core::job::LengthUnit;
+        use glam::dvec3;
+        let made = |shape: Shape| {
+            let def = ModelDef {
+                expressions: Default::default(),
+                box_size: None,
+                shape: Some(shape),
+                body: None,
+                name: shape.kind().into(),
+                path: String::new(),
+                units: None,
+                rotation: [0.0; 3],
+                scale: 1.0,
+            };
+            load_job_model(Path::new("/"), &def, 0.05).unwrap()
+        };
+        let reach = [
+            (dvec3(-25.0, -25.0, 0.0), dvec3(25.0, 25.0, 50.0)),
+            (dvec3(-25.0, -25.0, 0.0), dvec3(25.0, 25.0, 50.0)),
+            (dvec3(-25.0, -25.0, 0.0), dvec3(25.0, 25.0, 50.0)),
+            (dvec3(-25.0, -25.0, 0.0), dvec3(25.0, 25.0, 50.0)),
+            (dvec3(-25.0, -25.0, 0.0), dvec3(25.0, 25.0, 25.0)),
+            (DVec3::ZERO, dvec3(100.0, 50.0, 25.0)),
+        ];
+        for (shape, (lo, hi)) in Shape::ALL.into_iter().zip(reach) {
+            let m = made(shape);
+            assert_eq!((m.bounds.min, m.bounds.max), (lo, hi), "{shape:?}");
+            assert!(m.body.exact().is_some(), "{shape:?}");
+            assert_eq!(m.content, None);
+            assert!(
+                m.notes[0].starts_with(&format!("a {} of ", shape.kind())),
+                "{:?}",
+                m.notes
+            );
+            let lines = m.measure_lines(LengthUnit::Mm);
+            let tube = matches!(shape, Shape::Tube { .. });
+            let want = [
+                "Corners between two walls: none",
+                "Where walls meet the floor: no corner",
+                if tube {
+                    "Smallest hole: 30 mm across, 1 hole, through"
+                } else {
+                    "Holes: none"
+                },
+                "Pockets: none",
+            ];
+            for w in want {
+                assert!(lines.iter().any(|l| l == w), "{shape:?}: {lines:?}");
+            }
+            assert!(!lines.iter().any(|l| l.contains("about")), "{lines:?}");
+        }
+        assert_eq!(
+            made(Shape::ALL[0]).notes[0],
+            "a cylinder of diameter 50, height 50 mm, made by the job"
+        );
+    }
+
     /// A model that is not where the job says is named, with where it was looked
     /// for.
     #[test]
@@ -937,6 +1050,7 @@ mod tests {
         let m = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: "gone".into(),
             path: "nowhere/part.step".into(),
@@ -962,6 +1076,7 @@ mod tests {
         let mut def = ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: Some(2),
             name: "pin".into(),
             path: pins.display().to_string(),
@@ -1082,6 +1197,7 @@ mod tests {
         let def = |rotation: [f64; 3]| ModelDef {
             expressions: Default::default(),
             box_size: None,
+            shape: None,
             body: None,
             name: "block".into(),
             path: fixture("ops_block.step").display().to_string(),

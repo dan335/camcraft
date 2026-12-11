@@ -306,6 +306,18 @@ pub(super) fn model(
                         ui.add(m.field(v, Quantity::Length).within(limits::BOX));
                     });
                 }
+            } else if let Some(shape) = &mut def.shape {
+                // A shape made in the job: its sizes in place of a file, as
+                // a box's.
+                for (key, _) in shape.sizes() {
+                    let range = shape.range(key);
+                    let (label, topic) = shape_size(key);
+                    if let Some(v) = shape.size_mut(key) {
+                        d.row_as(ui, label, topic, &format!("shape.{key}"), |ui| {
+                            ui.add(m.field(v, Quantity::Length).within(range));
+                        });
+                    }
+                }
             } else {
                 widgets::key_label(ui, "File");
                 ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
@@ -364,8 +376,8 @@ struct About {
     size: Option<glam::DVec3>,
     /// What it is, in plain words.
     kind: String,
-    /// What its numbers were read as, and why: not for a box, which has no
-    /// file.
+    /// What its numbers were read as, and why: not for a box or a shape,
+    /// which has no file.
     units: Option<String>,
     /// How many bodies its file holds, where it is the whole of a file of
     /// several.
@@ -377,8 +389,22 @@ struct About {
     /// What reading it warned of. Its notes, what reading it did (faces
     /// meshed, time taken), are for the job's log, not the panel.
     warnings: Vec<String>,
-    /// A box made in the job: its size is set above.
-    is_box: bool,
+    /// A box or a shape made in the job: its sizes are set above.
+    made: bool,
+}
+
+/// The label and help of a shape's size `key`, as its panel shows it.
+fn shape_size(key: &str) -> (&'static str, &'static Topic) {
+    match key {
+        "diameter" => ("Diameter", &topics::DIAMETER),
+        "outer" => ("Outer diameter", &topics::OUTER),
+        "inner" => ("Inner diameter", &topics::INNER),
+        "bottom" => ("Bottom diameter", &topics::BOTTOM),
+        "top" => ("Top diameter", &topics::TOP),
+        "length" => ("Length", &topics::LENGTH),
+        "width" => ("Width", &topics::WIDTH),
+        _ => ("Height", &topics::HEIGHT),
+    }
 }
 
 /// Where a model's file has its zero, against the model's box.
@@ -414,9 +440,12 @@ impl About {
                 ui.data_mut(|d| d.insert_temp(id, (closed, held)));
                 (closed, held)
             });
-        let is_box = def.box_size.is_some();
-        let kind = if is_box {
-            "a box made in this job".to_string()
+        let made = def.is_made();
+        let kind = if made {
+            format!(
+                "a {} made in this job",
+                def.shape.map_or("box", |s| s.kind())
+            )
         } else if is_stl(&def.path) {
             format!(
                 "a mesh of {} triangles, from an STL file",
@@ -435,18 +464,18 @@ impl About {
         Self {
             size: bounds.map(|b| b.extent()),
             kind,
-            units: (!is_box).then(|| model.units.clone()),
+            units: (!made).then(|| model.units.clone()),
             bodies,
             volume,
             origin: bounds.map(|b| Origin::of(b.min, b.max)),
             warnings: model.warnings.clone(),
-            is_box,
+            made,
         }
     }
 
     /// Its rows in a [`form`], each a label and what is so.
     fn rows(&self, ui: &mut egui::Ui, m: Measure) {
-        if let (Some(size), false) = (self.size, self.is_box) {
+        if let (Some(size), false) = (self.size, self.made) {
             for (axis, v) in ["Size X", "Size Y", "Size Z"]
                 .into_iter()
                 .zip(size.to_array())

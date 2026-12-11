@@ -1,6 +1,6 @@
 # The defaults of job format 5
 
-What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 339 keys in all may be left out.
+What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 340 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -39,7 +39,7 @@ The file:
     name = "m"
     path = "m.step"
 
-Its keys: name, path, box, body, units, rotation, scale, expressions
+Its keys: name, path, box, shape, body, units, rotation, scale, expressions
 
 Reads as:
 
@@ -47,6 +47,7 @@ ModelDef {
     name: "m",
     path: "m.step",
     box_size: None,
+    shape: None,
     body: None,
     units: None,
     rotation: [
@@ -56,6 +57,110 @@ ModelDef {
     ],
     scale: 1.0,
     expressions: {},
+}
+
+## model shape cylinder
+
+The file:
+
+    kind = "cylinder"
+    diameter = 1.0
+    height = 1.0
+
+Its keys: diameter, height
+
+Reads as:
+
+Cylinder {
+    diameter: 1.0,
+    height: 1.0,
+}
+
+## model shape tube
+
+The file:
+
+    kind = "tube"
+    outer = 2.0
+    inner = 1.0
+    height = 1.0
+
+Its keys: outer, inner, height
+
+Reads as:
+
+Tube {
+    outer: 2.0,
+    inner: 1.0,
+    height: 1.0,
+}
+
+## model shape cone
+
+The file:
+
+    kind = "cone"
+    bottom = 1.0
+    top = 0.0
+    height = 1.0
+
+Its keys: bottom, top, height
+
+Reads as:
+
+Cone {
+    bottom: 1.0,
+    top: 0.0,
+    height: 1.0,
+}
+
+## model shape sphere
+
+The file:
+
+    kind = "sphere"
+    diameter = 1.0
+
+Its keys: diameter
+
+Reads as:
+
+Sphere {
+    diameter: 1.0,
+}
+
+## model shape dome
+
+The file:
+
+    kind = "dome"
+    diameter = 1.0
+
+Its keys: diameter
+
+Reads as:
+
+Dome {
+    diameter: 1.0,
+}
+
+## model shape wedge
+
+The file:
+
+    kind = "wedge"
+    length = 1.0
+    width = 1.0
+    height = 1.0
+
+Its keys: length, width, height
+
+Reads as:
+
+Wedge {
+    length: 1.0,
+    width: 1.0,
+    height: 1.0,
 }
 
 ## A layout

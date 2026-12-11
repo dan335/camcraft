@@ -427,7 +427,7 @@ impl Document {
             self.job
                 .models_for(i)
                 .into_iter()
-                .find(|m| m.box_size.is_none() && !known.contains_key(&resolve(&dir, &m.path)))
+                .find(|m| !m.is_made() && !known.contains_key(&resolve(&dir, &m.path)))
         });
         match model {
             Some(m) => match self.models.get(&m.name) {

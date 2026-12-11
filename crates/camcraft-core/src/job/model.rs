@@ -65,6 +65,11 @@ pub struct ModelDef {
     /// to be flattened or cut to size needs no drawing made elsewhere.
     #[serde(default, rename = "box", skip_serializing_if = "Option::is_none")]
     pub box_size: Option<[f64; 3]>,
+    /// A solid the job makes in place of a file, other than a box: a
+    /// cylinder, a tube, a cone, a sphere, a dome or a wedge, in millimetres
+    /// ([decision 0102](../../../docs/decisions/0102-shapes-a-job-makes.md)).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Shape>,
     /// Which body of its file it is, counted from one in the file's order of
     /// bodies, where the file holds several parts and this model is one of
     /// them; `None` for the whole file. Its points stay where the file puts
@@ -92,6 +97,190 @@ pub struct ModelDef {
     pub expressions: BTreeMap<String, String>,
 }
 
+/// A solid a job makes in place of a file, every size in millimetres. A
+/// round one stands on Z0 about the Z axis; a wedge stands as a box does,
+/// its corner of least X, Y and Z at the origin. Its faces are exact, as a
+/// STEP file's are ([`camcraft_geom::shapes`]).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, tag = "kind", rename_all = "kebab-case")]
+pub enum Shape {
+    /// A round post.
+    Cylinder {
+        /// How wide across.
+        diameter: f64,
+        /// How high.
+        height: f64,
+    },
+    /// A round post with a round hole down its middle.
+    Tube {
+        /// How wide across outside.
+        outer: f64,
+        /// How wide across its hole: less than `outer`.
+        inner: f64,
+        /// How high.
+        height: f64,
+    },
+    /// A round post narrowing upwards, to a point where `top` is nothing.
+    Cone {
+        /// How wide across at its foot.
+        bottom: f64,
+        /// How wide across at its top: nothing for a point, never more than
+        /// `bottom`, which a tool from above could not cut under.
+        top: f64,
+        /// How high.
+        height: f64,
+    },
+    /// A ball.
+    Sphere {
+        /// How wide across.
+        diameter: f64,
+    },
+    /// Half a ball, on its flat side.
+    Dome {
+        /// How wide across.
+        diameter: f64,
+    },
+    /// A block whose top slopes from its full height at X0 down to nothing
+    /// at its far end.
+    Wedge {
+        /// How long along X.
+        length: f64,
+        /// How wide along Y.
+        width: f64,
+        /// How high at X0.
+        height: f64,
+    },
+}
+
+impl Shape {
+    /// What it is, as the job file names it and a person says it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Cylinder { .. } => "cylinder",
+            Self::Tube { .. } => "tube",
+            Self::Cone { .. } => "cone",
+            Self::Sphere { .. } => "sphere",
+            Self::Dome { .. } => "dome",
+            Self::Wedge { .. } => "wedge",
+        }
+    }
+
+    /// Each of its sizes by its key, in millimetres, in the job file's order.
+    pub fn sizes(&self) -> Vec<(&'static str, f64)> {
+        match *self {
+            Self::Cylinder { diameter, height } => vec![("diameter", diameter), ("height", height)],
+            Self::Tube {
+                outer,
+                inner,
+                height,
+            } => vec![("outer", outer), ("inner", inner), ("height", height)],
+            Self::Cone {
+                bottom,
+                top,
+                height,
+            } => vec![("bottom", bottom), ("top", top), ("height", height)],
+            Self::Sphere { diameter } | Self::Dome { diameter } => vec![("diameter", diameter)],
+            Self::Wedge {
+                length,
+                width,
+                height,
+            } => vec![("length", length), ("width", width), ("height", height)],
+        }
+    }
+
+    /// Its size by `key`, to be changed.
+    pub fn size_mut(&mut self, key: &str) -> Option<&mut f64> {
+        match (self, key) {
+            (
+                Self::Cylinder { diameter: v, .. }
+                | Self::Sphere { diameter: v }
+                | Self::Dome { diameter: v },
+                "diameter",
+            )
+            | (Self::Tube { outer: v, .. }, "outer")
+            | (Self::Tube { inner: v, .. }, "inner")
+            | (Self::Cone { bottom: v, .. }, "bottom")
+            | (Self::Cone { top: v, .. }, "top")
+            | (Self::Wedge { length: v, .. }, "length")
+            | (Self::Wedge { width: v, .. }, "width")
+            | (
+                Self::Cylinder { height: v, .. }
+                | Self::Tube { height: v, .. }
+                | Self::Cone { height: v, .. }
+                | Self::Wedge { height: v, .. },
+                "height",
+            ) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// One of each kind, of the sizes a new model is made at, in the order a
+    /// menu lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Cylinder {
+            diameter: 50.0,
+            height: 50.0,
+        },
+        Self::Tube {
+            outer: 50.0,
+            inner: 30.0,
+            height: 50.0,
+        },
+        Self::Cone {
+            bottom: 50.0,
+            top: 0.0,
+            height: 50.0,
+        },
+        Self::Sphere { diameter: 50.0 },
+        Self::Dome { diameter: 50.0 },
+        Self::Wedge {
+            length: 100.0,
+            width: 50.0,
+            height: 25.0,
+        },
+    ];
+
+    /// What its size `key` may be: a cone's top nothing or more, any other
+    /// more than nothing.
+    pub fn range(&self, key: &str) -> super::entries::Range {
+        use super::limits::model::{CONE_TOP, SHAPE};
+        match self {
+            Self::Cone { .. } if key == "top" => CONE_TOP,
+            _ => SHAPE,
+        }
+    }
+
+    /// What is wrong with its sizes, in words, if anything: each more than
+    /// nothing, a cone's top nothing or more; a tube's hole narrower than
+    /// it; a cone no wider at its top than at its foot.
+    pub fn fault(&self) -> Option<String> {
+        for (key, v) in self.sizes() {
+            let point = matches!(self, Self::Cone { .. }) && key == "top";
+            if !self.range(key).holds(v) {
+                return Some(if point {
+                    format!("has a cone top of {v}, which must be nothing or more")
+                } else {
+                    format!(
+                        "has a {} {key} of {v}, which must be more than nothing",
+                        self.kind()
+                    )
+                });
+            }
+        }
+        match *self {
+            Self::Tube { outer, inner, .. } if inner >= outer => Some(
+                "is a tube whose inner diameter is not less than its outer diameter".to_string(),
+            ),
+            Self::Cone { bottom, top, .. } if top > bottom => Some(
+                "is a cone wider at its top than at its foot, which a tool from above \
+                 cannot cut under: turn it over with the model's rotation instead"
+                    .to_string(),
+            ),
+            _ => None,
+        }
+    }
+}
+
 /// One: a model's scale where its file is read as drawn.
 fn unscaled() -> f64 {
     1.0
@@ -104,6 +293,12 @@ fn is_unscaled(v: &f64) -> bool {
 }
 
 impl ModelDef {
+    /// Whether the job makes it, as a box or a shape, rather than reading a
+    /// file.
+    pub fn is_made(&self) -> bool {
+        self.box_size.is_some() || self.shape.is_some()
+    }
+
     /// Whether its file is an STL, by its name, as the reader is chosen.
     pub fn is_stl(&self) -> bool {
         std::path::Path::new(&self.path)

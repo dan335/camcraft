@@ -63,6 +63,23 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
     if let Some(strategy) = title.strip_prefix("Strategy ") {
         return Some(Some((Scope::Operation, vec![""], operation(strategy, ""))));
     }
+    // A model made as a shape: its sizes under `shape`, each kind with its
+    // own.
+    if let Some(kind) = title.strip_prefix("model shape ") {
+        let shape = crate::job::Shape::ALL
+            .into_iter()
+            .find(|s| s.kind() == kind)?;
+        let sizes: Vec<String> = shape
+            .sizes()
+            .iter()
+            .map(|(k, v)| format!("{k} = {v:?}"))
+            .collect();
+        let file = format!(
+            "name = \"m\"\nshape = {{ kind = \"{kind}\", {} }}",
+            sizes.join(", ")
+        );
+        return Some(Some((Scope::Model, vec!["shape."], file)));
+    }
     Some(match title {
         // The job's own, a tool's, a machine's, a material's: their formats
         // are the libraries' too.

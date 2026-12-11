@@ -217,6 +217,21 @@ fn record() -> Record {
     r.text += "# A job's own settings, and its models, layouts, setups, NC programs, tools and machines\n\n";
     r.probe::<Job>("A job", &format!("version = {JOB_VERSION}"));
     r.probe::<ModelDef>("A model", "name = \"m\"\npath = \"m.step\"");
+    // A shape has no defaults: each kind is probed with its sizes, so a kind
+    // or a size renamed changes the record.
+    every_variant::<super::Shape>(
+        &mut r,
+        "model shape",
+        "kind",
+        &[
+            ("cylinder", "diameter = 1.0\nheight = 1.0"),
+            ("tube", "outer = 2.0\ninner = 1.0\nheight = 1.0"),
+            ("cone", "bottom = 1.0\ntop = 0.0\nheight = 1.0"),
+            ("sphere", "diameter = 1.0"),
+            ("dome", "diameter = 1.0"),
+            ("wedge", "length = 1.0\nwidth = 1.0\nheight = 1.0"),
+        ],
+    );
     r.probe::<super::Layout>("A layout", "name = \"l\"");
     r.probe::<super::LayoutPart>("A layout's part", "model = \"m\"");
     r.probe::<Transform>("A part's transform, given empty", "");

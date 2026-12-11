@@ -39,8 +39,9 @@ impl Job {
             .position(|m| m.name == name)
             .ok_or_else(|| format!("there is no model '{name}'"))?;
         let whole = self.models.get(i).cloned().ok_or("no such model")?;
-        if whole.box_size.is_some() {
-            return Err("it is a box, which has no parts".into());
+        if whole.is_made() {
+            let kind = whole.shape.map_or("box", |s| s.kind());
+            return Err(format!("it is a {kind}, which has no parts"));
         }
         if whole.body.is_some() {
             return Err("it is one part of its file already".into());

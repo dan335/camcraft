@@ -15,6 +15,7 @@ fn job_at(places: &[([f64; 3], Orientation)]) -> Job {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "m".into(),
         path: "m.stl".into(),
@@ -237,6 +238,7 @@ fn two_layouts_in_one_setup_each_stand_their_own_parts() {
     j.models.push(ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "w".into(),
         path: "w.stl".into(),

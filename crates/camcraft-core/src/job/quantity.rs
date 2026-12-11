@@ -76,6 +76,14 @@ use Quantity::{Angle, Count, Length, Ratio};
 /// A model's.
 const MODEL: &[(&str, Quantity)] = &[
     ("box", Length),
+    ("shape.diameter", Length),
+    ("shape.outer", Length),
+    ("shape.inner", Length),
+    ("shape.bottom", Length),
+    ("shape.top", Length),
+    ("shape.height", Length),
+    ("shape.length", Length),
+    ("shape.width", Length),
     ("body", Count),
     ("rotation", Angle),
     ("scale", Ratio),

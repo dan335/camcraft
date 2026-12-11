@@ -187,6 +187,7 @@ fn a_model_added_selects_the_part_it_became() {
     let file = |name: &str| ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: name.into(),
         path: format!("{name}.stl"),

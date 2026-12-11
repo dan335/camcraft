@@ -69,6 +69,7 @@ fn hinge() -> ModelDef {
     ModelDef {
         expressions: Default::default(),
         box_size: None,
+        shape: None,
         body: None,
         name: "hinge".into(),
         path: fixture("hinge_jig.step").display().to_string(),

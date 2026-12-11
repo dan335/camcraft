@@ -4,6 +4,22 @@
 topics! {
     BOX_SIZE: "Size",
         "The box's length along X, Y and Z. Its corner of least X, Y and Z is at its zero. Select the box in a layout to move it there.";
+    DIAMETER: "Diameter",
+        "How wide the shape is across. A round shape stands on its zero, with its middle on the Z axis.";
+    OUTER: "Outer diameter",
+        "How wide the tube is across its outside.";
+    INNER: "Inner diameter",
+        "How wide the hole down the middle of the tube is. It must be less than the outer diameter.";
+    BOTTOM: "Bottom diameter",
+        "How wide the cone is across at its foot.";
+    TOP: "Top diameter",
+        "How wide the cone is across at its top. 0 makes a point. The top cannot be wider than the bottom, because a tool coming down from above could not cut under it. To get that shape, turn the cone over with the model's rotation.";
+    HEIGHT: "Height",
+        "How high the shape stands. A wedge is this high at its zero and slopes down to nothing at its far end.";
+    LENGTH: "Length",
+        "How long the wedge is along X. Its top slopes down along this length. Its corner of least X, Y and Z is at its zero.";
+    WIDTH: "Width",
+        "How wide the wedge is along Y.";
     UNITS: "Units",
         "The unit an STL's numbers are in. An STL file does not record its unit, so check it before you cut.";
     POSITION: "Position",

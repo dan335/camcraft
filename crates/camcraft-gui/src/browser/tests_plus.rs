@@ -60,16 +60,36 @@ fn one_thing_is_added_at_once() {
     }
 }
 
-/// The Models row's + opens its menu: models from files, or a box.
+/// The Models row's + opens its menu: models from files, or a shape the job
+/// makes, the box first and the others after it, in that order.
 #[test]
-fn models_offer_files_or_a_box() {
+fn models_offer_files_or_a_shape() {
     let mut h = tree(360.0);
     assert!(h.query_by_label("Add box").is_none(), "no menu yet");
-    press(&mut h, "add models or a box");
+    press(&mut h, "add models or a shape");
+    let tops: Vec<f32> = [
+        "Add models…",
+        "Add box",
+        "Add cylinder",
+        "Add tube",
+        "Add cone",
+        "Add sphere",
+        "Add dome",
+        "Add wedge",
+    ]
+    .iter()
+    .map(|l| h.get_by_label(l).rect().top())
+    .collect();
+    assert!(tops.is_sorted(), "{tops:?}");
     let models = h.state().0.job.models.len();
     press(&mut h, "Add box");
     assert_eq!(h.state().0.job.models.len(), models + 1);
-    press(&mut h, "add models or a box");
+    press(&mut h, "add models or a shape");
+    press(&mut h, "Add cone");
+    let made = h.state().0.job.models.last().unwrap();
+    assert_eq!(made.name, "Cone");
+    assert_eq!(made.shape.map(|s| s.kind()), Some("cone"));
+    press(&mut h, "add models or a shape");
     press(&mut h, "Add models…");
     assert_eq!(h.state().1, [BrowserAction::AddModels]);
 }

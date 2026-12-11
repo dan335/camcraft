@@ -45,6 +45,10 @@ pub mod model {
 
     /// Each side of a box.
     pub const BOX: Range = range(End::Past(0.0), End::Free, "finite and above zero");
+    /// Each size of a shape the job makes, but a cone's top.
+    pub const SHAPE: Range = range(End::Past(0.0), End::Free, "finite and above zero");
+    /// A cone's top: nothing makes a point.
+    pub const CONE_TOP: Range = from(0.0, "finite and at least 0");
     /// Where it is put, each way.
     pub const POSITION: Range = Range::FINITE;
     /// How it is turned, about each axis, in degrees.

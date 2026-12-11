@@ -5,7 +5,8 @@
 A job (`.camcraft`, TOML) has three groups, and its NC programs.
 `examples/rail-jig.camcraft` is the reference job.
 
-- **Models**: shapes, each a design file or a box, and nothing more: where
+- **Models**: shapes, each a design file, a box or another shape the job
+  makes, and nothing more: where
   one stands is its layouts' to say. A file is referenced by path relative
   to the job file (with `/` between folders on every system), never copied
   in. A STEP file states its own units; an STL needs `units = "mm"` or
@@ -15,6 +16,33 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   It has no `path` and no `units`; a model has a file or is a box, never both
   and never neither. A box is loaded, picked from and cut as a model read
   from a file is: a board to flatten or cut to size needs no drawing.
+  A model may also be one of six other shapes the job makes, written as
+  `shape`, with its `kind` and its sizes in millimetres:
+  - `{ kind = "cylinder", diameter = 40.0, height = 20.0 }`, a round post;
+  - `{ kind = "tube", outer = 40.0, inner = 30.0, height = 20.0 }`, a round
+    post with a round hole down its middle, `inner` less than `outer`;
+  - `{ kind = "cone", bottom = 40.0, top = 10.0, height = 30.0 }`, a round
+    post that narrows upwards. A `top` of 0 makes a point. The top may not be
+    wider than the bottom: a tool coming down from above could not cut under
+    it. To get that shape, turn the cone over with the model's `rotation`;
+  - `{ kind = "sphere", diameter = 50.0 }`, a ball;
+  - `{ kind = "dome", diameter = 50.0 }`, half a ball on its flat side;
+  - `{ kind = "wedge", length = 60.0, width = 30.0, height = 20.0 }`, a block
+    `length` along X and `width` along Y, whose top slopes from `height` at
+    X 0 down to nothing at its far end.
+
+  Every size is more than zero, but a cone's `top` may be 0. A round shape
+  stands on Z 0 with its middle on the Z axis, so a turn of the model keeps
+  it in the middle. A wedge stands as a box does, its corner of least X, Y
+  and Z at the origin. Each size may be a formula, at `shape.diameter`,
+  `shape.height` and so on. A shape's faces are exact, as a STEP file's are:
+  its round faces are true cylinders, cones and spheres, meshed to the job's
+  tolerance. So a cylinder's side can be picked for the Round operation as a
+  STEP file's can. A cone's side is refused there as a tapered wall, and a
+  sphere's as not a round wall, as the same faces from a STEP file are. A
+  model is a file, a box or a shape, and only one of them. One that is two
+  of them, or none, is refused with its name, and so is a shape with `units`
+  or `body`.
   A STEP file may hold several bodies, the parts of a thing drawn together.
   `body = 3` makes the model the third of them alone, counted from 1 in the
   file's order (the order of their numbers in the file), each where the file
