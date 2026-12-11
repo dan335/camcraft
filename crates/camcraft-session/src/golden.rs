@@ -1,8 +1,9 @@
 //! Whole programs held byte for byte.
 //!
-//! Thirteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Fourteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
-//! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/slotted.camcraft`,
+//! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/grain-eased.camcraft`,
+//! `fixtures/jobs/slotted.camcraft`,
 //! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft`,
 //! `fixtures/jobs/v-bit-avoid.camcraft`,
 //! `fixtures/jobs/two-machines.camcraft`,
@@ -25,7 +26,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The thirteen are `#[ignore]`d for the time they take: the full run
+//! The fourteen are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -436,6 +437,15 @@ fn dish_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn grain_programs() {
     holds("grain", "fixtures/jobs/grain.camcraft");
+}
+
+/// The same dish roughed the same way and finished by contour with *Use
+/// grain direction* on: its walls fed slower through the quarters cut
+/// against the stock's grain, never so slow the chip rubs.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn grain_eased_programs() {
+    holds("grain-eased", "fixtures/jobs/grain-eased.camcraft");
 }
 
 /// A made-up boss with a long pocket in its top, roughed with an Adaptive

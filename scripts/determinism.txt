@@ -33,6 +33,7 @@ camcraft-session golden::ops_3d_programs
 camcraft-session golden::passes_programs
 camcraft-session golden::dish_programs
 camcraft-session golden::grain_programs
+camcraft-session golden::grain_eased_programs
 camcraft-session golden::slotted_programs
 camcraft-session golden::two_sides_programs
 camcraft-session golden::clamped_programs
