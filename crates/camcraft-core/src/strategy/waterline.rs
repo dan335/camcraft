@@ -375,7 +375,9 @@ fn group_first(by_level: &mut [Vec<Vec<(usize, Run)>>], near: f64) {
                     };
                     let chain = chains
                         .iter_mut()
-                        .filter(|c| c.island == *island && c.level < l && c.at.distance(start) <= near)
+                        .filter(|c| {
+                            c.island == *island && c.level < l && c.at.distance(start) <= near
+                        })
                         .min_by(|a, b| a.at.distance(start).total_cmp(&b.at.distance(start)));
                     match chain {
                         Some(c) => {
@@ -636,7 +638,16 @@ fn found_at(
                                                 .is_none_or(|h| h <= z + params.tolerance)
                                     };
                                     let at_wall = off <= 0.0;
-                                    read_wall(run, &points, !cut_against, seat, walls, at_wall, clear, &mut level.walls)
+                                    read_wall(
+                                        run,
+                                        &points,
+                                        !cut_against,
+                                        seat,
+                                        walls,
+                                        at_wall,
+                                        clear,
+                                        &mut level.walls,
+                                    )
                                 }
                                 None => run,
                             };
@@ -746,11 +757,18 @@ fn read_wall(
             closed: false,
             first: Vec::new(),
         };
-        wall.first_cuts(clear, count).into_iter().map(open).collect()
+        wall.first_cuts(clear, count)
+            .into_iter()
+            .map(open)
+            .collect()
     } else {
         Vec::new()
     };
-    Run { points, first, ..run }
+    Run {
+        points,
+        first,
+        ..run
+    }
 }
 
 /// Which of `footprint` the ring `points` lies in, by a point just to its left,

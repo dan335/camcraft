@@ -324,13 +324,17 @@ impl<'a> Work<'a> {
     /// grain one way: started on long grain, and the faces their edge leaves
     /// end grain from cut first ([`crate::path::walls`]). Else none.
     fn walls(&self) -> Option<WallGrain> {
-        let Level::One(Some(grain)) = self.stock_grain else {
+        let Level::One(Some(grain)) = self.grain() else {
             return None;
         };
-        (self.grain_shapes && self.resolved.passes.against_grain.is_some()).then_some(WallGrain {
-            grain: grain.try_normalize()?,
-            clockwise: self.clockwise(),
-        })
+        self.resolved
+            .passes
+            .against_grain
+            .is_some()
+            .then_some(WallGrain {
+                grain: grain.try_normalize()?,
+                clockwise: self.clockwise(),
+            })
     }
 
     /// Its tool held over the part as it meets it, to drop onto it.

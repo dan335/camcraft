@@ -28,8 +28,8 @@ mod tests;
 
 use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
 use camcraft_core::path::grain::Eased;
-use camcraft_core::path::walls::WallCount;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
+use camcraft_core::path::walls::WallCount;
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, PartSurface, Stock, classify, leftover_shade};
@@ -1079,7 +1079,13 @@ fn draw_ordered(
         #[allow(clippy::cast_precision_loss)]
         let color = order_color(k as f64 / total as f64);
         let text = (k + 1).to_string();
-        canvas.rect(x - s, y - s, font::width(&text, s) + 2 * s, 9 * s, BACKGROUND);
+        canvas.rect(
+            x - s,
+            y - s,
+            font::width(&text, s) + 2 * s,
+            9 * s,
+            BACKGROUND,
+        );
         font::draw(canvas, &text, (x, y), s, color);
     }
 }
@@ -1165,7 +1171,10 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
                 for (color, name) in [
                     (FIRST, "cut first"),
                     (order_color(0.5), "then"),
-                    (LAST, "cut last: numbered where the tool comes down, in turn"),
+                    (
+                        LAST,
+                        "cut last: numbered where the tool comes down, in turn",
+                    ),
                     (UNREAD, "tool up, rapids dashed"),
                 ] {
                     x = swatch(canvas, x, y, color, name);

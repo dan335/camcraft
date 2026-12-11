@@ -457,13 +457,18 @@ pub fn chamfer(
             ..Facts::none()
         };
         if closed && let Some(w) = p.walls.as_ref() {
-            let (started, first) = read_wall(&pass, e, (out, out + p.width), w, p, &mut report.walls);
+            let (started, first) =
+                read_wall(&pass, e, (out, out + p.width), w, p, &mut report.walls);
             pass = started;
             for line in &first {
-                path.link_to(line.start, p.feed, Facts {
-                    closed: Some(false),
-                    ..facts
-                })?;
+                path.link_to(
+                    line.start,
+                    p.feed,
+                    Facts {
+                        closed: Some(false),
+                        ..facts
+                    },
+                )?;
                 match p.lift {
                     Some(lift) => cut_clear(line, lift, p, &mut path, &mut report)?,
                     None => line.cut_into(&mut path, MoveRole::Cut, p.feed)?,
@@ -530,17 +535,26 @@ fn read_wall(
     let height = |q: DVec2| {
         points
             .iter()
-            .min_by(|a, b| a.truncate().distance(q).total_cmp(&b.truncate().distance(q)))
+            .min_by(|a, b| {
+                a.truncate()
+                    .distance(q)
+                    .total_cmp(&b.truncate().distance(q))
+            })
             .map_or(0.0, |a| a.z)
     };
     let clear = |q: DVec2| {
         e.curve.distance_to(q) >= out - tol
-            && p.lift.is_none_or(|lift| lift(q).is_none_or(|h| h <= height(q) + tol))
+            && p.lift
+                .is_none_or(|lift| lift(q).is_none_or(|h| h <= height(q) + tol))
     };
     let cuts = wall.first_cuts(clear, count);
     let line = |points: Vec<DVec3>, closed: bool| {
         let start = points.first().copied().unwrap_or(pass.start);
-        let mut pieces: Vec<Piece> = points.iter().skip(1).map(|&to| Piece::Line { to }).collect();
+        let mut pieces: Vec<Piece> = points
+            .iter()
+            .skip(1)
+            .map(|&to| Piece::Line { to })
+            .collect();
         if closed {
             pieces.push(Piece::Line { to: start });
         }

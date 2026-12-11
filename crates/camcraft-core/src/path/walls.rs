@@ -194,7 +194,7 @@ impl Wall {
     /// `part_left`. `None` where it has fewer than three points or no length.
     pub fn read(points: &[DVec2], part_left: bool, radius: f64, grain: &WallGrain) -> Option<Self> {
         let n = points.len();
-        if n < 3 || !(radius > 0.0) {
+        if n < 3 || radius.is_nan() || radius <= 0.0 {
             return None;
         }
         let next = |i: usize| points.get((i + 1) % n).copied();
@@ -239,13 +239,16 @@ impl Wall {
         if length <= window {
             return Some(wall);
         }
-        let within: Vec<f64> = (0..n).map(|i| wall.turn_within(i, &turns, window / 2.0)).collect();
+        let within: Vec<f64> = (0..n)
+            .map(|i| wall.turn_within(i, &turns, window / 2.0))
+            .collect();
         let cornered = |i: usize| within.get(i).is_some_and(|w| w.abs() >= CORNER_TURN);
         // Begun where it is not in a corner, so none runs over the start.
         let Some(open) = (0..n).find(|&i| !cornered(i)) else {
             return Some(wall);
         };
-        let sign = |i: usize| within.get(i).copied().unwrap_or(0.0).signum();
+        // Whether a point turns left, seen from above.
+        let left = |i: usize| within.get(i).is_some_and(|w| *w > 0.0);
         let mut runs: Vec<(usize, usize)> = Vec::new();
         let mut k = 0;
         while k < n {
@@ -254,9 +257,9 @@ impl Wall {
                 k += 1;
                 continue;
             }
-            let s = sign(i);
+            let l = left(i);
             let mut j = k;
-            while j + 1 < n && cornered((open + j + 1) % n) && sign((open + j + 1) % n) == s {
+            while j + 1 < n && cornered((open + j + 1) % n) && left((open + j + 1) % n) == l {
                 j += 1;
             }
             runs.push((i, (open + j) % n));
@@ -264,16 +267,20 @@ impl Wall {
         }
         // Each corner's turn: on out from its middle to the points either
         // side that still turn its way, within a tool's radius.
-        let turning = |i: usize, s: f64| turns.get(i).is_some_and(|t| t.signum() == s && t.abs() >= TURNING);
+        let turning = |i: usize, l: bool| {
+            turns
+                .get(i)
+                .is_some_and(|t| (*t > 0.0) == l && t.abs() >= TURNING)
+        };
         let edge_along = part_left == grain.clockwise;
         let mut corners: Vec<Corner> = runs
             .iter()
             .map(|&(a, b)| {
-                let s = sign(a);
+                let l = left(a);
                 let mut first = a;
                 loop {
                     let before = (first + n - 1) % n;
-                    if before == b || wall.gap(before, a) > radius || !turning(before, s) {
+                    if before == b || wall.gap(before, a) > radius || !turning(before, l) {
                         break;
                     }
                     first = before;
@@ -281,7 +288,7 @@ impl Wall {
                 let mut last = b;
                 loop {
                     let after = (last + 1) % n;
-                    if after == first || wall.gap(b, after) > radius || !turning(after, s) {
+                    if after == first || wall.gap(b, after) > radius || !turning(after, l) {
                         break;
                     }
                     last = after;
@@ -289,16 +296,18 @@ impl Wall {
                 Corner {
                     first,
                     last,
-                    outside: (s > 0.0) == part_left,
+                    outside: l == part_left,
                     leaves_before: edge_along,
                     weak: false,
                 }
             })
             .collect();
         // Turns that meet are one corner.
-        corners.dedup_by(|b, a| a.outside == b.outside && wall.gap(a.last, b.first) <= 1e-9 && {
-            a.last = b.last;
-            true
+        corners.dedup_by(|b, a| {
+            a.outside == b.outside && wall.gap(a.last, b.first) <= 1e-9 && {
+                a.last = b.last;
+                true
+            }
         });
         let m = corners.len();
         let faces: Vec<Face> = (0..m)
@@ -333,7 +342,11 @@ impl Wall {
             self.at.get(a).copied().unwrap_or(0.0),
             self.at.get(b).copied().unwrap_or(0.0),
         );
-        if sb >= sa { sb - sa } else { self.length - sa + sb }
+        if sb >= sa {
+            sb - sa
+        } else {
+            self.length - sa + sb
+        }
     }
 
     /// How much the pass turns at the points within `half` of point `i`
@@ -363,7 +376,11 @@ impl Wall {
     /// they are one point, the sine of the way on from it.
     fn across(&self, a: usize, b: usize) -> f64 {
         let n = self.points.len();
-        let sine = |i: usize| self.ways.get(i).map_or(0.0, |w| w.perp_dot(self.grain).abs());
+        let sine = |i: usize| {
+            self.ways
+                .get(i)
+                .map_or(0.0, |w| w.perp_dot(self.grain).abs())
+        };
         let (mut sum, mut long) = (0.0, 0.0);
         let mut i = a;
         while i != b {
@@ -411,7 +428,9 @@ impl Wall {
         let s_of = |k: usize| self.length * k as f64 / count as f64;
         let sine = |s: f64| {
             let (i, _) = self.locate(s);
-            self.ways.get(i).map_or(1.0, |w| w.perp_dot(self.grain).abs())
+            self.ways
+                .get(i)
+                .map_or(1.0, |w| w.perp_dot(self.grain).abs())
         };
         let good: Vec<bool> = (0..count)
             .map(|k| {
@@ -457,7 +476,11 @@ impl Wall {
     /// does, has nothing to cut first. A weak corner without the room is cut
     /// as the pass goes round, and counted. What it came to is added to
     /// `count`.
-    pub fn first_cuts(&self, clear: impl Fn(DVec2) -> bool, count: &mut WallCount) -> Vec<Vec<DVec2>> {
+    pub fn first_cuts(
+        &self,
+        clear: impl Fn(DVec2) -> bool,
+        count: &mut WallCount,
+    ) -> Vec<Vec<DVec2>> {
         count.passes += 1;
         count.corners += self.corners.iter().filter(|c| c.outside).count() as u64;
         count.weak += self.corners.iter().filter(|c| c.weak).count() as u64;
@@ -465,7 +488,11 @@ impl Wall {
         // The corner is at the start of the face after it, which the pass
         // comes to after the face before; where the edge leaves the face
         // after, that face is cut first.
-        let leaving_after = self.corners.iter().enumerate().filter(|(_, c)| c.weak && !c.leaves_before);
+        let leaving_after = self
+            .corners
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.weak && !c.leaves_before);
         for (k, _) in leaving_after {
             let Some(face) = self.faces.get(k) else {
                 continue;
@@ -476,7 +503,11 @@ impl Wall {
                     points.insert(0, to);
                     // Off the wall at its end, into the waste.
                     if let (Some(&end), Some(way)) = (points.last(), self.way_at_end(&points)) {
-                        let away = if self.part_left { -way.perp() } else { way.perp() };
+                        let away = if self.part_left {
+                            -way.perp()
+                        } else {
+                            way.perp()
+                        };
                         let off = end + away * PAST;
                         if self.clear_between(end, off, &clear) {
                             points.push(off);
@@ -495,20 +526,24 @@ impl Wall {
     /// ends; whole where the face is shorter than twice it.
     fn along(&self, face: &Face, length: f64) -> Vec<DVec2> {
         let whole = self.span(face.first, face.last);
-        let total: f64 = whole.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let steps = || whole.iter().zip(whole.iter().skip(1));
+        let total: f64 = steps().map(|(a, b)| a.distance(*b)).sum();
+        let Some(&start) = whole.first() else {
+            return whole;
+        };
         if total < 2.0 * length {
             return whole;
         }
-        let mut out = vec![whole[0]];
+        let mut out = vec![start];
         let mut gone = 0.0;
-        for w in whole.windows(2) {
-            let d = w[0].distance(w[1]);
+        for (&a, &b) in steps() {
+            let d = a.distance(b);
             if gone + d >= length {
-                out.push(w[0].lerp(w[1], (length - gone) / d));
+                out.push(a.lerp(b, (length - gone) / d));
                 return out;
             }
             gone += d;
-            out.push(w[1]);
+            out.push(b);
         }
         out
     }
@@ -581,7 +616,12 @@ fn longest_run(flags: &[bool]) -> Option<(usize, usize)> {
 
 /// Closed `points` started at stretch `i`, a fraction `t` along it: a point
 /// put there, `between` the two it falls between, where it is not at one.
-pub fn started_at<P: Copy>(points: &[P], i: usize, t: f64, between: impl Fn(P, P, f64) -> P) -> Vec<P> {
+pub fn started_at<P: Copy>(
+    points: &[P],
+    i: usize,
+    t: f64,
+    between: impl Fn(P, P, f64) -> P,
+) -> Vec<P> {
     let n = points.len();
     let (Some(&a), Some(&b)) = (points.get(i), points.get((i + 1) % n)) else {
         return points.to_vec();

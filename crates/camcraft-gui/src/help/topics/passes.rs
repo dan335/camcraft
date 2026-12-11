@@ -125,7 +125,7 @@ topics! {
         "Slows only the corners that turn into the stock, as a pocket's do, not a boss's. Where the passes cut both ways, every corner is slowed.",
         Figure::FeedOptimization;
     USE_GRAIN: "Use grain direction",
-        "Cuts slower where the surface is cut against the stock's grain, most where tear-out is worst. Nothing else changes.";
+        "Cuts slower where the surface is cut against the stock's grain, most where tear-out is worst. Around walls, it also starts each pass along the grain and cuts first the corners that would break out. It takes longer.";
     AGAINST_GRAIN_FEED: "Feed against the grain",
         "The feed at the worst stretch, as a share of the feed. Milder stretches slow less. It never slows so far that the chip rubs, where flutes and speed are known.";
     SLOT_CLEARING: "Slot clearing",

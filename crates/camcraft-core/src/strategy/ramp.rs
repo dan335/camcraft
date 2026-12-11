@@ -650,7 +650,12 @@ impl Down<'_, '_> {
         // the pocket's at its lower left corner, the dome's at 227° round it.
         // Read against the grain, on long grain.
         let grained = self.params.walls.as_ref().and_then(|w| {
-            let wall = Wall::read(&top.points, self.side > 0.0, self.seat.tool().max_radius(), w)?;
+            let wall = Wall::read(
+                &top.points,
+                self.side > 0.0,
+                self.seat.tool().max_radius(),
+                w,
+            )?;
             wall.started().first().copied()
         });
         let mut u = top.nearest(grained.unwrap_or_else(|| top.lower_left()));

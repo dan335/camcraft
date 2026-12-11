@@ -464,7 +464,13 @@ pub fn profile(
         }
         for &z in levels {
             report.walls += read;
-            report.passes += cut_first(&first, z, params.feed, ring_facts(z, hand, *area), &mut path)?;
+            report.passes += cut_first(
+                &first,
+                z,
+                params.feed,
+                ring_facts(z, hand, *area),
+                &mut path,
+            )?;
             emit(
                 &ring,
                 z,
@@ -588,7 +594,10 @@ impl Finished<'_> {
         &self,
         areas: &[Area],
         params: &PlanarParams,
-        (fit, waste): (&impl Fn(&Ring) -> Option<RingLeads>, &impl Fn(DVec2) -> bool),
+        (fit, waste): (
+            &impl Fn(&Ring) -> Option<RingLeads>,
+            &impl Fn(DVec2) -> bool,
+        ),
         at: Option<DVec2>,
         report: &mut PlanarReport,
         path: &mut Toolpath,
@@ -599,27 +608,28 @@ impl Finished<'_> {
         let walls = self.walls.as_ref();
         // Only the passes at the walls cut faces first: the rough rings are
         // off them, and may be ramped down round and round.
-        let mut pass = |ring: &Ring, feed: f64, (twice, at_wall): (bool, bool), report: &mut PlanarReport| {
-            let ring = started(ring, from, walls, params.radius);
-            let (ring, leads) = fitted_leads(ring, self.asked, fit, report);
-            from = leads
-                .as_ref()
-                .and_then(RingLeads::end)
-                .or(Some(ring.start()));
-            report.rings += 1;
-            let (first, read) = match walls.filter(|_| at_wall) {
-                Some(w) => first_cuts(&ring, w, params, waste),
-                None => (Vec::new(), WallCount::default()),
+        let mut pass =
+            |ring: &Ring, feed: f64, (twice, at_wall): (bool, bool), report: &mut PlanarReport| {
+                let ring = started(ring, from, walls, params.radius);
+                let (ring, leads) = fitted_leads(ring, self.asked, fit, report);
+                from = leads
+                    .as_ref()
+                    .and_then(RingLeads::end)
+                    .or(Some(ring.start()));
+                report.rings += 1;
+                let (first, read) = match walls.filter(|_| at_wall) {
+                    Some(w) => first_cuts(&ring, w, params, waste),
+                    None => (Vec::new(), WallCount::default()),
+                };
+                OffPass {
+                    ring,
+                    leads,
+                    feed,
+                    twice,
+                    first,
+                    read,
+                }
             };
-            OffPass {
-                ring,
-                leads,
-                feed,
-                twice,
-                first,
-                read,
-            }
-        };
         let rough: Vec<OffPass> = self
             .off
             .rough
@@ -684,7 +694,13 @@ impl Finished<'_> {
         let mut at = None;
         for p in passes {
             report.walls += p.read;
-            report.passes += cut_first(&p.first, z, p.feed, ring_facts(z, self.hand, self.area), path)?;
+            report.passes += cut_first(
+                &p.first,
+                z,
+                p.feed,
+                ring_facts(z, self.hand, self.area),
+                path,
+            )?;
             let times = if p.twice { 2 } else { 1 };
             for time in 0..times {
                 let leads = p.leads.as_ref().map(|l| RingLeads {
@@ -1597,7 +1613,10 @@ fn lead(spans: &[Span], z: f64, feed: f64, path: &mut Toolpath) -> Result<(), St
 fn started(ring: &Ring, at: Option<DVec2>, walls: Option<&(WallGrain, bool)>, radius: f64) -> Ring {
     let grained = walls.and_then(|(w, part_left)| {
         let points = ring.points(radius / 64.0);
-        Wall::read(&points, *part_left, radius, w)?.started().first().copied()
+        Wall::read(&points, *part_left, radius, w)?
+            .started()
+            .first()
+            .copied()
     });
     match grained.or(at) {
         Some(p) => ring.starting_near(p),

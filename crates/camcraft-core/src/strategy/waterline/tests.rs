@@ -554,7 +554,7 @@ fn with_the_grain_read_the_weak_corners_are_cut_first_down_every_level_then_the_
     };
     let (path, report) = run(&mesh, &tool, &read);
     let passes = passes(&path);
-    let levels = report.levels as usize;
+    let levels = usize::try_from(report.levels).unwrap();
     assert_eq!(report.walls.passes, report.levels, "{report:?}");
     assert_eq!(report.walls.weak, 2 * report.levels);
     assert_eq!(report.walls.first, 2 * report.levels);
@@ -575,17 +575,26 @@ fn with_the_grain_read_the_weak_corners_are_cut_first_down_every_level_then_the_
             // −X−Y, the tool's radius and a millimetre past the corner.
             let (along, off) = (cut[cut.len() - 2], cut[cut.len() - 1]);
             let wall = &cut[..cut.len() - 1];
-            assert!(wall.iter().all(|p| (p.x - s * 11.5).abs() < TOLERANCE), "{cut:?}");
+            assert!(
+                wall.iter().all(|p| (p.x - s * 11.5).abs() < TOLERANCE),
+                "{cut:?}"
+            );
             assert!((cut[0].y - s * (5.0 + past)).abs() < TOLERANCE, "{cut:?}");
             assert!((along.y - s * (5.0 - run_on)).abs() < TOLERANCE, "{along}");
-            assert!((off.x - s * 12.5).abs() < TOLERANCE && (off.y - along.y).abs() < TOLERANCE, "{off}");
+            assert!(
+                (off.x - s * 12.5).abs() < TOLERANCE && (off.y - along.y).abs() < TOLERANCE,
+                "{off}"
+            );
         }
     }
     assert_ne!(firsts[0][0].x.signum(), firsts[levels][0].x.signum());
     for round in rings {
         // Round from the middle of a long side, and back to it.
         let start = round[0];
-        assert!(start.x.abs() < 0.5 && (start.y.abs() - 6.5).abs() < TOLERANCE, "{start}");
+        assert!(
+            start.x.abs() < 0.5 && (start.y.abs() - 6.5).abs() < TOLERANCE,
+            "{start}"
+        );
         assert!(round.last().unwrap().truncate().distance(start.truncate()) < 1e-9);
     }
     let (_, plain) = run(&mesh, &tool, &params(4.0, 0.0, 2.0));

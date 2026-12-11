@@ -65,7 +65,10 @@ fn eased_words(m: Measure, e: &Eased) -> String {
 /// corners were cut first, and how many had no room to be.
 fn walls_words(w: &WallCount) -> String {
     let room = if w.no_room > 0 {
-        format!(", {} with no room past the corner", thousands_u64(w.no_room))
+        format!(
+            ", {} with no room past the corner",
+            thousands_u64(w.no_room)
+        )
     } else {
         String::new()
     };

@@ -66,13 +66,20 @@ fn lengths(path: &Toolpath) -> f64 {
 }
 
 /// With the switch on, the cuts through the walls against the grain are fed
-/// slower, none slower than half the feed, and the path goes where it went:
-/// every point it had is still on it, in order, and it is as long.
+/// slower, none slower than half the feed, and easing moves nothing: every
+/// point the path has with the feed against the grain left at the cutting
+/// feed is still on it, in order, and it is as long. (The switch also
+/// starts each ring on long grain, decision 0097's stage 4, so the path
+/// with it off is not the one to hold it to.)
 #[test]
 fn against_the_grain_is_eased_and_nothing_moves() {
-    let off = run(&job(MAPLE, "", ""));
+    assert!(run(&job(MAPLE, "", "")).grain_eased.is_none());
+    let off = run(&job(
+        MAPLE,
+        "",
+        ", use_grain = true, against_grain_feed = 100",
+    ));
     let on = run(&job(MAPLE, "", ON));
-    assert!(off.grain_eased.is_none());
     let eased = on.grain_eased.unwrap();
     assert!(eased.against > 0.0, "{eased:?}");
     assert!(

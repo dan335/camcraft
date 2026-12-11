@@ -16,9 +16,11 @@ fn round_block(a: f64, b: f64, rho: f64) -> Vec<DVec2> {
     let r = R + rho;
     let mut points = Vec::new();
     let side = |from: DVec2, to: DVec2, points: &mut Vec<DVec2>| {
-        let n = from.distance(to).ceil().max(1.0) as u32;
-        for k in 0..n {
-            points.push(from.lerp(to, f64::from(k) / f64::from(n)));
+        let n = from.distance(to).ceil().max(1.0);
+        let mut k = 0.0;
+        while k < n {
+            points.push(from.lerp(to, k / n));
+            k += 1.0;
         }
     };
     let corners = [
@@ -101,7 +103,10 @@ fn a_blocks_weak_corners_with_the_grain_along_x_are_its_plus_plus_and_minus_minu
     let mut across: Vec<f64> = wall.faces.iter().map(|f| f.across).collect();
     across.sort_by(f64::total_cmp);
     assert!(across[0] < 1e-9 && across[1] < 1e-9, "{across:?}");
-    assert!(across[2] > 1.0 - 1e-9 && across[3] > 1.0 - 1e-9, "{across:?}");
+    assert!(
+        across[2] > 1.0 - 1e-9 && across[3] > 1.0 - 1e-9,
+        "{across:?}"
+    );
 }
 
 #[test]
@@ -119,7 +124,10 @@ fn a_counter_clockwise_spindle_or_the_grain_along_y_makes_the_other_two_weak() {
     let ccw = Wall::read(&points, true, R, &grain(DVec2::X, false)).unwrap();
     assert_eq!(weak_quadrants(&ccw, &points), [(-1.0, 1.0), (1.0, -1.0)]);
     let along_y = Wall::read(&points, true, R, &grain(DVec2::Y, true)).unwrap();
-    assert_eq!(weak_quadrants(&along_y, &points), [(-1.0, 1.0), (1.0, -1.0)]);
+    assert_eq!(
+        weak_quadrants(&along_y, &points),
+        [(-1.0, 1.0), (1.0, -1.0)]
+    );
 }
 
 #[test]
@@ -149,11 +157,17 @@ fn a_disc_has_no_corners_and_starts_where_its_wall_runs_along_the_grain() {
     let wall = Wall::read(&points, true, R, &grain(DVec2::X, true)).unwrap();
     assert!(wall.corners.is_empty());
     let start = wall.started()[0];
-    assert!(start.y.abs() > 20.0 - 1e-6 && start.x.abs() < 0.5, "{start}");
+    assert!(
+        start.y.abs() > 20.0 - 1e-6 && start.x.abs() < 0.5,
+        "{start}"
+    );
     // Along Y, it starts at ±X.
     let wall = Wall::read(&points, true, R, &grain(DVec2::Y, true)).unwrap();
     let start = wall.started()[0];
-    assert!(start.x.abs() > 20.0 - 1e-6 && start.y.abs() < 0.5, "{start}");
+    assert!(
+        start.x.abs() > 20.0 - 1e-6 && start.y.abs() < 0.5,
+        "{start}"
+    );
 }
 
 #[test]
@@ -205,9 +219,17 @@ fn ends_cut_first(cuts: &[Vec<DVec2>], a: f64, b: f64, to: f64) {
         let s = start.x.signum();
         assert!((start.x - s * x).abs() < 1e-9, "{start}");
         assert!((start.y - s * (b + R + PAST)).abs() < 1e-9, "{start}");
-        assert!(cut[..cut.len() - 1].iter().all(|p| (p.x - s * x).abs() < 1e-9), "{cut:?}");
+        assert!(
+            cut[..cut.len() - 1]
+                .iter()
+                .all(|p| (p.x - s * x).abs() < 1e-9),
+            "{cut:?}"
+        );
         assert!((along.y + s * to).abs() < 1e-9, "{along}");
-        assert!((last - along - dvec2(s * PAST, 0.0)).length() < 1e-9, "{last}");
+        assert!(
+            (last - along - dvec2(s * PAST, 0.0)).length() < 1e-9,
+            "{last}"
+        );
     }
 }
 
@@ -275,7 +297,10 @@ fn an_end_with_no_room_past_its_corner_is_left_to_the_pass() {
 
 #[test]
 fn the_longest_run_goes_round_the_end() {
-    assert_eq!(longest_run(&[true, false, true, true, false, true, true, true]), Some((5, 4)));
+    assert_eq!(
+        longest_run(&[true, false, true, true, false, true, true, true]),
+        Some((5, 4))
+    );
     assert_eq!(longest_run(&[false, false]), None);
     assert_eq!(longest_run(&[true, true]), Some((0, 2)));
 }

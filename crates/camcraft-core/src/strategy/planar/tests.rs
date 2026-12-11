@@ -694,7 +694,11 @@ fn read_against_the_grain_a_profile_cuts_its_ends_first_and_starts_on_long_grain
     };
     let areas = areas(&part, &[], 1.5, 0.01, &[], &floor(-4.0)).unwrap();
     let (path, report) = profile(&areas, ProfileSide::Outside, &p).unwrap();
-    assert_eq!((report.walls.weak, report.walls.first), (4, 4), "{report:?}");
+    assert_eq!(
+        (report.walls.weak, report.walls.first),
+        (4, 4),
+        "{report:?}"
+    );
     let passes = passes(&path);
     // Two levels, each two ends and the ring.
     assert_eq!(passes.len(), 6);
@@ -717,14 +721,24 @@ fn read_against_the_grain_a_profile_cuts_its_ends_first_and_starts_on_long_grain
                 assert!((along.y - on).abs() < 1e-6, "{along}");
             }
             let out = (off[0] - along).truncate();
-            assert!((out - dvec2(x.signum() * crate::path::walls::PAST, 0.0)).length() < 1e-6, "{out}");
+            assert!(
+                (out - dvec2(x.signum() * crate::path::walls::PAST, 0.0)).length() < 1e-6,
+                "{out}"
+            );
         }
         let start = level[2][0];
         assert!((start.x - 20.0).abs() < 0.5, "{start}");
-        assert!((start.y + 1.5).abs() < 1e-6 || (start.y - 21.5).abs() < 1e-6, "{start}");
+        assert!(
+            (start.y + 1.5).abs() < 1e-6 || (start.y - 21.5).abs() < 1e-6,
+            "{start}"
+        );
     }
     let (_, inside) = profile(&areas_inside(&part), ProfileSide::Inside, &p).unwrap();
-    assert_eq!((inside.walls.weak, inside.walls.first), (0, 0), "{inside:?}");
+    assert_eq!(
+        (inside.walls.weak, inside.walls.first),
+        (0, 0),
+        "{inside:?}"
+    );
 }
 
 /// `part`'s areas for a profile inside it.
