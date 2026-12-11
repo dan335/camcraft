@@ -4,7 +4,7 @@ use super::*;
 use crate::job::expr::reference;
 use crate::job::settings::Number;
 use crate::job::{
-    FixedBox, JOB_VERSION, JobError, LengthUnit, Origin, Place, Preset, StrategySpec,
+    Along, BoxOf, FixedBox, JOB_VERSION, JobError, LengthUnit, Origin, Place, Preset, StrategySpec,
 };
 
 pub(super) fn tool() -> ToolSpec {
@@ -322,7 +322,14 @@ pub(super) fn owners_job(unit: LengthUnit) -> Job {
         "stock_height / target_height * 9000".into(),
     );
     job.setups.push(Setup {
-        origin: Origin::stock_corner(),
+        // Zeroed on the stock's top, moved down to the target's.
+        origin: Origin::BoxPoint {
+            of: BoxOf::Stock,
+            x: Along::Min,
+            y: Along::Min,
+            z: Along::Max,
+            offset: [0.0; 3],
+        },
         expressions: formulas(&[("origin.offset.2", "-(stock_height - target_height)")]),
         operations: vec![op],
         ..Setup::holding("top", "blank")

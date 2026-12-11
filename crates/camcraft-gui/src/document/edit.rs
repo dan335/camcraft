@@ -940,7 +940,8 @@ fn adopt<T: Clone>(
     name
 }
 
-/// A new setup's settings, called `name`: measured from the stock's corner.
+/// A new setup's settings, called `name`: measured from the stock's corner on
+/// the bed ([`Origin::stock_corner`]).
 pub(crate) fn fresh_setup(name: &str) -> Setup {
     let mut setup = Setup::new(name);
     setup.origin = Origin::stock_corner();

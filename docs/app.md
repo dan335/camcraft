@@ -660,7 +660,15 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     cards. Each change is one step to undo. Then work zero, chosen from a
     small top view of the box with a height, or picked on a model, with its
     offset folded away: one for the setup, on the bed; a point picked on a
-    model that stands at more than one place is refused, and says so.
+    model that stands at more than one place is refused, and says so. A new
+    setup's work zero is the stock's front-left corner on its bottom, where
+    the stock stands on the bed, so the tool is touched off on the bed; so
+    too when the work zero is put back on the stock from a picked point or
+    the model's own zero. A program zeroed on the bottom but touched off on
+    the stock's top cuts in the air, a stock's thickness too high; one
+    zeroed on the top but touched off on the bed cuts a stock's thickness
+    too deep, into the stock and the bed. A job file that leaves the work
+    zero out has the model's own zero, as before.
   Above the tabs, a line names the NC programs that write it, each a link to
   its panel, or says that none does, with a link to NC programs; and, where
   it is cut on more than one machine, which machine's run the view shows,

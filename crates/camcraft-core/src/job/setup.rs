@@ -188,16 +188,22 @@ impl Origin {
         self
     }
 
-    /// The stock's front-left corner on its top, so X and Y run into the part
-    /// and Z is zero where the tool is touched off.
-    pub fn stock_corner() -> Self {
+    /// The front-left corner on the bottom of box `of`, so X and Y run into
+    /// the part and Z up from under it.
+    pub fn corner(of: BoxOf) -> Self {
         Origin::BoxPoint {
-            of: BoxOf::Stock,
+            of,
             x: Along::Min,
             y: Along::Min,
-            z: Along::Max,
+            z: Along::Min,
             offset: [0.0; 3],
         }
+    }
+
+    /// Where a new setup's work zero is: the stock's front-left corner on its
+    /// bottom, so the tool is touched off on the bed the stock stands on.
+    pub fn stock_corner() -> Self {
+        Self::corner(BoxOf::Stock)
     }
 }
 

@@ -407,6 +407,31 @@ fn a_new_job_is_one_setup_holding_one_layout_of_one_stock() {
     assert!(doc.job.check_common().is_ok());
 }
 
+/// A new setup, the new job's and one added, has its work zero on the
+/// stock's front-left corner at its bottom, where it stands on the bed, and
+/// is marked changed when it is moved from there. A setup that leaves its
+/// work zero out, as a job file may, still has the model's own zero.
+#[test]
+fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
+    use camcraft_core::job::{Along, BoxOf};
+    let bed = Origin::BoxPoint {
+        of: BoxOf::Stock,
+        x: Along::Min,
+        y: Along::Min,
+        z: Along::Min,
+        offset: [0.0; 3],
+    };
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    assert_eq!(doc.job.setups[0].origin, bed);
+    let added = doc.add_setup();
+    assert_eq!(doc.setup(&added).unwrap().origin, bed);
+    assert_eq!(doc.setup_defaults(&added).unwrap().origin, bed);
+    assert_eq!(
+        camcraft_core::job::Setup::new("left out").origin,
+        Origin::ModelOrigin { offset: [0.0; 3] }
+    );
+}
+
 /// A new job is posted by one NC program, for Masso, as one program for each
 /// setup, and its file says so; a setup added, or a copy of one, is written
 /// by it too, the copy as the original is; a setup renamed or removed is

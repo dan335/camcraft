@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+**A new setup is zeroed on the bed.** Its work zero is now the stock's
+front-left corner on its bottom, where the stock stands on the bed, not on
+its top: touch the tool off on the bed. So too when the work zero is put
+back on the stock from a picked point or the model's own zero. A program
+zeroed on the bottom but touched off on the stock's top cuts in the air, a
+stock's thickness too high; one zeroed on the top but touched off on the bed
+cuts a stock's thickness too deep, so check the setup's Height before
+touching off. Setups already saved keep their work zero, and no program
+changes.
+
 **How a finish meets the wood's grain**, where the stock says which way its
 grain runs ([decision 0097](docs/decisions/0097-cut-by-the-grain.md)): for
 every stretch of a finishing operation's path, whether it makes its surface

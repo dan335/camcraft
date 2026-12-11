@@ -160,7 +160,10 @@ blocks, or round every copy machined. Picked on a model, it needs the
 model to stand once in the whole setup: a model at two places, or laid
 twice by a sheet, stands more than once, and the pick is refused (put it
 on the stock). Fixtures stand on the bed where they say, measured from the
-work zero, and no place moves them.
+work zero, and no place moves them. A setup whose `origin` is left out has
+the model's own zero; a setup made in the app is written with the stock's
+front-left corner on its bottom, `{ kind = "box-point", of = "stock", x =
+"min", y = "min", z = "min" }`, the tool touched off on the bed.
 
 Operations work on every place at once, as they do on a sheet's copies: a
 pick on a model is on every copy of it at every place, an operation runs

@@ -438,7 +438,7 @@ operations.
 | Feature                                | Status      | Notes |
 |----------------------------------------|-------------|-------|
 | Several setups a job                   | done        | |
-| Work zero                              | done        | The model's, a point on the stock or model box, or picked; with an offset. |
+| Work zero                              | done        | The model's, a point on the stock or model box, or picked; with an offset. A new setup's is the stock's front-left corner on its bottom, on the bed. |
 | Work offset                            | done        | Each NC program says the work offset each setup is cut at on its machine ([0075](docs/decisions/0075-nc-programs.md)). |
 | Box stock                              | done        | Around models with margins, or a fixed box placed against them. |
 | Fixtures on the setup                  | done        | A setup lists the clamps, screws, vises and jigs standing on the table, a box, a cylinder or one of the job's models at a transform of its own on the bed, each with a clearance, in the job file and on the setup's Parts tab, placed by numbers or by a click on the stock and drawn with their clearance. The moves between cuts go over or round them; adaptive clearing, pocket clearing, contour, ramp, flat, a 2D pocket and 2D adaptive plan their passes round them, the shank, holder and spindle nose included; every other operation leaves out what would come within a clearance, or a hole or feature it cannot cut whole, and CC249 notes what was left; CC117 fails a program that comes within one ([0080](docs/decisions/0080-fixtures.md)). Held by `fixtures/jobs/clamped.camcraft`, a strap clamp, a screw and a vise. Not yet: how high the machine can lift. |

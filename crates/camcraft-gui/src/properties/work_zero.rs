@@ -143,22 +143,21 @@ fn on_row(ui: &mut egui::Ui, d: &mut Form<Setup>, origin: &mut Origin) {
                         *origin = match choice {
                             On::ModelZero => Origin::ModelOrigin { offset },
                             _ => {
-                                // Keep the point on the box when only the box changes.
-                                let (x, y, z) = match origin {
-                                    Origin::BoxPoint { x, y, z, .. } => (*x, *y, *z),
-                                    _ => (Along::Min, Along::Min, Along::Max),
-                                };
                                 let of = if choice == On::Stock {
                                     BoxOf::Stock
                                 } else {
                                     BoxOf::Model
                                 };
-                                Origin::BoxPoint {
-                                    of,
-                                    x,
-                                    y,
-                                    z,
-                                    offset,
+                                match origin {
+                                    // Keep the point on the box when only the box changes.
+                                    Origin::BoxPoint { x, y, z, .. } => Origin::BoxPoint {
+                                        of,
+                                        x: *x,
+                                        y: *y,
+                                        z: *z,
+                                        offset,
+                                    },
+                                    _ => Origin::corner(of).with_offset(offset),
                                 }
                             }
                         };
