@@ -32,6 +32,8 @@ use egui_kittest::kittest::Queryable as _;
 use crate::app::App;
 use crate::ui::field::choice;
 
+mod tree_look;
+
 fn output_dir() -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-snapshots");
     std::fs::create_dir_all(&dir).unwrap();

@@ -418,6 +418,12 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     // edge, where it would push the +'s out of sight.
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
     drag::begin(ui.ctx());
+    // Where the tree is drawn and what of it is in sight, for the pictures'
+    // checks that nothing in it lies over another.
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::new("tree-ui"), ui.unique_id());
+        d.insert_temp(egui::Id::new("tree-rect"), ui.clip_rect());
+    });
 
     job(ui, d, (&edits, &actions));
     // First of the groups: everything below can read them.
