@@ -170,11 +170,17 @@ fn scallop(direction: CutDirection, order: PassOrder) -> StrategySpec {
     }
 }
 
+/// Which region of a part a point is in, seen from above.
+type Region = fn(DVec2) -> &'static str;
+
+/// A scallop's strategy made to cut a direction.
+type Change = fn(&StrategySpec, CutDirection) -> StrategySpec;
+
 #[test]
 #[ignore = "a measurement, run by hand: which side the material is on, and what one way costs"]
 fn measure() {
     let spiral = StrategySpec::named("3d-spiral").unwrap().fresh();
-    let cases: [(&str, &str, &[&str], fn(DVec2) -> &'static str); 2] = [
+    let cases: [(&str, &str, &[&str], Region); 2] = [
         (
             "dish",
             "fixtures/jobs/dish.camcraft",
@@ -339,13 +345,7 @@ fn open_passes() {
             slope_to: 30.0,
         }
     };
-    let cases: [(
-        &str,
-        &str,
-        &str,
-        &[&str],
-        fn(&StrategySpec, CutDirection) -> StrategySpec,
-    ); 3] = [
+    let cases: [(&str, &str, &str, &[&str], Change); 3] = [
         (
             "scallop kept to the dome",
             "fixtures/jobs/passes.camcraft",
