@@ -58,6 +58,7 @@ fn scene(chips: Chipped, machine: bool, cut: Cut) -> Scene {
             chips,
             power: None,
             sense: None,
+            grain: None,
         }],
         machine: machine.then(|| "router".into()),
         ..Scene::default()
@@ -81,6 +82,7 @@ fn cutting() -> Cut {
         rate: 10_000.0,
         power: None,
         bend: None,
+        grain: None,
     }
 }
 

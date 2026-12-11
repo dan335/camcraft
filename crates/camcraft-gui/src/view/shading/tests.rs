@@ -106,6 +106,32 @@ fn a_moves_depth_is_against_its_bits_diameter() {
     assert_eq!(at(1.0, 0.0), UNKNOWN, "no bit to measure against");
 }
 
+/// A move's grain class is how most of it meets the grain: with, neither,
+/// against climbing or across, and against conventional, which is drawn
+/// wide; one the reading did not cover, a roughing's, is not read; and the
+/// picker offers the grain only where the stock gives one.
+#[test]
+fn a_moves_grain_class_is_how_most_of_it_meets_the_grain() {
+    use camcraft_core::load::{Band, Meeting, Travel};
+    let met = |band, travel| Cut {
+        contact: Contact::Material,
+        grain: Some(Meeting::new(band, travel, 0.5)),
+        ..Cut::default()
+    };
+    let shade = |cut| ColorBy::Grain.shade(&seg(Some(1000.0), cut), 6.0);
+    assert_eq!(shade(met(Band::Neutral, Travel::Conventional)), 2);
+    assert_eq!(shade(met(Band::With, Travel::Conventional)), 3);
+    assert_eq!(shade(met(Band::Against, Travel::Climbing)), 4);
+    assert_eq!(shade(met(Band::Against, Travel::Across)), 4);
+    assert_eq!(shade(met(Band::Against, Travel::Conventional)), 5);
+    assert_eq!(shade(chipped([1.0, 0.0, 0.0])), UNKNOWN, "a roughing's");
+    assert!(ColorBy::Grain.wide(5) && !ColorBy::Grain.wide(4) && !ColorBy::Grain.wide(3));
+    let mut scene = Scene::default();
+    assert!(!ColorBy::offered(&scene).contains(&ColorBy::Grain));
+    scene.grained = true;
+    assert_eq!(ColorBy::offered(&scene), ColorBy::ALL.to_vec());
+}
+
 /// Each class has a name, and the ones to look at first are drawn wide;
 /// a move's classes are packed four bits each, in the measures' order, and
 /// counted by class.
@@ -125,7 +151,11 @@ fn classes_are_named_packed_and_counted() {
         ..chipped([0.0, 0.0, 1.0])
     };
     let s = seg(Some(1000.0), cut);
-    assert_eq!(packed(&s, 6.0), 4 | (4 << 4) | (5 << 8));
+    // Its grain not read: a roughing's.
+    assert_eq!(
+        packed(&s, 6.0),
+        4 | (4 << 4) | (5 << 8) | (u32::from(UNKNOWN) << 12)
+    );
     let scene = Scene {
         segments: vec![s, seg(None, Cut::default()), s],
         ops: vec![OpSpan {
@@ -139,6 +169,7 @@ fn classes_are_named_packed_and_counted() {
             chips: None,
             power: None,
             sense: None,
+            grain: None,
         }],
         ..Scene::default()
     };

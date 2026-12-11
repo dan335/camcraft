@@ -1,7 +1,8 @@
 //! The toolpaths coloured by what the tool did on each move: by the kind of
 //! move, as they always have been, or by its chip against the bit's window,
 //! the speed the machine reaches against the feed asked, or how deep it cut
-//! ([decision 0056]).
+//! ([decision 0056]); or, where the stock gives a grain, by how the move
+//! meets it ([decision 0097]).
 //!
 //! Each measure sorts the moves into a few classes; the ones the person
 //! should look at first are drawn twice as wide as the rest, so they are told
@@ -10,8 +11,9 @@
 //! without a GPU.
 //!
 //! [decision 0056]: ../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
+//! [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 
-use camcraft_core::load::{State, deeper_than};
+use camcraft_core::load::{Band, State, Travel, deeper_than};
 
 use crate::ui::theme;
 use crate::view::scene::{Contact, Scene, Segment};
@@ -28,11 +30,20 @@ pub enum ColorBy {
     Speed,
     /// How deep the material stood above the tip, against the bit's diameter.
     Depth,
+    /// How it meets the stock's grain where it makes a surface: with it,
+    /// neither, or against it, climbing or conventional. Offered only where
+    /// the stock gives a grain.
+    Grain,
 }
 
 /// The measures that colour the path by classes of their own, in order: all
 /// but the kind of move, which colours it by role.
-pub const MEASURES: [ColorBy; 3] = [ColorBy::Chip, ColorBy::Speed, ColorBy::Depth];
+pub const MEASURES: [ColorBy; 4] = [
+    ColorBy::Chip,
+    ColorBy::Speed,
+    ColorBy::Depth,
+    ColorBy::Grain,
+];
 
 /// How many classes each measure has room for: four bits of a move's shade.
 pub const SHADES: usize = 8;
@@ -63,7 +74,22 @@ pub const DEPTHS: [f64; 3] = [0.25, 0.5, 1.0];
 
 impl ColorBy {
     /// Every one, in the order the picker lists them.
-    pub const ALL: [ColorBy; 4] = [ColorBy::Kind, ColorBy::Chip, ColorBy::Speed, ColorBy::Depth];
+    pub const ALL: [ColorBy; 5] = [
+        ColorBy::Kind,
+        ColorBy::Chip,
+        ColorBy::Speed,
+        ColorBy::Depth,
+        ColorBy::Grain,
+    ];
+
+    /// Those the picker offers for `scene`: the grain only where the stock
+    /// gives one level in the setup, never in a metal.
+    pub fn offered(scene: &Scene) -> Vec<ColorBy> {
+        Self::ALL
+            .into_iter()
+            .filter(|c| *c != ColorBy::Grain || scene.grained)
+            .collect()
+    }
 
     /// What the picker calls it.
     pub fn name(self) -> &'static str {
@@ -72,6 +98,7 @@ impl ColorBy {
             ColorBy::Chip => "chip",
             ColorBy::Speed => "speed reached",
             ColorBy::Depth => "depth of cut",
+            ColorBy::Grain => "grain",
         }
     }
 
@@ -83,6 +110,7 @@ impl ColorBy {
             ColorBy::Chip => 1,
             ColorBy::Speed => 2,
             ColorBy::Depth => 3,
+            ColorBy::Grain => 4,
         }
     }
 
@@ -138,6 +166,15 @@ impl ColorBy {
                 // Past none to past all three: 2 to 5.
                 2 + u8::try_from(past).unwrap_or(3)
             }
+            ColorBy::Grain => match cut.grain.filter(|_| cut.in_material()) {
+                None => UNKNOWN,
+                Some(m) => match (m.band, m.travel) {
+                    (Band::Neutral, _) => 2,
+                    (Band::With, _) => 3,
+                    (Band::Against, Travel::Conventional) => 5,
+                    (Band::Against, _) => 4,
+                },
+            },
         }
     }
 
@@ -167,6 +204,14 @@ impl ColorBy {
                 "half the bit to one bit",
                 "over one bit deep",
             ],
+            ColorBy::Grain => &[
+                "in air",
+                "not read",
+                "neither with nor against",
+                "with the grain",
+                "against, climbing or across",
+                "against, conventional",
+            ],
         };
         names.get(usize::from(shade)).copied()
     }
@@ -192,8 +237,21 @@ impl ColorBy {
         // that does not tell red from green tells each of these from its
         // neighbours (decision 0056). Thin, and slowed right down, are the
         // path's blue alike: both are where an edge rubs.
+        //
+        // By the grain: neither in the quiet text, a grey on either palette;
+        // with in the path's blue; against in amber, conventional full and
+        // drawn wide, climbing or across a third of the way to the
+        // background. Blue and amber are told apart by every eye.
+        if self == ColorBy::Grain && shade > UNKNOWN {
+            return match shade {
+                2 => p.text_2,
+                3 => strong(theme::PATH_LEAD),
+                4 => strong(theme::mix(theme::AMBER_5, p.bg, 0.35)),
+                _ => strong(theme::AMBER_5),
+            };
+        }
         let ramp: &[[u8; 3]] = match self {
-            ColorBy::Kind => &[],
+            ColorBy::Kind | ColorBy::Grain => &[],
             ColorBy::Chip => &[theme::PATH_LEAD, theme::PATH_CUT, theme::AMBER_5],
             ColorBy::Speed => &[theme::PATH_CUT, theme::AMBER_5, theme::PATH_LEAD],
             ColorBy::Depth => &[
@@ -215,11 +273,14 @@ impl ColorBy {
 
     /// Whether its class `shade` is drawn twice as wide: the one to look at
     /// first, a chip out of the window either way, a move under half its
-    /// feed, a cut deeper than the bit is wide.
+    /// feed, a cut deeper than the bit is wide, a conventional cut against
+    /// the grain.
     pub fn wide(self, shade: u8) -> bool {
         matches!(
             (self, shade),
-            (ColorBy::Chip, 2 | 4) | (ColorBy::Speed, 4) | (ColorBy::Depth, 5)
+            (ColorBy::Chip, 2 | 4)
+                | (ColorBy::Speed, 4)
+                | (ColorBy::Depth | ColorBy::Grain, 5)
         )
     }
 

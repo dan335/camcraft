@@ -269,6 +269,7 @@ fn a_moves_classes_go_with_it_to_the_shader() {
             chips: None,
             power: None,
             sense: None,
+            grain: None,
         }],
         ..Scene::default()
     };

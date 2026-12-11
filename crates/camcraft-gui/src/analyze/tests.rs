@@ -285,6 +285,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         fixtures: None,
         bend_limit: 0.025,
         dwell: 0.0,
+        grain: None,
     });
     scene.finish();
     scene
@@ -401,6 +402,7 @@ fn a_one_move_peak_shows_at_any_width() {
             chips: None,
             power: None,
             sense: None,
+            grain: None,
         }],
         segments,
         ..Scene::default()
@@ -1077,6 +1079,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             fixtures: clamped.then_some(&held),
             bend_limit: 0.025,
             dwell: 0.0,
+            grain: None,
         });
         scene.finish();
         let sense = scene.ops[0].sense.as_ref().unwrap();

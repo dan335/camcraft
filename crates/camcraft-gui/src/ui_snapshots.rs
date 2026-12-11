@@ -2864,6 +2864,40 @@ fn playback_tabs() {
     both(&mut h, "tabs_generated");
 }
 
+/// The made-up dish in maple whose grain runs along X, roughed and finished
+/// by the grain finish and its 3D spiral: the toolpaths coloured by how each
+/// finishing move meets the grain, the roughing's not read, with the
+/// legend; and the Analyze tab's figures, each finish's length against the
+/// grain, conventional and climbing.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn toolpaths_by_grain() {
+    use crate::view::shading::{ColorBy, MEASURES};
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/grain.camcraft"));
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().playback_for_snapshot(true);
+    h.state_mut().color_by_for_snapshot(ColorBy::Grain);
+    h.state_mut().set_view_for_snapshot(1, 1.0, u32::MAX);
+    catch_up(&mut h, 60);
+    let counts = h.state_mut().shade_counts_for_snapshot().unwrap();
+    let grain = MEASURES.iter().position(|m| *m == ColorBy::Grain).unwrap();
+    let c = counts[grain];
+    println!("by grain: {c:?} (air, not read, neither, with, against, against conventional)");
+    assert!(c[3] > 0 && c[4] + c[5] > 0, "{c:?}");
+    shoot(&mut h, "analysis_by_grain");
+    h.state_mut()
+        .select_for_snapshot(crate::document::Selection::Setup("top".into()));
+    h.state_mut().analyze_for_snapshot(&ctx);
+    h.run_steps(3);
+    let _ = h.render();
+    shoot(&mut h, "analyze_grain");
+}
+
 /// The example job, its tools giving their flutes, on a machine that says
 /// how it moves, played back: the panel's Info tab on a cut, on the dark
 /// palette and a light one, in air, at the app's least width, on a move with

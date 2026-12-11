@@ -9,7 +9,9 @@
 
 use camcraft_core::job::Machine;
 use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::{ByState, Chips, Engagement, Place, STATES, State, Unknown, Window};
+use camcraft_core::load::{
+    ByState, Chips, Engagement, Meeting, Place, STATES, State, Unknown, Window,
+};
 
 /// Whether a move met material, as the run read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,6 +62,9 @@ pub struct Cut {
     /// The most it bends its tool at the tip, in millimetres, where its power
     /// was worked out: nothing going straight down.
     pub bend: Option<f32>,
+    /// How it meets the stock's grain, most of it, where the stock gives one
+    /// and it finishes a surface ([`camcraft_core::load::GrainReading`]).
+    pub grain: Option<Meeting>,
 }
 
 /// The least time in material a removal rate is taken over, in seconds.

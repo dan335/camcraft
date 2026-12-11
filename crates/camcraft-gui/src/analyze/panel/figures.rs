@@ -172,6 +172,29 @@ pub(in crate::analyze) fn figure_rows(
     entries.push(format!("{} lifts", thousands(s.lifts)));
     rows.push(("entries", entries, &app::AN_ENTRIES));
     rows.push(("removed", vec![volume(m, s.removed)], &app::AN_REMOVED));
+    // Where the stock gives a grain only, so a job without one reads as it
+    // always has.
+    if s.grained {
+        let mut grain: Vec<String> = s
+            .grain
+            .iter()
+            .map(|(op, g)| {
+                format!(
+                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in material",
+                    name(*op),
+                    distance(m, g.against),
+                    distance(m, g.conventional),
+                    distance(m, g.climbing),
+                    distance(m, g.with),
+                    distance(m, g.in_material)
+                )
+            })
+            .collect();
+        if grain.is_empty() {
+            grain.push("no finishing operation read".into());
+        }
+        rows.push(("grain", grain, &app::AN_GRAIN));
+    }
     rows
 }
 

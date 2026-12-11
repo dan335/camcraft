@@ -21,7 +21,7 @@ use camcraft_core::fixtures::{Fixtures, Held};
 use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
-use camcraft_core::load::{Chips, Engagement};
+use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading};
 use camcraft_core::path::motion::{Planned, Reached, plan};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::replay::Position;
@@ -31,6 +31,7 @@ use camcraft_core::strategy::drilling::hole_bottoms;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
 use glam::{DVec3, Vec3};
+use rayon::prelude::*;
 
 use crate::tools::drawing::tip_profile;
 use crate::ui::theme;
@@ -153,6 +154,9 @@ pub struct OpSpan {
     /// Whether its path makes sense, measure by measure, where the run read
     /// what its tool met ([`Sense`]).
     pub sense: Option<Sense>,
+    /// How far it cuts with the grain, neither or against it, where the
+    /// stock gives one and it finishes a surface ([`GrainReading`]).
+    pub grain: Option<GrainFigures>,
 }
 
 /// One operation as a scene is built from it ([`Scene::add_operation`]).
@@ -195,6 +199,11 @@ pub(crate) struct Made<'a> {
     /// How long it stands still at the bottom of each hole, in seconds,
     /// where no move holds it: a drilling's pause ([`dwell`]).
     pub dwell: f64,
+    /// How it meets the stock's grain, where the stock gives one and it
+    /// finishes a surface ([decision 0097]).
+    ///
+    /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
+    pub grain: Option<&'a GrainReading>,
 }
 
 /// Everything drawn after a run, beyond the part itself.
@@ -220,6 +229,9 @@ pub struct Scene {
     /// Segments in each class of each measure the path can be coloured by
     /// ([`shading`]).
     pub shade_counts: ShadeCounts,
+    /// Whether the stock gives a grain level in the setup: never in a
+    /// metal. Only then can the path be coloured by it.
+    pub grained: bool,
 }
 
 /// Where the program stands: `shown` whole segments made, and `fraction` of the
@@ -267,13 +279,28 @@ impl Scene {
         let fixtures = Fixtures::of(fixtures);
         let timed = camcraft_session::timing::motion_of(job, machine);
         let machine = job.machine(machine);
-        let material =
-            camcraft_session::chips::Stock::of(job, setup, &result.places, &result.stocks).material;
+        let stock = camcraft_session::chips::Stock::of(job, setup, &result.places, &result.stocks);
+        let material = stock.material;
         let mut scene = Self {
             machine: timed.map(|(name, _)| name.to_string()),
             material,
+            grained: !stock.grain.is_none(),
             ..Self::default()
         };
+        // How each finishing operation meets the grain, as the report reads
+        // it: a roughing's walls are cut again.
+        let grains: Vec<Option<GrainReading>> = result
+            .operations
+            .par_iter()
+            .enumerate()
+            .map(|(i, run)| {
+                let spec = setup.operations.get(i)?;
+                if spec.strategy.uses().clears {
+                    return None;
+                }
+                camcraft_session::chips::grain_of(run, i, &stock, &result.keyframes)
+            })
+            .collect();
         for (i, run) in result.operations.iter().enumerate() {
             let tool = setup.operations.get(i).and_then(|spec| job.tool_for(spec));
             let held = setup
@@ -295,6 +322,7 @@ impl Scene {
                 fixtures: held.as_ref(),
                 bend_limit: camcraft_session::power::bend_limit_of(job, run.resolved.as_ref()),
                 dwell: dwell(run),
+                grain: grains.get(i).and_then(Option::as_ref),
             });
         }
         scene.finish();
@@ -370,7 +398,10 @@ impl Scene {
                 feed: to.feed,
                 ends_at: 0.0,
                 paused,
-                cut: Cut::of(k + 1, met, (worked, powered), reached.map(Reached::fastest)),
+                cut: Cut {
+                    grain: made.grain.and_then(|g| g.of_move(k + 1)),
+                    ..Cut::of(k + 1, met, (worked, powered), reached.map(Reached::fastest))
+                },
             };
             clock += match reached {
                 Some(m) => m.seconds,
@@ -441,6 +472,7 @@ impl Scene {
                     .map_err(|e| *e)
             }),
             sense,
+            grain: made.grain.map(|g| g.figures),
         });
     }
 

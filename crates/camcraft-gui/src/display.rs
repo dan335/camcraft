@@ -285,13 +285,19 @@ fn legend_row(ui: &mut egui::Ui, count: usize, left: impl FnOnce(&mut egui::Ui))
 /// operations'. An operation is gone to by selecting it in the tree.
 fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool) {
     ui.add_space(theme::SPACE_2);
+    // By the grain only where the stock gives one, or it is chosen already:
+    // a setup kept coloured by it before it is run again is not changed.
+    let mut offered = ColorBy::offered(scene);
+    if !offered.contains(&view.view.color_by) {
+        offered.push(view.view.color_by);
+    }
     ui.horizontal(|ui| {
         ui.label("colour by");
         choice::select(
             ui,
             "color-by",
             &mut view.view.color_by,
-            &ColorBy::ALL,
+            &offered,
             |c| c.name(),
         )
         .help(&app::COLOR_BY);
@@ -335,6 +341,12 @@ fn shades(ui: &mut egui::Ui, by: ColorBy, scene: &Scene) {
         ),
         ColorBy::Chip if scene.ops.iter().all(|o| !matches!(o.chips, Some(Ok(_)))) => Some(
             "No operation's chips are worked out: its tool must say its flutes, and it needs a spindle speed.",
+        ),
+        ColorBy::Grain if !scene.grained => Some(
+            "The stock gives no grain level in this setup: its material says none, it is a metal, or the setup looks at its side.",
+        ),
+        ColorBy::Grain => Some(
+            "Only finishing operations are read: a roughing's walls are cut again. Against, conventional is drawn wide.",
         ),
         _ => None,
     };

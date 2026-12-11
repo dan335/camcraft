@@ -3,7 +3,7 @@
 
 use camcraft_core::load::power::Law;
 use camcraft_core::load::sense::{Deep, KINDS, Sense};
-use camcraft_core::load::{ByState, Unknown, Window};
+use camcraft_core::load::{ByState, GrainFigures, Unknown, Window};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
 
 use super::series::Axis;
@@ -196,6 +196,11 @@ pub struct Summary {
     pub lifts: usize,
     /// How much material the simulation took, in cubic millimetres.
     pub removed: f64,
+    /// Whether the stock gives a grain level in the setup.
+    pub grained: bool,
+    /// How each finishing operation read meets the grain, where the stock
+    /// gives one: by its place in the setup.
+    pub grain: Vec<(usize, GrainFigures)>,
 }
 
 /// Why an operation has no chips, as the tab says it.
@@ -214,6 +219,7 @@ impl Summary {
         let mut out = Self {
             time: axis.length,
             metal: Law::of(scene.material).is_some(),
+            grained: scene.grained,
             asked: scene.machine.as_ref().map(|_| {
                 axis.sections
                     .iter()
@@ -246,6 +252,9 @@ impl Summary {
             out.entries_and_lifts(moves);
             if let Some(sense) = &span.sense {
                 out.sense.add(section.op, sense);
+            }
+            if let Some(g) = span.grain {
+                out.grain.push((section.op, g));
             }
             match &span.power {
                 Some(Ok(p)) => {
