@@ -55,8 +55,10 @@ use rayon::prelude::*;
 use crate::control::Watch;
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
+use crate::cutter::tool::ToolProfile;
 use crate::job::{ContourOrder, CutDirection};
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, Toolpath};
+use crate::path::walls::{Wall, WallGrain};
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::reach::LevelReach;
 use crate::strategy::waterline::{Found, PULL_TO, Puller, WaterlineParams, passes_at_levels};
@@ -102,6 +104,10 @@ pub struct RampParams {
     pub ramp: f64,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
+    /// Each wall started on long grain, read against the stock's grain where
+    /// *Use grain direction* is on ([`crate::path::walls`]); `None` starts it
+    /// nearest the lower left of the box round it.
+    pub walls: Option<WallGrain>,
 }
 
 impl Default for RampParams {
@@ -119,6 +125,7 @@ impl Default for RampParams {
             slope_to: std::f64::consts::FRAC_PI_2,
             ramp: 2f64.to_radians(),
             watch: Watch::default(),
+            walls: None,
         }
     }
 }
@@ -190,6 +197,7 @@ pub fn ramp(
             slope_to: params.slope_to,
             ramp: None,
             watch: params.watch.part(0.0, 0.5),
+            walls: None,
         },
     )?;
     let reach_by = params.tolerance.max(2.0 * reach.overstates());
@@ -640,7 +648,12 @@ impl Down<'_, '_> {
         let tan = self.params.ramp.tan();
         // Started at its point nearest the lower left of the box round it:
         // the pocket's at its lower left corner, the dome's at 227° round it.
-        let mut u = top.nearest(top.lower_left());
+        // Read against the grain, on long grain.
+        let grained = self.params.walls.as_ref().and_then(|w| {
+            let wall = Wall::read(&top.points, self.side > 0.0, self.seat.tool().max_radius(), w)?;
+            wall.started().first().copied()
+        });
+        let mut u = top.nearest(grained.unwrap_or_else(|| top.lower_left()));
         let start = top.at(u);
         // Down the wall from ring to ring: at no one level, and not over the
         // part, ending at its foot, not where it began. A wall of one ring

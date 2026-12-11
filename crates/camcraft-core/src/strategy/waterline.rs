@@ -51,7 +51,7 @@
 
 use camcraft_geom::contour::{Region, polyline_length};
 use camcraft_geom::mesh::distance_to_segment;
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
@@ -60,6 +60,7 @@ use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
 use crate::job::{ContourOrder, CutDirection};
 use crate::path::toolpath::{Facts, Hand, Lay, Toolpath};
+use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
 use crate::strategy::emit::{Emit, Run, start_distance};
 use crate::strategy::levels::{slabs, sort_levels};
 use crate::strategy::nesting::{nearest, take_nearest};
@@ -109,6 +110,11 @@ pub struct WaterlineParams {
     pub ramp: Option<f64>,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
+    /// Its closed passes read against the stock's grain, where *Use grain
+    /// direction* is on: each started on long grain, and the faces it
+    /// leaves end grain from at its weak corners cut first
+    /// ([`crate::path::walls`]). `None` reads nothing.
+    pub walls: Option<WallGrain>,
 }
 
 impl Default for WaterlineParams {
@@ -127,6 +133,7 @@ impl Default for WaterlineParams {
             slope_to: std::f64::consts::FRAC_PI_2,
             ramp: None,
             watch: Watch::default(),
+            walls: None,
         }
     }
 }
@@ -149,6 +156,8 @@ pub struct WaterlineReport {
     pub outside_slope: u64,
     /// Stretches too short to be worth cutting.
     pub fragments: u64,
+    /// What reading its closed passes against the grain came to.
+    pub walls: WallCount,
 }
 
 /// Contour finishing's finishing passes round the walls
@@ -237,12 +246,21 @@ pub fn finished_waterline(
             report.unpulled += level.unpulled;
             report.outside_slope += level.slopes.outside_slope + level.slopes.too_steep;
             report.fragments += level.fragments;
+            report.walls += level.walls;
             runs.push(level.runs);
         }
         by_level.push(runs);
     }
 
+    // Without passes off the walls, each corner's faces cut first at every
+    // level one after another, the linker going down between them where the
+    // stock as cut lets it; with them, each level's are cut after its passes
+    // off the walls, which take the stock first.
+    if finishing.is_none() && params.walls.is_some() {
+        group_first(&mut by_level, 4.0 * seat.tool().max_radius());
+    }
     let mut emit = Emit::new(params.feed);
+    emit.keep_starts = params.walls.is_some();
     // Onto a ring that starts within half the tool of where the last ended.
     emit.ramp = params
         .ramp
@@ -275,9 +293,15 @@ pub fn finished_waterline(
             }
             if let Some(wall) = wall {
                 emit.feed = f.feed;
-                let times = if f.repeat { 2 } else { 1 };
-                for _ in 0..times {
-                    emit.nearest_first(vec![wall.clone()], both_ways)?;
+                // Round again, where asked, without cutting first again
+                // what it cut first.
+                let again = f.repeat.then(|| Run {
+                    first: Vec::new(),
+                    ..wall.clone()
+                });
+                emit.nearest_first(vec![wall], both_ways)?;
+                if let Some(again) = again {
+                    emit.nearest_first(vec![again], both_ways)?;
                 }
                 emit.feed = params.feed;
             }
@@ -326,6 +350,61 @@ pub fn finished_waterline(
     }
     report.passes = emit.passes;
     Ok((emit.path, report))
+}
+
+/// Each corner's faces cut first, at every level, gone down to one after
+/// another before the passes go round: each level's taken, from the top
+/// down, to the corner nearest it within `near`, seen from above, in the
+/// same piece of the footprint, that has none at its level yet; all of a
+/// corner's cut first with the highest pass it is at.
+fn group_first(by_level: &mut [Vec<Vec<(usize, Run)>>], near: f64) {
+    struct Chain {
+        island: usize,
+        at: DVec2,
+        level: usize,
+        home: (usize, usize, usize),
+        cuts: Vec<Run>,
+    }
+    let mut chains: Vec<Chain> = Vec::new();
+    for (l, groups) in by_level.iter_mut().enumerate() {
+        for (g, passes) in groups.iter_mut().enumerate() {
+            for (r, (island, run)) in passes.iter_mut().enumerate() {
+                for cut in std::mem::take(&mut run.first) {
+                    let Some(start) = cut.points.first().map(|p| p.truncate()) else {
+                        continue;
+                    };
+                    let chain = chains
+                        .iter_mut()
+                        .filter(|c| c.island == *island && c.level < l && c.at.distance(start) <= near)
+                        .min_by(|a, b| a.at.distance(start).total_cmp(&b.at.distance(start)));
+                    match chain {
+                        Some(c) => {
+                            c.at = start;
+                            c.level = l;
+                            c.cuts.push(cut);
+                        }
+                        None => chains.push(Chain {
+                            island: *island,
+                            at: start,
+                            level: l,
+                            home: (l, g, r),
+                            cuts: vec![cut],
+                        }),
+                    }
+                }
+            }
+        }
+    }
+    for c in chains {
+        let (l, g, r) = c.home;
+        if let Some((_, run)) = by_level
+            .get_mut(l)
+            .and_then(|groups| groups.get_mut(g))
+            .and_then(|passes| passes.get_mut(r))
+        {
+            run.first.extend(c.cuts);
+        }
+    }
 }
 
 /// One level's passes off the walls, `off`, a group for each distance, the
@@ -541,13 +620,27 @@ fn found_at(
                             if cut_against {
                                 points.reverse();
                             }
-                            level.runs.push((
-                                island,
-                                Run {
-                                    points: points.iter().map(|p| p.extend(z)).collect(),
-                                    closed,
-                                },
-                            ));
+                            let run = Run {
+                                points: points.iter().map(|p| p.extend(z)).collect(),
+                                closed,
+                                first: Vec::new(),
+                            };
+                            let run = match params.walls.as_ref().filter(|_| closed) {
+                                Some(walls) => {
+                                    // Clear of the part as the tool is held,
+                                    // and within the area, as a pass is.
+                                    let clear = |p: DVec2| {
+                                        within.contains(p)
+                                            && seat
+                                                .drop_at(p.x, p.y)
+                                                .is_none_or(|h| h <= z + params.tolerance)
+                                    };
+                                    let at_wall = off <= 0.0;
+                                    read_wall(run, &points, !cut_against, seat, walls, at_wall, clear, &mut level.walls)
+                                }
+                                None => run,
+                            };
+                            level.runs.push((island, run));
                         }
                     }
                 }
@@ -617,6 +710,47 @@ pub(crate) struct Level {
     pub(crate) slopes: SlopeCounts,
     /// Stretches too short to cut.
     pub(crate) fragments: u64,
+    /// What reading its closed passes against the grain came to.
+    pub(crate) walls: WallCount,
+}
+
+/// Closed `run`, its points `points` seen from above, the part on their left
+/// where `part_left`, read against the grain as `walls` says, for the tool
+/// held as `seat` holds it: started on long grain, and where it is the pass
+/// at the wall, `at_wall`, the faces it leaves end grain from at its weak
+/// corners cut first, each from past its corner where every point on the
+/// way is `clear` ([`Wall::first_cuts`]). A pass off the wall is only
+/// started: the pass at the wall after it takes what it splits off, and
+/// cutting its ends first too doubled what the order cost (decision 0097).
+/// What it came to is added to `count`.
+#[allow(clippy::too_many_arguments)]
+fn read_wall(
+    run: Run,
+    points: &[DVec2],
+    part_left: bool,
+    seat: &Seat<'_>,
+    walls: &WallGrain,
+    at_wall: bool,
+    clear: impl Fn(DVec2) -> bool,
+    count: &mut WallCount,
+) -> Run {
+    let Some(wall) = Wall::read(points, part_left, seat.tool().max_radius(), walls) else {
+        return run;
+    };
+    let z = run.points.first().map_or(0.0, |p| p.z);
+    let (i, t) = wall.start();
+    let points = started_at(&run.points, i, t, DVec3::lerp);
+    let first = if at_wall {
+        let open = |line: Vec<DVec2>| Run {
+            points: line.into_iter().map(|p| p.extend(z)).collect(),
+            closed: false,
+            first: Vec::new(),
+        };
+        wall.first_cuts(clear, count).into_iter().map(open).collect()
+    } else {
+        Vec::new()
+    };
+    Run { points, first, ..run }
 }
 
 /// Which of `footprint` the ring `points` lies in, by a point just to its left,

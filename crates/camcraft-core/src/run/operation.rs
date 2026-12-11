@@ -41,6 +41,7 @@ use crate::path::tabs::{TabParams, add_tabs};
 use crate::path::tangent::fit_tangent_arcs;
 use crate::path::toolpath::{Move, MoveRole, Toolpath};
 use crate::path::trim::within_heights;
+use crate::path::walls::WallGrain;
 use crate::setup::features::{Chain, FeatureError, Picking, picked_chains};
 use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
@@ -316,6 +317,20 @@ impl<'a> Work<'a> {
         (self.grain_shapes && self.resolved.passes.against_grain.is_some())
             .then_some(self.stock_grains)
             .filter(|g| !g.is_none())
+    }
+
+    /// How its closed passes round walls read the grain, where it asks for
+    /// them to ([`grain_shapes`]) and the setup's places lay the stock's
+    /// grain one way: started on long grain, and the faces their edge leaves
+    /// end grain from cut first ([`crate::path::walls`]). Else none.
+    fn walls(&self) -> Option<WallGrain> {
+        let Level::One(Some(grain)) = self.stock_grain else {
+            return None;
+        };
+        (self.grain_shapes && self.resolved.passes.against_grain.is_some()).then_some(WallGrain {
+            grain: grain.try_normalize()?,
+            clockwise: self.clockwise(),
+        })
     }
 
     /// Its tool held over the part as it meets it, to drop onto it.

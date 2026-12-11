@@ -431,6 +431,10 @@ pub(super) fn planar_paths(
             feed: f.feed,
             repeat: f.repeat,
         }),
+        // A profile's walls, not a pocket's: a pocket is cleared.
+        walls: matches!(r.own, Own::Profile { .. })
+            .then(|| work.walls())
+            .flatten(),
     };
     let (path, report, detail): (Toolpath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
         match r.own {

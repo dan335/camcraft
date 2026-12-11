@@ -327,6 +327,7 @@ fn ring(mut points: Vec<DVec3>, max_cut_step: f64, report: &mut LayReport) -> Ve
         return vec![Run {
             points: std::mem::take(whole),
             closed: true,
+            first: Vec::new(),
         }];
     }
     if runs.len() > 1
@@ -348,6 +349,7 @@ fn open_runs(runs: Vec<Vec<DVec3>>) -> Vec<Run> {
         .map(|points| Run {
             points,
             closed: false,
+            first: Vec::new(),
         })
         .collect()
 }

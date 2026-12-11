@@ -44,6 +44,7 @@
 use glam::{DVec2, DVec3};
 
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, Toolpath, ToolpathError};
+use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::nesting::nearest_next;
 use crate::strategy::{StrategyError, at_least_zero, check};
@@ -89,6 +90,11 @@ pub struct ChamferParams<'a> {
     /// keep the chamfer clearance off the part's other faces: `None` where
     /// it is clear at any height. `None` for no clearance.
     pub lift: Option<&'a (dyn Fn(DVec2) -> Option<f64> + Sync)>,
+    /// Each closed edge's pass read against the stock's grain, where *Use
+    /// grain direction* is on: started on long grain, and the faces it
+    /// leaves end grain from at its weak corners cut first
+    /// ([`crate::path::walls`]). `None` reads nothing.
+    pub walls: Option<WallGrain>,
 }
 
 impl std::fmt::Debug for ChamferParams<'_> {
@@ -279,6 +285,8 @@ pub struct ChamferReport {
     pub lifted: u64,
     /// How far below the chamfered edges the tool's tip goes, in millimetres.
     pub depth: f64,
+    /// What reading its closed passes against the grain came to.
+    pub walls: WallCount,
 }
 
 /// Why picked edges cannot be chamfered.
@@ -437,6 +445,32 @@ pub fn chamfer(
             y: t.at.y,
         })?;
         let mut pass = beside.raised(-depth);
+        // Along the edge as it runs, at its heights, the part it chamfers on
+        // the side the edge was turned to have it.
+        let facts = Facts {
+            lay: Some(Lay::Other),
+            hand: Some(if e.part_on_left {
+                Hand::Left
+            } else {
+                Hand::Right
+            }),
+            ..Facts::none()
+        };
+        if closed && let Some(w) = p.walls.as_ref() {
+            let (started, first) = read_wall(&pass, e, (out, out + p.width), w, p, &mut report.walls);
+            pass = started;
+            for line in &first {
+                path.link_to(line.start, p.feed, Facts {
+                    closed: Some(false),
+                    ..facts
+                })?;
+                match p.lift {
+                    Some(lift) => cut_clear(line, lift, p, &mut path, &mut report)?,
+                    None => line.cut_into(&mut path, MoveRole::Cut, p.feed)?,
+                }
+                report.passes += 1;
+            }
+        }
         if closed && p.overlap > 0.0 {
             let more = head(&pass, p.overlap);
             pass.pieces.extend(more.pieces);
@@ -460,17 +494,6 @@ pub fn chamfer(
         if p.lead > 0.0 {
             whole.pieces.push(Piece::Line { to: lead_to });
         }
-        // Along the edge as it runs, at its heights, the part it chamfers on
-        // the side the edge was turned to have it.
-        let facts = Facts {
-            lay: Some(Lay::Other),
-            hand: Some(if e.part_on_left {
-                Hand::Left
-            } else {
-                Hand::Right
-            }),
-            ..Facts::none()
-        };
         path.link_to(whole.start, p.feed, facts)?;
         match p.lift {
             Some(lift) => cut_clear(&whole, lift, p, &mut path, &mut report)?,
@@ -479,6 +502,56 @@ pub fn chamfer(
         report.passes += 1;
     }
     Ok((path, report))
+}
+
+/// Closed `pass` along edge `e`, its axis `out` from the edge and the cone
+/// `reach` wide there, read against the grain as `w` says
+/// ([`crate::path::walls`]): the pass as points started on long grain, and
+/// the faces of it to cut first, each from past its weak corner where the
+/// tool comes no nearer the edge than the pass does and is clear of the
+/// part's other faces. What it came to is added to `count`.
+fn read_wall(
+    pass: &Curve,
+    e: &ChamferEdge,
+    (out, reach): (f64, f64),
+    w: &WallGrain,
+    p: &ChamferParams<'_>,
+    count: &mut WallCount,
+) -> (Curve, Vec<Curve>) {
+    let tol = p.tolerance;
+    let mut points = pass.sample(tol);
+    // Back at its start at its end.
+    points.pop();
+    let flat: Vec<DVec2> = points.iter().map(|q| q.truncate()).collect();
+    let Some(wall) = Wall::read(&flat, e.part_on_left, reach, w) else {
+        return (pass.clone(), Vec::new());
+    };
+    // The pass's height nearest a point.
+    let height = |q: DVec2| {
+        points
+            .iter()
+            .min_by(|a, b| a.truncate().distance(q).total_cmp(&b.truncate().distance(q)))
+            .map_or(0.0, |a| a.z)
+    };
+    let clear = |q: DVec2| {
+        e.curve.distance_to(q) >= out - tol
+            && p.lift.is_none_or(|lift| lift(q).is_none_or(|h| h <= height(q) + tol))
+    };
+    let cuts = wall.first_cuts(clear, count);
+    let line = |points: Vec<DVec3>, closed: bool| {
+        let start = points.first().copied().unwrap_or(pass.start);
+        let mut pieces: Vec<Piece> = points.iter().skip(1).map(|&to| Piece::Line { to }).collect();
+        if closed {
+            pieces.push(Piece::Line { to: start });
+        }
+        Curve { start, pieces }
+    };
+    let first = cuts
+        .into_iter()
+        .map(|l| line(l.into_iter().map(|q| q.extend(height(q))).collect(), false))
+        .collect();
+    let (i, t) = wall.start();
+    (line(started_at(&points, i, t, DVec3::lerp), true), first)
 }
 
 /// `pass` cut into `path`, lifted where `lift` says the tool must be higher

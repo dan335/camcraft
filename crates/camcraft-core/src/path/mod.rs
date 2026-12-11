@@ -19,6 +19,7 @@ pub mod tabs;
 pub mod tangent;
 pub mod toolpath;
 pub mod trim;
+pub mod walls;
 
 /// A stretch shorter than this, a micron, is no cut, in millimetres: trimmed
 /// to heights ([`trim`]) or kept clear of the part ([`held`]), a pass with

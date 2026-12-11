@@ -372,6 +372,7 @@ pub fn pencil(
                     Run {
                         points: run,
                         closed: *closed,
+                        first: Vec::new(),
                     },
                     lean,
                 ))

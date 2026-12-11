@@ -30,6 +30,7 @@ fn params() -> ChamferParams<'static> {
         feed: 1000.0,
         tolerance: 0.01,
         lift: None,
+        walls: None,
     }
 }
 

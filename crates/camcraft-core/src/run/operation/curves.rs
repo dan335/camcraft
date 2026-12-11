@@ -832,6 +832,7 @@ pub(super) fn chamfer_paths(
         lift: grown
             .is_some()
             .then_some(&lift as &(dyn Fn(DVec2) -> Option<f64> + Sync)),
+        walls: work.walls(),
     };
     let (path, report) = chamfer(&chamfers.edges, &params).map_err(in_op(name))?;
     if report.lifted > 0 {

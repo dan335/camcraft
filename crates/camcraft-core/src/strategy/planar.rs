@@ -42,6 +42,7 @@ use glam::{DVec2, DVec3, dvec3};
 
 use crate::job::{Own, Picks, ProfileSide, Resolved};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, Toolpath};
+use crate::path::walls::{Wall, WallCount, WallGrain};
 use crate::strategy::nesting::{distance, nearest, take_nearest};
 use crate::strategy::{StrategyError, at_least_zero, check, innermost, overlapping};
 
@@ -150,6 +151,11 @@ pub struct PlanarParams {
     /// A pocket's finishing passes along its walls, after each level is
     /// cleared; `None` clears to the walls.
     pub finishing: Option<WallFinish>,
+    /// A profile's rings read against the stock's grain, where *Use grain
+    /// direction* is on: each started on long grain, and the faces it
+    /// leaves end grain from at its weak corners cut first at each level
+    /// ([`crate::path::walls`]). `None` reads nothing.
+    pub walls: Option<WallGrain>,
 }
 
 /// A pocket's finishing passes along its walls: the
@@ -220,6 +226,8 @@ pub struct PlanarReport {
     /// Rings a lead was asked for that had no room for one in the waste, even
     /// a quarter the size, and so are entered and left without.
     pub no_room_to_lead: u64,
+    /// What reading a profile's rings against the grain came to.
+    pub walls: WallCount,
 }
 
 /// How far the centre of the tool of an operation that resolves to `r` stays
@@ -346,6 +354,11 @@ pub fn profile(
     // the region winds it. Inside or on it, the right.
     let kept_left = side == ProfileSide::Outside;
     let reverse = kept_left == params.kept_on_right;
+    // On the outline, the part is on neither side to read the grain by.
+    let walls = params
+        .walls
+        .filter(|_| side != ProfileSide::On)
+        .map(|w| (w, kept_left != reverse));
     let mut rings: Vec<(Ring, Vec<f64>, usize)> = Vec::new();
     // Each ring's passes off its wall, where it has finishing passes.
     let mut finishing: Vec<Option<OffWall>> = Vec::new();
@@ -406,11 +419,13 @@ pub fn profile(
                 hand,
                 repeat: f.repeat,
                 asked: asked.is_some(),
+                walls,
             };
-            at = ring.cut(areas, params, &fit, at, &mut report, &mut path)?;
+            let waste = |p: DVec2| waste(*area, p);
+            at = ring.cut(areas, params, (&fit, &waste), at, &mut report, &mut path)?;
             continue;
         }
-        let ring = at.map_or_else(|| ring.clone(), |p| ring.starting_near(p));
+        let ring = started(ring, at, walls.as_ref(), params.radius);
         report.rings += 1;
         // The waste is on the side away from what is kept: the left, when what
         // is kept is on the right. A lead joins a ring where it runs smoothly
@@ -419,6 +434,11 @@ pub fn profile(
         let asked = params.leads.filter(|_| side != ProfileSide::On);
         let fit = lead_fit(asked, params, |p| waste(*area, p));
         let (ring, leads) = fitted_leads(ring, asked.is_some(), &fit, &mut report);
+        // Ramped down round and round, it cuts nothing first.
+        let (first, read) = match walls.as_ref().filter(|_| params.spiral.is_none()) {
+            Some(w) => first_cuts(&ring, w, params, |p| waste(*area, p)),
+            None => (Vec::new(), WallCount::default()),
+        };
         // Ramped down round and round from above the top: at no one level.
         let spiralled = Facts {
             lay: Some(Lay::Other),
@@ -443,6 +463,8 @@ pub fn profile(
             continue;
         }
         for &z in levels {
+            report.walls += read;
+            report.passes += cut_first(&first, z, params.feed, ring_facts(z, hand, *area), &mut path)?;
             emit(
                 &ring,
                 z,
@@ -542,15 +564,21 @@ struct Finished<'a> {
     repeat: bool,
     /// Whether leads were asked for.
     asked: bool,
+    /// How its rings read the grain, and whether the part is on their left.
+    walls: Option<(WallGrain, bool)>,
 }
 
 /// One ring of a profile's passes off its wall, started and its leads
-/// fitted, with its feed and whether it is cut twice.
+/// fitted, with its feed and whether it is cut twice, and the faces of it
+/// cut first.
 struct OffPass {
     ring: Ring,
     leads: Option<RingLeads>,
     feed: f64,
     twice: bool,
+    first: Vec<Vec<DVec2>>,
+    /// What reading it against the grain came to, at one level.
+    read: WallCount,
 }
 
 impl Finished<'_> {
@@ -560,39 +588,50 @@ impl Finished<'_> {
         &self,
         areas: &[Area],
         params: &PlanarParams,
-        fit: &impl Fn(&Ring) -> Option<RingLeads>,
+        (fit, waste): (&impl Fn(&Ring) -> Option<RingLeads>, &impl Fn(DVec2) -> bool),
         at: Option<DVec2>,
         report: &mut PlanarReport,
         path: &mut Toolpath,
     ) -> Result<Option<DVec2>, StrategyError> {
-        // Each ring started nearest where the one before it left the tool.
+        // Each ring started nearest where the one before it left the tool,
+        // or on long grain where it reads the grain.
         let mut from = at;
-        let mut pass = |ring: &Ring, feed: f64, twice: bool, report: &mut PlanarReport| {
-            let ring = from.map_or_else(|| ring.clone(), |p| ring.starting_near(p));
+        let walls = self.walls.as_ref();
+        // Only the passes at the walls cut faces first: the rough rings are
+        // off them, and may be ramped down round and round.
+        let mut pass = |ring: &Ring, feed: f64, (twice, at_wall): (bool, bool), report: &mut PlanarReport| {
+            let ring = started(ring, from, walls, params.radius);
             let (ring, leads) = fitted_leads(ring, self.asked, fit, report);
             from = leads
                 .as_ref()
                 .and_then(RingLeads::end)
                 .or(Some(ring.start()));
             report.rings += 1;
+            let (first, read) = match walls.filter(|_| at_wall) {
+                Some(w) => first_cuts(&ring, w, params, waste),
+                None => (Vec::new(), WallCount::default()),
+            };
             OffPass {
                 ring,
                 leads,
                 feed,
                 twice,
+                first,
+                read,
             }
         };
         let rough: Vec<OffPass> = self
             .off
             .rough
             .iter()
-            .map(|r| pass(r, params.feed, false, report))
+            .map(|r| pass(r, params.feed, (false, false), report))
             .collect();
         let count = self.off.finish.len();
         let mut finish: Vec<OffPass> = Vec::new();
         for (k, (rings, feed)) in self.off.finish.iter().enumerate() {
-            let twice = self.repeat && k + 1 == count;
-            finish.extend(rings.iter().map(|r| pass(r, *feed, twice, report)));
+            let last = k + 1 == count;
+            let twice = self.repeat && last;
+            finish.extend(rings.iter().map(|r| pass(r, *feed, (twice, last), report)));
         }
         let mut at = at;
         match (params.spiral, areas.get(self.area)) {
@@ -644,6 +683,8 @@ impl Finished<'_> {
     ) -> Result<Option<DVec2>, StrategyError> {
         let mut at = None;
         for p in passes {
+            report.walls += p.read;
+            report.passes += cut_first(&p.first, z, p.feed, ring_facts(z, self.hand, self.area), path)?;
             let times = if p.twice { 2 } else { 1 };
             for time in 0..times {
                 let leads = p.leads.as_ref().map(|l| RingLeads {
@@ -1548,6 +1589,68 @@ fn lead(spans: &[Span], z: f64, feed: f64, path: &mut Toolpath) -> Result<(), St
         cut(span, z, MoveRole::Lead, feed, path)?;
     }
     Ok(())
+}
+
+/// `ring`, started on long grain where it reads the grain, `walls` and
+/// whether the part is on its left, for a tool of `radius`; else nearest
+/// `at`, where the tool is.
+fn started(ring: &Ring, at: Option<DVec2>, walls: Option<&(WallGrain, bool)>, radius: f64) -> Ring {
+    let grained = walls.and_then(|(w, part_left)| {
+        let points = ring.points(radius / 64.0);
+        Wall::read(&points, *part_left, radius, w)?.started().first().copied()
+    });
+    match grained.or(at) {
+        Some(p) => ring.starting_near(p),
+        None => ring.clone(),
+    }
+}
+
+/// The faces of `ring` to cut before it goes round, read against the grain
+/// as `walls` says, with whether the part is on its left
+/// ([`Wall::first_cuts`]): each from past its corner where the tool's
+/// centre stays in the waste on the way, as `waste` says, or beside the ring
+/// where it leaves it; and what reading it came to, at one level.
+fn first_cuts(
+    ring: &Ring,
+    (w, part_left): &(WallGrain, bool),
+    params: &PlanarParams,
+    waste: impl Fn(DVec2) -> bool,
+) -> (Vec<Vec<DVec2>>, WallCount) {
+    let points = ring.points(params.arc);
+    let beside = beside_ring(params.arc);
+    let clear = |p: DVec2| waste(p) || ring.distance_to(p) <= beside;
+    let mut count = WallCount::default();
+    let first = match Wall::read(&points, *part_left, params.radius, w) {
+        Some(wall) => wall.first_cuts(clear, &mut count),
+        None => Vec::new(),
+    };
+    (first, count)
+}
+
+/// `lines`, faces of a ring cut before it, at height `z` at `feed`, each a
+/// pass of its own, open, otherwise what `facts` says: how many.
+fn cut_first(
+    lines: &[Vec<DVec2>],
+    z: f64,
+    feed: f64,
+    facts: Facts,
+    path: &mut Toolpath,
+) -> Result<u64, StrategyError> {
+    let facts = Facts {
+        closed: Some(false),
+        ..facts
+    };
+    for line in lines {
+        let mut points = line.iter().map(|p| p.extend(z));
+        let Some(first) = points.next() else {
+            continue;
+        };
+        path.link_to(first, feed, facts)?;
+        for p in points {
+            path.feed_to(p, MoveRole::Cut, feed)?;
+        }
+    }
+    Ok(lines.len() as u64)
 }
 
 /// What a ring of area `area` cut at height `z` is: closed, its cut back round

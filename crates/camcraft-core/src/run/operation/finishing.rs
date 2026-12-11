@@ -408,6 +408,7 @@ fn steep_walls(
         slope_from: 0.0,
         slope_to,
         ramp: None,
+        walls: None,
     };
     let (path, report) =
         waterline(&mut reach, &work.seat()?, &area, &params).map_err(in_op(name))?;
@@ -452,6 +453,7 @@ pub(super) fn contour_paths(
         // Down the wall from level to level, a smooth transition, where it may
         // stay down at all.
         ramp: (r.linking.stay_down > 0.0).then(|| r.linking.ramp_angle.to_radians()),
+        walls: work.walls(),
     };
     // Finishing passes, where asked: each a stepover further off the walls,
     // the tool grown by as much to find it.
@@ -535,6 +537,7 @@ pub(super) fn ramp_paths(
         // goes down a wall, where a stepdown each time round would be
         // steeper.
         ramp: work.resolved.linking.ramp_angle.to_radians(),
+        walls: work.walls(),
     };
     let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {

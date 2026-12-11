@@ -387,6 +387,7 @@ fn by_area_goes_to_the_piece_whose_pass_starts_nearest() {
     let open = |a: DVec2, b: DVec2| Run {
         points: vec![a.extend(0.0), b.extend(0.0)],
         closed: false,
+        first: Vec::new(),
     };
     // Each level's passes, one group, at the walls.
     let by_level = vec![
@@ -527,4 +528,67 @@ fn a_ring_says_its_level_and_side() {
             assert_eq!(pass.facts.closed, Some(true), "{direction:?}");
         }
     }
+}
+
+/// A 20 by 10 mm boss, 4 mm tall: its long sides along X.
+fn long_boss() -> TriMesh {
+    synthetic::cuboid(DVec3::new(-10.0, -5.0, 0.0), DVec3::new(10.0, 5.0, 4.0))
+}
+
+/// Read against the grain along X with a clockwise spindle, climbing: each
+/// weak corner (+X+Y, −X−Y) first, at every level one after another from
+/// the top down, each from past the corner along its end a diameter on,
+/// then a millimetre off the wall; then the rings once round each from
+/// halfway along a long side. Without the grain read, as before.
+#[test]
+fn with_the_grain_read_the_weak_corners_are_cut_first_down_every_level_then_the_rings() {
+    let mesh = long_boss();
+    let tool = flat(1.5);
+    let grain = WallGrain {
+        grain: DVec2::X,
+        clockwise: true,
+    };
+    let read = WaterlineParams {
+        walls: Some(grain),
+        ..params(4.0, 0.0, 2.0)
+    };
+    let (path, report) = run(&mesh, &tool, &read);
+    let passes = passes(&path);
+    let levels = report.levels as usize;
+    assert_eq!(report.walls.passes, report.levels, "{report:?}");
+    assert_eq!(report.walls.weak, 2 * report.levels);
+    assert_eq!(report.walls.first, 2 * report.levels);
+    assert_eq!(passes.len(), 3 * levels);
+    let (firsts, rings) = passes.split_at(2 * levels);
+    let past = 1.5 + crate::path::walls::PAST;
+    let run_on = crate::path::walls::FIRST_RUN * 1.5;
+    for corner in firsts.chunks(levels) {
+        let s = corner[0][0].x.signum();
+        for (k, cut) in corner.iter().enumerate() {
+            // The same corner at each level, going down.
+            let z = cut[0].z;
+            assert!(cut.iter().all(|p| p.z == z), "{cut:?}");
+            if k > 0 {
+                assert!(z < corner[k - 1][0].z, "{corner:?}");
+            }
+            // Down the +X end from above +X+Y, or up the −X end from below
+            // −X−Y, the tool's radius and a millimetre past the corner.
+            let (along, off) = (cut[cut.len() - 2], cut[cut.len() - 1]);
+            let wall = &cut[..cut.len() - 1];
+            assert!(wall.iter().all(|p| (p.x - s * 11.5).abs() < TOLERANCE), "{cut:?}");
+            assert!((cut[0].y - s * (5.0 + past)).abs() < TOLERANCE, "{cut:?}");
+            assert!((along.y - s * (5.0 - run_on)).abs() < TOLERANCE, "{along}");
+            assert!((off.x - s * 12.5).abs() < TOLERANCE && (off.y - along.y).abs() < TOLERANCE, "{off}");
+        }
+    }
+    assert_ne!(firsts[0][0].x.signum(), firsts[levels][0].x.signum());
+    for round in rings {
+        // Round from the middle of a long side, and back to it.
+        let start = round[0];
+        assert!(start.x.abs() < 0.5 && (start.y.abs() - 6.5).abs() < TOLERANCE, "{start}");
+        assert!(round.last().unwrap().truncate().distance(start.truncate()) < 1e-9);
+    }
+    let (_, plain) = run(&mesh, &tool, &params(4.0, 0.0, 2.0));
+    assert_eq!(plain.walls, WallCount::default());
+    assert_eq!(plain.passes, report.levels);
 }

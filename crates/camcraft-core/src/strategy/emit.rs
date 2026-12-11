@@ -6,7 +6,7 @@
 use camcraft_geom::contour::closed_edges;
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Facts, MoveRole, PLUNGE_RATIO, Toolpath};
+use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO, Toolpath};
 use crate::strategy::StrategyError;
 use crate::strategy::nesting::take_nearest;
 
@@ -20,6 +20,10 @@ pub(crate) struct Run {
     pub(crate) points: Vec<DVec3>,
     /// Whether it closes on itself.
     pub(crate) closed: bool,
+    /// Stretches of it cut before it, each open and a pass of its own: the
+    /// faces of a closed pass round a wall cut first, against the grain
+    /// ([`Wall::first_cuts`](crate::path::walls::Wall::first_cuts)).
+    pub(crate) first: Vec<Run>,
 }
 
 impl Run {
@@ -60,6 +64,10 @@ pub(crate) struct Emit {
     /// The seam closed rings start on, once the first is cut where one is
     /// asked for ([`Emit::nearest_first_on_a_seam`]).
     seam: Option<Seam>,
+    /// Whether closed rings start where the strategy started them, rather
+    /// than nearest the tool or on the seam: on long grain, read against
+    /// the grain ([`Wall::started`](crate::path::walls::Wall::started)).
+    pub(crate) keep_starts: bool,
     /// What every pass it writes is, as its strategy says, but for whether
     /// it closes, which each run says of itself: set before the passes it is
     /// true of, as a level's before that level's rings.
@@ -77,14 +85,26 @@ impl Emit {
             ramp_past: None,
             end: None,
             seam: None,
+            keep_starts: false,
             told: Facts::none(),
         }
     }
 
-    /// `run`: a link to its start, for the linker to resolve, then its cuts; a
-    /// closed one back round to where it started. The pass is what
-    /// [`told`](Self::told) says, and closed or open as the run is.
+    /// `run`: what of it is cut first, each a pass of its own; then a link to
+    /// its start, for the linker to resolve, and its cuts; a closed one back
+    /// round to where it started. The pass is what [`told`](Self::told)
+    /// says, and closed or open as the run is.
     pub(crate) fn emit(&mut self, run: &Run) -> Result<(), StrategyError> {
+        // Each at its own level: those of the levels below, gone down to
+        // one after another, at theirs.
+        let told = self.told;
+        for before in &run.first {
+            if let (Some(Lay::AtLevel(_)), Some(p)) = (told.lay, before.points.first()) {
+                self.told.lay = Some(Lay::AtLevel(p.z));
+            }
+            self.emit(before)?;
+            self.told = told;
+        }
         let Some(&first) = run.points.first() else {
             return Ok(());
         };
@@ -275,7 +295,9 @@ impl Emit {
                 break;
             };
             if let Some(at) = at {
-                if run.closed {
+                if run.closed && self.keep_starts {
+                    // Started where the strategy started it.
+                } else if run.closed {
                     // On the seam where the last ring left the tool beside it,
                     // as near as a ramp starts; a ring ramped onto, or begun
                     // elsewhere, leaves it further off, and the next starts
@@ -375,7 +397,9 @@ impl Seam {
 /// How far the tool at `at` is from where `run` would start.
 pub(crate) fn start_distance(run: &Run, at: DVec2, both_ways: bool) -> f64 {
     let d = |p: &DVec3| p.truncate().distance(at);
-    if run.closed {
+    if let Some(first) = run.first.first() {
+        first.points.first().map_or(f64::MAX, d)
+    } else if run.closed {
         run.points.iter().map(d).fold(f64::MAX, f64::min)
     } else {
         let first = run.points.first().map_or(f64::MAX, d);

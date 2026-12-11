@@ -103,6 +103,21 @@ pub enum StrategyDetail {
     Adaptive2d(AdaptiveReport),
 }
 
+impl StrategyDetail {
+    /// What reading its closed passes round walls against the grain came
+    /// to, where it read any ([`crate::path::walls`]): contour finishing's,
+    /// a profile's and a 2D chamfer's, with *Use grain direction* on.
+    pub fn walls(&self) -> Option<crate::path::walls::WallCount> {
+        let count = match self {
+            Self::Contour(r) => r.walls,
+            Self::Profile(r) => r.walls,
+            Self::Chamfer2d(r) => r.walls,
+            _ => return None,
+        };
+        (count.passes > 0).then_some(count)
+    }
+}
+
 /// How an operation's paths came to be in a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Made {

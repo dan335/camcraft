@@ -601,6 +601,7 @@ fn passes(
         out.push(Run {
             points: points.into_iter().map(|p| p.extend(z)).collect(),
             closed,
+            first: Vec::new(),
         });
     }
     Ok(out)

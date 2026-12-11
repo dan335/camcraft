@@ -29,6 +29,7 @@ fn params() -> PlanarParams {
         leads: None,
         spiral: None,
         finishing: None,
+        walls: None,
     }
 }
 
@@ -665,4 +666,68 @@ fn a_ring_says_its_level_area_and_side() {
             assert_eq!(pass.facts, told, "{side:?}");
         }
     }
+}
+
+/// A profile round a block 40 by 20, its long sides along the grain, X,
+/// read against the grain: at each level its two weak corners first, each
+/// open from past the corner along its end a diameter on, then a millimetre
+/// off the wall into the waste; then the ring from halfway along a long
+/// side. A hole in the same block, inside, has only inside corners: nothing
+/// first.
+#[test]
+fn read_against_the_grain_a_profile_cuts_its_ends_first_and_starts_on_long_grain() {
+    let part = Region::new(vec![
+        Contour::new(vec![
+            dvec2(0.0, 0.0),
+            dvec2(40.0, 0.0),
+            dvec2(40.0, 20.0),
+            dvec2(0.0, 20.0),
+        ])
+        .unwrap(),
+    ]);
+    let p = PlanarParams {
+        walls: Some(WallGrain {
+            grain: DVec2::X,
+            clockwise: true,
+        }),
+        ..params()
+    };
+    let areas = areas(&part, &[], 1.5, 0.01, &[], &floor(-4.0)).unwrap();
+    let (path, report) = profile(&areas, ProfileSide::Outside, &p).unwrap();
+    assert_eq!((report.walls.weak, report.walls.first), (4, 4), "{report:?}");
+    let passes = passes(&path);
+    // Two levels, each two ends and the ring.
+    assert_eq!(passes.len(), 6);
+    for level in passes.chunks(3) {
+        for end in &level[..2] {
+            let x = end[0].x;
+            assert!((x + 1.5).abs() < 1e-6 || (x - 41.5).abs() < 1e-6, "{end:?}");
+            let (wall, off) = end.split_at(end.len() - 1);
+            assert!(wall.iter().all(|q| (q.x - x).abs() < 1e-6), "{end:?}");
+            // From past a corner, the tool's radius and a millimetre on, to
+            // a diameter along the end; then out, away from the block.
+            let past = 1.5 + crate::path::walls::PAST;
+            let on = crate::path::walls::FIRST_RUN * 1.5;
+            let along = wall[wall.len() - 1];
+            if x > 20.0 {
+                assert!((end[0].y - (20.0 + past)).abs() < 1e-6, "{end:?}");
+                assert!((along.y - (20.0 - on)).abs() < 1e-6, "{along}");
+            } else {
+                assert!((end[0].y + past).abs() < 1e-6, "{end:?}");
+                assert!((along.y - on).abs() < 1e-6, "{along}");
+            }
+            let out = (off[0] - along).truncate();
+            assert!((out - dvec2(x.signum() * crate::path::walls::PAST, 0.0)).length() < 1e-6, "{out}");
+        }
+        let start = level[2][0];
+        assert!((start.x - 20.0).abs() < 0.5, "{start}");
+        assert!((start.y + 1.5).abs() < 1e-6 || (start.y - 21.5).abs() < 1e-6, "{start}");
+    }
+    let (_, inside) = profile(&areas_inside(&part), ProfileSide::Inside, &p).unwrap();
+    assert_eq!((inside.walls.weak, inside.walls.first), (0, 0), "{inside:?}");
+}
+
+/// `part`'s areas for a profile inside it.
+fn areas_inside(part: &Region) -> Vec<Area> {
+    areas(part, &[], -1.5, 0.01, &[], &floor(-4.0)).unwrap()
 }
