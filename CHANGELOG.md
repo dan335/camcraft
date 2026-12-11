@@ -6,15 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
-**A new setup is zeroed on the bed.** Its work zero is now the stock's
-front-left corner on its bottom, where the stock stands on the bed, not on
-its top: touch the tool off on the bed. So too when the work zero is put
-back on the stock from a picked point or the model's own zero. A program
-zeroed on the bottom but touched off on the stock's top cuts in the air, a
-stock's thickness too high; one zeroed on the top but touched off on the bed
-cuts a stock's thickness too deep, so check the setup's Height before
-touching off. Setups already saved keep their work zero, and no program
-changes.
+**A new setup is zeroed on the bed.** Its work zero is now at the bottom,
+front-left corner of the stock, where the stock sits on the bed, not on its
+top. Touch the tool off on the bed. The same corner is used when you change
+the work zero back to the stock from a picked point or the model's zero.
+Under the setup's small top view, a line now says where the zero is and
+where to touch off. Check the Height before you touch off. A program zeroed
+on the top but touched off on the bed cuts a stock's thickness too deep. A
+program zeroed on the bottom but touched off on the top cuts a stock's
+thickness too high, in the air. Setups already saved keep their work zero,
+and no program changes.
 
 **How a finish meets the wood's grain**, where the stock says which way its
 grain runs ([decision 0097](docs/decisions/0097-cut-by-the-grain.md)): for
@@ -221,11 +222,11 @@ layout's positions are measured from there. A model shown alone marks its
 own zero the same way. Display calls the switch *zero*, and the layout's
 outline *stocks' outline*.
 
-A **model can have a rotation and a scale of its own**, for a file drawn the
-wrong way up or at the wrong size
-([decision 0099](docs/decisions/0099-how-a-model-reads-its-file.md)). They
-apply in every layout that uses the model. A layout's own rotation and scale
-are added on top, in that layout only. For now they are set in the job file,
+A **model can now be turned and scaled**, for a file drawn the wrong way up
+or at the wrong size
+([decision 0099](docs/decisions/0099-how-a-model-reads-its-file.md)). The
+model's rotation and scale apply in every layout that uses the model. A
+layout's rotation and scale are added on top, in that layout only. For now they are set in the job file,
 as `rotation` and `scale` under `[[model]]`. The model's panel gets its rows
 next. A job that does not use them is read, cut and written as before.
 

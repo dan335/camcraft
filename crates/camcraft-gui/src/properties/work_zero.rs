@@ -106,14 +106,7 @@ pub(super) fn show(
                             d.reset(ui, "origin.z");
                         });
                     });
-                    let what = match of {
-                        BoxOf::Stock => "stock",
-                        BoxOf::Model => "models' box",
-                    };
-                    hint(
-                        ui,
-                        &format!("The {what}'s {}.", describe_box_point(*x, *y, *z)),
-                    );
+                    hint(ui, &box_zero_words(*of, *x, *y, *z));
                 }
                 Origin::Point { .. } => picked_row(ui, origin, picks),
                 Origin::ModelOrigin { .. } => {
@@ -124,6 +117,27 @@ pub(super) fn show(
             offset(ui, d, m, origin);
         },
     );
+}
+
+/// Where a work zero on a box is, in words, and where to touch the tool off
+/// for it: on the bed for one on the stock's bottom, which stands there.
+fn box_zero_words(of: BoxOf, x: Along, y: Along, z: Along) -> String {
+    let what = match of {
+        BoxOf::Stock => "stock",
+        BoxOf::Model => "models' box",
+    };
+    let at = format!(
+        "The work zero is at the {} of the {what}.",
+        describe_box_point(x, y, z)
+    );
+    let touch = match (of, z) {
+        (BoxOf::Stock, Along::Min) => {
+            "That is on the bed, so touch the tool off on the bed, not on the stock's top."
+        }
+        (BoxOf::Stock, Along::Max) => "Touch the tool off on the stock's top, not on the bed.",
+        _ => "Touch the tool off at the same height on the machine.",
+    };
+    format!("{at} {touch}")
 }
 
 /// "On [the stock ▾]": what the work zero is measured from. A picked point is
@@ -307,3 +321,6 @@ fn offset(ui: &mut egui::Ui, d: &mut Form<Setup>, m: Measure, origin: &mut Origi
             });
         });
 }
+
+#[cfg(test)]
+mod tests;
