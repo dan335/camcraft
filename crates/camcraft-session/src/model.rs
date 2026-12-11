@@ -1016,7 +1016,9 @@ mod tests {
             assert!(m.body.exact().is_some(), "{shape:?}");
             assert_eq!(m.content, None);
             assert!(
-                m.notes[0].starts_with(&format!("a {} of ", shape.kind())),
+                m.notes
+                    .first()
+                    .is_some_and(|n| n.starts_with(&format!("a {} of ", shape.kind()))),
                 "{:?}",
                 m.notes
             );
@@ -1038,8 +1040,8 @@ mod tests {
             assert!(!lines.iter().any(|l| l.contains("about")), "{lines:?}");
         }
         assert_eq!(
-            made(Shape::ALL[0]).notes[0],
-            "a cylinder of diameter 50, height 50 mm, made by the job"
+            made(Shape::ALL[0]).notes,
+            ["a cylinder of diameter 50, height 50 mm, made by the job"]
         );
     }
 

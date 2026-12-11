@@ -13,7 +13,7 @@ topics! {
     BOTTOM: "Bottom diameter",
         "How wide the cone is across at its foot.";
     TOP: "Top diameter",
-        "How wide the cone is across at its top. 0 makes a point. The top cannot be wider than the bottom, because a tool coming down from above could not cut under it. To get that shape, turn the cone over with the model's rotation.";
+        "How wide the cone is across at its top. 0 makes a point. It cannot be wider than the bottom: for that, turn the cone over with the model's rotation.";
     HEIGHT: "Height",
         "How high the shape stands. A wedge is this high at its zero and slopes down to nothing at its far end.";
     LENGTH: "Length",

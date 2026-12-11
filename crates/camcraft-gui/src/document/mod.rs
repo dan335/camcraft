@@ -134,7 +134,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use camcraft_core::arrange::{Arrangement, Outlines};
 use camcraft_core::control::Control;
 use camcraft_core::job::{
-    ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, ModelDef, StockDef,
+    ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, ModelDef, Shape, StockDef,
     StockSpec, Transform,
 };
 use camcraft_core::setup::Bodies;
@@ -195,11 +195,10 @@ pub struct ModelKey {
     /// thread, every frame, and the file system may be a network share that
     /// is asleep and takes long to answer.
     pub path: PathBuf,
-    /// A box's size, as bits, for a model that is one and has no file.
-    pub box_size: Option<[u64; 3]>,
-    /// A shape's kind and sizes, as bits, for a model that is one and has no
-    /// file.
-    pub shape: Option<(&'static str, Vec<u64>)>,
+    /// What the job makes, for a model that has no file: 0 for a box, or a
+    /// shape's place in [`Shape::ALL`] counted from 1, then its sizes as
+    /// bits, three at most, nothing after its last.
+    pub made: Option<[u64; 4]>,
     /// What an STL's numbers mean.
     pub units: Option<LengthUnit>,
     /// Which body of its file it is, where it is one.
@@ -213,6 +212,24 @@ pub struct ModelKey {
     pub transform: [u64; 9],
 }
 
+/// What [`ModelKey::made`] holds for `def`.
+fn made_key(def: &ModelDef) -> Option<[u64; 4]> {
+    let mut key = [0; 4];
+    let sizes: Vec<f64> = match (def.box_size, def.shape) {
+        (Some(size), _) => size.to_vec(),
+        (None, Some(shape)) => {
+            let kind = Shape::ALL.iter().position(|s| s.kind() == shape.kind())?;
+            key[0] = u64::try_from(kind).ok()? + 1;
+            shape.sizes().iter().map(|(_, v)| *v).collect()
+        }
+        (None, None) => return None,
+    };
+    for (k, v) in key.iter_mut().skip(1).zip(sizes) {
+        *k = v.to_bits();
+    }
+    Some(key)
+}
+
 impl ModelKey {
     /// The key for `def` in a job in `dir`, at `tolerance`, as its file has
     /// it.
@@ -224,11 +241,7 @@ impl ModelKey {
             } else {
                 named(&resolve(dir, &def.path))
             },
-            box_size: def.box_size.map(|s| s.map(f64::to_bits)),
-            shape: def.shape.map(|s| {
-                let sizes = s.sizes().iter().map(|(_, v)| v.to_bits()).collect();
-                (s.kind(), sizes)
-            }),
+            made: made_key(def),
             units: def.units,
             body: def.body,
             tolerance: tolerance.to_bits(),
