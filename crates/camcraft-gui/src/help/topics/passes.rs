@@ -26,7 +26,7 @@ topics! {
     DIRECTION_FACE: "Direction",
         "Both ways goes back and forth, turning off the stock no further out than the pass extension. Climb or conventional cut every pass one way, lifting back between.";
     DIRECTION_SCALLOP: "Direction",
-        "Climb gives the better finish: each ring has the surface it cuts on the climbing side, the wall round a hollow and round a boss alike. Both ways cuts each ring toward the part still to finish and starts each open pass at its nearer end, for fewer links.",
+        "Climb puts the wall each ring cuts on the climbing side, round a hollow or a boss. Both ways cuts each ring toward the part still to finish, for fewer links.",
         Figure::Climb;
     SCALLOP_ORDER: "Order",
         "Outside in cuts from the boundary inward. Inside out starts along a hole or a face avoided, or else in each area's middle, and grows out to the boundary.";
