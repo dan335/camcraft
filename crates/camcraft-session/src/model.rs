@@ -6,13 +6,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
 use camcraft_core::control::Watch;
 use camcraft_core::job::{Job, LayoutPart, LengthUnit, ModelDef, Transform};
 use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
+use camcraft_geom::measure::{Measures, measure};
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
 use camcraft_import::step::{FileCheck, StepBody, StepError, read_step_body};
@@ -60,12 +61,39 @@ pub struct Model {
     /// is one of them or all of them, what its file holds. Empty for an STL
     /// and a box, which hold none.
     pub bodies: Vec<StepBody>,
+    /// Its measures, worked out the first time they are asked for
+    /// ([`Model::measures`]): a new one, placed elsewhere, has none yet.
+    pub measured: Measured,
 }
+
+/// A model's measures, once worked out.
+#[derive(Debug, Clone, Default)]
+pub struct Measured(OnceLock<Option<Measures>>);
+
+/// The grid a model's pockets are found on, in millimetres: fine enough that
+/// a pocket's width is within it; a large model is seen coarser
+/// ([`camcraft_geom::measure`]).
+pub const MEASURE_PITCH: f64 = 0.25;
 
 impl Model {
     /// The triangles, in millimetres.
     pub fn mesh(&self) -> &TriMesh {
         self.body.mesh()
+    }
+
+    /// Its smallest inside corners, its smallest hole and its deepest
+    /// pocket, seen from above as it lies: for a model as its job reads its
+    /// file, turned and scaled as the job says, before any layout. Worked
+    /// out the first time they are asked for, not as it is loaded, so
+    /// opening a job does not wait on them ([decision 0100]); `None` for a
+    /// model with nothing to measure.
+    ///
+    /// [decision 0100]: ../../../docs/decisions/0100-a-models-measures.md
+    pub fn measures(&self) -> Option<&Measures> {
+        self.measured
+            .0
+            .get_or_init(|| measure(&self.body, DVec3::Z, MEASURE_PITCH))
+            .as_ref()
     }
 
     /// The model placed by `transform` instead, without reading its file again:
@@ -108,6 +136,7 @@ impl Model {
             bounds,
             file: Arc::clone(&self.file),
             own: self.own,
+            measured: Default::default(),
             path: self.path.clone(),
             content: self.content.clone(),
             units: self.units.clone(),
@@ -300,6 +329,7 @@ pub fn load_model(
     Ok(Model {
         file: Arc::new(body.clone()),
         own: None,
+        measured: Default::default(),
         body,
         bounds,
         path: name,
@@ -325,6 +355,7 @@ pub fn box_model(size: [f64; 3]) -> Result<Model, SessionError> {
     Ok(Model {
         file: Arc::new(body.clone()),
         own: None,
+        measured: Default::default(),
         body,
         bounds,
         path: String::new(),
@@ -963,5 +994,129 @@ mod tests {
             load_model(&stl, Some(Units::Millimetres), Some(1), 0.05),
             Err(SessionError::NoBodies)
         ));
+    }
+
+    /// The fixtures whose shapes their README gives measure as it says: their
+    /// smallest corners, holes and deepest pockets, none where there are
+    /// none; a model's measures worked out once and kept.
+    #[test]
+    fn the_fixtures_measure_as_drawn() {
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        let step = |name: &str| load_model(&fixture(name), None, None, 0.05).unwrap();
+
+        let block = step("ops_block.step");
+        let m = block.measures().unwrap();
+        assert!(
+            std::ptr::eq(m, block.measures().unwrap()),
+            "worked out once"
+        );
+        assert!(
+            close(m.walls.smallest.unwrap().radius, 6.0),
+            "{:?}",
+            m.walls
+        );
+        assert_eq!((m.walls.rounds, m.walls.sharp), (4, 0));
+        assert!(m.feet.smallest.is_none());
+        let hole = m.holes.smallest.unwrap();
+        assert!(close(hole.diameter, 6.0) && !hole.through, "{hole:?}");
+        assert_eq!((m.holes.count, m.holes.through), (3, 0));
+        assert!(close(m.deepest.unwrap().depth, 12.0), "{:?}", m.deepest);
+        assert_eq!(m.pockets, 4);
+
+        let m = step("ops_2d.step").measures().cloned().unwrap();
+        assert!(m.exact);
+        assert!(
+            close(m.walls.smallest.unwrap().radius, 4.0),
+            "{:?}",
+            m.walls
+        );
+        assert_eq!(
+            (m.walls.smallest_count, m.walls.rounds, m.walls.sharp),
+            (4, 8, 1)
+        );
+        assert!(
+            close(m.holes.smallest.unwrap().diameter, 14.0),
+            "{:?}",
+            m.holes
+        );
+        assert_eq!((m.holes.count, m.holes.through), (3, 1));
+        assert!(close(m.deepest.unwrap().depth, 10.0));
+        assert_eq!(m.pockets, 7);
+
+        // One of its faces came with no exact surface: about.
+        let m = step("ops_3d.step").measures().cloned().unwrap();
+        assert!(!m.exact);
+        assert!(
+            close(m.walls.smallest.unwrap().radius, 5.0),
+            "{:?}",
+            m.walls
+        );
+        assert!(
+            (m.feet.smallest.unwrap().radius - 4.0).abs() < 0.01,
+            "{:?}",
+            m.feet
+        );
+        assert!(m.holes.smallest.is_none());
+        assert!(close(m.deepest.unwrap().depth, 10.0));
+
+        let m = step("cone_point.step").measures().cloned().unwrap();
+        assert!(m.walls.smallest.is_none() && m.feet.smallest.is_none());
+        assert!(m.holes.smallest.is_none() && m.deepest.is_none());
+        assert_eq!((m.walls.sharp, m.holes.count, m.pockets), (0, 0, 0));
+
+        let stl = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/dish.stl");
+        let dish = load_model(&stl, Some(Units::Millimetres), None, 0.05).unwrap();
+        let m = dish.measures().unwrap();
+        assert!(!m.exact);
+        assert!(close(m.deepest.unwrap().depth, 10.0), "{:?}", m.deepest);
+    }
+
+    /// A model its job reads turned is measured as it lies turned: a
+    /// quarter turn about Z gives the same figures, their places turned with
+    /// it; upside down, its pockets open downwards and hold nothing.
+    #[test]
+    fn a_model_is_measured_as_its_job_turns_it() {
+        let def = |rotation: [f64; 3]| ModelDef {
+            expressions: Default::default(),
+            box_size: None,
+            body: None,
+            name: "block".into(),
+            path: fixture("ops_block.step").display().to_string(),
+            units: None,
+            rotation,
+            scale: 1.0,
+        };
+        let drawn = load_job_model(Path::new("/"), &def([0.0; 3]), 0.05).unwrap();
+        let turned_def = def([0.0, 0.0, 90.0]);
+        let turned = load_job_model(Path::new("/"), &turned_def, 0.05).unwrap();
+        let (a, b) = (drawn.measures().unwrap(), turned.measures().unwrap());
+        let (ra, rb) = (a.walls.smallest.unwrap(), b.walls.smallest.unwrap());
+        assert!((ra.radius - rb.radius).abs() < 1e-9);
+        assert_eq!(
+            (a.walls.rounds, a.holes.count, a.pockets),
+            (b.walls.rounds, b.holes.count, b.pockets)
+        );
+        let (pa, pb) = (a.deepest.unwrap(), b.deepest.unwrap());
+        assert!((pa.depth - pb.depth).abs() < 1e-9);
+        // The deepest pockets are blind holes 6 across with flat floors, so
+        // the deepest point may be anywhere on one of their floors: on a
+        // floor of one of the model's, turned.
+        let own = turned_def.matrix();
+        assert!(
+            a.all_pockets
+                .iter()
+                .any(|p| (p.depth - pb.depth).abs() < 1e-9
+                    && own.transform_point3(p.at).distance(pb.at) < 6.0 + MEASURE_PITCH
+                    && (own.transform_point3(p.at).z - pb.at.z).abs() < 1e-9),
+            "{pb:?} {:?}",
+            a.all_pockets
+        );
+        let upside_down = load_job_model(Path::new("/"), &def([180.0, 0.0, 0.0]), 0.05).unwrap();
+        let m = upside_down.measures().unwrap();
+        assert_eq!(m.pockets, 0, "{:?}", m.deepest);
+        // A copy placed elsewhere is measured afresh, not as the model it
+        // came from.
+        let placed = drawn.placed_by(own).unwrap();
+        assert!(placed.measured.0.get().is_none());
     }
 }

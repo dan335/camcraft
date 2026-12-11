@@ -34,14 +34,14 @@ of work are [not planned](#not-planned).
 | [Drilling](#drilling)                         |    5 |       1 |
 | [Shared settings](#shared-settings)           |   12 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
-| [Models](#models)                             |    5 |       2 |
+| [Models](#models)                             |    6 |       2 |
 | [Setups and stock](#setups-and-stock)         |    7 |       3 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    7 |       2 |
 | [App](#app)                                   |    8 |       2 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   69 |      42 |
+| **All**                                       |   70 |      42 |
 
 ## What is next
 
@@ -432,6 +432,7 @@ operations.
 | A STEP file of several parts          | done        | A model may be one body of its file (`body = n`), its piece of the whole file face for face; the app asks, as such a file is added, for one model or one for each part, and splits a whole-file model into its parts, carrying its face picks ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
 | Arcs from the model's round edges     | partial     | A STEP model's own circles and arcs, however few points they are drawn in, and an ellipse followed as itself within half the tolerance; an STL model's fitted to its points ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
 | Fine tolerances on large curved parts | partial     | Held to 0.01 mm since ogeom 0.11 ([ogeom-rs#216](https://github.com/gilbertorconde/ogeom-rs/issues/216)), and a round whose edge stands a file's slop off it since 0.11.2 ([ogeom-rs#261](https://github.com/gilbertorconde/ogeom-rs/issues/261)). |
+| A model's measures                    | done        | Its smallest inside corners between walls and at a wall's foot, round and sharp, its smallest hole and its deepest pocket, with their places, seen from above as its job turns it; read from a STEP model's exact faces, estimated from an STL's triangles; worked out when first asked for, logged by `job` and `post` and in the JSON report's `models` ([0100](docs/decisions/0100-a-models-measures.md)). Not yet in the app's model panel. |
 
 ## Setups and stock
 

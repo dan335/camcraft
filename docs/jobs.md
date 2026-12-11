@@ -3448,6 +3448,52 @@ programs that failed a check, `1` a check failed (and, with `--post` or
 `--out`, nothing was written). A usage error ends `2` too
 ([docs/command-line.md](command-line.md#results-as-json) says each exactly).
 
+### What a model measures
+
+`job` and `post` log what each model measures for choosing a tool, before
+anything is generated, and `--json` gives the same in `models`
+([docs/command-line.md](command-line.md#a-model-models),
+[decision 0100](decisions/0100-a-models-measures.md)). Each is seen from
+above, as the job reads the model's file, turned and scaled as it says,
+before any layout:
+
+- **Inside corners between walls.** The smallest round one's radius, round
+  the tool's axis: a tool of a larger radius leaves it uncut. How many have
+  it, how many are round, and how many are sharp, which no turning tool cuts
+  square. Only a corner a tool from above can reach counts.
+- **Inside corners at a wall's foot.** The fillet between a wall and its
+  floor, which says a flat, bullnose or ball tool, and how many are sharp.
+- **The smallest hole.** A bore standing up that goes all the way round: its
+  diameter, whether it goes through, how many holes there are and how many go
+  through. A hole is not counted as a corner.
+- **The deepest pocket.** Where water poured from above would stand: its
+  depth from its rim, where it would overflow, to its lowest point; how wide
+  it is, the widest circle that fits in its deeper half; where its bottom
+  is; and how many pockets there are. A blind hole is a pocket too; a hole
+  through, and a slot open at a side, hold no water and are not.
+- **The lowest point below the top**, open sides and all.
+
+`camcraft job examples/rail-jig.camcraft` logs, for its model:
+
+```
+sled_base: measured from above, from its exact faces
+sled_base: inside corner between walls: smallest R2.54 mm, 44 of 44 round, at (153.3, 172.6, 12.4); 1 sharp, one at (235.5, 201.6, 42.4)
+sled_base: inside corner at a wall's foot: smallest R1.27 mm, 2 of 2 round, at (14.7, 130.3, 19.1); 2 sharp, one at (37.6, 202.1, 20.1)
+sled_base: smallest hole: 3.17 mm across, through, at (205.1, 114.8, 41.9); 12 holes, 12 through
+sled_base: deepest pocket: none
+sled_base: lowest point seen from above: 58.17 mm below the top
+```
+
+Its pockets go through it, so they hold no water and are no pockets.
+
+A STEP model's corners and holes are read from its exact faces, to the
+digit. An STL's, and those of a STEP face that came without an exact
+surface, are estimated from its triangles and say so: on the repository's
+parts they came within 0.1 % of the exact radius, but a small fillet made of
+few triangles can be missed. A pocket's depth is read from the triangles
+under it, exact where its floor and rim are flat; its width is to the
+grid's 0.25 mm, coarser for a model too large for a million columns.
+
 ## NC programs
 
 An NC program says everything of one machine

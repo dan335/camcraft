@@ -6,6 +6,7 @@ the same notes at more length.
 
 ## Unreleased
 
+<<<<<<< HEAD
 **A new setup is zeroed on the bed.** Its work zero is now at the bottom,
 front-left corner of the stock, where the stock sits on the bed, not on its
 top. Touch the tool off on the bed. The same corner is used when you change
@@ -16,6 +17,19 @@ on the top but touched off on the bed cuts a stock's thickness too deep. A
 program zeroed on the bottom but touched off on the top cuts a stock's
 thickness too high, in the air. Setups already saved keep their work zero,
 and no program changes.
+
+**A model's measures help you choose a tool.** For each model, `job` and
+`post` now say what a tool coming down from above has to fit, as the model
+lies in the job. The tightest corner between two walls says how large a tool
+can be and still cut that corner fully. Where a wall meets the floor, they
+say whether the corner is sharp or rounded, and how round. They give the
+smallest hole and whether it goes through. They give the deepest pocket:
+how deep it is and how wide. A STEP model's measures are exact. An STL
+model's are estimated from its triangles, and the lines say "about". The JSON
+report has the same figures under a new key, `models`. Nothing is measured
+until it is asked for, so a job opens as fast as before. No program changes.
+[Decision 0100](docs/decisions/0100-a-models-measures.md) says how they are
+found.
 
 **How a finish meets the wood's grain**, where the stock says which way its
 grain runs ([decision 0097](docs/decisions/0097-cut-by-the-grain.md)): for

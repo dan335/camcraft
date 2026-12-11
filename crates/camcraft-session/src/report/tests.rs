@@ -210,6 +210,14 @@ fn full() -> Document {
             }),
         }),
     };
+    let corners = CornersReport {
+        smallest_radius_mm: Some(3.0),
+        smallest_at: Some(glam::DVec3::ONE.into()),
+        smallest_count: 4,
+        round: 4,
+        sharp: 1,
+        sharp_at: Some(glam::DVec3::ONE.into()),
+    };
     Document {
         format: FORMAT,
         camcraft: "0.0.0".into(),
@@ -217,6 +225,29 @@ fn full() -> Document {
         file: "job.camcraft".into(),
         passed: true,
         error: Some("an error".into()),
+        models: vec![ModelReport {
+            model: "part".into(),
+            measures: Some(MeasuresReport {
+                exact: true,
+                wall_corners: corners,
+                foot_corners: corners,
+                holes: HolesReport {
+                    smallest_diameter_mm: Some(6.0),
+                    smallest_at: Some(glam::DVec3::ONE.into()),
+                    smallest_through: Some(false),
+                    count: 1,
+                    through: 0,
+                },
+                pockets: PocketsReport {
+                    deepest_mm: Some(10.0),
+                    width_mm: Some(20.0),
+                    deepest_at: Some(glam::DVec3::ONE.into()),
+                    count: 1,
+                    pitch_mm: 0.25,
+                },
+                below_top_mm: 10.0,
+            }),
+        }],
         setups: vec![SetupReport {
             setup: "top".into(),
             machine: Some("router".into()),
@@ -286,6 +317,38 @@ fn full() -> Document {
             difference_mm: [0.0; 4],
             map: vec![" . ".into()],
         }],
+    }
+}
+
+/// A model's measures are reported as they were worked out, and logged a
+/// line for each.
+#[test]
+fn a_models_measures_are_reported() {
+    let path = crate::test_support::fixture("ops_block.step");
+    let model = crate::model::load_model(&path, None, None, 0.05).unwrap();
+    let report = model_report("block", &model);
+    assert_eq!(report.model, "block");
+    let m = model.measures().unwrap();
+    let r = report.measures.unwrap();
+    assert_eq!(
+        r.wall_corners.smallest_radius_mm,
+        m.walls.smallest.map(|c| c.radius)
+    );
+    assert_eq!(r.wall_corners.round, 4);
+    assert_eq!(r.holes.count, 3);
+    assert_eq!(r.pockets.deepest_mm, m.deepest.map(|p| p.depth));
+    assert_eq!(r.below_top_mm.to_bits(), m.below_top.to_bits());
+    let lines = measure_lines(m);
+    for start in [
+        "inside corner between walls: smallest R6.00 mm, 4 of 4 round",
+        "inside corner at a wall's foot: none round; 4 sharp",
+        "smallest hole: 6.00 mm across, not through",
+        "deepest pocket: 12.00 mm deep",
+    ] {
+        assert!(
+            lines.iter().any(|l| l.starts_with(start)),
+            "{start}: {lines:#?}"
+        );
     }
 }
 

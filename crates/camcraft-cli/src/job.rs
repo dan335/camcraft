@@ -14,8 +14,8 @@ use camcraft_session::{
 
 use crate::args::JobArgs;
 use crate::{
-    Fallible, check_gate, explain, log_notes, log_run, read_job_saying, report_checks,
-    report_program, setup_named,
+    Fallible, check_gate, explain, log_measures, log_notes, log_run, read_job_saying,
+    report_checks, report_program, setup_named,
 };
 
 /// Run the setups of the job `args` name, check each, and write its NC
@@ -103,6 +103,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         .map_err(explain)?;
     for (name, model) in &loaded.models {
         log_notes(Some(name), model);
+        log_measures(Some(name), model, doc);
     }
     let models = models_of(&loaded);
 

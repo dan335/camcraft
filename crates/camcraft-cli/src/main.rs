@@ -30,7 +30,7 @@ use camcraft_core::job::{Job as JobSpec, Setup};
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::fs::write_atomically;
-use camcraft_session::report::Document;
+use camcraft_session::report::{self, Document};
 use camcraft_session::{Model, Passed, Program, Ran, SessionError, gate, open_job};
 use clap::Parser;
 
@@ -126,6 +126,24 @@ fn log_notes(name: Option<&str>, model: &Model) {
             Some(name) => tracing::info!("{name}: {n}"),
             None => tracing::info!("{n}"),
         }
+    }
+}
+
+/// Log what `model`, named `name` (`model` where it has none), measures for
+/// choosing a tool, and put it in the document where there is one: worked
+/// out here, as a model's measures are only when asked for.
+fn log_measures(name: Option<&str>, model: &Model, doc: &mut Option<Document>) {
+    let name = name.unwrap_or("model");
+    match model.measures() {
+        Some(m) => {
+            for line in report::measure_lines(m) {
+                tracing::info!("{name}: {line}");
+            }
+        }
+        None => tracing::info!("{name}: nothing to measure"),
+    }
+    if let Some(doc) = doc.as_mut() {
+        doc.models.push(report::model_report(name, model));
     }
 }
 

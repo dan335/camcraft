@@ -76,9 +76,29 @@ was given it. No other path of the computer it ran on is in it.
 | `file` | The job file, or for `post` the model, as it was given. |
 | `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |
 | `error` | What stopped the command, in the sentence the log says; `null` where nothing did. |
+| `models` | Each model the command loaded, with what it measures (below). Added after 0.23.0. |
 | `setups` | Each setup run, once for each machine it was generated for, in the order they ran (below). |
 | `programs` | Each NC program the command kept to (below). `post` gives one, named `post`. |
 | `compared` | Each comparison `compare` made (below); empty for the others. |
+
+### A model: `models[]`
+
+What a model measures for choosing a tool, seen from above as its job reads
+its file, turned and scaled as the job says, before any layout
+([decision 0100](decisions/0100-a-models-measures.md),
+[jobs.md](jobs.md#what-a-model-measures)). Its points are in the model's own
+frame, not a setup's. The log says the same, a line for each.
+
+| Key | What it is |
+|-----|------------|
+| `model` | Its name in the job; `model` for `post`'s. |
+| `measures` | What it measures, below; `null` for a model with nothing to measure. |
+| `measures.exact` | Whether its corners and holes were read from exact faces, as a STEP file's are; `false` where they are estimated from its triangles, as an STL's are. |
+| `measures.wall_corners` | Inside corners between walls, round the tool's axis: `smallest_radius_mm` of the round ones and `smallest_at`, a point on it; `smallest_count` with that radius; `round`, how many are round; `sharp`, how many are sharp, and `sharp_at`, a point on one. Only corners a tool from above can reach count. `null` where there is none. |
+| `measures.foot_corners` | Inside corners at a wall's foot, between it and the floor, the same keys. |
+| `measures.holes` | Bores standing up that go all the way round: `smallest_diameter_mm`, `smallest_at` the middle of its top, `smallest_through` whether it goes through the model; `count`, and `through`, how many go through. A blind hole is a pocket too. |
+| `measures.pockets` | Where water poured from above would stand: the deepest one's depth from its rim to its lowest point, `deepest_mm`; `width_mm`, the widest circle that fits in its deeper half; `deepest_at`, its lowest point; `count`; and `pitch_mm`, the grid they were found on, 0.25 or coarser for a large model. |
+| `measures.below_top_mm` | How far the lowest point seen from above is below the top, open sides and all. |
 
 ### A setup's run: `setups[]`
 

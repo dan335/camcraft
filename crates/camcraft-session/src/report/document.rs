@@ -35,6 +35,8 @@ pub struct Document {
     /// What stopped the command, in the sentence the command line says it
     /// in: `null` where nothing did.
     pub error: Option<String>,
+    /// Each model the command loaded, by name, with what it measures.
+    pub models: Vec<ModelReport>,
     /// Each setup run, once for each machine it was generated for, in the
     /// order they ran.
     pub setups: Vec<SetupReport>,
@@ -55,6 +57,7 @@ impl Document {
             file: slashed(file),
             passed: false,
             error: None,
+            models: Vec::new(),
             setups: Vec::new(),
             programs: Vec::new(),
             compared: Vec::new(),
@@ -745,6 +748,84 @@ pub struct FileReport {
     pub lines: u64,
     /// Its blocks that move the machine.
     pub motion_blocks: u64,
+}
+
+/// A model the command loaded, and what it measures for choosing a tool
+/// ([decision 0100](../../../docs/decisions/0100-a-models-measures.md)).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ModelReport {
+    /// Its name in the job; `model` for `post`'s.
+    pub model: String,
+    /// Its measures, seen from above as its job reads its file, its points
+    /// in the model's own frame, not a setup's; `null` for a model with
+    /// nothing to measure.
+    pub measures: Option<MeasuresReport>,
+}
+
+/// A model's measures, seen from above.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MeasuresReport {
+    /// Whether its corners and holes were read from exact faces; `false`
+    /// where they are estimated from its triangles, as an STL's are.
+    pub exact: bool,
+    /// Inside corners between walls, round the tool's axis.
+    pub wall_corners: CornersReport,
+    /// Inside corners at the foot of a wall, between it and the floor.
+    pub foot_corners: CornersReport,
+    /// Its holes.
+    pub holes: HolesReport,
+    /// Its pockets.
+    pub pockets: PocketsReport,
+    /// How far its lowest point seen from above is below its top.
+    pub below_top_mm: f64,
+}
+
+/// Inside corners of one kind a tool from above can reach.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CornersReport {
+    /// The smallest round one's radius; `null` where none is round.
+    pub smallest_radius_mm: Option<f64>,
+    /// A point on it.
+    pub smallest_at: Option<Point>,
+    /// How many have that radius.
+    pub smallest_count: u32,
+    /// How many are round.
+    pub round: u32,
+    /// How many are sharp.
+    pub sharp: u32,
+    /// A point on one sharp one; `null` where none is.
+    pub sharp_at: Option<Point>,
+}
+
+/// A model's holes, their axes up.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct HolesReport {
+    /// The smallest one's diameter; `null` where there is none.
+    pub smallest_diameter_mm: Option<f64>,
+    /// The middle of its top.
+    pub smallest_at: Option<Point>,
+    /// Whether it goes through the model.
+    pub smallest_through: Option<bool>,
+    /// How many holes.
+    pub count: u32,
+    /// How many go through.
+    pub through: u32,
+}
+
+/// A model's pockets: where water poured on it from above would stand.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct PocketsReport {
+    /// The deepest one's depth, from its rim, where it would overflow, to its
+    /// lowest point; `null` where there is none.
+    pub deepest_mm: Option<f64>,
+    /// How wide it is: the widest circle that fits in its deeper half.
+    pub width_mm: Option<f64>,
+    /// Its lowest point.
+    pub deepest_at: Option<Point>,
+    /// How many pockets.
+    pub count: u32,
+    /// The grid they were found on.
+    pub pitch_mm: f64,
 }
 
 /// One operation's program compared with another (`compare`).
