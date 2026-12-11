@@ -864,7 +864,7 @@ mod tests {
             assert_eq!(h.state().motion, Some(kind.motion), "{}", kind.name);
             assert_eq!(fields(&h), 7, "{}: a field a figure", kind.name);
             assert!(
-                h.query_by_label_contains(&format!("The figures of “{}”", kind.name))
+                h.query_by_label_contains(&format!("These are the figures of “{}”", kind.name))
                     .is_some(),
                 "says whose they are"
             );

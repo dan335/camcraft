@@ -21,7 +21,7 @@ topics! {
     FACE_DOWN: "Face down",
         "Click a flat face in the view to turn it down, onto the table. The model's middle keeps its X and Y and its lowest point its height.";
     ADD_PART: "Add model",
-        "Puts a model already in the job into this layout, where its file has it; select it after to move it. A model can be in several layouts, placed differently in each.";
+        "Puts a model already in the job into this layout, where its file has it. Select it to move it. A model can be in several layouts, placed differently in each.";
     SIZE: "Size",
         "Its length along X, Y and Z as its file has it. A layout that turns it changes how it lies there, not this.";
     KIND: "Kind",
