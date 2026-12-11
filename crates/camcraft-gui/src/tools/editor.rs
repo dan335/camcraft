@@ -44,7 +44,7 @@ const CUTTER_FIELDS: [&str; 7] = [
 const HOLDER_FIELDS: [&str; 4] = ["shank_diameter", "stickout", "overall_length", "holder"];
 
 /// What a value left out reads as.
-const NOT_GIVEN: &str = "not given";
+const NOT_SET: &str = "not set";
 
 /// The tabs, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,18 +63,18 @@ impl Page {
         match self {
             Self::General | Self::Cutter => None,
             Self::Holder => Some(
-                "The holder grips the tool in the spindle, such as an ER20 collet chuck. Its \
-                 shape, with the shank and how far the tool sticks out, is checked so it never \
-                 hits the stock or a fixture.",
+                "The holder grips the tool in the spindle. An ER20 collet chuck is one. \
+                 camcraft checks the holder, the shank and how far the tool sticks out, so \
+                 that none of them hits the stock or a fixture.",
             ),
             Self::Presets => Some(
-                "A preset is a named set of speeds and feeds kept with this tool, for one \
-                 material. An operation that uses the tool can choose one, which copies its \
-                 values into it.",
+                "A preset is a named set of speeds and feeds saved with this tool, for one \
+                 stock material. An operation that uses this tool can choose a preset, and \
+                 its values are copied into the operation.",
             ),
             Self::Post => Some(
-                "What the NC program says for this tool: its tool number, which way the \
-                 spindle turns, and the coolant it asks for.",
+                "These settings go into the NC program for this tool: its tool number, \
+                 which way the spindle turns, and the coolant to turn on.",
             ),
         }
     }
@@ -228,7 +228,7 @@ fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
             &mut tool.material,
             &[None, Some(ToolMaterial::Carbide), Some(ToolMaterial::Hss)],
             |m| match m {
-                None => NOT_GIVEN,
+                None => NOT_SET,
                 Some(ToolMaterial::Carbide) => "carbide",
                 Some(ToolMaterial::Hss) => "HSS",
             },
@@ -239,14 +239,14 @@ fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
             .chain(Coating::ALL.map(Some))
             .collect();
         choice::select(ui, "coating", &mut tool.coating, &choices, |c| {
-            c.map_or(NOT_GIVEN, Coating::name)
+            c.map_or(NOT_SET, Coating::name)
         });
     });
     d.row(ui, &lib::CENTRE_CUTTING, "centre_cutting", |ui| {
         choice::segmented(
             ui,
             &mut tool.centre_cutting,
-            &[(None, "Not said"), (Some(true), "Yes"), (Some(false), "No")],
+            &[(None, "Not sure"), (Some(true), "Yes"), (Some(false), "No")],
         );
     });
 }
@@ -352,7 +352,7 @@ fn cutter(
         });
     }
     row(ui, d, &lib::FLUTES, errors, "flutes", |ui| {
-        choice::optional(ui, &mut tool.flutes, 2, NOT_GIVEN, |ui, f| {
+        choice::optional(ui, &mut tool.flutes, 2, NOT_SET, |ui, f| {
             ui.add(m.field(f, Quantity::Count).within(limits::FLUTES));
         });
     });
@@ -418,7 +418,7 @@ fn holder(
                 name: String::new(),
                 segments: vec![HolderSegment::cylinder(32.0, 20.0)],
             };
-            choice::optional(ui, &mut tool.holder, default, NOT_GIVEN, |ui, h| {
+            choice::optional(ui, &mut tool.holder, default, NOT_SET, |ui, h| {
                 ui.add(
                     field::text(&mut h.name)
                         .hint("name, e.g. ER20")
@@ -633,8 +633,8 @@ fn presets(
     });
     if tool.presets.is_empty() {
         ui.label(widgets::hint_text(
-            "None yet. A preset is a named set of speeds and feeds, \
-             e.g. Roughing and Finishing, that an operation copies.",
+            "No presets yet. Add one for each way you use this tool, for example \
+             Roughing and Finishing.",
         ));
     }
 
@@ -675,14 +675,15 @@ fn presets(
         row.label(egui::RichText::new(name).color(color));
         if i == 0 {
             widgets::tag(&mut row, "default").on_hover_text(
-                "A new operation with this tool gets this preset where none is for its stock's \
-                 material.",
+                "A new operation with this tool uses this preset when no other preset is for \
+                 its stock's material.",
             );
         }
         // Picked, its row has its buttons, and its card says it was worked out.
         if p.worked_out && !(on && editable) {
-            widgets::tag(&mut row, "worked out")
-                .on_hover_text("Worked out by camcraft, and not changed since.");
+            widgets::tag(&mut row, "worked out").on_hover_text(
+                "camcraft worked out this preset, and it has not been changed since.",
+            );
         }
         row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if on && editable {
@@ -890,12 +891,12 @@ fn preset_fields(
             let choices: Vec<Option<Grade>> =
                 std::iter::once(None).chain(Grade::ALL.map(Some)).collect();
             choice::select(ui, "preset-grade", &mut p.grade, &choices, |g| {
-                g.map_or("mild, as not said", Grade::name)
+                g.map_or("not set, so mild", Grade::name)
             });
         });
     }
     row(ui, d, &lib::PRESET_SPINDLE, errors, "presets.rpm", |ui| {
-        choice::optional(ui, &mut p.rpm, tool_rpm, NOT_GIVEN, |ui, rpm| {
+        choice::optional(ui, &mut p.rpm, tool_rpm, NOT_SET, |ui, rpm| {
             ui.add(m.field(rpm, Quantity::Speed).within(limits::RPM));
         });
     });
@@ -961,7 +962,7 @@ fn preset_fields(
         errors,
         "presets.ramp_angle",
         |ui| {
-            choice::optional(ui, &mut p.ramp_angle, 3.0, NOT_GIVEN, |ui, a| {
+            choice::optional(ui, &mut p.ramp_angle, 3.0, NOT_SET, |ui, a| {
                 ui.add(m.field(a, Quantity::Angle).within(job_limits::RAMP_ANGLE));
             });
         },
@@ -995,7 +996,7 @@ fn preset_fields(
                 ui,
                 &mut p.stock_to_leave,
                 StockToLeave::default(),
-                NOT_GIVEN,
+                NOT_SET,
                 |ui, s| {
                     // Whichever operation it is applied to checks it with its tool.
                     let least = StockToLeave {
@@ -1067,7 +1068,7 @@ pub fn chip_load_row<T: Serialize + DeserializeOwned>(
                 widgets::hint(ui, "needs the tool's flutes");
             }
             _ => {
-                widgets::hint(ui, "needs a spindle speed and cutting feed");
+                widgets::hint(ui, "needs a spindle speed and a cutting feed");
             }
         }
     });
@@ -1098,7 +1099,7 @@ pub fn feed_per_rev_row<T: Serialize + DeserializeOwned>(
             }
         }
         _ => {
-            widgets::hint(ui, "needs a spindle speed and a feed down");
+            widgets::hint(ui, "needs a spindle speed and a plunge feed");
         }
     });
 }
@@ -1162,7 +1163,7 @@ fn opt_length<T: Serialize + DeserializeOwned>(
     field: &str,
 ) {
     row(ui, d, topic, errors, field, |ui| {
-        choice::optional(ui, value, start, NOT_GIVEN, |ui, v| {
+        choice::optional(ui, value, start, NOT_SET, |ui, v| {
             let f = m.field(v, Quantity::Length).within(range);
             let f = match held.0 {
                 Some(least) => f.at_least(least),
@@ -1209,7 +1210,7 @@ fn opt_feed<T: Serialize + DeserializeOwned>(
     field: &str,
 ) {
     row(ui, d, topic, errors, field, |ui| {
-        choice::optional(ui, value, 1000.0, NOT_GIVEN, |ui, v| {
+        choice::optional(ui, value, 1000.0, NOT_SET, |ui, v| {
             ui.add(m.field(v, Quantity::Feed).within(limits::PRESET));
         });
     });

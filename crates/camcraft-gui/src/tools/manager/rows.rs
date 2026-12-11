@@ -83,7 +83,7 @@ impl ToolManager {
                 }
                 ui.label(
                     egui::RichText::new(
-                        "Select a tool to edit it; drag it onto a folder to move it.",
+                        "Select a tool to change it. Drag it onto a folder to move it.",
                     )
                     .color(theme::egui_color(theme::text_4())),
                 );
@@ -138,7 +138,7 @@ impl ToolManager {
         let (title, detail) = if self.filter.is_empty() {
             (
                 "No tools here",
-                "Add one, or import a tool maker's CSV library.",
+                "Add a tool, or import a tool maker's CSV library.",
             )
         } else {
             (

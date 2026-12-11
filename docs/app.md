@@ -1610,10 +1610,10 @@ tool picker opens, and, with a shared folder, as the app comes to the front.
 Tools are grouped in
 folders that nest (a folder per machine, say); drag a tool onto a folder, or use
 Move to. Tools carry the detail a cut needs: flutes, lengths, shank, stickout,
-holder, material, whether it cuts at its centre (*Centre cutting*: said no, a
-run that plunges it into material fails, CC120) and vendor, with a scale
+holder, material, whether it cuts at its centre (*Centre cutting*: answered No, a
+run that plunges it into the stock fails, CC120; *Not sure* leaves it unchecked) and vendor, with a scale
 drawing and per-field checks. A value
-left out reads "not given". A holder is sections from its face up, each a
+left out reads "not set". A holder is sections from its face up, each a
 cylinder or a taper (*Ø* to *to Ø*); **Standard…** puts one of the built-in
 holders on the tool, to change there. The drawing is the whole tool as it is
 held, and so is playback's. The Holder, Presets and Post tabs each say first,

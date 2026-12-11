@@ -172,7 +172,7 @@ impl ToolPicker {
                     }
                     if from_library {
                         ui.label(hint_text(
-                            "This is the tool library's tool: change it in the Tools window, and the change applies to every job that uses it.",
+                            "This tool is in the tool library. Change it in the Tools window, and the change applies to every job that uses it.",
                         ));
                     }
                 },
@@ -248,7 +248,7 @@ impl ToolPicker {
         let rows = self.rows(job, library);
         if rows.is_empty() {
             ui.label(hint_text(match self.source {
-                Source::Job => "The job has no tools yet: choose one from the library.",
+                Source::Job => "This job has no tools yet. Choose one from the library.",
                 Source::Library(_) => "No tools here. Add them in the tool library.",
             }));
             return;
@@ -343,12 +343,12 @@ impl ToolPicker {
         }
         if offered.is_empty() {
             ui.label(hint_text(
-                "This tool has no presets; the operation keeps its speeds and feeds.",
+                "This tool has no presets. The operation keeps its speeds and feeds.",
             ));
             return;
         }
         ui.label("Preset");
-        let none = "none: keep the operation's";
+        let none = "none, keep the operation's";
         let choices: Vec<Option<String>> = offered
             .iter()
             .map(|p| Some(p.name.clone()))

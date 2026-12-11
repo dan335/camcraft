@@ -52,15 +52,15 @@ use crate::undo::Edited;
 use rows::Sort;
 
 /// Why nothing in the System library can be changed, and what to do instead.
-const LOCKED: &str = "The System library can't be changed; pick one of your own folders, \
-                      or copy a bit into one";
+const LOCKED: &str = "You can't change the System library. Choose one of your folders, or \
+                      copy a bit into one.";
 
 /// What copying a System library bit out is called.
 const COPY_OUT: &str = "Copy to my library";
 
 /// Where a System library bit's copy goes, said on the button.
 fn copy_out_hint(to: &[String]) -> String {
-    format!("A copy to change, in {}", folder_label(to))
+    format!("Makes a copy you can change, in {}", folder_label(to))
 }
 
 /// The last thing that happened, for the status bar: how it went, a line short
@@ -464,8 +464,8 @@ impl ToolManager {
                         "Import…",
                     )
                     .on_hover_text(
-                        "Import tools from a tool library CSV file, as tool makers publish them, \
-                             into the folder showing",
+                        "Import tools into the folder shown, from a tool library CSV file as \
+                             tool makers publish them",
                     )
                     .on_disabled_hover_text(LOCKED)
                     .clicked()
@@ -499,7 +499,7 @@ impl ToolManager {
             // back, or to take what another computer wrote.
             if level == Level::Err
                 && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Read again")
-                    .on_hover_text("Reads the library from its file. Changes not saved are lost.")
+                    .on_hover_text("Reads the library again from its file. You lose changes that are not saved.")
                     .clicked()
             {
                 self.reload();
@@ -539,7 +539,7 @@ impl ToolManager {
                 ui,
                 Icon::Search,
                 "No tool selected",
-                "Pick one from the list to see and edit it.",
+                "Choose one from the list to see and change it.",
                 |_| {},
             );
             return;
@@ -581,7 +581,7 @@ impl ToolManager {
             ui.add_space(theme::SPACE_2);
             ui.horizontal(|ui| {
                 ui.label(widgets::hint_text(
-                    "Part of the System library, which can't be changed.",
+                    "This is in the System library, so you can't change it.",
                 ));
                 if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Copy), COPY_OUT)
                     .on_hover_text(copy_out_hint(&self.own_folder()))
