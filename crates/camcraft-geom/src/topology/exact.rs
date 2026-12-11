@@ -17,8 +17,10 @@
 //! chain's own points, so they follow the chain however it is numbered or
 //! placed.
 //!
-//! Nothing reads these yet: the fit decides everything it decided before
-//! (decision 0044).
+//! The fit still decides everything it decided before (decision 0044). The
+//! measures, the Round operation and a setup's faces read these where a
+//! model has them. A STEP file's importer gives them, and so does a shape the
+//! job makes ([`crate::shapes`]).
 
 use std::f64::consts::{PI, TAU};
 

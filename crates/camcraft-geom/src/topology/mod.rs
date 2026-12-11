@@ -112,7 +112,8 @@ pub struct Face {
     /// The surface it exactly lies on, as the file's kernel gave it; `None` for
     /// a model with no kernel behind it, such as an STL file, for a face the
     /// kernel could not say, and for a body placed with a scale that differs
-    /// between directions. Read by nothing yet: [`kind`](Self::kind) decides.
+    /// between directions. [`kind`](Self::kind) still decides what the fit
+    /// decides; the measures and the Round operation read this.
     pub surface: Option<FaceSurface>,
 }
 

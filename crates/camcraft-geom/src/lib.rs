@@ -45,6 +45,7 @@ pub const MM_PER_INCH: f64 = 25.4;
 
 pub mod arc;
 pub mod mesh;
+pub mod shapes;
 pub mod synthetic;
 
 pub mod bvh;
