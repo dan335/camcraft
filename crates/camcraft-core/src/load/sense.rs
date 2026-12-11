@@ -20,7 +20,9 @@
 //!   the way it goes or the left: where its end cuts by where that cut
 //!   lies, where only its side does by the side's
 //!   ([`Met::sides`](super::engagement::Met)); with a clockwise spindle, on
-//!   the right is climb ([`CLIMB`]).
+//!   the right is climb ([`CLIMB`]), with a counter-clockwise one on the
+//!   left. A pass its strategy lays whichever way the one before left the
+//!   tool, as lines back and forth are, is not held to the way asked.
 //! - **Turning back.** Consecutive moves in material whose ways differ by
 //!   more than a right angle, and the time the machine slows in material: a
 //!   figure only, as an offset pocket turns back at every ring by design.
@@ -35,7 +37,7 @@ use glam::DVec3;
 
 use super::engagement::{Engagement, deeper_than};
 use super::grain::SurfaceTravel;
-use crate::job::CutDirection;
+use crate::job::{CutDirection, SpindleDirection};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 
@@ -190,6 +192,10 @@ pub struct Asked {
     pub finishing: bool,
     /// Whether it drills: its plunge is its cut.
     pub drills: bool,
+    /// Which way its tool's spindle turns, seen from above: which side of
+    /// the way it goes is climbing, the right turning clockwise ([`CLIMB`]),
+    /// the left the other way.
+    pub spindle: SpindleDirection,
 }
 
 /// One helix or ramp entry that met material.
@@ -250,8 +256,8 @@ pub struct Sense {
     /// where each comes back to the material, in seconds: what staying down
     /// could have saved at most, as none of it cuts.
     pub needless_seconds: f64,
-    /// How long it cuts on each side, in seconds,
-    /// by [`SIDES`].
+    /// How long it cuts on each side, in seconds, by [`SIDES`] as a
+    /// clockwise spindle has them: climbing, conventional, both.
     pub sides: [f64; 3],
     /// Whether its sides are read at the surface it makes, as a finish's
     /// are where what it left is known ([`SurfaceTravel`]), rather than from
@@ -259,9 +265,14 @@ pub struct Sense {
     pub at_surface: bool,
     /// How many passes, runs of cuts, cut anything.
     pub passes: usize,
-    /// The first move of each pass that spends more than half its cutting
-    /// on the side it was not asked to, what it cuts on both sides counting
-    /// as not, with that share; only where it is asked to cut one way.
+    /// How many of them are held to the way it is asked to cut: none where
+    /// it is asked no one way, else every one but those its strategy lays
+    /// whichever way the one before left the tool, as lines cut back and
+    /// forth are ([`Facts::held_to_way`](crate::path::toolpath::Facts::held_to_way)).
+    pub held: usize,
+    /// The first move of each pass held to the way asked that spends more
+    /// than half its cutting on the side it was not asked to, what it cuts
+    /// on both sides counting as not, with that share.
     pub against: Vec<(usize, f64)>,
     /// How many times it turns back in material, by the kind of the move
     /// after ([`Kind::index`]).
@@ -299,6 +310,25 @@ pub fn seconds_of(path: &Toolpath, planned: Option<&Planned>) -> Vec<f64> {
             m.length(from) / rate * 60.0
         })
         .collect()
+}
+
+/// Whether each move of `path` is of a pass held to the way its operation
+/// asks, by its place: every one but those of a pass its strategy told is
+/// not ([`Facts::held_to_way`](crate::path::toolpath::Facts::held_to_way)).
+fn held_moves(path: &Toolpath) -> Vec<bool> {
+    let mut held = vec![true; path.moves().len()];
+    for span in path.spans() {
+        if span.facts.held_to_way == Some(false) {
+            for slot in held
+                .get_mut(span.join.start..span.body.end)
+                .into_iter()
+                .flatten()
+            {
+                *slot = false;
+            }
+        }
+    }
+    held
 }
 
 /// The share of move `i` in material, by its samples.
@@ -343,19 +373,32 @@ impl Sense {
             at_surface: surface.is_some(),
             ..Self::default()
         };
-        // How many of move `i`'s samples cut on each side, by `SIDES`: at
-        // the surface, climbing on the side climbing is, `CLIMB`, the right,
-        // whichever way the spindle turns.
+        // How many of move `i`'s samples cut on each side, by `SIDES`, as a
+        // clockwise spindle has them: climbing on the side climbing is,
+        // `CLIMB`, the right, whichever way the spindle turns. At the surface,
+        // as its reading says; from where the cut lies, the sides turned
+        // over for a spindle turning counter-clockwise, which climbs with the
+        // material on its left.
+        let turned_over = asked.spindle == SpindleDirection::CounterClockwise;
         let sides_of = |i: usize| match surface {
             Some(s) => {
                 let [climbing, across, conventional] = s.of_move(i);
                 [climbing, conventional, across]
             }
-            None => met.met(i).sides,
+            None => {
+                let [right, left, both] = met.met(i).sides;
+                if turned_over {
+                    [left, right, both]
+                } else {
+                    [right, left, both]
+                }
+            }
         };
         let from_of = |i: usize| i.checked_sub(1).and_then(|k| moves.get(k)).map(|m| m.to);
         let mut slowing = planned.map(|_| 0.0);
         let mut pass: Option<(usize, [f64; 3])> = None;
+        let held = held_moves(path);
+        let held_at = |i: usize| held.get(i).copied().unwrap_or(true);
         for (i, m) in moves.iter().enumerate() {
             let Some(from) = from_of(i) else { continue };
             let t = time(i);
@@ -403,7 +446,7 @@ impl Sense {
                     }
                 }
             } else if let Some(p) = pass.take() {
-                out.end_pass(p, asked);
+                out.end_pass(p, held_at(p.0), asked);
             }
             out.turn(moves, i, met);
             if asked.finishing {
@@ -411,7 +454,7 @@ impl Sense {
             }
         }
         if let Some(p) = pass.take() {
-            out.end_pass(p, asked);
+            out.end_pass(p, held_at(p.0), asked);
         }
         out.slowing = slowing;
         out.entries = entries(moves, met, seconds);
@@ -449,10 +492,10 @@ impl Sense {
     }
 
     /// A pass ends: count it, where it cuts, and where it is asked to cut
-    /// one way, whether it spends more than half its cutting the other way,
-    /// what it cuts on both sides or ahead counting as not against it: most
-    /// of a pass is most of what it cuts.
-    fn end_pass(&mut self, (first, sides): (usize, [f64; 3]), asked: &Asked) {
+    /// one way and `held` to that way, whether it spends more than half its
+    /// cutting the other way, what it cuts on both sides or ahead counting
+    /// as not against it: most of a pass is most of what it cuts.
+    fn end_pass(&mut self, (first, sides): (usize, [f64; 3]), held: bool, asked: &Asked) {
         let [right, left, both] = sides;
         let cutting = right + left + both;
         if cutting <= 0.0 {
@@ -464,6 +507,10 @@ impl Sense {
             Some(CutDirection::Conventional) => right,
             _ => return,
         };
+        if !held {
+            return;
+        }
+        self.held += 1;
         let share = other / cutting;
         if share > 0.5 {
             self.against.push((first, share));

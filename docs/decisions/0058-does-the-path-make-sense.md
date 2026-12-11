@@ -150,6 +150,46 @@ operations read.
    at 100%, and the sheet's cut out, 11 of 23, neither true (2026-12-11).
    A slot cuts on both sides, the part's wall and the waste's alike, and
    is read so: which of its walls is the part's the stock does not say.
+
+   Only a pass held to the way asked is held to it (from 2026-12-11). A
+   strategy that lays a pass whichever way the one before it left the
+   tool, as lines back and forth are, tells its pass so
+   (`Facts::held_to_way`, decision 0046), and the reading counts it among
+   the passes that cut but neither among those held to the way nor among
+   those against it; the note counts the passes held. A grain finish is
+   asked a way for its turns round the steep rings (decision 0067), and its
+   lines over the gentle ground go back and forth: the held grain job's 15
+   of 125 passes noted, every one at 100%, were 15 of its lines, and none
+   was true. Of its 2 turns, the one round the dish's outside is now noted
+   at 99%, which is true: it goes round the way that climbs a hollow's
+   wall, and round the outside the surface is inside it, as for the 3D
+   spiral round a boss (the dish's 61%). Parallel, radial, morph, project,
+   facing, slot, trace, chamfer and engraving are asked no way and are
+   never read for one; a scallop or a contour asked both ways is not either.
+
+   With a tool whose spindle turns counter-clockwise, a left-hand cutter's,
+   climbing has the material on the left, and the strategies lay it so
+   (`SpindleDirection::keeps_on_right`). The reading by the chip took the
+   right as climbing whatever the spindle, so every pass of such a tool
+   laid to climb read conventional and was noted (until 2026-12-11); its
+   sides are now turned over first (`Asked::spindle`), and the note says
+   which way the spindle turns. Read at the surface, the edge's way was
+   always the spindle's (`edge_way`).
+   `a_counter_clockwise_spindle_climbs_with_the_material_on_its_left` and
+   the counter-clockwise case of
+   `a_finish_is_held_to_its_way_at_the_surface_it_makes` hold both.
+
+   The held passes job's flat, 1 of 3 at 73%, is true. The pass is a ring
+   round a piece of floor 1.2 by 2.2 mm (the tool's centre) in a corner by
+   the pocket's wall and the dome, helixed down to and cut once at Z10,
+   clockwise. A flat finish clears each piece of floor as pocket clearing
+   clears a level, in rings in from its edges wound with the material still
+   to clear inside them on the right, which climbs that chip; but for a
+   finish the wall the ring along the edge meets is outside it, on its
+   left: conventional at the surface and to the chip the side takes off the
+   wall alike. Its other two rings are wound so too, and are not mostly
+   conventional. Winding a flat's rings the other way is a change to the
+   strategy, and to the job's program, and is left to be decided.
 6. **Turning back**: consecutive moves at a feed, both in material, whose
    ways where they meet, an arc's tangent, are more than a right angle
    apart; counted by the kind of the move turned into, and the time moves in

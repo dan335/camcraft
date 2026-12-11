@@ -5,7 +5,7 @@
 //! definition; a measure with neither is a figure only, in the app.
 
 use camcraft_core::fixtures::{Fixtures, Held};
-use camcraft_core::job::{CutDirection, Job, Links, Operation, StrategySpec};
+use camcraft_core::job::{CutDirection, Job, Links, Operation, SpindleDirection, StrategySpec};
 use camcraft_core::load::SurfaceTravel;
 use camcraft_core::load::sense::{Asked, Sense, seconds_of};
 use camcraft_core::path::motion::Planned;
@@ -14,8 +14,9 @@ use camcraft_core::run::OperationResult;
 
 use crate::checks::{Finding, Level};
 
-/// What operation `spec` asks that the measures hold it to.
-pub fn asked(spec: &Operation) -> Asked {
+/// What operation `spec` asks that the measures hold it to, its tool's
+/// spindle turning `spindle`.
+pub fn asked(spec: &Operation, spindle: SpindleDirection) -> Asked {
     let uses = spec.strategy.uses();
     Asked {
         direction: spec.strategy.direction(),
@@ -26,6 +27,7 @@ pub fn asked(spec: &Operation) -> Asked {
         finishing: !uses.clears && uses.links == Links::OverPart,
         // A drill's plunge is its cut.
         drills: matches!(spec.strategy, StrategySpec::Drill { .. }),
+        spindle,
     }
 }
 
@@ -88,7 +90,13 @@ pub fn sense_of(
 ) -> Option<Sense> {
     let met = op.engagement.as_deref()?;
     let seconds = seconds_of(&op.path, planned);
-    let mut sense = Sense::of(&op.path, met, &seconds, planned, (&asked(spec), surface));
+    let mut sense = Sense::of(
+        &op.path,
+        met,
+        &seconds,
+        planned,
+        (&asked(spec, op.spindle), surface),
+    );
     if let Some(held) = fixtures {
         sense.kept_off(&op.path, &seconds, |a, b| !held.clear(a, b));
     }
@@ -134,16 +142,15 @@ fn note(code: &'static str, message: String, detail: String, at_move: usize) -> 
     }
 }
 
-/// What the checks note of operation `spec`, its path `path` coming to `s`,
+/// What the checks note of an operation asked `asked`, its path `path` coming to `s`,
 /// its program posted to `resolution`, the smallest step it states, where
 /// that is known ([`resolution_of`]).
 pub(crate) fn findings(
     path: &Toolpath,
-    spec: &Operation,
+    asked: &Asked,
     s: &Sense,
     resolution: Option<f64>,
 ) -> Vec<Finding> {
-    let asked = asked(spec);
     let mut out = Vec::new();
 
     // CC241: an entry that took less than the tool's own body.
@@ -246,8 +253,16 @@ pub(crate) fn findings(
         } else {
             (
                 "their cutting",
-                "with the spindle turning clockwise, climbing has the material on the tool's \
-                 right as it goes",
+                match asked.spindle {
+                    SpindleDirection::Clockwise => {
+                        "with the spindle turning clockwise, climbing has the stock on the \
+                         tool's right as it goes"
+                    }
+                    SpindleDirection::CounterClockwise => {
+                        "with the spindle turning counter-clockwise, climbing has the stock \
+                         on the tool's left as it goes"
+                    }
+                },
             )
         };
         out.push(note(
@@ -256,7 +271,7 @@ pub(crate) fn findings(
                 "{} of {} passes spend more than half {cutting} {other}, though {asked_way} was \
                  asked; the most, {:.0}%, from {}",
                 s.against.len(),
-                s.passes,
+                s.held,
                 100.0 * worst.1,
                 at(path, worst.0)
             ),
@@ -336,7 +351,15 @@ mod tests {
             path.feed_to(dvec3(f64::from(k), 0.0, -1.0), MoveRole::Cut, 1000.0)
                 .unwrap();
         }
-        assert!(findings(&path, spec, &Sense::default(), None).is_empty());
+        assert!(
+            findings(
+                &path,
+                &asked(spec, SpindleDirection::Clockwise),
+                &Sense::default(),
+                None
+            )
+            .is_empty()
+        );
         // Turning back is a figure only: an offset pocket turns back at
         // every ring by design.
         let turning = Sense {
@@ -344,7 +367,15 @@ mod tests {
             sharpest: Some((2, 175.0)),
             ..Sense::default()
         };
-        assert!(findings(&path, spec, &turning, None).is_empty());
+        assert!(
+            findings(
+                &path,
+                &asked(spec, SpindleDirection::Clockwise),
+                &turning,
+                None
+            )
+            .is_empty()
+        );
         let s = Sense {
             entries: vec![EntryRead {
                 first: 1,
@@ -365,7 +396,8 @@ mod tests {
             }],
             safe_distance: spec.linking.safe_distance,
             needless_seconds: 3.0,
-            passes: 2,
+            passes: 3,
+            held: 2,
             against: vec![(3, 0.8)],
             turns: [1, 0, 0, 0, 0, 0, 0],
             sharpest: Some((4, 170.0)),
@@ -379,7 +411,7 @@ mod tests {
             longest_entry_feed: Some(1),
             ..Sense::default()
         };
-        let found = findings(&path, spec, &s, None);
+        let found = findings(&path, &asked(spec, SpindleDirection::Clockwise), &s, None);
         let codes: Vec<_> = found.iter().map(|f| (f.code, f.at_move)).collect();
         assert_eq!(
             codes,
@@ -393,6 +425,28 @@ mod tests {
             ]
         );
         assert!(found.iter().all(|f| f.level == Level::Note));
+        // CC244 counts the passes held to the way asked, and says which side
+        // climbing is for the way the spindle turns.
+        let cc244 = |spindle| {
+            findings(&path, &asked(spec, spindle), &s, None)
+                .into_iter()
+                .find(|f| f.code == "CC244")
+                .unwrap()
+        };
+        let f = cc244(SpindleDirection::Clockwise);
+        assert!(f.message.starts_with("1 of 2 passes"), "{}", f.message);
+        assert!(
+            f.detail
+                .contains("turning clockwise, climbing has the stock on the tool's right")
+        );
+        let f = cc244(SpindleDirection::CounterClockwise);
+        assert!(
+            f.detail.contains(
+                "turning counter-clockwise, climbing has the stock on the tool's left"
+            ),
+            "{}",
+            f.detail
+        );
     }
 
     /// An entry fed down from a micron or so over the safe distance, less
@@ -422,9 +476,14 @@ mod tests {
             ..Sense::default()
         };
         let noted = |above: f64, resolution: Option<f64>| {
-            findings(&path, spec, &fed(above), resolution)
-                .into_iter()
-                .find(|f| f.code == "CC242")
+            findings(
+                &path,
+                &asked(spec, SpindleDirection::Clockwise),
+                &fed(above),
+                resolution,
+            )
+            .into_iter()
+            .find(|f| f.code == "CC242")
         };
         // A bowl's entry read 1.26 µm over: under a millimetre program's
         // last place, and a micron the reading itself cannot tell.

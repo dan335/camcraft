@@ -94,8 +94,8 @@ pub struct SenseSum {
     pub needless_seconds: f64,
     /// Time in material with the material on the right, the left, and both.
     pub sides: [f64; 3],
-    /// Passes, and those mostly against the way asked.
-    pub passes: usize,
+    /// Passes held to the way asked, and those mostly against it.
+    pub held: usize,
     pub against: usize,
     /// Turns back in material by kind, and the time slowing in material
     /// takes, where a machine says how it moves.
@@ -140,7 +140,7 @@ impl SenseSum {
         for (sum, v) in self.sides.iter_mut().zip(s.sides) {
             *sum += v;
         }
-        self.passes += s.passes;
+        self.held += s.held;
         self.against += s.against.len();
         for (sum, n) in self.turns.iter_mut().zip(s.turns) {
             *sum += n;

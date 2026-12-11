@@ -139,6 +139,12 @@ pub struct Facts {
     /// no cut of its own to feed onto, and comes down at the feed only as
     /// far as the material under it asks.
     pub starts_clear: Option<bool>,
+    /// Whether it is held to the way its operation asks it to cut, climbing
+    /// or conventional. `Some(false)` where its strategy lays it whichever
+    /// way the pass before it left the tool, as lines cut back and forth
+    /// are; not told, it is read as held, as every pass of an operation
+    /// asked one way is laid to be.
+    pub held_to_way: Option<bool>,
 }
 
 impl Facts {

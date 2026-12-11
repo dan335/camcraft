@@ -1,6 +1,6 @@
 # 0046 — A toolpath made of passes that know what they are
 
-**Status:** decided, 2026-11-21; stages 0 and A1 done; 2026-11-22, drill cycles posted from the path and stage A2 done but for Scallop, and stage B done; 2026-11-23, stage C done, and a pass may say it starts clear of the part · **Milestone:** 0.12
+**Status:** decided, 2026-11-21; stages 0 and A1 done; 2026-11-22, drill cycles posted from the path and stage A2 done but for Scallop, and stage B done; 2026-11-23, stage C done, and a pass may say it starts clear of the part; 2026-12-11, and whether it is held to the way asked · **Milestone:** 0.12
 
 ## Question
 
@@ -43,7 +43,10 @@ before.
   - `target`: the index of the picked area or hole the pass is in;
   - `starts_clear`, added after stage C: the pass's first point is a gap
     over the part its strategy set, and it cuts nothing until it goes on
-    from there, as a drilled hole's R plane (below).
+    from there, as a drilled hole's R plane (below);
+  - `held_to_way`, added 2026-12-11: whether the pass is held to the way
+    its operation asks it to cut, `Some(false)` where it is laid whichever
+    way the one before left the tool, as lines back and forth are (below).
 
   Nothing else. The study before this found no reader for a zone, a ring's
   index, a stepdown's index or the curve a pass came from, and they are left
@@ -518,6 +521,34 @@ rims both are still called from `R27.`, over the stock
 `only_a_piece_from_where_its_pass_started_starts_as_it_did` for the holder's
 pieces, and the trim's and ordering's tests of what a piece and a pass
 turned round are told.
+
+### A pass held to the way asked, as built
+
+**What was wrong.** The checks hold each pass of an operation asked to
+climb or cut conventional to that way, and note one that spends most of
+its cutting the other way (CC244, decision 0058). A grain finish is asked a
+way for its turns round the steep rings; its lines over the gentle ground
+go back and forth by design (decision 0067). The held grain job had 15 of
+its 125 passes noted, every one a line, none true. No fact said which
+passes are held to the way.
+
+**The fact.** A sixth, `held_to_way`. Not told, a pass is held, as every
+pass of an operation asked one way is laid to be, so only the strategies
+whose passes are not say so: parallel's two lays (`parallel_finish_within`
+and `parallel_strips`, the grain finish's lines) tell `Some(false)` of every
+pass. Every transform keeps it as it keeps the rest (`..` the pass's
+facts); a ring a stretch is merged into keeps it only where both said the
+same, as with the hand. A pass turned round by ordering keeps it: one laid
+either way is laid either way, and one held and turned round is no longer
+cut the way asked, which is what the note is for.
+
+**Read.** By the sense reading (`load::sense`), each move by its pass:
+counted among the passes that cut, but held only where not told otherwise
+and the operation is asked a way (`Sense::held`, the report's `held`), and
+read for the way only then. The grain job's grain finish: 2 of its 125
+passes held, its two turns, and 1 noted, the turn round the outside, at
+99%, which is true (decision 0058). No program changes: nothing that makes
+a path reads it.
 
 ### Still open
 

@@ -3066,10 +3066,14 @@ program. Each note names its worst move, which the app goes to.
   end cuts lies on; where only the tool's side cuts, as a flat cutter's
   going along, the side its material is on; with the spindle turning
   clockwise, as `M3` turns it, the right is climb, a tooth meeting the
-  material where its chip is thickest and leaving it at the wall. Noted
-  where an operation is asked to cut one way and a pass, a run of cuts,
-  spends more than half its cutting the other way, what it cuts on both
-  sides or ahead counting as not.
+  material where its chip is thickest and leaving it at the wall, and with
+  a tool whose spindle turns counter-clockwise (`spindle =
+  "counter-clockwise"`), the left. Noted where an operation is asked to cut
+  one way and a pass, a run of cuts, spends more than half its cutting the
+  other way, what it cuts on both sides or ahead counting as not. A pass
+  laid whichever way the one before it left the tool, as the lines of a
+  grain finish go back and forth, is not held to the way asked and is not
+  read for it: the way asked is its turns'.
 - **Turning back**: consecutive moves in material whose ways differ by
   more than a right angle, counted by the kind of move turned into, and how
   much longer moves in material take on the machine than at the feeds
@@ -3158,7 +3162,7 @@ with.
 | CC241 | note    | helix or ramp entries that took less than the tool's own body sunk as deep |
 | CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet material |
 | CC243 | note    | lifts that could have stayed down: straight across would have cut nothing |
-| CC244 | note    | passes asked to cut one way that spend more than half their cutting the other way, cutting on both sides counting as not |
+| CC244 | note    | passes held to a way asked that spend more than half their cutting the other way, cutting on both sides counting as not |
 | CC245 | note    | a finishing operation cutting deeper than its whole bit           |
 | CC246 | note    | more than half the time in material at the ramp or plunge feed    |
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |

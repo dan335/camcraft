@@ -47,6 +47,7 @@ pub(crate) fn all_told(i: usize) -> Facts {
         hand: Some(Hand::Left),
         target: Some(i),
         starts_clear: Some(false),
+        held_to_way: None,
     }
 }
 

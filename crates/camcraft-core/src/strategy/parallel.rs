@@ -172,8 +172,10 @@ pub fn parallel_finish_within(
     params.watch.check()?;
 
     let mut emit = Emit::new(params.feed);
-    // Every pass runs over the part, where the tool rests on it.
+    // Every pass runs over the part, where the tool rests on it, each the
+    // other way from the one before, whichever way that cuts.
     emit.told.lay = Some(Lay::OverPart);
+    emit.told.held_to_way = Some(false);
     let mut report = LayReport::default();
     for (runs, found) in swept {
         report += found;
@@ -291,6 +293,7 @@ pub fn parallel_strips(
     params.watch.check()?;
     let mut emit = Emit::new(params.feed);
     emit.told.lay = Some(Lay::OverPart);
+    emit.told.held_to_way = Some(false);
     let mut report = LayReport::default();
     for (runs, found) in swept_passes {
         report += found;

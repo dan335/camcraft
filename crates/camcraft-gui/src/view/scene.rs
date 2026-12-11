@@ -332,7 +332,10 @@ impl Scene {
                 tool,
                 tool_name: setup.operations.get(i).and_then(|o| o.tool.as_deref()),
                 machine,
-                asked: setup.operations.get(i).map(camcraft_session::sense::asked),
+                asked: setup
+                    .operations
+                    .get(i)
+                    .map(|spec| camcraft_session::sense::asked(spec, run.spindle)),
                 allowance: run.max_cut_step,
                 motion: timed.map(|(_, motion)| motion),
                 material,

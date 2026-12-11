@@ -474,7 +474,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
                 met,
                 &seconds,
                 None,
-                (&crate::sense::asked(op_spec), None),
+                (&crate::sense::asked(op_spec, op.spindle), None),
             );
             // A lift a fixture forced is not one that could have stayed
             // down, as CC243 and the app count them.

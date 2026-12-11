@@ -130,7 +130,7 @@ topics! {
     SN_LIFTS: "Lifts",
         "Lifts out and back down, and those that could have stayed down because a straight move across at the higher end would have cut nothing.";
     SN_SIDES: "Side",
-        "The time in the stock with the stock on the tool's right (climb, with a clockwise spindle), on its left (conventional), or on both, as in a slot.";
+        "The time in the stock climbing, conventional, or on both sides, as in a slot. A clockwise spindle climbs with the stock on the tool's right.";
     SN_TURNS: "Turning",
         "How often one cutting move turns back from the last by more than a right angle, and how long the machine spends slowing in the stock.";
     SN_FINISH: "Finish",

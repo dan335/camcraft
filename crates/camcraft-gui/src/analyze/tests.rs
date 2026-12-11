@@ -1133,6 +1133,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
                 safe_distance: 2.0,
                 finishing: false,
                 drills: false,
+                spindle: camcraft_core::job::SpindleDirection::Clockwise,
             }),
             material: None,
             fixtures: clamped.then_some(&held),

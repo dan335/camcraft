@@ -304,7 +304,7 @@ pub(in crate::analyze) fn sense_rows(
             sides.push(format!(
                 "{} of {} passes mostly the other way from the one set",
                 thousands(n.against),
-                thousands(n.passes)
+                thousands(n.held)
             ));
         }
         rows.push(("side", sides, &app::SN_SIDES));

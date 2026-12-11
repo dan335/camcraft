@@ -588,7 +588,10 @@ fn measure() {
                 met,
                 &seconds,
                 None,
-                (&crate::sense::asked(&job.setups[0].operations[0]), None),
+                (
+                    &crate::sense::asked(&job.setups[0].operations[0], o.spindle),
+                    None,
+                ),
             );
             let air: f64 = sense.air.iter().map(|(s, _)| s).sum();
             let needless = ran

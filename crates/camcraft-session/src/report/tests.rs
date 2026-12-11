@@ -177,6 +177,7 @@ fn full() -> Document {
                 },
                 sides_read: "surface",
                 passes: 1,
+                held: 1,
                 against: 1,
                 turns: ByKind::of([1; KINDS.len()]),
                 sharpest_turn_deg: Some(1.0),

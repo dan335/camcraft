@@ -231,6 +231,9 @@ impl Emit {
                 target: before.target.filter(|t| Some(*t) == self.told.target),
                 // It starts where the pass before it did.
                 starts_clear: before.starts_clear,
+                held_to_way: before
+                    .held_to_way
+                    .filter(|h| Some(*h) == self.told.held_to_way),
             });
         }
         self.passes += 1;

@@ -669,13 +669,16 @@ pub struct SenseReport {
     /// How long it is in material cutting climbing, conventional and on
     /// both sides, in seconds.
     pub sides_s: Sides,
-    /// How `sides_s`, `passes` and `against` are read: `"surface"`, a
+    /// How `sides_s`, `passes`, `held` and `against` are read: `"surface"`, a
     /// finish's, at the surface it makes; `"cut"`, from where what the tool
     /// takes lies.
     pub sides_read: &'static str,
-    /// Passes cut on one side.
+    /// Passes that cut.
     pub passes: usize,
-    /// Of them, those mostly the way not asked (CC244).
+    /// Of them, those held to the way it is asked to cut: none where it is
+    /// asked no one way; not those laid back and forth.
+    pub held: usize,
+    /// Of those, the ones mostly the way not asked (CC244).
     pub against: usize,
     /// Turns back in material, by the kind of the move after.
     pub turns: ByKind<usize>,

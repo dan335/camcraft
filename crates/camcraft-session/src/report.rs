@@ -453,6 +453,7 @@ fn sense_report(s: &Sense) -> SenseReport {
         },
         sides_read: if s.at_surface { "surface" } else { "cut" },
         passes: s.passes,
+        held: s.held,
         against: s.against.len(),
         turns: ByKind::of(s.turns),
         sharpest_turn_deg: s.sharpest.map(|(_, a)| a),

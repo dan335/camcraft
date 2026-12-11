@@ -17,7 +17,7 @@ use super::*;
 use crate::cutter::tool::{Ball, Cutter, Flat};
 use crate::job::{Grade, Material, MaterialKind, Motion, Species, SpindleDirection, ToolMaterial};
 use crate::path::motion::plan;
-use crate::path::toolpath::{MoveRole, Toolpath};
+use crate::path::toolpath::{Facts, MoveRole, Toolpath};
 
 /// A 3/8 in bit's radius, in millimetres.
 const R: f64 = 4.7625;
@@ -919,6 +919,7 @@ fn asked() -> Asked {
         safe_distance: 2.0,
         finishing: false,
         drills: false,
+        spindle: SpindleDirection::Clockwise,
     }
 }
 
@@ -1008,6 +1009,56 @@ fn the_side_the_material_is_on_is_read() {
     let (_, s) = sense_of(strip(pitch, -1.0), &path, &climb);
     assert_eq!((s.passes, s.against.len()), (1, 0));
     assert!(s.sides[0] > 0.0 && s.sides[1] == 0.0, "{:?}", s.sides);
+}
+
+/// With its spindle turning counter-clockwise, as a left-hand cutter's
+/// does, a pass climbs with the material on its left: asked to climb, one
+/// with the material on its left goes the way asked and one with it on its
+/// right is noted. Its sides are counted as a clockwise spindle's are,
+/// climbing first.
+#[test]
+fn a_counter_clockwise_spindle_climbs_with_the_material_on_its_left() {
+    let pitch = 0.1;
+    let path = path_along(&[dvec2(-20.0, 0.0), dvec2(20.0, 0.0)]);
+    let climb = Asked {
+        direction: Some(crate::job::CutDirection::Climb),
+        spindle: SpindleDirection::CounterClockwise,
+        ..asked()
+    };
+    let (_, s) = sense_of(strip(pitch, 1.0), &path, &climb);
+    assert_eq!((s.passes, s.held, s.against.len()), (1, 1, 0), "{s:?}");
+    assert!(s.sides[0] > 0.0 && s.sides[1] == 0.0, "{:?}", s.sides);
+    let (_, s) = sense_of(strip(pitch, -1.0), &path, &climb);
+    assert_eq!((s.passes, s.held, s.against.len()), (1, 1, 1), "{s:?}");
+    assert!(s.sides[1] > 0.0 && s.sides[0] == 0.0, "{:?}", s.sides);
+}
+
+/// A pass its strategy laid whichever way the one before left the tool, as
+/// lines cut back and forth are, is not held to the way asked: it is
+/// counted as a pass that cuts, but not as one held to climbing, and
+/// cutting conventional it is not noted.
+#[test]
+fn a_pass_laid_either_way_is_not_held_to_the_way_asked() {
+    let pitch = 0.1;
+    let mut path = path_along(&[dvec2(-20.0, 0.0), dvec2(20.0, 0.0)]);
+    path.tell(Facts {
+        held_to_way: Some(false),
+        ..Facts::none()
+    });
+    let climb = Asked {
+        direction: Some(crate::job::CutDirection::Climb),
+        ..asked()
+    };
+    let (_, s) = sense_of(strip(pitch, 1.0), &path, &climb);
+    assert_eq!((s.passes, s.held, s.against.len()), (1, 0, 0), "{s:?}");
+    assert!(s.sides[1] > 0.0, "{:?}", s.sides);
+    // Told it is held, as not told, it is noted.
+    path.tell(Facts {
+        held_to_way: Some(true),
+        ..Facts::none()
+    });
+    let (_, s) = sense_of(strip(pitch, 1.0), &path, &climb);
+    assert_eq!((s.passes, s.held, s.against.len()), (1, 1, 1), "{s:?}");
 }
 
 /// A ball going along a wall `degrees` steep that rises on its left, as a
@@ -2267,7 +2318,8 @@ fn a_ball_on_a_slope_reads_the_slope() {
 /// A finish asked to climb is held to it at the surface it makes: a ball
 /// along a 45° slope that rises on its left makes the slope with its edge
 /// going its way, conventional, so its one pass is noted, read at the
-/// surface; going back it climbs, and none is. Given no reading of its
+/// surface; going back it climbs, and none is; with a counter-clockwise
+/// spindle the first way climbs. Given no reading of its
 /// surface, as an operation that clears is, it is read from where what it
 /// takes lies.
 #[test]
@@ -2307,6 +2359,28 @@ fn a_finish_is_held_to_its_way_at_the_surface_it_makes() {
     let [climb, conventional, _] = back.sides;
     assert!(climb > 0.0 && conventional == 0.0, "{:?}", back.sides);
     assert_eq!((back.passes, back.against.len()), (1, 0), "{back:?}");
+    // A counter-clockwise spindle makes the slope climbing the first way,
+    // and asked to climb with it, is not noted.
+    let ccw = SpindleDirection::CounterClockwise;
+    let path = along(-10.0, 10.0);
+    let (met, after) = swept_by(ball(), s.clone(), &path, 1);
+    let surface = SurfaceTravel::of(&path, &met, ccw, &after, &ball());
+    let turned = Sense::of(
+        &path,
+        &met,
+        &seconds_of(&path, None),
+        None,
+        (
+            &Asked {
+                spindle: ccw,
+                ..finish
+            },
+            Some(&surface),
+        ),
+    );
+    let [climb, conventional, _] = turned.sides;
+    assert!(climb > 0.0 && conventional == 0.0, "{:?}", turned.sides);
+    assert_eq!((turned.held, turned.against.len()), (1, 0), "{turned:?}");
     let cut = read(&along(-10.0, 10.0), false);
     assert!(!cut.at_surface);
     let [climb, conventional, _] = cut.sides;

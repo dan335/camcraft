@@ -298,7 +298,12 @@ pub fn check(
                     (over_fixtures.as_ref(), worked.surface.as_ref()),
                 )
             {
-                findings.extend(crate::sense::findings(&op.path, spec, &sense, resolution));
+                findings.extend(crate::sense::findings(
+                    &op.path,
+                    &crate::sense::asked(spec, op.spindle),
+                    &sense,
+                    resolution,
+                ));
             }
             Group {
                 op: Some(i),

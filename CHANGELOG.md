@@ -58,6 +58,19 @@ cannot be wider than its bottom: turn the cone over with the model's
 rotation instead. No program changes.
 [Decision 0102](docs/decisions/0102-shapes-a-job-makes.md) says why.
 
+**CC244 notes only passes that are meant to go one way, and reads a
+left-hand cutter the right way round.** A grain finish's lines go back and
+forth by design. Only its turns round the steep rings are meant to go one
+way, so its lines are no longer noted for cutting conventional. On the held
+grain job, 15 of 125 passes were noted before, none of them truly; now 1 of
+its 2 turns is, the one round the outside, and that note is true. A tool
+whose spindle turns counter-clockwise climbs with the stock on its left. An
+operation that clears stock with one was read as cutting conventional and
+noted; it is now read the right way round, and the note says which way the
+spindle turns. The JSON report's `sense` has a new count, `held`: the passes
+meant to go one way. The Analyze tab counts the passes against the way among
+them. No program changes.
+
 **How a finish meets the wood's grain**, where the stock says which way its
 grain runs ([decision 0097](docs/decisions/0097-cut-by-the-grain.md)): for
 every stretch of a finishing operation's path, whether it makes its surface
