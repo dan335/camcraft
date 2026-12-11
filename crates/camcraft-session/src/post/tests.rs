@@ -1117,7 +1117,7 @@ fn a_setup_is_generated_for_each_machine_it_is_cut_on() {
         let spec = program_spec(
             &ran.result.operations[0],
             54,
-            &work_zero(&job, &job.setups[0], &ran),
+            &work_zero(&job, &job.setups[0], ran),
             &profile,
         );
         camcraft_post::readback::check(&g.text, path(own), &spec, &profile).unwrap();
