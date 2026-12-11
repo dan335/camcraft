@@ -503,11 +503,20 @@ impl<'a> Work<'a> {
     /// between blocks apart. One group, one block or blocks that meet, is the
     /// sweep's box itself.
     fn sweep_area(&self) -> Result<Region, RunError> {
-        let reach = self.tool.max_radius() + self.resolved.margin;
+        self.sweep_area_past(0.0)
+    }
+
+    /// The sweep as a region ([`Work::sweep_area`]), each box `past` wider
+    /// all round.
+    fn sweep_area_past(&self, past: f64) -> Result<Region, RunError> {
+        let reach = self.tool.max_radius() + self.resolved.margin + past;
         let groups = self.groups();
         if groups.len() <= 1 {
             let (lo, hi) = self.sweep();
-            return Ok(Region::rectangle(lo, hi));
+            return Ok(Region::rectangle(
+                lo - DVec2::splat(past),
+                hi + DVec2::splat(past),
+            ));
         }
         let boxes: Vec<Region> = groups
             .iter()

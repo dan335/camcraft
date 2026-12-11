@@ -475,3 +475,64 @@ fn its_corners_are_not_slowed() {
         "a cut slowed"
     );
 }
+
+/// A block `hx` by `hy` either way and 25 high, its faces found from its
+/// triangles as an STL file's are, with a hollow `a` by `b` across and 20
+/// deep, its flat floor `floor` of the way out ([`crate::testing::hollow`]);
+/// the stock round it with no margin, the bowl's job with a 6 mm ball:
+/// finished in one spiral from the floor's peak, over the hollow, the block's
+/// top and down its sides to the Bottom, nothing gouged, nowhere wider than
+/// the stepover.
+///
+/// The stock's side is the part's, so the sweep's edge, the stock and the
+/// tool's radius, is exactly where the ball beside the block's upright sides
+/// last touches them, the flank of the ground. The area ended there, and on
+/// that line rounding put the flank's vertices either side of the boundary
+/// and dropped the tool at its nodes to touch or not: the ground was cut into
+/// slivers up the flank, and the spiral refused, "the band's borders meet at
+/// a vertex". Its area reaches a tolerance past the sweep now, as it does past
+/// where the tool leaves the part (`past_contact_area`).
+fn a_plain_hollow((a, b): (f64, f64), (hx, hy): (f64, f64), floor: f64) {
+    let body = Body::derived(crate::testing::hollow(a, b, hx, hy, floor));
+    let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
+    let job: Job = crate::testing::read(
+        &JOB.replace("diameter = 4.0", "diameter = 6.0")
+            .replace("margin = [6.0, 6.0, 0.0]", "margin = [0.0, 0.0, 0.0]"),
+    );
+    let result = run_setup(&job, 0, &bodies).unwrap();
+    let op = &result.operations[0];
+    assert_eq!(result.verify.gouged, 0);
+    let r = only(op);
+    assert_eq!(r.passes, 1, "{r:?}");
+    assert_eq!((r.off_spiral, r.backward, r.sharp), (0, 0, 0), "{r:?}");
+    assert!(
+        r.widest <= STEPOVER && r.apart.1 <= 1.01 * STEPOVER,
+        "{r:?}"
+    );
+    assert!(r.peak.unwrap().truncate().length() < 1.0, "{r:?}");
+    let all = passes(&op.path);
+    assert_eq!(all.len(), 1, "{} passes", all.len());
+    // It ends once round on the Bottom, beside the block, the ball touching
+    // its side.
+    let last = *all[0].last().unwrap();
+    let off = dvec2((last.x.abs() - hx).max(0.0), (last.y.abs() - hy).max(0.0)).length();
+    assert!(
+        (last.z - BOTTOM).abs() < 0.01 && (off - 3.0).abs() < 0.05,
+        "ends at {last}, {off} off the block"
+    );
+}
+
+/// A round hollow 80 across in a block 100 by 100, with a flat floor 16
+/// across.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_round_hollow_in_a_block_is_one_spiral() {
+    a_plain_hollow((40.0, 40.0), (50.0, 50.0), 0.2);
+}
+
+/// An oval hollow 100 by 60 in a block 130 by 90, with no flat floor.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn an_oval_hollow_in_a_block_is_one_spiral() {
+    a_plain_hollow((50.0, 30.0), (65.0, 45.0), 0.0);
+}

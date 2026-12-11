@@ -54,6 +54,16 @@ Position. A setup with several places says what they hold (*3 places:
 board ×2, lid*), and a click opens Position. In the tree, where the job has
 more than one layout, a setup's row says which it cuts.
 
+The **3D spiral** and the **grain finish** no longer refuse a part whose
+stock is its own outline with no margin and whose sides are upright, as a
+block with a hollow in its top: *the band's borders meet at vertex …*. The
+edge of where the tool may stand was exactly where the tool beside the
+part's side touches it, and rounding cut the ground into slivers there. Their
+area now reaches a tolerance past it, and the spiral goes down the block's
+sides to the Bottom as it does with a margin
+([decision 0051](docs/decisions/0051-one-spiral-that-follows-the-edges.md#the-area-a-tolerance-past-the-sweep-2026-12-11)).
+Jobs whose stock has a margin cut as before.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what

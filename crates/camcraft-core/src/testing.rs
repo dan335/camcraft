@@ -3,7 +3,7 @@
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
-use glam::{DVec3, dvec2};
+use glam::{DVec3, dvec2, dvec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::tool::{Ball, Flat};
@@ -182,4 +182,76 @@ pub(crate) fn ball(r: f64) -> EffectiveTool {
 #[allow(clippy::unwrap_used)]
 pub(crate) fn flat(r: f64) -> EffectiveTool {
     EffectiveTool::new(&Flat::new(r).unwrap(), Allowance::none()).unwrap()
+}
+
+/// A block `hx` by `hy` either way of the origin and 25 high, with a hollow
+/// 20 deep in its top, an oval `a` by `b` across at the top: a half
+/// spheroid, upright at its rim, with a flat floor `floor` of the way out
+/// (none at nought). Rings round the origin joined ring to ring, every ring
+/// sampled at the same 720 angles and the block's corners, each place in
+/// single precision as an STL file holds it.
+#[allow(clippy::unwrap_used)]
+pub(crate) fn hollow(a: f64, b: f64, hx: f64, hy: f64, floor: f64) -> TriMesh {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    let (top, depth) = (25.0, 20.0);
+    let corner = hy.atan2(hx);
+    let mut angles: Vec<f64> = (0..720).map(|k| TAU * f64::from(k) / 720.0).collect();
+    angles.extend([corner, TAU / 2.0 - corner, TAU / 2.0 + corner, TAU - corner]);
+    angles.sort_by(f64::total_cmp);
+    angles.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
+    let single = |p: DVec3| p.as_vec3().as_dvec3();
+    let oval = |t: f64| 1.0 / ((t.cos() / a).powi(2) + (t.sin() / b).powi(2)).sqrt();
+    let square = |t: f64| {
+        let (c, s) = (t.cos(), t.sin());
+        let r = (hx / c.abs()).min(hy / s.abs());
+        (r * c, r * s)
+    };
+    let height = |s: f64| top - depth * (1.0 - s * s).max(0.0).sqrt();
+    let mut rings: Vec<Vec<DVec3>> = Vec::new();
+    let steps = 90;
+    for k in 0..=steps {
+        let s = floor + (1.0 - floor) * (FRAC_PI_2 * f64::from(k) / f64::from(steps)).sin();
+        if s <= 0.0 {
+            continue;
+        }
+        let z = height(s);
+        rings.push(
+            angles
+                .iter()
+                .map(|&t| single(dvec3(s * oval(t) * t.cos(), s * oval(t) * t.sin(), z)))
+                .collect(),
+        );
+    }
+    for z in [top, 0.0] {
+        rings.push(
+            angles
+                .iter()
+                .map(|&t| {
+                    let (x, y) = square(t);
+                    single(dvec3(x, y, z))
+                })
+                .collect(),
+        );
+    }
+    let n = u32::try_from(angles.len()).unwrap();
+    let mut v = vec![dvec3(0.0, 0.0, height(floor))];
+    v.extend(rings.iter().flatten());
+    let under = u32::try_from(v.len()).unwrap();
+    v.push(DVec3::ZERO);
+    let at = |k: u32, i: u32| 1 + k * n + i % n;
+    let mut t = Vec::new();
+    for i in 0..n {
+        t.push([0, at(0, i), at(0, i + 1)]);
+    }
+    let last = u32::try_from(rings.len()).unwrap() - 1;
+    for k in 0..last {
+        for i in 0..n {
+            t.push([at(k, i), at(k + 1, i), at(k + 1, i + 1)]);
+            t.push([at(k, i), at(k + 1, i + 1), at(k, i + 1)]);
+        }
+    }
+    for i in 0..n {
+        t.push([under, at(last, i + 1), at(last, i)]);
+    }
+    TriMesh::new(v, t).unwrap()
 }

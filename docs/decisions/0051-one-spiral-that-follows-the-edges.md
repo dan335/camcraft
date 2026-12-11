@@ -433,3 +433,55 @@ entered. (Since 2026-12-03 that link, from one part to another, goes across at
 the retract height: [decision 0006](0006-2d-linking-and-arcs.md#from-one-part-to-another-at-the-retract-height-2026-12-03).) By the fitted model of the user's controller the two spirals take
 14.4 minutes, the one copy's 7.4. Working them out took 2.3 times as long
 as one copy's, measured beside other work on the same computer.
+
+## The area a tolerance past the sweep (2026-12-11)
+
+A plain block with a round hollow in its top, 100 by 100 by 25, the hollow
+80 across and 20 deep, and a block 130 by 90 with an oval hollow 100 by 60,
+each with its stock round it and no margin, were refused: *a band of the
+surface cannot be blended: the band's borders meet at vertex …*. The vertex
+named was not in the hollow but on the flank beside the block's outside
+wall, where the ball goes straight down beside the part.
+
+The spiral's area is the sweep, where the tool's centre may stand (the
+stock's footprint, the tool's radius and the margin), kept to where the tool
+touches the part and a tolerance past it, so that the ground's own edge, at
+the Bottom, is found exactly. With no margin and the part's side the stock's,
+the sweep's edge is exactly where the ball beside an upright side touches
+it: the flank itself, and the lattice's outermost nodes on it. On that line
+every measurement is decided by rounding. The flank's vertices came out
+seven thousand-billionths of a millimetre outside the boundary beside nodes
+exactly on it, so the ground ended at some and not at others, and was cut
+into slivers up the flank that met one another at a vertex. Taking a place
+on the boundary as in the area mended the round hollow but not the oval: the
+tool dropped at nodes on that line touched the part at one height, another
+or not at all, and the slivers left up the flank gave its floor 171 false
+peaks.
+
+**The area now reaches a tolerance past the sweep too,** as it reaches a
+tolerance past where the tool leaves the part, for the 3D spiral and the
+grain finish, whose rings it cuts: the boundary is then off the part, as it
+is everywhere else, and the flank goes down to the Bottom all round, as it
+does with a margin. Nothing past the sweep is ground but where the part
+reaches past it, the stock smaller than the part or the margin less than
+nought, and there it runs on no more than the tolerance. Scallop, which ends
+its ground on the lattice beside the area rather than on its boundary, keeps
+its area as it was.
+
+The refusal itself stays: a band whose border passes through a vertex twice
+is no ring and no disc, and has no blend; two pieces of ground meeting at a
+point still make one. A boundary of the user's own drawn exactly where the
+tool touches an upright side would meet the same rounding, and is not
+mended.
+
+Measured, the stock round the model with no margin and a 6 mm ball at a
+stepover of 0.8: each hollow, with its flat floor and without, is one pass
+from the floor's peak, over the hollow and the block's top, down its sides
+to the Bottom and once round there, nothing gouged, no sharp turn, nothing
+off the spiral or going back, its widest gap between turns under the
+stepover. The held programs, whose stocks have a margin, did not move.
+
+Tests: `run::tests_spiral_3d`, the round hollow with its floor and the oval
+without, each one spiral ending on the Bottom beside the block;
+`camcraft_geom::spiral_blend`, two discs touching at a vertex, one band,
+refused as pinched there, either alone a disc.

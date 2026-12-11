@@ -146,6 +146,35 @@ pub(super) fn finish_area(
     Ok(area)
 }
 
+/// Where a finish whose ground ends where the boundary crosses the surface,
+/// and at the Bottom, may put the tool's centre (the 3D spiral's, and the
+/// grain finish's): the sweep, kept to `limit`, up to a tolerance past where
+/// the tool leaves the part, the sweep itself a tolerance wider.
+///
+/// Where the stock's side is the part's, as a stock round the model with no
+/// margin, and the part's side is upright, the sweep's edge is exactly where
+/// the tool, beside the part, last touches it: the flank of the ground. On
+/// that line every measurement is decided by rounding, whether a place is in
+/// the area and whether the tool dropped there touches the part, and the
+/// ground was cut into slivers up the flank that the spiral's blend could not
+/// be solved on. A tolerance wider, the boundary is off the part, as it is
+/// past where the tool leaves the part everywhere else; nothing past the
+/// sweep is ground but where the part reaches past it, and there no more than
+/// the tolerance.
+fn past_contact_area(work: &Work<'_>, limit: Option<&Region>) -> Result<Region, RunError> {
+    let (job, name) = (work.job, work.name);
+    let shadow = work.prepared.shadow().map_err(in_op(name))?;
+    let past = work
+        .surfaces
+        .past_contact(shadow, work.tool, job.tolerance)
+        .map_err(in_op(name))?;
+    let mut area = work.sweep_area_past(job.tolerance)?;
+    if let Some(l) = limit {
+        area = area.intersection(l).map_err(in_op(name))?;
+    }
+    area.intersection(&past).map_err(in_op(name))
+}
+
 /// Scallop finishing within the sweep, `limit` and where the tool touches the
 /// part.
 pub(super) fn scallop_paths(
@@ -218,14 +247,7 @@ pub(super) fn spiral_3d_paths(
     let (job, name) = (work.job, work.name);
     // Up to a tolerance past where the tool leaves the part, as Scallop's:
     // the surface's own edge, cut at the Bottom, is found exactly.
-    let shadow = work.prepared.shadow().map_err(in_op(name))?;
-    let past = work
-        .surfaces
-        .past_contact(shadow, work.tool, job.tolerance)
-        .map_err(in_op(name))?;
-    let area = finish_area(work, limit, false)?
-        .intersection(&past)
-        .map_err(in_op(name))?;
+    let area = past_contact_area(work, limit)?;
     let r = work.resolved;
     let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = Spiral3dParams {
@@ -282,16 +304,8 @@ pub(super) fn grain_paths(
             return Ok((Toolpath::new(), 0, StrategyDetail::GrainFinish(report)));
         }
     };
-    // Up to a tolerance past where the tool leaves the part, as the 3D
-    // spiral's, whose rings it cuts.
-    let shadow = work.prepared.shadow().map_err(in_op(name))?;
-    let past = work
-        .surfaces
-        .past_contact(shadow, work.tool, job.tolerance)
-        .map_err(in_op(name))?;
-    let area = finish_area(work, limit, false)?
-        .intersection(&past)
-        .map_err(in_op(name))?;
+    // As the 3D spiral's, whose rings it cuts.
+    let area = past_contact_area(work, limit)?;
     let r = work.resolved;
     let (_, bottom) = r.heights.levels_3d(work.heights);
     let params = GrainFinishParams {
