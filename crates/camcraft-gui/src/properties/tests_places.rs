@@ -234,7 +234,7 @@ fn a_setup_holding_no_layout_chooses_one_in_its_row() {
     doc.job.setups[0].places.clear();
     let mut h = on_models(doc, &setup);
     assert!(
-        !says(&h, "It holds no layout yet: choose one under Position."),
+        !says(&h, "It cuts no layout yet: choose the layout to cut."),
         "said once, in the row"
     );
     h.get_by(|n| {

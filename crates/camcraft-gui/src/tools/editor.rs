@@ -56,6 +56,30 @@ enum Page {
     Post,
 }
 
+impl Page {
+    /// What a tab named by a term is, said first on it: `None` for one whose
+    /// name says it.
+    fn what(self) -> Option<&'static str> {
+        match self {
+            Self::General | Self::Cutter => None,
+            Self::Holder => Some(
+                "The holder grips the tool in the spindle, such as an ER20 collet chuck. Its \
+                 shape, with the shank and how far the tool sticks out, is checked so it never \
+                 hits the stock or a fixture.",
+            ),
+            Self::Presets => Some(
+                "A preset is a named set of speeds and feeds kept with this tool, for one \
+                 material. An operation that uses the tool can choose one, which copies its \
+                 values into it.",
+            ),
+            Self::Post => Some(
+                "What the NC program says for this tool: its tool number, which way the \
+                 spindle turns, and the coolant it asks for.",
+            ),
+        }
+    }
+}
+
 const PAGES: [Page; 5] = [
     Page::General,
     Page::Cutter,
@@ -131,6 +155,11 @@ pub fn tool_fields(
     };
     fit_kind(&mut new);
     let mut d = Form::of(&*tool, &new).keeps_none(IN_THE_LIBRARY);
+    // A tab named by a term says first what that is.
+    if let Some(what) = page.what() {
+        widgets::hint(ui, what);
+        ui.add_space(theme::SPACE_4);
+    }
     if page == Page::Presets {
         // Its list of presets is picked from even when nothing can be changed.
         speeds(
@@ -413,7 +442,7 @@ fn holder(
     ui.add_space(theme::SPACE_5);
     segments(
         ui,
-        ("holder-segments", "Holder segments", &lib::HOLDER_SEGMENT),
+        ("holder-segments", "Holder sections", &lib::HOLDER_SECTION),
         ("holder.segments", limits::HOLDER),
         &mut h.segments,
         m,
@@ -445,7 +474,7 @@ pub fn segments(
                 Variant::Ghost,
                 Size::Sm,
                 Some(Icon::Plus),
-                "Add segment",
+                "Add section",
             )
             .clicked()
             {
@@ -479,7 +508,7 @@ pub fn segments(
                     )
                     .help(topic);
                 }
-                if widgets::icon_button(ui, Icon::X, "remove this segment").clicked() {
+                if widgets::icon_button(ui, Icon::X, "remove this section").clicked() {
                     remove = Some(i);
                 }
                 ui.end_row();

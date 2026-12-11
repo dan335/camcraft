@@ -172,7 +172,7 @@ impl ToolPicker {
                     }
                     if from_library {
                         ui.label(hint_text(
-                            "The job follows the library's tool: change it there.",
+                            "This is the tool library's tool: change it in the Tools window, and the change applies to every job that uses it.",
                         ));
                     }
                 },

@@ -303,7 +303,7 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) -> Opti
                 .bar_of(name, doc.shown_machine_of(name).as_deref())
                 .is_none() =>
         {
-            ("Stopping: what it has made stands.".into(), None)
+            ("Stopping: what it has made is kept.".into(), None)
         }
         Status::Running => {
             ui.spinner();

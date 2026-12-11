@@ -222,8 +222,8 @@ pub(super) fn show(
                 ui.add_space(theme::SPACE_2);
                 hint(
                     ui,
-                    "Each is machined at every place whose layout has it: the places are under \
-                     Position.",
+                    "These models are cut at every place on the bed whose layout has them. \
+                     The places are set under Position.",
                 );
             }
             if let Some(text) = cut_from(&stock_names) {
@@ -307,7 +307,7 @@ fn cuts(ui: &mut egui::Ui, d: &mut Form<Setup>, places: &mut Vec<LayoutPlace>, l
             widgets::row(ui, &topics::LAYOUT, |ui| {
                 if ui
                     .link(text)
-                    .on_hover_text("each place's layout is chosen under Position")
+                    .on_hover_text("choose each place's layout under Position")
                     .clicked()
                 {
                     to_position = true;
@@ -374,7 +374,7 @@ fn places(
         // Holding nothing yet: the layout chosen is its first place.
         hint(
             ui,
-            "It holds no layout yet: choose one to stand at its first place.",
+            "It cuts no layout yet: choose the layout to cut.",
         );
         let mut first = String::new();
         form(ui, ("place", 0), |ui| {
@@ -401,7 +401,7 @@ fn places(
                 let remove = ui
                     .add_enabled_ui(!only, |ui| widgets::icon_button(ui, Icon::Trash, "Remove"))
                     .inner
-                    .on_disabled_hover_text("A setup stands its layouts at one place at least");
+                    .on_disabled_hover_text("A setup needs one place at least: the spot where it cuts a layout");
                 if remove.clicked() {
                     *asked = Some(PlaceAsk::Remove(k));
                 }

@@ -207,8 +207,8 @@ meaning something else in the app.
 
 The five sections: Variables, first, since everything below can read them;
 Models, the shapes the job's files hold; Layouts, each layout with two
-groups under it, Stocks, its blocks of material, and Models, the models
-it lays, each where it places it
+groups under it, Stocks, what its models are cut from, and Models, each
+where it sits on its stocks
 ([decision 0091](decisions/0091-layouts.md),
 [decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)); Setups, each setup with its
 operations; and
@@ -299,7 +299,8 @@ readable. A
 name the target has already is given the next one free, as *Duplicate*
 does: a stock moved takes *Stock 2* where there is a *Stock 1*, a copy
 *Stock 1 copy*. A drag starts only once the pointer has plainly moved, so a
-click still selects and a double-click still renames; nothing is selected
+click still selects (a thing is renamed in the name at the top of its
+panel, not in the tree); nothing is selected
 until it is dropped, and then what was dropped is. A line between rows
 shows where it would go between them, a row or group lit that it would go
 into; a folded group opens when the pointer rests on it, and the tree
@@ -1573,7 +1574,7 @@ with what is round it.
 
 ## Tool library
 
-**Tools**, at the right end of the line of job tabs, opens the per-user library, which saves itself as you edit. It is
+**Tools**, at the right end of the line of job tabs, opens the per-user library, which is saved automatically. It is
 one file, `tools.toml`, in the person's app-data folder
 (`%APPDATA%\camcraft\data` on Windows, `~/.local/share/camcraft` on Linux,
 `~/Library/Application Support/camcraft` on macOS), or in the
@@ -1590,10 +1591,11 @@ Move to. Tools carry the detail a cut needs: flutes, lengths, shank, stickout,
 holder, material, whether it cuts at its centre (*Centre cutting*: said no, a
 run that plunges it into material fails, CC120) and vendor, with a scale
 drawing and per-field checks. A value
-left out reads "not given". A holder is segments from its face up, each a
+left out reads "not given". A holder is sections from its face up, each a
 cylinder or a taper (*Ø* to *to Ø*); **Standard…** puts one of the built-in
 holders on the tool, to change there. The drawing is the whole tool as it is
-held, and so is playback's.
+held, and so is playback's. The Holder, Presets and Post tabs each say first,
+in a line, what a holder, a preset and that tab's settings are.
 
 A tool picked from the library for an operation is put into the job, and
 the job's copy follows the library's tool from then on
@@ -1682,7 +1684,7 @@ the work offset manager.
 **Machines**, at the right end of the line of job tabs, opens the person's
 machines (`machines.toml` beside `tools.toml`, in the app-data folder or the
 [shared folder](#shared-folder), or wherever `CAMCRAFT_MACHINE_LIBRARY`
-points), which saves itself as you edit, by the tool
+points), which is saved automatically, by the tool
 library's rule: once an edit is finished and every machine checks clean, with
 undo and redo ([decision 0055](decisions/0055-a-library-of-machines.md)).
 As the tool library is, it is never written over a file another computer
@@ -1703,14 +1705,18 @@ edited on the right, on tabs:
   machines post for Masso, a spindle or a kind of mill saying nothing of the
   controller of the machine it is on, but for the Langmuir MR-1, sold with
   one control, which posts `cutcontrol`.
-- *Nose*: what reaches down around a bit held in the spindle's own collet, as
-  segments from the nut's face up, each a cylinder or a taper, as a tool's
-  holder is; on a tool changer, the spindle's nose and body from the holder's
-  gauge line up, which stands on each tool's holder. **Start from…** puts a
-  System machine's nose in its place, the collet spindles listed first by
+- *Nose*: first a line saying what the nose is (the end of the spindle that
+  reaches down around the tool, and the body above it) and that camcraft
+  checks it never hits the stock or a fixture; then its *Nose sections*.
+  For a bit held in the spindle's own collet they run from the face of the
+  collet nut up, each a cylinder or a taper, as a tool's holder's sections
+  are; on a tool changer, the spindle's nose and body from where a tool's
+  holder meets the spindle (its gauge line) up, checked above each tool's
+  holder. With none entered, a line under them says what alone is checked
+  and how to start. **Start from…** puts a System machine's nose in its place, the collet spindles listed first by
   diameter, then the tool changers by taper, each saying on hover what it is
-  and where its figures are from. Beside them it is drawn holding a bit (6 mm,
-  25 mm out; 1/4 in, 1 in out in inches), on a tool changer in a built-in
+  and where its figures are from. Beside them it is drawn with a bit (6 mm,
+  sticking out 25 mm; 1/4 in, sticking out 1 in, in inches), on a tool changer in a built-in
   holder of its taper, for scale.
 - *Spindle*: what it *Takes tools in* (ER20, ISO30), and what it does, each
   figure left *not said* until given and unchecked while it is: its
@@ -1723,7 +1729,8 @@ edited on the right, on tabs:
   are starting points. A program asking a speed it does not turn at, or to
   turn backwards where it cannot, fails its checks (CC118, CC119); coolant it
   does not have is noted (CC250) ([jobs.md](jobs.md#what-its-spindle-does)).
-- *Motion*: how it moves, in rows laid out as the Spindle tab's: each axis's
+- *Motion*: first a line saying what motion is and that run times are
+  predicted from it; then how it moves, in rows laid out as the Spindle tab's: each axis's
   *Top speed* and *Acceleration*, the *Junction deviation*, and the *Fastest
   feed*. The first seven are given all together or not at all: until they
   are, each row says *not said* and has no field, and a run's time is its

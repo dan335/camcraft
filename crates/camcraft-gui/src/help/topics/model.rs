@@ -3,7 +3,7 @@
 
 topics! {
     BOX_SIZE: "Size",
-        "A box's length along X, Y and Z, its corner of least X, Y and Z at its own origin. Each layout it is in says where it stands.";
+        "A box's length along X, Y and Z, its corner of least X, Y and Z at its own origin. Select it in a layout to move it there.";
     UNITS: "Units",
         "What an STL's numbers are in. An STL does not say, so check before cutting.";
     POSITION: "Position",

@@ -56,9 +56,9 @@ topics! {
         "The whole tool, from its tip to the end of its shank.",
         Figure::ToolDim(ToolDim::Overall);
     HOLDER: "Holder",
-        "What holds the tool, such as an ER20 collet, as segments from the collet up.",
+        "What holds the tool, such as an ER20 collet chuck, as sections from the collet up.",
         Figure::ToolDim(ToolDim::Holder);
-    HOLDER_SEGMENT: "Holder segment",
+    HOLDER_SECTION: "Holder section",
         "One step of the holder: its diameter (Ø) and length (L), counted from the collet up.",
         Figure::ToolDim(ToolDim::Holder);
     TOOL_SPINDLE: "Spindle",

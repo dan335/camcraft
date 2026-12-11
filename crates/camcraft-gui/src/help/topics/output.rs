@@ -5,7 +5,7 @@ topics! {
     MACHINE_CARD: "Machine",
         "The machine this NC program's programs are for, and the post processor they are written with. Both are edited in the machine library.";
     MACHINE: "Machine",
-        "The machine its setups are cut on, from the job, your machine library or the System ones; the job follows the library's. Edit it there.";
+        "The machine its setups are cut on: the job's own, one of your machines or a System one. A library machine is edited in the Machines window.";
     POST_PROCESSOR: "Post processor",
         "The controller its programs are written for. It is the machine's: change it on the machine, in the machine library.";
     TOOL_NUMBERS: "Tool numbers",

@@ -150,7 +150,7 @@ impl Document {
             return Some(format!("layout '{from}' has no model '{model}'"));
         }
         target.holds(model).then(|| {
-            format!("layout '{to}' has model '{model}' already: a model is laid in a layout once")
+            format!("layout '{to}' has model '{model}' already: a layout has each model once")
         })
     }
 
@@ -233,12 +233,12 @@ impl Document {
                 }
                 if let Some(who) = edit::listed("Setup", &losing) {
                     let (holds, machines) = if losing.len() == 1 {
-                        ("holds", "machines")
+                        ("cuts", "cuts")
                     } else {
-                        ("hold", "machine")
+                        ("cut", "cut")
                     };
                     said.push(format!(
-                        "{who} {holds} no layout with it now, and no longer {machines} it."
+                        "{who} {holds} no layout with it now, so no longer {machines} it."
                     ));
                 }
             }

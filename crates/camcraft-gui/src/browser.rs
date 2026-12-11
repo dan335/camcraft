@@ -603,7 +603,7 @@ fn layouts(
         "Layouts",
         (&Selection::Layouts, d.job.layouts.len()),
     )
-    .hover("where the models stand, and the stocks they are cut from")
+    .hover("stocks with models arranged on them: select one to see it")
     .adds(Adds::One(
         "New layout",
         Box::new(|| edits.borrow_mut().push(Edit::AddLayout)),
@@ -665,7 +665,7 @@ fn layout_groups(
         if count > 0 { row.branch() } else { row }
     };
     let row = group("tree layout stocks", "Stocks", l.stocks.len())
-        .hover("the blocks of material it is cut from")
+        .hover("the stocks its models are cut from")
         .adds(Adds::One(
             "New stock",
             Box::new(|| edits.borrow_mut().push(Edit::AddStock(name.clone()))),
@@ -693,7 +693,7 @@ fn layout_groups(
     });
 
     let row = group("tree layout models", "Models", l.parts.len())
-        .hover("the models it lays, each where it stands")
+        .hover("the models on its stocks: select one to move it")
         .adds(Adds::Menu(
             "add a model",
             Box::new(|ui| model_adds(ui, d, l, (edits, actions))),
@@ -809,7 +809,7 @@ fn model_adds(
     ui.separator();
     if ui
         .button("Add model files…")
-        .on_hover_text("reads them into the job and lays them in this layout")
+        .on_hover_text("adds them to the job and to this layout")
         .clicked()
     {
         // The files go into the layout in hand: this one, chosen for them.
@@ -921,7 +921,7 @@ fn part_row(
             Some(ModelSlot::Failed { why, .. }) => why.clone(),
             _ => match fault {
                 Some(why) => why,
-                None => format!("model '{}' as layout '{layout}' places it", p.model),
+                None => format!("model '{}' in layout '{layout}': select it to move it there", p.model),
             },
         };
         let selection = Selection::Part(layout.to_string(), p.model.clone());
@@ -1010,7 +1010,7 @@ fn setups(
         ui.separator();
         if ui
             .button("Generate all again")
-            .on_hover_text("generates every setup now, keeping what still stands")
+            .on_hover_text("generates every setup now, keeping toolpaths nothing has changed")
             .clicked()
         {
             actions.borrow_mut().push(BrowserAction::GenerateAll);
@@ -1460,7 +1460,7 @@ fn generate_item(
     if doc.status(name) == Status::Running {
         if ui
             .button("Stop generating")
-            .on_hover_text("what it has made stands; it generates again once it changes")
+            .on_hover_text("what it has made is kept; it generates again once the setup changes")
             .clicked()
         {
             actions
@@ -1474,7 +1474,7 @@ fn generate_item(
     if ui
         .add_enabled(why_not.is_none(), egui::Button::new("Generate again"))
         .on_hover_text(format!(
-            "generates setup '{name}' now, keeping what still stands"
+            "generates setup '{name}' now, keeping toolpaths nothing has changed"
         ))
         .on_disabled_hover_text(why_not.unwrap_or_default())
         .clicked()

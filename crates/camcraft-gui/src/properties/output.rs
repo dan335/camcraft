@@ -681,7 +681,7 @@ fn machine_line(
                 None,
                 "Show in machine library",
             )
-            .on_hover_text("edit it there, its post processor and how it moves too: every job that has it follows")
+            .on_hover_text("edit it there, with its post processor and how it moves: changes apply to every job that uses it")
             .clicked()
             {
                 actions.push(PropAction::ShowMachine(machine.to_string()));
@@ -702,7 +702,7 @@ fn machine_line(
                 None,
                 "Open machine library",
             )
-            .on_hover_text("make a machine there, then choose it here: the job follows it")
+            .on_hover_text("make a machine there, then choose it here; later changes to it apply here too")
             .clicked()
             {
                 actions.push(PropAction::OpenMachines);

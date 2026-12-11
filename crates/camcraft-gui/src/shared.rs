@@ -130,7 +130,7 @@ impl Shared {
         match &self.reach {
             Reach::Unchosen => (
                 widgets::Level::Ok,
-                "None chosen: each is kept on this computer only.".into(),
+                "None chosen: your tools, machines, themes and settings stay on this computer only.".into(),
             ),
             Reach::Reached(f) => (widgets::Level::Ok, f.display().to_string()),
             Reach::Unreached(f) => (

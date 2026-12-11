@@ -450,7 +450,7 @@ impl ToolManager {
                 });
                 ui.add_enabled_ui(!locked, |ui| {
                     if widgets::button(ui, Variant::Primary, Size::Md, Some(Icon::Plus), "New tool")
-                        .on_hover_text("a new tool in the folder showing")
+                        .on_hover_text("add a new tool to the folder shown")
                         .on_disabled_hover_text(LOCKED)
                         .clicked()
                     {
@@ -486,7 +486,7 @@ impl ToolManager {
             } else if let Some(why) = &self.library_unsaved {
                 (Level::Err, format!("not saved: {why}"))
             } else {
-                (Level::Ok, "saved as you go".to_string())
+                (Level::Ok, "saved automatically".to_string())
             };
             widgets::status_dot(ui, level.color(), true);
             let color = if level == Level::Ok {

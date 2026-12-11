@@ -228,8 +228,8 @@ pub(super) fn stock(
         ui,
         doc,
         |s| s.holds(layout),
-        "No setup holds its layout.",
-        "Used by",
+        "No setup cuts its layout yet.",
+        "Cut by",
     );
     lit
 }
@@ -324,7 +324,7 @@ fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>) {
             ),
             (
                 StockSpec::Arranged(Arranged::new(NEW_SHEET)),
-                "A sheet that lays its models out on itself",
+                "A board with the models arranged on it to fit",
             ),
         ];
         for (choice, why) in choices {

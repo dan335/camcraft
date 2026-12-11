@@ -3,7 +3,7 @@
 
 topics! {
     NAME: "Name",
-        "What the machine is called. Every job it is chosen for follows it, whatever it is called here later.";
+        "What the machine is called. Renamed here, it stays the machine of every job that uses it.";
     POST: "Post",
         "The controller that drives it, which its programs are written for. File… loads a machine profile of your own, kept best beside the library.";
     DESCRIPTION: "Description",
@@ -27,9 +27,9 @@ topics! {
     FASTEST_FEED: "Fastest feed",
         "The fastest feed asked outside rapids, where the machine is less rigid than its top speeds. Adaptive clearing and a preset worked out for a metal read it.";
     HOLDERS: "Tools in holders",
-        "On for a tool changer whose tools sit in holders of their own: a tool's own holder is checked, and the nose only for a tool with none.";
-    NOSE_SEGMENT: "Nose segment",
-        "One step of what reaches down around the bit, from the nut's face up: its diameter (Ø) at the bottom and top, and its length (L). A ruler is close enough.";
+        "On for a tool changer whose tools sit in holders of their own: the nose is checked above each tool's holder. Off, the nose holds the bit itself.";
+    NOSE_SECTION: "Nose section",
+        "One step of the nose, counted upward: its diameter (Ø) at the bottom and top, and its length (L). A ruler is close enough.";
     MOTION: "Motion",
         "How the machine moves, so a run's times are its own; not said, they are its length over its feeds. Start from the kind most like it, then put in its own.";
     TOP_SPEED: "Top speed",

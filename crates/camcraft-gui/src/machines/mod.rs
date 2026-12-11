@@ -422,7 +422,7 @@ impl MachineManager {
                     Some(Icon::Plus),
                     "New machine",
                 )
-                .on_hover_text("a new machine of your own, to fill in")
+                .on_hover_text("make a new machine of your own")
                 .clicked()
                 {
                     self.new_machine();
@@ -440,7 +440,7 @@ impl MachineManager {
             } else if let Some(why) = &self.library_unsaved {
                 (Level::Err, format!("not saved: {why}"))
             } else {
-                (Level::Ok, "saved as you go".to_string())
+                (Level::Ok, "saved automatically".to_string())
             };
             widgets::status_dot(ui, level.color(), true);
             let color = if level == Level::Ok {
@@ -590,7 +590,7 @@ impl MachineManager {
                 ));
                 ui.add_space(theme::SPACE_3);
                 if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Copy), COPY_OUT)
-                    .on_hover_text("a copy in your machines, to change there")
+                    .on_hover_text("copy it into your machines, where you can change it")
                     .clicked()
                 {
                     self.duplicate(&which);

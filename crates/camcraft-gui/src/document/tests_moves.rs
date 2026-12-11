@@ -173,8 +173,8 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
     let (_, said) = doc.log.last().unwrap();
     assert_eq!(
         said,
-        "Moved model 'p' from layout 'Layout 1' to layout 'Layout 2'. Setup 'Setup 1' holds no \
-         layout with it now, and no longer machines it."
+        "Moved model 'p' from layout 'Layout 1' to layout 'Layout 2'. Setup 'Setup 1' cuts no \
+         layout with it now, so no longer cuts it."
     );
     assert_eq!(
         doc.undo_name().as_deref(),
@@ -199,7 +199,7 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
     );
     assert_eq!(
         doc.move_laid(("Layout 1", "p"), "Layout 2", Carry::Copy),
-        Err("layout 'Layout 2' has model 'p' already: a model is laid in a layout once".into())
+        Err("layout 'Layout 2' has model 'p' already: a layout has each model once".into())
     );
 }
 

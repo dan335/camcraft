@@ -493,7 +493,7 @@ pub(super) fn panel(
             title: topics::PARTS.title,
             topic: Some(&topics::PARTS),
             all: cx.models,
-            empty: "None yet: add the models it lays out.",
+            empty: "None yet: add the models to arrange on it.",
             pick: None,
             more: None,
             withheld: cx
@@ -566,7 +566,7 @@ pub(super) fn panel(
 /// click on which chooses the part; or that it is being arranged.
 fn status(ui: &mut egui::Ui, s: &Shown, m: Measure, chosen: &mut Option<String>) {
     if let Now::Arranging(Some(_)) = s.now {
-        hint(ui, "Being arranged: drawn as it was last laid.");
+        hint(ui, "Being arranged: the view shows the last arrangement until this one is done.");
         return;
     }
     let Some(sheet) = s.current() else {
@@ -929,10 +929,10 @@ pub(super) fn turns_choice(
         choices.push((None, "Turned as the sheet allows its models"));
     }
     choices.extend([
-        (Some(Rotation::None), "Each model as it stands"),
+        (Some(Rotation::None), "Each model as it is"),
         (
             Some(Rotation::HalfTurn),
-            "As it stands, or turned half round",
+            "As it is, or turned half round",
         ),
         (
             Some(Rotation::QuarterTurns),

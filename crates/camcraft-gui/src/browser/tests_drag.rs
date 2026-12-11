@@ -351,8 +351,7 @@ fn a_wrong_row_takes_nothing() {
     assert_eq!(h.state().log.len(), notes + 1);
     assert_eq!(
         last_note(&h),
-        "Nothing moved: layout 'Layout 1' has model 'p' already: a model is laid in a \
-         layout once."
+        "Nothing moved: layout 'Layout 1' has model 'p' already: a layout has each model once."
     );
 
     // A stock among its own layout's: their order is kept, and said.

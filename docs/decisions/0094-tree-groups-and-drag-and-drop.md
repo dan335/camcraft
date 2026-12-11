@@ -103,6 +103,11 @@ lights and the pointer says not here; where something will not, why is
 written under the label, and in the log if it is let go there. Escape, or a
 release over nothing, puts it down. egui's own drag and drop carries it.
 
+*Note, 2026-12-11.* The tree never renamed on a double-click, before this
+record or since: a thing is renamed in the name at the top of its panel.
+"A double-click renames as before" above is wrong in that; what holds is
+that a click selects and a drag starts only once the pointer has moved.
+
 *The keyboard.* Each drag is in the row's menu too: *Move to* and *Copy to*
 another layout or setup, *Lay in* a layout, *Place in* a setup, *Move up*,
 *Move down*, each greyed with why where it cannot go. Shift+F10 opens the

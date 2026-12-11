@@ -81,7 +81,7 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
             let file = !camcraft_session::is_builtin_post(&machine.post);
             choice::select(ui, "post", &mut machine.post, &builtin, String::clone);
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
-                .on_hover_text("a machine profile of your own")
+                .on_hover_text("load a machine profile file of your own")
                 .clicked()
             {
                 profile = true;
@@ -108,8 +108,9 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
     ui.add_space(theme::SPACE_5);
     hint(
         ui,
-        "A job cut on this machine follows it: a change here reaches every such job, \
-         and its NC programs on the machine go out of date.",
+        "Changes here apply to every job that uses this machine: at once in jobs open \
+         now, and in others when they are next opened. NC programs already made for it \
+         will need to be generated again.",
     );
     profile
 }
@@ -281,11 +282,19 @@ fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
         }
     })
     .response
-    .on_hover_text("a System mill's spindle figures, in place of these, to change here");
+    .on_hover_text("fill these in from a System mill's spindle, then change what differs");
 }
 
 /// The nose: a drawing of it holding a bit, beside its segments.
 fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m: Measure) {
+    // What the nose is, before anything about this one.
+    hint(
+        ui,
+        "The nose is the end of the spindle that reaches down around the tool: its \
+         collet nut, or where a tool's holder goes in, and the body above it. Enter its \
+         shape and camcraft checks that it never hits the stock or a fixture.",
+    );
+    ui.add_space(theme::SPACE_4);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(PICTURE);
@@ -302,7 +311,7 @@ fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m:
         ui.vertical(|ui| {
             segments(
                 ui,
-                ("nose-segments", "Nose segments", &topics::NOSE_SEGMENT),
+                ("nose-segments", "Nose sections", &topics::NOSE_SECTION),
                 ("nose", limits::NOSE),
                 &mut machine.nose,
                 m,
@@ -313,22 +322,24 @@ fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m:
                 ui,
                 match (machine.holders, machine.nose.is_empty()) {
                     (true, true) => {
-                        "None yet: each tool's holder is checked, and nothing above it. \
-                         Start from a System spindle's, or add segments from the holder's \
-                         gauge line up."
+                        "No nose entered yet, so only each tool's holder is checked, nothing \
+                         above it. Choose Start from… to copy a common spindle's, or add its \
+                         sections yourself, measured upward from where the holder meets the \
+                         spindle."
                     }
                     (true, false) => {
-                        "From the holder's gauge line upward: the spindle's nose, then its \
-                         body. It stands on each tool's holder."
+                        "The sections run upward, the first starting where a tool's holder \
+                         meets the spindle: the end that takes the holder, then the body."
                     }
                     (false, true) => {
-                        "None yet: a tool without a holder is checked with nothing above \
-                         its shank. Start from a System machine's, or add segments from the \
-                         nut's face up."
+                        "No nose entered yet, so only the bit and its shank are checked (and \
+                         a holder, for a tool given one of its own). Choose Start from… to \
+                         copy a common spindle's, or add its sections yourself, measured \
+                         upward from the face of the collet nut."
                     }
                     (false, false) => {
-                        "From the face the bit comes out of upward: the collet nut, then the \
-                         spindle's body."
+                        "The sections run upward, the first starting at the face of the \
+                         collet nut, where the bit comes out: the nut, then the spindle's body."
                     }
                 },
             );
@@ -379,7 +390,7 @@ fn start_nose(
         }
     })
     .response
-    .on_hover_text("a System machine's nose, in place of this one, to change here");
+    .on_hover_text("copy the nose of a common spindle, then change what differs");
 }
 
 /// The bit a nose is drawn holding, for scale, and what the drawing says of it:
@@ -388,8 +399,8 @@ fn start_nose(
 /// spindle's taper, where there is one.
 fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
     let (diameter, stickout, bit) = match m {
-        Measure::Metric => (6.0, 25.0, "a 6 mm bit 25 mm out"),
-        Measure::Imperial => (6.35, 25.4, "a 1/4 in bit 1 in out"),
+        Measure::Metric => (6.0, 25.0, "a 6 mm bit sticking out 25 mm"),
+        Measure::Imperial => (6.35, 25.4, "a 1/4 in bit sticking out 1 in"),
     };
     let taper = format!("{} ", machine.spindle.trim());
     let holder = machine
@@ -401,9 +412,9 @@ fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
         })
         .flatten();
     let said = match (&holder, machine.holders) {
-        (Some(h), _) => format!("Drawn holding {bit} of the holder {}, for scale.", h.name),
-        (None, true) => format!("Drawn holding {bit}, in no holder: none built in fits it."),
-        (None, false) => format!("Drawn holding {bit}, for scale."),
+        (Some(h), _) => format!("Drawn with {bit} of holder {}, for scale.", h.name),
+        (None, true) => format!("Drawn with {bit} and no holder: no built-in holder fits this spindle."),
+        (None, false) => format!("Drawn with {bit}, for scale."),
     };
     let tool = ToolSpec {
         kind: ToolKind::Flat,
@@ -425,7 +436,7 @@ const AXES: [&str; 3] = ["X", "Y", "Z"];
 const NOT_SAID: &str = "not said";
 
 /// What the × on the first row of the Motion tab says, and does.
-const CLEAR_MOTION: &str = "clear: not said, every figure of how it moves";
+const CLEAR_MOTION: &str = "clear every figure of how it moves";
 
 /// How the machine moves and the fastest feed it is asked, in `m`'s units,
 /// in rows laid out as the Spindle tab's ([decision 0053]): each axis's
@@ -449,6 +460,13 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     let slower = machine
         .motion
         .map(|given| given.top_speed[0].min(given.top_speed[1]));
+    // What motion is, before its figures.
+    hint(
+        ui,
+        "Motion is how fast the machine moves and speeds up along each axis. With it, \
+         camcraft predicts how long a program takes on this machine.",
+    );
+    ui.add_space(theme::SPACE_4);
     let mut clear = false;
     form(ui, "machine-motion", |ui| {
         for (k, axis) in AXES.iter().enumerate() {
@@ -526,15 +544,17 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     }
     ui.add_space(theme::SPACE_4);
     let said = match (machine.motion.is_some(), started) {
-        (false, _) => "From its controller's axis settings. Not said, a run takes its length \
-                       over its feeds: start from the kind of machine most like it."
+        (false, _) => "Nothing entered yet, so a run's time is each move's length over its \
+                       feed, leaving out speeding up and slowing down. Choose Start from… \
+                       with the kind of machine most like it, then put in its own figures \
+                       from its controller's axis settings."
             .to_string(),
         (true, Some(kind)) => format!(
-            "The figures of “{kind}”: a start, not this machine's. Put in its own from its \
-             controller's axis settings."
+            "These are the figures of “{kind}”, a starting point, not this machine's own. \
+             Put in its own from its controller's axis settings."
         ),
         (true, None) => {
-            "From its controller's axis settings: its runs are timed with them.".to_string()
+            "From the controller's axis settings. Predicted run times use them.".to_string()
         }
     };
     hint(ui, &said).help(&topics::MOTION);
@@ -587,7 +607,7 @@ fn start_motion<'k>(
         }
     })
     .response
-    .on_hover_text("a kind of machine's figures, in place of these, to change here");
+    .on_hover_text("fill these in from a kind of machine's figures, then change what differs");
     picked
 }
 

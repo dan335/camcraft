@@ -66,8 +66,9 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
     ui.add_space(theme::SPACE_2);
     hint(
         ui,
-        "Names any number field can read in a formula, such as stock_height or \
-         (stock_height - 1.2) / 2. A field's menu makes one from its value.",
+        "A variable is a named number, such as stock_height, that any number field \
+         can use in a formula, such as (stock_height - 1.2) / 2. Right-click a field \
+         to make one from its value.",
     );
     ui.add_space(theme::SPACE_3);
     let values = doc.job.variable_values();

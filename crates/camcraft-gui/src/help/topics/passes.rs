@@ -174,7 +174,7 @@ topics! {
         "Material left on walls for a finishing pass. Negative cuts past them.",
         Figure::Leave(LeaveOn::Walls);
     FLOORS: "Floors",
-        "Material left on floors. It follows the walls until given its own. Negative cuts below them.",
+        "Material left on floors. The same as on the walls until given its own. Negative cuts below them.",
         Figure::Leave(LeaveOn::Floors);
     TABS: "Tabs",
         "Leaves small bridges across the deepest cut, so a part cut free stays held in the sheet.",

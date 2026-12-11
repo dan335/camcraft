@@ -133,7 +133,7 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
             };
             hint(ui, &format!("Follows {whose} '{}'.", place.name())).on_hover_text(place.label());
             if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Show in tool library")
-                .on_hover_text("edit it there: every job that has it follows")
+                .on_hover_text("edit it there: changes apply to every job that uses it")
                 .clicked()
             {
                 actions.push(PropAction::ShowTool(tool.to_string()));
@@ -148,7 +148,7 @@ fn library_line(ui: &mut egui::Ui, tool: &str, standing: &Standing, actions: &mu
         Standing::NotLinked => {
             hint(
                 ui,
-                "Not from the tool library: the job's own, which nothing there changes.",
+                "Not from the tool library: the job's own copy, which a change to the library does not touch.",
             );
         }
         Standing::NotRead => {

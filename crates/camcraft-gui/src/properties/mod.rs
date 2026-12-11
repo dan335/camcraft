@@ -153,8 +153,9 @@ pub fn show(
         Selection::Models => group(
             ui,
             "Models",
-            "The design files this job machines. Each setup chooses which it includes. \
-             The + beside Models in the tree adds more.",
+            "A model is a shape from a design file, STEP or STL, that the job can cut. \
+             A layout arranges models on its stocks, and a setup cuts a layout. \
+             The + on this row in the tree adds models.",
             doc.job
                 .models
                 .is_empty()
@@ -167,9 +168,8 @@ pub fn show(
             group(
                 ui,
                 "Layouts",
-                "Where the models stand, each placed by its layout, and the blocks of material \
-                 they are cut from. A setup stands layouts at its places, each the way up it \
-                 chooses.",
+                "A layout is one or more stocks with models arranged on them. \
+                 A setup puts a layout on the machine and cuts it. New layout adds one.",
                 doc.job
                     .layouts
                     .is_empty()
@@ -202,8 +202,10 @@ pub fn show(
             group(
                 ui,
                 "Setups",
-                "Each setup holds the work one way on the machine, and runs from its own \
-                 stock. A setup's + adds operations; right-click it to generate it.",
+                "A setup is one way the stock is clamped on the machine: which layout it \
+                 cuts, which way up, and the operations that cut it. Select a setup to see \
+                 it; Generate, at the foot of the window, works out its toolpaths. \
+                 The + on this row in the tree adds a setup.",
                 doc.job
                     .setups
                     .is_empty()
@@ -232,8 +234,9 @@ pub fn show(
             group(
                 ui,
                 "NC programs",
-                "The job's programs: one for each machine, each with its post, its folder and \
-                 the setups it writes. The + beside NC programs in the tree adds one.",
+                "An NC program is the G-code the job writes for one machine: which machine, \
+                 the folder it goes in, and which setups it writes. \
+                 The + on this row in the tree adds one.",
                 doc.job.outputs.is_empty().then_some((
                     Icon::Plus,
                     "No NC programs yet",
@@ -247,7 +250,7 @@ pub fn show(
             if !doc.job.outputs.is_empty() {
                 ui.add_space(theme::SPACE_3);
                 if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Post all")
-                    .on_hover_text("writes every NC program's programs, each into its folder")
+                    .on_hover_text("writes the G-code of every NC program into its folder")
                     .clicked()
                 {
                     actions.push(PropAction::PostAll);
@@ -300,6 +303,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         return;
     };
     let (stocks, parts) = (l.stocks.len(), l.parts.len());
+    let on_sheet = l.parts.iter().any(|p| p.sheet.is_some());
     let what = Selection::Layout(name.to_string());
     if header(
         ui,
@@ -314,14 +318,22 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         1 => format!("1 {one}"),
         n => format!("{n} {many}"),
     };
-    hint(
-        ui,
-        &format!(
-            "{} and {}, each a model where this layout places it.",
-            count(stocks, "stock", "stocks"),
-            count(parts, "model", "models")
-        ),
+    // What it has, then what a person can do with it.
+    let has = format!(
+        "{} and {}.",
+        count(stocks, "stock", "stocks"),
+        count(parts, "model", "models")
     );
+    let next = if parts == 0 {
+        "Add a model below, then select it in the tree to move it on the stock."
+    } else if on_sheet {
+        "A sheet arranges its models: select one in the tree to set its copies \
+         and turns, or a stock to set its size."
+    } else {
+        "Select a model in the tree to move, turn or scale it here, or a stock \
+         to set its size."
+    };
+    hint(ui, &format!("{has} {next}"));
     ui.add_space(theme::SPACE_3);
     // The job's models it does not hold, any of which it may take as a part.
     let others: Vec<String> = doc
@@ -375,7 +387,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
             Some(Icon::Copy),
             "Duplicate",
         )
-        .on_hover_text("a copy of it, with its stocks, and its models where it places them")
+        .on_hover_text("a copy of it: the same stocks, with the models where they are")
         .clicked()
         {
             asked = Some(LayoutAsk::Duplicate);
@@ -427,9 +439,9 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         .map(|s| s.name.as_str())
         .collect();
     if users.is_empty() {
-        hint(ui, "No setup holds it.");
+        hint(ui, "No setup cuts it yet.");
     } else {
-        hint(ui, &format!("Held by {}.", users.join(", ")));
+        hint(ui, &format!("Cut by {}.", users.join(", ")));
     }
 }
 
