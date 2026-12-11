@@ -2295,7 +2295,7 @@ fn a_finish_is_held_to_its_way_at_the_surface_it_makes() {
         let (met, after) = swept_by(ball(), s.clone(), path, 1);
         let surface = SurfaceTravel::of(path, &met, cw, &after, &ball());
         let seconds = seconds_of(path, None);
-        let surface = Some(&surface).filter(|_| at_surface);
+        let surface = at_surface.then_some(&surface);
         Sense::of(path, &met, &seconds, None, (&finish, surface))
     };
     let there = read(&along(-10.0, 10.0), true);
