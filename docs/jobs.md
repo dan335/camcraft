@@ -3692,7 +3692,7 @@ work zero is, on which work offset, so the operator reads it before cutting
 
 ```text
 (Work zero G54: stock, front left corner, bottom)
-(Touch off Z on the bed.)
+(Z0 is on the bed, under the stock. Touch off Z on the bed.)
 ```
 
 The place comes first: a point of the setup's box (`stock` or `models' box`;
@@ -3701,12 +3701,29 @@ a corner such as `front left corner`, the `middle of the front edge`, or the
 point picked on a model (`a corner of model bracket`, `the centre of a round
 edge of model bracket`, `the middle of an edge of model bracket`). A zero
 moved by an offset says so after it in the program's unit: `, moved X1.5 Y0
-Z-2 mm`. Where Z is zeroed on the stock's bottom or top, a second line says
-what to touch it off on, `Touch off Z on the bed.` or `Touch off Z on the top
-of the stock.`, and where the offset moves Z, how far from there Z0 is:
-`Touch off Z on the bed and set Z0 2 mm above it.` A program holding more than
-one operation says it again before one cut at another offset or zero, which
-no posting makes today (one program holds one setup). The lines are the
+Z-2 mm`. The model's own zero and a picked point say too how far the zero is
+from the stock's front left corner: `, X12.5 Y8 mm from the stock's front
+left corner`.
+
+The second line says where Z0 is against the stock as it stands in the
+setup, in the program's unit to the places its coordinates have, so the
+operator can check it with the tool; within the tolerance the job posts at,
+the zero is on a face:
+
+- on the bottom: `Z0 is on the bed, under the stock. Touch off Z on the bed.`
+- on the top: `Z0 is the top of the stock, 20 mm above the bed. Touch off Z
+  on the top of the stock.`
+- between: `Z0 is 16.8 mm above the bed and 3.2 mm below the top of the
+  stock.`, both figures, so it can be set from either;
+- above the top or below the bottom: `Z0 is 2 mm above the top of the stock
+  and 22 mm above the bed.`
+
+Where the setup's blocks have tops at other heights, the highest is named,
+`the top of the highest stock`; where their bottoms differ, the lowest is,
+`the bottom of the lowest stock`, in place of the bed, since not every block
+then stands on it. A program holding more than one operation says it again
+before one cut at another offset or zero, which no posting makes today (one
+program holds one setup). The lines are the
 profile's own comments, cleaned as every comment is: the Centroid profiles
 write them in capitals without the colon or the apostrophe. A model's name
 is written without any bracket it has, `jig (left)` as `jig left`, so

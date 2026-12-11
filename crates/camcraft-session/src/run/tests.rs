@@ -519,8 +519,14 @@ fn pocket_edges(z: f64) -> Vec<camcraft_core::job::FeatureRef> {
 fn arcs_in(job: &Job, setup: usize, op: &camcraft_core::run::OperationResult) -> (usize, String) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (profile, wcs) = crate::setup_post(job, setup, job.first_machine(setup), dir).unwrap();
-    let (program, _) =
-        crate::program(op, wcs, &job.setups[setup].origin, &profile, &op.name).unwrap();
+    let (program, _) = crate::program(
+        op,
+        wcs,
+        &camcraft_post::work_zero::WorkZero::default(),
+        &profile,
+        &op.name,
+    )
+    .unwrap();
     let arcs = program
         .lines()
         .filter(|l| l.contains("G2") || l.contains("G3"))

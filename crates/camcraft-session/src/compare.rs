@@ -427,7 +427,13 @@ pub fn compare(
 
     // Posted as the first NC program that writes it on the machine it ran for.
     let (profile, wcs) = setup_post(job, setup, ran.machine.as_deref(), job_dir)?;
-    let (text, _) = program(made, wcs, &s.origin, &profile, op)?;
+    let (text, _) = program(
+        made,
+        wcs,
+        &crate::post::work_zero(job, s, ran),
+        &profile,
+        op,
+    )?;
     let ours_steps = readback::read(&text).map_err(|problem| SessionError::ReadsBackWrong {
         name: op.to_string(),
         problem,

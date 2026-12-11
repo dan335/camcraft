@@ -451,8 +451,14 @@ fn helix_starts(steps: &[Step]) -> Vec<[f64; 3]> {
 /// camcraft's program for `op` as `ran` made it, read back.
 fn posted(job: &Job, ran: &Ran, op: &str) -> Vec<Step> {
     let (profile, wcs) = crate::setup_post(job, 0, ran.machine.as_deref(), here()).unwrap();
-    let (text, _) =
-        crate::program(made(ran, op), wcs, &job.setups[0].origin, &profile, op).unwrap();
+    let (text, _) = crate::program(
+        made(ran, op),
+        wcs,
+        &crate::post::work_zero(job, &job.setups[0], ran),
+        &profile,
+        op,
+    )
+    .unwrap();
     readback::read(&text).unwrap()
 }
 

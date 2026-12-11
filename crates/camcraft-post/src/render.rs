@@ -277,8 +277,8 @@ impl<'a> Writer<'a> {
                 self.comment(&format!("{op_name} - {strategy} - T{tool} G{wcs}"));
             }
             Op::SectionEnd => {}
-            Op::WorkZero { wcs, origin } => {
-                for line in crate::work_zero::lines(*wcs, origin, self.inches) {
+            Op::WorkZero { wcs, zero } => {
+                for line in crate::work_zero::lines(*wcs, zero, self.inches) {
                     self.comment(&line);
                 }
             }

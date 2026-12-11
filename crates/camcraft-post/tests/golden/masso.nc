@@ -3,7 +3,7 @@
 N10 G90 G94 G17
 N15 G21
 (Work zero G54: stock, front left corner, bottom)
-(Touch off Z on the bed.)
+(Z0 is on the bed, under the stock. Touch off Z on the bed.)
 (finish - parallel - T3 G54)
 N20 M5
 N25 G28 G91 Z0

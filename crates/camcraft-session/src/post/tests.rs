@@ -3,7 +3,8 @@ use std::sync::LazyLock;
 use super::*;
 use crate::test_support::run_small;
 use crate::{load_models, parse_job, run_setup};
-use camcraft_core::job::{Coolant, FeedOptimization, JobError, Origin, SpindleDirection};
+use camcraft_core::job::{Coolant, FeedOptimization, JobError, SpindleDirection};
+use camcraft_post::work_zero::WorkZero;
 
 #[test]
 fn program_names_are_numbered_and_file_safe() {
@@ -222,7 +223,7 @@ fn a_format_two_job_posts_as_it_did() {
                     .text
                     .split_inclusive('\n')
                     .filter(|l| !l.contains(crate::BUILD_NAME))
-                    .filter(|l| !l.starts_with("(Work zero G") && !l.starts_with("(Touch off Z"))
+                    .filter(|l| !l.starts_with("(Work zero G") && !l.starts_with("(Z0 is "))
                     .collect();
                 let hash = Sha256::digest(held.as_bytes())
                     .iter()
@@ -645,8 +646,13 @@ fn one_program_is_its_operations_for_every_post() {
             if what == "other tools" && profile.tool_change == ToolChangeStyle::None {
                 continue;
             }
-            let moves =
-                frames::one_program_is_its_operations("top", 54, &Origin::default(), ran, &profile);
+            let moves = frames::one_program_is_its_operations(
+                "top",
+                54,
+                &WorkZero::default(),
+                ran,
+                &profile,
+            );
             assert!(moves > 1000, "{what} for {name}: {moves} moves compared");
         }
     }
@@ -684,7 +690,7 @@ fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
         let p = plan(&job, &ran, &job_dir).unwrap();
         assert_eq!(names(&p), want, "{files:?}");
         for (g, op) in p.programs.iter().zip(&ran.result.operations) {
-            let spec = program_spec(op, 54, &job.setups[0].origin, &profile);
+            let spec = program_spec(op, 54, &work_zero(&job, &job.setups[0], &ran), &profile);
             readback::check(&g.text, &op.path, &spec, &profile)
                 .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
             assert!(
@@ -864,7 +870,7 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
         let ops: Vec<&OperationResult> = g.ops.iter().map(|n| by_name(n)).collect();
         let specs: Vec<ProgramSpec> = ops
             .iter()
-            .map(|op| program_spec(op, 54, &job.setups[0].origin, &profile))
+            .map(|op| program_spec(op, 54, &work_zero(&job, &job.setups[0], &ran), &profile))
             .collect();
         let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
         readback::check_all(&g.text, &parts, &profile)
@@ -928,6 +934,39 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A program's work zero is measured against the stock as it stands in the
+/// setup, the zero at nought: zeroed 1.5 mm under the stock's top at its
+/// front left corner, the stock's corner is at nought across and 1.5 mm
+/// above, and the program says where Z0 is from both its bottom and its top.
+#[test]
+fn the_work_zero_is_measured_against_the_stock_as_it_stands() {
+    use camcraft_core::job::{Along, BoxOf, Origin};
+    let (mut job, dir, _) = example();
+    job.setups[0].origin = Origin::BoxPoint {
+        of: BoxOf::Stock,
+        x: Along::Min,
+        y: Along::Min,
+        z: Along::Max,
+        offset: [0.0, 0.0, -1.5],
+    };
+    let loaded = load_models(&job, &dir, &[0]).unwrap();
+    let ran = run_setup(&job, 0, &crate::models_of(&loaded)).unwrap();
+    let zero = work_zero(&job, &job.setups[0], &ran);
+    let s = zero.stock.unwrap();
+    assert!(s.min.x.abs() < 1e-9 && s.min.y.abs() < 1e-9, "{s:?}");
+    assert!((s.max.z - 1.5).abs() < 1e-9, "{s:?}");
+    let height = s.max.z - s.min.z;
+    let profile = load_profile("masso", None).unwrap();
+    let (text, _) = program(&ran.result.operations[0], 54, &zero, &profile, "01-rough").unwrap();
+    let want = format!(
+        "(Z0 is {} mm above the bed and 1.5 mm below the top of the stock.)",
+        format!("{:.3}", height - 1.5)
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+    );
+    assert!(text.lines().any(|l| l == want), "{want}\n{text}");
+}
+
 /// A profile with nothing to take the tool clear between two operations
 /// cannot post a setup as one program, and says so.
 #[test]
@@ -936,7 +975,7 @@ fn one_program_needs_a_safe_retract() {
     let mut profile = load_profile("masso", None).unwrap();
     profile.safe_retract.clear();
     let ops: Vec<&OperationResult> = ran.result.operations.iter().collect();
-    let err = setup_program(&ops, 54, &Origin::default(), &profile, "top").unwrap_err();
+    let err = setup_program(&ops, 54, &WorkZero::default(), &profile, "top").unwrap_err();
     assert!(err.to_string().contains("no safe retract"), "{err}");
 }
 
@@ -1078,7 +1117,7 @@ fn a_setup_is_generated_for_each_machine_it_is_cut_on() {
         let spec = program_spec(
             &ran.result.operations[0],
             54,
-            &job.setups[0].origin,
+            &work_zero(&job, &job.setups[0], &ran),
             &profile,
         );
         camcraft_post::readback::check(&g.text, path(own), &spec, &profile).unwrap();
@@ -1097,7 +1136,7 @@ fn a_program_renders_from_a_run() {
     let ran = run_small();
     let profile = load_profile("masso", None).unwrap();
     let op = ran.result.operations.first().unwrap();
-    let (text, report) = program(op, 54, &Origin::default(), &profile, "01-finish").unwrap();
+    let (text, report) = program(op, 54, &WorkZero::default(), &profile, "01-finish").unwrap();
     assert!(text.contains("G54"));
     assert!(report.motion_blocks > 10);
     let word = |w: &str| text.split_whitespace().any(|x| x == w);
@@ -1169,10 +1208,10 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     let ran = drilled_holes("", "", "");
     let plain = &ran.result.operations[0];
     let mut profile = load_profile("masso", None).unwrap();
-    let (moves, _) = program(plain, 54, &Origin::default(), &profile, "01-holes").unwrap();
+    let (moves, _) = program(plain, 54, &WorkZero::default(), &profile, "01-holes").unwrap();
     assert!(!moves.contains("G81"), "{moves}");
     profile.drill_cycles = true;
-    let (cycles, _) = program(plain, 54, &Origin::default(), &profile, "01-holes").unwrap();
+    let (cycles, _) = program(plain, 54, &WorkZero::default(), &profile, "01-holes").unwrap();
     assert!(cycles.contains("G81 X-55. Y35. Z0. R22."), "{cycles}");
     // The second from where the path stops coming down at rapid: its R
     // plane, as the first's, a pass that starts clear of the part being come
@@ -1185,7 +1224,7 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     let (cycles, _) = program(
         &pecked.result.operations[0],
         54,
-        &Origin::default(),
+        &WorkZero::default(),
         &profile,
         "01-holes",
     )
@@ -1198,7 +1237,7 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
     if let StrategyDetail::Drill(r) = &mut said.detail {
         r.peck = Some(4.0);
     }
-    let (text, _) = program(&said, 54, &Origin::default(), &profile, "01-holes").unwrap();
+    let (text, _) = program(&said, 54, &WorkZero::default(), &profile, "01-holes").unwrap();
     assert!(!text.contains("G8"), "{text}");
 }
 
@@ -1215,7 +1254,7 @@ fn a_dwell_of_nothing_posts_as_none() {
             program(
                 &ran.result.operations[0],
                 54,
-                &Origin::default(),
+                &WorkZero::default(),
                 &profile,
                 "01-holes",
             )
@@ -1264,7 +1303,7 @@ fn a_tools_direction_and_coolant_are_posted() {
     let mut op = ran.result.operations.first().unwrap().clone();
     op.spindle = SpindleDirection::CounterClockwise;
     op.coolant = Coolant::Mist;
-    let (text, _) = program(&op, 54, &Origin::default(), &profile, "01-finish").unwrap();
+    let (text, _) = program(&op, 54, &WorkZero::default(), &profile, "01-finish").unwrap();
     let word = |w: &str| text.split_whitespace().any(|x| x == w);
     assert!(word("M4") && !word("M3"), "{text}");
     assert!(word("M7") && word("M9"), "{text}");
@@ -1283,12 +1322,12 @@ fn reads_back_for_every_post(job: &Job, index: usize, ran: &Ran) -> usize {
             let (text, _) = program(
                 op,
                 DEFAULT_WCS,
-                &setup.origin,
+                &work_zero(job, setup, ran),
                 &profile,
                 &program_name(&setup.name, i, &op.name),
             )
             .unwrap();
-            let spec = program_spec(op, DEFAULT_WCS, &setup.origin, &profile);
+            let spec = program_spec(op, DEFAULT_WCS, &work_zero(job, setup, ran), &profile);
             if let Err(p) = camcraft_post::readback::check(&text, &op.path, &spec, &profile) {
                 panic!("{} posted for {name} does not read back: {p}", op.name);
             }
@@ -1465,7 +1504,7 @@ linking = {{ plunge_feed = 300.0 }}
     assert!(report.holes.iter().all(|h| h.retract() < stock_top - 1.0));
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let (text, _) = program(op, 54, &Origin::default(), &profile, "01-drill").unwrap();
+    let (text, _) = program(op, 54, &WorkZero::default(), &profile, "01-drill").unwrap();
     assert_eq!(text.matches(" R27.").count(), 2, "{text}");
     assert!(!text.contains(" R22."), "{text}");
 }
@@ -1509,7 +1548,7 @@ fn a_hole_the_holder_skips_gets_no_cycle() {
 
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let (text, _) = program(op, 54, &Origin::default(), &profile, "01-drill").unwrap();
+    let (text, _) = program(op, 54, &WorkZero::default(), &profile, "01-drill").unwrap();
     // Down into a hole: a move to below the top, over its centre.
     let down_at = |x: f64, y: f64| {
         readback::read(&text)

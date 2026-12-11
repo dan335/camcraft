@@ -31,7 +31,9 @@ use camcraft_post::op::{ProgramSpec, lower};
 use camcraft_post::profile::Profile;
 use camcraft_post::readback;
 use camcraft_post::render::render;
+use camcraft_post::work_zero::{StockAround, WorkZero};
 use common::{BUILD, drilled, drilling, fixture, spec};
+use glam::DVec3;
 
 fn check(profile_name: &str) {
     let profile = Profile::builtin(profile_name)
@@ -41,7 +43,10 @@ fn check(profile_name: &str) {
     // new setup is, saying so under the header.
     let spec = ProgramSpec {
         units: profile.units,
-        work_zero: Some(Origin::stock_corner()),
+        work_zero: Some(WorkZero {
+            origin: Origin::stock_corner(),
+            stock: StockAround::of(&[(DVec3::ZERO, DVec3::new(100.0, 60.0, 20.0))], 0.05),
+        }),
         ..spec()
     };
     check_against(&profile, &fixture(), &spec, profile_name);
@@ -177,37 +182,37 @@ const REVISIONS: &[(&str, u32, &str)] = &[
     (
         "masso",
         2,
-        "ad317aca759f60aa30fca08ca3259935ef47f90f51ef5792bb9c56c66fe9ca2f",
+        "90467d26c6d252b38377306e7102c36b02535787f4b49ef673c3d0702d73fc68",
     ),
     (
         "masso-inch",
         3,
-        "c1be5a47e18034f425d06a6b253126a365493119604dc4c7dff55bdcf6ed688f",
+        "71a2f1a693bf61e8b5ad1e7213bcf0dd48755ca9780dc5ba44d36cd872aaaa98",
     ),
     (
         "grbl",
         2,
-        "bcbc9048d72ce582d5297b7f336844d3e363cea6090761df8322d57f9d2f9021",
+        "2c801e207e6a884a2e0669b4bb42eeacc1d0a5e598a7eef61afad6cd389a01a4",
     ),
     (
         "centroid-avid",
         2,
-        "1a83dabe81473cda3323710ac07c170f9337c85d5c142445b1728c4646c5563a",
+        "1d000e436c62f6a3f6d3250ce8399b35d9b2c25b906a838a3380bc8971d2d02f",
     ),
     (
         "centroid-avid-inch",
         3,
-        "dcaa39fe182af01e70e56a6dffc9494a3623b8da9028b7b40aaf00665a3381c9",
+        "875b62e5d8a7eac24591e4b192d534f390aab834853d5a2901af48db0ecb4133",
     ),
     (
         "cutcontrol",
         2,
-        "30ff1e2de8a58b357dca993cdb621ee6db68bb2cadd1e015f481bbbb2bfd4851",
+        "8003cd7c4e3bcb283efd47f0c6e4ec06625e6bc3b3a92036bab74a1418a83e23",
     ),
     (
         "cutcontrol-inch",
         3,
-        "eb3c80d2736d0b1df4ad06c4d66d377712fc6a687b44e870813966b8d61aa3ab",
+        "fecb8d8e953e89f7d402a2b8ceb33e6e5b67e3bcbeed11494e0b126b62cce93c",
     ),
 ];
 

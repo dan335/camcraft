@@ -1,8 +1,8 @@
 use camcraft_core::job::{Along, BoxOf, Origin, PointRef, Snap};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
-use glam::dvec3;
+use glam::{DVec3, dvec3};
 
-use super::lines;
+use super::{StockAround, WorkZero, lines};
 use crate::op::{Op, ProgramSpec, lower, lower_all};
 use crate::profile::{Profile, ProgramUnits};
 use crate::render::render;
@@ -26,6 +26,22 @@ fn picked(model: &str, snap: Snap) -> Origin {
             at: [0.0; 3],
         },
         offset: [0.0; 3],
+    }
+}
+
+/// `origin`, with nothing said of the stock.
+fn bare(origin: Origin) -> WorkZero {
+    WorkZero {
+        origin,
+        stock: None,
+    }
+}
+
+/// `origin`, in one block from `min` to `max` measured from the zero.
+fn in_block(origin: Origin, min: DVec3, max: DVec3) -> WorkZero {
+    WorkZero {
+        origin,
+        stock: StockAround::of(&[(min, max)], 0.05),
     }
 }
 
@@ -76,11 +92,15 @@ fn each_kind_of_work_zero_says_where_it_is() {
         ),
     ];
     for (origin, want) in cases {
-        assert_eq!(lines(54, &origin, false)[0], want, "{origin:?}");
+        assert_eq!(
+            lines(54, &bare(origin.clone()), false),
+            [want],
+            "{origin:?}"
+        );
     }
-    let moved = Origin::ModelOrigin {
+    let moved = bare(Origin::ModelOrigin {
         offset: [1.5, 0.0, -2.0],
-    };
+    });
     assert_eq!(
         lines(55, &moved, false),
         ["Work zero G55: the model's own zero, moved X1.5 Y0 Z-2 mm"]
@@ -91,42 +111,112 @@ fn each_kind_of_work_zero_says_where_it_is() {
     );
 }
 
-/// Where Z is zeroed on the stock's bottom or top, a second line says what to
-/// touch it off on, and how far from it Z0 is where the zero is moved up or
-/// down; anywhere else, nothing.
+/// A zero no box names says how far it is from the stock's front left
+/// corner; one on the stock's box does not, its place saying it.
 #[test]
-fn the_touch_off_line_follows_where_z_is() {
-    use Along::{Center, Max, Min};
-    let touch = |of, z, dz: f64, inches| {
-        lines(54, &box_point(of, Min, Min, z, [3.0, 0.0, dz]), inches)
-            .get(1)
-            .cloned()
-    };
+fn a_zero_no_box_names_is_measured_from_the_stocks_corner() {
+    let (min, max) = (dvec3(-12.5, -8.0, -20.0), dvec3(87.5, 52.0, 0.0));
+    let own = in_block(Origin::ModelOrigin { offset: [0.0; 3] }, min, max);
     assert_eq!(
-        touch(BoxOf::Stock, Min, 0.0, false).as_deref(),
-        Some("Touch off Z on the bed.")
+        lines(54, &own, false)[0],
+        "Work zero G54: the model's own zero, X12.5 Y8 mm from the stock's front left corner"
+    );
+    let corner = in_block(picked("plate", Snap::Vertex), min, max);
+    assert_eq!(
+        lines(54, &corner, true)[0],
+        "Work zero G54: a corner of model plate, X0.4921 Y0.315 in from the stock's front \
+         left corner"
+    );
+    let on_box = in_block(
+        box_point(BoxOf::Stock, Along::Min, Along::Min, Along::Max, [0.0; 3]),
+        dvec3(0.0, 0.0, -20.0),
+        dvec3(100.0, 60.0, 0.0),
     );
     assert_eq!(
-        touch(BoxOf::Stock, Max, 0.0, false).as_deref(),
-        Some("Touch off Z on the top of the stock.")
+        lines(54, &on_box, false)[0],
+        "Work zero G54: stock, front left corner, top"
     );
-    assert_eq!(
-        touch(BoxOf::Stock, Min, 2.0, false).as_deref(),
-        Some("Touch off Z on the bed and set Z0 2 mm above it.")
-    );
-    assert_eq!(
-        touch(BoxOf::Stock, Max, -0.5, true).as_deref(),
-        Some("Touch off Z on the top of the stock and set Z0 0.0197 in below it.")
-    );
-    assert_eq!(touch(BoxOf::Stock, Center, 0.0, false), None);
-    assert_eq!(touch(BoxOf::Model, Min, 0.0, false), None);
-    assert_eq!(touch(BoxOf::Model, Max, 0.0, false), None);
-    assert_eq!(lines(54, &Origin::default(), false).len(), 1);
-    assert_eq!(lines(54, &picked("m", Snap::Vertex), false).len(), 1);
 }
 
-/// A short path, cut at `G<wcs>` with its zero at `origin`.
-fn spec(wcs: u8, origin: Origin, op_name: &str) -> (Toolpath, ProgramSpec) {
+/// Where the stock is known, a second line says where Z0 is against the bed
+/// and the stock's top, and on either, to touch Z off there; within the
+/// tolerance the job posts at of a face is on it.
+#[test]
+fn the_second_line_says_where_z0_is() {
+    let z = |bottom: f64, top: f64, inches: bool| {
+        let zero = in_block(
+            Origin::default(),
+            dvec3(0.0, 0.0, bottom),
+            dvec3(100.0, 60.0, top),
+        );
+        lines(54, &zero, inches)[1].clone()
+    };
+    assert_eq!(
+        z(0.0, 20.0, false),
+        "Z0 is on the bed, under the stock. Touch off Z on the bed."
+    );
+    assert_eq!(
+        z(-0.03, 19.97, false),
+        "Z0 is on the bed, under the stock. Touch off Z on the bed."
+    );
+    assert_eq!(
+        z(-20.0, 0.0, false),
+        "Z0 is the top of the stock, 20 mm above the bed. Touch off Z on the top of the stock."
+    );
+    assert_eq!(
+        z(-20.0, 0.0, true),
+        "Z0 is the top of the stock, 0.7874 in above the bed. Touch off Z on the top of the \
+         stock."
+    );
+    assert_eq!(
+        z(-16.8, 3.2, false),
+        "Z0 is 16.8 mm above the bed and 3.2 mm below the top of the stock."
+    );
+    assert_eq!(
+        z(-22.0, -2.0, false),
+        "Z0 is 2 mm above the top of the stock and 22 mm above the bed."
+    );
+    assert_eq!(
+        z(2.0, 22.0, false),
+        "Z0 is 2 mm below the bed and 22 mm below the top of the stock."
+    );
+    // Without the stock, nothing of it.
+    assert_eq!(lines(54, &bare(Origin::default()), false).len(), 1);
+}
+
+/// Blocks of other heights: the highest top and the lowest bottom, named so.
+#[test]
+fn blocks_of_other_heights_are_named_by_the_highest_and_the_lowest() {
+    let zero = |blocks: &[(DVec3, DVec3)]| {
+        let zero = WorkZero {
+            origin: Origin::default(),
+            stock: StockAround::of(blocks, 0.05),
+        };
+        lines(54, &zero, false)[1].clone()
+    };
+    let tall = (dvec3(0.0, 0.0, -20.0), dvec3(50.0, 50.0, 0.0));
+    let short = (dvec3(60.0, 0.0, -20.0), dvec3(110.0, 50.0, -5.0));
+    assert_eq!(
+        zero(&[tall, short]),
+        "Z0 is the top of the highest stock, 20 mm above the bed. Touch off Z on the top of \
+         the highest stock."
+    );
+    let raised = (dvec3(60.0, 0.0, -15.0), dvec3(110.0, 50.0, 0.0));
+    assert_eq!(
+        zero(&[tall, raised]),
+        "Z0 is the top of the stock, 20 mm above the bottom of the lowest stock. Touch off Z \
+         on the top of the stock."
+    );
+    let on_bed = (dvec3(0.0, 0.0, 0.0), dvec3(50.0, 50.0, 20.0));
+    let on_riser = (dvec3(60.0, 0.0, 5.0), dvec3(110.0, 50.0, 25.0));
+    assert_eq!(
+        zero(&[on_bed, on_riser]),
+        "Z0 is on the bottom of the lowest stock. Touch off Z on the bottom of the lowest stock."
+    );
+}
+
+/// A short path, cut at `G<wcs>` with its zero `zero`.
+fn spec(wcs: u8, zero: WorkZero, op_name: &str) -> (Toolpath, ProgramSpec) {
     let mut t = Toolpath::new();
     t.rapid_to(dvec3(0.0, 0.0, 10.0)).unwrap();
     t.feed_to(dvec3(0.0, 0.0, 0.0), MoveRole::Plunge, 300.0)
@@ -138,7 +228,7 @@ fn spec(wcs: u8, origin: Origin, op_name: &str) -> (Toolpath, ProgramSpec) {
         ProgramSpec {
             op_name: op_name.into(),
             wcs,
-            work_zero: Some(origin),
+            work_zero: Some(zero),
             ..ProgramSpec::default()
         },
     )
@@ -150,20 +240,26 @@ fn spec(wcs: u8, origin: Origin, op_name: &str) -> (Toolpath, ProgramSpec) {
 /// outside ASCII written as the profile lets it.
 #[test]
 fn every_profile_writes_it_as_its_own_comments() {
-    let bottom = box_point(BoxOf::Stock, Along::Min, Along::Min, Along::Min, [0.0; 3]);
-    let named = picked("jig (left) é", Snap::Vertex);
+    let (min, max) = (dvec3(0.0, 0.0, 0.0), dvec3(100.0, 60.0, 20.0));
+    let bottom = in_block(
+        box_point(BoxOf::Stock, Along::Min, Along::Min, Along::Min, [0.0; 3]),
+        min,
+        max,
+    );
+    let named = in_block(picked("jig (left) é", Snap::Vertex), min, max);
     for name in Profile::builtin_names() {
         let p = Profile::builtin(name).unwrap().unwrap();
         let units = p.units;
-        for origin in [&bottom, &named] {
-            let (t, mut s) = spec(54, origin.clone(), "finish");
+        for zero in [&bottom, &named] {
+            let (t, mut s) = spec(54, zero.clone(), "finish");
             s.units = units;
             let (text, _) = render(&lower(&t, &s).unwrap(), &p, "top", "0.0.0").unwrap();
             let all: Vec<&str> = text.lines().collect();
-            let want: Vec<String> = lines(54, origin, units == ProgramUnits::Inch)
+            let want: Vec<String> = lines(54, zero, units == ProgramUnits::Inch)
                 .iter()
                 .map(|l| p.comment(l))
                 .collect();
+            assert_eq!(want.len(), 2, "{name}");
             let at = all
                 .iter()
                 .position(|l| *l == want[0])
@@ -186,23 +282,30 @@ fn every_profile_writes_it_as_its_own_comments() {
             assert!(at < section, "{name}: after the first operation\n{text}");
         }
         let line = p.comment(&lines(54, &named, false)[0]);
+        let bed = p.comment(&lines(54, &bottom, false)[1]);
         if p.comment_upper {
             // Capitals, and only what its comments may hold.
             assert_eq!(
-                line, "(WORK ZERO G54 A CORNER OF MODEL JIG LEFT )",
+                line,
+                "(WORK ZERO G54 A CORNER OF MODEL JIG LEFT , X0 Y0 MM FROM THE STOCKS FRONT LEFT \
+                 CORNER)",
+                "{name}"
+            );
+            assert_eq!(
+                bed, "(Z0 IS ON THE BED, UNDER THE STOCK. TOUCH OFF Z ON THE BED.)",
                 "{name}"
             );
         } else {
             assert_eq!(
-                line, "(Work zero G54: a corner of model jig left é)",
+                line,
+                "(Work zero G54: a corner of model jig left é, X0 Y0 mm from the stock's front \
+                 left corner)",
                 "{name}"
             );
-        }
-        let bed = p.comment(&lines(54, &bottom, false)[1]);
-        if p.comment_upper {
-            assert_eq!(bed, "(TOUCH OFF Z ON THE BED.)", "{name}");
-        } else {
-            assert_eq!(bed, "(Touch off Z on the bed.)", "{name}");
+            assert_eq!(
+                bed, "(Z0 is on the bed, under the stock. Touch off Z on the bed.)",
+                "{name}"
+            );
         }
     }
 }
@@ -211,8 +314,20 @@ fn every_profile_writes_it_as_its_own_comments() {
 /// first, and again before one cut at another offset or zero.
 #[test]
 fn several_zeros_in_one_program_are_each_said() {
-    let bottom = box_point(BoxOf::Stock, Along::Min, Along::Min, Along::Min, [0.0; 3]);
-    let top = box_point(BoxOf::Stock, Along::Min, Along::Min, Along::Max, [0.0; 3]);
+    let bottom = bare(box_point(
+        BoxOf::Stock,
+        Along::Min,
+        Along::Min,
+        Along::Min,
+        [0.0; 3],
+    ));
+    let top = bare(box_point(
+        BoxOf::Stock,
+        Along::Min,
+        Along::Min,
+        Along::Max,
+        [0.0; 3],
+    ));
     let parts = [
         spec(54, bottom.clone(), "a"),
         spec(54, bottom.clone(), "b"),
@@ -221,10 +336,10 @@ fn several_zeros_in_one_program_are_each_said() {
     ];
     let refs: Vec<_> = parts.iter().map(|(t, s)| (t, s)).collect();
     let ops = lower_all(&refs).unwrap();
-    let said: Vec<(u8, &Origin)> = ops
+    let said: Vec<(u8, &WorkZero)> = ops
         .iter()
         .filter_map(|o| match o {
-            Op::WorkZero { wcs, origin } => Some((*wcs, origin)),
+            Op::WorkZero { wcs, zero } => Some((*wcs, zero)),
             _ => None,
         })
         .collect();

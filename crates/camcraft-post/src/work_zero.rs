@@ -4,10 +4,10 @@
 //! A program zeroed on the stock's top and touched off on the bed cuts the
 //! stock's thickness too deep, and the other way round cuts in the air. So
 //! every program says, as comments in its header, where its zero is and on
-//! which work offset, and where Z is zeroed on the stock's top or its bottom,
-//! what to touch off on. The words are plain and short, the place first, and
-//! hold nothing a comment cannot: no brackets, and nothing but the profile's
-//! own cleaning between them and the file
+//! which work offset, and where Z0 is against the stock, in figures the
+//! operator can check with the tool. The words are plain and short, the
+//! place first, and hold nothing a comment cannot: no brackets, and nothing
+//! but the profile's own cleaning between them and the file
 //! ([`Profile::comment`](crate::profile::Profile::comment)).
 //!
 //! [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
@@ -16,16 +16,71 @@ use std::fmt::Write as _;
 
 use camcraft_core::job::{Along, BoxOf, Origin, Snap};
 use camcraft_geom::MM_PER_INCH;
+use glam::DVec3;
 
-/// The lines saying where the work zero on offset `G<wcs>` is, `origin` as
-/// the setup gives it, any move of it in inches where `inches` and in
-/// millimetres otherwise: first where it is, then, where Z is zeroed on the
-/// stock's top or bottom, what to touch Z off on.
+/// What a program says of its work zero: where the setup puts it, and the
+/// stock it is cut in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WorkZero {
+    /// Where the zero is, as the setup says.
+    pub origin: Origin,
+    /// The stock, measured from the zero; none says nothing of it.
+    pub stock: Option<StockAround>,
+}
+
+/// The stock a setup cuts, measured from its work zero, in millimetres
+/// along the program's axes: the zero is at nought.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StockAround {
+    /// The box round every block: its front left bottom corner.
+    pub min: DVec3,
+    /// Its back right top corner.
+    pub max: DVec3,
+    /// Whether every block's bottom is at the same height, so the lowest is
+    /// the bed under them all.
+    pub one_bottom: bool,
+    /// Whether every block's top is at the same height.
+    pub one_top: bool,
+    /// How near the zero is to a face to be on it: the tolerance the job
+    /// posts at.
+    pub tolerance: f64,
+}
+
+impl StockAround {
+    /// The box round `blocks`, each as its least and greatest corner, with
+    /// the zero at nought, and whether they share one bottom and one top
+    /// within `tolerance`. None for no blocks.
+    pub fn of(blocks: &[(DVec3, DVec3)], tolerance: f64) -> Option<Self> {
+        let (first, rest) = blocks.split_first()?;
+        let (mut min, mut max) = *first;
+        let (mut bottoms, mut tops) = ((first.0.z, first.0.z), (first.1.z, first.1.z));
+        for &(lo, hi) in rest {
+            min = min.min(lo);
+            max = max.max(hi);
+            bottoms = (bottoms.0.min(lo.z), bottoms.1.max(lo.z));
+            tops = (tops.0.min(hi.z), tops.1.max(hi.z));
+        }
+        Some(Self {
+            min,
+            max,
+            one_bottom: bottoms.1 - bottoms.0 <= tolerance,
+            one_top: tops.1 - tops.0 <= tolerance,
+            tolerance,
+        })
+    }
+}
+
+/// The lines saying where the work zero on offset `G<wcs>` is, `zero` as the
+/// setup gives it, every figure in inches where `inches` and in millimetres
+/// otherwise: first where it is, then, where the stock is known, where Z0 is
+/// against the bed and the stock's top, and what to touch Z off on where it
+/// is on either.
 ///
 /// `Work zero G54: stock, front left corner, bottom`, then
-/// `Touch off Z on the bed.`
-pub fn lines(wcs: u8, origin: &Origin, inches: bool) -> Vec<String> {
+/// `Z0 is on the bed, under the stock. Touch off Z on the bed.`
+pub fn lines(wcs: u8, zero: &WorkZero, inches: bool) -> Vec<String> {
     let unit = if inches { "in" } else { "mm" };
+    let origin = &zero.origin;
     let [dx, dy, dz] = origin.offset().map(|mm| amount(mm, inches));
     let mut place = match origin {
         Origin::ModelOrigin { .. } => "the model's own zero".to_string(),
@@ -48,29 +103,65 @@ pub fn lines(wcs: u8, origin: &Origin, inches: bool) -> Vec<String> {
     if [&dx, &dy, &dz].iter().any(|d| *d != "0") {
         let _ = write!(place, ", moved X{dx} Y{dy} Z{dz} {unit}");
     }
+    // Where no box names X and Y, how far the zero is from the stock's
+    // front left corner, which the operator can find.
+    if let (Origin::ModelOrigin { .. } | Origin::Point { .. }, Some(s)) = (origin, &zero.stock) {
+        let (x, y) = (amount(-s.min.x, inches), amount(-s.min.y, inches));
+        let _ = write!(
+            place,
+            ", X{x} Y{y} {unit} from the stock's front left corner"
+        );
+    }
     let mut out = vec![format!("Work zero G{wcs}: {place}")];
-    if let Origin::BoxPoint {
-        of: BoxOf::Stock,
-        z: z @ (Along::Min | Along::Max),
-        ..
-    } = origin
-    {
-        let on = if *z == Along::Min {
-            "the bed"
-        } else {
-            "the top of the stock"
-        };
-        let mut touch = format!("Touch off Z on {on}");
-        let rise = origin.offset()[2];
-        if dz != "0" {
-            let way = if rise > 0.0 { "above" } else { "below" };
-            let by = amount(rise.abs(), inches);
-            let _ = write!(touch, " and set Z0 {by} {unit} {way} it");
-        }
-        touch.push('.');
-        out.push(touch);
+    if let Some(s) = &zero.stock {
+        out.push(z_line(s, inches));
     }
     out
+}
+
+/// Where Z0 is against the bed and the stock's top, and where it is on
+/// either, what to touch Z off on.
+fn z_line(s: &StockAround, inches: bool) -> String {
+    let unit = if inches { "in" } else { "mm" };
+    let (bed, under) = if s.one_bottom {
+        ("the bed", "on the bed, under the stock")
+    } else {
+        (
+            "the bottom of the lowest stock",
+            "on the bottom of the lowest stock",
+        )
+    };
+    let top = if s.one_top {
+        "the top of the stock"
+    } else {
+        "the top of the highest stock"
+    };
+    // The zero is at nought: how far above the bottom, how far below the top.
+    let (up, down) = (-s.min.z, s.max.z);
+    let far = |mm: f64, over: &str, under: &str, of: &str| {
+        let way = if mm >= 0.0 { over } else { under };
+        format!("{} {unit} {way} {of}", amount(mm.abs(), inches))
+    };
+    if up.abs() <= s.tolerance {
+        format!("Z0 is {under}. Touch off Z on {bed}.")
+    } else if down.abs() <= s.tolerance {
+        format!(
+            "Z0 is {top}, {}. Touch off Z on {top}.",
+            far(up, "above", "below", bed)
+        )
+    } else if down < 0.0 {
+        format!(
+            "Z0 is {} and {}.",
+            far(-down, "above", "below", top),
+            far(up, "above", "below", bed)
+        )
+    } else {
+        format!(
+            "Z0 is {} and {}.",
+            far(up, "above", "below", bed),
+            far(down, "below", "above", top)
+        )
+    }
 }
 
 /// Where across the box, seen from above: a corner, the middle of an edge,
@@ -108,7 +199,8 @@ fn height(z: Along) -> &'static str {
 }
 
 /// `mm` in the program's unit, to a thousandth of a millimetre or a
-/// ten-thousandth of an inch, with no trailing zeros: `1.5`, `-2`, `0`.
+/// ten-thousandth of an inch, as the programs' coordinates are, with no
+/// trailing zeros: `1.5`, `-2`, `0`.
 fn amount(mm: f64, inches: bool) -> String {
     let (value, places) = if inches {
         (mm / MM_PER_INCH, 4)

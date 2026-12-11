@@ -41,14 +41,27 @@ to go by, and it is not at the machine.
   the man at the machine: `stock` for the block, `bed` for the table under
   it, and no bracket inside the text, so a model's name is written without
   any it has (`jig (left)` as `jig left`), where any other comment would
-  have the profile's stand-in.
-- **Where Z is zeroed on the stock's bottom or top, a second line says what
-  to do**: `(Touch off Z on the bed.)` or `(Touch off Z on the top of the
-  stock.)`, with `and set Z0 2 mm above it` where the offset moves Z. Two
-  lines, not one: the first says what is so, the second what to do, and the
-  mistake this is for is done with the hand, at the touch-off. Elsewhere, a
-  zero halfway up or on the models' box or a model, there is no one surface
-  to name, and the first line is all.
+  have the profile's stand-in. The model's own zero and a picked point, which
+  no box names, say how far the zero is from the stock's front left corner:
+  `, X12.5 Y8 mm from the stock's front left corner`. It is exact: the run
+  holds the stock's blocks measured from the zero.
+- **A second line says where Z0 is against the stock, in figures**, whatever
+  kind the zero is: the place line alone said nothing to touch off on for
+  the model's own zero, which most of the owner's older jobs have, and
+  those are the jobs the mistake is likely in. `Z0 is on the bed, under the
+  stock. Touch off Z on the bed.`; `Z0 is the top of the stock, 20 mm above
+  the bed. Touch off Z on the top of the stock.`; between, `Z0 is 16.8 mm
+  above the bed and 3.2 mm below the top of the stock.`, both figures and
+  no instruction, so it can be set from either; above the top or below the
+  bottom in the same form. On a face means within the tolerance the job
+  posts at; the figures are in the program's unit, to its coordinates'
+  places. Two lines, not three: the touch-off goes with where Z0 is.
+- **Blocks of other heights**, as places on a sheet or a setup starting
+  from another can have: the highest top is named `the top of the highest
+  stock`, and where the bottoms differ, `the bottom of the lowest stock`
+  takes the bed's place, as not every block then stands on it. Each is
+  true of the setup and says which block it means; a figure against one
+  block alone would not be.
 - **It is the post's.** The setup gives the facts (`ProgramSpec::work_zero`);
   the post words them and writes them as its own comments
   (`camcraft_post::work_zero`). No path changes. A program of several
@@ -61,7 +74,7 @@ to go by, and it is not at the machine.
 ## Result
 
 Every held program moved by the two lines, on Windows and on Linux, and by
-nothing else: compared line by line with the same programs posted before,
+nothing else: compared line by line with the same 66 programs posted before,
 every other line is the same.
 
 ## What is not done

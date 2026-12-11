@@ -17,7 +17,7 @@
 //! turns in. The engine only makes arcs a three-axis machine can cut
 //! ([`principal`]), and one that is not is refused rather than guessed at.
 
-use camcraft_core::job::{Coolant, Origin, SpindleDirection};
+use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
 use camcraft_core::strategy::drilling::{
     Back, DrillParams, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
@@ -25,6 +25,7 @@ use camcraft_core::strategy::drilling::{
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::profile::ProgramUnits;
+use crate::work_zero::WorkZero;
 
 /// A canned drilling cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +61,8 @@ pub enum Op {
     WorkZero {
         /// Work offset, 54 for `G54`.
         wcs: u8,
-        /// Where its zero is, as the setup says.
-        origin: Origin,
+        /// Where its zero is, and the stock round it.
+        zero: WorkZero,
     },
     /// Set the program units.
     Units(ProgramUnits),
@@ -182,7 +183,7 @@ pub struct ProgramSpec {
     /// Where the setup's work zero is, said in the program before the
     /// operation where it is not what the one before was cut at
     /// ([`Op::WorkZero`]); none says nothing.
-    pub work_zero: Option<Origin>,
+    pub work_zero: Option<WorkZero>,
 }
 
 /// How a drilling operation's holes are written as canned cycles: the holes
@@ -291,12 +292,12 @@ pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerEr
     out.push(Op::Units(first.units));
     let mut before: Option<&ProgramSpec> = None;
     for (path, spec) in parts {
-        if let Some(origin) = &spec.work_zero
+        if let Some(zero) = &spec.work_zero
             && before.is_none_or(|b| (b.wcs, &b.work_zero) != (spec.wcs, &spec.work_zero))
         {
             out.push(Op::WorkZero {
                 wcs: spec.wcs,
-                origin: origin.clone(),
+                zero: zero.clone(),
             });
         }
         out.push(Op::SectionStart {

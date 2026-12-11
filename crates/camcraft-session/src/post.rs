@@ -16,7 +16,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, Origin, OutputSetup, PostedOperation, Setup,
+    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedOperation, Setup,
     file_safe,
 };
 use camcraft_core::run::{OperationResult, StrategyDetail};
@@ -24,6 +24,7 @@ use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
 use camcraft_post::profile::{Profile, ProfileError, ToolChangeStyle};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render, written_by_camcraft};
+use camcraft_post::work_zero::{StockAround, WorkZero};
 
 use crate::fingerprint::{
     Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
@@ -145,12 +146,27 @@ pub fn operation_program_name(file: &str, index: usize, op_name: &str) -> String
     format!("{file}-{:02}-{}", index + 1, file_safe(op_name))
 }
 
+/// What a program of `setup` of `job`, as `ran` made it, says of its work
+/// zero ([decision 0101]): where the setup puts it, and the stock's blocks as
+/// they stand, measured from it, the tolerance the job posts at deciding
+/// whether it is on a face of them.
+///
+/// [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
+pub fn work_zero(job: &Job, setup: &Setup, ran: &Ran) -> WorkZero {
+    let blocks: Vec<_> = ran.result.stocks.iter().map(|b| (b.min, b.max)).collect();
+    WorkZero {
+        origin: setup.origin.clone(),
+        stock: StockAround::of(&blocks, job.tolerance),
+    }
+}
+
 /// Everything one operation's program needs besides its path, for `profile`:
-/// cut at work offset `G<wcs>`, whose zero is at `origin`, as its setup says.
+/// cut at work offset `G<wcs>`, whose zero and the stock round it are
+/// `zero` ([`work_zero`]).
 pub fn program_spec(
     op: &OperationResult,
     wcs: u8,
-    origin: &Origin,
+    zero: &WorkZero,
     profile: &Profile,
 ) -> ProgramSpec {
     ProgramSpec {
@@ -184,22 +200,22 @@ pub fn program_spec(
         // ([decision 0101]).
         //
         // [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
-        work_zero: Some(origin.clone()),
+        work_zero: Some(zero.clone()),
     }
 }
 
 /// Render one operation as a program for `profile`, at work offset `G<wcs>`
-/// whose zero is at `origin`, and read it back as a controller would: a
+/// whose zero and stock are `zero`, and read it back as a controller would: a
 /// program that does not cut the path it was posted from is refused, never
 /// written.
 pub fn program(
     op: &OperationResult,
     wcs: u8,
-    origin: &Origin,
+    zero: &WorkZero,
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport), SessionError> {
-    let spec = program_spec(op, wcs, origin, profile);
+    let spec = program_spec(op, wcs, zero, profile);
     let ops = lower(&op.path, &spec)?;
     let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
     readback::check(&text, &op.path, &spec, profile).map_err(|problem| {
@@ -232,7 +248,7 @@ pub fn setup_program_name(setup: &str) -> String {
 pub fn setup_program(
     ops: &[&OperationResult],
     wcs: u8,
-    origin: &Origin,
+    zero: &WorkZero,
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport), SessionError> {
@@ -262,7 +278,7 @@ pub fn setup_program(
     }
     let specs: Vec<ProgramSpec> = ops
         .iter()
-        .map(|op| program_spec(op, wcs, origin, profile))
+        .map(|op| program_spec(op, wcs, zero, profile))
         .collect();
     let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
     let ops = lower_all(&parts)?;
@@ -558,15 +574,16 @@ pub fn plan_posting_with<'r>(
                 out.refused.push((setup.name.clone(), why));
             }
             let numbered = numbered_on(job, &output.machine, setup, ran);
+            let zero = work_zero(job, setup, ran);
             for (name, whose, ops) in setup_programs(output.files, setup, entry, &numbered) {
                 // A program of one operation is that operation's own, but for
                 // the one program of a whole setup, which is held to what one
                 // program of several is held to whatever it holds.
                 let (text, report) = match ops.as_slice() {
                     [op] if output.files != Files::PerSetup => {
-                        program(op, entry.wcs, &setup.origin, &loaded, &name)
+                        program(op, entry.wcs, &zero, &loaded, &name)
                     }
-                    _ => setup_program(&ops, entry.wcs, &setup.origin, &loaded, &name),
+                    _ => setup_program(&ops, entry.wcs, &zero, &loaded, &name),
                 }
                 .map_err(in_setup)?;
                 let path = dir.join(format!("{name}.{}", loaded.extension));
