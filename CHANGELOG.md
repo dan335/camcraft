@@ -144,6 +144,53 @@ operation's figures are. Figures and notes change: the held
 dish's 3D spiral, asked to climb, reads conventional round its boss. No
 program changes.
 
+**Which choice is on, at a glance** ([decision 0098](docs/decisions/0098-how-a-control-says-it-is-on.md)).
+A row of choices, such as millimetres or inches on the Job panel, was a row
+of buttons whose chosen one had a faint tint and its words in the accent,
+weaker than the words of the one not chosen. Now:
+
+- A row of choices is one sunken track; the chosen option is a piece filled
+  with the accent, its words heavier and the strongest in the row, the
+  others quiet.
+- A ticked box is filled with the accent; an empty one is a plain frame.
+- The top line's Tools, Machines, Settings, Checks and Log, a job's tab, the
+  Display button and an option in a drop-down list, while on, have the
+  accent's tint and an edge in it, with heavier words; off, quiet words.
+- A tab showing has heavier words beside its underline.
+- In every bundled theme the words of what is on are the strongest, and a
+  theme whose accent is pale gets a deeper one for these fills.
+
+**Plainer words** on the Models, Layouts, Setups and NC programs panels, the
+Variables panel, a layout's and a stock's panel, the tree's hovers and the
+machine and tool editors, for a person opening the app for the first time.
+The libraries say they are *saved automatically*; a machine's editor says
+that its changes apply to every job that uses it and that NC programs made
+for it will need to be generated again; the Nose, Motion, Holder, Presets
+and Post tabs say first what they are; a nose and a holder are made of
+*sections*.
+
+**The tree's pictures**: a variable has sliders, a setup three axes with
+arrowheads, a finish a mountain and a hole a drill, each read as a picture
+at the size it is drawn.
+
+**A model's panel** says what is so of it in rows under its settings: its
+size along X, Y and Z as its file has it, what kind of model it is, what its
+numbers were read as, how many bodies its file holds, its volume where it is
+closed, where its file's zero is on it, the layouts it is in and the setups
+that cut it, and what reading its file warned of.
+
+**A layout's Stocks and Models only fold.** A click anywhere on one folds
+or opens it, as its chevron does, and no longer selects the layout; under
+the pointer only its chevron lights. One holding nothing does not answer
+the pointer, apart from its + and its right-click menu.
+
+**A layout's zero is a small grey cross**, not the coloured axes of a
+setup's work zero, which a layout does not have, and is drawn only where the
+layout places a model by position; under the pointer it says that the
+layout's positions are measured from there. A model shown alone marks its
+own zero the same way. Display calls the switch *zero*, and the layout's
+outline *stocks' outline*.
+
 ## 0.23.0 — 2026-12-10
 
 Settings' **Tool library** is now **Shared folder**: one folder for what
