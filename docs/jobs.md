@@ -436,11 +436,20 @@ it, the spine last
 Up an
 upright wall above a face avoided, as a pocket's above its floor, the rings
 run up the wall from its foot. It cuts
-`direction = "climb"`, every pass climbing, unless `"conventional"` or
-`"both-ways"` (closed rings climbing, open passes from their nearer end, for
-less linking; [decision 0096](decisions/0096-scallop-climbs-unless-asked.md):
-a file of format 4 or before that leaves it out cuts both ways, as it always
-did), `order = "outside-in"` unless
+`direction = "climb"` unless `"conventional"` or `"both-ways"`
+([decision 0096](decisions/0096-scallop-climbs-unless-asked.md)). Climbing,
+each ring goes the way that puts the material its cutter meets on the
+tool's right, with a clockwise spindle: on a wall the wall, so round a
+hollow anticlockwise and round a boss clockwise, from the boundary in or
+from the middle out alike; on level ground the side still to finish. A ring
+that runs along a hollow's wall and round a boss's foot goes the way most
+of it climbs. The checks (CC244) read the side the stock left stands on,
+which on gentle ground can be the side still to finish, so they may note a
+ring there, as from the middle out round a terraced boss. An open
+pass is cut the way asked, the tool going back to its start. Both ways cuts
+each ring toward the side still to finish and each open pass from its
+nearer end, for fewer links; a file of format 4 or before that leaves the
+direction out cuts both ways, as it always did. `order = "outside-in"` unless
 `"inside-out"`, and only where the surface is between `slope_from` and
 `slope_to` degrees from level (0 and 90). The edge of a face avoided is an edge
 of its rings, as the boundary is: they are laid round what is avoided, a pass
@@ -2159,10 +2168,12 @@ Format 5 made a scallop climb where it leaves its `direction` out
 then it cut both ways. Read as format 5, every scallop of a format-4 file
 that leaves its direction out is given `direction = "both-ways"`, so it
 cuts as it did, and says so when it is saved. A program recorded as posted
-from a setup with a scallop that cuts both ways or climbs reads as needing
-to be posted again, once, since the record is taken of the job as this
-format writes it; posting it again writes the same program. A build that
-writes format 4 does not read format 5.
+from a setup with a scallop that left its direction out or asked to climb
+reads as needing to be posted again, once, that scallop named as changed,
+since the record is taken of the job as this format writes it; posting it
+again writes the same program for the first, and for a scallop asked to
+climb, the program climbing now means (each ring with its wall on the
+tool's right). A build that writes format 4 does not read format 5.
 
 A saved job says which camcraft wrote it, on the line after its format:
 

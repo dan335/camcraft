@@ -11,9 +11,11 @@
 > on one straight seam.
 
 > **Amended by [decision 0096](0096-scallop-climbs-unless-asked.md).** Its
-> default direction is climb from job format 5: every pass climbing. Both
-> ways is still offered, and a file of format 4 or before that leaves the
-> direction out still cuts both ways.
+> default direction is climb from job format 5, and climbing means the
+> material each ring's cutter meets is on the climbing side, the wall on a
+> wall, judged from the surface, not from the side still to finish. Both
+> ways is still offered and cuts as before, and a file of format 4 or
+> before that leaves the direction out still cuts both ways.
 
 ## Question
 

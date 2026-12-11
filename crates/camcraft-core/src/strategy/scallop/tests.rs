@@ -199,6 +199,101 @@ fn direction_follows_climb_and_order() {
     }
 }
 
+/// Each closed ring of `path` that `keep` takes by its points: whether it
+/// goes round anticlockwise seen from above.
+fn anticlockwise(path: &Toolpath, keep: impl Fn(&[DVec3]) -> bool) -> Vec<bool> {
+    passes(path)
+        .iter()
+        .filter(|pass| pass.len() > 8 && keep(pass))
+        .map(|pass| signed_area(pass))
+        .filter(|a| a.abs() > 1.0)
+        .map(|a| a > 0.0)
+        .collect()
+}
+
+/// Climbing has the material the cutter meets on the tool's right, with a
+/// clockwise spindle, whichever side is still to finish (decision 0096): a
+/// ring down a hole's wall, the wall outside it, goes round anticlockwise,
+/// from the boundary in and from the middle out alike, and cutting
+/// conventional clockwise; round a dome's steep side, the dome inside it,
+/// clockwise. On the level plate round the hole a ring goes as it always
+/// did, toward the side still to finish.
+#[test]
+fn climbing_puts_the_wall_on_the_right_round_a_hollow_and_a_boss() {
+    let mesh = synthetic::plate_with_hole(12.0, 5.0, 6.0, 64);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(1.0)).unwrap();
+    let in_the_hole = |pass: &[DVec3]| pass.iter().all(|q| q.truncate().length() < 5.5);
+    let on_the_plate = |pass: &[DVec3]| pass.iter().all(|q| q.truncate().length() > 7.5);
+    for order in [PassOrder::OutsideIn, PassOrder::InsideOut] {
+        for (direction, wall_anticlockwise) in [
+            (CutDirection::Climb, true),
+            (CutDirection::Conventional, false),
+        ] {
+            let p = ScallopParams {
+                order,
+                direction,
+                bottom: 1.0,
+                ..params(0.5)
+            };
+            let (path, _) = scallop_finish(&seat, &square(10.0), &p).unwrap();
+            let down = anticlockwise(&path, in_the_hole);
+            assert!(down.len() >= 4, "{order:?} {direction:?}: {down:?}");
+            assert!(
+                down.iter().all(|&a| a == wall_anticlockwise),
+                "{order:?} {direction:?}: {down:?}"
+            );
+            // On the plate, toward the side still to finish as before:
+            // climbing from the boundary in, clockwise.
+            let level = anticlockwise(&path, on_the_plate);
+            assert!(!level.is_empty(), "{order:?} {direction:?}");
+            let finishing_clockwise =
+                (order == PassOrder::OutsideIn) == (direction == CutDirection::Climb);
+            assert!(
+                level.iter().all(|&a| a != finishing_clockwise),
+                "{order:?} {direction:?}: {level:?}"
+            );
+        }
+    }
+
+    let mesh = synthetic::uv_sphere(10.0, 120, 180);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(2.0)).unwrap();
+    // Steeper than 50° where the ball's tip is more than 12 sin 50° out.
+    let steep = |pass: &[DVec3]| pass.iter().all(|q| q.truncate().length() > 9.2);
+    for order in [PassOrder::OutsideIn, PassOrder::InsideOut] {
+        let p = ScallopParams {
+            order,
+            ..params(0.5)
+        };
+        let (path, _) = scallop_finish(&seat, &disc(11.0), &p).unwrap();
+        let round = anticlockwise(&path, steep);
+        assert!(round.len() >= 3, "{order:?}: {round:?}");
+        assert!(round.iter().all(|&a| !a), "{order:?}: {round:?}");
+    }
+}
+
+/// Both ways cuts as it always has: each ring toward the side still to
+/// finish as climbing would have it there, whatever the wall. From the
+/// middle of a dome out, that is outward on the tool's right,
+/// anticlockwise, round its steep side too, where climbing goes clockwise
+/// to have the dome on the right.
+#[test]
+fn both_ways_still_cuts_toward_the_side_still_to_finish() {
+    let mesh = synthetic::uv_sphere(10.0, 120, 180);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(2.0)).unwrap();
+    let p = ScallopParams {
+        order: PassOrder::InsideOut,
+        direction: CutDirection::BothWays,
+        ..params(0.5)
+    };
+    let (path, _) = scallop_finish(&seat, &disc(11.0), &p).unwrap();
+    let all = anticlockwise(&path, |_| true);
+    assert!(all.len() >= 8, "{all:?}");
+    assert!(all.iter().all(|&a| a), "{all:?}");
+}
+
 /// Inside out, the innermost passes come first and the boundary last.
 #[test]
 fn inside_out_ends_on_the_boundary() {

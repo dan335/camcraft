@@ -57,10 +57,8 @@ pub(crate) struct Emit {
     pub(crate) ramp_past: Option<f64>,
     /// Where the last pass left the tool, and whether it was closed.
     end: Option<(DVec3, bool)>,
-    /// Whether closed rings start on one seam, and which side of the first it
-    /// goes out to: its left as it runs, or its right ([`Seam`]).
-    pub(crate) seam_left: Option<bool>,
-    /// That seam, once the first closed ring is cut.
+    /// The seam closed rings start on, once the first is cut where one is
+    /// asked for ([`Emit::nearest_first_on_a_seam`]).
     seam: Option<Seam>,
     /// What every pass it writes is, as its strategy says, but for whether
     /// it closes, which each run says of itself: set before the passes it is
@@ -78,7 +76,6 @@ impl Emit {
             ramp: None,
             ramp_past: None,
             end: None,
-            seam_left: None,
             seam: None,
             told: Facts::none(),
         }
@@ -243,7 +240,7 @@ impl Emit {
     }
 
     /// The seam closed rings start on, once the first is cut, where one is
-    /// laid ([`Emit::seam_left`]).
+    /// laid ([`Emit::nearest_first_on_a_seam`]).
     pub(crate) fn seam(&self) -> Option<Seam> {
         self.seam
     }
@@ -252,12 +249,24 @@ impl Emit {
     /// its point nearest, and, `both_ways`, an open one from its nearer end.
     pub(crate) fn nearest_first(
         &mut self,
-        mut runs: Vec<Run>,
+        runs: Vec<Run>,
+        both_ways: bool,
+    ) -> Result<(), StrategyError> {
+        self.nearest_first_on_a_seam(runs.into_iter().map(|r| (r, None)).collect(), both_ways)
+    }
+
+    /// [`Emit::nearest_first`], each run with the side of it, its left as it
+    /// runs or its right, a seam goes out to from where it starts: the first
+    /// closed run cut with a side lays the seam every closed ring after it
+    /// starts on, where it crosses it ([`Seam`]).
+    pub(crate) fn nearest_first_on_a_seam(
+        &mut self,
+        mut runs: Vec<(Run, Option<bool>)>,
         both_ways: bool,
     ) -> Result<(), StrategyError> {
         loop {
             let at = self.at;
-            let Some(mut run) = take_nearest(&mut runs, |r| {
+            let Some((mut run, seam_left)) = take_nearest(&mut runs, |(r, _)| {
                 at.map_or(0.0, |a| start_distance(r, a, both_ways))
             }) else {
                 break;
@@ -282,7 +291,7 @@ impl Emit {
             }
             if run.closed
                 && self.seam.is_none()
-                && let Some(left) = self.seam_left
+                && let Some(left) = seam_left
             {
                 self.seam = Seam::from_start(&run, left);
             }

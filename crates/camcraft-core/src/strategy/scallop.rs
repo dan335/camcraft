@@ -138,10 +138,11 @@ pub struct ScallopParams {
     pub max_cut_step: f64,
     /// Which way round.
     pub order: PassOrder,
-    /// Which way each pass cuts.
+    /// Which way each pass cuts: climbing, the material its cutter meets on
+    /// the side climbing puts it, on a wall the wall (decision 0096).
     pub direction: CutDirection,
-    /// Whether climbing puts the side still to finish on the tool's right, as it
-    /// does with a clockwise spindle.
+    /// Whether climbing puts the material on the tool's right, as it does
+    /// with a clockwise spindle.
     pub climb_right: bool,
     /// Where the surface is at least this steep, in radians from level.
     pub slope_from: f64,

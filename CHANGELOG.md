@@ -89,20 +89,31 @@ Jobs whose stock has a margin cut as before.
 
 **Scallop climbs** unless asked otherwise, as contour and the 3D spiral do
 ([decision 0096](docs/decisions/0096-scallop-climbs-unless-asked.md)). It
-cut both ways: closed rings climbing, but each open pass, where a boundary,
-a slope limit or a face avoided cuts a ring open, from whichever end was
-nearer, so in wood every other open pass went conventional. A new scallop,
-in the app or from `camcraft post --strategy scallop`, now climbs every
-pass; *Direction* still offers both ways, for less linking.
+cut both ways: each ring toward the side still to finish, and each open
+pass, where a boundary, a slope limit or a face avoided cuts a ring open,
+from whichever end was nearer. Inside a hollow, as a bowl, that put the
+wall the cutter meets on the conventional side. A new scallop, in the app
+or from `camcraft post --strategy scallop`, now climbs: each ring goes the
+way that puts the material it meets on the climbing side, the wall on a
+wall, round a hollow and round a boss alike. On the held dish every ring in
+its hollow now climbs, where every one went conventional. A ring that runs
+both along a hollow's wall and round a boss's foot, as in a pocket with a
+dome, climbs where most of it is. The checks can still note a ring as cut
+against the way asked where the stock left stands on its other side, as
+from the middle out round a roughed boss.
+*Direction* still offers both ways, which cuts as it did, for fewer links.
 
 - Job files are format 5. A job saved before keeps its meaning: a scallop
   that left its direction out is read as cutting both ways, and saving the
-  job writes `direction = "both-ways"` into it. A setup with a scallop that
-  was posted reads as needing to be posted again, once; it posts the same
-  program.
-- Where every ring is closed, as on a bowl, nothing changes. Where rings are
-  cut open, each open pass is cut as laid, so the tool goes back to its
-  start between them.
+  job writes `direction = "both-ways"` into it.
+- An NC program posted before from a setup with such a scallop, or one
+  asked to climb, shows as out of date once, with that scallop named as
+  changed. Posting it again writes the same program for the first; a
+  scallop asked to climb now climbs as above.
+- Where every ring is closed, as on a bowl, climbing costs nothing. Where
+  rings are cut open, each open pass is cut the way asked and the tool goes
+  back to its start: on the 3D test part's scallop kept to ground under
+  30°, 13 lifts instead of 5 and 9% longer.
 
 ## 0.23.0 — 2026-12-10
 
