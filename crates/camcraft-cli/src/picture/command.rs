@@ -1,8 +1,10 @@
 //! `camcraft picture`: a setup run and drawn as a PNG file.
 
+use camcraft_core::job::{Job, Setup};
+use camcraft_core::load::{GrainReading, Grains};
 use camcraft_core::threads::Threads;
 use camcraft_session::fs::job_dir;
-use camcraft_session::{Store, load_models, models_of, run_setups};
+use camcraft_session::{Ran, Store, chips, load_models, models_of, run_setups};
 
 use crate::args::PictureArgs;
 use crate::picture;
@@ -40,6 +42,58 @@ fn size_of(text: &str) -> Fallible<(u32, Option<u32>)> {
     }
 }
 
+/// How operations `drawn` of setup `spec` of `job`, as `ran` made them, meet
+/// its stock's grain: refused where the stock gives none level in the setup.
+fn grained(
+    job: &Job,
+    spec: &Setup,
+    ran: &Ran,
+    drawn: &[usize],
+    threads: &Threads,
+) -> Fallible<picture::Grained> {
+    let result = &ran.result;
+    let stock = chips::Stock::of(job, spec, &result.places, &result.stocks);
+    let arrows = match &stock.grain {
+        Grains::One(Some(g)) => vec![(None, *g)],
+        Grains::One(None) => Vec::new(),
+        Grains::ByBlock(blocks) => {
+            let top = result
+                .stocks
+                .iter()
+                .map(|b| b.max.z)
+                .fold(f64::NEG_INFINITY, f64::max);
+            blocks
+                .iter()
+                .filter_map(|&(lo, hi, g)| Some((Some(((lo + hi) / 2.0).extend(top)), g?)))
+                .collect()
+        }
+    };
+    if arrows.is_empty() {
+        return Err("--color-by grain: the setup's stock gives no grain level in it: its \
+                    material says none, it is a metal, or the setup looks at its side"
+            .into());
+    }
+    let readings: Vec<Option<GrainReading>> = threads.install(|| {
+        drawn
+            .iter()
+            .map(|&i| {
+                let op = result.operations.get(i)?;
+                chips::grain_of(op, i, &stock, &result.keyframes)
+            })
+            .collect()
+    });
+    let figures = drawn
+        .iter()
+        .zip(&readings)
+        .filter_map(|(&i, r)| Some((result.operations.get(i)?.name.clone(), r.as_ref()?.figures)))
+        .collect();
+    Ok(picture::Grained {
+        readings,
+        arrows,
+        figures,
+    })
+}
+
 /// Run the setup `args` name and draw it into the file they name.
 pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
     let (width, height) = size_of(&args.size)?;
@@ -75,12 +129,15 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         .install(|| load_models(&job, &job_dir, &needed))
         .map_err(explain)?;
     let models = models_of(&loaded);
+    // Coloured by the grain, the run reads what each tool met, as the
+    // surfaces each operation makes are read from it.
+    let by_grain = args.color_by == picture::ColorBy::Grain;
     let runs = run_setups(
         &job,
         &[setup],
         &|_| vec![machine.clone()],
         &models,
-        (threads, false),
+        (threads, by_grain),
         &mut Store::default(),
         &mut log_run,
     )?;
@@ -102,12 +159,27 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         .or_else(|| ran.result.keyframes.last())
         .ok_or("the run left no material")?
         .unpack()?;
-    let paths: Vec<&camcraft_core::path::toolpath::Toolpath> = operations
+    // The paths up to it; coloured by the grain, its own alone, or every
+    // operation's where none is asked, as the surfaces an operation makes
+    // are what the grain is read at, and an earlier one's are cut again.
+    let drawn: Vec<usize> = match (by_grain, upto) {
+        (true, Some(i)) => vec![i],
+        _ => (0..=last).collect(),
+    };
+    let drawn: Vec<usize> = drawn
+        .into_iter()
+        .filter(|&i| operations.get(i).is_some_and(|o| o.made.has_paths()))
+        .collect();
+    let paths: Vec<&camcraft_core::path::toolpath::Toolpath> = drawn
         .iter()
-        .take(last + 1)
-        .filter(|o| o.made.has_paths())
+        .filter_map(|&i| operations.get(i))
         .map(|o| o.path.as_ref())
         .collect();
+    let grained = if by_grain {
+        Some(grained(&job, spec, ran, &drawn, threads)?)
+    } else {
+        None
+    };
     let after = match (upto, operations.get(last)) {
         (Some(_), Some(op)) => format!("after {}. {}", last + 1, op.name),
         _ => "the whole setup".to_string(),
@@ -130,6 +202,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         stock_boxes: &ran.result.stocks,
         fixtures: &ran.prepared.fixtures,
         caption: &caption,
+        grain: grained.as_ref(),
     };
     // Stock and paths when nothing is asked for, and the fixtures where the
     // setup has some.
@@ -149,6 +222,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         width,
         height,
         fit: args.fit,
+        color_by: args.color_by,
     };
     let canvas = picture::draw(&scene, &options)?;
     write_to(&args.out, picture::png(&canvas)?)?;

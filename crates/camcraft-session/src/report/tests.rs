@@ -178,6 +178,15 @@ fn full() -> Document {
                 in_material_s: 1.0,
                 entry_feed_s: 1.0,
             },
+            grain: Some(GrainReport {
+                in_material_mm: 6.0,
+                with_mm: 1.0,
+                neutral_mm: 2.0,
+                against_mm: 3.0,
+                against_conventional_mm: 1.0,
+                against_climbing_mm: 1.0,
+                against_across_mm: 1.0,
+            }),
         }),
     };
     Document {

@@ -373,6 +373,48 @@ pub struct Load {
     pub no_chips: Option<String>,
     /// Whether its path makes sense: what CC241 to CC246 read.
     pub sense: SenseReport,
+    /// How a finishing operation's surfaces meet the stock's grain (decision
+    /// 0097): `null` where the stock gives no grain level in the setup, or
+    /// the operation clears material.
+    pub grain: Option<GrainReport>,
+}
+
+/// How far a finishing operation cuts in material, and of that how far it
+/// makes a surface with the stock's grain, neither, and against it, and how
+/// the against is cut: each in millimetres.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GrainReport {
+    /// How far it goes in material.
+    pub in_material_mm: f64,
+    /// With the grain: the fibres ahead of the edge run out of the part.
+    pub with_mm: f64,
+    /// Neither: level ground, fibres nearly in the surface, end grain, or
+    /// no surface the operation keeps.
+    pub neutral_mm: f64,
+    /// Against the grain: the fibres ahead of the edge run into the part.
+    pub against_mm: f64,
+    /// Of the against, cut conventional: the edge leaves the surface lifting
+    /// its fibres.
+    pub against_conventional_mm: f64,
+    /// Of the against, cut climbing: the edge comes to the surface pressing
+    /// them in.
+    pub against_climbing_mm: f64,
+    /// Of the against, going across the edge's way, or straight down.
+    pub against_across_mm: f64,
+}
+
+impl From<camcraft_core::load::GrainFigures> for GrainReport {
+    fn from(f: camcraft_core::load::GrainFigures) -> Self {
+        Self {
+            in_material_mm: f.in_material,
+            with_mm: f.with,
+            neutral_mm: f.neutral,
+            against_mm: f.against,
+            against_conventional_mm: f.conventional,
+            against_climbing_mm: f.climbing,
+            against_across_mm: f.across,
+        }
+    }
 }
 
 /// Seconds or millimetres below, inside and above a chip window.

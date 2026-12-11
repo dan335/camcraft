@@ -151,6 +151,14 @@ setups[].operations[].load.chips.tool_assumed
 setups[].operations[].load.deepest_mm
 setups[].operations[].load.full_width_deepest_mm
 setups[].operations[].load.full_width_mm
+setups[].operations[].load.grain
+setups[].operations[].load.grain.against_across_mm
+setups[].operations[].load.grain.against_climbing_mm
+setups[].operations[].load.grain.against_conventional_mm
+setups[].operations[].load.grain.against_mm
+setups[].operations[].load.grain.in_material_mm
+setups[].operations[].load.grain.neutral_mm
+setups[].operations[].load.grain.with_mm
 setups[].operations[].load.in_air_s
 setups[].operations[].load.in_material_s
 setups[].operations[].load.no_chips

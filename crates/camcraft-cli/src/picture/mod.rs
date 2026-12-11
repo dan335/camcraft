@@ -13,6 +13,11 @@
 //! coloured by the verifier's own judgement of it
 //! ([`camcraft_sim::stock::classify`], with the part's lookup the verdict
 //! counts by): left over above the part, below it, or cut as it should be.
+//!
+//! The paths are coloured by the kind of each move, or by how each stretch
+//! of an operation in material meets the stock's grain
+//! ([`camcraft_core::load::GrainReading`], decision 0097), with an arrow
+//! along the grain and what each operation drawn comes to under it.
 
 pub mod command;
 mod font;
@@ -21,6 +26,7 @@ pub mod raster;
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests;
 
+use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
@@ -121,6 +127,17 @@ impl Shown {
     }
 }
 
+/// What the paths are coloured by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+pub enum ColorBy {
+    /// The kind of each move: cut, lead, plunge and the rest.
+    #[default]
+    Kind,
+    /// How each stretch in material meets the stock's grain: with it,
+    /// neither, or against it, climbing or conventional.
+    Grain,
+}
+
 /// How a picture is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Options {
@@ -137,6 +154,22 @@ pub struct Options {
     pub height: Option<u32>,
     /// What it fits.
     pub fit: Fit,
+    /// What the paths are coloured by.
+    pub color_by: ColorBy,
+}
+
+/// How the paths meet the stock's grain, for a picture coloured by it.
+#[derive(Debug, Clone, Default)]
+pub struct Grained {
+    /// Each path's reading, in the order of [`Scene::paths`]: nothing where
+    /// it has none.
+    pub readings: Vec<Option<GrainReading>>,
+    /// The grain's arrows: which way it runs, a unit vector in the level,
+    /// and where, a block's top middle; at the drawing's top left where not
+    /// given, the grain running one way over all of it.
+    pub arrows: Vec<(Option<DVec3>, DVec2)>,
+    /// What the legend says each operation drawn comes to, by name.
+    pub figures: Vec<(String, GrainFigures)>,
 }
 
 /// What a picture is of, in a setup's frame.
@@ -162,6 +195,8 @@ pub struct Scene<'a> {
     pub fixtures: &'a [PlacedFixture],
     /// The legend's first line: what the picture is of.
     pub caption: &'a str,
+    /// How the paths meet the grain, where they are coloured by it.
+    pub grain: Option<&'a Grained>,
 }
 
 /// The background.
@@ -304,10 +339,25 @@ fn text_scale(width: u32) -> i64 {
     i64::from((width / 800).max(1))
 }
 
-/// The legend's height, in pixels, for a picture `width` wide.
+/// The legend's height, in pixels, for a picture `width` wide: three rows.
 fn legend_height(width: u32) -> u32 {
+    legend_height_of(width, 0)
+}
+
+/// [`legend_height`], with `more` rows.
+fn legend_height_of(width: u32, more: usize) -> u32 {
     let s = u32::try_from(text_scale(width)).unwrap_or(1);
-    s * (3 * 13 + 8)
+    let rows = 3 + u32::try_from(more).unwrap_or(0);
+    s * (rows * 13 + 8)
+}
+
+/// How many rows the legend has past its three, for `scene` drawn as
+/// `options` ask: one for each operation's figures by the grain.
+fn more_rows(scene: &Scene<'_>, options: &Options) -> usize {
+    match (options.color_by, scene.grain) {
+        (ColorBy::Grain, Some(g)) if options.shown.paths => g.figures.len(),
+        _ => 0,
+    }
 }
 
 /// What `options` fit of `scene`, as `camera` sees it: the least and
@@ -373,8 +423,8 @@ fn margin_of(width: u32) -> f64 {
 pub fn draw(scene: &Scene<'_>, options: &Options) -> Result<Canvas, String> {
     let camera = Camera::of(options.view, options.below);
     let width = options.width.max(64);
-    let legend = legend_height(width);
-    let least = least_height(width);
+    let legend = legend_height_of(width, more_rows(scene, options));
+    let least = least_height(width) + (legend - legend_height(width));
     if let Some(h) = options.height.filter(|&h| h < least) {
         return Err(format!(
             "a picture {width} pixels wide is at least {least} high, its legend \
@@ -459,8 +509,16 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Result<Canvas, String> {
         // the material is hidden, but for a hair: a path lies on what it
         // cuts.
         let hidden = (!matches!(options.view, View::Top) || options.below).then_some(HIDDEN_BY);
-        for path in scene.paths {
-            draw_path(&mut canvas, &frame, path, thin, hidden);
+        match (options.color_by, scene.grain) {
+            (ColorBy::Grain, Some(grained)) => {
+                draw_grained(&mut canvas, &frame, (scene.paths, grained), thin, hidden);
+                draw_arrows(&mut canvas, &frame, &grained.arrows, thin);
+            }
+            _ => {
+                for path in scene.paths {
+                    draw_path(&mut canvas, &frame, path, thin, hidden);
+                }
+            }
         }
     }
     draw_legend(&mut canvas, &frame, scene, options);
@@ -775,19 +833,167 @@ fn draw_path(canvas: &mut Canvas, frame: &Frame, path: &Toolpath, width: u32, hi
     }
 }
 
+/// A path's colour where it makes a surface with the grain: a blue, which an
+/// eye that does not tell red from green tells from the against's vermilion
+/// as well as any eye does.
+const WITH: Rgb = [0x00, 0x72, 0xB2];
+/// Where it makes one neither with nor against it: a dark grey, quiet, and
+/// seen on the material's light grey.
+const NEITHER: Rgb = [0x4A, 0x4C, 0x52];
+/// Where it makes one against the grain: vermilion; drawn twice as wide cut
+/// conventional, where torn grain is found.
+const AGAINST: Rgb = [0xD5, 0x5E, 0x00];
+/// Where it is in no material, or a move the run did not read: faint.
+const UNREAD: Rgb = [0xC6, 0xCA, 0xD2];
+
+/// The colour and the width a stretch that meets the grain as `m` says is
+/// drawn in, `thin` the picture's thinnest line: faint and thin in no
+/// material.
+fn grain_pen(m: Option<Meeting>, thin: u32) -> (Rgb, u32) {
+    match m.map(|m| (m.band, m.travel)) {
+        None => (UNREAD, thin),
+        Some((Band::With, _)) => (WITH, 2 * thin),
+        Some((Band::Neutral, _)) => (NEITHER, 2 * thin),
+        Some((Band::Against, Travel::Conventional)) => (AGAINST, 4 * thin),
+        Some((Band::Against, _)) => (AGAINST, 2 * thin),
+    }
+}
+
+/// Which pass a stretch that meets the grain as `m` says is drawn in, so
+/// what is to be looked at first is drawn over the rest: in no material,
+/// neither, with, against climbing or across, against conventional.
+fn grain_layer(m: Option<Meeting>) -> usize {
+    match m.map(|m| (m.band, m.travel)) {
+        None => 0,
+        Some((Band::Neutral, _)) => 1,
+        Some((Band::With, _)) => 2,
+        Some((Band::Against, Travel::Conventional)) => 4,
+        Some((Band::Against, _)) => 3,
+    }
+}
+
+/// `paths`, each stretch of each move that the path's reading in `grained`
+/// reads in the colour of how it meets the grain ([`grain_pen`]), a move it
+/// has nothing for faint and thin, rapids dashed; in passes, the against
+/// last ([`grain_layer`]); what is behind something drawn by more than
+/// `hidden` millimetres left out, where it is given.
+fn draw_grained(
+    canvas: &mut Canvas,
+    frame: &Frame,
+    (paths, grained): (&[&Toolpath], &Grained),
+    thin: u32,
+    hidden: Option<f64>,
+) {
+    let tolerance = 1.0 / frame.scale;
+    let dash = 4.0 * f64::from(thin);
+    for layer in 0..5 {
+        for (p, path) in paths.iter().enumerate() {
+            let reading = grained.readings.get(p).and_then(Option::as_ref);
+            let mut along = 0.0;
+            for (i, (from, m)) in path.steps().enumerate() {
+                let Some(from) = from else { continue };
+                let samples = reading.map_or(&[][..], |r| r.samples(i));
+                if samples.is_empty() {
+                    if layer != 0 {
+                        continue;
+                    }
+                    let pen = Pen {
+                        color: UNREAD,
+                        width: thin,
+                        hidden,
+                        dash: (m.role == MoveRole::Rapid).then_some(dash),
+                    };
+                    let mut at = from;
+                    for q in m.chords(at, tolerance) {
+                        along = canvas.line(frame.screen(at), frame.screen(q), pen, along);
+                        at = q;
+                    }
+                    continue;
+                }
+                #[allow(clippy::cast_precision_loss)]
+                let n = samples.len() as f64;
+                for (j, s) in (0u32..).zip(samples) {
+                    if grain_layer(*s) != layer {
+                        continue;
+                    }
+                    let (color, width) = grain_pen(*s, thin);
+                    let pen = Pen {
+                        color,
+                        width,
+                        hidden,
+                        dash: None,
+                    };
+                    let (t0, t1) = (f64::from(j) / n, f64::from(j + 1) / n);
+                    let (a, b) = (m.point_at(from, t0), m.point_at(from, t1));
+                    canvas.line(frame.screen(a), frame.screen(b), pen, 0.0);
+                }
+            }
+        }
+    }
+}
+
+/// The grain's arrows, each a line along the grain as the picture sees it
+/// with a head at both ends, a twelfth of the picture wide, in the legend's
+/// ink and over everything, named: at its place, or at the drawing's top
+/// left.
+fn draw_arrows(canvas: &mut Canvas, frame: &Frame, arrows: &[(Option<DVec3>, DVec2)], thin: u32) {
+    let half = f64::from(canvas.width()) / 24.0;
+    let s = text_scale(canvas.width());
+    let pen = Pen {
+        color: INK,
+        width: 2 * thin,
+        hidden: None,
+        dash: None,
+    };
+    let screen = |p: DVec2| Screen {
+        x: p.x,
+        y: p.y,
+        z: f64::NEG_INFINITY,
+    };
+    for &(at, grain) in arrows {
+        // Which way the grain runs on the picture, down being +y there.
+        let g = grain.extend(0.0);
+        let on = DVec2::new(g.dot(frame.camera.r), -g.dot(frame.camera.u));
+        if on.length() < 0.2 {
+            // Seen nearly end on: no line to draw.
+            continue;
+        }
+        let way = on.normalize();
+        let middle = match at {
+            Some(p) => {
+                let q = frame.screen(p);
+                DVec2::new(q.x, q.y)
+            }
+            None => DVec2::splat(frame.margin + half + 4.0),
+        };
+        let (a, b) = (middle - way * half, middle + way * half);
+        canvas.line(screen(a), screen(b), pen, 0.0);
+        // A head at each end, each stroke two fifths of half the line.
+        let side = way.perp();
+        for (tip, back) in [(a, way), (b, -way)] {
+            for turn in [side, -side] {
+                let end = tip + (back * 0.8 + turn * 0.6) * (half * 0.4);
+                canvas.line(screen(tip), screen(end), pen, 0.0);
+            }
+        }
+        // Its name under it, clear of its lower end and that end's head.
+        #[allow(clippy::cast_possible_truncation)]
+        let (x, y) = (
+            middle.x as i64 - font::width("grain", s) / 2,
+            (a.y.max(b.y) + half * 0.3) as i64 + 4 * s,
+        );
+        font::draw(canvas, "grain", (x, y), s, INK);
+    }
+}
+
 /// The legend under the drawing: what it is of, a scale bar, and what each
 /// colour shown means.
 fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &Options) {
     let width = canvas.width();
     let s = text_scale(width);
-    let top = i64::from(canvas.height() - legend_height(width));
-    canvas.rect(
-        0,
-        top,
-        i64::from(width),
-        i64::from(legend_height(width)),
-        STRIP,
-    );
+    let height = legend_height_of(width, more_rows(scene, options));
+    let top = i64::from(canvas.height() - height);
+    canvas.rect(0, top, i64::from(width), i64::from(height), STRIP);
     let row = 13 * s;
     let left = 6 * s;
     let caption = format!("{} - {}", scene.caption, options.view.name(options.below));
@@ -799,10 +1005,25 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
         font::draw(canvas, name, (x + 10 * s, y), s, INK) + 6 * s
     };
     let mut y = top + 3 * s + row;
+    let grained = scene.grain.filter(|_| options.color_by == ColorBy::Grain);
     if options.shown.paths {
         let mut x = left;
-        for (color, name) in ROLES {
-            x = swatch(canvas, x, y, color, name);
+        match grained {
+            Some(_) => {
+                for (color, name) in [
+                    (WITH, "with the grain"),
+                    (NEITHER, "neither"),
+                    (AGAINST, "against: climbing narrow, conventional wide"),
+                    (UNREAD, "not in material"),
+                ] {
+                    x = swatch(canvas, x, y, color, name);
+                }
+            }
+            None => {
+                for (color, name) in ROLES {
+                    x = swatch(canvas, x, y, color, name);
+                }
+            }
         }
         y += row;
     }
@@ -821,6 +1042,34 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
     if options.shown.fixtures && !scene.fixtures.is_empty() {
         swatch(canvas, x, y, FIXTURE, "fixture, its clearance");
     }
+    if let Some(g) = grained.filter(|_| options.shown.paths) {
+        for (name, f) in &g.figures {
+            y += row;
+            font::draw(canvas, &grain_line(name, f), (left, y), s, INK);
+        }
+    }
+}
+
+/// What operation `name` comes to by the grain, `f`, as the legend says it.
+fn grain_line(name: &str, f: &GrainFigures) -> String {
+    let share = |v: f64| {
+        if f.in_material > 0.0 {
+            format!("{v:.0} mm ({:.0}%)", 100.0 * v / f.in_material)
+        } else {
+            format!("{v:.0} mm")
+        }
+    };
+    format!(
+        "{name}: in material {:.0} mm: with {}, neither {}, against {}, of it \
+         conventional {:.0} mm, climbing {:.0} mm, across {:.0} mm",
+        f.in_material,
+        share(f.with),
+        share(f.neutral),
+        share(f.against),
+        f.conventional,
+        f.climbing,
+        f.across
+    )
 }
 
 /// A bar of a round number of millimetres, about a sixth of the picture

@@ -42,6 +42,7 @@ fn options(view: View, below: bool, shown: Shown) -> Options {
         width: 400,
         height: None,
         fit: Fit::All,
+        color_by: ColorBy::Kind,
     }
 }
 
@@ -81,6 +82,7 @@ fn each_view_puts_a_corner_where_it_should() {
         stock_boxes: &[block()],
         fixtures: &[],
         caption: "corner",
+        grain: None,
     };
     let shown = Shown {
         part: true,
@@ -177,6 +179,7 @@ fn material_is_drawn_as_the_verifier_judges_it() {
         stock_boxes: &[block()],
         fixtures: &[],
         caption: "hollow",
+        grain: None,
     };
     let all = Shown::of(&[Show::Stock, Show::Paths, Show::Outline, Show::Part]);
     let iso = draw(&scene, &options(View::Iso, false, all));
@@ -228,6 +231,7 @@ fn a_fixture_is_drawn_with_its_clearance_where_it_is_seen() {
         stock_boxes: &[block()],
         fixtures: &fixtures,
         caption: "clamp",
+        grain: None,
     };
     // In the drawing, the legend's swatches left out.
     let count = |c: &Canvas, f: &dyn Fn([u8; 3]) -> bool| {
@@ -295,6 +299,7 @@ fn a_picture_too_low_to_draw_in_is_refused() {
         stock_boxes: &[block()],
         fixtures: &[],
         caption: "low",
+        grain: None,
     };
     let shown = Shown::of(&[Show::Part]);
     let least = least_height(1600);

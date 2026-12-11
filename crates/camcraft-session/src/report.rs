@@ -14,6 +14,7 @@
 //! (`report/tests.rs`).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use camcraft_core::fixtures::Fixtures;
 use camcraft_core::job::{Job, NcProgram};
@@ -21,6 +22,7 @@ use camcraft_core::load::sense::{Sense, seconds_of};
 use camcraft_core::load::{Chips, Unknown};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;
+use camcraft_sim::stock::PackedStock;
 
 use crate::checks::{self, Level};
 use crate::chips::{Stock, Worked};
@@ -76,7 +78,14 @@ pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupRep
         .operations
         .iter()
         .enumerate()
-        .map(|(i, op)| operation_report(job, (index, machine), i, op, (&stock, &fixtures)))
+        .map(|(i, op)| {
+            operation_report(
+                job,
+                (index, machine),
+                (i, op),
+                (&stock, &fixtures, &ran.result.keyframes),
+            )
+        })
         .collect();
     let time = Time {
         asked_s: operations.iter().map(|o| o.time.asked_s).sum(),
@@ -161,13 +170,15 @@ fn checks_of(checks: &checks::Checks, ran: &Ran) -> (Vec<Check>, Counts) {
 }
 
 /// Operation `i` of setup `setup` of `job`, generated for `machine`, as
-/// `op` made it, from the setup's `stock` among its `fixtures`.
+/// `op` made it, from the setup's `stock` among its `fixtures`, the material
+/// each operation left in `keyframes` ([`SetupResult::keyframes`]).
+///
+/// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
 fn operation_report(
     job: &Job,
     (setup, machine): (usize, Option<&str>),
-    i: usize,
-    op: &OperationResult,
-    (stock, fixtures): (&Stock, &Fixtures),
+    (i, op): (usize, &OperationResult),
+    (stock, fixtures, keyframes): (&Stock, &Fixtures, &[Arc<PackedStock>]),
 ) -> OperationReport {
     let spec = job.setups.get(setup).and_then(|s| s.operations.get(i));
     let tool = spec.and_then(|s| job.tool_for(s));
@@ -234,6 +245,12 @@ fn operation_report(
             chips,
             no_chips,
             sense: sense_report(&sense),
+            // A finish's surfaces against the grain; roughing's are cut
+            // again.
+            grain: spec
+                .filter(|s| !s.strategy.uses().clears)
+                .and_then(|_| crate::chips::grain_of(op, i, stock, keyframes))
+                .map(|g| g.figures.into()),
         }
     });
     OperationReport {

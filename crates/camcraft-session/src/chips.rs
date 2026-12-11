@@ -18,8 +18,9 @@ use camcraft_core::job::{
     Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
 };
 use camcraft_core::load::power::{Beam, Law, Power};
+use camcraft_core::cutter::tool::Cutter;
 use camcraft_core::load::{
-    AGAINST, Chips, Grains, Slots, State, TearOut, Unknown, slot_depth, slots,
+    AGAINST, Chips, GrainReading, Grains, Slots, State, TearOut, Unknown, slot_depth, slots,
 };
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
@@ -54,6 +55,9 @@ pub struct Stock {
     /// Each operation's tool as a beam its cut bends, in order: nothing
     /// where it names no tool the job has.
     pub beams: Vec<Option<Beam>>,
+    /// Each operation's cutter, its shape, in order: nothing where it names
+    /// no tool the job has, or one that cannot be built.
+    pub cutters: Vec<Option<Cutter>>,
 }
 
 impl Stock {
@@ -80,6 +84,10 @@ impl Stock {
                 .collect(),
             tools: tools.iter().map(|t| t.and_then(|t| t.material)).collect(),
             beams: tools.iter().map(|t| t.map(Beam::of)).collect(),
+            cutters: tools
+                .iter()
+                .map(|t| t.and_then(|t| t.build().ok()))
+                .collect(),
         }
     }
 
@@ -196,6 +204,38 @@ impl Worked {
         }
         out
     }
+}
+
+/// How `op`, operation `i` of its setup, cut from `stock`, meets the stock's
+/// grain along its path ([`GrainReading`], [decision 0097]), the surfaces it
+/// makes read from `keyframes[i + 1]`, the material it leaves
+/// ([`SetupResult::keyframes`]): nothing where the stock gives no grain
+/// level in the setup, the run did not read what its tool met, or its tool
+/// is not one the job has.
+///
+/// [decision 0097]: ../../../docs/decisions/0097-cut-by-the-grain.md
+/// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
+pub fn grain_of(
+    op: &OperationResult,
+    i: usize,
+    stock: &Stock,
+    keyframes: &[Arc<PackedStock>],
+) -> Option<GrainReading> {
+    if stock.grain.is_none() || !op.made.has_paths() {
+        return None;
+    }
+    let met = op.engagement.as_deref()?;
+    let tool = stock.cutters.get(i).copied().flatten()?;
+    let after = keyframes.get(i + 1)?.unpack().ok()?;
+    let spindle = stock.spindles.get(i).copied().unwrap_or_default();
+    Some(GrainReading::of(
+        &op.path,
+        met,
+        &stock.grain,
+        spindle,
+        &after,
+        &tool,
+    ))
 }
 
 /// An operation that spends more than this share of its time in material

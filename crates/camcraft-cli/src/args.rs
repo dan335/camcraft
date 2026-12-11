@@ -110,6 +110,13 @@ pub struct PictureArgs {
     #[arg(long, value_enum, default_value_t = picture::Fit::All)]
     pub fit: picture::Fit,
 
+    /// What the paths are coloured by: the kind of each move, or how each
+    /// stretch in material meets the stock's grain (with it, neither, or
+    /// against it, conventional drawn wide), the operation asked's paths
+    /// alone, or every operation's.
+    #[arg(long, value_enum, default_value_t = picture::ColorBy::Kind)]
+    pub color_by: picture::ColorBy,
+
     /// Where to write the picture (`.png`).
     #[arg(short, long)]
     pub out: PathBuf,
