@@ -372,10 +372,7 @@ fn places(
 ) {
     if places.is_empty() {
         // Holding nothing yet: the layout chosen is its first place.
-        hint(
-            ui,
-            "It cuts no layout yet: choose the layout to cut.",
-        );
+        hint(ui, "It cuts no layout yet: choose the layout to cut.");
         let mut first = String::new();
         form(ui, ("place", 0), |ui| {
             d.row(ui, &topics::LAYOUT, "place.0.layout", |ui| {
@@ -401,7 +398,9 @@ fn places(
                 let remove = ui
                     .add_enabled_ui(!only, |ui| widgets::icon_button(ui, Icon::Trash, "Remove"))
                     .inner
-                    .on_disabled_hover_text("A setup needs one place at least: the spot where it cuts a layout");
+                    .on_disabled_hover_text(
+                        "A setup needs one place at least: the spot where it cuts a layout",
+                    );
                 if remove.clicked() {
                     *asked = Some(PlaceAsk::Remove(k));
                 }

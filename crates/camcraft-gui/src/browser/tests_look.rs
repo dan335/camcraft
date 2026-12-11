@@ -295,7 +295,10 @@ fn a_layouts_group_only_folds() {
         "a group is not lit as a row is"
     );
     assert_eq!(
-        h.get_by_label("Stocks").accesskit_node().data().is_expanded(),
+        h.get_by_label("Stocks")
+            .accesskit_node()
+            .data()
+            .is_expanded(),
         Some(true)
     );
     let before = h.state().selection.clone();
@@ -306,7 +309,10 @@ fn a_layouts_group_only_folds() {
     assert_eq!(h.state().selection, before, "nothing selected");
     assert_eq!(rows(&h), open - 1, "its stock folded away");
     assert_eq!(
-        h.get_by_label("Stocks").accesskit_node().data().is_expanded(),
+        h.get_by_label("Stocks")
+            .accesskit_node()
+            .data()
+            .is_expanded(),
         Some(false)
     );
     h.get_by_label("Stocks").click();

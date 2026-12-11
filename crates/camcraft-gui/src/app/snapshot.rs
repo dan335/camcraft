@@ -582,9 +582,7 @@ impl App {
             .live
             .as_ref()
             .map(|l| (l.caught_up(), l.settled(), l.heard()));
-        format!(
-            "ran {ran}, paths fit {fit}, live (caught up, settled, words) {live:?}; {places}"
-        )
+        format!("ran {ran}, paths fit {fit}, live (caught up, settled, words) {live:?}; {places}")
     }
 
     /// How many words the showing setup's playback material has had from its

@@ -566,7 +566,10 @@ pub(super) fn panel(
 /// click on which chooses the part; or that it is being arranged.
 fn status(ui: &mut egui::Ui, s: &Shown, m: Measure, chosen: &mut Option<String>) {
     if let Now::Arranging(Some(_)) = s.now {
-        hint(ui, "Being arranged: the view shows the last arrangement until this one is done.");
+        hint(
+            ui,
+            "Being arranged: the view shows the last arrangement until this one is done.",
+        );
         return;
     }
     let Some(sheet) = s.current() else {
@@ -930,10 +933,7 @@ pub(super) fn turns_choice(
     }
     choices.extend([
         (Some(Rotation::None), "Each model as it is"),
-        (
-            Some(Rotation::HalfTurn),
-            "As it is, or turned half round",
-        ),
+        (Some(Rotation::HalfTurn), "As it is, or turned half round"),
         (
             Some(Rotation::QuarterTurns),
             "By any number of quarter turns",

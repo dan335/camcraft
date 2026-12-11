@@ -936,7 +936,10 @@ fn part_row(
             Some(ModelSlot::Failed { why, .. }) => why.clone(),
             _ => match fault {
                 Some(why) => why,
-                None => format!("model '{}' in layout '{layout}': select it to move it there", p.model),
+                None => format!(
+                    "model '{}' in layout '{layout}': select it to move it there",
+                    p.model
+                ),
             },
         };
         let selection = Selection::Part(layout.to_string(), p.model.clone());

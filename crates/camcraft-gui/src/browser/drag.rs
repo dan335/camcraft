@@ -408,7 +408,8 @@ pub(super) fn onto_stock(
 
 /// The words for a model laid in a layout dropped among the layout's own:
 /// their order is kept, as a sheet lays them in it.
-pub const MODELS_KEEP_ORDER: &str = "a layout's models keep their order: a sheet arranges them in that order";
+pub const MODELS_KEEP_ORDER: &str =
+    "a layout's models keep their order: a sheet arranges them in that order";
 
 /// What the row of model `model` laid in layout `layout` takes: another
 /// model of its own layout keeps its place, and says why.

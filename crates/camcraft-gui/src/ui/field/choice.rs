@@ -420,9 +420,7 @@ fn paint_segmented(
     );
     let (fill, words) = on::filled(&p);
     let off = on::option_off(&p);
-    for (((rect, hovered, pressed), is), (heavy, plain)) in
-        pieces.iter().zip(chosen).zip(galleys)
-    {
+    for (((rect, hovered, pressed), is), (heavy, plain)) in pieces.iter().zip(chosen).zip(galleys) {
         let (galley, color) = if *is {
             painter.rect_filled(*rect, radius, theme::egui_color(fill));
             (heavy, words)
@@ -481,9 +479,18 @@ pub fn toggle(
     if ui.is_rect_visible(rect) {
         let state = (r.hovered(), r.is_pointer_button_down_on());
         let at = egui::pos2(rect.left() + icon / 2.0, rect.center().y);
-        paint_box(ui, egui::Rect::from_center_size(at, egui::vec2(icon, icon)), ticked, state);
-        let text_at = egui::pos2(rect.left() + icon + gap, rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(text_at, galley, theme::egui_color(theme::text_1()));
+        paint_box(
+            ui,
+            egui::Rect::from_center_size(at, egui::vec2(icon, icon)),
+            ticked,
+            state,
+        );
+        let text_at = egui::pos2(
+            rect.left() + icon + gap,
+            rect.center().y - galley.size().y / 2.0,
+        );
+        ui.painter()
+            .galley(text_at, galley, theme::egui_color(theme::text_1()));
     }
     typed::note_input(Input::Toggle, r.id);
     r

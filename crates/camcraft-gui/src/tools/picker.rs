@@ -186,8 +186,14 @@ impl ToolPicker {
 
     fn sources(&mut self, ui: &mut egui::Ui, job: &Job, library: &Folder) {
         let text = format!("In this job ({})", job.tools.len());
-        if widgets::lit_button(ui, self.source == Source::Job, &text, theme::TEXT_BASE, None)
-            .clicked()
+        if widgets::lit_button(
+            ui,
+            self.source == Source::Job,
+            &text,
+            theme::TEXT_BASE,
+            None,
+        )
+        .clicked()
         {
             self.source = Source::Job;
         }

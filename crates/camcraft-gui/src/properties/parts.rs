@@ -402,13 +402,15 @@ impl About {
         // boundary, and what it then holds: worked out once for the model,
         // and kept from frame to frame.
         let id = egui::Id::new(("model volume", std::sync::Arc::as_ptr(model), mesh.len()));
-        let (closed, held) = ui.data(|d| d.get_temp::<(bool, f64)>(id)).unwrap_or_else(|| {
-            let edges = model.file.topology().edges();
-            let closed = edges.iter().all(|e| e.faces.len() >= 2);
-            let held = if closed { enclosed(mesh) } else { 0.0 };
-            ui.data_mut(|d| d.insert_temp(id, (closed, held)));
-            (closed, held)
-        });
+        let (closed, held) = ui
+            .data(|d| d.get_temp::<(bool, f64)>(id))
+            .unwrap_or_else(|| {
+                let edges = model.file.topology().edges();
+                let closed = edges.iter().all(|e| e.faces.len() >= 2);
+                let held = if closed { enclosed(mesh) } else { 0.0 };
+                ui.data_mut(|d| d.insert_temp(id, (closed, held)));
+                (closed, held)
+            });
         let is_box = def.box_size.is_some();
         let kind = if is_box {
             "a box made in this job".to_string()
@@ -442,7 +444,10 @@ impl About {
     /// Its rows in a [`form`], each a label and what is so.
     fn rows(&self, ui: &mut egui::Ui, m: Measure) {
         if let (Some(size), false) = (self.size, self.is_box) {
-            for (axis, v) in ["Size X", "Size Y", "Size Z"].into_iter().zip(size.to_array()) {
+            for (axis, v) in ["Size X", "Size Y", "Size Z"]
+                .into_iter()
+                .zip(size.to_array())
+            {
                 widgets::row_as(ui, axis, &topics::SIZE, |ui| ui.label(m.length(v, 3)));
             }
         }
@@ -469,10 +474,7 @@ impl About {
         ui.add_space(theme::SPACE_2);
         for w in &self.warnings {
             ui.add(
-                egui::Label::new(
-                    egui::RichText::new(w).color(widgets::Level::Warn.color()),
-                )
-                .wrap(),
+                egui::Label::new(egui::RichText::new(w).color(widgets::Level::Warn.color())).wrap(),
             );
         }
     }
@@ -634,7 +636,9 @@ pub(super) fn part(
     }
     hint(
         ui,
-        &format!("Model '{model}' in layout '{layout}'. Moving, turning or scaling it here changes this layout only, not the model's file or other layouts."),
+        &format!(
+            "Model '{model}' in layout '{layout}'. Moving, turning or scaling it here changes this layout only, not the model's file or other layouts."
+        ),
     );
     ui.add_space(theme::SPACE_3);
     let of = ExpressionOf::Part {

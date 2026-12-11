@@ -702,7 +702,9 @@ fn machine_line(
                 None,
                 "Open machine library",
             )
-            .on_hover_text("make a machine there, then choose it here; later changes to it apply here too")
+            .on_hover_text(
+                "make a machine there, then choose it here; later changes to it apply here too",
+            )
             .clicked()
             {
                 actions.push(PropAction::OpenMachines);

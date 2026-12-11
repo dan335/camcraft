@@ -918,9 +918,15 @@ fn the_widest_rows_of_choices_fit_the_panel() {
             .map(|(_, name)| h.get_by_label(name).rect())
             .collect();
         for (k, a) in pieces.iter().enumerate() {
-            assert!(track.contains_rect(*a), "{options:?}: a piece outside its track");
+            assert!(
+                track.contains_rect(*a),
+                "{options:?}: a piece outside its track"
+            );
             for b in pieces.iter().skip(k + 1) {
-                assert!(!a.shrink(0.5).intersects(b.shrink(0.5)), "{options:?}: over another");
+                assert!(
+                    !a.shrink(0.5).intersects(b.shrink(0.5)),
+                    "{options:?}: over another"
+                );
             }
         }
     }

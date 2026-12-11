@@ -413,7 +413,9 @@ fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
         .flatten();
     let said = match (&holder, machine.holders) {
         (Some(h), _) => format!("Drawn with {bit} of holder {}, for scale.", h.name),
-        (None, true) => format!("Drawn with {bit} and no holder: no built-in holder fits this spindle."),
+        (None, true) => {
+            format!("Drawn with {bit} and no holder: no built-in holder fits this spindle.")
+        }
         (None, false) => format!("Drawn with {bit}, for scale."),
     };
     let tool = ToolSpec {

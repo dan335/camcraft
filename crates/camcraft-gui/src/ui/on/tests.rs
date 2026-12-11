@@ -66,7 +66,9 @@ fn the_words_of_what_is_on_are_the_strongest() {
                 lit_figures = (on, off);
             }
             if on < READ {
-                wrong.push(format!("{name}: lit words on the {ground_name} {on:.2} < {READ}"));
+                wrong.push(format!(
+                    "{name}: lit words on the {ground_name} {on:.2} < {READ}"
+                ));
             }
             if on < off * QUIETER {
                 wrong.push(format!(
@@ -74,7 +76,9 @@ fn the_words_of_what_is_on_are_the_strongest() {
                 ));
             }
             if off < SEEN {
-                wrong.push(format!("{name}: unlit words on the {ground_name} {off:.2} < {SEEN}"));
+                wrong.push(format!(
+                    "{name}: unlit words on the {ground_name} {off:.2} < {SEEN}"
+                ));
             }
         }
         println!(
@@ -90,7 +94,9 @@ fn the_words_of_what_is_on_are_the_strongest() {
             ));
         }
         if choice_off < SEEN {
-            wrong.push(format!("{name}: the others' words {choice_off:.2} < {SEEN}"));
+            wrong.push(format!(
+                "{name}: the others' words {choice_off:.2} < {SEEN}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -105,7 +111,9 @@ fn a_lit_button_is_not_a_secondary_one() {
     for (name, p) in palettes() {
         let got = contrast(fill(&p), p.border_strong);
         if got < 2.0 {
-            wrong.push(format!("{name}: lit edge against a secondary's {got:.2} < 2"));
+            wrong.push(format!(
+                "{name}: lit edge against a secondary's {got:.2} < 2"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

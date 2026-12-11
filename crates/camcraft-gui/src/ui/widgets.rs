@@ -608,10 +608,7 @@ fn button_colors(variant: Variant) -> (egui::Color32, egui::Color32, egui::Strok
         // on the theme's accent (decision 0098).
         Variant::Primary => (
             theme::egui_color(theme::accent()),
-            theme::egui_color(crate::ui::on::words_on(
-                &theme::palette(),
-                theme::accent(),
-            )),
+            theme::egui_color(crate::ui::on::words_on(&theme::palette(), theme::accent())),
             egui::Stroke::NONE,
         ),
         Variant::Secondary => (

@@ -166,7 +166,10 @@ fn draw(ui: &mut egui::Ui, c: &mut Cell) -> egui::Response {
                 widgets::tabs(
                     ui,
                     &mut c.tab,
-                    &[widgets::Tab::new("Models").count(2), widgets::Tab::new("Position")],
+                    &[
+                        widgets::Tab::new("Models").count(2),
+                        widgets::Tab::new("Position"),
+                    ],
                 );
             })
             .response
@@ -179,8 +182,7 @@ fn draw(ui: &mut egui::Ui, c: &mut Cell) -> egui::Response {
             ["Router", "Small mill"][usize::from(*k)]
         }),
         Control::ListRow => {
-            let (rect, r) =
-                ui.allocate_exact_size(egui::vec2(160.0, 26.0), egui::Sense::click());
+            let (rect, r) = ui.allocate_exact_size(egui::vec2(160.0, 26.0), egui::Sense::click());
             widgets::list_row_background(ui, rect, c.on, r.hovered());
             ui.painter().text(
                 rect.left_center() + egui::vec2(10.0, 0.0),
@@ -240,10 +242,14 @@ fn shot(h: &mut Harness<'_, Cell>, control: Control, column: usize) -> Option<im
     match COLUMNS[column].doing {
         Doing::Rest => {}
         Doing::Hover(share) => {
-            h.input_mut().events.push(egui::Event::PointerMoved(x(share)));
+            h.input_mut()
+                .events
+                .push(egui::Event::PointerMoved(x(share)));
         }
         Doing::Press(share) => {
-            h.input_mut().events.push(egui::Event::PointerMoved(x(share)));
+            h.input_mut()
+                .events
+                .push(egui::Event::PointerMoved(x(share)));
             h.run_steps(1);
             h.input_mut().events.push(egui::Event::PointerButton {
                 pos: x(share),
@@ -332,8 +338,9 @@ fn paste(out: &mut image::RgbaImage, img: &image::RgbaImage, x: u32, y: u32, wid
 fn words_said(h: &mut Harness<'_, Cell>) -> Option<(f64, f64)> {
     let image = shot(h, Control::Units, 0)?;
     let scale = h.ctx.pixels_per_point();
-    let piece =
-        |label: &str| -> Option<egui::Rect> { h.query_all_by_label(label).next().map(|n| n.rect()) };
+    let piece = |label: &str| -> Option<egui::Rect> {
+        h.query_all_by_label(label).next().map(|n| n.rect())
+    };
     let chosen = piece("millimetres")?;
     let other = piece("inches")?;
     Some((
