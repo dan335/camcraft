@@ -82,3 +82,5 @@ pub mod tool_surface;
 pub mod intrinsic;
 
 pub mod spiral_blend;
+
+pub mod measure;
