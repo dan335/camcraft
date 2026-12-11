@@ -3723,11 +3723,11 @@ Where the setup's blocks have tops at other heights, the highest is named,
 `the bottom of the lowest stock`, in place of the bed, since not every block
 then stands on it. A program holding more than one operation says it again
 before one cut at another offset or zero, which no posting makes today (one
-program holds one setup). The lines are the
-profile's own comments, cleaned as every comment is: the Centroid profiles
-write them in capitals without the colon or the apostrophe. A model's name
-is written without any bracket it has, `jig (left)` as `jig left`, so
-nothing in the line reads as the comment ending.
+program holds one setup). The lines are the profile's own comments, cleaned
+as every comment is: the Centroid profiles write them in capitals without the
+colon or the apostrophe. A model's name is written without any bracket it
+has, `jig (left)` as `jig left`, so nothing in the line reads as the comment
+ending.
 
 The Masso profiles number blocks from `N10` in fives, comments not, never past
 five digits: after `N99995` the numbering starts again from `N10` (a profile's

@@ -41,7 +41,7 @@ of work are [not planned](#not-planned).
 | [Posts and programs](#posts-and-programs)     |    8 |       2 |
 | [App](#app)                                   |    8 |       2 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   70 |      42 |
+| **All**                                       |   71 |      42 |
 
 ## What is next
 
