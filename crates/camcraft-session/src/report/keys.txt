@@ -70,6 +70,13 @@ models[].measures.holes.smallest_at.z
 models[].measures.holes.smallest_diameter_mm
 models[].measures.holes.smallest_through
 models[].measures.holes.through
+models[].measures.hollows
+models[].measures.hollows.count
+models[].measures.hollows.smallest_at
+models[].measures.hollows.smallest_at.x
+models[].measures.hollows.smallest_at.y
+models[].measures.hollows.smallest_at.z
+models[].measures.hollows.smallest_radius_mm
 models[].measures.pockets
 models[].measures.pockets.count
 models[].measures.pockets.deepest_at

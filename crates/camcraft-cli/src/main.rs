@@ -130,17 +130,18 @@ fn log_notes(name: Option<&str>, model: &Model) {
 }
 
 /// Log what `model`, named `name` (`model` where it has none), measures for
-/// choosing a tool, and put it in the document where there is one: worked
-/// out here, as a model's measures are only when asked for.
-fn log_measures(name: Option<&str>, model: &Model, doc: &mut Option<Document>) {
+/// choosing a tool, as its panel says it, lengths in `unit`, the job's; and
+/// put it in the document where there is one. Worked out here, as a
+/// model's measures are only when asked for.
+fn log_measures(
+    name: Option<&str>,
+    model: &Model,
+    unit: camcraft_core::job::LengthUnit,
+    doc: &mut Option<Document>,
+) {
     let name = name.unwrap_or("model");
-    match model.measures() {
-        Some(m) => {
-            for line in report::measure_lines(m) {
-                tracing::info!("{name}: {line}");
-            }
-        }
-        None => tracing::info!("{name}: nothing to measure"),
+    for line in model.measure_lines(unit) {
+        tracing::info!("{name}: {line}");
     }
     if let Some(doc) = doc.as_mut() {
         doc.models.push(report::model_report(name, model));

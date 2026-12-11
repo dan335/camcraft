@@ -75,7 +75,7 @@ pub use job_file::{
 pub use machines::{MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds};
 pub use model::{
     Loaded, MEASURE_PITCH, Measured, Model, Models, file_bodies, load_job_model, load_model,
-    load_models, models_of, sheet_notes, units_of,
+    load_models, measure_lines, models_of, sheet_notes, units_of,
 };
 pub use post::{
     Made, Naming, Posted, Posting, ProfileRead, Program, Written, builtin_posts, changes_tools,

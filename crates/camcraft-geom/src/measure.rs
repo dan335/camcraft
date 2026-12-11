@@ -36,6 +36,8 @@ pub struct Round {
     pub radius: f64,
     /// A point on it, in the body's coordinates.
     pub at: DVec3,
+    /// Whether it was read from an exact surface, not estimated.
+    pub exact: bool,
 }
 
 /// The inside corners of one kind a tool from above can reach.
@@ -62,6 +64,8 @@ pub struct Hole {
     pub at: DVec3,
     /// Whether it goes through the model.
     pub through: bool,
+    /// Whether it was read from an exact surface, not estimated.
+    pub exact: bool,
 }
 
 /// The holes of a model, seen from above.
@@ -86,9 +90,12 @@ pub struct Measures {
     /// Inside corners between walls, round the tool's axis: what bounds the
     /// tool's diameter.
     pub walls: Corners,
-    /// Inside corners at the foot of a wall, between it and the ground: what
+    /// Inside corners at the foot of a wall, between it and the floor: what
     /// says flat, bullnose or ball.
     pub feet: Corners,
+    /// Hollow curves that are no wall's foot, as a bowl's side: how large a
+    /// round end fits. None are sharp.
+    pub hollows: Corners,
     /// The holes.
     pub holes: Holes,
     /// The deepest pocket, if any.
@@ -164,6 +171,7 @@ pub fn measure(body: &Body, up: DVec3, pitch: f64) -> Option<Measures> {
             // A hole's column holds nothing of the model where it goes
             // through; its top is a little above its axis's column.
             through: found.empty_at(frame.to_frame(f.at)),
+            exact: f.exact,
         })
         .collect();
     holes.sort_by(|a, b| a.diameter.total_cmp(&b.diameter));
@@ -175,8 +183,9 @@ pub fn measure(body: &Body, up: DVec3, pitch: f64) -> Option<Measures> {
     Some(Measures {
         up: up.normalize(),
         exact,
-        walls: corners_of(&places, Kind::Wall, Kind::SharpWall),
-        feet: corners_of(&places, Kind::Foot, Kind::SharpFoot),
+        walls: corners_of(&places, Kind::Wall, Some(Kind::SharpWall)),
+        feet: corners_of(&places, Kind::Foot, Some(Kind::SharpFoot)),
+        hollows: corners_of(&places, Kind::Hollow, None),
         holes,
         deepest: found.deepest,
         pockets: found.count,
@@ -192,7 +201,7 @@ fn count(n: usize) -> u32 {
 }
 
 /// The corners of `round` and `sharp` kind among `places`.
-fn corners_of(places: &[Found], round: Kind, sharp: Kind) -> Corners {
+fn corners_of(places: &[Found], round: Kind, sharp: Option<Kind>) -> Corners {
     let rounds: Vec<&Found> = places.iter().filter(|f| f.kind == round).collect();
     let smallest = rounds
         .iter()
@@ -200,8 +209,9 @@ fn corners_of(places: &[Found], round: Kind, sharp: Kind) -> Corners {
         .map(|f| Round {
             radius: f.radius,
             at: f.at,
+            exact: f.exact,
         });
-    let sharps: Vec<&Found> = places.iter().filter(|f| f.kind == sharp).collect();
+    let sharps: Vec<&Found> = places.iter().filter(|f| Some(f.kind) == sharp).collect();
     Corners {
         smallest,
         rounds: count(rounds.len()),

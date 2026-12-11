@@ -24,7 +24,6 @@ use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;
 use camcraft_geom::measure::{Corners, Measures};
 use camcraft_sim::stock::PackedStock;
-use glam::DVec3;
 
 use crate::checks::{self, Level};
 use crate::chips::{Stock, Worked};
@@ -588,6 +587,11 @@ fn measures_report(m: &Measures) -> MeasuresReport {
         exact: m.exact,
         wall_corners: corners(&m.walls),
         foot_corners: corners(&m.feet),
+        hollows: CurvesReport {
+            smallest_radius_mm: m.hollows.smallest.map(|r| r.radius),
+            smallest_at: m.hollows.smallest.map(|r| r.at.into()),
+            count: m.hollows.rounds,
+        },
         holes: HolesReport {
             smallest_diameter_mm: m.holes.smallest.map(|h| h.diameter),
             smallest_at: m.holes.smallest.map(|h| h.at.into()),
@@ -604,74 +608,6 @@ fn measures_report(m: &Measures) -> MeasuresReport {
         },
         below_top_mm: m.below_top,
     }
-}
-
-/// `n` of `thing`, said as a person would: "1 hole", "3 holes".
-fn counted(n: u32, thing: &str) -> String {
-    if n == 1 {
-        format!("1 {thing}")
-    } else {
-        format!("{n} {thing}s")
-    }
-}
-
-/// What `m` says, a line for each measure, as the command line logs them.
-pub fn measure_lines(m: &Measures) -> Vec<String> {
-    let at = |p: DVec3| format!("at ({:.1}, {:.1}, {:.1})", p.x, p.y, p.z);
-    let sharp = |c: &Corners| match (c.sharp, c.sharp_at) {
-        (0, _) | (_, None) => "none sharp".to_string(),
-        (n, Some(p)) => format!("{n} sharp, one {}", at(p)),
-    };
-    let corners = |what: &str, c: &Corners| match c.smallest {
-        Some(r) => format!(
-            "{what}: smallest R{:.2} mm, {} of {} round, {}; {}",
-            r.radius,
-            c.smallest_count,
-            c.rounds,
-            at(r.at),
-            sharp(c)
-        ),
-        None => format!("{what}: none round; {}", sharp(c)),
-    };
-    let holes = match m.holes.smallest {
-        Some(h) => format!(
-            "smallest hole: {:.2} mm across, {}, {}; {}, {} through",
-            h.diameter,
-            if h.through { "through" } else { "not through" },
-            at(h.at),
-            counted(m.holes.count, "hole"),
-            m.holes.through
-        ),
-        None => "smallest hole: none".to_string(),
-    };
-    let pocket = match m.deepest {
-        Some(p) => format!(
-            "deepest pocket: {:.2} mm deep, {:.1} mm wide, its bottom {}; {}",
-            p.depth,
-            p.width,
-            at(p.at),
-            counted(m.pockets, "pocket")
-        ),
-        None => "deepest pocket: none".to_string(),
-    };
-    vec![
-        format!(
-            "measured from above, {}",
-            if m.exact {
-                "from its exact faces"
-            } else {
-                "corners and holes estimated from its triangles"
-            }
-        ),
-        corners("inside corner between walls", &m.walls),
-        corners("inside corner at a wall's foot", &m.feet),
-        holes,
-        pocket,
-        format!(
-            "lowest point seen from above: {:.2} mm below the top",
-            m.below_top
-        ),
-    ]
 }
 
 #[cfg(test)]

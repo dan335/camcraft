@@ -48,6 +48,11 @@ is loaded?
 - **Inside corners at a wall's foot**: rounds between a wall and the floor,
   the fillet that says a flat, bullnose or ball tool; sharp ones counted. A
   cone or a chamfer, whose slope does not change, is not one.
+- **Hollow curves**: a round lying down counts as a wall's foot only where it
+  turns from a wall, steeper than about 70°, to a floor, flatter than about
+  20°. One that turns less, as a bowl's side does, is a hollow curve. It says
+  only how large a round end fits, so it is given apart: a bowl's R55.7 side
+  is not called a fillet.
 - **Holes**: a bore standing up that goes all the way round, open above, is
   a hole, not a corner. The smallest's diameter, whether it goes through, how
   many holes and how many go through. A blind hole is also a pocket; a hole
@@ -68,6 +73,10 @@ is loaded?
   of the floor over half a pitch. The width is within one pitch. A width
   within 0.1 mm needs a pitch of 0.1 mm, about six times the time; it was not
   worth it for choosing a tool.
+- **Lines a person reads.** `Model::measure_lines` words the measures for
+  the model's panel, in the job's unit, and the command line logs the same
+  lines. Each says only what helps choose a tool. A figure estimated from
+  triangles says "about". Places stay in the JSON report.
 - **Lazily, not with the load.** A job opens no slower: the command line
   works them out when it logs them, after the models are loaded, and the app
   when its panel asks.
@@ -94,7 +103,7 @@ its triangles alone.
 | ops_3d | R5; 3 sharp | R4 | none | 10 mm deep, 20 mm wide | 17 ms |
 | rail_guide | R2.54, 16 | none | 3.175 mm, 4, all through | none | 25 ms |
 | sled_base | R2.54, 44 | R1.27 | 3.175 mm, 12, all through | none | 168 ms |
-| bowl_01 | none | R55.7 | none | 20 mm deep, 298 mm wide | 471 ms |
+| bowl_01 | none | none; its side a hollow curve of R55.7 | none | 20 mm deep, 298 mm wide | 471 ms |
 | dish (STL) | none | 1 sharp | none | 10 mm deep, 25 mm wide | 9 ms |
 | cone_point | none | none | none | none | 1 ms |
 

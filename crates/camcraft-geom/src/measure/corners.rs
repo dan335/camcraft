@@ -10,6 +10,10 @@
 //! inside corner. Only what a tool coming straight down can reach counts:
 //! nothing of the model may stand over it.
 //!
+//! A round lying down is a fillet at a wall's foot only where it turns from
+//! a wall to a floor. One that turns less, as a bowl's side does, is a
+//! hollow curve: what it says of a tool is only how large a round end fits.
+//!
 //! A curved face with no exact surface, every curved face of an STL file
 //! among them, is estimated. Its upright triangles are fitted with a circle
 //! seen from above (Kåsa's least squares), which gives a corner between walls
@@ -48,6 +52,14 @@ const DRAFT: f64 = 20.0;
 /// How far off the surface into the air a point is tried from above.
 const OFF: f64 = 0.01;
 
+/// A round reaches a wall where its normal's upward part is less than this:
+/// steeper than about 70°, a drafted wall's.
+const WALL: f64 = 0.35;
+
+/// A round reaches a floor where its normal's upward part is more than this:
+/// flatter than about 20°.
+const FLOOR: f64 = 0.94;
+
 /// What kind of corner one is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -59,6 +71,9 @@ pub enum Kind {
     SharpWall,
     /// Sharp, at the foot of a wall.
     SharpFoot,
+    /// Round, lying down, not turning from a wall to a floor: a hollow in a
+    /// curved surface, as a bowl's side.
+    Hollow,
     /// A bore all the way round, its axis up.
     Hole,
 }
@@ -164,7 +179,7 @@ fn exact_face(
                 });
                 return;
             }
-            (Kind::Foot, radius)
+            (foot_or_hollow(&frame.mesh, triangles), radius)
         }
         FaceSurface::Cone {
             origin,
@@ -192,12 +207,12 @@ fn exact_face(
             minor,
             facing: Facing::Toward,
             ..
-        } => (Kind::Foot, minor),
+        } => (foot_or_hollow(&frame.mesh, triangles), minor),
         FaceSurface::Sphere {
             radius,
             facing: Facing::Toward,
             ..
-        } => (Kind::Foot, radius),
+        } => (foot_or_hollow(&frame.mesh, triangles), radius),
         _ => return,
     };
     if let Some(p) = reached(frame, triangles) {
@@ -356,7 +371,11 @@ fn estimated_face(
             && let Some(p) = reached(frame, &tris)
         {
             out.push(Found {
-                kind: Kind::Foot,
+                kind: if low < WALL && high > FLOOR {
+                    Kind::Foot
+                } else {
+                    Kind::Hollow
+                },
                 radius,
                 at: frame.back(p),
                 exact: false,
@@ -450,6 +469,22 @@ impl Sets {
         {
             *slot = ri.min(rj);
         }
+    }
+}
+
+/// A round lying down of `triangles`: at a wall's foot where it turns from a
+/// wall to a floor, else a hollow.
+fn foot_or_hollow(mesh: &TriMesh, triangles: &[u32]) -> Kind {
+    let (low, high) = triangles
+        .iter()
+        .filter_map(|&t| facet(mesh, t))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), (n, _)| {
+            (l.min(n.z), h.max(n.z))
+        });
+    if low < WALL && high > FLOOR {
+        Kind::Foot
+    } else {
+        Kind::Hollow
     }
 }
 

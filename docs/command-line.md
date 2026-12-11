@@ -83,21 +83,24 @@ was given it. No other path of the computer it ran on is in it.
 
 ### A model: `models[]`
 
-What a model measures for choosing a tool, seen from above as its job reads
-its file, turned and scaled as the job says, before any layout
-([decision 0100](decisions/0100-a-models-measures.md),
-[jobs.md](jobs.md#what-a-model-measures)). Its points are in the model's own
-frame, not a setup's. The log says the same, a line for each.
+These are a model's measures for choosing a tool. Each model is measured as
+it lies in the job, turned and scaled as the job says, before any layout
+places it, and seen from above. The log gives the same measures as lines a
+person reads, in the job's unit. [jobs.md](jobs.md#what-a-model-measures)
+explains each one, and [decision 0100](decisions/0100-a-models-measures.md)
+says how they are found. Points here are in the model's own frame, not a
+setup's.
 
 | Key | What it is |
 |-----|------------|
-| `model` | Its name in the job; `model` for `post`'s. |
-| `measures` | What it measures, below; `null` for a model with nothing to measure. |
-| `measures.exact` | Whether its corners and holes were read from exact faces, as a STEP file's are; `false` where they are estimated from its triangles, as an STL's are. |
-| `measures.wall_corners` | Inside corners between walls, round the tool's axis: `smallest_radius_mm` of the round ones and `smallest_at`, a point on it; `smallest_count` with that radius; `round`, how many are round; `sharp`, how many are sharp, and `sharp_at`, a point on one. Only corners a tool from above can reach count. `null` where there is none. |
-| `measures.foot_corners` | Inside corners at a wall's foot, between it and the floor, the same keys. |
-| `measures.holes` | Bores standing up that go all the way round: `smallest_diameter_mm`, `smallest_at` the middle of its top, `smallest_through` whether it goes through the model; `count`, and `through`, how many go through. A blind hole is a pocket too. |
-| `measures.pockets` | Where water poured from above would stand: the deepest one's depth from its rim to its lowest point, `deepest_mm`; `width_mm`, the widest circle that fits in its deeper half; `deepest_at`, its lowest point; `count`; and `pitch_mm`, the grid they were found on, 0.25 or coarser for a large model. |
+| `model` | Its name in the job. For `post`, it is `model`. |
+| `measures` | What it measures, below. It is `null` for a model with nothing to measure. |
+| `measures.exact` | Whether every corner and hole was read from an exact face, as a STEP file has. It is `false` where any was estimated from triangles, as an STL file has. |
+| `measures.wall_corners` | Corners between two walls. `smallest_radius_mm` is the tightest rounded one's radius, and `smallest_at` is a point on it. `smallest_count` is how many have that radius, and `round` how many are rounded. `sharp` is how many are sharp, and `sharp_at` a point on one. Each figure is `null` where there is none. Only corners a tool from above can reach are counted. |
+| `measures.foot_corners` | Corners where a wall meets the floor, with the same keys. |
+| `measures.hollows` | Hollow curves that are no corner, such as a bowl's side. `smallest_radius_mm` is the tightest one's radius, `smallest_at` a point on it, and `count` how many there are. |
+| `measures.holes` | Round bores that go all the way round. `smallest_diameter_mm` is the smallest one's diameter, `smallest_at` the middle of its top, and `smallest_through` whether it goes through the model. `count` is how many holes there are, and `through` how many go through. A hole that stops short is a pocket too. |
+| `measures.pockets` | Pockets, where water poured from above would stand. `deepest_mm` is the deepest one's depth, from the lowest point of its rim down to its bottom. `width_mm` is the widest circle that fits in its deeper half, and `deepest_at` is its bottom. `count` is how many pockets there are. `pitch_mm` is the grid they were found on: 0.25, or coarser for a very large model. |
 | `measures.below_top_mm` | How far the lowest point seen from above is below the top, open sides and all. |
 
 ### A setup's run: `setups[]`

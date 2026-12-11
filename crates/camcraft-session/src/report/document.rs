@@ -772,6 +772,8 @@ pub struct MeasuresReport {
     pub wall_corners: CornersReport,
     /// Inside corners at the foot of a wall, between it and the floor.
     pub foot_corners: CornersReport,
+    /// Hollow curves that are no wall's foot, as a bowl's side.
+    pub hollows: CurvesReport,
     /// Its holes.
     pub holes: HolesReport,
     /// Its pockets.
@@ -795,6 +797,17 @@ pub struct CornersReport {
     pub sharp: u32,
     /// A point on one sharp one; `null` where none is.
     pub sharp_at: Option<Point>,
+}
+
+/// Hollow curves that are no corner: the largest round end that fits them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct CurvesReport {
+    /// The tightest one's radius; `null` where there is none.
+    pub smallest_radius_mm: Option<f64>,
+    /// A point on it.
+    pub smallest_at: Option<Point>,
+    /// How many there are.
+    pub count: u32,
 }
 
 /// A model's holes, their axes up.

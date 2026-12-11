@@ -231,6 +231,11 @@ fn full() -> Document {
                 exact: true,
                 wall_corners: corners,
                 foot_corners: corners,
+                hollows: CurvesReport {
+                    smallest_radius_mm: Some(50.0),
+                    smallest_at: Some(glam::DVec3::ONE.into()),
+                    count: 1,
+                },
                 holes: HolesReport {
                     smallest_diameter_mm: Some(6.0),
                     smallest_at: Some(glam::DVec3::ONE.into()),
@@ -320,8 +325,7 @@ fn full() -> Document {
     }
 }
 
-/// A model's measures are reported as they were worked out, and logged a
-/// line for each.
+/// A model's measures are reported as they were worked out.
 #[test]
 fn a_models_measures_are_reported() {
     let path = crate::test_support::fixture("ops_block.step");
@@ -338,18 +342,6 @@ fn a_models_measures_are_reported() {
     assert_eq!(r.holes.count, 3);
     assert_eq!(r.pockets.deepest_mm, m.deepest.map(|p| p.depth));
     assert_eq!(r.below_top_mm.to_bits(), m.below_top.to_bits());
-    let lines = measure_lines(m);
-    for start in [
-        "inside corner between walls: smallest R6.00 mm, 4 of 4 round",
-        "inside corner at a wall's foot: none round; 4 sharp",
-        "smallest hole: 6.00 mm across, not through",
-        "deepest pocket: 12.00 mm deep",
-    ] {
-        assert!(
-            lines.iter().any(|l| l.starts_with(start)),
-            "{start}: {lines:#?}"
-        );
-    }
 }
 
 /// The document's keys, every one it can hold, are those `keys.txt` lists:

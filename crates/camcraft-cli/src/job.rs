@@ -103,7 +103,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         .map_err(explain)?;
     for (name, model) in &loaded.models {
         log_notes(Some(name), model);
-        log_measures(Some(name), model, doc);
+        log_measures(Some(name), model, job.unit, doc);
     }
     let models = models_of(&loaded);
 

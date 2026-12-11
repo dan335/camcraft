@@ -3450,49 +3450,58 @@ programs that failed a check, `1` a check failed (and, with `--post` or
 
 ### What a model measures
 
-`job` and `post` log what each model measures for choosing a tool, before
-anything is generated, and `--json` gives the same in `models`
-([docs/command-line.md](command-line.md#a-model-models),
-[decision 0100](decisions/0100-a-models-measures.md)). Each is seen from
-above, as the job reads the model's file, turned and scaled as it says,
-before any layout:
+A model's measures help you choose a tool before anything is made. `job` and
+`post` log them for each model. With `--json`, the report gives the same
+figures under `models`. [docs/command-line.md](command-line.md#a-model-models)
+lists its keys, and [decision 0100](decisions/0100-a-models-measures.md) says
+how they are found. Each model is measured as it lies in the job, turned and
+scaled as the job says, and seen from above, as the tool comes down.
 
-- **Inside corners between walls.** The smallest round one's radius, round
-  the tool's axis: a tool of a larger radius leaves it uncut. How many have
-  it, how many are round, and how many are sharp, which no turning tool cuts
-  square. Only a corner a tool from above can reach counts.
-- **Inside corners at a wall's foot.** The fillet between a wall and its
-  floor, which says a flat, bullnose or ball tool, and how many are sharp.
-- **The smallest hole.** A bore standing up that goes all the way round: its
-  diameter, whether it goes through, how many holes there are and how many go
-  through. A hole is not counted as a corner.
-- **The deepest pocket.** Where water poured from above would stand: its
-  depth from its rim, where it would overflow, to its lowest point; how wide
-  it is, the widest circle that fits in its deeper half; where its bottom
-  is; and how many pockets there are. A blind hole is a pocket too; a hole
-  through, and a slot open at a side, hold no water and are not.
-- **The lowest point below the top**, open sides and all.
+- **The tightest corner between two walls.** A round corner between two
+  walls has a radius. A tool with a larger radius cannot cut that corner
+  fully. The line gives the smallest radius and how many corners have it.
+- **Sharp corners between two walls.** No round tool cuts these square. The
+  line says how many there are.
+- **Where walls meet the floor.** The corner at the bottom of a wall is sharp
+  or rounded. A sharp one needs a flat end to cut it square. A rounded one
+  fits a round end of that radius or less.
+- **The tightest hollow curve.** A curved surface that is no corner, such as
+  a bowl's side, fits any round end up to this radius. The line is there only
+  when the model has one.
+- **The smallest hole.** A hole is a round bore that goes all the way round.
+  The line gives the smallest one's diameter, how many holes there are, and
+  whether they go through. A hole is not counted as a corner.
+- **The deepest pocket.** A pocket is where water poured from above would
+  stand. Its depth runs from the lowest point of its rim, where it would
+  overflow, down to its bottom. Its width is the widest circle that fits in
+  its deeper half. A hole that stops short of the bottom is a pocket too. A
+  hole through the model, or a slot open at one side, holds no water and is
+  no pocket.
+- **The lowest point.** This is how far the lowest point seen from above is
+  below the top. It says how far a tool must reach, open sides and all.
 
-`camcraft job examples/rail-jig.camcraft` logs, for its model:
+Only corners a tool coming down from above can reach are counted.
+
+`camcraft job examples/rail-jig.camcraft` logs this for its model:
 
 ```
-sled_base: measured from above, from its exact faces
-sled_base: inside corner between walls: smallest R2.54 mm, 44 of 44 round, at (153.3, 172.6, 12.4); 1 sharp, one at (235.5, 201.6, 42.4)
-sled_base: inside corner at a wall's foot: smallest R1.27 mm, 2 of 2 round, at (14.7, 130.3, 19.1); 2 sharp, one at (37.6, 202.1, 20.1)
-sled_base: smallest hole: 3.17 mm across, through, at (205.1, 114.8, 41.9); 12 holes, 12 through
-sled_base: deepest pocket: none
-sled_base: lowest point seen from above: 58.17 mm below the top
+sled_base: Tightest corner between two walls: radius 2.54 mm, 44 of them
+sled_base: Sharp corners between two walls: 1
+sled_base: Where walls meet the floor: sharp in places, elsewhere rounded, radius 1.27 mm
+sled_base: Smallest hole: 3.17 mm across, 12 holes, all through
+sled_base: Pockets: none
+sled_base: Lowest point: 58.17 mm below the top
 ```
 
-Its pockets go through it, so they hold no water and are no pockets.
+Its pockets go right through it, so they hold no water and are no pockets.
 
-A STEP model's corners and holes are read from its exact faces, to the
-digit. An STL's, and those of a STEP face that came without an exact
-surface, are estimated from its triangles and say so: on the repository's
-parts they came within 0.1 % of the exact radius, but a small fillet made of
-few triangles can be missed. A pocket's depth is read from the triangles
-under it, exact where its floor and rim are flat; its width is to the
-grid's 0.25 mm, coarser for a model too large for a million columns.
+A STEP model's corners and holes are read from its exact faces. An STL
+model's are estimated from its triangles, and so are those of a STEP face
+that came without an exact shape. An estimated figure says "about". On the
+repository's parts, the estimates came within 0.1 % of the exact radius. A
+small rounded corner made of few triangles can be missed. A pocket's depth
+is exact where its floor and rim are flat. Its width is measured on a grid of
+0.25 mm, and a very large model is measured on a coarser grid.
 
 ## NC programs
 

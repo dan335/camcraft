@@ -49,7 +49,7 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
     let profile = load_profile(&args.profile, None)?;
     writable(&args.out)?;
     let (job, model) = threads.install(|| flag_job(&args).map_err(|e| e.to_string()))?;
-    log_measures(None, &model, doc);
+    log_measures(None, &model, job.unit, doc);
     let models: Models<'_> = [("model", &model)].into_iter().collect();
     // The one setup, run as `job` runs a setup.
     let machine = job.first_machine(0).map(str::to_string);

@@ -23,6 +23,9 @@ use glam::{DAffine3, DVec3};
 use crate::fingerprint::content_of;
 use crate::{SessionError, fs};
 
+mod measures;
+pub use measures::measure_lines;
+
 /// A model, loaded and measured: as its file has it, or a part of a layout,
 /// placed where the layout puts it.
 ///
