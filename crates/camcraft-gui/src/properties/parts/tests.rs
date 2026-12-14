@@ -57,6 +57,7 @@ fn a_part_says_how_its_model_is_already_turned() {
         name: "m".into(),
         path: "m.step".into(),
         box_size: None,
+        shape: None,
         body: None,
         units: None,
         rotation: [0.0; 3],
