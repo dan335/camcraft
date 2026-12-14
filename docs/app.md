@@ -1449,7 +1449,7 @@ anything generates. A model or a layout shown, the line says it has no
 program, as programs belong to setups. Generating never changes the dock:
 it shows over the foot of the view instead
 ([Running and checking](#running-and-checking),
-[decision 0101](decisions/0101-generating-over-the-view.md)), at most 212
+[decision 0103](decisions/0103-generating-over-the-view.md)), at most 212
 points tall, with Simulate on or off.
 
 Simulate on, under the line: start, previous operation, step back, play

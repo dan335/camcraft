@@ -1,4 +1,4 @@
-//! Generating, shown as bars ([decision 0101]): laid over the foot of the 3D
+//! Generating, shown as bars ([decision 0103]): laid over the foot of the 3D
 //! view while anything generates, so the dock under it keeps its size; one
 //! thin bar for all, words saying what is being done, and a row for each
 //! run in flight or waiting its turn, split into its operations, the one
@@ -12,7 +12,7 @@
 //! [`APPEAR`], so a run that is over at once does not flash; and stays
 //! [`LINGER`] at full once what it made is done, so its end is seen.
 //!
-//! [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
+//! [decision 0103]: ../../../docs/decisions/0103-generating-over-the-view.md
 
 use std::time::{Duration, Instant};
 
@@ -176,7 +176,7 @@ struct Over {
 }
 
 /// Generating, laid over the foot of the 3D view `view` for job `job`
-/// ([decision 0101]): a thin bar for all, its percent and time, and words
+/// ([decision 0103]): a thin bar for all, its percent and time, and words
 /// saying what is being done, on a scrim; under them a row for each run
 /// where there are several, or where the pointer is over it or its rows
 /// were opened, four at the most. It fades in once `strip` shows, stays
@@ -186,7 +186,7 @@ struct Over {
 /// so a drag that starts on it turns the view. The setups whose Stop was
 /// pressed.
 ///
-/// [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
+/// [decision 0103]: ../../../docs/decisions/0103-generating-over-the-view.md
 pub fn overlay(
     ui: &mut egui::Ui,
     view: egui::Rect,

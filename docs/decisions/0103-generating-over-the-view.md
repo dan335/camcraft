@@ -1,4 +1,4 @@
-# 0101 — Generating shows over the view, and the dock keeps still
+# 0103 — Generating shows over the view, and the dock keeps still
 
 **Status:** proposed, 2026-12-11, from the coordinator's brief for branch
 `quiet-dock`; built there, waiting on the owner seeing the pictures. No

@@ -5187,7 +5187,7 @@ fn tree_panel() {
     }
 }
 
-/// Generating laid over the foot of the view ([decision 0101]), on a job
+/// Generating laid over the foot of the view ([decision 0103]), on a job
 /// whose second setup starts from what its first left: at rest; one setup
 /// generating; both, the second waiting its turn; the overlay lingering at
 /// full once the top is generated; a run that failed, its words in the
@@ -5197,7 +5197,7 @@ fn tree_panel() {
 /// or the overlay over another. Through all of it the dock keeps its
 /// rectangle, and Generate's place, where Stop shows, keeps its own.
 ///
-/// [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
+/// [decision 0103]: ../../../docs/decisions/0103-generating-over-the-view.md
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn generating_over_the_view() {

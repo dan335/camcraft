@@ -10,7 +10,7 @@
 //! - Simulate on: the line, then the transport and the timeline.
 //!
 //! Generating never changes the dock's size or arrangement ([decision
-//! 0101]): its bars are laid over the foot of the view
+//! 0103]): its bars are laid over the foot of the view
 //! ([`crate::progress::overlay`]), and Stop takes Generate's place.
 //! - On and opened (stage 3): the timeline along what the analysis reads,
 //!   the graphs directly under it on its time axis, and beside them what the
@@ -23,7 +23,7 @@
 //! A model or a layout shown, the line says it has no program.
 //!
 //! [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
-//! [decision 0101]: ../../../docs/decisions/0101-generating-over-the-view.md
+//! [decision 0103]: ../../../docs/decisions/0103-generating-over-the-view.md
 
 use eframe::egui;
 

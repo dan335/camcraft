@@ -30,7 +30,7 @@ its arrow. The band lingers a moment at full when all is generated, then
 fades out. A drag that starts on it still turns the view. The dock keeps
 its size and layout throughout, and Stop now appears where Generate was, at
 the right end of the dock's line
-([decision 0101](docs/decisions/0101-generating-over-the-view.md)). No
+([decision 0103](docs/decisions/0103-generating-over-the-view.md)). No
 program changes.
 
 **Fixtures have a tab and a place in the tree.** A setup's panel has a
