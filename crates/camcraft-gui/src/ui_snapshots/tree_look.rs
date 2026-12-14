@@ -27,7 +27,7 @@ fn thin(h: &mut Harness<'_, App>, width: f32) {
 /// word of the tree's to read.
 const PLUSSES: [&str; 8] = [
     "Add variable",
-    "add models or a box",
+    "add models or a shape",
     "New layout",
     "New stock",
     "add a model",

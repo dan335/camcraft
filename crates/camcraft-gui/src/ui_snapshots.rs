@@ -277,7 +277,7 @@ fn tree_plus() {
         .open_job(&ctx, repo("examples/rail-jig.camcraft"));
     settle(&mut h);
     shoot(&mut h, "tree_plus_full");
-    h.get_by_label("add models or a box").click();
+    h.get_by_label("add models or a shape").click();
     h.run_steps(3);
     shoot(&mut h, "tree_plus_models_menu");
     h.key_press(egui::Key::Escape);

@@ -212,7 +212,7 @@ fn the_plusses_line_up_and_stay_in_sight() {
         }
         let plusses: Vec<egui::Rect> = [
             "Add variable",
-            "add models or a box",
+            "add models or a shape",
             "New layout",
             "New stock",
             "add a model",
