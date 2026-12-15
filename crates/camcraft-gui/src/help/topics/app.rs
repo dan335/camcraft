@@ -88,9 +88,9 @@ topics! {
     AN_TIME: "Time",
         "How long the operations read take. It uses the NC program's machine motion when it is set, and shows the time at the set feeds too.";
     AN_FED: "Fed",
-        "How far the tool moves at a feed, in the stock and in air. Rapid moves are left out.";
-    AN_MATERIAL: "In the stock",
-        "How much of the time the tool is in the stock and how much in air, as the run found it.";
+        "How far the tool moves at a feed, cutting and in air. Rapid moves are left out.";
+    AN_MATERIAL: "Cutting",
+        "How much of the time the tool is cutting and how much it is in air, as the run found it.";
     AN_CHIPS: "Chips",
         "How the cutting time splits between chips thinner than the bit's range, in it and thicker, each bit against its own range. Then the largest chip.";
     AN_POWER: "Power",
@@ -130,9 +130,9 @@ topics! {
     SN_LIFTS: "Lifts",
         "Lifts out and back down, and those that could have stayed down because a straight move across at the higher end would have cut nothing.";
     SN_SIDES: "Side",
-        "The time in the stock climbing, conventional, or on both sides, as in a slot. A clockwise spindle climbs with the stock on the tool's right.";
+        "The cutting time spent climbing, conventional, or on both sides, as in a slot. A clockwise spindle climbs with the stock on the tool's right.";
     SN_TURNS: "Turning",
-        "How often one cutting move turns back from the last by more than a right angle, and how long the machine spends slowing in the stock.";
+        "How often one cutting move turns back from the last by more than a right angle, and how long the machine spends slowing while it cuts.";
     SN_FINISH: "Finish",
         "How far a finishing operation cuts deeper than half its bit, and deeper than all of it. That is roughing work done by a finishing pass.";
     SN_ENTRY_FEED: "Entry feeds",

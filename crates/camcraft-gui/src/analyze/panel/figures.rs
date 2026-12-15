@@ -111,12 +111,12 @@ pub(in crate::analyze) fn figure_rows(
     rows.push(("fed", vec![distance(m, s.fed)], &app::AN_FED));
     let material = match (s.material, s.air()) {
         (Some(inside), Some(air)) => vec![
-            format!("{} in the stock, {}", clock(inside), pct(inside, s.time)),
+            format!("{} cutting, {}", clock(inside), pct(inside, s.time)),
             format!("{} in air, {}", clock(air), pct(air, s.time)),
         ],
         _ => vec!["not read on this run".into()],
     };
-    rows.push(("in the stock", material, &app::AN_MATERIAL));
+    rows.push(("cutting", material, &app::AN_MATERIAL));
     let mut chips = Vec::new();
     if let Some(c) = &s.chips {
         let all = c.seconds.total();
@@ -223,7 +223,7 @@ pub(in crate::analyze) fn figure_rows(
             .iter()
             .map(|(op, g, eased, walls)| {
                 format!(
-                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} in the stock{}{}",
+                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} cutting{}{}",
                     name(*op),
                     distance(m, g.against),
                     distance(m, g.conventional),
@@ -347,16 +347,16 @@ pub(in crate::analyze) fn sense_rows(
         .map(|(k, c)| format!("{} into a {}", thousands(c), k.name()))
         .collect();
     let mut turning = vec![if by.is_empty() {
-        "never turns back in the stock".into()
+        "never turns back while cutting".into()
     } else {
         format!(
-            "turns back in the stock {}: {}",
+            "turns back while cutting {}: {}",
             thousands(turns),
             by.join(", ")
         )
     }];
     if let Some(t) = n.slowing {
-        turning.push(format!("slowing in the stock takes {}", clock(t)));
+        turning.push(format!("slowing while cutting takes {}", clock(t)));
     }
     rows.push(("turning", turning, &app::SN_TURNS));
     let (half, bit) = (n.deeper_than_half, n.deeper_than_bit);
@@ -381,7 +381,7 @@ pub(in crate::analyze) fn sense_rows(
         rows.push((
             "entry feeds",
             vec![format!(
-                "{} of the time in the stock at the ramp or plunge feed",
+                "{} of the cutting time at the ramp or plunge feed",
                 pct(n.entry_feed, n.in_material)
             )],
             &app::SN_ENTRY_FEED,
