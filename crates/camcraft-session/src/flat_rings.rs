@@ -2,17 +2,16 @@
 //! finish costs ([decision 0106]): a measurement, run by hand, printed as
 //! tables.
 //!
-//! Four cases. The held `fixtures/jobs/passes.camcraft`, its pocket setup
-//! run whole, whose flat finish clears a small flat piece beside the
-//! pocket's wall and dome. The held `fixtures/jobs/four-places.camcraft`,
-//! its bottom setup run whole, whose flat finish clears the hinge jig's
-//! recess floor at four places, a wide floor inside a pocket that takes
-//! several rings. And two made here on the part `fixtures/step/ops_2d.step`,
-//! each roughed by a 2D pocket leaving half a millimetre on the walls and
-//! floor: its pocket with an island, whose floor rings the island, the outer
-//! wall on one side and the island's on the other; and its straight slot
-//! with a tool that leaves room for one ring between its two walls. The
-//! island is cut again with the spindle turning counter-clockwise.
+//! Two jobs. The held `fixtures/jobs/passes.camcraft`, its pocket setup run
+//! up to its flat finish, which clears small pieces of floor beside the
+//! pocket's wall and dome. And the part `fixtures/step/ops_2d.step` in a
+//! block no larger, roughed by an adaptive leaving half a millimetre on its
+//! walls and floors, every flat finished by a 6 mm flat end mill; its rings
+//! told apart by where they start: the round pocket 30 across, a wide floor
+//! that takes several rings; the pocket with a round island, whose floor
+//! rings the island, the outer wall on one side and the island's on the
+//! other; and the straight slot 8 wide, room for one ring between its two
+//! walls. The part is cut again with the spindle turning counter-clockwise.
 //!
 //! For each ring (a run of cutting moves): where it starts, its length, which
 //! way it goes round seen from above, and, in millimetres of its length, the
@@ -153,10 +152,8 @@ fn job(case: &Case) -> Job {
         .unwrap();
     setup.operations.truncate(k + 1);
     if job.machines.is_empty() {
-        job.machines.insert(
-            "router".into(),
-            toml::from_str("post = \"masso\"").unwrap(),
-        );
+        job.machines
+            .insert("router".into(), toml::from_str("post = \"masso\"").unwrap());
     }
     for machine in job.machines.values_mut() {
         machine.motion = Some(toml::from_str(MOTION).unwrap());
@@ -247,12 +244,8 @@ fn measure() {
         let k = job.setups[0].operations.len() - 1;
         let op = &ran.result.operations[k];
         let met = op.engagement.as_deref().unwrap();
-        let stock = crate::chips::Stock::of(
-            &job,
-            &job.setups[0],
-            &ran.result.places,
-            &ran.result.stocks,
-        );
+        let stock =
+            crate::chips::Stock::of(&job, &job.setups[0], &ran.result.places, &ran.result.stocks);
         let surface = crate::chips::surface_of(op, k, &stock, &ran.result.keyframes);
         let turned_over = op.spindle == SpindleDirection::CounterClockwise;
         let mut rings: Vec<Ring> = Vec::new();

@@ -190,6 +190,9 @@ operations read.
    wall alike. Its other two rings are wound so too, and are not mostly
    conventional. Winding a flat's rings the other way is a change to the
    strategy, and to the job's program, and is left to be decided.
+   (2026-12-15: decided, [decision 0106](0106-flat-rings-climb.md): the ring
+   along the walls now goes with them on the climbing side, and the job's
+   flat has none of its 3 passes noted.)
 6. **Turning back**: consecutive moves at a feed, both in material, whose
    ways where they meet, an arc's tangent, are more than a right angle
    apart; counted by the kind of the move turned into, and the time moves in

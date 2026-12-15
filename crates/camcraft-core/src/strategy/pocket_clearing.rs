@@ -414,7 +414,7 @@ fn clear_level(
             kept_on_right: params.kept_on_right,
             children_first,
         };
-        let tree = rings.clear(&piece, clip, z, &mut level.too_short)?;
+        let tree = rings.clear(&piece, clip, z, None, &mut level.too_short)?;
         if tree.anchor(0).is_some() {
             level.pieces.push(tree);
         }
@@ -438,15 +438,26 @@ pub(crate) struct Concentric {
     pub(crate) children_first: bool,
 }
 
+/// Whether a ring along a piece's edges, its region on its left, takes what
+/// lies beyond it.
+pub(crate) type TakesBeyond<'a> = &'a dyn Fn(&[DVec2]) -> bool;
+
 impl Concentric {
     /// `piece`'s rings at level `z`, as the regions they bound nest, settled to
     /// be cut; only what meets `clip`, if given. Stretches too short are counted
     /// in `too_short`.
+    ///
+    /// Cut in from the edges, each ring takes what is inside it, still to cut.
+    /// A finish's ring along the edges is cut first, in a floor still whole
+    /// either side of it, so what it takes on one side alone is the walls
+    /// beyond it: where `beyond` is given and says so of a ring along the
+    /// edges, that ring takes what lies beyond it instead.
     pub(crate) fn clear(
         &self,
         piece: &Region,
         clip: Option<&Region>,
         z: f64,
+        beyond: Option<TakesBeyond<'_>>,
         too_short: &mut u64,
     ) -> Result<Nested<Run>, StrategyError> {
         let mut tree = Nested::new();
@@ -459,17 +470,36 @@ impl Concentric {
             if left.is_empty() {
                 break;
             }
+            let inward = !self.children_first;
             let mut next = Vec::new();
             for region in left.pieces() {
-                let rings = passes(
-                    region.rings(),
-                    clip,
-                    z,
-                    self.min_length,
-                    self.kept_on_right,
-                    !self.children_first,
-                    too_short,
-                )?;
+                let rings = match beyond.filter(|_| k == 0 && inward) {
+                    // A finish's rings along the edges, each its own way.
+                    Some(takes) => {
+                        let mut rings = Vec::new();
+                        for ring in region.rings() {
+                            rings.extend(passes(
+                                std::slice::from_ref(ring),
+                                clip,
+                                z,
+                                self.min_length,
+                                self.kept_on_right,
+                                !takes(ring.points()),
+                                too_short,
+                            )?);
+                        }
+                        rings
+                    }
+                    None => passes(
+                        region.rings(),
+                        clip,
+                        z,
+                        self.min_length,
+                        self.kept_on_right,
+                        inward,
+                        too_short,
+                    )?,
+                };
                 let id = tree.push(if self.children_first {
                     (Vec::new(), rings)
                 } else {

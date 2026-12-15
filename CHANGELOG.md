@@ -17,6 +17,18 @@ the same short labels as the panel: *Tightest wall corner* in place of
 *Tightest corner between two walls*, and *Floor corners* in place of
 *Where walls meet the floor*. No program changes.
 
+**The flat finish climbs along walls.** Cut from the outside in, as a new
+flat finish is, its first ring runs along the walls round each flat. It used
+to go the same way round as the rings inside it, which put the walls on the
+conventional side. Now it goes the other way, with the walls on the climbing
+side, for the way your spindle turns; a ring round an island goes the other
+way again, and a ring between two walls climbs along both. The rings inside
+still climb against the floor left to cut. The path is the same length; only
+the way round changes. A ring that runs mostly along open edges, with
+nothing past them, keeps its way. Programs with a flat finish cut from the
+outside in may change: post them again
+([decision 0106](docs/decisions/0106-flat-rings-climb.md)).
+
 **Every program says where its work zero is.** Two comment lines under
 the program's header say where the zero is, on which work offset, and where
 Z0 is against the stock, in numbers you can check with the tool. Where Z0 is

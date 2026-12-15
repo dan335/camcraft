@@ -646,7 +646,13 @@ comes straight down onto the first along its lead.
 Flat (`"flat"`) clears each flat face of the part between
 the top and bottom at its own height, in rings a stepover apart in from its
 edges, climbing unless conventional, `order = "outside-in"` unless
-`"inside-out"`; its stepover starts as a pocket's. Spiral (`"spiral"`), radial
+`"inside-out"`; its stepover starts as a pocket's. Each ring has what it
+cuts on the side asked: the walls beyond it, or the floor still to cut. From
+the outside in, the ring along the edges has its walls there, a ring round
+an island going the other way from one along the outer walls, and the rings
+inside it the floor inside them; a ring along walls and edges with nothing
+past them goes the way the longer of the two asks
+([decision 0106](decisions/0106-flat-rings-climb.md)). Spiral (`"spiral"`), radial
 (`"radial"`) and morphed spiral (`"morphed-spiral"`) are patterns laid out seen
 from above and dropped onto the part
 ([decision 0011](decisions/0011-patterns-dropped-onto-the-part.md)), each with
