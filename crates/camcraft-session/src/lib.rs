@@ -36,6 +36,8 @@ mod fixtures;
 mod fixtures_clamped;
 #[cfg(test)]
 mod fixtures_round;
+#[cfg(test)]
+mod flat_rings;
 pub mod fs;
 #[cfg(test)]
 mod golden;
