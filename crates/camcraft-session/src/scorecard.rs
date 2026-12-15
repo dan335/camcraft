@@ -281,7 +281,7 @@ pub fn lines(name: &str, card: &Card, machine: Option<&str>) -> [String; 2] {
         let [a, b, c, d] = s.chip;
         let all = a + b + c + d;
         format!(
-            "; the chip over the chip asked, of the time in material: under half {}, half to nine \
+            "; the chip over the chip asked, of the cutting time: under half {}, half to nine \
              tenths {}, about as asked {}, over {}",
             pct(a, all),
             pct(b, all),
@@ -296,7 +296,7 @@ pub fn lines(name: &str, card: &Card, machine: Option<&str>) -> [String; 2] {
         let [a, b, c, d] = s.bite;
         let all = a + b + c + d;
         format!(
-            "; fed from the cut, {} of the time in material faster than set, {} of that over the \
+            "; fed from the cut, {} of the cutting time faster than set, {} of that over the \
              bite set; the chip over a pass at the load's: under half {}, half to nine tenths {}, \
              about as set {}, over {}",
             pct(raised, all),
@@ -321,7 +321,7 @@ pub fn lines(name: &str, card: &Card, machine: Option<&str>) -> [String; 2] {
     let second = format!(
         "{name}: scorecard: efficiency {} at the feeds asked{machine_part}, {:.0} mm³ against \
          {:.0} mm³/min in {}; of its time {}, {} in air at the feed ({} of it down entries), {} \
-         at the rapid rate; by kind, of time and material: {}{chip}{bite}{window}",
+         at the rapid rate; by kind, of time and of stock removed: {}{chip}{bite}{window}",
         efficiency(false),
         s.removed,
         t.rate(),

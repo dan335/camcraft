@@ -163,7 +163,7 @@ fn torque(
         code: "CC251",
         message: format!(
             "asks up to {asked:.2} N·m of the spindle at {:.0} rev/min, more than the {has:.2} \
-             N·m machine '{name}' has there, for {} of its {} in material; the most, {:.2} kW, \
+             N·m machine '{name}' has there, for {} of its {} cutting; the most, {:.2} kW, \
              at {}",
             p.rpm,
             span(p.seconds_over(power)),
@@ -212,7 +212,7 @@ fn bent(p: &Power, limit: f64, r: Option<&Resolved>) -> Option<Finding> {
         code: "CC252",
         message: format!(
             "bends its tool up to {:.3} mm at the tip, more than the {limit:.3} mm {what}, for \
-             {} of its {} in material; the most at {}",
+             {} of its {} cutting; the most at {}",
             most.value,
             span(p.seconds_bent_over(limit)),
             span(p.seconds),
@@ -391,7 +391,7 @@ mod tests {
                     " N·m of the spindle at 5000 rev/min, more than the 0.02 N·m machine 'mill' \
                      has there, for "
                 )
-                && f.message.contains(" in material; the most, "),
+                && f.message.contains(" cutting; the most, "),
             "{}",
             f.message
         );

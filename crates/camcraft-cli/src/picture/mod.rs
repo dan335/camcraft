@@ -1185,7 +1185,7 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
                     (WITH, "with the grain"),
                     (NEITHER, "neither"),
                     (AGAINST, "against: climbing narrow, conventional wide"),
-                    (UNREAD, "not in material"),
+                    (UNREAD, "not cutting"),
                 ] {
                     x = swatch(canvas, x, y, color, name);
                 }
@@ -1200,7 +1200,7 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
     }
     let mut x = left;
     if options.shown.stock {
-        x = swatch(canvas, x, y, MATERIAL, "material as cut");
+        x = swatch(canvas, x, y, MATERIAL, "stock as cut");
         x = swatch(canvas, x, y, LEFTOVER_HIGH, "left over the part");
         x = swatch(canvas, x, y, GOUGE, "cut into the part");
     }
@@ -1257,7 +1257,7 @@ fn grain_line(name: &str, f: &GrainFigures) -> String {
         }
     };
     format!(
-        "{name}: in material {:.0} mm: with {}, neither {}, against {}, of it \
+        "{name}: cutting {:.0} mm: with {}, neither {}, against {}, of it \
          conventional {:.0} mm, climbing {:.0} mm, across {:.0} mm",
         f.in_material,
         share(f.with),

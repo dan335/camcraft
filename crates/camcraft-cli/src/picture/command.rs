@@ -180,7 +180,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         .keyframes
         .get(last + 1)
         .or_else(|| ran.result.keyframes.last())
-        .ok_or("the run left no material")?
+        .ok_or("the run left no stock")?
         .unpack()?;
     // The paths up to it; coloured by the grain, its own alone, or every
     // operation's where none is asked, as the surfaces an operation makes

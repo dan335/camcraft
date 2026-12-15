@@ -580,14 +580,14 @@ pub enum JobError {
 fn start_loop(setups: &[String]) -> String {
     match setups {
         [one, again] if one == again => format!(
-            "setup '{one}' starts from itself, so it has no material to start from; start it \
+            "setup '{one}' starts from itself, so it has no stock to start from; start it \
              from fresh blocks"
         ),
         [first, rest @ ..] => {
             let rest: Vec<String> = rest.iter().map(|s| format!("'{s}'")).collect();
             format!(
                 "setup '{first}' starts from {}: they start from each other round a loop, so \
-                 none of them has material to start from; start one of them from fresh blocks",
+                 none of them has stock to start from; start one of them from fresh blocks",
                 rest.join(", which starts from ")
             )
         }

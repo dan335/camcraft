@@ -754,7 +754,7 @@ fn air_check(
                 continue;
             }
             a.found.push(format!(
-                "{:?} {:.3?} -> {:.3?}, removed {:.4} mm³, material {:.3} mm deep",
+                "{:?} {:.3?} -> {:.3?}, removed {:.4} mm³, stock {:.3} mm deep",
                 moves[k].role,
                 moves[k - 1].to.to_array(),
                 moves[k].to.to_array(),
@@ -1159,7 +1159,7 @@ fn baseline() {
         for x in &r.air.read {
             let _ = writeln!(
                 air,
-                "  on {:.4} mm: removed material {} ({:.3} s), met material and removed none {} \
+                "  on {:.4} mm: removed stock {} ({:.3} s), met stock and removed none {} \
                  ({:.3} s), the first at {:?}",
                 x.cell, x.removed, x.removed_s, x.touched, x.touched_s, x.first
             );

@@ -388,7 +388,7 @@ fn rib_comb() -> Proof {
     }
     Proof {
         name: "rib-comb",
-        provokes: "thin material: free ribs 0.1 to 1.5 loads wide; orbits, dead starts, take_small",
+        provokes: "thin stock: free ribs 0.1 to 1.5 loads wide; orbits, dead starts, take_small",
         mesh: plate,
         job: job(
             "rib-comb",
@@ -489,7 +489,7 @@ fn free_ring() -> Proof {
     );
     Proof {
         name: "free-ring",
-        provokes: "a free ring of material 0.06 mm thick, with rest machining",
+        provokes: "a free ring of stock 0.06 mm thick, with rest machining",
         mesh,
         job: text,
     }

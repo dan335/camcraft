@@ -66,7 +66,7 @@ pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -
         format!("{n} times")
     };
     let how_far = if assumed {
-        "the run did not read the material, so each move straight down is taken to be into it"
+        "the run did not read the stock, so each move straight down is taken to be into it"
             .to_string()
     } else {
         let deepest = into.iter().map(|p| p.2).fold(0.0, f64::max);
@@ -76,7 +76,7 @@ pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -
         level: Level::Fail,
         code: "CC120",
         message: format!(
-            "goes straight down into material {times}, first at {}, with a tool that does not \
+            "goes straight down into the stock {times}, first at {}, with a tool that does not \
              cut at its centre, which breaks it: {how_far}; do not run this program",
             crate::say::xyz(to)
         ),
@@ -107,7 +107,7 @@ fn what_to_change(r: &Resolved) -> String {
              a smaller tool, {centre}"
         ),
         _ => format!(
-            "this operation has no helix or ramp entry: clear the material there first with one \
+            "this operation has no helix or ramp entry: clear the stock there first with one \
              that enters by helix or ramp, {centre}"
         ),
     }
@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(failed.at_move, Some(7));
         assert_eq!(
             failed.message,
-            "goes straight down into material once, first at X10.000 Y-5.000 Z-3.000, with a \
+            "goes straight down into the stock once, first at X10.000 Y-5.000 Z-3.000, with a \
              tool that does not cut at its centre, which breaks it: 2.00 mm of it at most; do \
              not run this program"
         );
@@ -223,7 +223,7 @@ mod tests {
         made.path = Arc::new(path);
         let failed = finding(spec, &made, job.tolerance).unwrap();
         assert_eq!((failed.level, failed.at_move), (Level::Fail, Some(1)));
-        assert!(failed.message.contains("the run did not read the material"));
+        assert!(failed.message.contains("the run did not read the stock"));
         let mut level = Toolpath::new();
         level.rapid_to(dvec3(0.0, 0.0, 5.0)).unwrap();
         level

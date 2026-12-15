@@ -98,7 +98,7 @@ pub(crate) fn left(op: &OperationResult) -> Option<Finding> {
         Level::Note,
         "CC249",
         format!(
-            "{} made it leave material: it {what}",
+            "{} made it leave stock: it {what}",
             quoted(op.fixtures.iter().map(|l| l.name.as_str()))
         ),
         format!(

@@ -162,7 +162,7 @@ pub(crate) fn findings(
         out.push(note(
             "CC241",
             format!(
-                "{} of {} helix or ramp entries took less material than the tool's own body \
+                "{} of {} helix or ramp entries took less stock than the tool's own body \
                  sunk as deep: the least took {:.0} mm³ of the {:.0} mm³ its body would, {:.1} \
                  mm down, at {}",
                 starved.len(),
@@ -172,8 +172,8 @@ pub(crate) fn findings(
                 worst.depth,
                 at(path, worst.first)
             ),
-            "an entry opens room for the tool; one that finds less material than the tool \
-             itself went down where the material was already cut away"
+            "an entry opens room for the tool; one that finds less stock than the tool \
+             itself went down where the stock was already cut away"
                 .into(),
             worst.first,
         ));
@@ -197,7 +197,7 @@ pub(crate) fn findings(
             "CC242",
             format!(
                 "{} of {} helix or ramp entries are fed down more than the {:.2} mm safe \
-                 distance before they meet material, {} in all; the highest {} mm, at {}",
+                 distance before they meet the stock, {} in all; the highest {} mm, at {}",
                 high.len(),
                 s.entries.len(),
                 asked.safe_distance,
@@ -205,7 +205,7 @@ pub(crate) fn findings(
                 beyond(worst.above, asked.safe_distance),
                 at(path, worst.first)
             ),
-            "the safe distance is how far above the material the job asks the tool to stop \
+            "the safe distance is how far above the stock the job asks the tool to stop \
              rapiding and feed"
                 .into(),
             worst.first,
@@ -219,7 +219,7 @@ pub(crate) fn findings(
             "CC243",
             format!(
                 "{} of {} lifts could have stayed down: straight across at the higher of where \
-                 each left and came back to the material, nothing in the stock as it stood \
+                 each left the stock and came back to it, nothing in the stock as it stood \
                  was in the way; up, across and down to there they take {}; the first leaves \
                  at {}",
                 needless.len(),
@@ -309,13 +309,13 @@ pub(crate) fn findings(
         out.push(note(
             "CC246",
             format!(
-                "{:.0}% of its time in material is fed at its ramp or plunge feed, more than \
+                "{:.0}% of its cutting time is fed at its ramp or plunge feed, more than \
                  half: the slow feed does most of the work; the longest such move ends at {}",
                 100.0 * s.entry_feed / s.in_material,
                 at(path, k)
             ),
             format!(
-                "{} of {} in material",
+                "{} of {} cutting",
                 clock(s.entry_feed),
                 clock(s.in_material)
             ),

@@ -86,7 +86,7 @@ impl Tiles {
             let n = (extent / size).ceil().max(1.0);
             if n > MOST_TILES as f64 {
                 return Err(StrategyError::TooMany {
-                    what: "tiles of material a side",
+                    what: "tiles of stock a side",
                     count: n,
                     most: MOST_TILES,
                 });

@@ -142,7 +142,7 @@ fn table(c: &ComparedReport) -> String {
         format!("{:.3}", b.deepest_gouge_mm),
     );
     row(
-        "rapids into material",
+        "rapids into the stock",
         a.rapid_contacts.to_string(),
         b.rapid_contacts.to_string(),
     );

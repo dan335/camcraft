@@ -97,7 +97,7 @@ fn a_start_that_cannot_be_is_refused() {
     );
     assert_eq!(
         err.to_string(),
-        "setup 'top' starts from itself, so it has no material to start from; start it from \
+        "setup 'top' starts from itself, so it has no stock to start from; start it from \
          fresh blocks"
     );
 
@@ -119,7 +119,7 @@ fn a_start_that_cannot_be_is_refused() {
     assert_eq!(
         err.to_string(),
         "setup 'b' starts from 'c', which starts from 'a', which starts from 'b': they start \
-         from each other round a loop, so none of them has material to start from; start one \
+         from each other round a loop, so none of them has stock to start from; start one \
          of them from fresh blocks"
     );
 

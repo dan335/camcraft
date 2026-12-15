@@ -606,7 +606,7 @@ fn metal_tools() -> Vec<MetalTool> {
             centre_cutting: false,
             comment: format!(
                 "{size} solid carbide 90° chamfer mill, 4 flutes: chamfers and deburring along \
-                 an edge. It does not cut at its centre: do not plunge it into material."
+                 an edge. It does not cut at its centre: do not plunge it into the stock."
             ),
         });
     }

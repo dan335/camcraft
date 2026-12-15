@@ -212,7 +212,7 @@ fn measure() {
         ),
     ];
     let mut sides = String::from(
-        "| part | finish | region | fed s | in material s | sided s | climb | \
+        "| part | finish | region | fed s | cutting s | sided s | climb | \
          conventional | both or ahead | making a surface s | climbing | conventional | \
          both |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
     );

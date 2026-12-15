@@ -846,15 +846,15 @@ fn held_clear(
     }
     warnings.push(match how {
         Some(Clear::PullAway) => format!(
-            "the shank or holder would meet the material: {} stretch(es) pulled away, leaving material there",
+            "the shank or holder would meet the stock: {} stretch(es) pulled away, leaving stock there",
             report.stretches
         ),
         Some(Clear::Trim) => format!(
-            "the shank or holder would meet the material: {} stretch(es) trimmed, leaving material there",
+            "the shank or holder would meet the stock: {} stretch(es) trimmed, leaving stock there",
             report.stretches
         ),
         None => format!(
-            "the shank or holder would meet the material: {} hole(s) not drilled",
+            "the shank or holder would meet the stock: {} hole(s) not drilled",
             report.stretches
         ),
     });
@@ -1927,7 +1927,7 @@ fn cut_warnings(
     }
     if sim.rapid_contacts > 0 {
         warnings.push(format!(
-            "{} rapid move(s) pass through material, deepest {:.2} mm",
+            "{} rapid move(s) pass through the stock, deepest {:.2} mm",
             sim.rapid_contacts, sim.deepest_rapid_contact_mm
         ));
     }
@@ -1980,7 +1980,7 @@ fn contacts_of(body: &Body, met: &[(usize, f64, f64)]) -> Vec<Contact> {
 fn contact_warning(contacts: &[Contact]) -> Option<String> {
     let c = contacts.iter().max_by(|a, b| a.depth.total_cmp(&b.depth))?;
     Some(format!(
-        "the tool's {} meets the material on {} move(s), {:.2} mm deep",
+        "the tool's {} meets the stock on {} move(s), {:.2} mm deep",
         c.piece.name(),
         contacts.len(),
         c.depth

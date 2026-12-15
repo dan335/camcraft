@@ -368,7 +368,7 @@ pub(crate) fn line(
     };
     if chips.in_material() <= 0.0 {
         return Some(format!(
-            "{}: chips: its tool met no material{unread}",
+            "{}: chips: its tool met no stock{unread}",
             op.name
         ));
     }
@@ -376,7 +376,7 @@ pub(crate) fn line(
     let (time, length) = (chips.seconds, chips.length);
     let w = chips.window;
     Some(format!(
-        "{}: chips {}: in material {}, of that time {} below, {} inside and {} above the \
+        "{}: chips {}: cutting {}, of that time {} below, {} inside and {} above the \
          {:.3} to {:.3} mm window for a {} in {}, of that length {}, {} and {}{}{unread}",
         op.name,
         speeds(chips, machine),
@@ -479,7 +479,7 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
         level: Level::Note,
         code: "CC238",
         message: format!(
-            "{:.0}% of its time in material cuts a chip thinner than the {:.3} mm its {} \
+            "{:.0}% of its cutting time cuts a chip thinner than the {:.3} mm its {} \
              wants in {}, {}, where an edge is likely to rub rather than cut; the move \
              longest so is at {}, its chip there {:.3} mm",
             100.0 * below / all,
@@ -491,7 +491,7 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
             worst.value
         ),
         detail: format!(
-            "{} of {} in material; corners, reversals and plunges, where the feed falls and \
+            "{} of {} cutting; corners, reversals and plunges, where the feed falls and \
              the spindle does not, and a feed low for the {}'s chip load",
             minutes(below),
             minutes(all),
@@ -559,7 +559,7 @@ fn tear_out(tear: &TearOut, diameter: f64, eased: Option<&Eased>) -> Option<Find
         level: Level::Note,
         code: "CC240",
         message: format!(
-            "{:.0}% of its length in material, {:.0} mm, cuts a wall conventional {:.0}° to \
+            "{:.0}% of its cutting length, {:.0} mm, cuts a wall conventional {:.0}° to \
              {:.0}° against the grain, where the edge leaves the wall lifting its fibres and \
              tear-out is likely; the longest stretch, {:.0} mm, runs from {} to {}",
             100.0 * tear.share(),
@@ -621,7 +621,7 @@ mod tests {
         let op = small_op(Some(2), 18000);
         let said = line_of(&op, None).unwrap();
         assert!(
-            said.starts_with("finish: chips at the feeds asked: in material ")
+            said.starts_with("finish: chips at the feeds asked: cutting ")
                 && said.contains(
                     "of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm"
                 )
@@ -813,7 +813,7 @@ mod tests {
         assert_eq!(found.at_move, Some(7));
         assert_eq!(
             found.message,
-            "30% of its length in material, 30 mm, cuts a wall conventional 20° to 80° against \
+            "30% of its cutting length, 30 mm, cuts a wall conventional 20° to 80° against \
              the grain, where the edge leaves the wall lifting its fibres and tear-out is likely; \
              the longest stretch, 10 mm, runs from X1.000 Y2.000 Z-3.000 to X11.000 Y2.000 \
              Z-3.000"

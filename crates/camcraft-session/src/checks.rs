@@ -151,7 +151,7 @@ pub(crate) fn started_from(from: &[String], failed: &[&str]) -> Finding {
                 if failed.len() > 1 { "their" } else { "its" }
             ),
             format!(
-                "this setup is planned and checked against the material {all} left; make \
+                "this setup is planned and checked against the stock {all} left; make \
                  {} pass first",
                 quoted(failed.iter().copied())
             ),
@@ -492,7 +492,7 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Opti
         Level::Note,
         "CC206",
         format!(
-            "material left more than {} mm above the part in {} place(s), {area:.1} mm² in \
+            "stock left more than {} mm above the part in {} place(s), {area:.1} mm² in \
              all, up to {:.2} mm",
             trimmed(limit, 2),
             places.len(),
@@ -722,7 +722,7 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                 layout.name,
                 quoted(unlisted.iter().copied())
             ),
-            "they stand as material: their programs are another setup's, or none".into(),
+            "they stand as stock: their programs are another setup's, or none".into(),
         ));
     }
     out
@@ -872,7 +872,7 @@ fn operation_findings(
         finding(
             Level::Pass,
             "CC106",
-            "simulator: no rapid touched material".into(),
+            "simulator: no rapid touched the stock".into(),
             String::new(),
         )
     } else {
@@ -880,7 +880,7 @@ fn operation_findings(
             Level::Fail,
             "CC106",
             format!(
-                "simulator: {} rapid(s) pass through material",
+                "simulator: {} rapid(s) pass through the stock",
                 op.sim.rapid_contacts
             ),
             format!("deepest {:.2} mm", op.sim.deepest_rapid_contact_mm),
@@ -915,7 +915,7 @@ fn operation_findings(
                 Level::Fail,
                 "CC108",
                 format!(
-                    "simulator: the tool's {} meets the material on {} move(s)",
+                    "simulator: the tool's {} meets the stock on {} move(s)",
                     c.piece.name(),
                     op.contacts.len()
                 ),
@@ -926,7 +926,7 @@ fn operation_findings(
         _ => finding(
             Level::Pass,
             "CC108",
-            format!("simulator: {what} met no material"),
+            format!("simulator: {what} met no stock"),
             String::new(),
         ),
     });
@@ -1796,11 +1796,11 @@ mod tests {
         let said = |limit: f64| leftover(&verify, &places, limit).unwrap().message;
         assert_eq!(
             said(1.0),
-            "material left more than 1 mm above the part in 1 place(s), 3.0 mm² in all, up to \
+            "stock left more than 1 mm above the part in 1 place(s), 3.0 mm² in all, up to \
              0.40 mm"
         );
-        assert!(said(0.1).starts_with("material left more than 0.1 mm above"));
-        assert!(said(0.16).starts_with("material left more than 0.16 mm above"));
+        assert!(said(0.1).starts_with("stock left more than 0.1 mm above"));
+        assert!(said(0.16).starts_with("stock left more than 0.16 mm above"));
     }
 
     /// A grain finish that refused fails its checks with the code for why,

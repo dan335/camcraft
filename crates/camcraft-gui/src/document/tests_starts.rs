@@ -151,7 +151,7 @@ fn a_job_with_a_loop_opens_and_says_why() {
     let _ = std::fs::remove_dir_all(&dir);
     let said = format!(
         "setup '{top}' starts from '{bottom}', which starts from '{top}': they start from each \
-         other round a loop, so none of them has material to start from; start one of them \
+         other round a loop, so none of them has stock to start from; start one of them \
          from fresh blocks"
     );
     assert_eq!(doc.cannot_generate(&top, None), Some(said));

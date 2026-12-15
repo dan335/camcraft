@@ -58,7 +58,7 @@ guards! {
     OrbitsAgain = "orbits_again", true, "start(s) given up after going round on the spot twice";
     /// A pass along material too narrow to load the tool, taken after a pass
     /// went round on the spot.
-    OrbitTakes = "orbit_takes", true, "pass(es) along thin material after going round on the spot";
+    OrbitTakes = "orbit_takes", true, "pass(es) along thin stock after going round on the spot";
     /// A pass that cut nothing, or no more than the record's tolerance (the
     /// sliver over the length it went engaged), its start not started from
     /// again (`dead`).
@@ -81,7 +81,7 @@ guards! {
     // Links staying down.
     /// A straight link refused as it would bring the tool into what is left
     /// worth a pass.
-    StraightNear = "straight_near", false, "straight link(s) refused as they would cut the material";
+    StraightNear = "straight_near", false, "straight link(s) refused as they would cut the stock";
     /// A straight link refused as it would come nearer the material than the
     /// tool and the stay-down clearance, between where it leaves a pass and
     /// comes to the next.
@@ -160,12 +160,12 @@ guards! {
     /// the linker lifts.
     StandOffs = "stand_offs", false, "stand-off(s) made";
     /// A stand-off not made, as it would leave where the tool may be.
-    StandOffSkipped = "stand_off_skipped", true, "lifted pass end(s) left against the material, with no room to stand off";
+    StandOffSkipped = "stand_off_skipped", true, "lifted pass end(s) left against the stock, with no room to stand off";
 
     // Where a ring of where the tool stands clear is opened.
     /// A ring opened at its point nearest the tool, as none of its first
     /// `OFF_CORNERS` points was off the material, though one further on was.
-    RingOpenedNear = "ring_opened_near", true, "edge(s) searched for a start from a point on the material, past the first 64 points";
+    RingOpenedNear = "ring_opened_near", true, "edge(s) searched for a start from a point on the stock, past the first 64 points";
 
     // Others.
     /// A level ended at `MAX_PASSES` passes.
@@ -189,15 +189,15 @@ guards! {
     /// side, left as no way along it took any.
     NarrowLeft = "narrow_left", false, "thin piece(s) left, no way along taking any";
     /// A take of material narrower than the tool stopped at `SMALL_ROUNDS`.
-    SmallRounds = "small_rounds", true, "take(s) of thin material stopped at 64 rounds";
+    SmallRounds = "small_rounds", true, "take(s) of thin stock stopped at 64 rounds";
     /// A way round such material looked for nearer its edge, the load in
     /// halved, as none fitted.
-    SmallHalved = "small_halved", false, "way(s) along thin material looked for nearer its edge";
+    SmallHalved = "small_halved", false, "way(s) along thin stock looked for nearer its edge";
     /// A way along such material refused as it would cut into another piece
     /// of material.
-    SmallTouchesOther = "small_touches_other", true, "way(s) along thin material refused for touching another piece";
+    SmallTouchesOther = "small_touches_other", true, "way(s) along thin stock refused for touching another piece";
     /// A way along such material refused as it would take none of it.
-    SmallTakesNone = "small_takes_none", false, "way(s) along thin material refused as they take none";
+    SmallTakesNone = "small_takes_none", false, "way(s) along thin stock refused as they take none";
     /// A pass, steered or along thin material, shorter than the tool is
     /// across.
     ShortPasses = "short_passes", false, "pass(es) shorter than the tool is across";
