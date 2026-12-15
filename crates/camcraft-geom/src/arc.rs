@@ -144,6 +144,45 @@ impl Arc {
         (r0.length() * self.sweep).hypot(a1 - a0)
     }
 
+    /// The lowest it goes, from `from` to `to`: the lower end, or the
+    /// lowest point between them where it turns through one. Exact, a
+    /// helix's as much as a level or an upright arc's.
+    pub fn lowest(&self, from: DVec3, to: DVec3) -> f64 {
+        let (r0, a0) = self.frame(from);
+        let (_, a1) = self.frame(to);
+        let ends = from.z.min(to.z);
+        if self.sweep == 0.0 || !self.sweep.is_finite() {
+            return ends;
+        }
+        // Turned `phi` along, it is `p cos phi + q sin phi` above the axis's
+        // point, which climbs `k` for each radian turned: it is lowest, or
+        // highest, where `q cos phi - p sin phi + k`, that is
+        // `r cos(phi + d) + k`, is nothing.
+        let (p, q) = (r0.z, self.axis.cross(r0).z);
+        let k = self.axis.z * (a1 - a0) / self.sweep;
+        let r = p.hypot(q);
+        if r <= 0.0 || (k / r).abs() > 1.0 {
+            return ends;
+        }
+        let (d, turn) = (p.atan2(q), (-k / r).acos());
+        let (lo, hi) = if self.sweep < 0.0 {
+            (self.sweep, 0.0)
+        } else {
+            (0.0, self.sweep)
+        };
+        let mut lowest = ends;
+        for base in [turn - d, -turn - d] {
+            for n in -2..=2 {
+                let phi = base + f64::from(n) * TAU;
+                if (lo..=hi).contains(&phi) {
+                    let z = self.point_in(r0, a0, a1, phi / self.sweep).z;
+                    lowest = lowest.min(z);
+                }
+            }
+        }
+        lowest
+    }
+
     /// Whether `to` is where it ends, from `from`, within `tolerance`.
     pub fn ends_at(&self, from: DVec3, to: DVec3, tolerance: f64) -> bool {
         self.point_at(from, to, 1.0).distance(to) <= tolerance
@@ -245,6 +284,50 @@ mod tests {
         assert!(ccw.ends_at(from, to, 1e-9) && cw.ends_at(from, to, 1e-9));
         assert!(close(ccw.tangent_at(from, to, 0.0), DVec3::Y));
         assert!((ccw.length(from, to) - PI / 2.0).abs() < 1e-12);
+    }
+
+    /// The lowest an arc goes, against the lowest of many points along it:
+    /// an upright half turn through its bottom, one that stops short of it,
+    /// a tilted helix and a level arc.
+    #[test]
+    fn the_lowest_point_is_found_exactly() {
+        let sampled = |arc: &Arc, from: DVec3, to: DVec3| {
+            (0..=20_000)
+                .map(|i| arc.point_at(from, to, f64::from(i) / 20_000.0).z)
+                .fold(f64::INFINITY, f64::min)
+        };
+        // Down from the left of a circle of 1 about Y at Z1, through its
+        // bottom at Z0, up to its right.
+        let (a, b) = (dvec3(-1.0, 0.0, 1.0), dvec3(1.0, 0.0, 1.0));
+        let centre = dvec3(0.0, 0.0, 1.0);
+        let through = Arc::about(centre, DVec3::Y, a, b, false, 1e-9).unwrap();
+        assert!(through.point_at(a, b, 0.5).z < 0.5);
+        assert!(through.lowest(a, b).abs() < 1e-12);
+        // The other way round goes over the top, and is lowest at its ends.
+        let over = Arc::about(centre, DVec3::Y, a, b, true, 1e-9).unwrap();
+        assert_eq!(over.lowest(a, b), 1.0);
+        // A quarter turn from the bottom up: lowest where it starts.
+        let up = dvec3(0.0, 0.0, 0.0);
+        let quarter = Arc::about(centre, DVec3::Y, up, b, false, 1e-9).unwrap();
+        assert!((quarter.lowest(up, b) - up.z).abs() < 1e-12);
+        // A helix about a tilted axis, rising as it turns.
+        let axis = dvec3(0.3, 0.0, 1.0).normalize();
+        let helix = Arc {
+            centre: DVec3::ZERO,
+            axis,
+            sweep: 1.7 * PI,
+        };
+        // From its high side, through its low side and on round.
+        let from = dvec3(-2.0, 0.0, 0.6);
+        let (r0, a0) = helix.frame(from);
+        let to = helix.centre + turned(r0, axis, helix.sweep) + axis * (a0 + 0.5);
+        let low = helix.lowest(from, to);
+        assert!((low - sampled(&helix, from, to)).abs() < 1e-6, "{low}");
+        assert!(low < from.z.min(to.z));
+        // A level arc is as low as its ends.
+        let (c, d) = (dvec3(1.0, 0.0, 2.0), dvec3(0.0, 1.0, 2.0));
+        let level = Arc::about(DVec3::ZERO, DVec3::Z, c, d, true, 1e-9).unwrap();
+        assert_eq!(level.lowest(c, d), 2.0);
     }
 
     /// Ends that coincide make a full turn; ends at different distances from the
