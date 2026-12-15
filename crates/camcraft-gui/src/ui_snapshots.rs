@@ -2411,6 +2411,7 @@ path = '{}'
 [[model]]
 name = "boss_pocket"
 path = '{}'
+units = "mm"
 
 [[model]]
 name = "board"
@@ -2455,10 +2456,11 @@ layout = "block"
     h.get_by_label("Later").click();
     h.run_steps(2);
     // Caught as it starts: the sled's measures take a tenth of a second or
-    // more, and a frame far less.
+    // more, and two frames, the second to let the panel's rows settle, far
+    // less.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     doc.select(Selection::Model("sled_base".into()));
-    h.run_steps(1);
+    h.run_steps(2);
     shoot(&mut h, "model_panel_measuring");
     for (model, name) in [
         ("sled_base", "model_panel_step"),
