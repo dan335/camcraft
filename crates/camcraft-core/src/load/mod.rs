@@ -47,6 +47,8 @@ pub use chips::{
     ByState, Chips, MoveChip, Place, STATES, Slots, THICKNESS_STEP, Unknown, side_lead, slots,
 };
 pub use engagement::{CutOn, Engagement, Met, Reading, Recorder, Walls, chip_known, deeper_than};
+#[cfg(test)]
+pub(crate) use grain::Samples;
 pub use grain::{
     AGAINST, Band, GrainFigures, GrainReading, Grains, Lean, Meeting, Stretch, SurfaceTravel,
     TearOut, Travel, edge_way, lean,

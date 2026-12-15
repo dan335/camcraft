@@ -28,6 +28,7 @@ mod tests;
 
 use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::path::walls::WallCount;
 use camcraft_core::setup::PlacedFixture;
@@ -177,9 +178,10 @@ pub struct Grained {
     /// direction* eased it: a stretch against the grain cut slower than it
     /// is marked. In the order of [`Scene::paths`].
     pub eased_below: Vec<Option<f64>>,
-    /// What the legend says each operation drawn comes to, by name, and what
-    /// easing its feeds did, where it did.
-    pub figures: Vec<(String, GrainFigures, Option<Eased>)>,
+    /// What the legend says each operation drawn comes to, by name, what
+    /// easing its feeds did, where it did, and what turning it to climb
+    /// against the grain did, where it was asked.
+    pub figures: Vec<(String, GrainFigures, Option<Eased>, Option<Ways>)>,
     /// What reading each operation drawn's closed passes round walls against
     /// the grain came to, by name, where it read any.
     pub walls: Vec<(String, WallCount)>,
@@ -369,7 +371,10 @@ fn legend_height_of(width: u32, more: usize) -> u32 {
 fn more_rows(scene: &Scene<'_>, options: &Options) -> usize {
     match (options.color_by, scene.grain) {
         (ColorBy::Grain, Some(g)) if options.shown.paths => {
-            g.figures.len() + g.figures.iter().filter(|f| f.2.is_some()).count() + g.walls.len()
+            g.figures.len()
+                + g.figures.iter().filter(|f| f.2.is_some()).count()
+                + g.figures.iter().filter(|f| f.3.is_some()).count()
+                + g.walls.len()
         }
         _ => 0,
     }
@@ -1214,9 +1219,13 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
         swatch(canvas, x, y, FIXTURE, "fixture, its clearance");
     }
     if let Some(g) = grained.filter(|_| options.shown.paths) {
-        for (name, f, eased) in &g.figures {
+        for (name, f, eased, ways) in &g.figures {
             y += row;
             font::draw(canvas, &grain_line(name, f), (left, y), s, INK);
+            if let Some(w) = ways {
+                y += row;
+                font::draw(canvas, &ways_line(name, w), (left, y), s, INK);
+            }
             if let Some(e) = eased {
                 y += row;
                 font::draw(canvas, &eased_line(name, e), (left, y), s, INK);
@@ -1266,6 +1275,16 @@ fn grain_line(name: &str, f: &GrainFigures) -> String {
         f.conventional,
         f.climbing,
         f.across
+    )
+}
+
+/// What turning operation `name` to climb against the grain did, `w`, as
+/// the legend says it: what it turned, and how much of what it cut
+/// conventional against the grain is still so.
+fn ways_line(name: &str, w: &Ways) -> String {
+    format!(
+        "{name}: turned {} rings and {} passes, cut {:.0} mm backwards in {} stretches, {:.0} of {:.0} mm conventional against left",
+        w.rings, w.passes, w.length, w.stretches, w.left, w.conventional
     )
 }
 

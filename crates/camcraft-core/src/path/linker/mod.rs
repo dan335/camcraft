@@ -198,10 +198,15 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
             .first()
             .and_then(|m| m.feed)
             .unwrap_or(self.p.plunge_feed);
-        // From one part of the setup to another, it lifts first.
+        // From one part of the setup to another, it lifts first; and onto a
+        // pass told to be hopped onto, over a stretch cut backwards, it goes
+        // over the stock, never along the surface.
         let apart = at.is_some_and(|from| self.clearance.apart(from.truncate(), to.truncate()));
+        let down = !apart;
+        let hop = facts.hop_onto == Some(true);
         if let Some(from) = at
-            && !apart
+            && down
+            && !hop
             && let Some(kind) = self.stay_down(from, to, pass, feed)?
         {
             self.report.stayed_down += 1;
@@ -211,7 +216,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let top = match at {
             Some(from) => {
                 let off = self.lead_off(from, last_feed(self.out.moves()).unwrap_or(feed))?;
-                if !apart && self.across_and_down((from, off), &way, to, pass, feed)? {
+                if down && self.across_and_down((from, off), &way, to, (pass, hop), feed)? {
                     self.report.stayed_down += 1;
                     return Ok((way.skip(), Linked::AcrossAndDown));
                 }

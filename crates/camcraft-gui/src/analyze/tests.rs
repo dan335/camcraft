@@ -218,7 +218,7 @@ fn the_grain_row_is_for_finishes_on_a_grain() {
     assert!(scene.grained);
     let s = Summary::of(&scene, &Axis::of(&scene, &[0, 1]));
     assert_eq!(s.grain.len(), 1, "the finish alone");
-    let (op, g, eased, _) = s.grain[0];
+    let (op, g, eased, _, _) = s.grain[0];
     assert_eq!(op, 1);
     assert!(eased.is_none(), "not asked");
     assert!(g.in_material > 0.0);
@@ -342,6 +342,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         eased: None,
         surface: None,
         walls: None,
+        ways: None,
     });
     scene.finish();
     scene
@@ -461,6 +462,7 @@ fn a_one_move_peak_shows_at_any_width() {
             grain: None,
             eased: None,
             walls: None,
+            ways: None,
         }],
         segments,
         ..Scene::default()
@@ -1142,6 +1144,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             eased: None,
             surface: None,
             walls: None,
+            ways: None,
         });
         scene.finish();
         let sense = scene.ops[0].sense.as_ref().unwrap();

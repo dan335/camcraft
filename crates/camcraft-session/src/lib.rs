@@ -42,6 +42,8 @@ mod flat_rings;
 pub mod fs;
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod grain_ways;
 mod job_file;
 pub mod library;
 mod machines;

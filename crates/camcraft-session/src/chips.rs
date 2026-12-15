@@ -24,6 +24,7 @@ use camcraft_core::load::{
     slot_depth, slots,
 };
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_core::setup::{Placed, grains};
@@ -418,7 +419,11 @@ pub(crate) fn findings(
         out.extend(rubbing(chips, machine));
     }
     if let Some(tear) = &worked.tear_out {
-        out.extend(tear_out(tear, met.diameter, op.grain_eased.as_ref()));
+        out.extend(tear_out(
+            tear,
+            met.diameter,
+            (op.grain_eased.as_ref(), op.grain_ways.as_ref()),
+        ));
     }
     let kind = worked.material.map_or(MaterialKind::Hardwood, |m| m.kind);
     let limit = slot_depth(kind) * met.diameter;
@@ -533,9 +538,25 @@ pub(crate) fn grain_unused(
 
 /// CC240, where a stretch of walls cut conventional against the grain is at
 /// least as long as the bit, `diameter`, is wide: shorter, it is a corner
-/// turning through the grain.
-fn tear_out(tear: &TearOut, diameter: f64, eased: Option<&Eased>) -> Option<Finding> {
+/// turning through the grain. What *Use grain direction* did, `(eased,
+/// ways)`, is said: its feeds eased, and, on a finish that cuts both ways,
+/// why what is still conventional was not turned to climb (decision 0107).
+fn tear_out(
+    tear: &TearOut,
+    diameter: f64,
+    (eased, ways): (Option<&Eased>, Option<&Ways>),
+) -> Option<Finding> {
     let longest = tear.longest.filter(|s| s.length >= diameter)?;
+    // Turned, what is still conventional could not be: said why.
+    let turned = ways.map_or(String::new(), |w| {
+        format!(
+            "; Use grain direction turned what it could of this finish to climb, and {:.0} mm \
+             it read conventional against the grain is not: cut backwards it would be \
+             conventional too, or it is a ramp, a lead or a pass down a wall, which are \
+             never turned",
+            w.left
+        )
+    });
     // Eased, it is cut slower, not cured: said so, and how slow.
     let eased = eased.filter(|e| e.eased > 0.0).map_or(String::new(), |e| {
         format!(
@@ -570,7 +591,7 @@ fn tear_out(tear: &TearOut, diameter: f64, eased: Option<&Eased>) -> Option<Find
         detail: format!(
             "a flag, not a prediction: the grain is taken to run as the stock says, and a \
              board's wanders; cut climbing, the edge would come to the wall pressing the fibres \
-             in rather than lifting them{climbing}{eased}"
+             in rather than lifting them{climbing}{turned}{eased}"
         ),
         at_move: Some(longest.at),
     })
@@ -805,7 +826,7 @@ mod tests {
             climbing: 12.0,
             longest: Some(stretch(10.0)),
         };
-        let found = tear_out(&tear, 6.0, None).unwrap();
+        let found = tear_out(&tear, 6.0, (None, None)).unwrap();
         assert_eq!(found.code, "CC240");
         assert_eq!(found.at_move, Some(7));
         assert_eq!(
@@ -827,8 +848,8 @@ mod tests {
             longest: Some(stretch(5.0)),
             ..tear
         };
-        assert!(tear_out(&corner, 6.0, None).is_none());
-        assert!(tear_out(&TearOut::default(), 6.0, None).is_none());
+        assert!(tear_out(&corner, 6.0, (None, None)).is_none());
+        assert!(tear_out(&TearOut::default(), 6.0, (None, None)).is_none());
     }
 
     /// CC240 eased says so: cut slower, not cured, and how slow.
@@ -853,7 +874,7 @@ mod tests {
             slowest: Some((1000.0, DVec3::ZERO)),
             ..Eased::default()
         };
-        let found = tear_out(&tear, 6.0, Some(&eased)).unwrap();
+        let found = tear_out(&tear, 6.0, (Some(&eased), None)).unwrap();
         assert_eq!(found.code, "CC240");
         assert!(
             found.detail.ends_with(

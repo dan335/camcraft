@@ -332,12 +332,17 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// the way, the tool would rub a face it is kept clear of, it would cut
     /// more across than a descent at cutting feed may, it may not be fed
     /// across ([`Linker::may_feed`]), or it does not keep out of the part.
+    /// Onto a pass to be hopped onto (`hop`, [`Facts::hop_onto`]), it cuts
+    /// nothing across: the stock it would skim is still to be cut the other
+    /// way.
+    ///
+    /// [`Facts::hop_onto`]: crate::path::toolpath::Facts::hop_onto
     pub(super) fn across_and_down(
         &mut self,
         (cut, off): (DVec3, DVec3),
         way: &Way,
         to: DVec3,
-        pass: &[Move],
+        (pass, hop): (&[Move], bool),
         feed: f64,
     ) -> Result<bool, LinkError> {
         let Some(max) = Ways::of(self.p.stay_down).across_and_down else {
@@ -384,7 +389,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
             xy,
             self.p.tool_radius,
             level,
-            self.p.max_cut_step,
+            if hop { 0.0 } else { self.p.max_cut_step },
         );
         let (way_across, pieces): (Vec<DVec3>, Vec<Piece>) = if level > off.z {
             (vec![up, across], vec![(up, None), (across, None)])

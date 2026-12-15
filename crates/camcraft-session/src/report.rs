@@ -260,6 +260,7 @@ fn operation_report(
                 .map(|g| GrainReport {
                     eased: op.grain_eased.map(Into::into),
                     walls: op.detail.walls().map(Into::into),
+                    ways: op.grain_ways.map(Into::into),
                     ..g.figures.into()
                 }),
         }

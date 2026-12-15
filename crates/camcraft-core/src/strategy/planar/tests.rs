@@ -662,6 +662,7 @@ fn a_ring_says_its_level_area_and_side() {
                 target: Some(0),
                 starts_clear: None,
                 held_to_way: None,
+                hop_onto: None,
             };
             assert_eq!(pass.facts, told, "{side:?}");
         }

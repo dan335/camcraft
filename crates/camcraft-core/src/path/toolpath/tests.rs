@@ -373,6 +373,7 @@ fn a_link_says_what_its_pass_is() {
         target: Some(1),
         starts_clear: None,
         held_to_way: None,
+        hop_onto: None,
     };
     let mut t = Toolpath::new();
     pass_at(&mut t, 0.0, -2.0, ring);

@@ -172,6 +172,7 @@ fn classes_are_named_packed_and_counted() {
             grain: None,
             eased: None,
             walls: None,
+            ways: None,
         }],
         ..Scene::default()
     };

@@ -27,6 +27,7 @@ use crate::load::{GrainReading, Grains, Reading, Recorder, THINNEST};
 use crate::path::avoid::machined_only;
 use crate::path::corners::{CornerParams, CornerReport, slow_corners};
 use crate::path::fit::{FitReport, fit_arcs};
+use crate::path::grain::ways::{Ways, WaysParams, ways};
 use crate::path::grain::{EaseParams, Eased, ease};
 use crate::path::held::{
     Clear, HeldClearance, HeldDrop, clear_of_fixtures, keep_clear, skip_unreached,
@@ -245,6 +246,33 @@ pub fn machine_shapes(op: &Operation) -> bool {
 pub fn grain_shapes(op: &Operation) -> bool {
     matches!(op.strategy, StrategySpec::GrainFinish { .. })
         || (op.passes.use_grain && op.strategy.uses().grain)
+}
+
+/// Whether an operation that resolved to `own` turns the stretches it cuts
+/// conventional against the grain to climb, where it asks to *Use grain
+/// direction* ([decision 0107]): a finish that cuts both ways, as
+/// [`StrategySpec::cuts_both_ways`] says, laid back and forth or asked both
+/// ways. Not the flat finish, whose rings' way is its own question; nor the
+/// 3D spiral, nor the grain finish, whose turns are 3D spirals: which way one
+/// goes round a boss is its own question too, and the grain finish's lines
+/// run along the grain, where nothing is against it.
+///
+/// [decision 0107]: ../../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
+fn turns_by_grain(own: &Own) -> bool {
+    match *own {
+        Own::Parallel { .. } => true,
+        Own::Radial { direction, .. } => direction == RadialDirection::BothWays,
+        Own::Project { direction, .. } | Own::Morph { direction } => {
+            direction == ProjectDirection::BothWays
+        }
+        Own::Scallop { direction, .. }
+        | Own::Contour { direction, .. }
+        | Own::Ramp { direction, .. }
+        | Own::Pencil { direction, .. }
+        | Own::Spiral { direction, .. }
+        | Own::MorphedSpiral { direction, .. } => direction == CutDirection::BothWays,
+        _ => false,
+    }
 }
 
 /// Whether the material a setup starts from, where it starts from what other
@@ -1143,46 +1171,54 @@ fn corners_slowed(
     Ok((slowed, Some(report)))
 }
 
-/// `ordered`, operation `work`'s passes, fed slower through the stretches
-/// they cut against the stock's grain ([`crate::path::grain`]), and what
-/// that did, where the operation asks and the stock gives a grain; else
-/// none. They are read on a copy of `stock`, the material as it stands
-/// before the operation, with the passes cut into it unlinked: the surface
-/// they leave, which the reading reads, is what linking them leaves, links
-/// cutting nothing of it.
-fn grain_eased(
+/// Operation `work`'s passes, `ordered`, cut by the grain where it asks to
+/// *Use grain direction* and the stock gives one ([decision 0097]): read as
+/// [`grain_read`] reads them, each stretch cut conventional against the
+/// grain turned to climb where the operation cuts both ways
+/// ([`crate::path::grain::ways`], [`turns_by_grain`]), then fed slower
+/// through what it cuts against the grain ([`crate::path::grain`]), read
+/// anew where any was turned. The passes as cut, what turning them did,
+/// where it was asked, and what easing them did; none where the operation
+/// does not ask, or the stock gives no grain.
+///
+/// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
+fn by_the_grain(
     work: &Work<'_>,
     ordered: &Toolpath,
     stock: &Stock,
-) -> Result<Option<(Toolpath, Eased)>, RunError> {
+) -> Result<Option<(Toolpath, Option<Ways>, Eased)>, RunError> {
     let r = work.resolved;
     let (Some(worst), Some(grains)) = (r.passes.against_grain, work.grains()) else {
         return Ok(None);
     };
-    let tool = work.tool.base();
-    let mut after = stock.clone();
-    let Some(mut recorder) = Recorder::new(tool, work.spec.flutes, &after) else {
+    let turning = turns_by_grain(&r.own);
+    let Some(mut read) = grain_read(work, ordered, stock, grains, turning) else {
         return Ok(None);
     };
-    // Each run of passes between two unplanned links cut on its own, as the
-    // linker cuts what it links: a link is a straight line from one pass to
-    // the next, which the simulator would cut as a rapid, through material
-    // the next pass is to cut, and a move that cuts nothing reads nothing.
-    let moves = ordered.moves();
-    let mut start = 0;
-    for end in (1..moves.len())
-        .filter(|&k| moves.get(k).is_some_and(|m| m.role == MoveRole::Link))
-        .chain([moves.len()])
-    {
-        let chunk = moves.get(start..end).unwrap_or_default();
-        if chunk.len() > 1 {
-            let mut reading = Reading::new(Some(&mut recorder), chunk, start);
-            after.sweep_watched(&sim_moves_of(chunk), work.tool, &mut reading);
+    let mut turned = None;
+    if let Some(back) = &read.back {
+        let params = WaysParams {
+            margin: work.tool.cutter_radius(),
+            stay_down: r.linking.stay_down,
+            tolerance: work.job.tolerance,
+        };
+        let (path, report) =
+            ways(ordered, (&read.ahead, back), &params).map_err(in_op(work.name))?;
+        if report.rings + report.passes + report.stretches > 0 {
+            let Some(again) = grain_read(work, &path, stock, grains, false) else {
+                return Ok(None);
+            };
+            read = again;
+            indexed(work.name, &path)?;
+            turned = Some((path, report));
+        } else {
+            turned = Some((ordered.clone(), report));
         }
-        start = end;
     }
-    let met = recorder.finish();
-    let read = GrainReading::of(ordered, &met, grains, work.spec.spindle, &after, tool);
+    let (path, ways) = match turned {
+        Some((path, report)) => (path, Some(report)),
+        None => (ordered.clone(), None),
+    };
     // The chip is known where the spindle's speed and the flutes are.
     let teeth = work
         .spec
@@ -1198,9 +1234,66 @@ fn grain_eased(
         // the tool has passed it.
         shortest: 0.1 * work.spec.diameter,
     };
-    Ok(Some(
-        ease(ordered, &read, &met, &params).map_err(in_op(work.name))?,
-    ))
+    let (eased, report) = ease(&path, &read.ahead, &read.met, &params).map_err(in_op(work.name))?;
+    Ok(Some((eased, ways, report)))
+}
+
+/// A path read against the grain ([`grain_read`]): as it is cut, and, where
+/// asked, as each move would meet it cut backwards; and what its tool met.
+struct GrainRead {
+    /// As it is cut.
+    ahead: GrainReading,
+    /// Cut backwards, where asked.
+    back: Option<GrainReading>,
+    /// What its tool met.
+    met: crate::load::Engagement,
+}
+
+/// `path`, operation `work`'s passes, read against the grain `grains` lays,
+/// as it is cut and, where `both`, backwards ([`GrainReading::both_ways`]);
+/// none where its tool's meeting the material cannot be read. Read on a copy
+/// of `stock`, the material as it stands before the operation, with the
+/// passes cut into it unlinked: the surface they leave, which the reading
+/// reads, is what linking them leaves, links cutting nothing of it.
+fn grain_read(
+    work: &Work<'_>,
+    path: &Toolpath,
+    stock: &Stock,
+    grains: &Grains,
+    both: bool,
+) -> Option<GrainRead> {
+    let tool = work.tool.base();
+    let mut after = stock.clone();
+    let mut recorder = Recorder::new(tool, work.spec.flutes, &after)?;
+    // Each run of passes between two unplanned links cut on its own, as the
+    // linker cuts what it links: a link is a straight line from one pass to
+    // the next, which the simulator would cut as a rapid, through material
+    // the next pass is to cut, and a move that cuts nothing reads nothing.
+    let moves = path.moves();
+    let mut start = 0;
+    for end in (1..moves.len())
+        .filter(|&k| moves.get(k).is_some_and(|m| m.role == MoveRole::Link))
+        .chain([moves.len()])
+    {
+        let chunk = moves.get(start..end).unwrap_or_default();
+        if chunk.len() > 1 {
+            let mut reading = Reading::new(Some(&mut recorder), chunk, start);
+            after.sweep_watched(&sim_moves_of(chunk), work.tool, &mut reading);
+        }
+        start = end;
+    }
+    let met = recorder.finish();
+    let spindle = work.spec.spindle;
+    let (ahead, back) = if both {
+        let (ahead, back) = GrainReading::both_ways(path, &met, grains, spindle, &after, tool);
+        (ahead, Some(back))
+    } else {
+        (
+            GrainReading::of(path, &met, grains, spindle, &after, tool),
+            None,
+        )
+    };
+    Some(GrainRead { ahead, back, met })
 }
 
 /// `target`, less each feature whose own passes, worked out alone, would
@@ -1717,12 +1810,13 @@ pub(super) fn cut_operation(
         None => (ordered, passes),
     };
     indexed(name, ordered)?;
-    // Fed slower through the stretches it cuts against the grain, where it
-    // asks: read on the material it really cuts, as it stands now.
-    let eased = grain_eased(work, ordered, stock)?;
-    let (ordered, grain_eased) = match &eased {
-        Some((path, report)) => (path, Some(*report)),
-        None => (ordered, None),
+    // Cut by the grain, where it asks: its stretches against it turned to
+    // climb where it cuts both ways, and fed slower, read on the material it
+    // really cuts, as it stands now.
+    let grained = by_the_grain(work, ordered, stock)?;
+    let (ordered, grain_ways, grain_eased) = match &grained {
+        Some((path, ways, eased)) => (path, *ways, Some(*eased)),
+        None => (ordered, None, None),
     };
     indexed(name, ordered)?;
 
@@ -1825,6 +1919,7 @@ pub(super) fn cut_operation(
         smoothing,
         corners,
         grain_eased,
+        grain_ways,
         warnings,
         planned: Some(Arc::clone(planned)),
         assembly,
@@ -2147,6 +2242,7 @@ fn result_of(
         smoothing: None,
         corners: None,
         grain_eased: None,
+        grain_ways: None,
         clearance_z: 0.0,
         steep_cut_descents: 0,
         deepest_cut_descent_mm: 0.0,

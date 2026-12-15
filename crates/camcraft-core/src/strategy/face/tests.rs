@@ -823,6 +823,7 @@ fn a_pass_says_its_level_and_side() {
                 target: None,
                 starts_clear: None,
                 held_to_way: None,
+                hop_onto: None,
             };
             assert_eq!(pass.facts, told, "{direction:?} {clockwise}");
         }

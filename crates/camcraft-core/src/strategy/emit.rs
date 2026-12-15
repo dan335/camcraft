@@ -254,6 +254,7 @@ impl Emit {
                 held_to_way: before
                     .held_to_way
                     .filter(|h| Some(*h) == self.told.held_to_way),
+                hop_onto: None,
             });
         }
         self.passes += 1;

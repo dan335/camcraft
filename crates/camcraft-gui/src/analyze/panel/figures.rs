@@ -4,6 +4,7 @@
 use eframe::egui;
 
 use camcraft_core::path::grain::Eased;
+use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::walls::WallCount;
 
 use crate::analyze::summary::Summary;
@@ -56,6 +57,21 @@ fn eased_words(m: Measure, e: &Eased) -> String {
         feed(e.mean.asked),
         feed(e.mean.share),
         feed(e.mean.eased),
+    )
+}
+
+/// What *Use grain direction* did to a finish that cuts both ways, `w`, as
+/// the grain row says it: what it turned to climb, and how much of what it
+/// cut conventional against the grain is still so.
+fn ways_words(m: Measure, w: &Ways) -> String {
+    format!(
+        "; turned {} rings and {} passes, {} cut backwards in {} stretches, {} of {} conventional left",
+        thousands_u64(u64::from(w.rings)),
+        thousands_u64(u64::from(w.passes)),
+        distance(m, w.length),
+        thousands_u64(u64::from(w.stretches)),
+        distance(m, w.left),
+        distance(m, w.conventional),
     )
 }
 
@@ -221,15 +237,16 @@ pub(in crate::analyze) fn figure_rows(
         let mut grain: Vec<String> = s
             .grain
             .iter()
-            .map(|(op, g, eased, walls)| {
+            .map(|(op, g, eased, walls, ways)| {
                 format!(
-                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} cutting{}{}",
+                    "{}: {} against, {} of it conventional, {} climbing; {} with, of {} cutting{}{}{}",
                     name(*op),
                     distance(m, g.against),
                     distance(m, g.conventional),
                     distance(m, g.climbing),
                     distance(m, g.with),
                     distance(m, g.in_material),
+                    ways.map_or(String::new(), |w| ways_words(m, &w)),
                     eased.map_or(String::new(), |e| eased_words(m, &e)),
                     walls.map_or(String::new(), |w| walls_words(&w))
                 )

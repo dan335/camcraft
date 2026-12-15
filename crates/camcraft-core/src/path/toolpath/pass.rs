@@ -145,6 +145,16 @@ pub struct Facts {
     /// are; not told, it is read as held, as every pass of an operation
     /// asked one way is laid to be.
     pub held_to_way: Option<bool>,
+    /// Whether the way onto it goes over the stock rather than along the
+    /// part's surface: across above it and down where that cuts nothing, or
+    /// lifted clear. So it is onto a
+    /// stretch of a pass cut backwards against the grain and onto the rest
+    /// of the pass after it, or a pass whose start, or the end of the one
+    /// before it, moved so ([`crate::path::grain::ways`]): along the surface
+    /// at the feed, the way there would cut the stock still to finish the
+    /// way the stretch was turned from, or graze the surface just finished
+    /// the wrong way. Not told, the linker stays down where it may.
+    pub hop_onto: Option<bool>,
 }
 
 impl Facts {

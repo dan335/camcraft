@@ -653,7 +653,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
         Made::Disabled => format!("{}: turned off", op.name),
         Made::Generated | Made::Relinked | Made::Kept => format!(
             "{}: {} passes, {} links stayed down, {} ramped, {} down a helix, \
-                 removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}{}{}",
+                 removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}{}{}{}",
             op.name,
             op.passes,
             op.links.stayed_down,
@@ -676,6 +676,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
                 ", slowed at {} corners and {} arcs, {:.0} mm",
                 c.corners, c.arcs, c.slowed
             )),
+            op.grain_ways.as_ref().map_or(String::new(), ways_line),
             op.grain_eased.as_ref().map_or(String::new(), eased_line),
             op.detail.walls().map_or(String::new(), walls_line),
             match op.made {
@@ -708,6 +709,22 @@ fn walls_line(c: camcraft_core::path::walls::WallCount) -> String {
         c.weak,
         c.corners,
         c.first
+    )
+}
+
+/// What the run's line says of turning a finish that cuts both ways by the
+/// grain (*Use grain direction*): how far it cut conventional against the
+/// grain as laid, how many rings and passes it turned and stretches it cut
+/// backwards, the links that added, and how far is still so.
+fn ways_line(w: &camcraft_core::path::grain::ways::Ways) -> String {
+    if w.conventional <= 0.0 {
+        return ", nothing cut conventional against the grain to turn".to_string();
+    }
+    format!(
+        ", turned {} ring(s) and {} pass(es) and cut {} stretch(es) backwards, {:.0} mm, \
+         {} lifted link(s) added, so that {:.0} of {:.0} mm cut conventional against the grain \
+         is still so",
+        w.rings, w.passes, w.stretches, w.length, w.links, w.left, w.conventional
     )
 }
 

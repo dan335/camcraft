@@ -44,6 +44,8 @@
 use glam::DVec3;
 
 use super::toolpath::{Arc, Move, MoveKind, MoveRole, Toolpath, ToolpathError};
+
+pub mod ways;
 use crate::load::{Band, Engagement, GrainReading, Meeting, Travel};
 
 /// How much of the slowing a stretch cut conventional against the grain

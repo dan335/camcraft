@@ -215,6 +215,7 @@ fn full() -> Document {
                     cut_first: 2,
                     no_room: 0,
                 }),
+                ways: None,
             }),
         }),
     };

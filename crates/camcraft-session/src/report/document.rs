@@ -414,6 +414,51 @@ pub struct GrainReport {
     /// operation cuts no closed pass round a wall: only contour finishing,
     /// a profile and a 2D chamfer do.
     pub walls: Option<WallsReport>,
+    /// What *Use grain direction* did to a finish that cuts both ways: each
+    /// stretch it cut conventional against the grain turned to climb.
+    /// `null` where it is off, the operation cuts one way, or it is a flat
+    /// finish, a 3D spiral or a grain finish.
+    pub ways: Option<WaysReport>,
+}
+
+/// What turning a finish's stretches cut conventional against the grain to
+/// climb did, as read on its passes before they were linked.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct WaysReport {
+    /// How far its passes cut conventional against the grain as laid, in
+    /// millimetres.
+    pub conventional_mm: f64,
+    /// Of that, how far is still cut so, in millimetres: conventional either
+    /// way, or where nothing is turned.
+    pub left_mm: f64,
+    /// Closed passes turned round.
+    pub rings_turned: u32,
+    /// Open passes cut from their other end.
+    pub passes_turned: u32,
+    /// Stretches cut backwards on their own.
+    pub stretches: u32,
+    /// How long those are, in millimetres.
+    pub stretches_mm: f64,
+    /// Links added, each lifted.
+    pub links_added: u32,
+    /// How much further the tool goes between cuts, seen from above, in
+    /// millimetres: an estimate made before linking.
+    pub air_added_mm: f64,
+}
+
+impl From<camcraft_core::path::grain::ways::Ways> for WaysReport {
+    fn from(w: camcraft_core::path::grain::ways::Ways) -> Self {
+        Self {
+            conventional_mm: w.conventional,
+            left_mm: w.left,
+            rings_turned: w.rings,
+            passes_turned: w.passes,
+            stretches: w.stretches,
+            stretches_mm: w.length,
+            links_added: w.links,
+            air_added_mm: w.air,
+        }
+    }
 }
 
 /// What reading an operation's closed passes round walls against the grain
@@ -530,6 +575,7 @@ impl From<camcraft_core::load::GrainFigures> for GrainReport {
             against_across_mm: f.across,
             eased: None,
             walls: None,
+            ways: None,
         }
     }
 }

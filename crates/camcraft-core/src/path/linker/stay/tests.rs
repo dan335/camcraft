@@ -960,3 +960,34 @@ fn a_pass_joined_any_way_keeps_what_it_is() {
     kept(&ring_under_a_ring(), &wall, Linked::AcrossAndDown);
     kept(&zigzag(60.0), &FlatPart(0.0), Linked::Lifted(Entry::Plunge));
 }
+
+/// A pass told to be hopped onto ([`Facts::hop_onto`]), as a stretch cut
+/// backwards against the grain is, is never stayed down to along the part,
+/// however near: the same zigzag that stays down lifts, there being no
+/// height to go across at above it, and comes down as any lifted pass does.
+///
+/// [`Facts::hop_onto`]: crate::path::toolpath::Facts::hop_onto
+#[test]
+fn a_pass_told_to_be_hopped_onto_is_not_stayed_down_to() {
+    let plane = ClearancePlane::new(10.0).unwrap();
+    let mut told = zigzag(1.0);
+    let mut lifted = Toolpath::new();
+    for (k, pass) in told.pass_list().enumerate() {
+        let facts = crate::path::toolpath::Facts {
+            hop_onto: (k == 1).then_some(true),
+            ..pass.facts
+        };
+        lifted
+            .append_pass(crate::path::toolpath::PassRef { facts, ..pass })
+            .unwrap();
+    }
+    told = lifted;
+    let (out, report) = link(&told, &plane, &mut Air, &FlatPart(0.0), &staying(50.0)).unwrap();
+    assert_eq!(report.stayed_down, 0);
+    assert_eq!(
+        out.pass_list().nth(1).unwrap().way_in,
+        crate::path::toolpath::Join::Linked(crate::path::toolpath::Linked::Lifted(
+            crate::path::toolpath::Entry::Plunge
+        ))
+    );
+}

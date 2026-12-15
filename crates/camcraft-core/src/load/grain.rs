@@ -754,13 +754,20 @@ pub struct GrainFigures {
     pub across: f64,
 }
 
+/// How each move of a path meets the grain, sample by sample along it:
+/// nothing where the tool meets no surface it keeps.
+pub(crate) type Samples = Vec<Vec<Option<Meeting>>>;
+
 /// How each stretch of a path in material meets the grain, where it makes
 /// a surface the operation keeps ([decision 0097]): the walls at its side,
 /// as [`TearOut`] reads them, and the ground under it, a slope a ball
 /// finishes as much as a floor. Read at the samples the run read what its
 /// tool met at, and where the material it leaves says what it made.
 ///
-/// Nothing reads it to lay or change a path.
+/// *Use grain direction* reads it to ease a finish's feeds
+/// ([`crate::path::grain::ease`]) and, read both ways
+/// ([`GrainReading::both_ways`]), to turn a finish that cuts both ways
+/// ([`crate::path::grain::ways`]).
 ///
 /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -794,6 +801,46 @@ impl GrainReading {
             };
             meeting(&left, tool, met.met(i).walls, (tip, way), (g, spindle))
         });
+        Self::of_samples(path, each)
+    }
+
+    /// `path` read as [`GrainReading::of`] reads it, and read again as each
+    /// of its moves would meet the grain cut backwards, at the same samples
+    /// on the same surfaces, the tool going the other way along each: the
+    /// band is the surface's and the spindle's, so only the travel turns
+    /// ([decision 0107]). The two, as cut and backwards.
+    ///
+    /// [decision 0107]: ../../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
+    pub fn both_ways(
+        path: &Toolpath,
+        met: &Engagement,
+        grain: &Grains,
+        spindle: SpindleDirection,
+        after: &Stock,
+        tool: &Cutter,
+    ) -> (Self, Self) {
+        let left = Left::of(after, met.diameter);
+        let each = sampled(path, met, |i, _, tip, way| {
+            let Some(g) = grain.at(tip.truncate()) else {
+                return (Meeting::default(), Meeting::default());
+            };
+            meetings(&left, tool, met.met(i).walls, (tip, way), (g, spindle))
+        });
+        let (ahead, back): (Samples, Samples) = each
+            .into_iter()
+            .map(|samples| {
+                samples
+                    .into_iter()
+                    .map(|s| (s.map(|(a, _)| a), s.map(|(_, b)| b)))
+                    .unzip()
+            })
+            .unzip();
+        (Self::of_samples(path, ahead), Self::of_samples(path, back))
+    }
+
+    /// The reading of `path` whose moves met the grain as `each` says, move
+    /// by move, sample by sample.
+    pub(crate) fn of_samples(path: &Toolpath, each: Samples) -> Self {
         let mut out = Self::default();
         for ((from, m), samples) in path.steps().zip(each) {
             let share = match (from, samples.len()) {
@@ -1063,4 +1110,30 @@ fn meeting(
         .map(at)
         .reduce(Meeting::worse)
         .unwrap_or_default()
+}
+
+/// How a sample meets the grain as [`meeting`] reads it, and as it would
+/// cut backwards: the same surfaces, found going `way`, each met with the
+/// tool going the other way along it.
+fn meetings(
+    left: &Left<'_>,
+    tool: &Cutter,
+    walls: super::engagement::Walls,
+    (tip, way): (DVec3, Option<DVec2>),
+    (g, spindle): (DVec2, SpindleDirection),
+) -> (Meeting, Meeting) {
+    let back = way.map(|w| -w);
+    let at = |normal: DVec3, way: Option<DVec2>| {
+        Meeting::of(lean(g, normal, spindle), Travel::at(normal, way, spindle))
+    };
+    let found = surfaces(left, tool, walls, (tip, way));
+    let read = |way: Option<DVec2>| {
+        found
+            .into_iter()
+            .flatten()
+            .map(|n| at(n, way))
+            .reduce(Meeting::worse)
+            .unwrap_or_default()
+    };
+    (read(way), read(back))
 }

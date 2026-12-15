@@ -48,6 +48,7 @@ pub(crate) fn all_told(i: usize) -> Facts {
         target: Some(i),
         starts_clear: Some(false),
         held_to_way: None,
+        hop_onto: None,
     }
 }
 

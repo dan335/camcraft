@@ -963,6 +963,7 @@ mod tests {
             target: Some(2),
             starts_clear: None,
             held_to_way: None,
+            hop_onto: None,
         };
         let open = Facts {
             closed: Some(false),
@@ -971,6 +972,7 @@ mod tests {
             target: Some(5),
             starts_clear: None,
             held_to_way: None,
+            hop_onto: None,
         };
         let mut p = Toolpath::new();
         p.link_to(dvec3(0.0, 0.0, 0.0), 1000.0, ring_facts).unwrap();
@@ -1029,6 +1031,7 @@ mod tests {
             target: Some(1),
             starts_clear: None,
             held_to_way: None,
+            hop_onto: None,
         };
         for lay in [Lay::OverPart, Lay::AtLevel(0.0), Lay::Other] {
             let mut far = Toolpath::new();

@@ -89,7 +89,12 @@ fn grained(
         .zip(&readings)
         .filter_map(|(&i, r)| {
             let op = result.operations.get(i)?;
-            Some((op.name.clone(), r.as_ref()?.figures, op.grain_eased))
+            Some((
+                op.name.clone(),
+                r.as_ref()?.figures,
+                op.grain_eased,
+                op.grain_ways,
+            ))
         })
         .collect();
     let walls = drawn
