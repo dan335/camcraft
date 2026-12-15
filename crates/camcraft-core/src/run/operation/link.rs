@@ -54,6 +54,8 @@ pub(super) fn link_params(work: &Work<'_>, clearance_z: f64) -> LinkParams {
         tolerance: work.job.tolerance,
         end_z: Some(clearance_z),
         start_z: Some(clearance_z),
+        // A finish over the part is kept above its Bottom, its leads too.
+        floor: super::trimmed_bottom(work),
     }
 }
 

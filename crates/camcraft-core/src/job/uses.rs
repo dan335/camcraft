@@ -49,10 +49,11 @@ impl StrategySpec {
         };
         match *self {
             // Down the surface in one pass: it follows the part all the way
-            // down, but for what of it is above a Top or below a Bottom given
-            // it, which is trimmed away (`path::trim`). Without them, it is all
-            // kept: the part's top and bottom are only where the fields start
-            // from.
+            // down, but for what of it is below its Bottom, as given or its
+            // own, the models' bottom, and above a Top given it, which is
+            // trimmed away (`path::trim`, decision 0104). Without a Top, it is
+            // kept all the way up: the part's top is only where the fields
+            // start from.
             // With no ramp: into each pass it comes straight down at the
             // plunge feed, onto its vertical lead where the lead's top is
             // clear of the material, and onto the pass itself where it is not
@@ -681,8 +682,11 @@ pub struct Uses {
     /// linked over the part ([`Links::OverPart`]) has it only when given: its
     /// passes are trimmed to it, and without one nothing is.
     pub top: Option<HeightRef>,
-    /// A Bottom it cuts down to, and where that is without one; as `top`, for
-    /// one linked over the part.
+    /// A Bottom it cuts down to, and where that is without one. A strategy
+    /// linked over the part has its passes trimmed to it, as given or this,
+    /// and its leads kept above it (decision 0104): a tool dropped beside a
+    /// foot standing on nothing would otherwise go as far below the foot as
+    /// its radius.
     pub bottom: Option<HeightRef>,
     /// Its passes are worked out from the material the operations before it
     /// left, so they wait for those to be cut; every other strategy's are

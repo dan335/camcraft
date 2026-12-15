@@ -56,7 +56,8 @@
 //! the part over what stands between. A pass is entered and left along a vertical arc
 //! where one fits the part ([`LinkParams::lead_radius`]), and a pass that starts in
 //! material is ramped into along its own path rather than plunged
-//! ([`LinkParams::ramp`]). Each is checked against the part ([`Surface`]) before
+//! ([`LinkParams::ramp`]). Each is checked against the part ([`Surface`]), and
+//! a lead against the floor where there is one ([`LinkParams::floor`]), before
 //! it is used, and left out, for the plain move, where it does not fit.
 
 mod clearance;
@@ -79,6 +80,8 @@ pub use world::{Air, Material, NoPart, Surface, Unchanging};
 
 use crate::control::{Watch, share};
 use crate::path::toolpath::{Entry, Facts, Join, Linked, Move, MoveRole, Toolpath};
+use crate::path::trim::ON_HEIGHT;
+use camcraft_geom::arc::Arc;
 
 /// Resolve every [`MoveRole::Link`], cutting what is linked into `material` as it
 /// goes.
@@ -260,6 +263,16 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         })
     }
 
+    /// Whether a lead along `arc` from `from` to `to` stays above the floor,
+    /// where there is one ([`LinkParams::floor`]): the lowest it goes, not
+    /// only its chords, as a lead turning through its lowest point dips
+    /// between them.
+    fn above_floor(&self, from: DVec3, to: DVec3, arc: &Arc) -> bool {
+        self.p
+            .floor
+            .is_none_or(|floor| arc.lowest(from, to) >= floor - ON_HEIGHT)
+    }
+
     /// The way the tool is heading at the end of the last move made: along the
     /// last pass, as it ends.
     fn heading(&self) -> Option<DVec3> {
@@ -288,6 +301,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let lead = off.lead().or_else(|| {
             upright.filter(|(end, arc)| {
                 self.clear_of_part(from, &arc.chords(from, *end, self.p.tolerance))
+                    && self.above_floor(from, *end, arc)
                     && self.clearance.keeps_off(from, &[entry::lead(*end, *arc)])
             })
         });

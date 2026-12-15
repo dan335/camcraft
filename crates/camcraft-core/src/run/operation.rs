@@ -919,10 +919,11 @@ pub(super) fn plan_operation(
     })
 }
 
-/// A finishing path over the part, `raw` and its passes, kept between the
-/// Top and Bottom it is given: what goes past either is trimmed away, and
-/// what is left is passes for the linker to join. Without them, all of it.
-/// A trace has no Top or Bottom: it follows its curves where they are.
+/// A finishing path over the part, `raw` and its passes, kept above its
+/// Bottom, as given or its strategy's own, and below its Top where it is
+/// given: what goes past either is trimmed away, and what is left is passes
+/// for the linker to join (decision 0104). A trace has no Top or Bottom: it
+/// follows its curves where they are.
 fn within_top_and_bottom(
     work: &Work<'_>,
     (raw, passes): (Toolpath, u64),
@@ -930,24 +931,31 @@ fn within_top_and_bottom(
 ) -> Result<(Toolpath, u64), RunError> {
     let (name, r) = (work.name, work.resolved);
     let (uses, heights) = (r.uses, r.heights);
-    if !(uses.links == Links::OverPart
-        && ((heights.top.is_given() && uses.top.is_some())
-            || (heights.bottom.is_given() && uses.bottom.is_some())))
-    {
+    let top = (uses.links == Links::OverPart && uses.top.is_some() && heights.top.is_given())
+        .then(|| heights.levels_3d(work.heights).0);
+    let bottom = trimmed_bottom(work);
+    if top.is_none() && bottom.is_none() {
         return Ok((raw, passes));
     }
-    let (top, bottom) = heights.levels_3d(work.heights);
-    let (trimmed, report) = within_heights(
-        &raw,
-        heights.top.is_given().then_some(top),
-        heights.bottom.is_given().then_some(bottom),
-        work.job.tolerance,
-    )
-    .map_err(in_op(name))?;
+    let (trimmed, report) =
+        within_heights(&raw, top, bottom, work.job.tolerance).map_err(in_op(name))?;
     if report.after == 0 && report.before > 0 {
         warnings.push("found nothing to finish between the Top and Bottom".into());
     }
     Ok((trimmed, report.after))
+}
+
+/// The Bottom `work`'s passes are kept above, where it finishes over the part
+/// with a Bottom ([`Uses::bottom`](crate::job::Uses::bottom)): as given, or
+/// its strategy's own where it is not. A tool dropped onto the part beside a
+/// foot that stands on nothing comes to rest on its side against the foot's
+/// edge, its tip below the foot, as far down as its radius; kept above its
+/// Bottom, it goes no lower than the foot, and nor do its leads
+/// ([`LinkParams::floor`]).
+pub(super) fn trimmed_bottom(work: &Work<'_>) -> Option<f64> {
+    let (uses, heights) = (work.resolved.uses, work.resolved.heights);
+    (uses.links == Links::OverPart && uses.bottom.is_some())
+        .then(|| heights.levels_3d(work.heights).1)
 }
 
 /// `raw` and its passes kept to the faces the operation machines: what rests

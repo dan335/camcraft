@@ -15,7 +15,7 @@ use super::toolpath::{Facts, Move, MoveKind, MoveRole, Toolpath, ToolpathError, 
 
 /// How far past a height a point may be and still count as on it, in
 /// millimetres: a pass along a floor at the Bottom is kept.
-const ON_HEIGHT: f64 = 1.0e-6;
+pub(crate) const ON_HEIGHT: f64 = 1.0e-6;
 
 /// What trimming did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -28,7 +28,8 @@ pub struct Trimmed {
 
 /// `path`, a strategy's passes each a [`MoveRole::Link`] to its start and then
 /// its cuts, kept between `top` and `bottom` where they are given. Arcs are
-/// followed by chords within `tolerance`, and the pieces left are straight.
+/// followed by chords within `tolerance`, and the pieces left of a pass cut
+/// are straight; a pass nothing is taken from is kept as it was.
 ///
 /// Each piece is open, and otherwise what its pass was told; a pass nothing
 /// is taken from is kept with all it was told (decision 0046).
@@ -74,7 +75,10 @@ pub fn within_heights(
         pieces.close();
         if let Some((piece, facts)) = pieces.kept.get_mut(kept) {
             if !pieces.cut {
-                // Nothing taken away, it is the pass whole, and all it was told.
+                // Nothing taken away, it is the pass whole, as it was, arcs
+                // and all, and all it was told.
+                piece.truncate(1);
+                piece.extend_from_slice(rest);
                 *facts = told.facts;
             } else if piece.first().is_some_and(|m| m.to == first.to) {
                 facts.starts_clear = told.facts.starts_clear;

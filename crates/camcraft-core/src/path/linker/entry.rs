@@ -229,7 +229,8 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// The lead onto `pass` at `to`: down onto it along the part's normal,
     /// where the operation comes onto it so and that lead has room; otherwise
     /// the vertical lead, where it has one and it may be used: clear of the
-    /// part, and, unless it may go down through material, not in any. Where
+    /// part, above the floor, and, unless it may go down through material,
+    /// not in any. Where
     /// it starts, and the arc.
     fn lead_into(&mut self, to: DVec3, pass: &[Move]) -> Option<(DVec3, Arc)> {
         let t = pass.first().and_then(|m| m.tangent_at(to, 0.0))?;
@@ -244,6 +245,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         }
         let (top, arc) = upright?;
         let clear = self.clear_of_part(top, &arc.chords(top, to, self.p.tolerance))
+            && self.above_floor(top, to, &arc)
             && self.clearance.keeps_off(top, &[lead(to, arc)]);
         let dry = self.p.lead_in_material || self.top_at(top.truncate()).is_none_or(|m| m <= top.z);
         (clear && dry).then_some((top, arc))

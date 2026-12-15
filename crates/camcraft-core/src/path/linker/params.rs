@@ -119,6 +119,11 @@ pub struct LinkParams {
     /// The height the tool arrives at, above the first pass, before it goes down
     /// to where it starts feeding, if any: the clearance height.
     pub start_z: Option<f64>,
+    /// The lowest the tool's tip may go along a lead, if any: the Bottom a
+    /// finish over the part is kept above (decision 0104). A lead that would
+    /// dip below it, as one off a pass that ends going down onto its Bottom
+    /// does, is left out, for the plain move.
+    pub floor: Option<f64>,
 }
 
 impl LinkParams {
@@ -146,6 +151,7 @@ impl LinkParams {
             tolerance: 0.01,
             end_z: None,
             start_z: None,
+            floor: None,
         }
     }
 

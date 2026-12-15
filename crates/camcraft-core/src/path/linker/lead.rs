@@ -48,7 +48,8 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// there would end, or start, where it has one.
     ///
     /// It is taken only where it keeps clear of the part, as the vertical
-    /// lead is asked, keeps out of it as the check of the program asks, and
+    /// lead is asked, stays above the floor, where there is one, keeps out
+    /// of it as the check of the program asks, and
     /// its far end, where the tool goes up from or comes down to, is out of
     /// the material as it stands ([`Linker::in_material`]). Between, it is a
     /// quarter turn of the lead radius from the pass's own direction, as the
@@ -79,6 +80,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let (from, to) = if onto { (far, p) } else { (p, far) };
         let chords = arc.chords(from, to, self.p.tolerance);
         let fits = self.clear_of_part(from, &chords)
+            && self.above_floor(from, to, &arc)
             && self.keeps_out(from, &[(to, Some(arc))])
             && !self.in_material(far);
         if fits {
