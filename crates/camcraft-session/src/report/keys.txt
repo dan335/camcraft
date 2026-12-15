@@ -243,6 +243,15 @@ setups[].operations[].load.grain.walls.cut_first
 setups[].operations[].load.grain.walls.no_room
 setups[].operations[].load.grain.walls.passes
 setups[].operations[].load.grain.walls.weak_corners
+setups[].operations[].load.grain.ways
+setups[].operations[].load.grain.ways.air_added_mm
+setups[].operations[].load.grain.ways.conventional_mm
+setups[].operations[].load.grain.ways.left_mm
+setups[].operations[].load.grain.ways.links_added
+setups[].operations[].load.grain.ways.passes_turned
+setups[].operations[].load.grain.ways.rings_turned
+setups[].operations[].load.grain.ways.stretches
+setups[].operations[].load.grain.ways.stretches_mm
 setups[].operations[].load.grain.with_mm
 setups[].operations[].load.in_air_s
 setups[].operations[].load.in_material_s

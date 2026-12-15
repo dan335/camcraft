@@ -215,7 +215,16 @@ fn full() -> Document {
                     cut_first: 2,
                     no_room: 0,
                 }),
-                ways: None,
+                ways: Some(WaysReport {
+                    conventional_mm: 10.0,
+                    left_mm: 1.0,
+                    rings_turned: 1,
+                    passes_turned: 1,
+                    stretches: 2,
+                    stretches_mm: 8.0,
+                    links_added: 4,
+                    air_added_mm: 16.0,
+                }),
             }),
         }),
     };
