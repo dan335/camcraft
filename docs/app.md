@@ -1227,8 +1227,11 @@ then fades out; a run stopped or failed goes at once, the dock's line
 saying *Stopping* while its work winds down, or why it failed. **Stop**, at
 the dock line's right end where *Generate* is when nothing generates, stops
 it, or **Stop all** where more than one shows, which stops those waiting
-too; each setup's row has its own Stop where there is more than one. The
-band takes the pointer only on its arrow and its Stops: a drag that starts
+too; each setup's row has its own Stop where there is more than one. A
+row's Stop is always wholly in sight at its right end. Where the view is
+narrow, the row's bar gets shorter first. Then the setup's name is
+shortened, and hovering it shows it whole. Then the words saying what it
+is doing go. The band takes the pointer only on its arrow and its Stops: a drag that starts
 on it turns the view, and a click on it reaches the view under it. The
 dock itself never changes its size or what is where while generating. The tree says
 the same on each row being worked on, the setup's and each operation's, a

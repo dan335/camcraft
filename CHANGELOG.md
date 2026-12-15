@@ -44,6 +44,12 @@ the right end of the dock's line
 ([decision 0103](docs/decisions/0103-generating-over-the-view.md)). No
 program changes.
 
+**Each setup's Stop fits in a small window.** In the band over the view,
+each setup's Stop button is always wholly in sight at its row's right end,
+however small the window. Where the row is short of room, its bar gets
+shorter first. Then the setup's name is shortened, and hovering it shows it
+whole. No program changes.
+
 **Fixtures have a tab and a place in the tree.** A setup's panel has a
 Fixtures tab, between Models and Position, with how many fixtures the setup
 has. Its first line says what fixtures are and that camcraft keeps the tool

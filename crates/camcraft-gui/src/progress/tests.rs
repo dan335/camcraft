@@ -196,6 +196,59 @@ fn the_overlay_has_a_greatest_height() {
     });
 }
 
+/// A row shares what is left beside its button: the bar gives way first,
+/// down to [`BAR_LEAST`], then the name, then the words, then the bar; a
+/// column of words is drawn [`WORDS_LEAST`] wide or not at all; and the row
+/// is never wider than its room.
+#[test]
+fn a_row_gives_way_bar_first_then_name() {
+    let gap = 8.0;
+    // Room for all: each column as it wants.
+    let cols = Cols::of(800.0);
+    let w = cols.share(730.0, gap);
+    assert_eq!((w.names, w.doing), (cols.names, cols.doing));
+    assert!((w.bar - (730.0 - cols.names - cols.doing - 2.0 * gap)).abs() < 1e-3);
+    // Short of room: the bar at its least, the name shorter, the words kept.
+    let cols = Cols::of(400.0);
+    let w = cols.share(250.0, gap);
+    assert!((w.bar - BAR_LEAST).abs() < 1e-3, "{w:?}");
+    assert_eq!(w.doing, cols.doing);
+    assert!((w.names - (250.0 - BAR_LEAST - cols.doing - 2.0 * gap)).abs() < 1e-3);
+    assert!(w.names < cols.names);
+    for room in 0..=900 {
+        #[allow(clippy::cast_precision_loss)]
+        let room = room as f32;
+        let cols = Cols::of(room + 70.0);
+        let w = cols.share(room, gap);
+        let drawn = [w.names, w.doing].iter().filter(|c| **c > 0.0).count();
+        #[allow(clippy::cast_precision_loss)]
+        let used = w.names + w.bar + w.doing + drawn as f32 * gap;
+        assert!(used <= room + 1e-3, "{room}: {w:?} takes {used}");
+        for c in [w.names, w.doing] {
+            assert!(c == 0.0 || c >= WORDS_LEAST, "{room}: {w:?}");
+        }
+        assert!(
+            w.names <= cols.names && w.doing <= cols.doing,
+            "{room}: {w:?}"
+        );
+        if w.names < cols.names {
+            assert!(
+                w.bar >= BAR_LEAST - 1e-3 || w.names == 0.0,
+                "{room}: the name went before the bar: {w:?}"
+            );
+        }
+        if w.doing < cols.doing {
+            assert_eq!(
+                w.names, 0.0,
+                "{room}: the words went before the name: {w:?}"
+            );
+        }
+        if w.bar < BAR_LEAST - 1e-3 {
+            assert_eq!((w.names, w.doing), (0.0, 0.0), "{room}: {w:?}");
+        }
+    }
+}
+
 #[cfg(feature = "ui-snapshots")]
 mod drawn {
     use egui_kittest::Harness;
@@ -296,6 +349,94 @@ mod drawn {
                 );
             }
         }
+    }
+
+    /// Four runs generating, one with a long name, over views from the
+    /// least window's to a wide one's: each row's Stop is wholly inside the
+    /// overlay, keeping its size, and every text drawn in the overlay is
+    /// inside it and apart from every other.
+    #[test]
+    fn each_stop_is_inside_the_overlay() {
+        let long = "second side, turned over with the clamps moved to the ends";
+        let strip = Strip {
+            bars: vec![
+                bar("top", 0.4),
+                bar(long, 0.1),
+                bar("third", 0.0),
+                bar("fourth", 0.0),
+            ],
+            since: Some(Instant::now()),
+            lingering: false,
+        };
+        let mut sizes = Vec::new();
+        for width in [100.0, 122.0, 160.0, 240.0, 400.0, 900.0] {
+            let strip = strip.clone();
+            let mut fonts = false;
+            let mut h = Harness::builder()
+                .with_size(egui::vec2(width, 600.0))
+                .build_ui(move |ui| {
+                    if !fonts {
+                        theme::apply(ui.ctx());
+                        fonts = true;
+                        return;
+                    }
+                    let view = ui.available_rect_before_wrap();
+                    overlay(ui, view, Some(&strip), 7);
+                });
+            h.run_steps(3);
+            let over = h
+                .ctx
+                .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("progress-overlay-rect")))
+                .unwrap();
+            let stops: Vec<egui::Rect> = h
+                .query_all_by(|n| {
+                    n.role() == egui::accesskit::Role::Button
+                        && n.label().as_deref() == Some("Stop")
+                })
+                .map(|n| n.rect())
+                .collect();
+            assert_eq!(stops.len(), ROWS_MOST, "{width}: {stops:?}");
+            for s in &stops {
+                assert!(
+                    over.contains_rect(*s),
+                    "{width}: Stop {s:?} not inside {over:?}"
+                );
+            }
+            sizes.extend(stops.iter().map(|s| s.size()));
+            let texts: Vec<(String, egui::Rect)> = h
+                .query_all_by(|n| {
+                    matches!(
+                        n.role(),
+                        egui::accesskit::Role::Label | egui::accesskit::Role::Button
+                    )
+                })
+                .map(|n| {
+                    let a = n.accesskit_node();
+                    (
+                        a.label().or_else(|| a.value()).unwrap_or_default(),
+                        n.rect(),
+                    )
+                })
+                .filter(|(l, r)| !l.is_empty() && r.width() > 0.0)
+                .collect();
+            for (i, (a, ra)) in texts.iter().enumerate() {
+                assert!(
+                    over.expand(0.5).contains_rect(*ra),
+                    "{width}: '{a}' {ra:?} outside {over:?}"
+                );
+                for (b, rb) in texts.iter().skip(i + 1) {
+                    assert!(
+                        !ra.shrink(0.5).intersects(rb.shrink(0.5)),
+                        "{width}: '{a}' {ra:?} over '{b}' {rb:?}"
+                    );
+                }
+            }
+            println!("{width}: overlay {over:?}, Stops {stops:?}");
+        }
+        assert!(
+            sizes.windows(2).all(|p| p[0] == p[1]),
+            "a Stop changed its size: {sizes:?}"
+        );
     }
 
     /// A drag that starts on the overlay's words turns what is under it, as

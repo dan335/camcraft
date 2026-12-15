@@ -64,8 +64,12 @@ const WIDEST: f32 = 820.0;
 /// How much of the scrim's colour covers the view under it.
 const SCRIM: f32 = 0.9;
 
-/// The room the button opening a run's row takes.
-const TOGGLE: f32 = 24.0;
+/// The least width a bar is given before the words beside it give way.
+const BAR_LEAST: f32 = 48.0;
+
+/// The least width of a column of words: narrower, it would show no more
+/// than an ellipsis, so it is left out.
+const WORDS_LEAST: f32 = 24.0;
 
 /// The thin bar of a row of the tree: its width and height.
 pub const ROW_BAR: egui::Vec2 = egui::vec2(28.0, 3.0);
@@ -271,7 +275,11 @@ pub fn overlay(
         child.add_space(theme::SPACE_1);
         asked = runs(&mut child, &shown, rows, cols);
         if more > 0 {
-            child.label(widgets::hint_text(format!("and {more} more")));
+            child.add(
+                egui::Label::new(widgets::hint_text(format!("and {more} more")))
+                    .truncate()
+                    .selectable(false),
+            );
         }
     }
     over.rect = Some(rect);
@@ -327,12 +335,20 @@ fn run_height(ui: &egui::Ui) -> f32 {
     theme::CONTROL_SM + ui.spacing().item_spacing.y
 }
 
-/// The widths of the columns naming each run and saying what it does, in an
-/// overlay `width` wide: as they are where there is room, less where the
-/// view is narrow, so the bars between them keep a width to be read.
+/// The widths the columns naming each run and saying what it does want, in
+/// an overlay `width` wide: as they are where there is room, less where the
+/// view is narrow. What a row gives them is [`Cols::share`].
 #[derive(Debug, Clone, Copy)]
 struct Cols {
     names: f32,
+    doing: f32,
+}
+
+/// The widths a row gives its name, its bar and its words.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Widths {
+    names: f32,
+    bar: f32,
     doing: f32,
 }
 
@@ -341,6 +357,38 @@ impl Cols {
         Self {
             names: NAMES.min(width * 0.25),
             doing: DOING.min(width * 0.32),
+        }
+    }
+
+    /// The widths of a row's name, bar and words in `room`, what is left of
+    /// the row once the button at its end has its place, `gap` between each
+    /// two drawn. The bar gives way first, down to [`BAR_LEAST`]; then the
+    /// name; then the words; then the bar again. A column of words narrower
+    /// than [`WORDS_LEAST`] is left out, its gap with it. Together, gaps and
+    /// all, they are never wider than `room`.
+    fn share(self, room: f32, gap: f32) -> Widths {
+        let left = |w: f32| if w < WORDS_LEAST { 0.0 } else { w };
+        let bar = |names: f32, doing: f32| {
+            let gaps = [names, doing].iter().filter(|w| **w > 0.0).count();
+            #[allow(clippy::cast_precision_loss)]
+            let gaps = gaps as f32 * gap;
+            room - names - doing - gaps
+        };
+        let mut names = left(self.names);
+        let mut doing = left(self.doing);
+        let short = BAR_LEAST - bar(names, doing);
+        if short > 0.0 {
+            names = left(names - short);
+        }
+        // The words only once the name has gone.
+        let short = BAR_LEAST - bar(names, doing);
+        if short > 0.0 && names == 0.0 {
+            doing = left(doing - short);
+        }
+        Widths {
+            names,
+            bar: bar(names, doing).max(0.0),
+            doing,
         }
     }
 }
@@ -391,43 +439,12 @@ fn all_row(ui: &mut egui::Ui, strip: &Strip, cols: Cols, toggle: bool, opened: b
         overall(&strip.bars)
     };
     let mut pressed = false;
+    // Right to left, as a run's row is: the button keeps its place at the
+    // end, and the rest shares what is left.
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), HEAD),
-        egui::Layout::left_to_right(egui::Align::Center),
+        egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
-            let title = if strip.lingering {
-                "Generated"
-            } else {
-                "Generating"
-            };
-            fixed(ui, cols.names, |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(title).strong()).selectable(false))
-                    .help(&app::GENERATING);
-            });
-            let button = if toggle { TOGGLE } else { 0.0 };
-            let width =
-                (ui.available_width() - cols.doing - button - 2.0 * ui.spacing().item_spacing.x)
-                    .max(40.0);
-            let (rect, response) =
-                ui.allocate_exact_size(egui::vec2(width, ALL), egui::Sense::hover());
-            let said = match share {
-                Some(s) => format!("{} of everything generating", percent(s)),
-                None => "laying out: nothing yet to measure".into(),
-            };
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::ProgressIndicator, true, &said)
-            });
-            track(ui, rect, share);
-            let time = strip.since.map(widgets::elapsed);
-            let text = match (share, time) {
-                (Some(s), Some(t)) => format!("{} · {t}", percent(s)),
-                (Some(s), None) => percent(s),
-                (None, Some(t)) => format!("laying out · {t}"),
-                (None, None) => "laying out".into(),
-            };
-            fixed(ui, cols.doing, |ui| {
-                ui.add(egui::Label::new(widgets::mono(text, theme::TEXT_SM)).selectable(false));
-            });
             if toggle {
                 let (icon, tip) = if opened {
                     (widgets::Icon::ChevronDown, "Hide the run's operations.")
@@ -436,6 +453,38 @@ fn all_row(ui: &mut egui::Ui, strip: &Strip, cols: Cols, toggle: bool, opened: b
                 };
                 pressed = widgets::icon_button(ui, icon, tip).clicked();
             }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let w = cols.share(ui.available_width(), ui.spacing().item_spacing.x);
+                let title = if strip.lingering {
+                    "Generated"
+                } else {
+                    "Generating"
+                };
+                fixed(ui, w.names, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(title).strong()).selectable(false))
+                        .help(&app::GENERATING);
+                });
+                let (rect, response) =
+                    ui.allocate_exact_size(egui::vec2(w.bar, ALL), egui::Sense::hover());
+                let said = match share {
+                    Some(s) => format!("{} of everything generating", percent(s)),
+                    None => "laying out: nothing yet to measure".into(),
+                };
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::ProgressIndicator, true, &said)
+                });
+                track(ui, rect, share);
+                let time = strip.since.map(widgets::elapsed);
+                let text = match (share, time) {
+                    (Some(s), Some(t)) => format!("{} · {t}", percent(s)),
+                    (Some(s), None) => percent(s),
+                    (None, Some(t)) => format!("laying out · {t}"),
+                    (None, None) => "laying out".into(),
+                };
+                fixed(ui, w.doing, |ui| {
+                    ui.add(egui::Label::new(widgets::mono(text, theme::TEXT_SM)).selectable(false));
+                });
+            });
         },
     );
     pressed
@@ -458,44 +507,72 @@ fn runs(ui: &mut egui::Ui, strip: &Strip, rows: usize, cols: Cols) -> Vec<String
 /// A run's row: its setup's name and how far it has got, its bar split into
 /// its operations, and what it is doing; with its own Stop where `stop`.
 /// Whether that was pressed.
+///
+/// It is laid out right to left, so Stop keeps its size and its place at
+/// the row's end, wholly in sight however narrow the view; the rest of the
+/// row is shared as [`Cols::share`] says, the name shortened where it must
+/// be and whole on hovering it.
 fn run_row(ui: &mut egui::Ui, bar: &Bar, cols: Cols, stop: bool) -> bool {
     let mut pressed = false;
-    ui.horizontal(|ui| {
-        fixed(ui, cols.names, |ui| {
-            let name = match &bar.machine {
-                Some(m) => format!("{} · on {m}", bar.setup),
-                None => bar.setup.clone(),
-            };
-            ui.add(egui::Label::new(name).selectable(false));
-            if let Some(s) = bar.share() {
-                ui.add(
-                    egui::Label::new(widgets::hint_text(percent(s)).size(theme::TEXT_SM))
-                        .selectable(false),
-                );
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), theme::CONTROL_SM),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            ui.set_min_height(theme::CONTROL_SM);
+            if stop {
+                pressed = widgets::button(
+                    ui,
+                    Variant::Secondary,
+                    Size::Sm,
+                    Some(widgets::Icon::Square),
+                    "Stop",
+                )
+                .on_hover_text(format!("Stops generating setup '{}'.", bar.setup))
+                .clicked();
             }
-        });
-        let button = if stop { 64.0 } else { 0.0 };
-        let width =
-            (ui.available_width() - cols.doing - button - 2.0 * ui.spacing().item_spacing.x)
-                .max(40.0);
-        segmented(ui, bar, width);
-        fixed(ui, cols.doing, |ui| {
-            ui.add(egui::Label::new(widgets::hint_text(doing(bar))).selectable(false))
-                .on_hover_text(doing_at_length(bar));
-        });
-        if stop {
-            pressed = widgets::button(
-                ui,
-                Variant::Secondary,
-                Size::Sm,
-                Some(widgets::Icon::Square),
-                "Stop",
-            )
-            .on_hover_text(format!("Stops generating setup '{}'.", bar.setup))
-            .clicked();
-        }
-    });
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                let w = cols.share(ui.available_width(), ui.spacing().item_spacing.x);
+                fixed(ui, w.names, |ui| name_and_share(ui, bar, w.names));
+                segmented(ui, bar, w.bar);
+                fixed(ui, w.doing, |ui| {
+                    ui.add(egui::Label::new(widgets::hint_text(doing(bar))).selectable(false))
+                        .on_hover_text(doing_at_length(bar));
+                });
+            });
+        },
+    );
     pressed
+}
+
+/// A run's setup and how far it has got, in a column `width` wide: the
+/// share keeps its room, and the name gives way to it, shortened with an
+/// ellipsis and whole on hovering it.
+fn name_and_share(ui: &mut egui::Ui, bar: &Bar, width: f32) {
+    let name = match &bar.machine {
+        Some(m) => format!("{} · on {m}", bar.setup),
+        None => bar.setup.clone(),
+    };
+    let share = bar
+        .share()
+        .map(|s| widgets::hint_text(percent(s)).size(theme::TEXT_SM));
+    let kept = share.as_ref().map_or(0.0, |s| {
+        egui::WidgetText::from(s.clone())
+            .into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Body,
+            )
+            .size()
+            .x
+            + ui.spacing().item_spacing.x
+    });
+    fixed(ui, width - kept, |ui| {
+        ui.add(egui::Label::new(name).truncate().selectable(false));
+    });
+    if let Some(s) = share {
+        ui.add(egui::Label::new(s).selectable(false));
+    }
 }
 
 /// A run's bar, `width` wide: an equal segment for each operation, filled
@@ -503,6 +580,9 @@ fn run_row(ui: &mut egui::Ui, bar: &Bar, cols: Cols, stop: bool) -> bool {
 /// on hovering where not.
 fn segmented(ui: &mut egui::Ui, bar: &Bar, width: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, BAR), egui::Sense::hover());
+    if width <= 0.0 {
+        return;
+    }
     let n = bar.ops.len().max(1);
     let gap = 2.0;
     #[allow(clippy::cast_precision_loss)]
@@ -647,8 +727,13 @@ fn track(ui: &egui::Ui, rect: egui::Rect, share: Option<f64>) {
     }
 }
 
-/// `add` in a column `width` wide, whatever it holds.
+/// `add` in a column `width` wide, whatever it holds, its words shortened to
+/// fit; nothing, not even the gap after it, where `width` is less than
+/// [`WORDS_LEAST`].
 fn fixed(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    if width < WORDS_LEAST {
+        return;
+    }
     ui.allocate_ui_with_layout(
         egui::vec2(width, BAR),
         egui::Layout::left_to_right(egui::Align::Center),

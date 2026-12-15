@@ -32,6 +32,12 @@ that nothing else moves?
     pointer is over it, or after its arrow is clicked; four at the most,
     and no more than half the view holds; the rest counted under them;
   - at most 212 points tall.
+  - each row's Stop wholly in sight at its right end, at every window size
+    the app allows, keeping its size. Where the row is short of room, its
+    bar gives way first, down to 48 points; then the setup's name, shortened
+    with an ellipsis and whole on hovering it; then the words saying what it
+    does; the bar last. Nothing overlaps and nothing wraps. Added
+    2026-12-15, on branch `stop-fits`.
 - **It fades.** In over 0.2 s once generating has gone on half a second (as
   before, so a run over at once shows nothing); it lingers 0.8 s at full
   once all is generated, then fades out over 0.2 s. A run stopped or failed

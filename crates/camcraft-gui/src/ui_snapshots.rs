@@ -5397,6 +5397,122 @@ fn generating_over_the_view() {
     }
 }
 
+/// Four setups generating at once over the view ([decision 0103]), one with a
+/// long name, at the size the app opens at and at the least it lets it be,
+/// dark and light: each row's Stop wholly inside the overlay, no text over
+/// another, the long name shortened and whole on hovering it.
+///
+/// [decision 0103]: ../../../docs/decisions/0103-generating-over-the-view.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn generating_several() {
+    use crate::document::Selection;
+    use egui::accesskit::Role;
+
+    let long = "second side, turned over with the clamps moved to the ends";
+    let dir = output_dir().join("generating-several");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/sled_base.step").display().to_string();
+    let top = job.setups[0].clone();
+    for name in [long, "third", "fourth"] {
+        let mut s = top.clone();
+        s.name = name.into();
+        job.setups.push(s);
+    }
+    job.validate().unwrap();
+    let path = dir.join("four-setups.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+
+    for (size, window) in [
+        (egui::vec2(1280.0, 820.0), ""),
+        (egui::vec2(820.0, 520.0), "_least"),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        let ctx = h.ctx.clone();
+        h.state_mut().open_job(&ctx, path.clone());
+        settle(&mut h);
+        h.state_mut()
+            .select_for_snapshot(Selection::Setup("top".into()));
+        h.state_mut().doc_for_snapshot().unwrap().active = Some("top".into());
+        h.run_steps(3);
+        h.state_mut().generate_all_for_snapshot(&ctx);
+        for _ in 0..24 {
+            std::thread::sleep(Duration::from_millis(50));
+            h.step();
+        }
+        assert!(
+            h.state().generating_any_for_snapshot(),
+            "generated before it could be seen"
+        );
+        let name = format!("generating_several{window}");
+        shoot(&mut h, &name);
+        overlay_text_apart(&mut h, &name);
+
+        // Each row's Stop wholly inside the overlay.
+        let over = h
+            .ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("progress-overlay-rect")))
+            .expect("the overlay is drawn");
+        let stops: Vec<egui::Rect> = h
+            .query_all_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Stop"))
+            .map(|n| n.rect())
+            .collect();
+        assert!(stops.len() >= 3, "{name}: {} Stops", stops.len());
+        for s in &stops {
+            assert!(
+                over.contains_rect(*s),
+                "{name}: Stop {s:?} not inside {over:?}"
+            );
+        }
+        println!(
+            "{name}: overlay {over:?}, {} Stops inside it: {stops:?}",
+            stops.len()
+        );
+
+        // The long name, shortened, is whole on hovering it.
+        let at = h
+            .query_all_by(|n| {
+                n.role() == Role::Label && n.value().is_some_and(|v| v.starts_with("second side"))
+            })
+            .map(|n| n.rect())
+            .next();
+        println!("{name}: the long name's label {at:?}");
+        if let Some(at) = at {
+            h.input_mut()
+                .events
+                .push(egui::Event::PointerMoved(at.center()));
+            h.run_steps(3);
+            std::thread::sleep(Duration::from_millis(600));
+            h.run_steps(3);
+            shoot(&mut h, &format!("{name}_hover"));
+            h.input_mut()
+                .events
+                .push(egui::Event::PointerMoved(egui::pos2(1.0, 1.0)));
+            h.run_steps(2);
+        }
+
+        crate::ui::theme::set_palette(&h.ctx.clone(), light);
+        h.run_steps(2);
+        shoot(&mut h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&h.ctx.clone(), crate::ui::theme::Palette::CAMCRAFT);
+
+        h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Stop all"))
+            .click();
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while h.state().busy().is_some() || h.state().generating_any_for_snapshot() {
+            assert!(Instant::now() < deadline, "it never stopped");
+            std::thread::sleep(Duration::from_millis(50));
+            h.step();
+        }
+    }
+}
+
 /// No text in the overlay over another: every label and button drawn in it
 /// apart from every other, `what` saying when. Nothing where it is not shown.
 fn overlay_text_apart(h: &mut Harness<'_, App>, what: &str) {
