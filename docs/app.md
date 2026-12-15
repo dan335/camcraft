@@ -273,7 +273,7 @@ narrow tree. A setup cut on
 more than one machine (its NC programs name more than one) is generated for
 each, one machine at a time, the one shown first: what a machine cannot change
 is worked out once, and each other machine's run keeps it and reads it anew,
-the rest of the tool against the material, the times and the chips on that
+the rest of the tool against the stock, the times and the chips on that
 machine. Only an operation that keeps the shank and holder clear (its Shaft
 and Holder not off) or feeds from the cut, and those after it, is worked out
 for each. Its dot is whichever of its runs asks most to be looked at, and in its
@@ -840,7 +840,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   ramp feed the plunge feed; a tool with no flute length is taken to have two
   diameters of flutes. In a stock of metal it starts as the metal wants
   ([decision 0083](decisions/0083-metals.md)), and a line under the
-  strategy says so: into material down a helix, or a ramp where it has no
+  strategy says so: into the stock down a helix, or a ramp where it has no
   helix, no steeper than the metal's ramp; 0.2 mm left by roughing; and
   roughing conventional where the setup's machine says to rough so. These
   are written into the job, as every default the app gives. A number typed over one, or
@@ -1180,9 +1180,9 @@ job` runs it, from the job as it is on screen, saved or not: as soon as its
 models load, and again as soon as editing it settles, a moment after the last
 change, or longer while a field is still being typed in. What still stands is
 kept: every operation made before and unchanged since, up to the first changed
-one, with the material it left. That one and every one after it are made
+one, with the stock it left. That one and every one after it are made
 again, since each cuts what the ones before left; but one unchanged itself
-only links again, over the new material, the passes it found from the part,
+only links again, over the stock as it now stands, the passes it found from the part,
 kept by what they were found from, so an edit undone or an operation moved
 finds them too ([decision 0017](decisions/0017-what-a-run-keeps.md)). Every
 open job's setups are generated at once.
@@ -1191,7 +1191,7 @@ Within a setup, every operation's passes that are worked out from the part alone
 are worked out at once, each on a thread of its own; pocket clearing, and
 adaptive clearing with rest machining, which clear what the operations before
 them left, wait for them. Each is then linked
-over the material and cut into it in order, so the result is the same as one
+over the stock and cut into it in order, so the result is the same as one
 after another. Generating takes every core but one, which keeps the window
 drawing.
 
@@ -1376,8 +1376,8 @@ whole setup's), as screen-space lines that stay readable on Retina. There is
 no cutter. An operation's picked geometry shows only on its Geometry tab, and
 its height planes only on its Heights tab.
 
-**Simulate on**, the view shows the material as it stands at the playhead,
-and the job's own cutter there, hidden by the material and part in front of
+**Simulate on**, the view shows the stock as it stands at the playhead,
+and the job's own cutter there, hidden by the stock and part in front of
 it. The toolpaths (as far as the playhead) and the part are off until asked
 for, with the toolpaths button on the dock or the Display panel, which also
 has toggles by kind of move and by operation. Selecting an operation takes the playhead
@@ -1396,7 +1396,7 @@ change to the part, the stock or the layout shows the setup as designed
 until the new run comes.
 
 **Fixtures**, the setup's clamps, screws and vises, are drawn solid in a
-violet of their own, neither part nor material, as designed and simulated,
+violet of their own, neither part nor stock, as designed and simulated,
 each with an outline round it at its top as far out as its clearance: its
 footprint seen from above grown by the clearance (a model fixture's
 footprint is the outline that wraps it). The *fixtures* box in the Display
@@ -1416,17 +1416,17 @@ whole. The Checks say, as a note under each operation a fixture changed
 forced is not counted in the analysis among the lifts that could have
 stayed down ([jobs.md](jobs.md#fixtures)).
 
-Part and material are lit by one rig, dcpwood's viewers' turned to Z up: a warm
+Part and stock are lit by one rig, dcpwood's viewers' turned to Z up: a warm
 sky-to-ground hemisphere, a warm key from high above the front left of where the
 camera starts (so tops read lighter than walls), a faint cool fill and rim, and
 the room's even light, tone mapped as three.js's Neutral
 (`view/viewport/shaders/common.wgsl`). Surfaces are shaded as three.js's standard
 material, with no textures: GGX highlights off the three lights, and Karis's
 analytic fit for what the room reflects. Each has a finish, a roughness and a
-metalness (`theme::Finish`): the part satin (0.62), the material a little smoother
+metalness (`theme::Finish`): the part satin (0.62), the stock a little smoother
 (0.5), and what is drawn to point something out matte. The part is shaded with half-resolution
-GTAO, the material with horizon ambient occlusion on its own heights, shaded as it
-is cut. *Compare* colours the material
+GTAO, the stock with horizon ambient occlusion on its own heights, shaded as it
+is cut. *Compare* colours the stock
 by the verifier's own rule: red below the part, amber left above it by more
 than the run's limit, as CC206 counts it (1 mm; in a metal two cells of the
 simulation or 0.1 mm, whichever is more), deeper amber for more up to 5 mm,
@@ -1492,7 +1492,7 @@ tree and on the clock, is the machine's, speeding up and slowing down as it
 does, and its hover gives the time at the set feeds beside it. A
 drilling's *Dwell* is in its time where it happens: the tool stands at the
 bottom of each hole for it, the clock running, and the graphs read
-nothing there, as nothing moves. How the material keeps up is in
+nothing there, as nothing moves. How the simulated stock keeps up is in
 [simulation.md](simulation.md).
 
 Every run in the app reads what each tool meets as it cuts, as `camcraft job
@@ -1507,9 +1507,9 @@ machine gets to on it of the set feed (*2,690 of 5,842 mm/min*), or only
 the set feed where the machine does not say how it moves; its largest
 chip against the window its bit wants (*0.071 mm, under 0.150 to 0.200*), with
 three small boxes, thin, in the window and thick, the one where most of its
-time in material falls filled; how deep the material it cuts stood over the tip and
+cutting time falls filled; how deep the stock it cuts stood over the tip and
 how wide a share of the bit cut (*9.8 mm deep, 19% of the bit wide*, or *full
-width*), the width from the arc of the bit's side in material, `cos arc = 1 −
+width*), the width from the arc of the bit's side in the stock, `cos arc = 1 −
 2w`; what the simulation took on it a minute, its volume over its time; and
 what the stock is made of, whose window the chip is held to, *hardwood, as
 the stock does not say* where it does not; in a metal, and only there, the
@@ -1525,7 +1525,7 @@ shows it. In air the cutting rows are a dash and the chip says *in air*. A
 fed move shorter than a hundredth of a millimetre, as a path has where it
 turns, says *it moves 0.001 mm, too little to cut*, or *it does not move*,
 not *in air*: the run reads what is ahead of the tool along a move, and
-such a move has nothing ahead though the tool stands in the material. A
+such a move has nothing ahead though the tool stands in the stock. A
 tool that does not say its flutes, or an operation with no spindle speed,
 says so where its chip would be. Every row keeps its place whatever the
 move, so they do not jump as it plays, and each explains itself on hover.
@@ -1574,11 +1574,11 @@ changes. A line under them says plainly what is read and what chose it:
 selected.* What it holds:
 
 - **Figures**: the time, on the machine and at the set feeds; how far the
-  tool goes at a feed; how long in the stock and in air; how the time cutting
+  tool goes at a feed; how long cutting and how long in air; how the time cutting
   splits between a chip thin, in the window and thick, and the largest, the
   row naming the operations it covers where some have no chips; the
   deepest cut and how far it cuts full width; how it goes down into the
-  material, down a helix, a ramp or straight down, and how many times it
+  stock, down a helix, a ramp or straight down, and how many times it
   lifts; and what the simulation took. Several operations add up; one with
   no chips says why, by name. In a metal a *power* row too: the most power
   asked, its torque and its share of the spindle's, and in which operation;
@@ -1588,11 +1588,11 @@ selected.* What it holds:
 - **Does the path make sense**: what each helix or ramp entry took against
   the tool's own body sunk as deep; how long and how far each kind of move
   is fed through air; how far entries are fed down before they meet
-  material; lifts, and those that could have stayed down; the time with the
-  material on the tool's right (climb), its left (conventional) or both;
-  turning back in the stock and the time slowing in it takes; a finish cutting
-  deeper than half its bit or all of it; and the share of the time in
-  material at the entry feeds ([decision 0058](decisions/0058-does-the-path-make-sense.md),
+  the stock; lifts, and those that could have stayed down; the time with the
+  stock on the tool's right (climb), its left (conventional) or both;
+  turning back while cutting, and the time spent slowing; a finish cutting
+  deeper than half its bit or all of it; and the share of the cutting
+  time at the entry feeds ([decision 0058](decisions/0058-does-the-path-make-sense.md),
   and [the job guide](jobs.md#does-the-path-make-sense) for the notes).
 - **Over time**, on the timeline's time axis, the operations end to end,
   named on the timeline over them: the chip per tooth, its bit's window shaded and
@@ -1921,7 +1921,7 @@ themes folder (**Themes folder** opens it; it is the shared folder's
 theme's folder dropped in as it is. The one chosen is watched too.
 The surfaces, hairlines, text and accent are
 the theme's; what says something keeps the design system's colours: the
-moves by role, the axes, picks and boundaries in the view, the material, and
+moves by role, the axes, picks and boundaries in the view, the stock, and
 ok, warning and error. A light variant of the design system, for *System* to
 follow the OS's light or dark, is planned
 ([decision 0018](decisions/0018-themes.md)).

@@ -183,6 +183,52 @@ names() {
 }
 run "names" names
 
+# "Stock" is the block on the machine and what is left of it; "material" is
+# only what a stock or a tool is made of (CONTRIBUTING.md). No text a person
+# reads may call the stock material: the code's strings, its comments and tests
+# left out, and the guides, but for the decision records, docs/history.md and
+# the notes of released versions, which stay as they were written.
+words() {
+  local pattern code docs notes hits
+  pattern='\b(in|into|through|touch(ed|es)?|meets?|met|meeting|reach(es)?|clears?|clearing|thin|leaves?|leaving|left|removed|rest|no|less|more|blocks? of|ring of|tiles of|stands? as|stand in) (the )?material([^_(a-z0-9]|$)|\bmaterial (left|removal|removed|as cut|beyond|above|below|starts)\b|\b(above|clear of|off|against|on|back to|beneath) the material([^_(a-z0-9]|$)'
+  code="$(git grep -n -i -E "$pattern" -- 'crates/*.rs' ':!*tests.rs' ':!*tests_*.rs' ':!*/tests/*' ':!*ui_snapshots*')"
+  [ $? -le 1 ] || { echo "git grep could not search the code" >&2; return 1; }
+  docs="$(git grep -n -i -E "$pattern" -- README.md CONTRIBUTING.md PROGRESS.md 'docs/*.md' ':!docs/decisions/*' ':!docs/history.md')"
+  [ $? -le 1 ] || { echo "git grep could not search the guides" >&2; return 1; }
+  # The changelog's unreleased notes: everything above the first release.
+  notes="$(sed -n '1,/^## [0-9]/p' CHANGELOG.md | grep -n -i -E "$pattern" | sed 's/^/CHANGELOG.md:/')"
+  hits="$(
+    printf '%s\n' "$code" | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*//'
+    printf '%s\n%s\n' "$docs" "$notes"
+  )"
+  hits="$(printf '%s\n' "$hits" | grep -v '^$')"
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | sed 's/^/  /'
+    printf '%d line(s) call the stock material; say stock, or cutting for the time the tool cuts\n' "$(printf '%s\n' "$hits" | wc -l)" >&2
+    return 1
+  fi
+}
+run "words" words
+
+# A merge leaves conflict markers, lines of seven <, = or > alone or before a
+# space, in a file it could not join; one reached main's changelog once. No
+# tracked text file may hold one.
+markers() {
+  local hits code
+  hits="$(git grep -n -I -E '^(<{7}|={7}|>{7})([[:space:]]|$)')"
+  code=$?
+  case "$code" in
+    0)
+      printf '%s\n' "$hits" | sed 's/^/  /'
+      printf '%d line(s) left by a merge that did not join\n' "$(printf '%s\n' "$hits" | wc -l)" >&2
+      return 1
+      ;;
+    1) return 0 ;;  # git grep found nothing
+    *) echo "git grep could not search the files" >&2; return 1 ;;
+  esac
+}
+run "markers" markers
+
 # Formatting is checked everywhere: it takes a second.
 run "fmt" cargo fmt --all --check
 

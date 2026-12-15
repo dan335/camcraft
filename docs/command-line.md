@@ -110,10 +110,10 @@ setup's.
 | `setup` | Its name. |
 | `machine` | The machine it was generated for, by name; `null` for none. |
 | `asked` | Whether it was asked for, rather than run only because a setup asked for starts from what it leaves. Only those asked for are written. |
-| `passed` | Whether it may be posted: it ran to the end, its material verified and no check failed. |
-| `started_from` | The setups whose material it started from, in the order they ran. |
+| `passed` | Whether it may be posted: it ran to the end, its stock verified and no check failed. |
+| `started_from` | The setups whose leftover stock it started from, in the order they ran. |
 | `stock` | The box round all its stock, `{"min", "max"}`, in its frame. |
-| `verified` | How its finished material compares with the part: `columns` compared, `gouged` (below the part by more than `budget_mm`), `deepest_gouge_mm`, `budget_mm`, `leftover` (columns with material well above the part, CC206), `tallest_leftover_mm`. |
+| `verified` | How its finished stock compares with the part: `columns` compared, `gouged` (below the part by more than `budget_mm`), `deepest_gouge_mm`, `budget_mm`, `leftover` (columns with stock well above the part, CC206), `tallest_leftover_mm`. |
 | `time` | Its operations' times added up: `asked_s`, `machine_s` (see `operations[].time`). |
 | `counts` | How many findings of each level: `fail`, `warning`, `note`, `pass`. |
 | `checks` | Every finding (below), the setup's own first, then each operation's in order, each group's failures first. |
@@ -149,12 +149,12 @@ setup's.
 | `moves` | Moves in its path. |
 | `fed_mm`, `rapid_mm` | How far it feeds, and goes at rapid. |
 | `lifts` | How many times it lifts out: each run of retracts. |
-| `entries` | How it goes down: `helix`, `ramp` and `straight`, each run of ramps and plunges; where the run read what its tool met, only those that meet material. |
+| `entries` | How it goes down: `helix`, `ramp` and `straight`, each run of ramps and plunges; where the run read what its tool met, only those that meet the stock. |
 | `lowest_z_mm` | The lowest its tool's tip goes. |
 | `clearance_z_mm` | Where it arrives and leaves. |
 | `time` | `asked_s`: at the feeds the program asks for, each rapid at the most the machine's axes go where the job says how its machine moves, else at 5000 mm/min. `machine_s`: on the machine, getting going and slowing down, from where its path starts ([decision 0053](decisions/0053-how-a-machine-moves.md)); `null` where the job does not say how the machine moves. Both count a drilling's pause at the bottom of each hole. |
-| `removed_mm3` | How much material it removed. |
-| `rapid_contacts`, `deepest_rapid_contact_mm` | Rapid moves through material (CC106), and the deepest. |
+| `removed_mm3` | How much stock it removed. |
+| `rapid_contacts`, `deepest_rapid_contact_mm` | Rapid moves through the stock (CC106), and the deepest. |
 | `steep_cut_descents`, `deepest_cut_descent_mm` | Descents at cutting feed steeper than a plunge, and the deepest. |
 | `links` | What linking did: `stayed_down`, `ramps`, `helixes`, `leads_off_the_part`, `leads_without_room`. |
 | `warnings` | What the run said of it worth a person's attention. |
@@ -168,14 +168,14 @@ What the app's analysis and the checks CC238 to CC246 read
 
 | Key | What it is |
 |-----|------------|
-| `in_material_s`, `in_air_s` | How long it is in material, and out of it, by the same clock as `time` (the machine's where it says how it moves). |
-| `deepest_mm` | How far above the tip the material it met reached, at most; `null` where it met none. |
-| `full_width_mm`, `full_width_deepest_mm` | How far it cut across its whole width, and how deep the material stood there at most. |
+| `in_material_s`, `in_air_s` | How long it is cutting, and how long in air, by the same clock as `time` (the machine's where it says how it moves). |
+| `deepest_mm` | How far above the tip the stock it met reached, at most; `null` where it met none. |
+| `full_width_mm`, `full_width_deepest_mm` | How far it cut across its whole width, and how deep the stock stood there at most. |
 | `chips` | The chip each tooth takes ([decision 0054](decisions/0054-the-chip-a-tooth-takes.md)): `material` and whether it was `assumed`; a steel's `grade` and whether it was `grade_assumed`, and in a metal what the `tool` is made of and whether it was `tool_assumed` (each `null` and `false` in wood, a board or a plastic, [decision 0083](decisions/0083-metals.md)); the window `diameter_mm`, `least_mm` and `most_mm`, `at_machine_speeds`, `seconds` and `length_mm` each `{below, inside, above}` the window, `largest_mm` and `largest_at`; and `power`, below. `null` where it could not be worked out. |
-| `chips.power` | In a metal, what it asks of the spindle and the tool ([decision 0083](decisions/0083-metals.md), [jobs.md](jobs.md#what-cutting-a-metal-asks)): the metal's `kc1` (N/mm²) and `mc`; `worked_s`, the time in material its power is worked out for, and `not_worked_s`, cutting with its end alone not going straight down; `most_kw` and `most_at`, `typical_kw` (half the time asks this or less), `most_torque_nm`; where the machine says its power and a speed to rate it at (`rated_rpm` or `max_rpm`), `spindle_torque_nm` at its speed, the most as its `torque_share` (1 is all of it) and `over_spindle_s` asking more (CC251), else each `null`; `most_bend_mm` and `most_bend_at` at the tool's tip, `bend_limit_mm` it is held to and `over_bend_s` past it (CC252); `over_spindle_s` and `over_bend_s` are 0 where the most does not pass the limit; `stickout_mm` taken and whether `stickout_assumed`. `null` in wood, a board or a plastic, or where the tool does not say its flutes. |
+| `chips.power` | In a metal, what it asks of the spindle and the tool ([decision 0083](decisions/0083-metals.md), [jobs.md](jobs.md#what-cutting-a-metal-asks)): the metal's `kc1` (N/mm²) and `mc`; `worked_s`, the cutting time its power is worked out for, and `not_worked_s`, cutting with its end alone not going straight down; `most_kw` and `most_at`, `typical_kw` (half the time asks this or less), `most_torque_nm`; where the machine says its power and a speed to rate it at (`rated_rpm` or `max_rpm`), `spindle_torque_nm` at its speed, the most as its `torque_share` (1 is all of it) and `over_spindle_s` asking more (CC251), else each `null`; `most_bend_mm` and `most_bend_at` at the tool's tip, `bend_limit_mm` it is held to and `over_bend_s` past it (CC252); `over_spindle_s` and `over_bend_s` are 0 where the most does not pass the limit; `stickout_mm` taken and whether `stickout_assumed`. `null` in wood, a board or a plastic, or where the tool does not say its flutes. |
 | `no_chips` | Why there are no chips, in words; `null` where there are. |
-| `grain` | How a finishing operation meets the stock's grain where it makes a surface ([decision 0097](decisions/0097-cut-by-the-grain.md)), in millimetres of its path: `in_material_mm`, of it `with_mm`, `neutral_mm` and `against_mm`, and of against `against_conventional_mm`, `against_climbing_mm` and `against_across_mm` (going up or down a slope, or down). `null` for an operation that clears material (its walls are cut again), and where the stock gives no grain level in the setup. A note: nothing in it fails a job. Where *Use grain direction* (`passes.use_grain`) fed it slower against the grain, `eased`, else `null`: `against_mm`, how far its passes cut against the grain, as read before they were linked (the leads and links linking adds are not eased, so it can be a little less than the figure above), of it `eased_mm` cut slower and `held_by_floor_mm` held faster than the percentage asked so that the chip is no thinner than an edge cuts; `floor_known`, `false` where the tool's flutes or the spindle's speed are not given and the percentage alone set every feed; `mean` and `worst`, the feeds along the against length as a mean over it and on the stretch weighed most against the grain, each `asked_mm_min`, `share_mm_min` (by the percentage alone) and `eased_mm_min` (as cut), with `worst_at`; `slowest_mm_min` and `slowest_at`, the slowest feed any of it is cut at and where; and `longer_s`, how much longer it takes at the feeds asked (the machine's predicted time, `time`, already has it). Where *Use grain direction* ordered a contour's, a 2D profile's or a 2D chamfer's passes round walls, `walls`, else `null`: `passes`, the closed passes at the walls read, each started on the side most along the grain, a pass at each level counted at it; `corners`, their outside corners; `weak_corners`, of those where the edge would run out of end grain onto long grain; `cut_first`, the corners cut on their own before their pass went round (none where the pass is cut conventional, which comes to them in that order); and `no_room`, weak corners with no room to be cut so, cut as their pass went round. |
-| `sense` | Whether its path makes sense, measure by measure: `entries` into material down a helix or ramp, of them `starved` (CC241); `air`, for each kind of fed move (`cut`, `lead`, `link`, `ramp`, `helix`, `plunge`, `retract`) `{seconds, mm}` through air; `above_s` and `highest_above_mm` fed down before meeting material (CC242); `lifts`, of them `needless_lifts` that could have stayed down, taking `needless_s` (CC243); `sides_s` `{climb, conventional, both}`, read as `sides_read` says: `"surface"`, a finish's, at the surface it makes where its cutter's shaped end makes it and by the side that cuts where only its upright side does, or `"cut"`, from where what the tool takes lies, as an operation's that clears is and a finish's whose tool the job does not have; `passes` that cut, of them those `held` to the way it is asked to cut (none where it is asked no one way, and not a pass laid whichever way the one before left the tool, as lines back and forth are), and of those `against` it, more than half of what they cut the other way (CC244), read the same way; `turns` back in material by the kind of the move after, and the `sharpest_turn_deg`; `slowing_s` in material on the machine; a finish's `deeper_than_half` and `deeper_than_bit` `{seconds, mm}` and `deepest_finish_mm` (CC245); `in_material_s`, of it `entry_feed_s` at the ramp or plunge feed (CC246). |
+| `grain` | How a finishing operation meets the stock's grain where it makes a surface ([decision 0097](decisions/0097-cut-by-the-grain.md)), in millimetres of its path: `in_material_mm`, of it `with_mm`, `neutral_mm` and `against_mm`, and of against `against_conventional_mm`, `against_climbing_mm` and `against_across_mm` (going up or down a slope, or down). `null` for an operation that clears stock (its walls are cut again), and where the stock gives no grain level in the setup. A note: nothing in it fails a job. Where *Use grain direction* (`passes.use_grain`) fed it slower against the grain, `eased`, else `null`: `against_mm`, how far its passes cut against the grain, as read before they were linked (the leads and links linking adds are not eased, so it can be a little less than the figure above), of it `eased_mm` cut slower and `held_by_floor_mm` held faster than the percentage asked so that the chip is no thinner than an edge cuts; `floor_known`, `false` where the tool's flutes or the spindle's speed are not given and the percentage alone set every feed; `mean` and `worst`, the feeds along the against length as a mean over it and on the stretch weighed most against the grain, each `asked_mm_min`, `share_mm_min` (by the percentage alone) and `eased_mm_min` (as cut), with `worst_at`; `slowest_mm_min` and `slowest_at`, the slowest feed any of it is cut at and where; and `longer_s`, how much longer it takes at the feeds asked (the machine's predicted time, `time`, already has it). Where *Use grain direction* ordered a contour's, a 2D profile's or a 2D chamfer's passes round walls, `walls`, else `null`: `passes`, the closed passes at the walls read, each started on the side most along the grain, a pass at each level counted at it; `corners`, their outside corners; `weak_corners`, of those where the edge would run out of end grain onto long grain; `cut_first`, the corners cut on their own before their pass went round (none where the pass is cut conventional, which comes to them in that order); and `no_room`, weak corners with no room to be cut so, cut as their pass went round. |
+| `sense` | Whether its path makes sense, measure by measure: `entries` into the stock down a helix or ramp, of them `starved` (CC241); `air`, for each kind of fed move (`cut`, `lead`, `link`, `ramp`, `helix`, `plunge`, `retract`) `{seconds, mm}` through air; `above_s` and `highest_above_mm` fed down before meeting the stock (CC242); `lifts`, of them `needless_lifts` that could have stayed down, taking `needless_s` (CC243); `sides_s` `{climb, conventional, both}`, read as `sides_read` says: `"surface"`, a finish's, at the surface it makes where its cutter's shaped end makes it and by the side that cuts where only its upright side does, or `"cut"`, from where what the tool takes lies, as an operation's that clears is and a finish's whose tool the job does not have; `passes` that cut, of them those `held` to the way it is asked to cut (none where it is asked no one way, and not a pass laid whichever way the one before left the tool, as lines back and forth are), and of those `against` it, more than half of what they cut the other way (CC244), read the same way; `turns` back while cutting by the kind of the move after, and the `sharpest_turn_deg`; `slowing_s` slowing while cutting, on the machine; a finish's `deeper_than_half` and `deeper_than_bit` `{seconds, mm}` and `deepest_finish_mm` (CC245); `in_material_s`, of it `entry_feed_s` at the ramp or plunge feed (CC246). |
 
 ### An NC program: `programs[]`
 
@@ -196,7 +196,7 @@ What the app's analysis and the checks CC238 to CC246 read
 program's figures as read back (`moves`, `arcs`, `fed_mm`, `rapid_mm`,
 `feeding_s`, `plunges`, `lifts`, `lowest_z_mm`) and what it leaves
 (`removed_mm3`, `left_on_part_mm3`, `gouged`, `deepest_gouge_mm`,
-`rapid_contacts`); and how the material differs: `pitch_mm`, `columns_cut`,
+`rapid_contacts`); and how the stock left differs: `pitch_mm`, `columns_cut`,
 of them `alike`, `camcraft_lower` and `other_lower` with the most of each
 (`camcraft_lower_most_mm`, `other_lower_most_mm`), `difference_mm` at the
 50th, 95th and 99th percentiles and the most, and the `map` the table prints.
@@ -265,9 +265,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC206",
           "level": "note",
-          "message": "material left more than 1 mm above the part in 6 place(s), 285.1 mm² in all, up to 46.62 mm",
+          "message": "stock left more than 1 mm above the part in 6 place(s), 285.1 mm² in all, up to 46.62 mm",
           "detail": "77.6 mm² from X159.167 Y0.002 to X161.503 Y226.904, up to 24.17 mm; 73.0 mm² from X0.002 Y200.043 to X39.543 Y226.904, up to 24.35 mm; 61.0 mm² from X209.052 Y10.179 to X226.737 Y27.864, up to 23.76 mm; 60.8 mm² from X2.505 Y113.286 to X20.357 Y130.971, up to 46.62 mm; and 2 smaller: where no cutter reached, as a round one cannot into a square corner, or an operation was told to leave it",
-          "line": "CC206 setup top: material left more than 1 mm above the part in 6 place(s), 285.1 mm² in all, up to 46.62 mm (77.6 mm² from X159.167 Y0.002 to X161.503 Y226.904, up to 24.17 mm; 73.0 mm² from X0.002 Y200.043 to X39.543 Y226.904, up to 24.35 mm; 61.0 mm² from X209.052 Y10.179 to X226.737 Y27.864, up to 23.76 mm; 60.8 mm² from X2.505 Y113.286 to X20.357 Y130.971, up to 46.62 mm; and 2 smaller: where no cutter reached, as a round one cannot into a square corner, or an operation was told to leave it)",
+          "line": "CC206 setup top: stock left more than 1 mm above the part in 6 place(s), 285.1 mm² in all, up to 46.62 mm (77.6 mm² from X159.167 Y0.002 to X161.503 Y226.904, up to 24.17 mm; 73.0 mm² from X0.002 Y200.043 to X39.543 Y226.904, up to 24.35 mm; 61.0 mm² from X209.052 Y10.179 to X226.737 Y27.864, up to 23.76 mm; 60.8 mm² from X2.505 Y113.286 to X20.357 Y130.971, up to 46.62 mm; and 2 smaller: where no cutter reached, as a round one cannot into a square corner, or an operation was told to leave it)",
           "operation": null,
           "operation_index": null,
           "at_move": null,
@@ -309,9 +309,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC241",
           "level": "note",
-          "message": "150 of 307 helix or ramp entries took less material than the tool's own body sunk as deep: the least took 0 mm³ of the 22 mm³ its body would, 0.8 mm down, at X168.053 Y65.835 Z44.642",
-          "detail": "an entry opens room for the tool; one that finds less material than the tool itself went down where the material was already cut away",
-          "line": "CC241 1. rough: 150 of 307 helix or ramp entries took less material than the tool's own body sunk as deep: the least took 0 mm³ of the 22 mm³ its body would, 0.8 mm down, at X168.053 Y65.835 Z44.642 (an entry opens room for the tool; one that finds less material than the tool itself went down where the material was already cut away)",
+          "message": "150 of 307 helix or ramp entries took less stock than the tool's own body sunk as deep: the least took 0 mm³ of the 22 mm³ its body would, 0.8 mm down, at X168.053 Y65.835 Z44.642",
+          "detail": "an entry opens room for the tool; one that finds less stock than the tool itself went down where the stock was already cut away",
+          "line": "CC241 1. rough: 150 of 307 helix or ramp entries took less stock than the tool's own body sunk as deep: the least took 0 mm³ of the 22 mm³ its body would, 0.8 mm down, at X168.053 Y65.835 Z44.642 (an entry opens room for the tool; one that finds less stock than the tool itself went down where the stock was already cut away)",
           "operation": "rough",
           "operation_index": 0,
           "at_move": 235932,
@@ -324,9 +324,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC242",
           "level": "note",
-          "message": "109 of 307 helix or ramp entries are fed down more than the 2.00 mm safe distance before they meet material, 5:42 in all; the highest 2.38 mm, at X240.506 Y220.584 Z20.575",
-          "detail": "the safe distance is how far above the material the job asks the tool to stop rapiding and feed",
-          "line": "CC242 1. rough: 109 of 307 helix or ramp entries are fed down more than the 2.00 mm safe distance before they meet material, 5:42 in all; the highest 2.38 mm, at X240.506 Y220.584 Z20.575 (the safe distance is how far above the material the job asks the tool to stop rapiding and feed)",
+          "message": "109 of 307 helix or ramp entries are fed down more than the 2.00 mm safe distance before they meet the stock, 5:42 in all; the highest 2.38 mm, at X240.506 Y220.584 Z20.575",
+          "detail": "the safe distance is how far above the stock the job asks the tool to stop rapiding and feed",
+          "line": "CC242 1. rough: 109 of 307 helix or ramp entries are fed down more than the 2.00 mm safe distance before they meet the stock, 5:42 in all; the highest 2.38 mm, at X240.506 Y220.584 Z20.575 (the safe distance is how far above the stock the job asks the tool to stop rapiding and feed)",
           "operation": "rough",
           "operation_index": 0,
           "at_move": 306270,
@@ -339,9 +339,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC243",
           "level": "note",
-          "message": "107 of 320 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 8:45; the first leaves at X230.552 Y16.332 Z76.200",
+          "message": "107 of 320 lifts could have stayed down: straight across at the higher of where each left the stock and came back to it, nothing in the stock as it stood was in the way; up, across and down to there they take 8:45; the first leaves at X230.552 Y16.332 Z76.200",
           "detail": "asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line",
-          "line": "CC243 1. rough: 107 of 320 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 8:45; the first leaves at X230.552 Y16.332 Z76.200 (asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line)",
+          "line": "CC243 1. rough: 107 of 320 lifts could have stayed down: straight across at the higher of where each left the stock and came back to it, nothing in the stock as it stood was in the way; up, across and down to there they take 8:45; the first leaves at X230.552 Y16.332 Z76.200 (asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line)",
           "operation": "rough",
           "operation_index": 0,
           "at_move": 15702,
@@ -424,9 +424,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC106",
           "level": "pass",
-          "message": "simulator: no rapid touched material",
+          "message": "simulator: no rapid touched the stock",
           "detail": null,
-          "line": "CC106 1. rough: simulator: no rapid touched material",
+          "line": "CC106 1. rough: simulator: no rapid touched the stock",
           "operation": "rough",
           "operation_index": 0,
           "at_move": null,
@@ -435,9 +435,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC108",
           "level": "pass",
-          "message": "simulator: the shank met no material",
+          "message": "simulator: the shank met no stock",
           "detail": null,
-          "line": "CC108 1. rough: simulator: the shank met no material",
+          "line": "CC108 1. rough: simulator: the shank met no stock",
           "operation": "rough",
           "operation_index": 0,
           "at_move": null,
@@ -479,9 +479,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC243",
           "level": "note",
-          "message": "16 of 75 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 0:23; the first leaves at X210.466 Y28.000 Z42.510",
+          "message": "16 of 75 lifts could have stayed down: straight across at the higher of where each left the stock and came back to it, nothing in the stock as it stood was in the way; up, across and down to there they take 0:23; the first leaves at X210.466 Y28.000 Z42.510",
           "detail": "asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line",
-          "line": "CC243 2. finish: 16 of 75 lifts could have stayed down: straight across at the higher of where each left and came back to the material, nothing in the stock as it stood was in the way; up, across and down to there they take 0:23; the first leaves at X210.466 Y28.000 Z42.510 (asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line)",
+          "line": "CC243 2. finish: 16 of 75 lifts could have stayed down: straight across at the higher of where each left the stock and came back to it, nothing in the stock as it stood was in the way; up, across and down to there they take 0:23; the first leaves at X210.466 Y28.000 Z42.510 (asked of the simulated stock as it stood when the tool left; each rose more than the 2.00 mm safe distance above that line)",
           "operation": "finish",
           "operation_index": 1,
           "at_move": 3814,
@@ -564,9 +564,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC106",
           "level": "pass",
-          "message": "simulator: no rapid touched material",
+          "message": "simulator: no rapid touched the stock",
           "detail": null,
-          "line": "CC106 2. finish: simulator: no rapid touched material",
+          "line": "CC106 2. finish: simulator: no rapid touched the stock",
           "operation": "finish",
           "operation_index": 1,
           "at_move": null,
@@ -575,9 +575,9 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         {
           "code": "CC108",
           "level": "pass",
-          "message": "simulator: the shank met no material",
+          "message": "simulator: the shank met no stock",
           "detail": null,
-          "line": "CC108 2. finish: simulator: the shank met no material",
+          "line": "CC108 2. finish: simulator: the shank met no stock",
           "operation": "finish",
           "operation_index": 1,
           "at_move": null,
@@ -596,7 +596,7 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
         }
       ],
       "warnings": [
-        "finish: the shank or holder would meet the material: 408 stretch(es) trimmed, leaving material there"
+        "finish: the shank or holder would meet the stock: 408 stretch(es) trimmed, leaving stock there"
       ],
       "notes": [
         "setup 'top': 2 operation(s), tolerance 0.05 mm",
@@ -773,7 +773,7 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
             "leads_without_room": 93
           },
           "warnings": [
-            "the shank or holder would meet the material: 408 stretch(es) trimmed, leaving material there"
+            "the shank or holder would meet the stock: 408 stretch(es) trimmed, leaving stock there"
           ],
           "load": {
             "in_material_s": 1101.731269306556,
@@ -891,7 +891,7 @@ writes nothing else.
 
 - `--setup NAME`: the job's first when not given. A name the job does not
   have is refused, naming those it has.
-- `--operation NAME`: the material as that operation leaves it, and the paths
+- `--operation NAME`: the stock as that operation leaves it, and the paths
   up to it and its own; the whole setup when not given. A name two of the
   setup's operations share is refused, naming their places.
 - `--machine NAME`: the machine the setup is generated for, where the job has
@@ -901,7 +901,7 @@ writes nothing else.
   from above the front right corner, square to neither.
 - `--below`: from underneath, with `--view top` (+X then runs to the left) or
   `iso`. A setup that starts from another has an underside worth seeing.
-- `--show part,stock,paths,outline,fixtures`: any of the part, the material
+- `--show part,stock,paths,outline,fixtures`: any of the part, the stock
   as cut, the paths, each block's box, and the setup's fixtures with their
   clearances; `stock,paths` when not given, and `fixtures` too where the
   setup has some.
@@ -920,34 +920,34 @@ writes nothing else.
 
 What it draws:
 
-- **The material** as the run left it, each column of the simulator's grid
-  with every piece of material in it, so a hollow cut from the other side of
+- **The stock** as the run left it, each column of the simulator's grid
+  with every piece of stock in it, so a hollow cut from the other side of
   the block shows from below. Its top is coloured as the checks judge it,
   by the verifier's own rule: **grey** as it should be (on the part, or off
-  it), **yellow** where material is left more than 1 mm above the part, in a
+  it), **yellow** where stock is left more than 1 mm above the part, in a
   metal 0.1 mm or two cells of the simulation if that is more
   (CC206), the brighter the more, up to 5 mm, and **magenta** where it is cut
   into the part (CC107). Shapes read by light from above the eye's right, a
   darkening with distance, and a darker line wherever what is seen steps
   away.
-- **The part**, in blue-grey, behind the material where both are shown, so
-  it shows where the material is under it.
+- **The part**, in blue-grey, behind the stock where both are shown, so
+  it shows where the stock is under it.
 - **The paths**, each move in its own colour: **green** cuts, **blue** leads,
   ramps and links that stay down, **orange** plunges, **brown** retracts,
   **red dashed** rapids, and **black** a link the linker left unresolved,
   which no program may hold: each line a pixel wide for every 800 pixels of
   the picture's width, at least one, so two at the default and still seen
   when the picture is shown at half its size. From above every
-  path is seen; from anywhere else a path behind the material, by more than
+  path is seen; from anywhere else a path behind the stock, by more than
   half a millimetre, is hidden.
 - **The stock's boxes**, each block's twelve edges in dark grey (a setup
   holding its layouts at several places has a block at each), hidden where the
-  material or the part stands in front of them, as a path is.
+  stock or the part stands in front of them, as a path is.
 - **The fixtures**, the setup's clamps, screws and vises, each solid in
   **violet**, the app's colour for them, and its clearance as a violet line
   at its top round it: its footprint seen from above grown by the clearance,
   as the app draws it (a model fixture's footprint is the outline that wraps
-  it). The line is hidden where the material, the part or a fixture stands
+  it). The line is hidden where the stock, the part or a fixture stands
   in front of it, as the stock's box is.
 - **A legend** under it: the job file's name, the setup, the machine, what is
   drawn and from where, each colour shown with its name, and a scale bar of a
@@ -958,7 +958,7 @@ What it draws:
 A job with many operations, or one long one, is mostly paths in the default
 picture. `--show stock` alone shows the shape the run left, and
 `--operation` narrows the paths to those up to that operation, drawn over
-the material as it left it:
+the stock as it left it:
 
 ```sh
 camcraft picture examples/rail-jig.camcraft --show stock -o rail-jig-shape.png
@@ -974,7 +974,7 @@ surface the operation keeps), **vermilion** against it, drawn twice as wide,
 and four times where it cuts conventional, lifting the fibres; moves and
 stretches in air in pale grey, under the rest. An arrow marked *grain* shows the grain's line, one in each
 block where the blocks' grains differ. The legend gives each operation's
-length in material and how much of it is with, neither and against, and of
+cutting length and how much of it is with, neither and against, and of
 against how much conventional, climbing and across. Where *Use grain
 direction* fed an operation slower against the grain, its stretches against
 the grain on a move fed below the operation's feed have a white line down

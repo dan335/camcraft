@@ -65,6 +65,60 @@ Invoke-Gate 'names' {
         $global:LASTEXITCODE = 1
     }
 }
+
+# "Stock" is the block on the machine and what is left of it; "material" is
+# only what a stock or a tool is made of (CONTRIBUTING.md). No text a person
+# reads may call the stock material: the code's strings, its comments and tests
+# left out, and the guides, but for the decision records, docs/history.md and
+# the notes of released versions, which stay as they were written. The same
+# pattern as scripts/check.sh's.
+Invoke-Gate 'words' {
+    $pattern = '\b(in|into|through|touch(ed|es)?|meets?|met|meeting|reach(es)?|clears?|clearing|thin|leaves?|leaving|left|removed|rest|no|less|more|blocks? of|ring of|tiles of|stands? as|stand in) (the )?material([^_(a-z0-9]|$)|\bmaterial (left|removal|removed|as cut|beyond|above|below|starts)\b|\b(above|clear of|off|against|on|back to|beneath) the material([^_(a-z0-9]|$)'
+    $code = @(git grep -n -i -E $pattern -- 'crates/*.rs' ':!*tests.rs' ':!*tests_*.rs' ':!*/tests/*' ':!*ui_snapshots*')
+    $codeSearched = $LASTEXITCODE -le 1
+    $docs = @(git grep -n -i -E $pattern -- README.md CONTRIBUTING.md PROGRESS.md 'docs/*.md' ':!docs/decisions/*' ':!docs/history.md')
+    $docsSearched = $LASTEXITCODE -le 1
+    if (-not ($codeSearched -and $docsSearched)) {
+        Write-Host "git grep could not search the files" -ForegroundColor Red
+        $global:LASTEXITCODE = 1
+        return
+    }
+    # The changelog's unreleased notes: everything above the first release.
+    $notes = @()
+    $n = 0
+    foreach ($line in Get-Content CHANGELOG.md) {
+        $n++
+        if ($line -match '^## \d') { break }
+        if ($line -match $pattern) { $notes += "CHANGELOG.md:${n}:$line" }
+    }
+    $hits = @($code | Where-Object { $_ -notmatch '^[^:]+:\d+:\s*//' }) + $docs + $notes
+    if ($hits.Count -gt 0) {
+        $hits | ForEach-Object { Write-Host "  $_" }
+        Write-Host "$($hits.Count) line(s) call the stock material; say stock, or cutting for the time the tool cuts" -ForegroundColor Red
+        $global:LASTEXITCODE = 1
+    } else {
+        $global:LASTEXITCODE = 0
+    }
+}
+
+# A merge leaves conflict markers, lines of seven <, = or > alone or before a
+# space, in a file it could not join; one reached main's changelog once. No
+# tracked text file may hold one.
+Invoke-Gate 'markers' {
+    $hits = git grep -n -I -E '^(<{7}|={7}|>{7})([[:space:]]|$)'
+    $code = $LASTEXITCODE
+    if ($code -eq 0) {
+        $hits | ForEach-Object { Write-Host "  $_" }
+        Write-Host "$(@($hits).Count) line(s) left by a merge that did not join" -ForegroundColor Red
+        $global:LASTEXITCODE = 1
+    } elseif ($code -eq 1) {
+        # git grep found nothing.
+        $global:LASTEXITCODE = 0
+    } else {
+        Write-Host "git grep could not search the files" -ForegroundColor Red
+        $global:LASTEXITCODE = 1
+    }
+}
 Invoke-Gate 'fmt'    { cargo fmt --all --check }
 Invoke-Gate 'clippy' { cargo clippy --workspace --all-targets -- -D warnings }
 # Every test, the ignored ones too, but those scripts/by-hand.txt names, each

@@ -69,6 +69,10 @@ The gates are:
   its file and records it with the program's hash in that test, so a
   program posted by an older build reads as out of date.
 - **names**: no tracked file carries a product name the rules below keep out.
+- **words**: no text a person reads calls the stock material, as the rules
+  below say.
+- **markers**: no tracked text file holds a line a merge left, seven `<`,
+  `=` or `>` at its start.
 - **bench**: the benchmarks, with `--full` only.
 
 Each gate is reported on its own exit status in a summary at the end, with the
@@ -84,7 +88,7 @@ programs are the same either way.
 
 Judge a toolpath by a picture of it on a real part, not by counts alone.
 `camcraft picture` draws one, with no window and no graphics card: the
-material as the run left it, coloured where it is left over or cut into the
+stock as the run left it, coloured where it is left over or cut into the
 part, and the paths over it, each kind of move in its own colour, from above,
 a side, the front right corner or underneath. Use it rather than a script of
 your own; [docs/command-line.md](docs/command-line.md#a-picture-of-a-setup)
@@ -122,6 +126,14 @@ terms. The **names** gate fails if a tracked file names the ones it knows. An
 open-source project may be named to say what camcraft uses from it, or that it
 takes nothing from it. File formats keep their own names (STEP, STL, G-code),
 and identifiers already in job files stay as they are.
+
+**Stock is the block, material is what it is made of.** The block on the
+machine, and what is left of it, is the *stock* in every text a person
+reads: the app, the checks, the command line and the guides. *Material* is
+only what a stock or a tool is made of. The time the tool cuts is *cutting*,
+beside *in air*. The **words** gate fails if a string in the code, or a
+guide, calls the stock material in the ways it knows. Decision records,
+docs/history.md and the notes of released versions stay as written.
 
 **No copyleft code.** Do not copy, port or read GPL, LGPL or AGPL code for this
 project, and do not add a dependency under any of them. Every dependency must be

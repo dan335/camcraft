@@ -244,7 +244,7 @@ sides counting as not; it was more than half of what it cut on one side,
 so a profile cutting a slot was noted for the few millimetres it cut on one
 side, and a ring cutting on both sides all but 1% of its way for that 1%.
 The report's `passes` counts every pass that cuts. An operation that clears
-material, a pocket, an adaptive or a facing, is still read by its chip,
+stock, a pocket, an adaptive or a facing, is still read by its chip,
 and where a ball, a bullnose or a V-bit cuts with its end that chip's side
 is now where the end's cut lies, on a wall the wall's side, rather than
 its upright side's. The report's `sides_read` says which reading an
@@ -289,13 +289,22 @@ About 480 texts changed. Among them:
   happens when a job asks for more; the Motion tab says that its numbers
   make the run times close to the machine's, and that without them times
   come out too short; each Motion row says where the number is found.
-- "Material" is only what a stock is made of: the tool is "in the stock",
-  not "in material".
+- *Material* is only what a stock or a tool is made of; the block on the
+  machine is the *stock*.
 - Analyze, the playback readout and the view's speed shading speak of the
   *set feed*, where they said the *feed asked*.
 - The Nose tab puts its drawing above its sections where the window is too
   narrow for both, so the sections and the words under them are no longer
   cut off.
+
+**Stock, not material, everywhere.** The block on the machine, and what
+is left of it, is the *stock* in the checks' messages, the command line's
+report and picture, and the guides, as it is in the app. *Material* is
+only what a stock or a tool is made of. The time the tool cuts reads
+*cutting*, beside *in air*: in Analyze, in the chip, power and path notes,
+and in the legend of `camcraft picture --color-by grain`. No program
+changes, but for the comment a chamfer mill from the System library
+brings to a new job: it now says not to plunge it *into the stock*.
 
 **The tree's pictures**: a variable has sliders, a setup three axes with
 arrowheads, a finish a mountain and a hole a drill, each read as a picture

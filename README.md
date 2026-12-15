@@ -2,7 +2,7 @@
 
 Open-source CAM for 3-axis CNC routers and small mills, written in Rust. It
 turns a STEP or STL model into G-code, and simulates every program against
-the material before it will write it.
+the stock before it will write it.
 
 ![The camcraft app playing a job back: a clamped block part-way through its finishing, the cutter in it, and under it the cut's graphs on the timeline and what it asks of the tool](docs/images/app.png)
 
@@ -27,10 +27,10 @@ same program.
 - **Checked before it is written:** every program is simulated against the
   stock. One that gouges the part, comes too near a fixture or fails another
   check is refused, and camcraft says why.
-- **Simulate:** watch the material come off move by move, and read what each
+- **Simulate:** watch the stock cut away move by move, and read what each
   cut asks of the tool.
 - **Layouts, setups and fixtures:** a layout places models in their
-  material, each its own way; several setups to a job, a layout turned over
+  stock, each its own way; several setups to a job, a layout turned over
   among them, a setup holding layouts at several places on the bed, and the
   clamps, screws and vises the toolpaths go round.
 - **Sheets:** a sheet lays its models out on itself, copies of a model too,
@@ -114,7 +114,7 @@ The crates depend on each other in one direction only:
 step-check        a STEP import checked against its own file       (leaf, no camcraft)
 camcraft-geom     BVH, height maps, contours, shadows, topology     (leaf)
 camcraft-import   STL and STEP to meshes, checked against the file -> geom, step-check
-camcraft-sim      material removal: stock updater + gouge oracle   -> geom
+camcraft-sim      stock removal: stock updater + gouge oracle      -> geom
 camcraft-core     tools, jobs, strategies, toolpaths, linking, run -> geom, sim
 camcraft-post     Op IR, TOML-driven dialect renderers             -> core, geom
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries

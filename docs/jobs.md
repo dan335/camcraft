@@ -75,7 +75,7 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   ([decision 0099](decisions/0099-how-a-model-reads-its-file.md)). Added in
   0.24.0: 0.23.0 and the builds before it do not read a job that turns or
   scales a model.
-- **Layouts** ([decision 0091](decisions/0091-layouts.md)): material and the
+- **Layouts** ([decision 0091](decisions/0091-layouts.md)): stock and the
   models laid out in it, each named, the name its own in the job.
   - Its **models**, each a model laid in the layout, are its
     `[[layout.part]]` tables, each by
@@ -90,7 +90,7 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
     with their model. A model
     is laid in a layout at most once, and may be laid in several
     layouts, placed differently in each.
-  - Its **stocks** (`[[layout.stock]]`) are blocks of material in the
+  - Its **stocks** (`[[layout.stock]]`) are blocks of stock in the
     layout's coordinates, each named, the name its own in the layout: around
     models (those its `models` names, or every model of the layout when none
     are named) with margins, a fixed box, or a sheet that arranges models on
@@ -110,7 +110,7 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   existed. A setup can be cut on
   any machine: what is a particular machine's is an NC program's. A setup
   starts from fresh blocks of its stocks, or from what another setup left of
-  them (`starts_from`, [below](#where-a-setups-material-starts)), and may
+  them (`starts_from`, [below](#where-a-setups-stock-starts)), and may
   list the clamps and vises standing on the table while it is cut
   ([Fixtures](#fixtures)).
 - **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
@@ -177,7 +177,7 @@ one by its position until they are clear. Every stock of every layout a setup ho
 A setup machines every model of the layouts it holds, at every place, unless
 its `models` narrows it, `models = ["bracket"]`, naming models of its
 layouts: the narrowing holds at every place. The models it does not machine
-stand in the material, neither machined nor checked, and CC225 says so.
+stand in the stock, neither machined nor checked, and CC225 says so.
 
 **The work zero is one for the setup**, whatever its places. From the
 model's own zero (`model-origin`) it is the point the places' positions
@@ -386,7 +386,7 @@ file leaves out means what it always did, whatever its stock:
 - a new job made with a metal stock, or a job with no operations whose stock
   is made a metal, takes a tolerance of 0.01 mm, unless it is finer already.
 
-Material left (CC206) is counted in a metal from two simulation cells or
+Stock left (CC206) is counted in a metal from two simulation cells or
 0.1 mm, whichever is more, rather than wood's 1 mm.
 
 ```toml
@@ -412,7 +412,7 @@ rotation = { step = 15.0 }
 ```
 
 A setup holding the layout machines the models it machines, every copy of
-each; the sheet's other models stand on it as material, neither machined nor
+each; the sheet's other models stand on it as stock, neither machined nor
 checked (CC225). A pick on such a model is on every copy, so one pick cuts
 them all, and an operation runs along its picks copy by copy, each copy's in
 the order picked; picks only on a model with no copy placed say so. The job
@@ -680,7 +680,7 @@ retract height (`heights.retract`, each height a `ref` it is measured from and
 an `offset` above it, 5 mm over the stock's top: where a full retraction goes,
 and the highest a strategy that stays down lifts) and the top and bottom it
 cuts between. Its feeds are `passes.feed` (cutting, 1200 mm/min),
-`linking.plunge_feed` (straight down into material, 300) and
+`linking.plunge_feed` (straight down into the stock, 300) and
 `linking.retract_feed` (up out of a cut, 1500), and its spindle speed
 `passes.rpm`, the tool's where it is left out. `passes.max_cut_step` (0.5 mm)
 is the farthest a pass may drop almost straight down while cutting; one that
@@ -859,7 +859,7 @@ picked by their walls (`selection.faces`). A face whose edges
 are circles about one upright axis, all one size, is a straight round wall; a
 tapered one is refused, as is one lying over. The faces of one wall, as a file
 splits a cylinder into halves, are one wall, from the highest of them to the
-lowest. Which side the material is on says whether it is a hole, cut from
+lowest. Which side the stock is on says whether it is a hole, cut from
 inside, or a boss, cut round from outside. Each is cut from its wall's top down
 to its bottom, unless a Top
 or Bottom is set, which then goes for every one; the floor is raised by the
@@ -884,7 +884,7 @@ and left out where it has none even for a quarter of them; round a boss,
 outside it. `lead_to_center = true` leads on from the hole's centre and back to
 it instead, a half turn each way. Down onto the leads and up off them is the
 linker's vertical arc, the leads' `vertical`. Every pass of either is entered
-so, from the safe distance above the material, and lifted out of after: none
+so, from the safe distance above the stock, and lifted out of after: none
 ramps or stays down.
 
 A bore goes down a helix round each circle from the top to the bottom, at
@@ -905,7 +905,7 @@ a millimetre): each level a whole stepdown and the last
 what is left, or evenly with `even_stepdowns = true`. At each
 level each pass comes on along its lead, goes once round and leads off, from
 the middle out; the first at each level goes down its
-vertical lead into the material still there. A repeat cuts the wall's pass
+vertical lead into the stock still there. A repeat cuts the wall's pass
 twice at the last level.
 
 Every cut of either is a true arc or helix about the hole's axis, posted as
@@ -978,7 +978,7 @@ a tooth `diameter` across at its point, a V of its profile `angle`
 the root up to `shoulder_length`. It needs its pitch. Seen from above, as the
 simulator cuts and the drop-cutter drops it, it is its tooth's lower flank: a
 flat at the root's radius, rising at half the profile angle from level to the
-point half a pitch up, and as wide as that above it, since the material is a
+point half a pitch up, and as wide as that above it, since the simulated stock is a
 height field and cannot hold a thread's undercut. Its neck, at the root, is
 what the shank check sweeps above the tooth, so it keeps off the thread the
 tooth cuts. The M12 x 1.75 thread mill below, 9.14 mm across, has a root
@@ -1173,7 +1173,7 @@ a new operation). It has no levels, no Top or
 Bottom, and no stock to leave.
 
 A chamfer on a sharp edge cuts into the part on purpose. The run keeps each
-edge's chamfer as it was asked, and the part the finished material is verified
+edge's chamfer as it was asked, and the part the finished stock is verified
 against is lowered to it where the chamfer cut, on the part's side of the edge
 and within the flank's reach: a chamfer of the width asked is no gouge, and a
 cut deeper than it, or anywhere else, still is.
@@ -1220,7 +1220,7 @@ centre runs straight, and is one move; round an arc, or a reflex corner at the
 depth, an arc, posted as `G2` or `G3`; where it is pulled by a corner, as a
 reflex corner pulls a stroke's middle into a parabola, moves within half the
 tolerance. Each walk starts at the loop's lowest, then leftmost, corner it runs
-into, at the surface, so it goes in without a plunge into material, and what
+into, at the surface, so it goes in without a plunge into the stock, and what
 it would go back over at its end, cut already, is left off. Shapes are cut in
 the order picked, each outline before its islands; an island whose walk meets
 the outline's, in a channel narrower than the V reaches across, is gone round
@@ -1237,7 +1237,7 @@ leave, and no Shaft and Holder.
 An engraving cuts nothing the model keeps only where the shape is sunk into the
 model at least as deep as the V goes. A shape sunk less deep, or a face with
 nothing sunk into it, is cut into: the run says where and how far (CC223), and
-the finished material fails the check against the part (CC107). camcraft does
+the finished stock fails the check against the part (CC107). camcraft does
 not take the V's cut as meant, as it takes a 2D chamfer's, so model the shape
 sunk at least the depth.
 
@@ -1254,7 +1254,7 @@ selection = { edges = [
 linking = { retraction = "full" }
 ```
 
-**Tabs** (`passes.tabs`) hold what a cut frees: bridges of material left
+**Tabs** (`passes.tabs`) hold what a cut frees: bridges of stock left
 standing across it. They go on profiles only: every ring a profile cuts is beside what it keeps,
 where a pocket's or a roughing level's clearing rings are in the waste, and
 tabs on them would leave pillars standing there (`camcraft_core::path::tabs` works on
@@ -1262,7 +1262,7 @@ any path's closed loops; `StrategySpec::uses` says which strategy has them). A
 pocket or roughing operation given them keeps them, unused. They go evenly
 round each loop cut at the operation's deepest level, about `spacing` apart and at
 least two to a loop, clear of where the loop starts; a loop too short for one
-gets none, with a warning. Each is `width` of material wide along the cut at its
+gets none, with a warning. Each is `width` of stock wide along the cut at its
 top and `height` above the floor, and every cutting move over one, at any level,
 rides over it: `shape = "rectangular"` (the default) steps straight up and
 plunges down off it at the plunge feed, `"triangular"` climbs and ramps off at
@@ -1290,8 +1290,8 @@ level above, so none falls a hair below either; a new operation has one, as deep
 cut may go, a quarter of the tool without one, no more than half its
 stepdown, so the steps it leaves over a slope for a finish are no taller. A
 preset's stepdown is the most its slots and helixes go down a lap
-(`linking.ramp_stepdown`); it does not set adaptive's stepdown. A pass that would go round on the spot, on material too narrow to
-take the load from, ends, and material narrower than the tool is taken in
+(`linking.ramp_stepdown`); it does not set adaptive's stepdown. A pass that would go round on the spot, on stock too narrow to
+take the load from, ends, and stock narrower than the tool is taken in
 passes along it, a sliver narrower than the load in one;
 `direction` is
 `"climb"` (the default), `"conventional"` or `"both-ways"`; `flat_areas` (on by
@@ -1308,7 +1308,7 @@ settings:
 - `machine_cavities` (on by default): off, it only cuts from the outside in, and
   leaves the areas it could only go down into, saying how much it left.
 - `min_cutting_radius` (none by default): the tightest its centre turns in an
-  inside corner. Every sharper corner is blended, leaving material in it for a
+  inside corner. Every sharper corner is blended, leaving stock in it for a
   smaller tool, and nothing narrower than the tool and twice this is cut.
 - `order`: `"by-depth"` (the default), each level everywhere before the next
   down, or `"by-area"`, each area a level splits into, such as a pocket, cleared
@@ -1329,7 +1329,7 @@ settings:
   is left on it.
 - `min_axial_engagement` (none by default): a fine or shallow level cutting less
   depth than this is left out. Every level between two a stepdown apart cuts
-  into material standing up to the upper one, so this is how far below it it is.
+  into stock standing up to the upper one, so this is how far below it it is.
 - `shallow_areas` (off by default): where the terrace two levels leave between
   them is wider than `max_shallow_stepover` (2 mm), as the tool's centre goes, a
   level is added halfway, then halfway again, until none is, or levels would
@@ -1352,7 +1352,7 @@ settings:
   between a link stays down. 0 stays down only going straight; 100 goes round
   as far as the stay-down distance, or lifting's way, allows.
 - `stay_down_clearance` (0 by default): how far a link staying down keeps off the
-  material, but where it leaves one pass and comes to the next.
+  stock, but where it leaves one pass and comes to the next.
 - `lift_height` (0 by default): how far a link staying down lifts off the level,
   up and down again no steeper than a link may be, and no higher than the
   level above.
@@ -1364,8 +1364,8 @@ settings:
   ends and half way, taken as up to half the job's tolerance wider, which is
   how far what the steering counts as cleared may overstate it. And a pass's
   move, or a leg of a way it stays down by, that the steering's own record
-  of the material vouches is in air (the tool's whole circle, grown by that
-  half tolerance, meeting no material along it) goes at the machine's
+  of the stock vouches is in air (the tool's whole circle, grown by that
+  half tolerance, meeting no stock along it) goes at the machine's
   fastest feed. Neither goes faster than the machine's `fastest_feed` (below,
   [How a machine moves](#how-a-machine-moves)) nor any axis past its top
   speed. **It needs a machine:** where the machine the setup is generated
@@ -1381,10 +1381,10 @@ Whatever the settings, a cutting move of adaptive clearing, 3D or 2D, that
 takes more than the load along itself is fed slower, at the feed set by the
 load over the width it takes, so it removes no more a minute than a pass at
 the load: the width is the area the move newly takes out of the level's
-record of the material over its length, read once as the move is made, and
+record of the stock over its length, read once as the move is made, and
 a move no longer than the arc tolerance the record is drawn to is read
 together with the moves after it. It only ever lowers a feed and needs no
-setting or machine. A pass's steps and the ways along material narrower than
+setting or machine. A pass's steps and the ways along stock narrower than
 the tool are read; entries (helixes, slots and ramps, held to a pass's
 cross-section by their depth a lap), links and the ways a pass is stayed
 down to by are not
@@ -1446,7 +1446,7 @@ passes = { stepover = 2.4, stepdown = 6.0 }
 
 **Stock to leave** (`passes.stock_to_leave`) is radial and axial, in
 millimetres: `radial` on the walls, `axial` on the floors,
-and between the two on a slope. Positive leaves material for a later operation
+and between the two on a slope. Positive leaves stock for a later operation
 to finish; negative cuts past the part, for a looser fit. Beside, it must stay
 under the tool's radius; down, in 3D with a ball or bullnose, within its corner
 radius (a flat end, or a 2D floor, may go any depth). Every operation has it,
@@ -1456,7 +1456,7 @@ boundary, a slot and a trace on the curve only their floors', a 2D chamfer
 and a thread none. New adaptive, 2D adaptive, pocket clearing and 2D pockets start at 0.5 mm
 each way (0.2 mm in a metal stock); everything else at none, which is not written. The 3D
 strategies grow the tool by it (`camcraft_core::cutter::allowance`); a 2D one moves its
-cut out by it and raises its floors by it. The material is cut by the real
+cut out by it and raises its floors by it. The stock is cut by the real
 tool, so what is left shows in the simulation, and what was cut past the part
 on purpose is not called a gouge.
 
@@ -1489,20 +1489,20 @@ falling as they turn.
 
 **Feed optimisation** (`passes.feed_optimization`, off by default):
 cuts are slowed into and out of their sharp corners and round
-their tight arcs, where the tool is wrapped in more material than along the
+their tight arcs, where the tool is wrapped in more stock than along the
 walls ([decision 0016](decisions/0016-feed-optimisation.md)). A corner turns by
 more than `max_directional_change` (degrees, 25); an arc tighter than
 `reduced_feed_radius` is slowed along; the cut slows `reduced_feed_distance`
 before each and speeds up as far after; and it slows to `reduced_feed` (mm/min).
 The radius and distance are a twentieth and a fifth of the tool when not given,
 the feed half the cutting feed. With `only_inner_corners` (on unless turned off), only the corners
-turning into the material are slowed, judged from which side of the passes the
-material is on: where they cut both ways, every corner is. Every strategy but
+turning into the stock are slowed, judged from which side of the passes the
+stock is on: where they cut both ways, every corner is. Every strategy but
 drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the
-3D spiral has it; adaptive holds its load at every step. The 3D spiral's one pass has the material on one side
+3D spiral has it; adaptive holds its load at every step. The 3D spiral's one pass has the stock on one side
 round a wall round a hollow and on the other round a boss, while the side is
 taken for the whole operation, so round a boss the corners that turn into the
-material would be let be: asked, it slowed into a pointed hollow's corners but
+stock would be let be: asked, it slowed into a pointed hollow's corners but
 into one of the 37 sharp turns into a notched boss.
 
 ```toml
@@ -1576,7 +1576,7 @@ A profile has them unless turned off: `leads = false`.
 linking = { leads = { radius = 3.0, sweep = 90.0, straight = 1.0, vertical = 0.6 } }
 ```
 
-A profile's **entry** (`linking.entry`) is how it goes down into material to
+A profile's **entry** (`linking.entry`) is how it goes down into the stock to
 start each ring, beside the lead:
 
 - `"helix"`, what a job file that leaves it out has: down a helix in the waste beside where the lead
@@ -1623,12 +1623,12 @@ across to where the next depth's way in starts, and down it.
 **Linking** is how the tool moves between cuts
 ([decision 0004](decisions/0004-linking-and-entries.md), and for 2D
 [decision 0006](decisions/0006-2d-linking-and-arcs.md)). It rapids down to the
-*safe distance* (2 mm) above the material under it and feeds from there, and feeds
+*safe distance* (2 mm) above the stock under it and feeds from there, and feeds
 out of a cut only that far before rapiding. It arrives at the clearance height
 above the first cut, and between cuts it goes across as its *retraction*
-says: `"minimum"` (the default), the safe distance over the material under the
+says: `"minimum"` (the default), the safe distance over the stock under the
 way across as the operation found it; `"full"`, the retract height, or higher
-where the material is. With the minimum, a link from a cut over one part of the
+where the stock is. With the minimum, a link from a cut over one part of the
 setup to a cut over another (copies on a sheet, two models side by side, one
 model of several solids apart: the separate pieces of the part's shadow from
 above, each place belonging to the one nearest it) lifts, never staying down,
@@ -1645,14 +1645,14 @@ Parallel and the other finishing strategies ride over the part: between passes
 side by side that run opposite ways, as zigzag passes do, by a
 *smooth* transition, a half turn out past their ends as wide as they are apart,
 tangent to both (straight on along the shorter first, or after, where one ends
-short of the other), wherever the part and the material leave it room and the
+short of the other), wherever the part and the stock leave it room and the
 passes are no further apart than the tool is wide; otherwise by the straight
 line between them, lifted wherever the part rises above it. Where that line
 would fall at the cutting feed further than the cut step, as from one ring to
 the next under it down a steep wall, they go off the pass along its lead,
 across at that height, and straight down onto the next pass's lead at the
 plunge feed, wherever the way across is clear of the part, of the faces
-avoided and of the material. Pocket clearing and the 2D strategies go straight
+avoided and of the stock. Pocket clearing and the 2D strategies go straight
 and level, and a profile down to its ring's next depth, across and down the
 same way. Adaptive clearing makes
 its own links at the level, across what it has cleared, and up from a level to
@@ -1663,7 +1663,7 @@ Parallel and the other finishes over the part (scallop, the 3D spiral,
 spiral, radial, morphed spiral, pencil, project and morph) enter and leave each pass along an
 arc (the *lead radius*, a tenth of the tool), never ramping:
 into each pass they come straight down at the plunge
-feed, onto the arc where it is clear of the part and the material, onto the
+feed, onto the arc where it is clear of the part and the stock, onto the
 pass itself where it is not; a ramp setting a job file still has for one of
 them is not read
 ([decision 0034](decisions/0034-entries-and-order-of-the-finishes-over-the-part.md)).
@@ -1671,7 +1671,7 @@ The arc turns from the pass to the normal of the part where the pass ends or
 starts, away from it: straight up off a floor, sideways off a wall, between
 the two on a slope, so the tool goes up beside a wall with the lead radius
 of room rather than along it. Contour and ramp leave and enter their rings so
-too. Where that arc would reach the part, or end in the material as it
+too. Where that arc would reach the part, or end in the stock as it
 stands, the vertical arc is taken instead, where it fits; the run's line for
 the operation says how many leads went off the part and how many went upright
 for want of room ([decision 0065](decisions/0065-leads-off-the-part.md)). A
@@ -1689,9 +1689,9 @@ turned round. A link from a pass beside a wall, below where the tool would
 rest on the part from above, to the next stays down where the tool along the
 straight way between them keeps out of the part, as the program's check of
 the part asks it of every move, so it may rise from beside a wall onto the
-part. Flat finishing ramps along each ring into material
+part. Flat finishing ramps along each ring into the stock
 (`linking.entry = "ramp"`, what a job file that leaves it out has) or comes
-straight down onto it (`"plunge"`, as a new one starts). Pocket clearing and 2D pockets go down a helix into material
+straight down onto it (`"plunge"`, as a new one starts). Pocket clearing and 2D pockets go down a helix into the stock
 (their entry, above), and facing ramps along the pass it is about to cut, in
 the direction it cuts. Helixes and ramps go down at the *ramp angle*, 2°, at the
 *ramp feed* (`linking.ramp_feed`): a new operation's is its plunge feed, a third of the cutting feed;
@@ -1761,12 +1761,12 @@ resolution, STEP tessellation and the gouge threshold alike. A job made in the a
 starts at 0.05 mm (0.01 mm once its stock is made a metal before it has an
 operation); a file that leaves it out gets 0.01 mm.
 
-### Where a setup's material starts
+### Where a setup's stock starts
 
 A setup starts from fresh blocks of its stocks unless it says otherwise.
 `starts_from`, the name of another setup of the job, starts it from what that
 setup left of them instead: a bottom setup turned over starts from what the
-top one cut, so it is planned and checked against the material really there
+top one cut, so it is planned and checked against the stock really there
 ([decision 0079](decisions/0079-material-beneath-the-top.md)).
 
 ```toml
@@ -1797,19 +1797,19 @@ orientation = { z = "-z", x = "+x" }
   setup starts from it; removing it starts those setups from fresh blocks,
   and the log says which.
 
-How the material is carried:
+How the stock is carried:
 
 - The setup starts from its own fresh blocks with everything taken away that
   each setup it starts from removed, the one it names and every one that one
   starts from, each as it ran, turned into this setup's frame. Its first
-  picture in playback is that material, and every operation is planned,
+  picture in playback is that stock, and every operation is planned,
   simulated and checked against it.
 - Each setup a run starts from is run for the same machine, where it is cut
   on that machine too; else for its own first machine.
 - What an earlier setup removed at one of its places is carried to the
   place here that continues it, turned from that place's frame into this
   one's: each place starts from what was cut at it.
-- The material is laid on a grid that lines up with the grid of the setup it
+- The stock is laid on a grid that lines up with the grid of the setup it
   names, as its first place is turned here: the same columns, turned, at
   that setup's spacing or a whole fraction of it, so a floor that setup cut
   is carried exactly, not smeared between columns. The other places are read
@@ -1817,7 +1817,7 @@ How the material is carried:
   this setup needs, or the
   grid would grow past the most cells a stock is given, the setup keeps its
   own grid, and what was cut is read between the earlier columns, the
-  material kept wherever any of them still had it: never less than was
+  stock kept wherever any of them still had it: never less than was
   really there.
 - What a setup removed is carried only within its own blocks and down to its
   own floor: nothing outside them is taken away. A grid reaches up to one of
@@ -1827,7 +1827,7 @@ How the material is carried:
 - The blocks are their layout's, so they are the same in both setups,
   whatever each machines. A block's margins are in the parts' heights, so a
   setup turned over has the same block.
-- A run of a setup that sets `starts_from` without the material it starts
+- A run of a setup that sets `starts_from` without the stock it starts
   from is refused, saying which setup's it was not given; it never runs from
   fresh blocks.
 - So is a run of one that starts from a setup with none of its operations
@@ -1837,25 +1837,25 @@ How the material is carried:
   setup cannot be generated and why, where it would otherwise wait.
 - The setup passes CC116 only if every setup it starts from passed its own
   checks.
-- Pocket clearing and adaptive clearing know the material taken from the
-  other side: a level clears only where material stands between it and the
+- Pocket clearing and adaptive clearing know the stock taken from the
+  other side: a level clears only where stock stands between it and the
   level above it, so a level under a pocket the other side cut, or in a hole
   it cut through, is not cut. The other operations plan over the tops as
   before, and may still cut through air where an earlier setup already cut,
   though the simulation and the checks know it is air (a rapid through it is
   not CC106).
 - What the analysis reads of each cut, its depth and so the chip and the
-  load, and the skin left on the part, count only the material that stands,
+  load, and the skin left on the part, count only the stock that stands,
   not the air beneath a top.
 
 ### Fixtures
 
 A setup may list its fixtures: the clamps, screws, fences, vises and jigs
-standing on the table while it is cut, neither part nor material
+standing on the table while it is cut, neither part nor stock
 ([decision 0080](decisions/0080-fixtures.md)). Each is the setup's own,
 placed where it stands on the machine in that setup: clamps moved for a
 second cut are another setup, which may start from what the first left
-([above](#where-a-setups-material-starts)).
+([above](#where-a-setups-stock-starts)).
 
 Every operation is planned round the setup's fixtures, and every move of
 every program is checked against each fixture's clearance (CC117, below): a
@@ -1885,7 +1885,7 @@ What a fixture made an operation leave is said, as a note, in CC249: which
 fixtures, how many millimetres of passes were left out within their
 clearance, which holes or features were not cut and where, and for the
 clearings which fixtures they went round. What is left there stands in the
-simulation and in CC206, the material left on the part, as anything else
+simulation and in CC206, the stock left on the part, as anything else
 left does.
 
 How the clearings go round: at each level, the tool's centre keeps out of
@@ -1898,7 +1898,7 @@ stock over a vise's jaws down to their clearance and goes between them. The
 passes are planned round the fixture, not cut off after: what is left
 beside it is only what the tool cannot reach, the fixture's outline grown by
 the tool and the clearance, and the corners a round tool leaves. The part's
-heights, its floors, the stock left on it and the rest material are the
+heights, its floors, the stock left on it and what larger tools left are the
 part's alone; a fixture is never taken for part. No finishing pass is laid
 along a fixture: contour and ramp leave out the stretches of their passes
 within a clearance, a ramp's wall that a fixture breaks is cut level by
@@ -1919,7 +1919,7 @@ between holes there too. Nothing knows yet how high the machine can lift:
 a fixture taller than the machine can clear is not found until it is run.
 The links are planned with the cutter, its shank and its holder; the
 spindle's nose is planned round only where the operation keeps the rest of
-the tool clear of the material (`passes.holder`) or reads the machine's
+the tool clear of the stock (`passes.holder`) or reads the machine's
 speeds, as the paths read the machine nowhere else (decision 0070). CC117
 checks the nose either way.
 
@@ -2640,9 +2640,9 @@ library's from then on, in the app
 ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)); the command
 line reads the job file as it is, whatever the library holds.
 
-**Checking** sweeps everything above the flutes through the material, part and
+**Checking** sweeps everything above the flutes through the stock, part and
 stock as they stand, alongside every move, cutting nothing: where it would meet
-material is CC108, a failure, with the deepest it went and how far out of the
+the stock is CC108, a failure, with the deepest it went and how far out of the
 holder the tool would have to be to clear. Contact is actual, not by a
 clearance, and the body is taken twice the operation's tolerance (the job's,
 and smoothing's where it smooths) narrower: the wall one pass left and the tool
@@ -2658,11 +2658,11 @@ passes = { holder = { mode = "trim", shank_clearance = 1.0, holder_clearance = 5
 `pull-away`, `trim` or `fail`; the clearances are how near the shank and the
 holder may come (1 and 5 mm). A finish over the part (parallel,
 scallop, spiral, radial, morphed spiral) drops the rest of the tool onto the
-part and the material as one tool, and lifts the pass clear or cuts it out
+part and the stock as one tool, and lifts the pass clear or cuts it out
 there. Contour and flat, at fixed heights, trim. Adaptive and pocket clearing
 shrink what each level may clear by where the rest of the tool would meet the
-part above it, and trim where the levels above left material it would meet.
-Drilling skips a hole it cannot reach. Links lift over the material by the rest
+part above it, and trim where the levels above left stock it would meet.
+Drilling skips a hole it cannot reach. Links lift over the stock by the rest
 of the tool too, and stay down between passes only where it keeps clear. `fail` stops the operation at the first place it would meet
 anything.
 
@@ -2832,10 +2832,10 @@ of these on a machine's *Spindle* tab ([app.md](app.md#machine-library)).
 ### The chip each tooth takes
 
 Asked (`camcraft job --chips`), as a run cuts each operation into the
-simulated material, it reads, before
-each move cuts, which elements of the tool are in material and moving into
+simulated stock, it reads, before
+each move cuts, which elements of the tool are cutting and moving into
 it: its underside, at each cell of its footprint, and its side, round its
-rim. The side reads the material just outside the rim, and counts a cell
+rim. The side reads the stock just outside the rim, and counts a cell
 ahead of the tool only where the path, followed on from there, brings the
 tool over it to cut it, as the simulator would: a wall the tool runs beside,
 or stops short of, it never cuts, and how deep a cut is comes only from
@@ -2895,20 +2895,20 @@ diameters deep (one in aluminium) and is half at three; a full-width cut is
 noted past one diameter deep in steel and brass and half of one in
 aluminium. A metal has no grain, so CC240 is never raised for one.
 
-After each operation's line the run says what share of its time in material,
+After each operation's line the run says what share of its cutting time,
 and of its length, cuts a chip below, inside and above the window, and its
 largest chip and where (and, for an operation so long that its moves pass the
 4 294 967 295 samples a reading holds, how many moves past that were not read):
 
 ```text
-rough: chips at the feeds asked: in material 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, taken as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
+rough: chips at the feeds asked: cutting 3.3 min, of that time 100% below, 0% inside and 0% above the 0.124 to 0.174 mm window for a 6.00 mm bit in hardwood, taken as the stock does not say what it is made of, of that length 100%, 0% and 0%; largest 0.042 mm at X-8.578 Y2.946 Z7.000
 ```
 
 (`fixtures/jobs/slotted.camcraft`, its tool given two flutes, at the feed
 asked: 1500 mm/min at 18 000 rev/min is 0.042 mm a tooth), and the checks
-note an operation that clears material (adaptive clearing, 3D and 2D,
+note an operation that clears stock (adaptive clearing, 3D and 2D,
 pocket clearing, a 2D pocket, facing) and spends more than a quarter of its
-time in material with a chip under the window, where an edge is likely to rub
+cutting time with a chip under the window, where an edge is likely to rub
 rather than cut, naming the move longest so (CC238), and full-width cuts
 deeper than half the bit's diameter, where chips have no way out but up
 (CC239), the depth how deep what the cut takes stands everywhere across
@@ -2932,7 +2932,7 @@ wall pressing them in. So the note is for a stretch, at least as long as the
 bit is wide, that cuts a wall conventional turned 20° to 80° against the
 grain, and still there when the operation is done (a clearing pass's side,
 which its next pass takes away, is not counted): its share of the
-operation's length in material, and where the longest such stretch runs;
+operation's cutting length, and where the longest such stretch runs;
 the app marks it on the path and lists it in the analysis with the other
 notes. Round a disc it is two opposite quarters, a third
 of the edge. It is a flag, not a prediction: a board's grain wanders. A
@@ -2956,8 +2956,8 @@ chip thins, from published tool makers' tables (mild steel 1600 N/mm² and
 annealed tool steel 2450 and 0.23, aluminium 800 and 0.25, brass 740 and
 0.26).
 
-- The mean chip over the arc a tooth is in material,
-  `hm = fz (1 − cos φs) / φs`, `φs` the side's arc read from the material
+- The mean chip over the arc a tooth is cutting,
+  `hm = fz (1 − cos φs) / φs`, `φs` the side's arc read from the stock
   (`cos φs = 1 − 2 ae / D`), and the cutting force there,
   `kc = kc1 · hm^(−mc)`.
 - The power `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, the width `ae` the arc
@@ -2973,8 +2973,8 @@ annealed tool steel 2450 and 0.23, aluminium 800 and 0.25, brass 740 and
   0.7 of its diameter across, the shank above, carbide (600 GPa, as a tool
   that does not say its `material` is taken) or HSS (207 GPa).
 
-A move whose side meets no material cuts with its end alone: straight down,
-its power is that of as much of the tool's end as the material reaches, all
+A move whose side meets no stock cuts with its end alone: straight down,
+its power is that of as much of the tool's end as the stock reaches, all
 of a flat end and part of a point or a ball, at the speed down, its chip the
 feed along the end's normal: all of it on a flat end, the bottom of a ball
 and a bull nose's flat, and `fz · sin(point / 2)` on a drill's or a spot
@@ -3006,7 +3006,7 @@ notes it), and the checks note, never failing a job:
 
 - **CC251**: the cut asks more torque than the spindle has at its speed,
   where the machine says its `power`: the most asked, what the spindle has,
-  for how long of the time in material, and the most power and where. There
+  for how long of the cutting time, and the most power and where. There
   the spindle is likely to slow or stall.
 - **CC252**: the tool bends more at its tip than camcraft's limit: 0.025 mm
   in an operation that leaves stock for a later one (radial or axial), and
@@ -3036,37 +3036,37 @@ the measure's own definition give a limit, the checks note it past that.
 A note never fails a job, never stops a program being posted, and moves no
 program. Each note names its worst move, which the app goes to.
 
-- **Entries** (CC241): each helix or ramp entry that meets material, what
+- **Entries** (CC241): each helix or ramp entry that meets the stock, what
   it took, against the tool's own body sunk straight down from the highest
-  material under the entry to its foot. An entry opens room for the tool;
-  one that took less than the tool itself went down where the material was
+  stock under the entry to its foot. An entry opens room for the tool;
+  one that took less than the tool itself went down where the stock was
   already cut away. Straight plunges are left out: a plunge always takes
   its own shape.
 - **In air**: how long and how far each kind of fed move (cut, lead, link,
   ramp, helix, plunge, retract) goes through air. A figure only.
-- **Above the material** (CC242): how far each helix or ramp entry is fed
-  down before it meets material, against `linking.safe_distance`, how far
-  above the material the job asks the tool to stop rapiding and feed. Noted
+- **Above the stock** (CC242): how far each helix or ramp entry is fed
+  down before it meets the stock, against `linking.safe_distance`, how far
+  above the stock the job asks the tool to stop rapiding and feed. Noted
   past it by more than the reading can tell, a micron, and than the program
   can state, a step of its last place; the height is printed to as many
   places as tell it from the limit.
-- **Lifts** (CC243): each lift up out of the material, across and back down
+- **Lifts** (CC243): each lift up out of the stock, across and back down
   to where the tool comes back to it: the start of the first move after it
   that is not a plunge or a ramp, or partway down the first plunge or ramp
-  that meets material, as the reading finds it. A plunge or ramp through
-  air is part of the lift; one that meets material cuts from there on, and
+  that meets the stock, as the reading finds it. A plunge or ramp through
+  air is part of the lift; one that meets the stock cuts from there on, and
   none of its cutting is in the lift. Whether going straight across, level
-  at the higher of where it left and where it comes back to the material,
+  at the higher of where it left and where it comes back to the stock,
   would have lowered nothing in the simulated stock as it stood when the
   tool left, and it rose further above that line than
   `linking.safe_distance`: one that rose no more went no higher than it had
   to. What such lifts take, up, across and down to where each comes back to
-  the material, is what staying down could have saved at most. Noted for
+  the stock, is what staying down could have saved at most. Noted for
   each operation with any. One across below the stock's floor, through what
   holds the stock, is not one that could have stayed down, nor is one
   whose straight line across comes within a fixture's clearance.
 - **Which side** (CC244): the time the tool cuts climbing, conventional,
-  or both. An operation that finishes, all but those that clear material
+  or both. An operation that finishes, all but those that clear stock
   (pocket, adaptive, facing), is read at the surface it makes, as the
   grain's figures read it, wherever a ball's, a bullnose's, a V-bit's or a
   taper's shaped end cuts: each wall it leaves at its side, else the ground
@@ -3081,9 +3081,9 @@ program. Each note names its worst move, which the app goes to.
   where the chip is the point, is read from where what it takes lies: where
   a ball's, a bullnose's or a V-bit's end cuts, the side most of what that
   end cuts lies on; where only the tool's side cuts, as a flat cutter's
-  going along, the side its material is on; with the spindle turning
+  going along, the side its stock is on; with the spindle turning
   clockwise, as `M3` turns it, the right is climb, a tooth meeting the
-  material where its chip is thickest and leaving it at the wall, and with
+  stock where its chip is thickest and leaving it at the wall, and with
   a tool whose spindle turns counter-clockwise (`spindle =
   "counter-clockwise"`), the left. Noted where an operation is asked to cut
   one way and a pass, a run of cuts, spends more than half its cutting the
@@ -3091,15 +3091,15 @@ program. Each note names its worst move, which the app goes to.
   laid whichever way the one before it left the tool, as the lines of a
   grain finish go back and forth, is not held to the way asked and is not
   read for it: the way asked is its turns'.
-- **Turning back**: consecutive moves in material whose ways differ by
+- **Turning back**: consecutive cutting moves whose ways differ by
   more than a right angle, counted by the kind of move turned into, and how
-  much longer moves in material take on the machine than at the feeds
+  much longer cutting moves take on the machine than at the feeds
   asked. A figure only: an offset pocket turns back at every ring by design.
 - **A finish asked to rough** (CC245): how far an operation finishing a
-  surface (one that does not clear material and follows the part down)
+  surface (one that does not clear stock and follows the part down)
   cuts deeper than half its bit and than all of it. Noted where it cuts deeper than all of it. What a roughing leaves
   is not measured here.
-- **Entry feeds** (CC246): the share of an operation's time in material fed
+- **Entry feeds** (CC246): the share of an operation's cutting time fed
   at its ramp or plunge feed. Noted past half: the slow feed is doing most
   of the work. A drill is left out: its plunge is its cut.
 
@@ -3121,9 +3121,9 @@ with.
 | CC103 | fail    | a plunge or retract moves sideways                               |
 | CC104 | fail    | a feed does not suit its move (a plunge at cutting feed, say)    |
 | CC105 | fail    | a cutting descent plunges past the allowance                     |
-| CC106 | fail    | simulator: a rapid touched material                              |
+| CC106 | fail    | simulator: a rapid touched the stock                             |
 | CC107 | fail    | simulator: the finished stock is below the part (a gouge)        |
-| CC108 | fail    | simulator: the shank, holder or spindle nose met the material    |
+| CC108 | fail    | simulator: the shank, holder or spindle nose met the stock       |
 | CC109 | fail    | a sheet left a copy of a model out, or could not be arranged     |
 | CC110 | fail    | a model stands above or below its sheet                          |
 | CC111 | fail    | the tool comes within an avoided surface's clearance             |
@@ -3135,13 +3135,13 @@ with.
 | CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
 | CC118 | fail    | an operation's spindle speed is outside the speeds the machine's spindle turns at |
 | CC119 | fail    | an operation's tool turns counter-clockwise on a spindle that cannot reverse |
-| CC120 | fail    | an operation goes straight down into material with a tool that says it does not cut at its centre: where first, how deep at most, what to change |
+| CC120 | fail    | an operation goes straight down into the stock with a tool that says it does not cut at its centre: where first, how deep at most, what to change |
 | CC201 | warn    | spans hit the refinement limit                                   |
 | CC202 | warn    | plunges that do not start above the surface                      |
 | CC203 | note    | spans stopped at a surface discontinuity                         |
 | CC204 | note    | passes broken at a wall or steep face                            |
 | CC205 | warn    | roughing found nothing to clear                                  |
-| CC206 | note    | material left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
+| CC206 | note    | stock left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
 | CC207 | warn    | a profile's or pocket's area not cut: its floor is not below the top |
 | CC208 | warn    | adaptive clearing left an area it had no room to go down into    |
 | CC209 | warn    | a finishing strategy found nothing to finish                     |
@@ -3173,18 +3173,18 @@ with.
 | CC235 | note    | bands of a 3D spiral blended before every edge was flipped to Delaunay |
 | CC236 | note    | cuts well under the feed they ask for on the machine, and how much at under half of it |
 | CC237 | note    | feeds faster than the machine's axes go, timed at their top speed |
-| CC238 | note    | an operation clearing material more than a quarter of its time in material with a chip under the bit's window |
+| CC238 | note    | an operation clearing stock more than a quarter of its cutting time with a chip under the bit's window |
 | CC239 | note    | full-width cuts deeper than half the bit's diameter (a metal's own depth: one diameter in steel and brass) |
 | CC240 | note    | walls cut conventional 20° to 80° against the stock's grain, the longest stretch at least the bit's width |
 | CC241 | note    | helix or ramp entries that took less than the tool's own body sunk as deep |
-| CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet material |
+| CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet the stock |
 | CC243 | note    | lifts that could have stayed down: straight across would have cut nothing |
 | CC244 | note    | passes held to a way asked that spend more than half their cutting the other way, cutting on both sides counting as not |
 | CC245 | note    | a finishing operation cutting deeper than its whole bit           |
-| CC246 | note    | more than half the time in material at the ramp or plunge feed    |
+| CC246 | note    | more than half the cutting time at the ramp or plunge feed        |
 | CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
-| CC248 | note    | adaptive clearing left material the tool could reach, level by level, with where and why |
-| CC249 | note    | a setup's fixtures made an operation leave material: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
+| CC248 | note    | adaptive clearing left stock the tool could reach, level by level, with where and why |
+| CC249 | note    | a setup's fixtures made an operation leave stock: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
 | CC250 | note    | an operation's tool asks for coolant the machine does not have   |
 | CC251 | note    | a cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
 | CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
@@ -3193,7 +3193,7 @@ with.
 | CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased |
 | CC299 | warn    | a warning from reading the model                                 |
 
-**CC206** is the setup's: what material stands more than 1 mm over the part
+**CC206** is the setup's: what stock stands more than 1 mm over the part
 (in a metal, more than two simulation cells or 0.1 mm, whichever is more, and
 it says which) when its operations are done, whoever left it and why, as the simulator finds
 it. It counts stock an operation was to leave thicker than that, and the
@@ -3206,8 +3206,8 @@ across as well as down, within the same reach: beside a steep wall, where the
 part within the reach stands more than 1 mm above a column, the column is
 measured from the highest the part comes there, since a cell straddling the
 top of the wall holds the wall's height while its own is a point down the
-face; elsewhere from the column's own height. Material above the wall's top,
-or wider than the reach, is still counted; material within the reach of a
+face; elsewhere from the column's own height. Stock above the wall's top,
+or wider than the reach, is still counted; stock within the reach of a
 steep face, at its top or in a fillet at its foot, is not.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
@@ -3221,7 +3221,7 @@ pieces.
 ([decision 0066](decisions/0066-adaptive-clearing-without-hacks.md)). CC247 names
 each guard, cap or fallback that changed the path, a pass ended going round on
 the spot, a way round given up at a cap, a start given up, a pass end left
-against the material with no room to stand off and the like, with how often
+against the stock with no room to stand off and the like, with how often
 and where it was first hit: where it is, the part or the load is one adaptive
 clearing does not clear as it is meant to there. CC248 tells what the tool
 could reach and left, worth a pass by the job's tolerance (wider than it) and
@@ -3246,17 +3246,17 @@ or on a machine that reverses. CC250 notes a tool asking for flood or mist
 coolant the machine does not have, and says what it has: the program still
 asks for it as written, and the tool cuts without it.
 
-**CC120** fails an operation that goes straight down into material with a
+**CC120** fails an operation that goes straight down into the stock with a
 tool whose `centre_cutting = false`: such a tool has no edge at the middle of
 its end and breaks. It is read from the path as made: the run reads the
-material under the inner half of the tool's diameter as each move steeper
+stock under the inner half of the tool's diameter as each move steeper
 than ten down to one across cuts, so a plunge into air, or into a hole an
 earlier operation cut, passes, and one less deep than the job's tolerance is
 not counted. It says where the first is, how deep the deepest went, and what
 to change: to enter by helix or ramp (Linking, Entry), or, where no helix or
 ramp had room, to clear room first with a smaller tool, or to cut with a tool
 that cuts at its centre. Checked again without a run, it cannot read the
-material, and takes every move straight down to be into it, saying so. A
+stock, and takes every move straight down to be into it, saying so. A
 tool that does not say whether it cuts at its centre is not checked.
 
 ```toml
@@ -3300,7 +3300,7 @@ where.
 **CC116** fails a setup that starts from what another left (`starts_from`)
 when that setup, or any setup it starts from in turn, did not pass its own
 checks. The setup still runs and can be played back, but it is planned and
-checked against material that is not to be cut as it stands, so its program
+checked against stock that is not to be cut as it stands, so its program
 is not to be run and is not posted; the check names the setups to make pass
 first. A setup that starts from fresh blocks has no CC116.
 
@@ -3325,12 +3325,12 @@ every move the program feeds on, as it is posted, the job's cutter shrunk all
 round by the tolerance and the smoothing tolerance must keep out of the part as
 the setup means to leave it, which is asked exactly, triangle by triangle, with
 nothing sampled. Nothing
-about it depends on the simulated material: a feature narrower than three cells
+about it depends on the simulated stock: a feature narrower than three cells
 of the stock's grid, or a cut a cell into a part's outline, is found as surely
 on a full sheet as on a small block ([simulation.md](simulation.md#what-each-check-can-see)).
 It names the first move that goes in, where, and how far past the tolerance. A
 drilling operation whose drill is wider than a hole says so. CC107 stays a
-second opinion from the material. **CC226** says where an operation cut into
+second opinion from the stock. **CC226** says where an operation cut into
 the stock it was asked to leave, its own or a group of faces' own: not a ruined
 part, but not what was asked. A cut into the part on purpose is declared by the
 job, never taken from what a strategy reports: stock to leave below nothing is
@@ -3355,7 +3355,7 @@ does not break a ring there but goes down from one ring onto the next along the
 ring, as a ramp; a strategy whose passes stay on their levels (contour, flat,
 pocket clearing, the 2D pocket, profile and facing) has no such drop of its own,
 and the setting is how far a link that stays down may fall before it lifts and
-how far it may go through material standing above it. A drill's feed down is a
+how far it may go through stock standing above it. A drill's feed down is a
 plunge, not a cut, and its moves are its own, so drilling has no
 `max_cut_step` either: it is not shown, and a job that gives one keeps it as
 written while its check uses the default. Adaptive clearing has no
@@ -3470,17 +3470,17 @@ camcraft compare job.camcraft --setup top face=face.nc drill=drill.nc
 ```
 
 It runs the setup (the job's first unless `--setup` names one), then cuts each
-program given as `OPERATION=PROGRAM` from the material camcraft had before that
+program given as `OPERATION=PROGRAM` from the stock camcraft had before that
 operation, with the operation's tool, and prints what each program
 does as read back (moves, arcs, distance fed and at rapid, minutes feeding,
 plunges, the lowest it goes), how much each removed and left on the part, the
-gouges the run's own check finds in each, and how the material differs, column
+gouges the run's own check finds in each, and how the stock left differs, column
 by column, with a map of where. Columns within `--tolerance` of each other (the
 job's tolerance unless given) are alike. A program given is read as a
 Fanuc-style controller (Masso, Haas, Centroid) reads it.
 
 `picture` draws a setup as a run leaves it, as a PNG file, with no window
-and no graphics card: the material, coloured where it is left over or cut
+and no graphics card: the stock, coloured where it is left over or cut
 into the part, the paths, the part and the stock's box, from above, a side,
 the front right corner or underneath, with a legend and a scale bar. It
 writes nothing else
@@ -3621,7 +3621,7 @@ out canonically: its machine's post (a built-in by its name and, above 1, its
 machine (by name and as it is, but for its post and its `tool_numbers`; one
 that says nothing else but its post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
-one written (each one before it cuts the material it cuts), the tools they
+one written (each one before it cuts the stock it cuts), the tools they
 name, each under the number the machine gives it
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)), the layouts
 it holds, whole, their parts where they stand and their stocks, and each
