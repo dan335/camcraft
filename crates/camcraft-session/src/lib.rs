@@ -20,6 +20,7 @@
 //! what happened as data (`notes` and `warnings`), and each front end presents it
 //! in its own way.
 
+mod below_stock;
 #[cfg(test)]
 mod build_name;
 pub mod checks;

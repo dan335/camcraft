@@ -83,7 +83,7 @@ the ball's radius, 3 mm for a 6 mm ball, 1.93 mm² in section; round a slope
 less. It is not a ring of uncut wall: above the fillet the wall is finished
 down to it, as the pictures show. On the trial jobs the finish now removes
 563 mm³ less round the STEP cone and the STL wedge, and 877 mm³ less round
-the six shapes, which is that fillet; the material left more than 1 mm over
+the six shapes, which is that fillet; the stock left more than 1 mm over
 the part (CC206) is the same before and after. To cut the foot sharp, a
 flat or bull-nosed tool, or a contour, finishes the wall's foot.
 

@@ -29,6 +29,22 @@ nothing past them, keeps its way. Programs with a flat finish cut from the
 outside in may change: post them again
 ([decision 0106](docs/decisions/0106-flat-rings-climb.md)).
 
+**Programs no longer cut below the stock's bottom.** A finish of parallel
+lines, a spiral or radial spokes round a model standing on the stock's
+bottom could cut below it, into the bed. Beside a foot with nothing round
+it, the tool rested against the foot's edge with its tip lower than the
+foot, by up to the tool's radius. One program went 2 mm into the bed, and
+no check said so. Such a finish now stops at its Bottom, which is the
+models' bottom where none is given, and its leads stay above it too. This
+holds for every finish laid over the part: parallel, spiral, radial,
+morphed spiral, pencil, project and morph. A new warning, CC256, says when
+any program goes below the stock's bottom where nothing in the job asks it
+to. A cut-out with a Bottom below the stock, and a hole drilled through, are
+asked for, so they get no warning
+([decision 0104](docs/decisions/0104-nothing-below-the-stock-unasked.md)).
+A program changes only where its finish, or a lead onto or off it, went
+below its Bottom.
+
 **Every program says where its work zero is.** Two comment lines under
 the program's header say where the zero is, on which work offset, and where
 Z0 is against the stock, in numbers you can check with the tool. Where Z0 is

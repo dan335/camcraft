@@ -231,6 +231,8 @@ pub fn check(
     let metal = job.setups.get(setup).and_then(|s| job.metal_of(s));
     // The machine where it says how it moves: its name.
     let moving = crate::timing::motion_of(job, machine).map(|(name, _)| name);
+    // Where the setup's stock and models stand: CC256.
+    let heights = prepared.heights();
     // Only what has paths: an operation left out of the run has nothing to check.
     let per_op: Vec<Group> = operations
         .par_iter()
@@ -244,6 +246,13 @@ pub fn check(
                 .and_then(|t| t.build().ok())
                 .and_then(|t| EffectiveTool::of(&t, Allowance::none()).ok());
             let mut findings = operation_findings(op, tool.as_ref(), &cutter, job.tolerance);
+            // CC256, where it goes below the stock's bottom unasked.
+            let floor = crate::below_stock::floor(op, &heights);
+            findings.extend(crate::below_stock::finding_of(
+                &op.path,
+                (floor, heights.stock_bottom),
+                job.tolerance,
+            ));
             // CC112, and CC226 where it was to leave stock.
             if let Some(spec) = spec {
                 findings.extend(part_kept(job, spec, op, meant.as_ref(), (prepared, bodies)));

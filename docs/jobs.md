@@ -685,7 +685,14 @@ the clearance (where the tool arrives and leaves, 10 mm over the stock), the
 retract height (`heights.retract`, each height a `ref` it is measured from and
 an `offset` above it, 5 mm over the stock's top: where a full retraction goes,
 and the highest a strategy that stays down lifts) and the top and bottom it
-cuts between. Its feeds are `passes.feed` (cutting, 1200 mm/min),
+cuts between. A finish laid over the part (parallel, spiral, radial,
+morphed spiral, pencil, project or morph) never goes below its Bottom: the
+Bottom given, or else the models' bottom. Its leads stay above it too. A
+tool dropped beside a foot that stands on nothing would otherwise rest on
+its side against the foot's edge, its tip below the foot by up to its
+radius, which is the bed where the model stands on the stock's bottom
+([decision 0104](decisions/0104-nothing-below-the-stock-unasked.md)). Such
+a finish is kept below its Top only where a Top is given. Its feeds are `passes.feed` (cutting, 1200 mm/min),
 `linking.plunge_feed` (straight down into the stock, 300) and
 `linking.retract_feed` (up out of a cut, 1500), and its spindle speed
 `passes.rpm`, the tool's where it is left out. `passes.max_cut_step` (0.5 mm)
@@ -3197,6 +3204,7 @@ with.
 | CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, a drill's band for a drill, and the spindle speeds inside it |
 | CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
 | CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased |
+| CC256 | warn    | the tool goes below the stock's bottom, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3271,6 +3279,23 @@ kind = "flat"
 diameter = 10.0
 centre_cutting = false
 ```
+
+**CC256** warns of an operation whose tool goes below the stock's bottom,
+into the bed, a spoilboard or whatever the stock stands on, where nothing
+in the job asks it to
+([decision 0104](decisions/0104-nothing-below-the-stock-unasked.md)). Two
+settings ask for it. A Bottom given below the stock's bottom asks for it,
+as a cut-out's does to go through the stock. A drilling's `break_through`
+asks for it too, for a hole through the part. Down to that depth the check
+says nothing, and the drilling says itself how far its holes go below the
+stock's bottom. The check reads the path itself, every move of it, and an
+arc by its lowest point. A move counts once it is deeper than the job's
+tolerance, or a hundredth of a millimetre where that is less. It says how
+deep the tool goes, about how much of the path is down there, and where the
+first such move goes. It is a warning, not a failure, since the stock may
+stand on a spoilboard or on parallels that the job does not know of. Look
+at the path there, and give the operation a Bottom no lower than the
+stock's bottom.
 
 **CC254** notes, in a metal, a tool asking for coolant other than the metal
 wants for a tool made of what it is (its `material`, carbide where it does
