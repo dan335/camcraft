@@ -1,25 +1,112 @@
-//! A model's measures as a person reads them: the lines the model's panel
-//! shows and the command line logs, already worded, in the job's unit.
+//! A model's measures as a person reads them: the rows the model's panel
+//! shows and the lines the command line logs, already worded, in the job's
+//! unit. A line is its row's label and value, joined by a colon, so the two
+//! say the same.
 
 use camcraft_core::job::LengthUnit;
 use camcraft_geom::measure::{Corners, Measures};
 
 use super::Model;
 
-impl Model {
-    /// What it measures for choosing a tool, a line for each thing, worded
-    /// for a person and in `unit`, the job's ([`measure_lines`]). Worked out now
-    /// where it has not been.
-    pub fn measure_lines(&self, unit: LengthUnit) -> Vec<String> {
-        self.measures().map_or_else(
-            || vec!["Nothing to measure: the model has no faces".to_string()],
-            |m| measure_lines(m, unit),
-        )
+/// What a row of a model's measures is about, for its help.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeasureKind {
+    /// The tightest rounded corner between two walls, or that there is none.
+    WallCorners,
+    /// How many corners between two walls have no rounding.
+    SharpWallCorners,
+    /// Where walls meet the floor.
+    FloorCorners,
+    /// The tightest hollow curve that is no corner, as a bowl's side.
+    HollowCurve,
+    /// The smallest hole, or that there is none.
+    Holes,
+    /// The deepest pocket, or that there is none.
+    Pockets,
+    /// How far below the top the lowest point is.
+    LowestPoint,
+    /// A model with nothing to measure.
+    Nothing,
+}
+
+/// One thing a model measures, as a person reads it: a short label and what
+/// it comes to, lengths in the job's unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasureRow {
+    /// What it is about.
+    pub kind: MeasureKind,
+    /// Its label: "Deepest pocket".
+    pub label: &'static str,
+    /// What it comes to: "12 mm deep, 5.75 mm wide".
+    pub value: String,
+}
+
+impl MeasureRow {
+    fn new(kind: MeasureKind, label: &'static str, value: impl Into<String>) -> Self {
+        Self {
+            kind,
+            label,
+            value: value.into(),
+        }
+    }
+
+    /// The row as a line: its label, a colon, and its value.
+    pub fn line(&self) -> String {
+        format!("{}: {}", self.label, self.value)
     }
 }
 
-/// `m` as a person reads it, a line for each thing, lengths in `unit`.
-/// A figure estimated from triangles, not read from an exact face, says
+impl Model {
+    /// What it measures for choosing a tool, a row for each thing, worded
+    /// for a person and in `unit`, the job's ([`measure_rows`]). Worked out
+    /// now where it has not been.
+    pub fn measure_rows(&self, unit: LengthUnit) -> Vec<MeasureRow> {
+        rows_of(self.measures(), unit)
+    }
+
+    /// [`Model::measure_rows`] as lines, each its label and its value.
+    pub fn measure_lines(&self, unit: LengthUnit) -> Vec<String> {
+        self.measure_rows(unit)
+            .iter()
+            .map(MeasureRow::line)
+            .collect()
+    }
+
+    /// Whether its measures have been worked out.
+    pub fn is_measured(&self) -> bool {
+        self.measured.0.get().is_some()
+    }
+
+    /// [`Model::measure_rows`] where they have been worked out already,
+    /// without working them out: `None` where they have not been. For the
+    /// window, which works them out on another thread and must never wait.
+    pub fn measured_rows(&self, unit: LengthUnit) -> Option<Vec<MeasureRow>> {
+        self.measured.0.get().map(|m| rows_of(m.as_ref(), unit))
+    }
+}
+
+/// The rows of `m`, or the one that says there is nothing to measure.
+fn rows_of(m: Option<&Measures>, unit: LengthUnit) -> Vec<MeasureRow> {
+    m.map_or_else(
+        || {
+            vec![MeasureRow::new(
+                MeasureKind::Nothing,
+                "Nothing to measure",
+                "the model has no faces",
+            )]
+        },
+        |m| measure_rows(m, unit),
+    )
+}
+
+/// `m` as lines a person reads, each a row's label and value
+/// ([`measure_rows`]).
+pub fn measure_lines(m: &Measures, unit: LengthUnit) -> Vec<String> {
+    measure_rows(m, unit).iter().map(MeasureRow::line).collect()
+}
+
+/// `m` as a person reads it, a row for each thing, lengths in `unit`. A
+/// figure estimated from triangles, not read from an exact face, says
 /// "about". Only what helps choose a tool is said:
 ///
 /// - the tightest corner between two walls, which a tool must be no wider
@@ -32,7 +119,11 @@ impl Model {
 /// - the deepest pocket, how deep and how wide;
 /// - how far below the top the lowest point is, which says how far a tool
 ///   must reach.
-pub fn measure_lines(m: &Measures, unit: LengthUnit) -> Vec<String> {
+///
+/// Each label is short, so a row reads in the model's panel beside the
+/// others: "Tightest wall corner", not "Tightest corner between two walls".
+pub fn measure_rows(m: &Measures, unit: LengthUnit) -> Vec<MeasureRow> {
+    use MeasureKind as K;
     let length = |mm: f64, exact: bool| {
         let text = length_in(mm, unit);
         if exact { text } else { format!("about {text}") }
@@ -41,30 +132,43 @@ pub fn measure_lines(m: &Measures, unit: LengthUnit) -> Vec<String> {
 
     let walls = &m.walls;
     match walls.smallest {
-        Some(r) if walls.smallest_count > 1 => out.push(format!(
-            "Tightest corner between two walls: radius {}, {} of them",
-            length(r.radius, r.exact),
-            walls.smallest_count
+        Some(r) if walls.smallest_count > 1 => out.push(MeasureRow::new(
+            K::WallCorners,
+            "Tightest wall corner",
+            format!(
+                "radius {}, {} of them",
+                length(r.radius, r.exact),
+                walls.smallest_count
+            ),
         )),
-        Some(r) => out.push(format!(
-            "Tightest corner between two walls: radius {}",
-            length(r.radius, r.exact)
+        Some(r) => out.push(MeasureRow::new(
+            K::WallCorners,
+            "Tightest wall corner",
+            format!("radius {}", length(r.radius, r.exact)),
         )),
-        None if walls.sharp == 0 => out.push("Corners between two walls: none".to_string()),
+        None if walls.sharp == 0 => {
+            out.push(MeasureRow::new(K::WallCorners, "Wall corners", "none"));
+        }
         None => {}
     }
     if walls.sharp > 0 {
-        out.push(format!("Sharp corners between two walls: {}", walls.sharp));
+        out.push(MeasureRow::new(
+            K::SharpWallCorners,
+            "Sharp wall corners",
+            walls.sharp.to_string(),
+        ));
     }
 
-    out.push(format!(
-        "Where walls meet the floor: {}",
-        floor(&m.feet, &length)
+    out.push(MeasureRow::new(
+        K::FloorCorners,
+        "Floor corners",
+        floor(&m.feet, &length),
     ));
     if let Some(r) = m.hollows.smallest {
-        out.push(format!(
-            "Tightest hollow curve: radius {}",
-            length(r.radius, r.exact)
+        out.push(MeasureRow::new(
+            K::HollowCurve,
+            "Tightest hollow curve",
+            format!("radius {}", length(r.radius, r.exact)),
         ));
     }
 
@@ -82,25 +186,31 @@ pub fn measure_lines(m: &Measures, unit: LengthUnit) -> Vec<String> {
             } else {
                 format!("{} holes", m.holes.count)
             };
-            format!(
-                "Smallest hole: {} across, {holes}, {through}",
-                length(h.diameter, h.exact)
+            MeasureRow::new(
+                K::Holes,
+                "Smallest hole",
+                format!("{} across, {holes}, {through}", length(h.diameter, h.exact)),
             )
         }
-        None => "Holes: none".to_string(),
+        None => MeasureRow::new(K::Holes, "Holes", "none"),
     });
 
     out.push(match m.deepest {
-        Some(p) => format!(
-            "Deepest pocket: {} deep, {} wide",
-            length_in(p.depth, unit),
-            length_in(p.width, unit)
+        Some(p) => MeasureRow::new(
+            K::Pockets,
+            "Deepest pocket",
+            format!(
+                "{} deep, {} wide",
+                length_in(p.depth, unit),
+                length_in(p.width, unit)
+            ),
         ),
-        None => "Pockets: none".to_string(),
+        None => MeasureRow::new(K::Pockets, "Pockets", "none"),
     });
-    out.push(format!(
-        "Lowest point: {} below the top",
-        length_in(m.below_top, unit)
+    out.push(MeasureRow::new(
+        K::LowestPoint,
+        "Lowest point",
+        format!("{} below the top", length_in(m.below_top, unit)),
     ));
     out
 }
@@ -108,7 +218,7 @@ pub fn measure_lines(m: &Measures, unit: LengthUnit) -> Vec<String> {
 /// How walls meet the floor, said of `feet`.
 fn floor(feet: &Corners, length: &dyn Fn(f64, bool) -> String) -> String {
     match (feet.smallest, feet.sharp) {
-        (None, 0) => "no corner".to_string(),
+        (None, 0) => "none".to_string(),
         (None, _) => "sharp".to_string(),
         (Some(r), 0) => format!("rounded, radius {}", length(r.radius, r.exact)),
         (Some(r), _) => format!(
@@ -147,8 +257,8 @@ mod tests {
         assert_eq!(
             block.measure_lines(LengthUnit::Mm),
             [
-                "Tightest corner between two walls: radius 6 mm, 4 of them",
-                "Where walls meet the floor: sharp",
+                "Tightest wall corner: radius 6 mm, 4 of them",
+                "Floor corners: sharp",
                 "Smallest hole: 6 mm across, 3 holes, none through",
                 "Deepest pocket: 12 mm deep, 5.75 mm wide",
                 "Lowest point: 12 mm below the top",
@@ -157,7 +267,7 @@ mod tests {
         let lines = block.measure_lines(LengthUnit::Inch);
         assert_eq!(
             lines.first().map(String::as_str),
-            Some("Tightest corner between two walls: radius 0.2362 in, 4 of them")
+            Some("Tightest wall corner: radius 0.2362 in, 4 of them")
         );
 
         let ops_3d = crate::model::load_model(&fixture("ops_3d.step"), None, None, 0.05).unwrap();
@@ -166,10 +276,9 @@ mod tests {
             lines.get(..3),
             Some(
                 &[
-                    "Tightest corner between two walls: radius 5 mm".to_string(),
-                    "Sharp corners between two walls: 3".to_string(),
-                    "Where walls meet the floor: sharp in places, elsewhere rounded, radius 4 mm"
-                        .to_string(),
+                    "Tightest wall corner: radius 5 mm".to_string(),
+                    "Sharp wall corners: 3".to_string(),
+                    "Floor corners: sharp in places, elsewhere rounded, radius 4 mm".to_string(),
                 ][..]
             ),
             "{lines:#?}"
@@ -187,8 +296,32 @@ mod tests {
         assert!(
             lines
                 .first()
-                .is_some_and(|l| l.starts_with("Tightest corner between two walls: radius about ")),
+                .is_some_and(|l| l.starts_with("Tightest wall corner: radius about ")),
             "{lines:#?}"
+        );
+    }
+
+    /// The panel's rows and the command line's lines say the same: each line
+    /// is a row's label and value. A model not yet measured has no rows to
+    /// show until it is, and measuring it gives them.
+    #[test]
+    fn rows_are_the_lines_and_wait_until_measured() {
+        let block = crate::model::load_model(&fixture("ops_block.step"), None, None, 0.05).unwrap();
+        assert_eq!(block.measured_rows(LengthUnit::Mm), None);
+        let rows = block.measure_rows(LengthUnit::Mm);
+        assert_eq!(block.measured_rows(LengthUnit::Mm).as_ref(), Some(&rows));
+        let lines: Vec<String> = rows.iter().map(MeasureRow::line).collect();
+        assert_eq!(lines, block.measure_lines(LengthUnit::Mm));
+        let kinds: Vec<MeasureKind> = rows.iter().map(|r| r.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                MeasureKind::WallCorners,
+                MeasureKind::FloorCorners,
+                MeasureKind::Holes,
+                MeasureKind::Pockets,
+                MeasureKind::LowestPoint,
+            ]
         );
     }
 
@@ -201,9 +334,7 @@ mod tests {
         let bowl = crate::model::load_model(&fixture("bowl_01.step"), None, None, 0.05).unwrap();
         let lines = bowl.measure_lines(LengthUnit::Mm);
         assert!(
-            lines
-                .iter()
-                .any(|l| l == "Where walls meet the floor: no corner"),
+            lines.iter().any(|l| l == "Floor corners: none"),
             "{lines:#?}"
         );
         assert!(

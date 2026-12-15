@@ -24,7 +24,7 @@ use crate::fingerprint::content_of;
 use crate::{SessionError, fs};
 
 mod measures;
-pub use measures::measure_lines;
+pub use measures::{MeasureKind, MeasureRow, measure_lines, measure_rows};
 
 /// A model, loaded and measured: as its file has it, or a part of a layout,
 /// placed where the layout puts it.
@@ -1025,8 +1025,8 @@ mod tests {
             let lines = m.measure_lines(LengthUnit::Mm);
             let tube = matches!(shape, Shape::Tube { .. });
             let want = [
-                "Corners between two walls: none",
-                "Where walls meet the floor: no corner",
+                "Wall corners: none",
+                "Floor corners: none",
                 if tube {
                     "Smallest hole: 30 mm across, 1 hole, through"
                 } else {

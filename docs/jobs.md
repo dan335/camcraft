@@ -3500,19 +3500,21 @@ programs that failed a check, `1` a check failed (and, with `--post` or
 ### What a model measures
 
 A model's measures help you choose a tool before anything is made. `job` and
-`post` log them for each model. With `--json`, the report gives the same
+`post` log them for each model, and the model's panel in the app shows the
+same lines as rows, under *Measured from above*. With `--json`, the report gives the same
 figures under `models`. [docs/command-line.md](command-line.md#a-model-models)
 lists its keys, and [decision 0100](decisions/0100-a-models-measures.md) says
 how they are found. Each model is measured as it lies in the job, turned and
 scaled as the job says, and seen from above, as the tool comes down.
 
-- **The tightest corner between two walls.** A round corner between two
-  walls has a radius. A tool with a larger radius cannot cut that corner
-  fully. The line gives the smallest radius and how many corners have it.
-- **Sharp corners between two walls.** No round tool cuts these square. The
-  line says how many there are.
-- **Where walls meet the floor.** The corner at the bottom of a wall is sharp
-  or rounded. A sharp one needs a flat end to cut it square. A rounded one
+- **Tightest wall corner.** A round corner between two walls has a radius.
+  A tool with a larger radius cannot cut that corner fully. The line gives
+  the smallest radius and how many corners have it.
+- **Sharp wall corners.** These are corners between two walls with no
+  rounding. No round tool cuts them square. The line says how many there
+  are.
+- **Floor corners.** The corner where a wall meets the floor is sharp or
+  rounded. A sharp one needs a flat end to cut it square. A rounded one
   fits a round end of that radius or less.
 - **The tightest hollow curve.** A curved surface that is no corner, such as
   a bowl's side, fits any round end up to this radius. The line is there only
@@ -3534,9 +3536,9 @@ Only corners a tool coming down from above can reach are counted.
 `camcraft job examples/rail-jig.camcraft` logs this for its model:
 
 ```
-sled_base: Tightest corner between two walls: radius 2.54 mm, 44 of them
-sled_base: Sharp corners between two walls: 1
-sled_base: Where walls meet the floor: sharp in places, elsewhere rounded, radius 1.27 mm
+sled_base: Tightest wall corner: radius 2.54 mm, 44 of them
+sled_base: Sharp wall corners: 1
+sled_base: Floor corners: sharp in places, elsewhere rounded, radius 1.27 mm
 sled_base: Smallest hole: 3.17 mm across, 12 holes, all through
 sled_base: Pockets: none
 sled_base: Lowest point: 58.17 mm below the top
