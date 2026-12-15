@@ -352,7 +352,7 @@ mod drawn {
     }
 
     /// Four runs generating, one with a long name, over views from the
-    /// least window's to a wide one's: each row's Stop is wholly inside the
+    /// least window's, 120 points, to a wide one's: each row's Stop is wholly inside the
     /// overlay, keeping its size, and every text drawn in the overlay is
     /// inside it and apart from every other.
     #[test]
@@ -369,7 +369,10 @@ mod drawn {
             lingering: false,
         };
         let mut sizes = Vec::new();
-        for width in [100.0, 122.0, 160.0, 240.0, 400.0, 900.0] {
+        // The harness's panel keeps 8 points each side: 136 gives a view
+        // 120 points wide, as the least window's is beside the side panels
+        // at their opening widths.
+        for width in [136.0, 160.0, 240.0, 400.0, 900.0] {
             let strip = strip.clone();
             let mut fonts = false;
             let mut h = Harness::builder()
