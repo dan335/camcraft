@@ -367,10 +367,7 @@ pub(crate) fn line(
         ),
     };
     if chips.in_material() <= 0.0 {
-        return Some(format!(
-            "{}: chips: its tool met no stock{unread}",
-            op.name
-        ));
+        return Some(format!("{}: chips: its tool met no stock{unread}", op.name));
     }
     let pct = |v: f64| format!("{:.0}%", 100.0 * v);
     let (time, length) = (chips.seconds, chips.length);

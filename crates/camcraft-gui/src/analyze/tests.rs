@@ -141,10 +141,7 @@ fn the_figures_agree_with_the_runs_report() {
         })
         .collect();
     let chips = s.chips.as_ref().unwrap();
-    let minutes: Vec<f64> = lines
-        .iter()
-        .map(|l| number_after(l, "cutting "))
-        .collect();
+    let minutes: Vec<f64> = lines.iter().map(|l| number_after(l, "cutting ")).collect();
     let all: f64 = minutes.iter().sum();
     assert!((s.material.unwrap() / 60.0 - all).abs() <= 0.05 * 2.0 + 1e-9);
     for (j, state) in STATES.iter().enumerate() {

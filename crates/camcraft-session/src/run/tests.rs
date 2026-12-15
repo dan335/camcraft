@@ -1414,7 +1414,7 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
         [
             "CC116 setup bottom: starts from what 'finish' left, which did not pass its checks: \
              do not run this program (this setup is planned and checked against the \
-             material 'finish' left; make 'finish' pass first)"
+             stock 'finish' left; make 'finish' pass first)"
         ]
     );
     assert!(matches!(gate(&bottom, false), Err(SessionError::Refused)));
