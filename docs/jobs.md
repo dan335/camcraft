@@ -1568,6 +1568,26 @@ comes to those corners in that order and cuts nothing first. It costs time:
 in the trials a contour of six levels took 11% to 29% longer and a profile
 of two levels 15% to 36%.
 
+On a finish set to cut both ways it also chooses which way each stretch
+against the grain is cut, so that the edge climbs there and presses the
+fibres in rather than lifting them
+([decision 0107](decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md)).
+A ring is cut the way that puts more of its length against the grain
+climbing. What a ring or a line would still cut conventional against the
+grain is cut on its own, backwards: the tool goes over the stock to the
+stretch's far end, comes down as the finish comes down onto any pass, cuts
+back over it, and goes back over it to carry on. Each stretch reaches a
+tool's radius past its ends, so the leads fall on ground either way would
+do. Where turning a whole line lifts fewer times, or as often and goes less
+far, the line is turned instead. A strategy's own ramp onto a ring, a ramp
+finish's pass down a wall and ground that is conventional either way are
+never turned. This covers scallop, contour, ramp, pencil, spiral, morphed
+spiral, radial, project and morph set to both ways, and parallel; the flat
+finish, the 3D spiral and the grain finish are not turned. It costs lifts:
+in the trials a scallop took no longer, lines 7% to 14% longer on a bowl and
+an oval and up to 43% on a small dish, and spokes and spirals up to 20%.
+A finish set to one way is not changed.
+
 It needs a stock whose `material` gives a `grain` (not a metal), level in
 the setup: on without one it changes nothing, and CC255 says so and why.
 

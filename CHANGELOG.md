@@ -183,6 +183,23 @@ warns that nothing was eased. Programs with the switch off do not change.
 - The run's line for an operation says how much was eased and how much
   longer it takes.
 
+**Use grain direction now makes a finish that cuts both ways climb against
+the grain.** A ring is cut the way that climbs more of it where the grain
+rises into the surface, and what a ring or a line would still cut
+conventional there is cut on its own, from its other end, so the edge
+presses the fibres in rather than lifting them. It covers scallop, parallel,
+radial, spiral, morphed spiral, pencil, contour, ramp, project and morph
+set to both ways; a finish set to one way, the flat finish, the 3D spiral
+and the grain finish are not changed. It costs lifts, and time: on the trial
+parts a scallop took no longer, lines 7% to 43% longer, spokes and spirals
+up to 20%. Programs with the switch off do not change.
+
+- The JSON report (`load.grain.ways`), the run's line, the Analyze tab's
+  grain row and `camcraft picture --color-by grain` say how many rings and
+  lines were turned, how many stretches were cut backwards and how long
+  they are, and how much is left conventional against the grain.
+- CC240 says, for a finish turned so, how much could not be turned and why.
+
 **Use grain direction** now also orders a wall's passes on a contour, a 2D
 profile and a 2D chamfer, where corners break out: each pass round a wall
 starts halfway along a side that runs with the grain, never at a corner or

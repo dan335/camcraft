@@ -1,7 +1,7 @@
 # 0097 — Cut by the grain: how every cutting move meets it
 
 **Status:** decided, 2026-12-10, from the owner's approval of the plan that
-day; stages 0, 1, 2 and 4 built. No program moves with *Use grain
+day; stages 0, 1, 2, 3 and 4 built. No program moves with *Use grain
 direction* off. · **Milestone:** unreleased
 
 ## Question
@@ -316,12 +316,17 @@ same corners first, in heavier cuts, and its own exit at a weak corner can
 split off more than the half millimetre it leaves. Nothing here addresses
 it.
 
+### Stage 3: a finish cut both ways climbs against the grain
+
+Built: with the same switch on, a finish that cuts both ways turns each ring
+the way that climbs more of it against the grain and cuts on its own, from
+its other end, each stretch it would still cut conventional against it
+([decision 0107](0107-a-finish-cut-both-ways-climbs-against-the-grain.md)).
+
 ### What follows (later stages, not built)
 
 With the same switch on:
 
-- no conventional pass through an against stretch for operations that cut
-  both ways;
 - a hole's last pass eased through its against quarters, and a note where
   roughing cuts conventional against the grain.
 
