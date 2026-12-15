@@ -2,8 +2,8 @@
 
 **Status:** decided, 2026-12-11, on the brief the owner approved. Built in
 camcraft-geom, worked out for each model the first time it is asked for, and
-given by the command line in its log and its JSON report. The app's panel
-shows them later. No program moves. · **Milestone:** unreleased
+given by the command line in its log and its JSON report, and shown on the
+app's model panel. No program moves. · **Milestone:** unreleased
 
 ## Question
 
@@ -73,13 +73,16 @@ is loaded?
   of the floor over half a pitch. The width is within one pitch. A width
   within 0.1 mm needs a pitch of 0.1 mm, about six times the time; it was not
   worth it for choosing a tool.
-- **Lines a person reads.** `Model::measure_lines` words the measures for
-  the model's panel, in the job's unit, and the command line logs the same
-  lines. Each says only what helps choose a tool. A figure estimated from
-  triangles says "about". Places stay in the JSON report.
+- **Lines a person reads.** `Model::measure_rows` words the measures for
+  the model's panel, a short label and a value for each, in the job's unit,
+  and the command line logs the same rows as lines, label and value joined
+  by a colon (`Model::measure_lines`). Each says only what helps choose a
+  tool. A figure estimated from triangles says "about". Places stay in the
+  JSON report. The labels were made short when the panel came, so a row
+  reads beside the panel's others: *Tightest wall corner*, *Floor corners*.
 - **Lazily, not with the load.** A job opens no slower: the command line
   works them out when it logs them, after the models are loaded, and the app
-  when its panel asks.
+  when its panel asks, on the worker's thread, never the window's.
 
 ## Proposed, not built
 

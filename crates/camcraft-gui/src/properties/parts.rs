@@ -13,7 +13,7 @@ use camcraft_core::job::{ExpressionOf, LayoutPart, LengthUnit, ModelDef, Setup, 
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
-use crate::document::{Document, ModelSlot, Selection, is_stl};
+use crate::document::{Document, ModelMeasures, ModelSlot, Selection, is_stl};
 use crate::help::topics::model as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
@@ -284,6 +284,7 @@ pub(super) fn model(
         .zip(doc.job.models.get(i))
         .map(|(model, def)| About::of(ui, model, def));
     let used = Used::of(doc, name);
+    let measures = doc.measures_of(name);
     let of = ExpressionOf::Model(name.to_string());
     let formulas = doc
         .job
@@ -356,6 +357,9 @@ pub(super) fn model(
         );
     }
 
+    if let Some(measures) = &measures {
+        measures_rows(ui, measures);
+    }
     if about.is_none() {
         ui.add_space(theme::SPACE_3);
         loaded_line(ui, m, doc.models.get(name));
@@ -374,6 +378,47 @@ pub(super) fn model(
     }
     ui.add_space(theme::SPACE_2);
     super::model_actions::split(ui, doc, name);
+}
+
+/// A model's measures, seen from above as the job reads its file, in a form
+/// of their own under its settings and what is so of it: a row for each,
+/// worded as the command line logs them, or a line saying they are being
+/// worked out.
+fn measures_rows(ui: &mut egui::Ui, measures: &ModelMeasures) {
+    widgets::section(ui, "Measured from above");
+    match measures {
+        ModelMeasures::Rows(rows) => form(ui, "model-measures", |ui| {
+            for r in rows {
+                widgets::row_as(ui, r.label, measure_topic(r.kind), |ui| {
+                    ui.add(egui::Label::new(r.value.as_str()).wrap())
+                });
+            }
+        }),
+        ModelMeasures::Measuring => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                hint(ui, "Measuring the model…");
+            });
+        }
+        ModelMeasures::Lost => {
+            error(ui, "The model could not be measured.");
+        }
+    }
+}
+
+/// The help of a row of a model's measures about `kind`.
+fn measure_topic(kind: camcraft_session::MeasureKind) -> &'static Topic {
+    use camcraft_session::MeasureKind as K;
+    match kind {
+        K::WallCorners => &topics::WALL_CORNER,
+        K::SharpWallCorners => &topics::SHARP_CORNERS,
+        K::FloorCorners => &topics::FLOOR_CORNERS,
+        K::HollowCurve => &topics::HOLLOW_CURVE,
+        K::Holes => &topics::HOLES,
+        K::Pockets => &topics::POCKET,
+        K::LowestPoint => &topics::LOWEST,
+        K::Nothing => &topics::NOTHING,
+    }
 }
 
 /// A model's Rotation, its quarter turns and its Scale: how its file is read,

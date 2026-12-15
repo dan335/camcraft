@@ -6,6 +6,17 @@ the same notes at more length.
 
 ## Unreleased
 
+**The model's panel shows what the model measures.** Select a model and its
+panel now shows, under *Measured from above*, its tightest wall corner, its
+floor corners, its smallest hole, its deepest pocket and its lowest point,
+in the job's unit. These are the lines `job` and `post` log. The model is
+measured in the background, so the window never waits. The panel says
+*Measuring the model…* until the figures are ready. They are kept until the
+model, its rotation or its scale changes. The command line's lines now use
+the same short labels as the panel: *Tightest wall corner* in place of
+*Tightest corner between two walls*, and *Floor corners* in place of
+*Where walls meet the floor*. No program changes.
+
 **Every program says where its work zero is.** Two comment lines under
 the program's header say where the zero is, on which work offset, and where
 Z0 is against the stock, in numbers you can check with the tool. Where Z0 is
@@ -59,7 +70,7 @@ and no program changes.
 
 **A model's measures help you choose a tool.** For each model, `job` and
 `post` now say what a tool coming down from above has to fit, as the model
-lies in the job. The tightest corner between two walls says how large a tool
+lies in the job. The tightest wall corner says how large a tool
 can be and still cut that corner fully. Where a wall meets the floor, they
 say whether the corner is sharp or rounded, and how round. They give the
 smallest hole and whether it goes through. They give the deepest pocket:

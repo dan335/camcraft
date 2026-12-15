@@ -620,6 +620,11 @@ impl App {
                     doc.cast(ready, result);
                 }
             }
+            (Task::Measure { model, key }, Reply::Measured) => {
+                if let Some(doc) = self.find(id) {
+                    doc.measured(&model, &key, false);
+                }
+            }
             (Task::Arrange { seq }, Reply::Arranged(arranged)) => {
                 if let Some(doc) = self.find(id) {
                     let (key, result, outlines) = *arranged;
@@ -658,6 +663,9 @@ impl App {
                         // Not waited for again, nor asked for again.
                         if let Task::Shadow { ready } = &task {
                             doc.cast(*ready, Err("the engine stopped".into()));
+                        }
+                        if let Task::Measure { model, key } = &task {
+                            doc.measured(model, key, true);
                         }
                         if let Task::Arrange { seq } = &task {
                             doc.arrangement_lost(*seq, "the engine stopped".into());
@@ -707,6 +715,14 @@ impl App {
                 };
                 let task = Task::Load { what, key };
                 self.worker.start(ctx, doc.id, task, request);
+            }
+            // The measures of the model whose panel shows, worked out off the
+            // window's thread: a large model's take up to half a second.
+            if let Some((model, key, loaded)) = doc.measures_wanted() {
+                doc.measuring(&model, key.clone());
+                let task = Task::Measure { model, key };
+                self.worker
+                    .start(ctx, doc.id, task, Request::Measure { model: loaded });
             }
             // Each machine profile file its NC programs post with, read once,
             // off the window's thread: what it says decides whether they are

@@ -2391,7 +2391,9 @@ position = [160.0, 0.0, 0.0]
 /// A model's panel for each kind of model: a STEP file's solid laid in a
 /// layout a setup cuts, an STL laid nowhere, a box made in the job, and a
 /// file that is not there. Each panel says what is so of its model under
-/// its settings, in the form's own rows.
+/// its settings, in the form's own rows, and what it measures seen from
+/// above in rows of their own: first the line said while they are worked
+/// out, caught before the worker has answered, then the rows.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn model_panel() {
@@ -2452,6 +2454,12 @@ layout = "block"
     // The missing model's question put off, so the view is clear.
     h.get_by_label("Later").click();
     h.run_steps(2);
+    // Caught as it starts: the sled's measures take a tenth of a second or
+    // more, and a frame far less.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.select(Selection::Model("sled_base".into()));
+    h.run_steps(1);
+    shoot(&mut h, "model_panel_measuring");
     for (model, name) in [
         ("sled_base", "model_panel_step"),
         ("boss_pocket", "model_panel_stl"),

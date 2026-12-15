@@ -474,6 +474,19 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   panel says under them that they apply in every layout that uses the
   model. They are `rotation` and `scale` under `[[model]]` in the job file.
 
+  Under them, *Measured from above* gives what the model measures for
+  choosing a tool, a row for each: *Tightest wall corner*, *Sharp wall
+  corners*, *Floor corners*, *Tightest hollow curve* where there is one,
+  *Smallest hole*, *Deepest pocket* and *Lowest point*, in the job's unit
+  ([decision 0100](decisions/0100-a-models-measures.md)). They are the lines
+  `camcraft job` logs, and [docs/jobs.md](jobs.md#what-a-model-measures)
+  says what each means. They are of the model as its rotation and scale
+  turn it, seen from above. A figure estimated from an STL's triangles says
+  *about*. The model is measured in the background the first time its
+  panel shows, which takes up to half a second for a large one. Until then
+  the panel says *Measuring the model…*. The figures are kept until the
+  model, its rotation or its scale changes.
+
   Right-click a model in the tree to
   duplicate it (see [The tree](#the-tree)). *Show in
   folder*, in the same menu, shows the model's file in the system's file

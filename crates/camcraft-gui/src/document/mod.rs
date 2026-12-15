@@ -21,6 +21,7 @@ mod fixtures;
 mod follow;
 mod history;
 mod layouts;
+mod measures;
 mod moves;
 mod outputs;
 mod parts;
@@ -60,6 +61,9 @@ mod tests_keys;
     clippy::float_cmp
 )]
 mod tests_layouts;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_measures;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -150,6 +154,7 @@ pub use edit::{Load, Wanted, is_stl, made_in};
 pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
 use history::Step;
 pub use layouts::{Given, put_on_sheet};
+pub use measures::ModelMeasures;
 pub use moves::Carry;
 
 use crate::undo::History;
@@ -391,6 +396,9 @@ pub struct Document {
     /// Parts being placed again, by layout and model, with where to: each
     /// still shown where it was until it is.
     placing: BTreeMap<(String, String), ModelKey>,
+    /// Models whose measures were asked for, by name, with what each was
+    /// loaded as and how far measuring it has got ([`measures`]).
+    measuring: BTreeMap<String, (ModelKey, measures::Measuring)>,
     /// Its setups' state, by name.
     pub setups: BTreeMap<String, SetupState>,
     /// What is selected in its tree: changed only through
@@ -561,6 +569,7 @@ impl Document {
             models: BTreeMap::new(),
             parts: BTreeMap::new(),
             placing: BTreeMap::new(),
+            measuring: BTreeMap::new(),
             setups: BTreeMap::new(),
             shown: active.clone().map(Showing::Setup),
             shown_op: None,

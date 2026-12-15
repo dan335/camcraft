@@ -60,6 +60,22 @@ topics! {
         "The layouts this model is in. To add it to another layout, use that layout's Models row in the tree.";
     SETUPS: "Setups",
         "The setups that cut this model, because they cut a layout it is in.";
+    WALL_CORNER: "Tightest wall corner",
+        "The smallest radius where two walls meet inside the model. A tool of a larger radius cannot cut that corner fully. \"About\" means it is estimated.";
+    SHARP_CORNERS: "Sharp wall corners",
+        "How many corners between two walls have no rounding. A round tool cannot cut them square.";
+    FLOOR_CORNERS: "Floor corners",
+        "How walls meet the floor. A sharp corner needs a flat end to cut it square. A rounded one fits a round end of that radius or less.";
+    HOLLOW_CURVE: "Tightest hollow curve",
+        "A curved surface that is not a corner, such as a bowl's side. A round end of up to this radius fits it.";
+    HOLES: "Smallest hole",
+        "The smallest round hole, how many holes there are, and whether they go through. A hole is not counted as a corner.";
+    POCKET: "Deepest pocket",
+        "Where water poured from above would stand deepest. Its depth runs down from where it would overflow. Its width is the widest circle that fits.";
+    LOWEST: "Lowest point",
+        "How far the lowest point seen from above is below the top. It says how far a tool must reach.";
+    NOTHING: "Nothing to measure",
+        "The model has no faces, so it has no corners, holes or pockets to measure.";
     SPLIT: "Split into its parts",
         "Makes a model of each part in its file, in this model's place wherever it is used. Faces picked on it go to their part.";
 }

@@ -60,6 +60,13 @@ pub enum Task {
         /// Which run of it, to tell a reply from one since superseded.
         seq: u64,
     },
+    /// Measuring a model for its panel, as it was loaded then.
+    Measure {
+        /// The model, by name.
+        model: String,
+        /// What it was loaded as, to tell a reply from one since superseded.
+        key: crate::document::ModelKey,
+    },
     /// Casting the shadow of a setup's part, for the setup made ready with this key.
     Shadow {
         /// The made-ready setup's key.
@@ -127,6 +134,12 @@ pub enum Request {
         model: Arc<Model>,
         /// Where it goes.
         transform: Transform,
+    },
+    /// Work out a loaded model's measures, into the model, where the window
+    /// finds them once they are ([`Model::measured_rows`]).
+    Measure {
+        /// The model, as loaded, shared with the window.
+        model: Arc<Model>,
     },
     /// Arrange a job's sheets with its parts' bodies, as loaded.
     Arrange {
@@ -222,6 +235,8 @@ pub enum Reply {
     /// A model, loaded, with the index picking in the view casts rays against:
     /// built here, off the UI thread, because a large model takes a while.
     Loaded(Result<(Arc<Model>, Arc<MeshBvh>), SessionError>),
+    /// A model's measures, worked out into the model.
+    Measured,
     /// A setup, run, with its toolpaths laid out for drawing: built here, off
     /// the UI thread, because a long program takes a while.
     Ran(Box<Result<(Ran, Scene), SessionError>>),
@@ -286,6 +301,7 @@ impl Worker {
             Request::Open { .. } => "opening job",
             Request::Load { .. } => "loading model",
             Request::Place { .. } => "placing model",
+            Request::Measure { .. } => "measuring a model",
             Request::Arrange { .. } => "arranging sheets",
             Request::Run { .. } => "running setup",
             Request::Shadow { .. } => "working out the part's silhouette",
@@ -372,6 +388,10 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             let bvh = Arc::new(MeshBvh::new(m.mesh()));
             (Arc::new(m), bvh)
         })),
+        Request::Measure { model } => {
+            model.measures();
+            Reply::Measured
+        }
         Request::Arrange {
             key,
             job,
