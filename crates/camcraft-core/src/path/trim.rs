@@ -31,6 +31,11 @@ pub struct Trimmed {
 /// followed by chords within `tolerance`, and the pieces left of a pass cut
 /// are straight; a pass nothing is taken from is kept as it was.
 ///
+/// A point of a pass under the Bottom by no more than `tolerance` is on it,
+/// within what the strategy was asked for, and is raised onto it: a pass
+/// along a floor at the Bottom that a strategy laid a little under it is
+/// kept. Where a pass goes lower, it is cut away where it crosses the Bottom.
+///
 /// Each piece is open, and otherwise what its pass was told; a pass nothing
 /// is taken from is kept with all it was told (decision 0046).
 pub fn within_heights(
@@ -61,20 +66,26 @@ pub fn within_heights(
             starts_clear: None,
             ..told.facts
         };
-        pieces.cut = !(lo..=hi).contains(&first.to.z);
-        if !pieces.cut {
-            pieces.start(first.to, first.feed);
-        }
+        // Each point the pass goes through, and the move it ends.
+        let mut points = vec![(first.to, first)];
         for (at, m) in starting_at(first.to, rest) {
-            let mut from = at;
-            for to in m.chords(from, tolerance) {
-                pieces.segment((from, to), (lo, hi), m);
-                from = to;
+            points.extend(m.chords(at, tolerance).into_iter().map(|to| (to, m)));
+        }
+        let raised = bottom.is_some_and(|b| raise_onto(&mut points, b, tolerance));
+        pieces.cut = !points
+            .first()
+            .is_some_and(|(at, _)| (lo..=hi).contains(&at.z));
+        if let Some(&(at, _)) = points.first().filter(|_| !pieces.cut) {
+            pieces.start(at, first.feed);
+        }
+        for pair in points.windows(2) {
+            if let [(from, _), (to, m)] = pair {
+                pieces.segment((*from, *to), (lo, hi), m);
             }
         }
         pieces.close();
         if let Some((piece, facts)) = pieces.kept.get_mut(kept) {
-            if !pieces.cut {
+            if !pieces.cut && !raised {
                 // Nothing taken away, it is the pass whole, as it was, arcs
                 // and all, and all it was told.
                 piece.truncate(1);
@@ -98,6 +109,18 @@ pub fn within_heights(
             after: pieces.kept.len() as u64,
         },
     ))
+}
+
+/// Raises onto `bottom` each of `points` under it by no more than `slack`;
+/// those lower are left for the trim. Whether any was raised.
+fn raise_onto(points: &mut [(DVec3, &Move)], bottom: f64, slack: f64) -> bool {
+    let under = (bottom - slack)..(bottom - ON_HEIGHT);
+    let mut raised = false;
+    for (at, _) in points.iter_mut().filter(|(at, _)| under.contains(&at.z)) {
+        at.z = bottom;
+        raised = true;
+    }
+    raised
 }
 
 /// The pieces of a path being kept.
@@ -273,6 +296,40 @@ mod tests {
                 vec![dvec3(1.0, 0.0, 2.0), dvec3(5.0, 0.0, 10.0)],
                 vec![dvec3(15.0, 0.0, 10.0), dvec3(19.0, 0.0, 2.0)],
                 floor.to_vec(),
+            ],
+        );
+    }
+
+    /// A pass along a floor a strategy laid a little under the Bottom, within
+    /// the tolerance, is raised onto it and kept; one that then goes lower is
+    /// cut where it crosses the Bottom, its stretch along the floor raised.
+    #[test]
+    fn a_pass_just_under_the_bottom_is_raised_onto_it() {
+        let floor = [dvec3(0.0, 0.0, 1.995), dvec3(20.0, 0.0, 1.992)];
+        let deeper = [
+            dvec3(0.0, 5.0, 1.995),
+            dvec3(10.0, 5.0, 1.995),
+            dvec3(12.0, 5.0, 0.0),
+        ];
+        let p = path(&[&floor, &deeper]);
+        let (kept, report) = within_heights(&p, None, Some(2.0), 0.01).unwrap();
+        assert_eq!(
+            report,
+            Trimmed {
+                before: 2,
+                after: 2
+            }
+        );
+        assert_near(
+            &points(&kept),
+            &[
+                vec![dvec3(0.0, 0.0, 2.0), dvec3(20.0, 0.0, 2.0)],
+                // Down from the floor at once: it crosses the Bottom there.
+                vec![
+                    dvec3(0.0, 5.0, 2.0),
+                    dvec3(10.0, 5.0, 2.0),
+                    dvec3(10.0, 5.0, 2.0),
+                ],
             ],
         );
     }

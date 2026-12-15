@@ -687,7 +687,9 @@ an `offset` above it, 5 mm over the stock's top: where a full retraction goes,
 and the highest a strategy that stays down lifts) and the top and bottom it
 cuts between. A finish laid over the part (parallel, spiral, radial,
 morphed spiral, pencil, project or morph) never goes below its Bottom: the
-Bottom given, or else the models' bottom. Its leads stay above it too. A
+Bottom given, or else the models' bottom. A point the strategy laid under
+it by no more than the job's tolerance is raised onto it. Its leads stay
+above it too. A
 tool dropped beside a foot that stands on nothing would otherwise rest on
 its side against the foot's edge, its tip below the foot by up to its
 radius, which is the bed where the model stands on the stock's bottom

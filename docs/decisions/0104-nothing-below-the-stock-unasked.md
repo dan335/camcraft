@@ -53,7 +53,12 @@ and what keeps every program from it?
   that would go lower on purpose, by a negative axial stock to leave or a
   project's negative offset on a face at the models' bottom, is held to its
   Bottom as well, as it was with a Bottom given: give it a lower Bottom to
-  go there. Scallop, the 3D spiral and the grain finish already stopped at
+  go there. A point of a pass under the Bottom by no more than the job's
+  tolerance is on it, as near as the strategy was asked to be, and is
+  raised onto it; the pass is cut only where it goes lower. Trimmed
+  exactly, a pencil along a crease at a floor that is the models' bottom,
+  laid 0.008 mm under the floor with a tolerance of 0.1 mm, lost its pass
+  along the crease and left the stock there. Scallop, the 3D spiral and the grain finish already stopped at
   the same Bottom by themselves, so the trim takes nothing from them.
 - **No lead of such a finish goes below its Bottom.** The linker is given
   it as `LinkParams::floor`, and a lead, the vertical one or the one off the
@@ -93,8 +98,11 @@ No held line finish's cuts went below its Bottom, so trimming to the
 strategy's own Bottom moves none. One held lead did dip below a Bottom: in
 `fixtures/jobs/passes.camcraft`, the parallel finish `parallel-band`, given
 a Bottom at Z12, came onto one pass along a lead down to Z11.910, 0.09 mm
-below it. It now comes straight down onto that pass at Z12, and its program,
-`pocket-05-parallel-band.nc`, is recorded anew on Windows and on Linux.
+below it. It now comes straight down onto that pass at Z12. One of its
+passes ended on a point 0.05 mm or less under Z12; raised onto Z12, it
+ends 0.015 mm further on, and the link from it moves by as much. Its
+program, `pocket-05-parallel-band.nc`, whose lowest fed move is now at Z12,
+is recorded anew on Windows and on Linux.
 Every other held program is as it was. A job whose line finish did go below
 its Bottom, as the trial jobs did, gets a different program: that is the
 fix.
