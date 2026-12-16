@@ -4,7 +4,7 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.25.0 — 2026-12-16
 
 **Fields in two fixture cards no longer act as one.** In a setup's Fixtures
 tab, the fields of two fixtures of one kind (two clamps' X, Top and
