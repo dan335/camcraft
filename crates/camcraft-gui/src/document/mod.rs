@@ -173,7 +173,7 @@ pub use arrange::{ArrangeKey, SheetNow};
 pub use edit::{Load, ModelsFor, Wanted, is_stl, made_in};
 pub use fixtures::{NewFixture, fixture_default};
 use history::Step;
-pub use layouts::{Given, part_name, put_on_sheet};
+pub use layouts::{Given, not_duplicated, part_name, put_on_sheet};
 pub use measures::ModelMeasures;
 pub use moves::Carry;
 

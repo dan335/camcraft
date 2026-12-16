@@ -6,6 +6,14 @@ the same notes at more length.
 
 ## Unreleased
 
+**Laying a model again says why it waits.** Sometimes you choose a model
+that a layout already lays (from the layout's Models +, from the model's
+*Lay in*, or by dropping it on the layout) while the layout's models are
+still being placed. Nothing is added then, because there is nowhere known
+yet to set the new part clear of the others. The log now says so, in the
+same words as Duplicate. Before, the choice did nothing and said nothing.
+No program changes.
+
 **A fixture from a model file.** The + beside a setup's Fixtures, and the
 Fixtures tab's Add, offer *Model from a file…*. It opens the same dialog as
 Add models. Each file chosen is added to the job as a model and made a

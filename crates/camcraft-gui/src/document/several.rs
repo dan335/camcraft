@@ -9,7 +9,7 @@
 //!
 //! [decision 0116]: ../../../../docs/decisions/0116-several-rows-selected.md
 
-use super::{Document, Level, Selection};
+use super::{Document, Level, Selection, not_duplicated};
 
 /// Rows of one kind under one parent: those that may be selected together.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -412,10 +412,7 @@ impl Document {
             }
             Selection::Part(l, i) => {
                 if self.duplicate_part(l, *i).is_none() {
-                    return Some(Err(format!(
-                        "The model was not duplicated in layout '{l}': its models are still \
-                         being placed, so there is nowhere known to put it clear of them yet."
-                    )));
+                    return Some(Err(not_duplicated(l)));
                 }
             }
             Selection::Stock(l, n) => {

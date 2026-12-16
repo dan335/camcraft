@@ -2052,13 +2052,7 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         }
         Edit::DuplicatePart(l, i) => {
             if doc.duplicate_part(&l, i).is_none() {
-                doc.note(
-                    Level::Warn,
-                    format!(
-                        "The model was not duplicated in layout '{l}': its models are still \
-                         being placed, so there is nowhere known to put it clear of them yet."
-                    ),
-                );
+                doc.note(Level::Warn, crate::document::not_duplicated(&l));
             }
         }
         Edit::RemovePart(l, i) => {

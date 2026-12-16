@@ -4,7 +4,7 @@
 //! and the +'s in one column that a narrow tree keeps in sight.
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 
 use super::*;
 
@@ -116,26 +116,51 @@ fn a_layouts_groups_offer_a_stock_or_a_model() {
     assert_eq!(h.state().0.selection, Selection::Layout("block".into()));
 }
 
-/// With another model in the job, the Models group's + lays it in the
-/// layout, where its file puts it, and chooses it there.
+/// Choose `model` from layout `block`'s Models + menu: the lowest row of
+/// that name, the menu's, below the tree's.
+fn lay_from_menu(h: &mut Harness<'_, (Document, Vec<BrowserAction>)>, model: &str) {
+    press(h, "add a model");
+    h.get_all_by_label(model)
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .click();
+    h.run_steps(2);
+}
+
+/// A model of the job the layout does not lay is laid by the Models
+/// group's +, where its file puts it, and chosen there.
 #[test]
 fn a_model_of_the_job_is_laid_from_the_models_group() {
     let mut h = tree(360.0);
-    h.state_mut().0.add_box();
+    let added = h.state_mut().0.add_box();
+    // A box added is laid in the layout in hand: take it out again.
+    let at = h.state().0.job.layouts[0].parts.len() - 1;
+    assert!(h.state_mut().0.remove_part("block", at));
     h.run_steps(2);
-    let added = h.state().0.job.models.last().unwrap().name.clone();
-    press(&mut h, "add a model");
-    let item = h
-        .get_all_by_label(&added)
-        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
-        .unwrap();
-    item.click();
-    h.run_steps(2);
+    lay_from_menu(&mut h, &added);
     let parts = &h.state().0.job.layouts[0].parts;
     assert_eq!(parts.last().map(|p| p.model.as_str()), Some(added.as_str()));
     assert_eq!(
         h.state().0.selection,
         Selection::Part("block".into(), parts.len() - 1)
+    );
+}
+
+/// A model the layout lays already, chosen from the Models group's +
+/// before its parts are placed, adds nothing, as there is nowhere known
+/// to set the new part clear of them, and the log says so as Duplicate
+/// says it (decision 0114).
+#[test]
+fn a_model_laid_already_waits_until_its_parts_are_placed() {
+    let mut h = tree(360.0);
+    let before = h.state().0.job.clone();
+    let notes = h.state().0.log.len();
+    lay_from_menu(&mut h, "sled_base");
+    assert_eq!(h.state().0.job, before);
+    assert_eq!(h.state().0.log.len(), notes + 1);
+    assert_eq!(
+        h.state().0.log.last().map(|(_, t)| t.as_str()),
+        Some(crate::document::not_duplicated("block").as_str())
     );
 }
 

@@ -526,7 +526,9 @@ impl Document {
     /// Add model `model`, already in the job, to layout `layout` as a part,
     /// and choose the part: where its file puts it, or, where the layout
     /// holds the model already, as its last part of it is, set clear of
-    /// every part ([`Document::duplicate_part`]). Whether it was added.
+    /// every part ([`Document::duplicate_part`]), or, where its models are
+    /// still being placed, nothing, said in the log as Duplicate says it
+    /// ([`not_duplicated`]). Whether it was added.
     pub fn add_part(&mut self, layout: &str, model: &str) -> bool {
         if self.job.model(model).is_none() {
             return false;
@@ -535,7 +537,11 @@ impl Document {
             return false;
         };
         if let Some((last, _)) = l.parts_of(model).last() {
-            return self.duplicate_part(layout, last).is_some();
+            if self.duplicate_part(layout, last).is_some() {
+                return true;
+            }
+            self.note(Level::Warn, not_duplicated(layout));
+            return false;
         }
         let Some(l) = self.job.layout_mut(layout) else {
             return false;
@@ -818,6 +824,17 @@ pub fn put_on_sheet(p: &mut LayoutPart, sheet: &str) {
     p.repeat = camcraft_core::job::Repeat::default();
     p.expressions
         .retain(|k, _| !k.starts_with("transform.position.") && !k.starts_with("repeat."));
+}
+
+/// The words for another part of a model that could not be laid in layout
+/// `layout`, by Duplicate or by adding a model it lays already: its models
+/// are still being placed, so there is nowhere known to put it clear of
+/// them yet (decision 0114).
+pub fn not_duplicated(layout: &str) -> String {
+    format!(
+        "The model was not duplicated in layout '{layout}': its models are still being placed, \
+         so there is nowhere known to put it clear of them yet."
+    )
 }
 
 /// The name the tree gives `layout`'s part at `index`, of model `model`:
