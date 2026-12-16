@@ -124,7 +124,11 @@ pub(crate) fn load_all(doc: &mut Document) {
 
 /// Whether `drawn` is `was` moved by `by`, point for point, to a millionth
 /// of a millimetre.
-fn moved_by(drawn: &camcraft_geom::topology::Body, was: &camcraft_geom::topology::Body, by: glam::DAffine3) -> bool {
+fn moved_by(
+    drawn: &camcraft_geom::topology::Body,
+    was: &camcraft_geom::topology::Body,
+    by: glam::DAffine3,
+) -> bool {
     drawn.mesh().vertices().len() == was.mesh().vertices().len()
         && drawn
             .mesh()
@@ -650,7 +654,11 @@ fn a_models_own_turn_or_scale_turns_it_again_and_shows_it_at_once() {
         panic!("one load: {wanted:?}");
     };
     assert_eq!(load.what, SlotOf::Model("p".into()));
-    assert!(matches!(load.how, Wanted::Again(_)), "not read: {:?}", load.how);
+    assert!(
+        matches!(load.how, Wanted::Again(_)),
+        "not read: {:?}",
+        load.how
+    );
     // Drawn at once: what is loaded, moved by the difference.
     doc.keep_stand_ins();
     let wanted_matrix = doc.job.models[0].matrix();

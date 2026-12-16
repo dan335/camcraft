@@ -500,7 +500,9 @@ impl Document {
             // One still shown as it was while it is read or turned again is
             // not the model the job has now.
             match self.models.get(&m.name)? {
-                ModelSlot::Ready(key, model, _) if *key == ModelKey::of(&dir, m, self.job.tolerance) => {
+                ModelSlot::Ready(key, model, _)
+                    if *key == ModelKey::of(&dir, m, self.job.tolerance) =>
+                {
                     given.files.insert(m.name.clone(), model.clone());
                 }
                 _ => return None,

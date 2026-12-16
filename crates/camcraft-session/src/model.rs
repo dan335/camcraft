@@ -1216,7 +1216,10 @@ mod tests {
             let own = m.own.unwrap();
             let (p, found) = find_point(&m.body, &point, 1e-6).unwrap();
             assert_eq!(found.index, at_first.index, "{origin:?}");
-            assert!(p.distance(own.transform_point3(corner)) < 1e-9, "{origin:?}");
+            assert!(
+                p.distance(own.transform_point3(corner)) < 1e-9,
+                "{origin:?}"
+            );
             let found = find_face(&m.body, &face, 1e-6).unwrap();
             assert_eq!(found.index, 0, "{origin:?}");
             if matches!(origin, Some(OwnOrigin::Point { .. })) {

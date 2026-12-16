@@ -114,9 +114,7 @@ fn mesh_of(
             // Placed as a part is ([`camcraft_geom::topology::Body::placed`]),
             // so one at the transform a part had stands where the part did:
             // from its file's body, on top of the model's own turn and scale.
-            let own = job
-                .model(model)
-                .and_then(|m| m.own(file.mesh().vertices()));
+            let own = job.model(model).and_then(|m| m.own(file.mesh().vertices()));
             let placed;
             let body = match own {
                 None if *transform == Transform::default() => file,

@@ -158,8 +158,14 @@ fn a_models_origin_goes_to_its_zero() {
     let m = &corner.models[0];
     assert!(!m.as_drawn());
     let own = m.own(&points).unwrap();
-    assert!(near(own.transform_point3(DVec3::new(10.0, 0.0, 0.0)), DVec3::ZERO));
-    assert!(near(own.transform_vector3(DVec3::X), DVec3::X), "moved, not turned");
+    assert!(near(
+        own.transform_point3(DVec3::new(10.0, 0.0, 0.0)),
+        DVec3::ZERO
+    ));
+    assert!(
+        near(own.transform_vector3(DVec3::X), DVec3::X),
+        "moved, not turned"
+    );
     let text = toml::to_string(&corner).unwrap();
     assert!(text.contains("kind = \"box-point\""), "{text}");
     assert_eq!(toml::from_str::<Job>(&text).unwrap(), corner);

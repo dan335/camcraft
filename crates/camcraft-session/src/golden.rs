@@ -615,7 +615,10 @@ fn repeated_programs() {
 #[test]
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn model_origin_corner_programs() {
-    holds("model-origin-corner", "fixtures/jobs/model-origin-corner.camcraft");
+    holds(
+        "model-origin-corner",
+        "fixtures/jobs/model-origin-corner.camcraft",
+    );
 }
 
 /// A program names this build on the line its profile puts it, in every

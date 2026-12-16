@@ -5,8 +5,8 @@ use camcraft_core::job::Snap;
 use camcraft_geom::topology::Body;
 use glam::{DVec3, Vec3};
 
-use crate::picking::ray::{PickModel, PickScene, Target};
 use crate::document::Selection;
+use crate::picking::ray::{PickModel, PickScene, Target};
 use crate::picking::slots::Slot;
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
 
@@ -122,8 +122,11 @@ pub fn chosen(scene: &PickScene, selection: &Selection) -> Highlight {
         for c in &m.copies {
             for (e, edge) in edges.clone().zip(t.edges()) {
                 let points: Vec<DVec3> = t.edge_points(mesh, e).map(|p| c.to_setup(p)).collect();
-                h.lines
-                    .extend(edge_lines(Some(&points), edge.closed, OutlineKind::Selected));
+                h.lines.extend(edge_lines(
+                    Some(&points),
+                    edge.closed,
+                    OutlineKind::Selected,
+                ));
             }
             if origin {
                 h.markers.push(c.to_setup(DVec3::ZERO));

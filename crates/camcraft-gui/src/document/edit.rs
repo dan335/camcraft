@@ -167,14 +167,16 @@ impl Document {
                 if again {
                     self.reading.remove(name);
                 }
-                let first = matches!(self.models.get(name), Some(ModelSlot::Loading(k)) if k == key);
+                let first =
+                    matches!(self.models.get(name), Some(ModelSlot::Loading(k)) if k == key);
                 // Turned again from what was read, it says nothing new of
                 // its file; one gone meanwhile is not put back.
                 let gone = again && !self.models.contains_key(name);
                 if !(again || first) || gone {
                     return;
                 }
-                let turned = again && matches!(self.models.get(name), Some(ModelSlot::Ready(k, ..)) if k.same_read(key));
+                let turned = again
+                    && matches!(self.models.get(name), Some(ModelSlot::Ready(k, ..)) if k.same_read(key));
                 (name.clone(), turned)
             }
             SlotOf::Part(layout, index) => {

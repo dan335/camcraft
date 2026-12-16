@@ -239,7 +239,10 @@ fn record() -> Record {
         "kind",
         &[
             ("box-point", "x = \"min\"\ny = \"min\"\nz = \"min\""),
-            ("point", "snap = \"vertex\"\nindex = 0\nat = [0.0, 0.0, 0.0]"),
+            (
+                "point",
+                "snap = \"vertex\"\nindex = 0\nat = [0.0, 0.0, 0.0]",
+            ),
         ],
     );
     r.probe::<super::Layout>("A layout", "name = \"l\"");

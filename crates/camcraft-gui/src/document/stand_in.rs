@@ -49,7 +49,12 @@ impl Document {
     /// The matrix from the file's coordinates of `model`, loaded, to where
     /// `what` goes now, placed by `transform`, as [`Model::placed`] and
     /// [`Model::read_again_as`] place it.
-    fn wanted_matrix(&self, what: &SlotOf, model: &Model, transform: &Transform) -> Option<DAffine3> {
+    fn wanted_matrix(
+        &self,
+        what: &SlotOf,
+        model: &Model,
+        transform: &Transform,
+    ) -> Option<DAffine3> {
         let name = match what {
             SlotOf::Model(name) => name.as_str(),
             SlotOf::Part(layout, index) => &self.job.layout(layout)?.parts.get(*index)?.model,

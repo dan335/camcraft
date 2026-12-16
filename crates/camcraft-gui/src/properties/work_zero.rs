@@ -92,7 +92,9 @@ pub(super) fn show(
             match origin {
                 Origin::BoxPoint { of, x, y, z, .. } => {
                     ui.horizontal(|ui| {
-                        if let Some((ax, ay)) = box_grid(ui, Some((*x, *y)), &topics::WORK_ZERO_POINT) {
+                        if let Some((ax, ay)) =
+                            box_grid(ui, Some((*x, *y)), &topics::WORK_ZERO_POINT)
+                        {
                             (*x, *y) = (ax, ay);
                         }
                         d.reset(ui, "origin.x,origin.y");
