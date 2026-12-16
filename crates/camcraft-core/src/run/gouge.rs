@@ -46,8 +46,16 @@ pub struct Incursion {
     /// tool went deepest in.
     pub first: Option<(usize, DVec3)>,
     /// How far the tool, shrunk by the slack, came to rest above its tip at
-    /// worst, in millimetres: how much further than the slack it went in.
+    /// worst, in millimetres: how much higher it would have to be to clear
+    /// the part straight up. Beside a wall, the wall's height above its tip,
+    /// however little it is into it.
     pub deepest: f64,
+    /// How far the tool was into the part past the slack at worst, the
+    /// shortest way out, sideways or up, in millimetres: the most, of the
+    /// moves that go in, of how much more than the slack the tool must be
+    /// shrunk by all round, where each goes deepest in, to be clear of it
+    /// ([`all_round`]). Never more than [`deepest`](Self::deepest).
+    pub all_round: f64,
     /// Single-triangle tests made.
     pub tests: u64,
 }
@@ -93,7 +101,7 @@ pub fn gouges(
     let tool = EffectiveTool::of(base, into)?;
     let whole = PartSurfaces::whole(part.cutter());
     let seat = whole.under(&tool)?;
-    let into_part = incursion(made.path.moves(), &KeepOut::new(&seat, slack));
+    let into_part = incursion(made.path.moves(), |s| KeepOut::new(&seat, s), slack);
     // Into what it was to leave: with its stock to leave and its groups'.
     let groups_leave = spec
         .surfaces
@@ -105,7 +113,8 @@ pub fn gouges(
         let seat = surfaces.under(&cutting)?;
         Some(incursion(
             made.path.moves(),
-            &KeepOut::machined(&seat, slack),
+            |s| KeepOut::machined(&seat, s),
+            slack,
         ))
     } else {
         None
@@ -117,32 +126,65 @@ pub fn gouges(
     })
 }
 
-/// Where `moves` go in, as `keep` asks of each that feeds.
-fn incursion(moves: &[Move], keep: &KeepOut<'_>) -> Incursion {
+/// Where `moves` go in, as `keep` asks of each that feeds to `slack`;
+/// `keep(s)` asks it to `s`.
+fn incursion<'s>(
+    moves: &[Move],
+    keep: impl Fn(f64) -> KeepOut<'s> + Sync,
+    slack: f64,
+) -> Incursion {
+    let held = keep(slack);
     let starts: Vec<DVec3> = std::iter::once(moves.first().map_or(DVec3::ZERO, |m| m.to))
         .chain(moves.iter().map(|m| m.to))
         .collect();
-    let each: Vec<Verdict> = moves
+    let each: Vec<(Verdict, f64)> = moves
         .par_iter()
         .zip(starts.par_iter())
         .map(|(m, &from)| {
             if m.role == MoveRole::Rapid {
-                return Verdict::default();
+                return (Verdict::default(), 0.0);
             }
-            keep.along(from, m)
+            let v = held.along(from, m);
+            let round = v
+                .deepest
+                .map_or(0.0, |(deep, at)| all_round(&keep, slack, at, deep));
+            (v, round)
         })
         .collect();
     let mut out = Incursion::default();
-    for (i, v) in each.iter().enumerate() {
+    for (i, (v, round)) in each.iter().enumerate() {
         out.tests += v.tests;
         if let Some((deep, at)) = v.deepest {
             out.moves += 1;
             out.first.get_or_insert((i, at));
             out.deepest = out.deepest.max(deep);
+            out.all_round = out.all_round.max(*round);
         }
     }
     out
 }
+
+/// How far the tool with its tip at `p`, `rise` too low there to clear the
+/// part straight up, is into it past `slack` the shortest way out, sideways
+/// or up: how much more than the slack `keep` must shrink it by all round
+/// for it to be clear there, to a ten-thousandth of a millimetre. No more
+/// than `rise`: shrunk by that all round, it lies inside itself raised by it.
+fn all_round<'s>(keep: &impl Fn(f64) -> KeepOut<'s>, slack: f64, p: DVec3, rise: f64) -> f64 {
+    let (mut into, mut clear) = (0.0, rise);
+    while clear - into > ALL_ROUND_TO {
+        let mid = 0.5 * (into + clear);
+        if keep(slack + mid).in_at(p).is_some() {
+            into = mid;
+        } else {
+            clear = mid;
+        }
+    }
+    clear
+}
+
+/// How near [`all_round`] finds how far a tool is into the part, in
+/// millimetres.
+const ALL_ROUND_TO: f64 = 1e-4;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]

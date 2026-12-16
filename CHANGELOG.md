@@ -43,6 +43,17 @@ last move is under the stock's top, and says, when it passes, the height
 the program comes and goes at. A program changes only where its clearance
 height was under the stock's top and the safe distance.
 
+**A slot or notch as wide as the tool is cut, not refused.** Contour, and the
+finishes that cut the walls by its rings (parallel, radial, spiral and
+morphed spiral), left a chord straight through the corner at the mouth of a
+slot exactly as wide as the tool, a hair past the tolerance, so CC112
+refused the job. Each such chord is now laid onto the wall. CC112 also says
+what its figure measures: how far the tool is into the part the shortest
+way out, sideways or down, and how much too low it is to clear the part
+straight up. Before, it gave only the second, which beside a wall is the
+wall's height: a cut 0.002 mm into a wall read as 7.950 mm. A program changes
+only where its rings pass such a corner.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel

@@ -49,7 +49,7 @@ fn checked(mesh: &TriMesh, tool: Cutter, from: DVec3, moves: &[Move]) -> Incursi
         feed: None,
     }];
     path.extend_from_slice(moves);
-    incursion(&path, &KeepOut::new(&seat, SLACK))
+    incursion(&path, |s| KeepOut::new(&seat, s), SLACK)
 }
 
 /// A pass along a floor just on it is clear; a pass a slack and more into it
@@ -107,6 +107,10 @@ fn a_cut_into_a_wall_is_found_and_one_beside_it_is_not() {
         &[cut(dvec3(2.9, 5.0, 1.0))],
     );
     assert!(into.found(), "{into:?}");
+    // 0.1 mm into it sideways, half of that past the slack: from above, the
+    // plateau's height over the tip, less the slack.
+    assert!((into.all_round - (0.1 - SLACK)).abs() < 2e-4, "{into:?}");
+    assert!((into.deepest - (3.0 - SLACK)).abs() < 1e-6, "{into:?}");
     let down = checked(
         &step,
         flat,
@@ -117,6 +121,7 @@ fn a_cut_into_a_wall_is_found_and_one_beside_it_is_not() {
     // Its lowest, 1 high, under the plateau's 4, which the tool shrunk by
     // the slack rests on.
     assert!((down.deepest - (3.0 - SLACK)).abs() < 1e-6, "{down:?}");
+    assert!((down.all_round - (0.1 - SLACK)).abs() < 2e-4, "{down:?}");
 }
 
 /// A move far above the part asks no triangle.
@@ -322,10 +327,12 @@ fn a_program_is_checked_move_by_move() {
     let whole = PartSurfaces::whole(DropCutter::new(&floor));
     let flat = EffectiveTool::of(&Flat::new(3.0).unwrap().into(), Allowance::none()).unwrap();
     let seat = whole.under(&flat).unwrap();
-    let found = incursion(path.moves(), &KeepOut::new(&seat, SLACK));
+    let found = incursion(path.moves(), |s| KeepOut::new(&seat, s), SLACK);
     assert_eq!(found.moves, 3, "{found:?}");
     assert_eq!(found.first.map(|(i, _)| i), Some(1));
     assert!((found.deepest - (1.0 - SLACK)).abs() < 1e-9, "{found:?}");
+    // Into a floor, the shortest way out is up.
+    assert!((found.all_round - found.deepest).abs() < 2e-4, "{found:?}");
 }
 
 /// A mesh of four-cornered faces, each two triangles.
@@ -441,7 +448,7 @@ fn the_tool_grown_by_a_groups_stock_is_held_to_it() {
     let part = PartSurfaces::grouped(vec![floor]);
     let ball = EffectiveTool::of(&Ball::new(3.0).unwrap().into(), Allowance::none()).unwrap();
     let seat = part.under(&ball).unwrap();
-    let keep = KeepOut::machined(&seat, SLACK);
+    let keep = |s| KeepOut::machined(&seat, s);
     let at = |z: f64| {
         let path = [
             Move {
@@ -452,7 +459,7 @@ fn the_tool_grown_by_a_groups_stock_is_held_to_it() {
             },
             cut(dvec3(10.0, 1.0, z)),
         ];
-        incursion(&path, &keep)
+        incursion(&path, keep, SLACK)
     };
     let into = at(0.3);
     assert!(into.found(), "{into:?}");

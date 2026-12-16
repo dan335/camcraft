@@ -1567,14 +1567,18 @@ fn part_kept(
     out
 }
 
-/// How deep and where an incursion went, against `slack`.
+/// How deep and where an incursion went, against `slack`: how far into the
+/// part the shortest way out, sideways or up, and how much higher it would
+/// have to be to clear it straight up, which beside a wall is the wall's
+/// height however little the tool is into it.
 fn incursion_detail(i: &Incursion, slack: f64) -> String {
     let at = i.first.map_or(String::new(), |(_, p)| {
         format!(", first at X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
     });
     format!(
-        "deepest {:.3} mm past the {slack:.3} mm tolerance{at}",
-        i.deepest
+        "deepest {:.3} mm in past the {slack:.3} mm tolerance, sideways or down, and {:.3} mm \
+         too low to clear it straight up{at}",
+        i.all_round, i.deepest
     )
 }
 

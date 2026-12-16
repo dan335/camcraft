@@ -227,6 +227,82 @@ fn each_walls_finishing_passes_are_cut_together() {
     }
 }
 
+/// A block 5 high with a notch exactly as wide as the tool, 6 mm, open at
+/// its edge Y-10, 6 mm deep, between X-3 and X3.
+fn notched() -> TriMesh {
+    let left = synthetic::cuboid(DVec3::new(-15.0, -10.0, 0.0), DVec3::new(-3.0, 10.0, 5.0));
+    let right = synthetic::cuboid(DVec3::new(3.0, -10.0, 0.0), DVec3::new(15.0, 10.0, 5.0));
+    let back = synthetic::cuboid(DVec3::new(-3.0, -4.0, 0.0), DVec3::new(3.0, 10.0, 5.0));
+    TriMesh::merged(&[&left, &right, &back]).unwrap()
+}
+
+/// Out of the notch's mouth, where the tool's centre rounds its two corners
+/// on circles 3 mm round them that meet at X0: a point 0.02 mm into the
+/// left one, 0.5 mm out of the mouth, is pulled out onto it, though the
+/// point the reach out takes it to is in the right one. Before, it was not
+/// pulled at all, and a chord with its middle there was kept straight
+/// through the corner.
+#[test]
+fn a_point_in_a_neck_narrower_than_the_reach_is_pulled_out_of_it() {
+    let mesh = notched();
+    let tool = flat(3.0);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&tool).unwrap();
+    let mut puller = Puller {
+        seat: &seat,
+        z: 2.5,
+        reach_by: 0.2,
+        tolerance: 0.05,
+        scratch: Vec::new(),
+    };
+    let y = -10.5;
+    // Where the circles round the corners cross Y-10.5, either side of X0.
+    let edge = -3.0 + (9.0_f64 - 0.25).sqrt();
+    let p = dvec2(edge - 0.02, y);
+    let inward = dvec2(-1.0, 0.0);
+    assert!(puller.touches(p));
+    assert!(puller.touches(p - inward * puller.reach_by), "the far side");
+    let on = puller.onto(p, inward).expect("pulled out of the near side");
+    assert!(!puller.touches(on), "{on}");
+    assert!((on.x - edge).abs() < 0.05 * PULL_TO + 1e-6, "{on} {edge}");
+    assert!((on.y - y).abs() < 1e-12, "{on}");
+}
+
+/// The notch exactly as wide as the tool, cut level by level: every move
+/// keeps out of the part to the tolerance.
+#[test]
+fn a_notch_the_tools_width_is_followed_to_the_tolerance() {
+    use crate::cutter::keep_out::KeepOut;
+    let mesh = notched();
+    let tool = flat(3.0);
+    let tolerance = 0.05;
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&tool).unwrap();
+    let mut reach = LevelReach::new(&mesh, &tool, tolerance).unwrap();
+    let area = Region::rectangle(dvec2(-30.0, -30.0), dvec2(30.0, 30.0));
+    let params = WaterlineParams {
+        tolerance,
+        ..params(5.0, 0.0, 1.0)
+    };
+    let (path, report) = waterline(&mut reach, &seat, &area, &params).unwrap();
+    assert!(report.passes >= 5, "{report:?}");
+    let keep = KeepOut::new(&seat, tolerance);
+    let moves = path.moves();
+    let mut from = moves[0].to;
+    let mut into = Vec::new();
+    for m in moves {
+        if m.role != MoveRole::Rapid && !m.role.is_unplanned() && !keep.keeps_out(from, m) {
+            into.push((from, m.to));
+        }
+        from = m.to;
+    }
+    assert!(
+        into.is_empty(),
+        "{} move(s) into the part: {into:?}",
+        into.len()
+    );
+}
+
 #[test]
 fn every_point_is_where_the_tool_first_touches() {
     let mesh = dome();

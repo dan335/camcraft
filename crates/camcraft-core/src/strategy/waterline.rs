@@ -821,9 +821,12 @@ impl Puller<'_, '_> {
         // where it is already in it, out.
         let (mut clear, mut into) = if self.touches(p) {
             if self.touches(p - inward * self.reach_by) {
-                return None;
+                // Out across a neck narrower than the reach, the part's far
+                // side: the nearest way out of it short of that, if any.
+                self.nearest_out(p, inward)?
+            } else {
+                (-self.reach_by, 0.0)
             }
-            (-self.reach_by, 0.0)
         } else {
             if !self.touches(p + inward * self.reach_by) {
                 return None;
@@ -840,6 +843,32 @@ impl Puller<'_, '_> {
             }
         }
         Some(p + inward * clear)
+    }
+
+    /// From `p`, in the part, out against `inward` in steps of a quarter of
+    /// the tolerance, short of the reach: the first step clear of the part
+    /// and the one before it, each as how far along `inward`, where a step
+    /// is. In a slot or a neck as wide as the tool, or a hair wider, the part
+    /// is on both sides within the reach, and the way out of the near side is
+    /// between them.
+    ///
+    /// Steps of a quarter of the tolerance find any way out at least that
+    /// wide. A chord between two points on the part sags into it at its
+    /// middle by its sagitta, and the way out of a convex corner there is
+    /// wider than that, about twice it beside a second corner as far away as
+    /// the tool is wide: so a chord that sags more than the quarter
+    /// [`between`](Self::between) holds it to finds the wall it is split to.
+    fn nearest_out(&mut self, p: DVec2, inward: DVec2) -> Option<(f64, f64)> {
+        let step = 0.25 * self.tolerance;
+        let mut into = 0.0;
+        while into + step < self.reach_by {
+            let out = into + step;
+            if !self.touches(p - inward * out) {
+                return Some((-out, -into));
+            }
+            into = out;
+        }
+        None
     }
 
     /// Points on the part between `a` and `b`, both on it, so that no chord

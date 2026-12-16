@@ -3418,7 +3418,10 @@ nothing sampled. Nothing
 about it depends on the simulated stock: a feature narrower than three cells
 of the stock's grid, or a cut a cell into a part's outline, is found as surely
 on a full sheet as on a small block ([simulation.md](simulation.md#what-each-check-can-see)).
-It names the first move that goes in, where, and how far past the tolerance. A
+It names the first move that goes in, where, and how far past the tolerance:
+how far the tool is into the part the shortest way out, sideways or down,
+and how much too low it is to clear the part straight up, which beside a
+wall is the wall's height however little the tool is into it. A
 drilling operation whose drill is wider than a hole says so. CC107 stays a
 second opinion from the stock. **CC226** says where an operation cut into
 the stock it was asked to leave, its own or a group of faces' own: not a ruined
