@@ -56,8 +56,9 @@ pub enum BrowserAction {
     ShowJob,
     /// Open the job's log.
     ShowLog,
-    /// Show setup `name`, and open its checks.
-    ShowChecks(String),
+    /// Select what it names, as its row does, and open the checks of its
+    /// setup.
+    ShowChecks(Selection),
     /// Pick model files to add, for what they are for: the job, or a
     /// setup's fixtures.
     AddModels(ModelsFor),
@@ -197,10 +198,79 @@ fn none_yet() -> egui::Color32 {
     theme::egui_color(theme::border_strong())
 }
 
+/// What a setup's mark says on hover while the setup is out of date, and
+/// what to do about it.
+const STALE: &str = "Out of date: the setup has changed since it was generated. Generate it \
+                     again from its menu; with Generate on in Settings, it does so by itself \
+                     once editing settles.";
+
+/// What an operation's mark says on hover while its setup is out of date.
+const OP_STALE: &str = "Out of date: its setup has changed since it was generated. Generate \
+                        the setup again from its menu; with Generate on in Settings, it does so \
+                        by itself once editing settles.";
+
+/// What was found, `said`, as a red or amber mark says it on hover: the
+/// first, how many more, and that a click on the mark shows them all.
+fn first_and_more(said: &[String]) -> String {
+    match said {
+        [] => "Click to see what the checks found.".into(),
+        [one] => format!("{one}\nClick to see it in Checks."),
+        [first, rest @ ..] => format!(
+            "{first}\nand {} more.\nClick to see them all in Checks.",
+            rest.len()
+        ),
+    }
+}
+
+/// What setup `name`'s mark, red or amber as `status` is, says on hover:
+/// the first of its run's failures where it was refused, or of its warnings,
+/// each with where it is; `None` for any other mark.
+fn found_hover(d: &Document, name: &str, status: Status) -> Option<String> {
+    use camcraft_session::checks::Level as Found;
+    let level = match status {
+        Status::Refused => Found::Fail,
+        Status::Warnings => Found::Warn,
+        _ => return None,
+    };
+    let machine = d.shown_machine_of(name);
+    let ran = d.setups.get(name)?.run_for(machine.as_deref()).ran?;
+    let mut said: Vec<String> = ran
+        .ran
+        .checks
+        .groups
+        .iter()
+        .flat_map(|g| {
+            g.findings
+                .iter()
+                .filter(move |f| f.level == level)
+                .map(move |f| format!("{}: {}", g.title, f.message))
+        })
+        .collect();
+    // Warned of by the run, not by a check: an operation's own warnings.
+    if said.is_empty() {
+        said.clone_from(&ran.ran.warnings);
+    }
+    Some(first_and_more(&said))
+}
+
+/// What operation `i` of setup `name`'s mark, amber with its warnings as
+/// `status` is, says on hover: the first of them and how many more; `None`
+/// for any other mark.
+fn op_found_hover(d: &Document, name: &str, i: usize, status: OpStatus) -> Option<String> {
+    if status != OpStatus::Warnings {
+        return None;
+    }
+    let machine = d.shown_machine_of(name);
+    let ran = d.setups.get(name)?.run_for(machine.as_deref()).ran?;
+    let op = ran.ran.result.operations.get(i)?;
+    Some(first_and_more(&op.warnings))
+}
+
 /// Where a setup stands, as a status dot: filled for a result, hollow for none or
 /// one out of date; a spinner while it runs. Where its checks warned or
-/// failed, a click on it opens them: whether it was clicked.
-fn status_dot(ui: &mut egui::Ui, status: Status) -> bool {
+/// failed, it says on hover what they found first, `about`, and a click on
+/// it opens them: whether it was clicked. Out of date, it says what to do.
+fn status_dot(ui: &mut egui::Ui, status: Status, about: Option<&str>) -> bool {
     let (color, filled) = match status {
         Status::Running => {
             ui.add(egui::Spinner::new().size(10.0));
@@ -214,13 +284,16 @@ fn status_dot(ui: &mut egui::Ui, status: Status) -> bool {
         Status::Failed => (widgets::Level::Err.color(), false),
     };
     let dot = widgets::status_dot(ui, color, filled);
-    if !matches!(status, Status::Warnings | Status::Refused) {
-        dot.on_hover_text(status_text(status));
+    let Some(about) = about.filter(|_| matches!(status, Status::Warnings | Status::Refused)) else {
+        dot.on_hover_text(match status {
+            Status::Stale => STALE,
+            _ => status_text(status),
+        });
         return false;
-    }
+    };
     ui.interact(dot.rect, dot.id.with("checks"), egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(format!("{}: click to read them", status_text(status)))
+        .on_hover_text(about)
         .clicked()
 }
 
@@ -228,8 +301,10 @@ fn status_dot(ui: &mut egui::Ui, status: Status) -> bool {
 /// hollow dot while it waits or has not been made, a filled one
 /// once made (amber with warnings), a hollow amber one once its setup has
 /// changed since, a hollow red one where its run failed, and a dash while it
-/// is turned off.
-fn op_marker(ui: &mut egui::Ui, status: OpStatus) {
+/// is turned off. With warnings, it says on hover the first of them,
+/// `about`, and a click on it opens its setup's checks: whether it was
+/// clicked.
+fn op_marker(ui: &mut egui::Ui, status: OpStatus, about: Option<&str>) -> bool {
     let (color, filled, text) = match status {
         // How far it has got is its bar's, beside its name ([`worked_on`]).
         OpStatus::Running { .. } => (widgets::Level::Ok.color(), false, "being generated"),
@@ -242,7 +317,7 @@ fn op_marker(ui: &mut egui::Ui, status: OpStatus) {
                 egui::Stroke::new(1.5, none_yet()),
             );
             response.on_hover_text("turned off");
-            return;
+            return false;
         }
         OpStatus::NotRun => (none_yet(), false, "not generated"),
         OpStatus::Waiting => (
@@ -257,9 +332,17 @@ fn op_marker(ui: &mut egui::Ui, status: OpStatus) {
             true,
             "generated, with warnings",
         ),
-        OpStatus::Stale => (widgets::Level::Warn.color(), false, "out of date"),
+        OpStatus::Stale => (widgets::Level::Warn.color(), false, OP_STALE),
     };
-    widgets::status_dot(ui, color, filled).on_hover_text(text);
+    let dot = widgets::status_dot(ui, color, filled);
+    let Some(about) = about.filter(|_| status == OpStatus::Warnings) else {
+        dot.on_hover_text(text);
+        return false;
+    };
+    ui.interact(dot.rect, dot.id.with("checks"), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(about)
+        .clicked()
 }
 
 /// For a setup not generating: for one to be generated that starts from a
@@ -1209,7 +1292,7 @@ fn setup(
     if drawn.status {
         actions
             .borrow_mut()
-            .push(BrowserAction::ShowChecks(name.clone()));
+            .push(BrowserAction::ShowChecks(selection.clone()));
     }
     // The + key on it presses its Operations' +, the setup opened to show
     // it: the press is kept until that row is drawn.
@@ -1285,7 +1368,15 @@ fn setup_groups(
         for (i, op) in s.operations.iter().enumerate() {
             let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
             let time = op_time(d, name, i, status);
-            let line = operation_row(ui, d, (name, i, status, time), op, edits);
+            let (line, checks) = operation_row(ui, d, (name, i, status, time), op, edits);
+            if checks {
+                actions
+                    .borrow_mut()
+                    .push(BrowserAction::ShowChecks(Selection::Operation(
+                        name.clone(),
+                        i,
+                    )));
+            }
             if let Some(edit) = drag::drop_on(ui, line, |what, after, carry| {
                 drag::onto_operation((name, i), what, (after, carry))
             }) {
@@ -1415,7 +1506,8 @@ fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
         row = row.rank(Piece::new(Rank::Figure(clock(t))).hover(hover));
     }
     let status = d.worst_status(name);
-    row.status(move |ui| status_dot(ui, status))
+    let about = found_hover(d, name, status);
+    row.status(move |ui| status_dot(ui, status, about.as_deref()))
 }
 
 /// The NC programs group (the job's outputs, `[[output]]` in its file): each
@@ -1580,14 +1672,15 @@ fn op_time(d: &Document, name: &str, i: usize, status: OpStatus) -> Option<(f64,
 /// it has no tool, and its machining time, `time`, once it is made; where it
 /// stands, `status`, in the status's column; and its menu. It drags to a new
 /// place, and has the playhead's mark at its left while the playhead is in
-/// it ([`playhead_in`]). Returns where its row is.
+/// it ([`playhead_in`]). Returns where its row is, and whether its mark was
+/// clicked to open its setup's checks.
 fn operation_row(
     ui: &mut egui::Ui,
     d: &Document,
     (name, i, status, time): (&str, usize, OpStatus, Option<(f64, String)>),
     op: &Operation,
     edits: &RefCell<Vec<Edit>>,
-) -> egui::Rect {
+) -> (egui::Rect, bool) {
     let tool = op.tool.as_deref().unwrap_or("no tool");
     let text = format!("{}. {}", i + 1, op.name);
     // Turned off: quiet and struck through. A formula of its that cannot be
@@ -1627,10 +1720,8 @@ fn operation_row(
     } else if let Some((t, hover)) = time {
         row = row.rank(Piece::new(Rank::Figure(clock(t))).hover(hover));
     }
-    let row = row.status(move |ui| {
-        op_marker(ui, status);
-        false
-    });
+    let about = op_found_hover(d, name, i, status);
+    let row = row.status(move |ui| op_marker(ui, status, about.as_deref()));
     let drawn = look::row(ui, row);
     selects(&drawn.row, selection, edits);
     let r = drag::carry(
@@ -1639,7 +1730,7 @@ fn operation_row(
         text,
     );
     row_menu(&r, |ui| operation_menu(ui, d, (name, i), op, edits));
-    drawn.line
+    (drawn.line, drawn.status)
 }
 
 /// The operation of setup `name` whose row has the playhead's mark: the one
@@ -1979,7 +2070,9 @@ fn setup_menu(
     {
         actions
             .borrow_mut()
-            .push(BrowserAction::ShowChecks(name.to_string()));
+            .push(BrowserAction::ShowChecks(Selection::Setup(
+                name.to_string(),
+            )));
         ui.close();
     }
     ui.separator();
@@ -2210,7 +2303,7 @@ pub(crate) fn every_status(ui: &mut egui::Ui) {
         let text = status_text(status);
         let mut row = Row::new(Style::Item, egui::Id::new(("every setup", text)), text)
             .kind(Kind::Setup)
-            .status(move |ui| status_dot(ui, status));
+            .status(move |ui| status_dot(ui, status, None));
         if status == Status::Running {
             row = row.rank(Piece::new(Rank::Bar(Some(0.4), progress::percent(0.4))));
         }
@@ -2239,10 +2332,7 @@ pub(crate) fn every_status(ui: &mut egui::Ui) {
             .depth(1)
             .number(n + 1)
             .kind(Kind::Clearing)
-            .status(move |ui| {
-                op_marker(ui, status);
-                false
-            });
+            .status(move |ui| op_marker(ui, status, None));
         if matches!(status, OpStatus::Running { .. }) {
             row = row.rank(Piece::new(Rank::Bar(Some(0.6), progress::percent(0.6))));
         }

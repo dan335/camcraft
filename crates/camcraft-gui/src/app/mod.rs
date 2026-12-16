@@ -50,9 +50,7 @@ use camcraft_session::{Posting, SessionError};
 use eframe::egui;
 
 use crate::browser::{self, BrowserAction};
-use crate::document::{
-    Document, Level, Load, ModelSlot, Selection, Showing, Status, Wanted, next_key,
-};
+use crate::document::{Document, Level, Load, ModelSlot, Showing, Status, Wanted, next_key};
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
 use crate::machines::MachineManager;
@@ -903,10 +901,11 @@ impl App {
             BrowserAction::Save => self.save_job(id, None),
             BrowserAction::ShowJob => self.show_job_file(id),
             BrowserAction::ShowLog => self.log_open = true,
-            BrowserAction::ShowChecks(name) => {
-                // Selected, as its row selects it, so the checks are its.
+            BrowserAction::ShowChecks(selection) => {
+                // Selected, as its row selects it, so the checks are its
+                // setup's.
                 if let Some(doc) = self.find(id) {
-                    doc.select(Selection::Setup(name));
+                    doc.select(selection);
                 }
                 self.checks_open = true;
             }

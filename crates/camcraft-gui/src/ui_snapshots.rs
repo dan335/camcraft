@@ -6586,7 +6586,9 @@ fn step_parts() {
 /// Checks window one line; then with a failure and a warning put among what
 /// its checks found, so the window shows the failure first and then the
 /// warning, each its sentence with Show me and its code small at the end, and
-/// the notes and passes folded under one line.
+/// the notes and passes folded under one line. Then the tree: the setup's
+/// mark and an operation's, hovered, say the first thing found, and a click
+/// on the operation's selects it.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn plain_findings() {
@@ -6649,6 +6651,59 @@ fn plain_findings() {
     }
     h.run_steps(4);
     shoot(&mut h, "plain_findings_checks");
+
+    // The tree: the setup's mark red for the failure, and the first
+    // operation's amber for a warning of its own, each hovered.
+    h.state_mut().checks_for_snapshot(false);
+    if let Some(ran) = h
+        .state_mut()
+        .doc_for_snapshot()
+        .and_then(|doc| doc.setups.get_mut("top"))
+        .and_then(|s| s.ran.as_mut())
+        && let Some(op) = ran.ran.result.operations.first_mut()
+    {
+        op.warnings.push(
+            "The tool's shank or holder would hit the stock, so the cut is left out in 3 \
+             places, leaving stock there."
+                .into(),
+        );
+    }
+    h.run_steps(4);
+    // A row's status mark sits left of its +, at the right of the tree.
+    let mark = |h: &Harness<'static, App>, label: &str| {
+        let row = h
+            .get_all_by_label(label)
+            .filter(|n| n.rect().left() < 500.0)
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap_or_else(|| panic!("the tree has a row '{label}'"))
+            .rect();
+        egui::pos2(row.right() - 39.0, row.center().y)
+    };
+    let at = mark(&h, "top");
+    h.hover_at(at);
+    h.run_steps(30);
+    shoot(&mut h, "plain_findings_tree_setup");
+    let at = mark(&h, "rough");
+    h.hover_at(at);
+    h.run_steps(30);
+    shoot(&mut h, "plain_findings_tree_operation");
+    // Clicked, the operation's mark selects it and opens its setup's checks.
+    h.drag_at(at);
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(4);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(
+        matches!(&doc.selection, Selection::Operation(s, 0) if s == "top"),
+        "{:?}",
+        doc.selection
+    );
+    shoot(&mut h, "plain_findings_tree_clicked");
 }
 
 /// What the view shows ([decision 0093]), on the example job, run: the

@@ -135,8 +135,8 @@ or the **Log** button at the top of the Job panel; with no job open, a
 in it. A setup's checks open from its right-click menu, from the
 **Checks** button on its panel beside where it stands (*passed its checks,
 with warnings*), or by clicking its dot in the tree where they warned or
-were refused, each of which selects the setup; the Checks window shows the
-setup in hand. A setup is generated again, or
+were refused, or an operation's mark where it has warnings, each of which
+selects that row; the Checks window shows the setup in hand. A setup is generated again, or
 stopped, from its right-click menu in the tree, and every setup from the
 Setups row's (*Generate all again*). Programs are written from the tree's NC programs group
 ([Posting](#posting)). Operations are in three groups, in a setup's
@@ -268,8 +268,11 @@ grey not generated, a spinner while generating, filled green generated and
 passing its checks, filled amber with warnings, filled red refused, hollow
 amber out of date, hollow red failed, a dash turned off; an NC program's
 says whether it has been output and is still what the job makes. What a
-dot means is said on hovering it, and a setup's warnings or refusal open
-its checks on a click. While a setup or an operation is generated, its
+dot means is said on hovering it. Where it is red or amber because of what
+the checks found, the hover says the first thing found, in its own words,
+and how many more there are; a click selects the row and opens the Checks
+window. Where it is amber because something changed since it was generated,
+the hover says so and that generating it again brings it up to date. While a setup or an operation is generated, its
 second rank has a thin bar with its percent, or what it is doing where
 nothing yet measures it. Where the job has more than one layout, a setup's
 second rank says which it cuts, with the layout's picture (*board*, or

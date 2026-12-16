@@ -57,6 +57,13 @@ moves the view there, and its code small and quiet at the end of the line.
 Notes and the checks that passed are folded away under one line. When
 nothing failed or warned, the window says "No problems found." and no more.
 
+**A red or amber mark in the tree says why.** Hovering a setup's red or
+amber mark shows the first thing its checks found, in plain words, and how
+many more there are. An operation's amber mark does the same for its own
+warnings. A click on either selects the row and opens the Checks window. A
+hollow amber mark says the setup has changed since it was generated, and
+that generating it again brings it up to date.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare
