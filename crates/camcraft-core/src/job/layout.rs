@@ -75,7 +75,7 @@ impl Layout {
         self.parts
             .iter()
             .enumerate()
-            .filter(|&(i, p)| !self.parts[..i].iter().any(|q| q.model == p.model))
+            .filter(|&(i, p)| !self.parts.iter().take(i).any(|q| q.model == p.model))
             .map(|(_, p)| p.model.as_str())
     }
 

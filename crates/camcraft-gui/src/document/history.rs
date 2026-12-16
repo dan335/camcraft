@@ -81,14 +81,14 @@ pub fn change(before: &Job, after: &Job) -> Change {
                 if long.len() != short.len() + 1 {
                     return None;
                 }
-                let k = (0..short.len())
-                    .find(|&k| long[k] != short[k])
+                let k = (long.iter().zip(short))
+                    .position(|(l, s)| l != s)
                     .unwrap_or(short.len());
-                (long[k + 1..] == short[k..]).then_some(k)
+                (long.get(k + 1..) == short.get(k..)).then_some(k)
             };
             if let Some(k) = one(&now, &was) {
                 return Some(Change {
-                    what: format!("add model {} to layout {}", now[k], a.name),
+                    what: format!("add model {} to layout {}", now.get(k)?, a.name),
                     at: Some(Place {
                         selection: Selection::Part(a.name.clone(), k),
                         setting: None,
@@ -97,7 +97,7 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }
             if let Some(k) = one(&was, &now) {
                 return Some(Change {
-                    what: format!("delete model {} from layout {}", was[k], a.name),
+                    what: format!("delete model {} from layout {}", was.get(k)?, a.name),
                     at: None,
                 });
             }

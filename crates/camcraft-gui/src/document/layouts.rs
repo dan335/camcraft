@@ -644,22 +644,25 @@ impl Document {
         let mut placing = BTreeMap::new();
         for l in &self.job.layouts {
             let before = was.layout(&l.name).map_or(&[][..], |b| &b.parts);
-            let mut used = vec![false; before.len()];
+            // Each part of the layout before, and whether a part now follows
+            // it already.
+            let mut free: Vec<Option<&LayoutPart>> = before.iter().map(Some).collect();
             let mut from: Vec<Option<usize>> = vec![None; l.parts.len()];
             for exact in [true, false] {
-                for (j, p) in l.parts.iter().enumerate() {
-                    if from[j].is_some() {
+                for ((j, p), came) in l.parts.iter().enumerate().zip(&mut from) {
+                    if came.is_some() {
                         continue;
                     }
                     let fits = |i: &usize| {
-                        !used[*i]
-                            && before[*i].model == p.model
-                            && (!exact || before[*i].transform == p.transform)
+                        free.get(*i).copied().flatten().is_some_and(|b| {
+                            b.model == p.model && (!exact || b.transform == p.transform)
+                        })
                     };
-                    let here = Some(j).filter(|j| *j < before.len());
-                    if let Some(i) = here.filter(fits).or_else(|| (0..before.len()).find(fits)) {
-                        used[i] = true;
-                        from[j] = Some(i);
+                    if let Some(i) = Some(j).filter(fits).or_else(|| (0..free.len()).find(fits)) {
+                        if let Some(f) = free.get_mut(i) {
+                            *f = None;
+                        }
+                        *came = Some(i);
                     }
                 }
             }
