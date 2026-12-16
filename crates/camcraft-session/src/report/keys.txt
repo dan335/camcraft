@@ -111,10 +111,14 @@ programs[].files[].profile
 programs[].files[].setup
 programs[].machine
 programs[].name
+programs[].not_as_posted
+programs[].not_as_posted[].path
+programs[].not_as_posted[].state
 programs[].post
 programs[].reason
 programs[].removed
 programs[].setups
+programs[].standing
 programs[].written
 setups
 setups[].asked

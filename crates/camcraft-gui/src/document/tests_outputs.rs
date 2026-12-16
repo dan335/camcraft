@@ -68,6 +68,7 @@ fn posted(doc: &Document, output: &str) -> Vec<Posted> {
             fingerprint: camcraft_session::fingerprint::fingerprint(&doc.job, o, s, &doc.dir())
                 .unwrap(),
             operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s).unwrap(),
+            files: Vec::new(),
         })
         .collect()
 }
@@ -665,7 +666,7 @@ fn posting_records_and_posts_by_itself_once() {
             .collect()
     };
     assert_eq!(doc.output_files("masso"), named(&plan));
-    camcraft_session::write_posting(&plan).unwrap();
+    camcraft_session::write_posting(&plan, false).unwrap();
     let undo = doc.undo_name();
     doc.record_posted(&plan.posted);
     assert_eq!(doc.undo_name(), undo);

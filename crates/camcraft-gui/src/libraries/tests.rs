@@ -218,6 +218,7 @@ fn linking_alone_changes_nothing() {
                     .unwrap(),
                 operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s)
                     .unwrap(),
+                files: Vec::new(),
             })
             .collect()
     };

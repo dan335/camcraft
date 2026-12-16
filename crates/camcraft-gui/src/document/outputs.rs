@@ -3,19 +3,29 @@
 //! makes; what is recorded when one is written; and which want writing by
 //! themselves ([decision 0075]).
 //!
-//! Whether an NC program is current is the fingerprint's
-//! ([`camcraft_session::fingerprint`]): about the job as it is loaded, not
-//! the files on disk. It is worked out again when the job changes or what is
-//! loaded does, from what is in memory: each model's content as its file was
-//! read when it was loaded, and a machine profile file's as the worker read it
-//! when it was first named, or when it was last posted with. Nothing is read
-//! from disk to work it out, on the window's thread or anywhere, and nothing
-//! is polled: a model file replaced on disk while the job is open changes no
-//! dot until the job is opened again, when the model is loaded again and its
-//! toolpaths follow it. Until a model the NC program's setups are made from
-//! is loaded, or where it failed to load, where it stands is not known.
+//! Whether an NC program is as the job makes it is the fingerprint's
+//! ([`camcraft_session::fingerprint`]): about the job as it is loaded. It is
+//! worked out again when the job changes or what is loaded does, from what
+//! is in memory: each model's content as its file was read when it was
+//! loaded, and a machine profile file's as the worker read it when it was
+//! first named, or when it was last posted with. No model or profile is read
+//! from disk to work it out, and none is polled: a model file replaced on
+//! disk while the job is open changes no dot until the job is opened again,
+//! when the model is loaded again and its toolpaths follow it. Until a model
+//! the NC program's setups are made from is loaded, or where it failed to
+//! load, where it stands is not known.
+//!
+//! Whether the files in its folder are the ones the job wrote is the
+//! record's ([`camcraft_session::on_disk`], [decision 0112]): an NC program
+//! is shown up to date only where each file the job recorded writing is
+//! there and holds what was written. The worker looks at them, never the
+//! window's thread: when the job is opened, when what is recorded changes,
+//! and when the window comes back to the front, reading a file again only
+//! where its size or date has changed. Until they have been looked at,
+//! where it stands is not known.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+//! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,8 +33,9 @@ use std::path::{Path, PathBuf};
 use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
 use camcraft_session::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::fs::resolve;
+use camcraft_session::on_disk::{FileNow, Recorded, Seen, recorded_files};
 use camcraft_session::stage::cut_alike;
-use camcraft_session::{Posted, ProfileRead, Ran, SessionError};
+use camcraft_session::{Posted, ProfileRead, Ran, SessionError, output_folder};
 
 use super::{Document, ModelKey, ModelSlot, Selection, Status, checked_name, free, shift};
 
@@ -42,7 +53,17 @@ pub enum OutputState {
     /// It has been output, but whether the job still makes what was written
     /// is not known yet: why, in words, as a model still loading.
     NotKnown(String),
+    /// It has been output and the job still makes what was written, but
+    /// files it wrote are no longer in its folder: which, in words.
+    NotOnDisk(String),
+    /// It has been output and the job still makes what was written, but
+    /// files in its folder are not the ones it wrote: which, in words.
+    ChangedOnDisk(String),
 }
+
+/// A file the job records writing, as the worker is asked to look at it:
+/// where it is, what was written, and how it was when last looked at.
+pub type FileToLook = (PathBuf, String, Option<Seen>);
 
 /// A machine profile file an NC program posts with, as far as reading it
 /// has got: read off the window's thread, once, when it is first named.
@@ -72,6 +93,50 @@ pub struct Outputs {
     /// The job as each was last written by itself and failed, by name: not
     /// tried again by itself until the job changes.
     failed_from: HashMap<String, Job>,
+    /// Each that was not written by itself because a file was in the way,
+    /// by name: the NC program as it then was, but for what it records as
+    /// posted, and why. It is not tried again by itself until it is posted
+    /// by hand or says otherwise where its files go.
+    held: HashMap<String, (NcProgram, String)>,
+    /// The files the job records writing, as listed when the standings were
+    /// last worked out.
+    recorded: Vec<Recorded>,
+    /// Each file looked at, by where it is: how it was, and held to what.
+    disk: HashMap<PathBuf, Seen>,
+    /// Whether the worker is looking at the files now.
+    looking: bool,
+    /// Whether every file is to be looked at again: the window has come
+    /// back to the front.
+    look_again: bool,
+    /// The NC programs with a file recorded that has not been looked at
+    /// yet, by name.
+    unseen: Vec<String>,
+}
+
+/// NC program `o` as it decides where its files go and what they are: but
+/// for what it records as posted.
+fn unposted(o: &NcProgram) -> NcProgram {
+    let mut o = o.clone();
+    for s in &mut o.setups {
+        s.forget_posted();
+    }
+    o
+}
+
+/// The files `names`, by name alone, as "top.nc" or "top-01-T1.nc,
+/// top-02-T2.nc and 3 more".
+fn listed(paths: &[&Path]) -> String {
+    let name = |p: &&Path| {
+        p.file_name().map_or_else(
+            || p.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
+    };
+    let shown: Vec<String> = paths.iter().take(2).map(name).collect();
+    match paths.len() - shown.len() {
+        0 => shown.join(" and "),
+        more => format!("{} and {more} more", shown.join(", ")),
+    }
 }
 
 impl Document {
@@ -178,10 +243,7 @@ impl Document {
             &format!("{name} copy"),
             self.job.outputs.iter().map(|o| o.name.as_str()),
         );
-        for s in &mut copy.setups {
-            s.posted = None;
-            s.posted_operations.clear();
-        }
+        let copy = unposted(&copy);
         let new = copy.name.clone();
         self.job.outputs.insert(i + 1, copy);
         self.select(Selection::Output(new.clone()));
@@ -213,6 +275,10 @@ impl Document {
                 kept.insert(to.clone(), then);
             }
         }
+        if let Some((mut then, why)) = self.outputs.held.remove(from) {
+            then.name.clone_from(&to);
+            self.outputs.held.insert(to.clone(), (then, why));
+        }
         if self.selection == Selection::Output(from.to_string()) {
             self.select(Selection::Output(to));
         }
@@ -224,6 +290,7 @@ impl Document {
         self.job.outputs.retain(|o| o.name != name);
         self.outputs.written_from.remove(name);
         self.outputs.failed_from.remove(name);
+        self.outputs.held.remove(name);
         self.outputs.writing.retain(|n| n != name);
         self.select(Selection::Outputs);
     }
@@ -253,10 +320,11 @@ impl Document {
     }
 
     /// Record that the setups `posted` names were written by their NC
-    /// programs, each at the fingerprint given: in the job, which then wants
-    /// saving, and in every job kept to undo and redo to, so that undoing an
-    /// edit made after it comes back to it. It is no edit of its own, to
-    /// undo, and no result goes out of date.
+    /// programs, each at the fingerprint given, with the files written: in
+    /// the job, which then wants saving, and in every job kept to undo and
+    /// redo to, so that undoing an edit made after it comes back to it. It
+    /// is no edit of its own, to undo, and no result goes out of date. The
+    /// files are as written, having just been.
     pub fn record_posted(&mut self, posted: &[Posted]) {
         let record = |job: &mut Job| {
             for p in posted {
@@ -279,13 +347,125 @@ impl Document {
         if settled {
             self.seen = self.job.clone();
         }
-        for name in posted.iter().map(|p| p.output.as_str()) {
+        let dir = self.dir();
+        for p in posted {
+            let name = p.output.as_str();
             self.outputs
                 .written_from
                 .insert(name.to_string(), self.job.clone());
             self.outputs.failed_from.remove(name);
+            self.outputs.held.remove(name);
+            let Some(folder) = self.job.output(name).map(|o| output_folder(o, &dir, None)) else {
+                continue;
+            };
+            for f in &p.files {
+                self.outputs
+                    .disk
+                    .insert(folder.join(&f.name), Seen::written(f.content.clone()));
+            }
         }
         self.outputs.worked_out = None;
+    }
+
+    /// Forget that any NC program of the job was ever posted: in the job,
+    /// in every job kept to undo and redo to, and in what the app keeps of
+    /// them. What a job saved as another file starts as.
+    pub fn forget_posted(&mut self) {
+        let forget = |job: &mut Job| {
+            for s in job.outputs.iter_mut().flat_map(|o| &mut o.setups) {
+                s.forget_posted();
+            }
+        };
+        let settled = self.seen == self.job;
+        forget(&mut self.job);
+        forget(&mut self.checkpoint);
+        for step in self.history.steps_mut() {
+            forget(&mut step.job);
+        }
+        if settled {
+            self.seen = self.job.clone();
+        }
+        self.outputs.written_from.clear();
+        self.outputs.failed_from.clear();
+        self.outputs.held.clear();
+        self.outputs.worked_out = None;
+    }
+
+    /// Whether the job has posted since it was last saved: an NC program
+    /// records files, for a setup, that the job as saved does not. Closed
+    /// without saving, the job as saved would not know the files in its
+    /// folder as its own.
+    pub fn posted_since_saved(&self) -> bool {
+        self.job.outputs.iter().any(|o| {
+            o.setups.iter().any(|s| {
+                let saved = self
+                    .saved
+                    .output(&o.name)
+                    .and_then(|was| was.setup(&s.name))
+                    .and_then(|was| was.posted_files.as_ref());
+                s.posted_files.is_some() && s.posted_files.as_ref() != saved
+            })
+        })
+    }
+
+    /// Note that NC program `name` was not written by itself because files
+    /// were in the way, `why`: it is not tried again by itself until it is
+    /// posted by hand, or says otherwise where its files go.
+    pub fn hold_output(&mut self, name: &str, why: String) {
+        if let Some(o) = self.output(name) {
+            let as_held = unposted(o);
+            self.outputs.held.insert(name.to_string(), (as_held, why));
+        }
+    }
+
+    /// Why NC program `name` is not written by itself, where a file was in
+    /// the way when it last was to be ([`Document::hold_output`]) and it
+    /// still says the same of where its files go.
+    pub fn output_held(&self, name: &str) -> Option<&str> {
+        let (then, why) = self.outputs.held.get(name)?;
+        let now = self.output(name)?;
+        (unposted(now) == *then).then_some(why.as_str())
+    }
+
+    /// The files the job records writing that want looking at, for the
+    /// worker to look at, noted as being looked at now: all of them where
+    /// one has not been looked at since it was recorded, or the window has
+    /// come back to the front; none while they are being looked at.
+    pub fn wanted_file_looks(&mut self) -> Vec<FileToLook> {
+        let outputs = &mut self.outputs;
+        if outputs.looking {
+            return Vec::new();
+        }
+        let seen = |r: &Recorded| outputs.disk.get(&r.path).filter(|s| s.is_of(&r.content));
+        let wanted = outputs.look_again || outputs.recorded.iter().any(|r| seen(r).is_none());
+        outputs.look_again = false;
+        if !wanted || outputs.recorded.is_empty() {
+            return Vec::new();
+        }
+        outputs.looking = true;
+        outputs
+            .recorded
+            .iter()
+            .map(|r| (r.path.clone(), r.content.clone(), seen(r).cloned()))
+            .collect()
+    }
+
+    /// The files asked to be looked at ([`Document::wanted_file_looks`])
+    /// have been: each as it is now. None where the worker gave no answer.
+    pub fn files_looked_at(&mut self, files: Vec<(PathBuf, Seen)>) {
+        self.outputs.looking = false;
+        self.outputs.disk.extend(files);
+        let recorded = &self.outputs.recorded;
+        self.outputs
+            .disk
+            .retain(|path, _| recorded.iter().any(|r| r.path == *path));
+        self.outputs.worked_out = None;
+    }
+
+    /// Look at every file the job records writing again: the window has
+    /// come back to the front, and another program may have changed them.
+    pub fn look_at_files_again(&mut self) {
+        self.outputs.look_again = true;
     }
 
     /// Note that NC program `name` is being written, or no longer is.
@@ -305,8 +485,9 @@ impl Document {
     }
 
     /// Work out again where each NC program stands, where the job, or what
-    /// is loaded, has changed since it last was: from what is in memory,
-    /// reading nothing.
+    /// is loaded, or how a file it wrote is, has changed since it last was:
+    /// from what is in memory, reading nothing. A file not looked at since
+    /// it was recorded is not known yet ([`Document::wanted_file_looks`]).
     pub fn refresh_standings(&mut self) {
         let contents = self.known_contents();
         let fresh = self
@@ -318,16 +499,33 @@ impl Document {
             return;
         }
         let dir = self.dir();
+        let recorded = recorded_files(&self.job, &dir);
+        let mut unseen = Vec::new();
         let standings = self
             .job
             .outputs
             .iter()
             .map(|o| {
-                let standing = standing_with(&self.job, o, &dir, &mut known(&contents));
+                let mut not_as_written = Vec::new();
+                for r in recorded.iter().filter(|r| r.output == o.name) {
+                    match self.outputs.disk.get(&r.path) {
+                        Some(seen) if seen.is_of(&r.content) => {
+                            if seen.now != FileNow::AsWritten {
+                                not_as_written.push((r.path.clone(), seen.now.clone()));
+                            }
+                        }
+                        _ if !unseen.contains(&o.name) => unseen.push(o.name.clone()),
+                        _ => {}
+                    }
+                }
+                let standing = standing_with(&self.job, o, &dir, &mut known(&contents))
+                    .on_disk(not_as_written);
                 (o.name.clone(), standing)
             })
             .collect();
         self.outputs.standings = standings;
+        self.outputs.recorded = recorded;
+        self.outputs.unseen = unseen;
         self.outputs.worked_out = Some((self.job.clone(), contents));
     }
 
@@ -438,12 +636,54 @@ impl Document {
         }
         match self.outputs.standings.iter().find(|(n, _)| n == name) {
             None | Some((_, Standing::NotOutput)) => OutputState::NotOutput,
+            Some((_, Standing::Current)) if self.outputs.unseen.iter().any(|n| n == name) => {
+                OutputState::NotKnown("its files are being checked".into())
+            }
             Some((_, Standing::Current)) => OutputState::Current,
             Some((_, Standing::OutOfDate(setups))) => {
                 OutputState::OutOfDate(self.what_changed(name, setups))
             }
             Some((_, Standing::NotKnown(setups))) => {
                 OutputState::NotKnown(self.why_not_known(name, setups))
+            }
+            Some((_, Standing::NotAsPosted(files))) => {
+                let of = |want: fn(&FileNow) -> bool| -> Vec<&Path> {
+                    files
+                        .iter()
+                        .filter(|(_, now)| want(now))
+                        .map(|(path, _)| path.as_path())
+                        .collect()
+                };
+                let missing = of(|now| *now == FileNow::Missing);
+                let other = of(|now| *now != FileNow::Missing);
+                let is = |n: usize, one: &str, more: &str| {
+                    if n == 1 {
+                        one.to_string()
+                    } else {
+                        more.to_string()
+                    }
+                };
+                if other.is_empty() {
+                    OutputState::NotOnDisk(format!(
+                        "{} {} not in its folder",
+                        listed(&missing),
+                        is(missing.len(), "is", "are")
+                    ))
+                } else {
+                    let also = match missing.len() {
+                        0 => String::new(),
+                        n => format!(
+                            ", and {} {} not in its folder",
+                            listed(&missing),
+                            is(n, "is", "are")
+                        ),
+                    };
+                    OutputState::ChangedOnDisk(format!(
+                        "{} {} this job wrote{also}",
+                        listed(&other),
+                        is(other.len(), "is not the file", "are not the files")
+                    ))
+                }
             }
         }
     }
@@ -520,8 +760,7 @@ impl Document {
                     j.output(output).map(|o| {
                         let mut o = o.clone();
                         for s in &mut o.setups {
-                            s.posted = None;
-                            s.posted_operations.clear();
+                            s.forget_posted();
                         }
                         o
                     })
@@ -728,7 +967,11 @@ impl Document {
     /// so, is not being written, has been changed since it was output or has
     /// not been, and whose every setup has been generated for its machine and
     /// passed its checks; not one whose writing by itself failed while the
-    /// job is as it was then, nor one where it stands is not known.
+    /// job is as it was then, nor one where it stands is not known, nor one
+    /// held because a file was in the way ([`Document::output_held`]). One
+    /// whose job is as it was posted and whose files are not as written is
+    /// not written by itself either: its dot says so, and posting it is the
+    /// person's to choose.
     pub fn outputs_to_post(&self) -> Vec<String> {
         self.job
             .outputs
@@ -742,6 +985,7 @@ impl Document {
                 )
             })
             .filter(|o| self.outputs.failed_from.get(&o.name) != Some(&self.job))
+            .filter(|o| self.output_held(&o.name).is_none())
             .filter(|o| {
                 o.setups.iter().all(|s| {
                     matches!(

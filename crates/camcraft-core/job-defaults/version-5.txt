@@ -1,6 +1,6 @@
 # The defaults of job format 5
 
-What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 340 keys in all may be left out.
+What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 341 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -832,7 +832,7 @@ The file:
 
     name = "s"
 
-Its keys: name, wcs, file, operations, posted, posted_operation
+Its keys: name, wcs, file, operations, posted, posted_operation, posted_file
 
 Reads as:
 
@@ -843,6 +843,7 @@ OutputSetup {
     operations: None,
     posted: None,
     posted_operations: [],
+    posted_files: None,
 }
 
 ## A machine, given empty

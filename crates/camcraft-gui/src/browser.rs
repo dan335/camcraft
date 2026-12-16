@@ -2086,6 +2086,14 @@ pub(crate) fn every_status(ui: &mut egui::Ui) {
             OutputState::NotKnown("a model loading".into()),
             "not known yet",
         ),
+        (
+            OutputState::NotOnDisk("top.nc is not in its folder".into()),
+            "not on disk",
+        ),
+        (
+            OutputState::ChangedOnDisk("top.nc is not the file this job wrote".into()),
+            "changed on disk",
+        ),
     ] {
         look::row(
             ui,

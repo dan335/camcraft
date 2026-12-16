@@ -948,6 +948,102 @@ fn nc_programs() {
     shoot(&mut h, "nc_programs_setup_line");
 }
 
+/// A job that knows the files it wrote ([decision 0112]): an NC program whose
+/// file in its folder is not the one the job wrote, and one whose file is
+/// gone, each with its dot and its panel saying so; then Post pressed on the
+/// first, which asks before it replaces the file, naming it.
+///
+/// [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn posted_files() {
+    use crate::document::Selection;
+    use camcraft_core::job::{Files, NcProgram, OutputSetup, PostedFile};
+    use camcraft_session::fingerprint::{content_of, fingerprint};
+
+    let dir = output_dir().join("posted-files");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    job.outputs[0].files = Files::PerSetup;
+    job.machines.insert(
+        "avid".into(),
+        camcraft_core::job::Machine::posting("centroid-avid"),
+    );
+    job.outputs.push(NcProgram {
+        folder: Some("avid".into()),
+        files: Files::PerSetup,
+        setups: vec![OutputSetup::new("top")],
+        ..NcProgram::new("avid", "avid")
+    });
+    // Each posted as the job is now. Masso's file holds something else than
+    // the job wrote, as after another job in the folder posted; Avid's is not
+    // there.
+    for (i, name) in [(0, "top.nc"), (1, "top.tap")] {
+        let posted = {
+            let o = &job.outputs[i];
+            fingerprint(&job, o, &o.setups[0], &dir).unwrap()
+        };
+        let entry = &mut job.outputs[i].setups[0];
+        entry.posted = Some(posted);
+        entry.posted_files = Some(vec![PostedFile {
+            name: name.into(),
+            content: content_of(b"what this job wrote"),
+        }]);
+    }
+    std::fs::write(dir.join("top.nc"), "(top)\n(another job's program)\n").unwrap();
+    let path = dir.join("posted-files.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Output("masso".into()));
+    }
+    settle(&mut h);
+    {
+        use crate::document::OutputState;
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        assert!(
+            matches!(doc.output_state("masso"), OutputState::ChangedOnDisk(_)),
+            "{:?}",
+            doc.output_state("masso")
+        );
+        assert!(
+            matches!(doc.output_state("avid"), OutputState::NotOnDisk(_)),
+            "{:?}",
+            doc.output_state("avid")
+        );
+    }
+    shoot(&mut h, "posted_files_changed_on_disk");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Output("avid".into()));
+    }
+    h.run_steps(4);
+    shoot(&mut h, "posted_files_not_on_disk");
+
+    // Generated, and Post pressed on Masso: the file there is not this
+    // job's, so it asks.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Output("masso".into()));
+    }
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.get_by(|n| n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some("Post"))
+        .click();
+    settle(&mut h);
+    shoot(&mut h, "posted_files_replace_prompt");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("top.nc")).unwrap(),
+        "(top)\n(another job's program)\n",
+        "nothing is replaced before the question is answered"
+    );
+}
+
 /// An NC program for a small gantry mill whose control changes no tool, one
 /// file for each tool, as the app gives it for that machine, so not marked
 /// changed: the rough, the finish with another tool, and a second

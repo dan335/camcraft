@@ -14,6 +14,7 @@ use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
 use crate::ui::field::choice;
+use crate::ui::theme;
 use crate::ui::widgets::{self, Size, Variant};
 use crate::worker::DocId;
 
@@ -194,6 +195,17 @@ impl App {
             &format!("Save changes to {title}?"),
             |ui| {
                 ui.label("They are lost if you close without saving.");
+                if self
+                    .docs
+                    .iter()
+                    .any(|d| d.id == id && d.posted_since_saved())
+                {
+                    ui.label(
+                        "This job has posted programs since it was last saved. If you \
+                         close without saving, the job will not know them as its own, and \
+                         will show them as changed on disk.",
+                    );
+                }
             },
             |ui| {
                 if answer(ui, Variant::Primary, "Save").clicked() {
@@ -299,8 +311,9 @@ impl App {
         );
     }
 
-    /// Post NC programs although setups among them did not pass their checks.
-    /// An NC program replaces its own files without asking.
+    /// Post NC programs although setups among them did not pass their
+    /// checks, or files where their programs go are not the job's own: each
+    /// such file named, with what it is, to replace or not.
     fn post_prompt(
         &mut self,
         ui: &mut egui::Ui,
@@ -321,7 +334,11 @@ impl App {
                 .collect::<Vec<_>>()
                 .join(", ")
         );
-        let go = "Post anyway";
+        let go = if plan.refused.is_empty() {
+            "Replace and post"
+        } else {
+            "Post anyway"
+        };
         let id = *id;
         // Ticked in the body, read in the footer.
         let anyway = std::cell::Cell::new(self.post_anyway);
@@ -353,6 +370,28 @@ impl App {
                     );
                     anyway.set(ticked);
                 }
+                if !plan.in_the_way.is_empty() {
+                    if !plan.refused.is_empty() {
+                        ui.add_space(theme::SPACE_3);
+                    }
+                    ui.label(match plan.in_the_way.len() {
+                        1 => "Posting will replace a file that this job did not write:",
+                        _ => "Posting will replace files that this job did not write:",
+                    });
+                    egui::ScrollArea::vertical()
+                        .id_salt("in the way")
+                        .max_height(180.0)
+                        .show(ui, |ui| {
+                            for file in &plan.in_the_way {
+                                ui.strong(file.path.display().to_string());
+                                ui.label(format!("{}.", file.what.said()));
+                            }
+                        });
+                    ui.label(
+                        "To keep a file, cancel and give the NC program another folder or \
+                         file name.",
+                    );
+                }
             },
             |ui| {
                 let allowed = plan.refused.is_empty() || anyway.get();
@@ -363,7 +402,7 @@ impl App {
                     let ctx = ctx.clone();
                     *then = Some(Box::new(move |app: &mut Self| {
                         if let Some((_, names, plan)) = app.post_plan.take() {
-                            app.write_post(&ctx, id, (names, false), plan);
+                            app.write_post(&ctx, id, (names, false), plan, true);
                         }
                     }));
                 }

@@ -752,6 +752,23 @@ pub fn state_words(state: &OutputState) -> (&'static str, Option<String>) {
                 sentence(why)
             )),
         ),
+        OutputState::NotOnDisk(why) => (
+            "Not on disk",
+            Some(format!(
+                "{} The job has not changed since it was posted. Post it again to write its \
+                 programs.",
+                sentence(why)
+            )),
+        ),
+        OutputState::ChangedOnDisk(why) => (
+            "Changed on disk",
+            Some(format!(
+                "{} Another job may have written over it, or this job from changes that were \
+                 not saved, or someone edited it. Do not run it as this job's program. Post \
+                 again to replace it.",
+                sentence(why)
+            )),
+        ),
     }
 }
 
@@ -790,6 +807,15 @@ fn standing(ui: &mut egui::Ui, doc: &Document, name: &str, actions: &mut Vec<Pro
     if let Some(blocker) = blocker.filter(|_| to_write) {
         ui.add_space(theme::SPACE_2);
         hint(ui, &format!("You cannot post yet. {}", sentence(&blocker)));
+    } else if let Some(why) = doc.output_held(name) {
+        ui.add_space(theme::SPACE_2);
+        hint(
+            ui,
+            &format!(
+                "It was not posted automatically, because a file is in the way. {why} Press \
+                 Post to replace it, or give this NC program another folder or file name."
+            ),
+        );
     }
 }
 
@@ -805,9 +831,11 @@ fn sentence(words: &str) -> String {
 
 /// NC program state `state` as a dot: filled in the Ok colour where it is
 /// output and current, hollow in the Warn colour where it is out of date,
-/// hollow in the border's where it is not output yet, hollow in the faint
-/// text's where whether it is current is not known yet, as a model's is that
-/// waits, and a spinner while it is written. Its hover says which, in the
+/// hollow in the error colour where the files in its folder are missing or
+/// are not the ones the job wrote, hollow in the border's where it is not
+/// output yet, hollow in the faint text's where whether it is current is
+/// not known yet, as a model's is that waits, and a spinner while it is
+/// written. Its hover says which, in the
 /// words its panel says it in ([`state_words`]).
 pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
     let (headline, why) = state_words(state);
@@ -824,6 +852,9 @@ pub fn output_dot(ui: &mut egui::Ui, state: &OutputState) {
         OutputState::OutOfDate(_) => (widgets::Level::Warn.color(), false),
         OutputState::NotOutput => (theme::egui_color(theme::border_strong()), false),
         OutputState::NotKnown(_) => (theme::egui_color(theme::text_3()), false),
+        OutputState::NotOnDisk(_) | OutputState::ChangedOnDisk(_) => {
+            (widgets::Level::Err.color(), false)
+        }
     };
     widgets::status_dot(ui, color, filled).on_hover_text(text);
 }

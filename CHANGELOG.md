@@ -6,6 +6,48 @@ the same notes at more length.
 
 ## Unreleased
 
+**A job knows the files it wrote.** Two jobs saved in one folder both write
+`Setup-1.nc`, since every new job's first setup is `Setup 1`. Posting the
+second wrote over the first job's program without a word, and could remove
+its other programs, while the first job still showed as up to date. A job
+posted from changes that were then not saved did the same to itself: it
+opened again as up to date beside a program made from the changes that were
+thrown away. A job now records each file it writes
+([decision 0112](docs/decisions/0112-a-job-knows-the-files-it-wrote.md)):
+
+- An NC program is up to date only where the files in its folder are the
+  ones the job wrote. Otherwise its dot is red and says *Not on disk* or
+  *Changed on disk*, with the file's name. `camcraft job` warns of it, and
+  its JSON report says where each NC program stands (`standing`,
+  `not_as_posted`).
+- Posting writes over a file only where this job wrote it and it is
+  unchanged. For any other file the app asks first, naming the file and what
+  it is. `camcraft job --post` refuses, and the new `--replace` writes over
+  it. *Post automatically* never replaces such a file: it stops for that NC
+  program and says why.
+- Posting removes only files this job recorded writing that are still as it
+  wrote them. Another job's programs in the same folder are never removed.
+- A job saved under another name (*Save as*) is a new job that has posted
+  nothing. Before, it showed as up to date beside the other job's programs.
+- Closing a job that has posted since it was last saved says so.
+
+A job saved by 0.24.0 or earlier is asked nothing about its own programs:
+its next posting takes the programs camcraft wrote under its names as its
+own, as every posting did before, and records them. `camcraft job --out DIR`
+writes over what is in `DIR` as before, and no longer removes anything
+there. A job file that records its files is not read by 0.24.0 or earlier.
+No program changes.
+
+**Closing a job stops its runs.** A job closed while a setup was being
+generated left that run working to its end, with nothing to show it.
+
+**A saved file is on the disk before it replaces the old one.** A job, a
+library or a program was written beside the old file and moved into place,
+but nothing made sure its content had reached the disk first, so a power cut
+could leave the file empty. The content is now flushed before the move, on
+Windows, Linux and macOS, and on Linux and macOS the folder's entry after
+it.
+
 **A block turned over is measured as it stands.** A setup that starts from
 another, such as a block turned over after its top was faced, measured its
 heights and its work zero on the block as bought. Faced 4 mm and turned

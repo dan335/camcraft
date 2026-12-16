@@ -187,6 +187,15 @@ pub enum SessionError {
         /// The one that would replace it.
         second: String,
     },
+    /// Files where a posting's programs go are not the job's own, and
+    /// nothing said to replace them: nothing was written
+    /// ([`crate::Posting::files_in_the_way`]).
+    #[error(
+        "nothing was written, because {} in the way: {}",
+        if .0.len() == 1 { "a file is" } else { "files are" },
+        .0.iter().map(crate::InTheWay::said).collect::<Vec<_>>().join("; ")
+    )]
+    InTheWay(Vec<crate::InTheWay>),
     /// An NC program writes a setup that has not been generated for its
     /// machine.
     #[error("setup '{setup}' has not been generated {machine} for NC program '{output}'")]

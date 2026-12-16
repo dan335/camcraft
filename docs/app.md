@@ -335,20 +335,25 @@ and its *Move to*, *Copy to*, *Lay in*, *Place in*, *Move up* and *Move
 down* do the same; the arrows and Enter go through it.
 
 Each NC program has a dot of its own: filled in the Ok colour when it has
-been output and the job still makes what was written, hollow in the Warn
-colour when the job has changed since, hollow in the border's colour when it
-has not been output yet, hollow in a faint grey while whether it is current is
-not known yet, and a spinner while its files are written. Under the pointer it
-says which in the words its panel uses (*Up to date*, *Out of date*, *Not
-posted yet*, *Not known yet*), and, out of date, what changed where that can be
+been output, the job still makes what was written and the files in its
+folder are the ones it wrote; hollow in the Warn colour when the job has
+changed since; hollow in the error colour when the job has not changed but a
+file it wrote is missing or is no longer the file it wrote; hollow in the
+border's colour when it has not been output yet; hollow in a faint grey while
+whether it is current is not known yet; and a spinner while its files are
+written. Under the pointer it says which in the words its panel uses (*Up to
+date*, *Out of date*, *Not on disk*, *Changed on disk*, *Not posted yet*,
+*Not known yet*), and, out of date, what changed where that can be
 told (*Operation 'finish' of 'top' has changed since it was output.*), after
 the job is opened again too, from what was recorded of each operation when it
 was posted. It is about
-the job as it is loaded, not the files on disk, and is kept in the job file,
-so it is still green when the job is opened again if nothing changed. Each
+the job as it is loaded and the programs it wrote, and is kept in the job
+file, so it is still green when the job is opened again if nothing changed
+and its programs are still the ones it wrote ([Posting](#posting)). Each
 model counts as its file was when it was loaded, and a machine profile file
 as it was read when it was first named or last posted with: the app reads no
-file to work the dot out, and does not watch them, so a slow or sleeping
+model or profile to work the dot out, and does not watch them. The programs
+it wrote are looked at off the window's thread, so a slow or sleeping
 network drive never holds the window up. A model file replaced on disk while
 its job is open changes no dot until the job is opened again, when the model
 is loaded again and its toolpaths follow it. Until a model it is made from
@@ -747,7 +752,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   what it writes, for which machine, where, and whether that is current.
   Its name. Then where it stands, a dot and a sentence saying why where the
   app knows (not posted yet; up to date; out of date, and what changed;
-  not known yet, and what it waits for), with **Post**, which writes its
+  not on disk or changed on disk, and which file; not known yet, and what it
+  waits for), with **Post**, which writes its
   programs into its folder, and **Show in folder**; where Post cannot write
   them, it is greyed, with the reason under the pointer, and, where there is
   something to write (it is not up to date), said under it too (a setup not
@@ -1307,25 +1313,57 @@ Programs are written by NC program, from the NC programs group: an NC program's
 **Post** (on its panel or its right-click menu), or **Post all** on NC programs.
 Each writes the same programs, under the same names, into its own folder, as
 `camcraft job --post` does, from each setup's run for its machine, which must be
-generated and up to date: all of an NC program's setups or none. An NC program
-replaces its own files without asking, and removes those of its own it no
-longer writes, as after a tool or an order changed, each said in the log
-([NC programs](jobs.md#one-program-per-setup-per-operation-or-per-tool)); a
-file named alike that camcraft did not write is left, and the log says so. A
+generated and up to date: all of an NC program's setups or none. A
 setup that failed a check is posted
 only after ticking "I know why" and pressing Post anyway. What was written is
-recorded in the job (each setup's `posted`), which turns its dot green: the job
+recorded in the job (each setup's `posted`, and each file it wrote), which
+turns its dot green: the job
 then wants saving, but recording is no edit to undo, and no result goes out of
 date. An edit undone back to what was posted is green again. What is recorded
 is of what the programs were made from: each model as it was loaded, not its
 file read again, and the machine profile as it was read to write them.
+
+**A job knows the files it wrote**
+([decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
+[Whose a file is](jobs.md#whose-a-file-is)). An NC program replaces its own
+files without asking, and removes those of its own it no longer writes, as
+after a tool or an order changed, each said in the log. A file is its own
+where the job recorded writing it and it is still as written. Where a
+program would replace any other file, Post asks first. It names each file
+and says what it is: a program this job has no record of writing (another
+job's, most likely), a file that has changed since this job wrote it, or a
+file camcraft did not write. *Replace and post* writes over them; *Cancel*
+writes nothing, and you can give the NC program another folder or file name.
+Two jobs saved in one folder meet this: each new job's first setup is
+`Setup 1`, and both would write `Setup-1.nc`.
+
+The dot follows the files too. *Not on disk* says a program this job wrote
+is no longer in its folder. *Changed on disk* says the file there is not the
+one this job wrote: another job wrote over it, this job did from changes
+that were not saved, or someone edited it. Either way the job itself has not
+changed, and posting again puts it right. The files are looked at when the
+job is opened, after a posting, and when the window comes back to the front,
+never while the window is drawn; until they have been, the dot is *Not known
+yet*.
+
+A job saved under another name (*Save as*) is another job, which has posted
+nothing: its NC programs show *Not posted yet*, and the job it was copied
+from keeps its record. Closing a job that has posted since it was last saved
+says so in the question it asks: closed without saving, it will show its
+programs as changed on disk when it is opened again. A job saved by 0.24.0
+or earlier is asked nothing about its own programs: its next posting takes
+the programs camcraft wrote under its names as its own, and records them.
 
 An NC program with *Post automatically* ticked writes itself as soon as every
 setup it writes has been generated for its machine and passed its checks, and
 the job has changed since it was last written, or it never was; the log says
 so. It never writes where a check failed, nor while whether it is current is
 not known, and never asks: one that would need asking, or whose writing
-failed, waits until the job changes.
+failed, waits until the job changes. It never replaces a file that is not the
+job's own: that NC program stops, the log and its panel say which file is in
+the way, and it is not tried again by itself until you post it by hand or
+change its folder or file names. One whose files are missing or changed,
+while the job is as it was posted, is not written by itself either.
 
 ## The view
 

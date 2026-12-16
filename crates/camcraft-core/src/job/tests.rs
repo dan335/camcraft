@@ -206,6 +206,10 @@ fn a_job_round_trips() {
                 name: "finish".into(),
                 fingerprint: "41d0".into(),
             }],
+            posted_files: Some(vec![PostedFile {
+                name: "bottom-side.nc".into(),
+                content: "c41b".into(),
+            }]),
         }],
         ..NcProgram::new("mine", "router")
     });
@@ -213,6 +217,19 @@ fn a_job_round_trips() {
     let text = toml::to_string(&j).unwrap();
     let again: Job = toml::from_str(&text).unwrap();
     assert_eq!(again, j, "{text}");
+
+    // Written and no file made is kept apart from never written with files
+    // recorded: an empty list is written, and read back as one.
+    let mut none = j.clone();
+    let mine = none.outputs.len() - 1;
+    none.outputs[mine].setups[0].posted_files = Some(Vec::new());
+    let text = toml::to_string(&none).unwrap();
+    assert!(text.contains("posted_file = []"), "{text}");
+    let again: Job = toml::from_str(&text).unwrap();
+    assert_eq!(again, none, "{text}");
+    none.outputs[mine].setups[0].posted_files = None;
+    let text = toml::to_string(&none).unwrap();
+    assert!(!text.contains("posted_file"), "{text}");
     assert!(text.contains("starts_from = \"top\""), "{text}");
     assert!(
         text.contains("[[output.setup.posted_operation]]\nname = \"finish\""),

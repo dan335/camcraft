@@ -11,6 +11,14 @@ moves. · **Milestone:** 0.15.0
 not the NC program's, and an NC program names its machine, always (format 3).
 What follows says how it was decided then.
 
+*Superseded in part 2026-12-16, awaiting the owner's word,* by
+[decision 0112](0112-a-job-knows-the-files-it-wrote.md): a job records the
+files it writes, an NC program is current only where they are still as it
+wrote them, and a posting writes over or removes only those. That replaces
+"the dot is of the job as it is loaded, not of the files on disk" as far as
+the programs it wrote go, and "comparing with the file on disk" under *What
+was considered*. No model file is watched, as decided here.
+
 ## Question
 
 A setup carried its own post processor, work offset, machine and whether its

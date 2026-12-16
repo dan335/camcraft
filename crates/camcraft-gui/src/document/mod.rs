@@ -87,6 +87,14 @@ mod tests_outputs;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_posted_files;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_progress;
 #[cfg(test)]
 #[allow(
@@ -158,7 +166,7 @@ pub use measures::ModelMeasures;
 pub use moves::Carry;
 
 use crate::undo::History;
-pub use outputs::OutputState;
+pub use outputs::{FileToLook, OutputState};
 use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{
@@ -668,11 +676,28 @@ impl Document {
     /// written whole or not at all. A name chosen
     /// without the job extension is given it before this, where the person can
     /// be asked about a file of that name ([`crate::file_dialog::save_target`]).
+    ///
+    /// Saved as another file than the one it was read from or last saved
+    /// to, it is another job from then on, which has posted nothing
+    /// ([decision 0112]): the file it was keeps its record of the programs
+    /// it wrote, and this one records none, so its NC programs are not
+    /// posted yet, and posting them asks before a program of the job it was
+    /// copied from is replaced.
+    ///
+    /// [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
     pub fn save_to(&mut self, path: &Path) -> Result<(), SessionError> {
         let path = path.to_path_buf();
         let new_dir = job_dir(&path);
         let old_dir = self.dir();
+        let another = self.path.as_ref().is_some_and(|was| {
+            camcraft_session::fs::real(was) != camcraft_session::fs::real(&path)
+        });
         let mut job = self.job.clone();
+        if another {
+            for s in job.outputs.iter_mut().flat_map(|o| &mut o.setups) {
+                s.forget_posted();
+            }
+        }
         rebase(&mut job, &old_dir, &new_dir);
         let used = self.used_tools();
         job.tools.retain(|name, _| used.contains(name));
@@ -680,6 +705,9 @@ impl Document {
             m.tool_numbers.retain(|name, _| used.contains(name));
         }
         write_job(&path, &job)?;
+        if another {
+            self.forget_posted();
+        }
         // Everything kept from before finds its files from the new folder too:
         // the edits to undo and redo, and the jobs each setup ran from. What
         // each ran and was laid out from is kept by keys, which hold no path

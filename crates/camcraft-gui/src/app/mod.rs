@@ -184,6 +184,9 @@ pub struct App {
     replace: Option<(DocId, PathBuf)>,
     /// Whether posting setups that did not pass their checks has been confirmed.
     post_anyway: bool,
+    /// Whether the window was at the front when last asked: coming back to
+    /// it, the files each job recorded writing are looked at again.
+    focused: bool,
     /// What waits on what is typed into a field being taken, done once the
     /// panels are drawn, in the same frame ([`finishing`]).
     after: Vec<finishing::After>,
@@ -245,6 +248,7 @@ impl App {
             post_plan: None,
             replace: None,
             post_anyway: false,
+            focused: true,
             after: Vec::new(),
             asked: std::collections::VecDeque::new(),
         }
@@ -639,6 +643,11 @@ impl App {
                     doc.profile_read(&path, read);
                 }
             }
+            (Task::LookAtFiles, Reply::FilesLooked(files)) => {
+                if let Some(doc) = self.find(id) {
+                    doc.files_looked_at(files);
+                }
+            }
             (
                 Task::Write {
                     outputs,
@@ -675,6 +684,8 @@ impl App {
                                 doc.writing_output(name, false);
                             }
                         }
+                        // A look at the posted files that gave no answer is
+                        // not asked for again: they stay not known.
                         if let Task::ReadProfile { path } = &task {
                             doc.profile_read(
                                 path,

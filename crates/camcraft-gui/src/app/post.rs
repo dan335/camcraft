@@ -1,12 +1,15 @@
 //! Posting from the app, by NC program ([decision 0075]): rendering an NC
 //! program's files into its folder, writing them, or asking first where a
-//! setup did not pass its checks; and recording what was written, so the
-//! tree can say it is current. Rendering and writing are the worker's, off the
-//! UI thread. An NC program that says so is written by itself as soon as
-//! every setup it writes has been generated and passed, never with a
-//! question.
+//! setup did not pass its checks or a file where a program goes is not the
+//! job's own ([decision 0112]); and recording what was written, so the tree
+//! can say it is current. Rendering and writing are the worker's, off the
+//! UI thread, and so is looking at the files a job recorded writing. An NC
+//! program that says so is written by itself as soon as every setup it
+//! writes has been generated and passed, never with a question: where a
+//! question would be needed it is left, and says why.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
+//! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
 use camcraft_core::job::NcProgram;
 use camcraft_session::{Posted, Posting, SessionError, Written, output_folder};
@@ -103,7 +106,7 @@ impl App {
                     doc.note(Level::Error, format!("not posted: {e}"));
                 }
             }
-            Ok(plan) if plan.needs_confirming() && auto => {
+            Ok(plan) if !plan.refused.is_empty() && auto => {
                 if let Some(doc) = self.find(id) {
                     for name in &names {
                         doc.writing_output(name, false);
@@ -115,6 +118,36 @@ impl App {
                     );
                 }
             }
+            // A file in the way of one posted by itself: never replaced and
+            // never asked about. That NC program is held, saying why, until
+            // it is posted by hand or its folder or file names change; the
+            // others are tried again without it.
+            Ok(plan) if plan.needs_confirming() && auto => {
+                if let Some(doc) = self.find(id) {
+                    for name in &names {
+                        doc.writing_output(name, false);
+                        let in_the_way: Vec<String> = plan
+                            .in_the_way
+                            .iter()
+                            .filter(|w| w.output == *name)
+                            .map(|w| format!("{}.", w.said()))
+                            .collect();
+                        if in_the_way.is_empty() {
+                            continue;
+                        }
+                        let why = in_the_way.join(" ");
+                        doc.note(
+                            Level::Warn,
+                            format!(
+                                "NC program '{name}' was not posted by itself, because a file \
+                                 is in the way. {why} Press Post to replace it, or give the NC \
+                                 program another folder or file name."
+                            ),
+                        );
+                        doc.hold_output(name, why);
+                    }
+                }
+            }
             Ok(plan) if plan.needs_confirming() => {
                 self.post_plan = Some((id, names, plan));
                 self.post_anyway = false;
@@ -123,7 +156,7 @@ impl App {
                     self.prompt = Some(Prompt::Post);
                 }
             }
-            Ok(plan) => self.write_post(ctx, id, (names, auto), plan),
+            Ok(plan) => self.write_post(ctx, id, (names, auto), plan, false),
         }
     }
 
@@ -139,12 +172,15 @@ impl App {
 
     /// Write job `id`'s NC programs `names`, rendered: the worker writes
     /// them, and [`App::written`] says how that went and records them.
+    /// `replace` where the person was shown the files in the way and said
+    /// to write over them.
     pub(super) fn write_post(
         &mut self,
         ctx: &egui::Context,
         id: DocId,
         (names, auto): (Vec<String>, bool),
         plan: Posting,
+        replace: bool,
     ) {
         if self.find(id).is_none() {
             return;
@@ -157,6 +193,7 @@ impl App {
         };
         let request = Request::Write {
             posting: Box::new(plan),
+            replace,
         };
         self.worker.start(ctx, id, task, request);
     }
@@ -255,11 +292,25 @@ impl App {
     /// Write, by themselves, the NC programs of every open job that say so
     /// and want it ([`crate::document::Document::outputs_to_post`]), each
     /// job's NC programs' standing worked out again first where the job or
-    /// what is loaded has changed, from what is in memory.
+    /// what is loaded has changed, from what is in memory; and have the
+    /// worker look at the files each job recorded writing where they have
+    /// not been looked at, or the window has just come back to the front,
+    /// when another program may have changed them.
     pub(super) fn post_wanted(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|i| i.focused);
+        let back = focused && !self.focused;
+        self.focused = focused;
         let mut wanted = Vec::new();
         for doc in &mut self.docs {
+            if back {
+                doc.look_at_files_again();
+            }
             doc.refresh_standings();
+            let files = doc.wanted_file_looks();
+            if !files.is_empty() {
+                let request = Request::LookAtFiles { files };
+                self.worker.start(ctx, doc.id, Task::LookAtFiles, request);
+            }
             let names = doc.outputs_to_post();
             if !names.is_empty() {
                 wanted.push((doc.id, names));

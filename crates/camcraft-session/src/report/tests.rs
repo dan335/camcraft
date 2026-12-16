@@ -323,6 +323,11 @@ fn full() -> Document {
                 motion_blocks: 1,
             }],
             removed: vec!["top-02-T2.nc".into()],
+            standing: Some(Stands::NotAsPosted),
+            not_as_posted: vec![FileStanding {
+                path: "top.nc".into(),
+                state: FileState::Changed,
+            }],
         }],
         compared: vec![ComparedReport {
             setup: "top".into(),

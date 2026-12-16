@@ -88,6 +88,87 @@ fn write_stl(mesh: &TriMesh, path: &Path) {
     std::fs::write(path, bytes).unwrap();
 }
 
+/// Two jobs in one folder whose programs are named alike, as two new jobs'
+/// are: the second to post is refused, naming the file, and the first job's
+/// program is left as it wrote it; `--replace` writes over it, and the first
+/// job then says its program is not the one it wrote, on the log and in its
+/// report.
+#[test]
+fn post_refuses_to_write_over_another_jobs_program() {
+    let dir = scratch("post_refuses_to_write_over_another_jobs_program");
+    dome(&dir);
+    let one_program = |feed: &str| {
+        JOB.replace("version = 1\n", "version = 2\n")
+            .replace("feed = 2000.0", feed)
+            + r#"
+[[output]]
+name = "masso"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+"#
+    };
+    let (first, second) = (dir.join("first.camcraft"), dir.join("second.camcraft"));
+    std::fs::write(&first, one_program("feed = 2000.0")).unwrap();
+    std::fs::write(&second, one_program("feed = 1500.0")).unwrap();
+    let (first, second) = (first.to_str().unwrap(), second.to_str().unwrap());
+    let program = dir.join("top.nc");
+
+    camcraft(&["job", first, "--post"]);
+    let firsts = std::fs::read_to_string(&program).unwrap();
+
+    // The second job wants the same file: refused, and nothing is touched.
+    let refused = common::camcraft(&["job", second, "--post"]);
+    assert_eq!(refused.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        said.contains("top.nc")
+            && said.contains("no record of writing")
+            && said.contains("--replace"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read_to_string(&program).unwrap(), firsts);
+    assert!(
+        read_job(Path::new(second)).unwrap().outputs[0].setups[0]
+            .posted
+            .is_none(),
+        "nothing recorded where nothing was written"
+    );
+    // The first job is still current, and says nothing of its file.
+    let report = |job: &str| -> serde_json::Value {
+        let out = camcraft(&["job", job, "--json"]);
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+    let was = report(first);
+    assert_eq!(was["programs"][0]["standing"], "current");
+    assert_eq!(was["programs"][0]["not_as_posted"], serde_json::json!([]));
+
+    // On the person's word, it is replaced: the second job's, recorded.
+    camcraft(&["job", second, "--post", "--replace"]);
+    let seconds = std::fs::read_to_string(&program).unwrap();
+    assert_ne!(seconds, firsts, "the second job's program, at its own feed");
+    assert_eq!(report(second)["programs"][0]["standing"], "current");
+
+    // The first job, unchanged, no longer says its program is current.
+    let out = camcraft(&["job", first, "--json"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("top.nc") && said.contains("masso"), "{said}");
+    let now: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(now["programs"][0]["standing"], "not-as-posted");
+    assert_eq!(
+        now["programs"][0]["not_as_posted"],
+        serde_json::json!([{ "path": "top.nc", "state": "changed" }])
+    );
+    // Posting it again is asked about too: the file is no longer its own.
+    let refused = common::camcraft(&["job", first, "--post"]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("has changed since this job wrote it")
+    );
+    assert_eq!(std::fs::read_to_string(&program).unwrap(), seconds);
+}
+
 fn dome(dir: &Path) -> PathBuf {
     let path = dir.join("dome.stl");
     write_stl(&synthetic::uv_sphere(6.0, 40, 56), &path);

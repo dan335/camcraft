@@ -18,7 +18,7 @@ fn program_names_are_numbered_and_file_safe() {
 /// The example job on the small fixture, run: once, by whichever test asks
 /// first, and each given its own copy. The run is the same whoever asks, and
 /// what each test does with it, posting or tampering, it does to its copy.
-fn example() -> (Job, PathBuf, Ran) {
+pub(super) fn example() -> (Job, PathBuf, Ran) {
     static EXAMPLE: LazyLock<(Job, PathBuf, Ran)> = LazyLock::new(|| {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
@@ -32,14 +32,14 @@ fn example() -> (Job, PathBuf, Ran) {
     EXAMPLE.clone()
 }
 
-fn scratch(name: &str) -> PathBuf {
+pub(super) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-posting-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
 
 /// The example job with its one NC program writing into `dir`.
-fn into(mut job: Job, dir: &Path) -> Job {
+pub(super) fn into(mut job: Job, dir: &Path) -> Job {
     job.outputs[0].folder = Some(dir.display().to_string());
     job
 }
@@ -47,7 +47,7 @@ fn into(mut job: Job, dir: &Path) -> Job {
 /// What posting every NC program of `job` would write, each setup from `ran`
 /// wherever it is asked for on the machine it ran for, files found from
 /// `job_dir`.
-fn plan(job: &Job, ran: &Ran, job_dir: &Path) -> Result<Posting, SessionError> {
+pub(super) fn plan(job: &Job, ran: &Ran, job_dir: &Path) -> Result<Posting, SessionError> {
     let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
     let machine = ran.machine.as_deref();
     plan_posting(
@@ -350,7 +350,7 @@ name = "top"
 }
 
 /// The file names of what `p` would write.
-fn names(p: &Posting) -> Vec<String> {
+pub(super) fn names(p: &Posting) -> Vec<String> {
     p.programs
         .iter()
         .map(|g| g.path.file_name().unwrap().to_string_lossy().into_owned())
@@ -375,7 +375,7 @@ fn a_posting_writes_a_program_per_operation() {
             .iter()
             .all(|g| g.path.parent() == Some(dir.as_path()))
     );
-    assert_eq!(write_posting(&p).unwrap().programs, 2);
+    assert_eq!(write_posting(&p, false).unwrap().programs, 2);
     let text = std::fs::read_to_string(&p.programs[0].path).unwrap();
     assert!(text.contains("G55") && !text.contains("G54"), "{text}");
 
@@ -392,9 +392,21 @@ fn a_posting_writes_a_program_per_operation() {
     );
     assert!(!p.record(&mut recorded), "recorded once");
 
-    let again = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(
+        recorded.outputs[0].setups[0].posted_files.as_deref(),
+        Some(p.posted[0].files.as_slice())
+    );
+    let files: Vec<&str> = p.posted[0].files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(files, ["top-01-rough.nc", "top-02-finish.nc"]);
+    assert_eq!(
+        p.posted[0].files[0].content,
+        crate::fingerprint::file_content(&p.programs[0].path).unwrap(),
+        "the content recorded is the file's"
+    );
+
+    let again = plan(&recorded, &ran, &job_dir).unwrap();
     assert!(!again.needs_confirming());
-    assert_eq!(write_posting(&again).unwrap().programs, 2);
+    assert_eq!(write_posting(&again, false).unwrap().programs, 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -518,7 +530,7 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
         2
     };
     assert_eq!(text.matches(" M6").count(), changes, "{text}");
-    assert_eq!(write_posting(&p).unwrap().programs, 1);
+    assert_eq!(write_posting(&p, false).unwrap().programs, 1);
     assert_eq!(std::fs::read_to_string(&p.programs[0].path).unwrap(), *text);
 
     job.outputs[0].setups[0].file = Some("sled_top".into());
@@ -621,7 +633,7 @@ fn two_nc_programs_of_two_posts_write_into_one_folder() {
         ["masso", "grbl", "grbl"]
     );
     assert_ne!(p.programs[0].profile, p.programs[1].profile);
-    assert_eq!(write_posting(&p).unwrap().programs, 3);
+    assert_eq!(write_posting(&p, false).unwrap().programs, 3);
     assert!(
         p.programs
             .iter()
@@ -849,7 +861,11 @@ fn a_control_that_cannot_zero_a_tool_mid_program_gets_a_file_for_each_tool() {
     }
 }
 
-/// A posting removes the programs an earlier one of its setup wrote that it
+/// A setup posted by a build before files were recorded (0.24.0 or earlier:
+/// a fingerprint, no files) is taken to have written the programs camcraft
+/// wrote that are named as it names its own, as every posting was before
+/// ([decision 0112]'s rule for jobs saved before it).
+/// Its posting removes the programs an earlier one of its setup wrote that it
 /// does not: one file for each tool, and the second operation's tool
 /// renumbered from T2 to T3, leaves `top-02-T3.nc` and not `top-02-T2.nc`
 /// beside it, nor `top.nc`, a program of the setup as one file wrote. What
@@ -866,6 +882,7 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     let dir = scratch("stale");
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerTool;
+    job.outputs[0].setups[0].posted = Some("as 0.24.0 recorded it".into());
     let mut other = job.outputs[0].clone();
     other.name = "other".into();
     other.files = Files::PerSetup;
@@ -886,7 +903,7 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     let p = post(&job, &ran);
     let t = |n: u32| format!("top-02-T{n}.nc");
     assert_eq!(names(&p), [format!("top-01-T{first}.nc"), t(first + 1)]);
-    let w = write_posting(&p).unwrap();
+    let w = write_posting(&p, false).unwrap();
     assert_eq!((w.programs, w.removed.len()), (2, 0), "{w:?}");
     assert!(w.warnings.is_empty(), "{:?}", w.warnings);
 
@@ -904,7 +921,7 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     ran.result.operations[1].tool_number = first + 2;
     let p = post(&job, &ran);
     assert_eq!(names(&p), [format!("top-01-T{first}.nc"), t(first + 2)]);
-    let w = write_posting(&p).unwrap();
+    let w = write_posting(&p, false).unwrap();
     assert_eq!(w.programs, 2);
     let removed: Vec<(&str, String)> = w
         .removed
@@ -942,7 +959,7 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     want.sort();
     assert_eq!(left, want);
 
-    let w = write_posting(&post(&job, &ran)).unwrap();
+    let w = write_posting(&post(&job, &ran), false).unwrap();
     assert!(w.removed.is_empty(), "{w:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1077,7 +1094,7 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
             }
         }
     }
-    assert_eq!(write_posting(&p).unwrap().programs, 4);
+    assert_eq!(write_posting(&p, false).unwrap().programs, 4);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -3527,11 +3527,19 @@ it, and once for no machine where none does, and checks each run. Options:
   each operation that was made, `<file>-NN-<operation>.<ext>`, or one for
   each run of operations with one tool, `<file>-NN-T<tool>.<ext>`, each with
   its machine's post and the setup's work offset there. It records in the job file what it
-  wrote (each setup's `posted`), saving the file in this build's format; a
-  file written with `--profile` is not the NC program's own, and nothing is
-  recorded.
+  wrote (each setup's `posted`, and each file as `posted_file`), saving the
+  file in this build's format; a file written with `--profile` is not the NC
+  program's own, and nothing is recorded. It writes over a file only where
+  the job recorded writing it and it is still as written
+  ([Whose a file is](#whose-a-file-is)). Any other file where a program goes
+  stops it: nothing is written, and each file is named with what it is. The
+  names are checked before the run where they can be told, so a file in the
+  way does not cost a run.
+- `--replace` writes over those files. Only with `--post`.
 - `-o, --out DIR` writes every NC program's files into `DIR` instead of each
-  one's own folder, and records nothing. Not with `--post`.
+  one's own folder, and records nothing. It writes over what is there and
+  removes nothing, since nothing says which files there are this job's. Not
+  with `--post`.
 - `--force` writes even though a check failed, and says loudly that it did.
   Only with `--post` or `--out`, as `--profile`.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
@@ -3751,6 +3759,12 @@ posted = "9f2c…"
     too. A job posted before they were recorded has none, and says only that
     the setup changed. Added in 0.20.0, in format 3: 0.19.1 and the builds
     before it do not read a job that holds them.
+  - `[[output.setup.posted_file]]`, written with `posted`: each file written
+    then, its `name` in the NC program's folder and its `content`, the
+    SHA-256 of the bytes written ([Whose a file is](#whose-a-file-is)).
+    `posted_file = []` says a posting wrote no file. A job posted by 0.24.0
+    or earlier has none. Added after 0.24.0, in format 5: 0.24.0 and the
+    builds before it do not read a job that holds them.
 
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: its machine's post (a built-in by its name and, above 1, its
@@ -3767,10 +3781,45 @@ loaded, not its path or date, a box by its size; and each setup it starts
 from, with its operations, their tools, its layouts and models, and the
 machine its run is for. Not the camcraft that
 posted it. An NC program is current when every setup it writes has the
-fingerprint `posted` says, out of date when any has another, and not output
-when none says one. It needs no run: it is known once the job is read and its
-models loaded, and while a model is not loaded, or failed to load, it is not
-known (`camcraft_session::fingerprint`).
+fingerprint `posted` says and each file it recorded writing is still as
+written; out of date when any setup has another fingerprint; and not output
+when none says one. It needs no run: it is known once the job is read, its
+models loaded and its files looked at, and while a model is not loaded, or
+failed to load, it is not known (`camcraft_session::fingerprint`).
+
+### Whose a file is
+
+A job records each file it writes: its name in the NC program's folder and
+the SHA-256 of the bytes written (`posted_file`,
+[decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
+`camcraft_session::on_disk`). From that record:
+
+- **An NC program is up to date only where its files are the ones it
+  wrote.** Where the job is as it was posted and a recorded file is missing
+  or holds something else, the app shows *Not on disk* or *Changed on disk*
+  and names the file, and `camcraft job` warns of it and reports it
+  (`standing`, `not_as_posted`). What is in the folder is then not this
+  job's program: another job wrote over it, this job did from changes that
+  were not saved, or someone edited or removed it.
+- **Posting writes over a file only where it is the job's own**: the job
+  recorded writing it and it still holds what was recorded. A file that
+  already holds exactly what would be written is not in the way either. Any
+  other file where a program goes is in the way. The app asks, naming the
+  file and what it is; `camcraft job --post` refuses, and `--replace`
+  writes over it. *Post automatically* never replaces such a file and never
+  asks: that NC program stops, says why in the log and on its panel, and is
+  not tried again by itself until it is posted by hand or its folder or file
+  names change.
+- **Two jobs in one folder** whose setups share a name, as every new job's
+  `Setup 1` does, both want `Setup-1.nc`. The second to post is told the
+  file is the first job's, most likely, and replaces it only on your word.
+  Give each job a folder of its own, or name the files apart (`file`).
+- **A job saved as another file has posted nothing.** The file it was
+  copied from keeps its record.
+- **A job posted by 0.24.0 or earlier** has `posted` and no files recorded.
+  It is taken, once, to have written the programs camcraft wrote that are
+  named as it names its own, so posting it again asks nothing and records
+  its files. Until then it stands by the job alone, as it did.
 
 **A setup is generated for a machine.** The machine changes the moves where an
 operation keeps its shank and holder off the part (its holder mode is not
@@ -4053,21 +4102,27 @@ named after the setup's `file`, by default its name:
   retract cannot write a run of more than one.
 
 **A posting removes its own programs it no longer writes.** Once every new
-file is in place, each folder a setup's files were written into is looked
-through for files an earlier posting of it wrote that this one did not:
-after a tool or an order changed, `top-02-T2.nc` beside the new
-`top-02-T3.nc`, which could be run by mistake. A file is removed only where
-it is all three of: not one of this posting's; named as the NC program names
-that setup's files, `<file>.<ext>` or `<file>-NN-<anything>.<ext>` with its
-own `file` and its post's extension, and as no other setup's entry of the
-job in that folder names its own; and camcraft's, its first lines, as many
-as the post's header has, naming it (its name without the extension) and
-camcraft, in the post's comment style, as every program camcraft writes
-begins. Nothing else is ever removed. A file that is the first two and not
-the third, one a person wrote and named alike, is left and said so as a
-warning; a removal that fails is a warning too, never a failure of the
-posting. What was removed is said: in the log, and in the command line's
-`--json` report (`removed`).
+file is in place, each file the job recorded writing for a setup
+(`posted_file`) that this posting did not write is removed: after a tool or
+an order changed, `top-02-T2.nc` beside the new `top-02-T3.nc`, which could
+be run by mistake. A file is removed only where it still holds what the job
+recorded writing ([Whose a file is](#whose-a-file-is)). One that holds
+something else is left and said so as a warning: it is not the file this job
+wrote. Nothing else is looked at, so another job's programs in the same
+folder are never removed, however they are named. A removal that fails is a
+warning too, never a failure of the posting. What was removed is said: in
+the log, and in the command line's `--json` report (`removed`).
+
+A setup posted by 0.24.0 or earlier has no files recorded. Its next posting
+removes as every posting did then: each file in the folder that is not one
+of this posting's; is named as the NC program names that setup's files,
+`<file>.<ext>` or `<file>-NN-<anything>.<ext>` with its own `file` and its
+post's extension, and as no other setup's entry of the job in that folder
+names its own; and begins as a program camcraft wrote, its first lines
+naming it and camcraft in the post's comment style. A file named so that
+does not begin so is left and said so. That posting records its files, and
+the record decides from then on. Written with `--out`, nothing is removed:
+a file that rule would have removed is named in a warning instead.
 
 ```toml
 [[output]]

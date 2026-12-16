@@ -29,6 +29,10 @@
 //! [[output.setup.posted_operation]]
 //! name = "3d-spiral"
 //! fingerprint = "7a3e…"
+//!
+//! [[output.setup.posted_file]]
+//! name = "bowl-top.nc"
+//! content = "c41b…"
 //! ```
 //!
 //! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
@@ -129,6 +133,31 @@ pub struct OutputSetup {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub posted_operations: Vec<PostedOperation>,
+    /// The files it wrote when its files were last written by this NC
+    /// program, each by its name in the NC program's folder and by its
+    /// content then ([decision 0112]): what says a file there is this job's
+    /// own, to write over or remove, and whether it is still as written.
+    /// Left out where they have not been written, or were by a build before
+    /// files were recorded (0.24.0 or earlier); given empty, `posted_file =
+    /// []`, where they were written and there was none.
+    ///
+    /// [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+    #[serde(
+        default,
+        rename = "posted_file",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub posted_files: Option<Vec<PostedFile>>,
+}
+
+/// A file as an NC program last wrote it: its name and what it held.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PostedFile {
+    /// Its name, with its extension, in the NC program's folder.
+    pub name: String,
+    /// The SHA-256 of the bytes written, in hex.
+    pub content: String,
 }
 
 /// An operation as an NC program last wrote it: its name and its own
@@ -152,7 +181,22 @@ impl OutputSetup {
             operations: None,
             posted: None,
             posted_operations: Vec::new(),
+            posted_files: None,
         }
+    }
+
+    /// Forget that it was ever written: no fingerprint, no operations and
+    /// no files recorded, as a setup an NC program has not written yet.
+    pub fn forget_posted(&mut self) {
+        self.posted = None;
+        self.posted_operations.clear();
+        self.posted_files = None;
+    }
+
+    /// Whether it was written by a build that recorded no files (0.24.0 or
+    /// earlier): a fingerprint, and no files.
+    pub fn posted_before_files(&self) -> bool {
+        self.posted.is_some() && self.posted_files.is_none()
     }
 
     /// What its files are named after: `file` as it is given, or the setup's

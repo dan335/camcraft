@@ -48,6 +48,7 @@ mod job_file;
 pub mod library;
 mod machines;
 mod model;
+pub mod on_disk;
 mod plunge;
 mod post;
 pub mod power;
@@ -84,11 +85,11 @@ pub use model::{
     units_of,
 };
 pub use post::{
-    Made, Naming, Posted, Posting, ProfileRead, Program, Written, builtin_posts, changes_tools,
-    is_builtin_post, load_profile, operation_program_name, output_folder, output_profile,
-    plan_posting, plan_posting_with, program, program_extension, program_name, program_names,
-    program_spec, setup_post, setup_program, setup_program_name, tool_program_name, work_zero,
-    work_zero_at, write_posting,
+    InTheWay, Made, Naming, NotOurs, Posted, Posting, ProfileRead, Program, Written, Wrote,
+    builtin_posts, changes_tools, expected_in_the_way, is_builtin_post, load_profile,
+    operation_program_name, output_folder, output_profile, plan_posting, plan_posting_with,
+    program, program_extension, program_name, program_names, program_spec, setup_post,
+    setup_program, setup_program_name, tool_program_name, work_zero, work_zero_at, write_posting,
 };
 pub use run::{
     LaidOut, Passed, Ran, SetupRun, Underway, check_runnable, gate, read_again, reads_alone,

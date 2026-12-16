@@ -91,6 +91,9 @@ pub enum Task {
         /// The file.
         path: PathBuf,
     },
+    /// Looking at the files the job records writing, for whether each is
+    /// still as written.
+    LookAtFiles,
     /// Rendering NC programs' files, to write them or ask first.
     Post {
         /// The NC programs, by name.
@@ -218,10 +221,19 @@ pub enum Request {
         /// The file.
         path: PathBuf,
     },
+    /// Look at files a job records writing: whether each is there and
+    /// holds what was written ([`camcraft_session::on_disk::look`]).
+    LookAtFiles {
+        /// Each file, what was written, and how it was when last looked at.
+        files: Vec<crate::document::FileToLook>,
+    },
     /// Write programs rendered, all or none.
     Write {
         /// What to write, and where.
         posting: Box<Posting>,
+        /// Whether to write over the files in the way that the posting
+        /// found when it was rendered, as the person said to.
+        replace: bool,
     },
 }
 
@@ -255,6 +267,8 @@ pub enum Reply {
     /// A machine profile file read: what it says, as the fingerprint takes
     /// it.
     ProfileRead(Result<String, SessionError>),
+    /// The files a job records writing, looked at: each as it is now.
+    FilesLooked(Vec<(PathBuf, camcraft_session::on_disk::Seen)>),
     /// What a run has started on: sent as it goes, before [`Reply::Ran`].
     Progress(Stage),
     /// What a run has made so far, with its toolpaths laid out for drawing:
@@ -308,6 +322,7 @@ impl Worker {
             Request::Post { .. } => "rendering programs",
             Request::Bodies { .. } => "reading a model file's parts",
             Request::ReadProfile { .. } => "reading a machine profile",
+            Request::LookAtFiles { .. } => "checking posted programs",
             Request::Write { .. } => "writing programs",
         };
         let (tx, rx) = channel();
@@ -499,7 +514,16 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
         }
         Request::Bodies { path } => Reply::Bodies(file_bodies(&path)),
         Request::ReadProfile { path } => Reply::ProfileRead(file_content(&path)),
-        Request::Write { posting } => Reply::Written(write_posting(&posting)),
+        Request::LookAtFiles { files } => Reply::FilesLooked(
+            files
+                .into_iter()
+                .map(|(path, content, seen)| {
+                    let now = camcraft_session::on_disk::look(&path, &content, seen.as_ref());
+                    (path, now)
+                })
+                .collect(),
+        ),
+        Request::Write { posting, replace } => Reply::Written(write_posting(&posting, replace)),
     }
 }
 

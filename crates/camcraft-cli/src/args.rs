@@ -185,6 +185,13 @@ pub struct JobArgs {
     #[arg(long, requires = "writing")]
     pub force: bool,
 
+    /// Write over a file where a program goes that this job did not write,
+    /// or that has changed since it wrote it: another job's program in the
+    /// same folder, or one edited by hand. Without it such a file stops
+    /// `--post` and nothing is written.
+    #[arg(long, requires = "post")]
+    pub replace: bool,
+
     /// Read, as each operation is cut, the chip each tooth takes on every
     /// move, and report it: the share below, inside and above the window its
     /// bit wants, the largest, and the notes on rubbing and deep full-width

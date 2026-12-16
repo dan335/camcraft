@@ -817,6 +817,53 @@ pub struct ProgramReport {
     /// Each file an earlier posting of it wrote that this one did not,
     /// removed, its path as [`FileReport::path`] gives one.
     pub removed: Vec<String>,
+    /// Where it stands once the command is done, by the job and by the
+    /// files the job records writing ([`crate::fingerprint::Standing`]);
+    /// `null` for `camcraft post`'s, which is no job's.
+    pub standing: Option<Stands>,
+    /// Each file the job records it writing that is not as it wrote it;
+    /// empty where each is, or none is recorded.
+    pub not_as_posted: Vec<FileStanding>,
+}
+
+/// Where an NC program stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stands {
+    /// No setup it writes has been posted by it.
+    NotPosted,
+    /// Every setup it writes is as it was posted, and each file recorded is
+    /// as written.
+    Current,
+    /// A setup it writes has changed since it was posted, or was not.
+    OutOfDate,
+    /// The job is as it was posted, but a file recorded is missing, holds
+    /// something else or cannot be read: see `not_as_posted`.
+    NotAsPosted,
+    /// Whether it is as posted cannot be told: a file it is made from could
+    /// not be read.
+    NotKnown,
+}
+
+/// A file a job records writing that is not as it wrote it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FileStanding {
+    /// Where, as [`FileReport::path`] gives one.
+    pub path: String,
+    /// How it is.
+    pub state: FileState,
+}
+
+/// How a file a job records writing is, where it is not as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FileState {
+    /// Not there.
+    Missing,
+    /// There, holding something else than was written.
+    Changed,
+    /// There, and it cannot be read.
+    Unreadable,
 }
 
 /// One file written.

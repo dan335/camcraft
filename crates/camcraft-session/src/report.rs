@@ -28,6 +28,8 @@ use camcraft_sim::stock::PackedStock;
 use crate::checks::{self, Level};
 use crate::chips::{Stock, Worked};
 use crate::compare::{Compared, Figures};
+use crate::fingerprint::Standing;
+use crate::on_disk::FileNow;
 use crate::{Model, Program, Ran};
 
 mod document;
@@ -479,7 +481,8 @@ fn sense_report(s: &Sense) -> SenseReport {
 /// and those of `removed`, files an earlier posting wrote that this one did
 /// not, each named from `job_dir` ([`shown`]), or, where none were written,
 /// `reason`; its post the `profile` it was written with where one was given
-/// in place of its machine's.
+/// in place of its machine's; and where it stands, `stands`.
+#[allow(clippy::too_many_arguments)]
 pub fn program_report(
     job: &Job,
     output: &NcProgram,
@@ -488,6 +491,7 @@ pub fn program_report(
     job_dir: &Path,
     reason: Option<String>,
     profile: Option<&str>,
+    stands: &Standing,
 ) -> ProgramReport {
     let files: Vec<FileReport> = written
         .iter()
@@ -507,6 +511,27 @@ pub fn program_report(
             .filter(|(o, _)| *o == output.name)
             .map(|(_, path)| shown(path, job_dir))
             .collect(),
+        standing: Some(match stands {
+            Standing::NotOutput => Stands::NotPosted,
+            Standing::Current => Stands::Current,
+            Standing::OutOfDate(_) => Stands::OutOfDate,
+            Standing::NotKnown(_) => Stands::NotKnown,
+            Standing::NotAsPosted(_) => Stands::NotAsPosted,
+        }),
+        not_as_posted: match stands {
+            Standing::NotAsPosted(files) => files
+                .iter()
+                .map(|(path, now)| FileStanding {
+                    path: shown(path, job_dir),
+                    state: match now {
+                        FileNow::Missing => FileState::Missing,
+                        FileNow::Unreadable(_) => FileState::Unreadable,
+                        FileNow::Changed | FileNow::AsWritten => FileState::Changed,
+                    },
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
     }
 }
 

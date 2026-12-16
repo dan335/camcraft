@@ -6,18 +6,33 @@
 //! setup's run for its machine.
 //!
 //! A [`Posting`] is made first, with every program rendered, then written in one
-//! go. It says what stands in the way, setups that did not pass their checks,
-//! so a front end can ask before anything is written; an NC program replaces its
-//! own files without asking. Several setups are all posted or none are: half a
-//! job's programs are a trap on the machine. The command line and the app both
-//! come through here, so they write the same files under the same names.
+//! go. It says what stands in the way, setups that did not pass their checks
+//! and files where its programs go that the job did not write, so a front end
+//! can ask before anything is written. Several setups are all posted or none
+//! are: half a job's programs are a trap on the machine. The command line and
+//! the app both come through here, so they write the same files under the
+//! same names.
+//!
+//! **Whose a file is** ([decision 0112]). A job records each file it writes,
+//! by name and content ([`crate::on_disk`]). An NC program writes over a file
+//! without asking only where that record says the job wrote it and it is
+//! still as written, or where it already holds what would be written; any
+//! other file where a program goes is in the way ([`InTheWay`]), and nothing
+//! is written until the person says to replace it. A posting removes only
+//! files so recorded and still as written. A setup posted by a build before
+//! files were recorded is taken, once, to have written the programs camcraft
+//! wrote that are named as it names its own, and its next posting records
+//! them. Written into another folder than the NC programs' own, nothing is
+//! recorded, so nothing is asked and nothing removed.
+//!
+//! [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedOperation, Setup,
-    file_safe,
+    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedFile, PostedOperation,
+    Setup, file_safe,
 };
 use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail, TopStands};
 use camcraft_geom::mesh::Aabb;
@@ -33,6 +48,7 @@ use crate::fingerprint::{
     Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
 };
 use crate::model::quoted;
+use crate::on_disk::{FileNow, Recorded, look, recorded_files};
 use crate::{Ran, SessionError, fs};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
@@ -475,6 +491,85 @@ pub struct Posting {
     /// file another one's could be is never taken for one of
     /// [`Posting::names`]'.
     pub claims: Vec<Naming>,
+    /// Every file the job records writing, wherever its NC programs' own
+    /// folders are ([`recorded_files`]): a file among them, holding what is
+    /// recorded, is the job's own.
+    pub recorded: Vec<Recorded>,
+    /// The files where its programs go that are not the job's own, as they
+    /// were when it was rendered ([`Posting::files_in_the_way`]): writing
+    /// replaces these only where told to ([`write_posting`]).
+    pub in_the_way: Vec<InTheWay>,
+}
+
+/// A file where a program is to be written that the job did not write, or
+/// that is not as the job wrote it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InTheWay {
+    /// The file.
+    pub path: PathBuf,
+    /// The NC program whose program goes there.
+    pub output: String,
+    /// What it is.
+    pub what: NotOurs,
+}
+
+/// What a file in the way of a program is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotOurs {
+    /// The job recorded writing a file of this name, and this is not what
+    /// it wrote: another job's program, this job's from changes that were
+    /// not saved, or the file edited.
+    Changed,
+    /// A program camcraft wrote that the job has no record of writing:
+    /// another job's, most likely.
+    AnotherProgram,
+    /// A file camcraft did not write.
+    NotCamcrafts,
+    /// Not known: it is there and could not be read, and why.
+    Unread(String),
+}
+
+impl NotOurs {
+    /// What the file is, in plain sentences, the last without its full
+    /// stop.
+    pub fn said(&self) -> String {
+        match self {
+            Self::Changed => "This file has changed since this job wrote it. Another job may \
+                              have written it, or this job from changes that were not saved, or \
+                              someone edited it"
+                .into(),
+            Self::AnotherProgram => "This job has no record of writing this program. Another \
+                                     job most likely wrote it"
+                .into(),
+            Self::NotCamcrafts => "This file was not written by camcraft".into(),
+            Self::Unread(why) => format!("This file cannot be read ({why})"),
+        }
+    }
+}
+
+impl InTheWay {
+    /// The file, then what it is ([`NotOurs::said`]), the last sentence
+    /// without its full stop.
+    pub fn said(&self) -> String {
+        format!("{}: {}", self.path.display(), self.what.said())
+    }
+}
+
+/// What an NC program's entry for a setup says of the files it wrote, as a
+/// posting takes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wrote {
+    /// These, recorded when it was last posted.
+    Files(Vec<PostedFile>),
+    /// Not recorded: it was posted by a build before files were (0.24.0 or
+    /// earlier). It is taken to have written the programs camcraft wrote
+    /// that are named as it names its own.
+    BeforeRecords,
+    /// Nothing: it has not been posted.
+    Nothing,
+    /// Not known: the posting writes into another folder than the NC
+    /// program's own, where the job records nothing.
+    Elsewhere,
 }
 
 /// How an NC program names the files of one setup, and where they go.
@@ -488,6 +583,8 @@ pub struct Naming {
     pub dir: PathBuf,
     /// What they are named after ([`OutputSetup::file_name`]).
     pub file: String,
+    /// What it says it wrote there.
+    pub wrote: Wrote,
 }
 
 impl Naming {
@@ -518,9 +615,10 @@ pub struct Written {
     /// The files an earlier posting of an NC program wrote that this one did
     /// not, removed: each with the NC program's name.
     pub removed: Vec<(String, PathBuf)>,
-    /// What was left or could not be done, each in words: a file named as
-    /// a program of this posting's would be that camcraft did not write, or
-    /// one that could not be removed. Never a failure of the posting.
+    /// What was left or could not be done, each in words: a file an earlier
+    /// posting wrote that is no longer as written, one named as a program
+    /// of this posting's would be that the job has no record of, or one
+    /// that could not be removed. Never a failure of the posting.
     pub warnings: Vec<String>,
 }
 
@@ -536,26 +634,193 @@ pub struct Posted {
     /// The fingerprint of each operation it writes, by name, in the setup's
     /// order ([`crate::fingerprint::operation_fingerprints`]).
     pub operations: Vec<PostedOperation>,
+    /// Each file written of it, by its name and the SHA-256 of what it
+    /// holds, in the order written.
+    pub files: Vec<PostedFile>,
 }
 
 impl Posted {
     /// Record it in NC program entry `entry`, the entry for its setup: the
-    /// setup's fingerprint and each operation's. Whether anything changed.
+    /// setup's fingerprint, each operation's, and the files written.
+    /// Whether anything changed.
     pub fn record_in(&self, entry: &mut OutputSetup) -> bool {
         let changed = entry.posted.as_deref() != Some(self.fingerprint.as_str())
-            || entry.posted_operations != self.operations;
+            || entry.posted_operations != self.operations
+            || entry.posted_files.as_deref() != Some(self.files.as_slice());
         entry.posted = Some(self.fingerprint.clone());
         entry.posted_operations.clone_from(&self.operations);
+        entry.posted_files = Some(self.files.clone());
         changed
     }
 }
 
+/// The key a file is known by among those a posting writes and a job
+/// records: its folder as the file system has it, where it is there, its
+/// name, and no case, as a file system that ignores case sees it.
+fn file_key(path: &Path) -> String {
+    let dir = path
+        .parent()
+        .map(|d| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()));
+    let at = match (dir, path.file_name()) {
+        (Some(dir), Some(name)) => dir.join(name),
+        _ => path.to_path_buf(),
+    };
+    at.display().to_string().to_lowercase()
+}
+
+/// What the file at `path` is, where a program of a setup that says it
+/// `wrote` these is to be written with `profile`, if it is in the way: none
+/// where there is no file, or it is the job's own. It is the job's own
+/// where `recorded`, the files the job records writing, has it there with
+/// what it holds now; where it holds `would`, what is to be written, when
+/// that is known; and, for a setup posted before files were recorded, where
+/// it begins as a program camcraft wrote under its name. Nothing is in the
+/// way in another folder than the NC program's own. Reads the file.
+fn not_ours(
+    path: &Path,
+    would: Option<&str>,
+    recorded: &[Recorded],
+    wrote: &Wrote,
+    profile: &Profile,
+) -> Option<NotOurs> {
+    if *wrote == Wrote::Elsewhere {
+        return None;
+    }
+    let bytes = match std::fs::read(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => return Some(NotOurs::Unread(e.to_string())),
+        Ok(bytes) => bytes,
+    };
+    if would.is_some_and(|text| text.as_bytes() == bytes) {
+        return None;
+    }
+    let key = file_key(path);
+    let now = content_of(&bytes);
+    let records: Vec<&Recorded> = recorded
+        .iter()
+        .filter(|r| file_key(&r.path) == key)
+        .collect();
+    if records.iter().any(|r| r.content == now) {
+        return None;
+    }
+    let head = bytes.get(..bytes.len().min(HEAD)).unwrap_or_default();
+    let camcrafts = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|stem| written_by_camcraft(profile, stem, &String::from_utf8_lossy(head)));
+    match (!records.is_empty(), camcrafts) {
+        (true, _) => Some(NotOurs::Changed),
+        (false, true) if *wrote == Wrote::BeforeRecords => None,
+        (false, true) => Some(NotOurs::AnotherProgram),
+        (false, false) => Some(NotOurs::NotCamcrafts),
+    }
+}
+
+/// What NC program entry `entry` says it wrote where a posting writes
+/// ([`Wrote`]): into `into`, another folder than the NC program's own,
+/// nothing is known.
+fn wrote_of(entry: &OutputSetup, into: Option<&Path>) -> Wrote {
+    match (&entry.posted_files, into) {
+        (_, Some(_)) => Wrote::Elsewhere,
+        (Some(files), None) => Wrote::Files(files.clone()),
+        (None, None) if entry.posted_before_files() => Wrote::BeforeRecords,
+        (None, None) => Wrote::Nothing,
+    }
+}
+
+/// The files that are in the way of the programs NC programs `outputs` of
+/// `job` are expected to write into their own folders, found before
+/// anything is run, so that a file in the way does not cost a whole run:
+/// each program named as posting names it, of the operations each setup
+/// takes that are turned on, with `profile`'s extension where one is given
+/// in place of the machine's post. An operation that turns out to cut
+/// nothing writes no file, which only its run can tell, and a file that
+/// already holds what would be written is not known to yet; so this may
+/// name a file the posting itself would not ([`Posting::in_the_way`]),
+/// never fewer.
+pub fn expected_in_the_way(
+    job: &Job,
+    outputs: &[&NcProgram],
+    job_dir: &Path,
+    profile: Option<&str>,
+) -> Result<Vec<InTheWay>, SessionError> {
+    let recorded = recorded_files(job, job_dir);
+    let mut found = Vec::new();
+    for output in outputs {
+        let (loaded, _) = read_output_profile(job, output, job_dir, profile)?;
+        let dir = output_folder(output, job_dir, None);
+        for entry in &output.setups {
+            let Some(setup) = job.setups.iter().find(|s| s.name == entry.name) else {
+                continue;
+            };
+            let made: Vec<Made<'_>> = setup
+                .operations
+                .iter()
+                .enumerate()
+                .filter(|(_, op)| op.enabled && entry.takes(&op.name))
+                .map(|(place, op)| Made {
+                    place,
+                    name: op.name.as_str(),
+                    tool: op
+                        .tool
+                        .as_deref()
+                        .and_then(|t| job.tool_number_on(&output.machine, t))
+                        .unwrap_or(0),
+                })
+                .collect();
+            let wrote = wrote_of(entry, None);
+            for (name, _) in program_names(output.files, entry, &made) {
+                let path = dir.join(format!("{name}.{}", loaded.extension));
+                if let Some(what) = not_ours(&path, None, &recorded, &wrote, &loaded) {
+                    found.push(InTheWay {
+                        path,
+                        output: output.name.clone(),
+                        what,
+                    });
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
 impl Posting {
     /// Whether anything must be confirmed before writing: a setup that did
-    /// not pass its checks. An NC program replaces its own files without
-    /// asking.
+    /// not pass its checks, or a file where a program goes that is not the
+    /// job's own.
     pub fn needs_confirming(&self) -> bool {
-        !self.refused.is_empty()
+        !self.refused.is_empty() || !self.in_the_way.is_empty()
+    }
+
+    /// The files where its programs go, as they are now, that are not the
+    /// job's own ([decision 0112]). A file is the job's own where the job
+    /// records writing it and it holds what was recorded; one that holds
+    /// what would be written is not in the way either. For a setup posted
+    /// by a build before files were recorded, a program camcraft wrote under
+    /// that name is taken as its own. None where the posting writes into
+    /// another folder than the NC programs' own. Reads each file there is.
+    ///
+    /// [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+    pub fn files_in_the_way(&self) -> Vec<InTheWay> {
+        let mut found = Vec::new();
+        for p in &self.programs {
+            let Some((naming, profile)) = self
+                .names
+                .iter()
+                .find(|(n, _)| n.output == p.output && n.setup == p.setup)
+            else {
+                continue;
+            };
+            let would = Some(p.text.as_str());
+            if let Some(what) = not_ours(&p.path, would, &self.recorded, &naming.wrote, profile) {
+                found.push(InTheWay {
+                    path: p.path.clone(),
+                    output: p.output.clone(),
+                    what,
+                });
+            }
+        }
+        found
     }
 
     /// Record in `job` that its setups were posted as this says: each NC
@@ -654,9 +919,12 @@ pub fn plan_posting_with<'r>(
                     setup: e.name.clone(),
                     dir: dir.clone(),
                     file: e.file_name(),
+                    wrote: wrote_of(e, into),
                 })
             })
             .collect(),
+        recorded: recorded_files(job, job_dir),
+        in_the_way: Vec::new(),
     };
     // Each program's file, by what a file system that ignores case sees, and
     // whose it is: two names can come to one file.
@@ -712,6 +980,7 @@ pub fn plan_posting_with<'r>(
                 out.refused.push((setup.name.clone(), why));
             }
             let numbered = numbered_on(job, &output.machine, setup, &ran.result.operations);
+            let mut files: Vec<PostedFile> = Vec::new();
             for (name, whose, ops, first) in setup_programs(output.files, setup, entry, &numbered) {
                 // Where its zero is against the stock as it stands when it
                 // starts.
@@ -726,7 +995,13 @@ pub fn plan_posting_with<'r>(
                     _ => setup_program(&ops, entry.wcs, &zero, &loaded, &name),
                 }
                 .map_err(in_setup)?;
-                let path = dir.join(format!("{name}.{}", loaded.extension));
+                let file = format!("{name}.{}", loaded.extension);
+                let path = dir.join(&file);
+                // As it is written: these bytes ([`write_programs`]).
+                files.push(PostedFile {
+                    name: file,
+                    content: content_of(text.as_bytes()),
+                });
                 let whose = format!("NC program '{}' {whose}", output.name);
                 let key = path.display().to_string().to_lowercase();
                 if let Some(first) = taken.insert(key, whose.clone()) {
@@ -752,6 +1027,7 @@ pub fn plan_posting_with<'r>(
                     setup: setup.name.clone(),
                     dir: dir.clone(),
                     file: entry.file_name(),
+                    wrote: wrote_of(entry, into),
                 },
                 loaded.clone(),
             ));
@@ -762,10 +1038,12 @@ pub fn plan_posting_with<'r>(
                     fingerprint: fingerprint_with(job, output, entry, job_dir, &mut contents)
                         .map_err(in_setup)?,
                     operations: operation_fingerprints(job, entry).map_err(in_setup)?,
+                    files,
                 });
             }
         }
     }
+    out.in_the_way = out.files_in_the_way();
     Ok(out)
 }
 
@@ -958,12 +1236,32 @@ fn post_profile(post: &str, content: Option<&str>) -> Option<Profile> {
 /// last's. A move that fails part-way through the moves can still leave some
 /// of each.
 ///
+/// Nothing is written while a file where a program goes is not the job's
+/// own ([`Posting::files_in_the_way`], looked for again now): `replace`
+/// says to write over those the posting found when it was rendered
+/// ([`Posting::in_the_way`]), which the person was shown; one that has come
+/// to be in the way since refuses the posting whatever `replace` says.
+///
 /// Then each program an earlier posting of a setup wrote that this one does
 /// not is removed ([`remove_stale`]), so none is left beside the new ones
 /// to be run by mistake: after a tool or an order changed, `top-02-T2.nc`
 /// beside the new `top-02-T3.nc`. Says how many were written, what was
 /// removed, and what was left or could not be removed.
-pub fn write_posting(posting: &Posting) -> Result<Written, SessionError> {
+pub fn write_posting(posting: &Posting, replace: bool) -> Result<Written, SessionError> {
+    let unasked: Vec<InTheWay> = posting
+        .files_in_the_way()
+        .into_iter()
+        .filter(|now| {
+            !replace
+                || !posting
+                    .in_the_way
+                    .iter()
+                    .any(|shown| shown.path == now.path)
+        })
+        .collect();
+    if !unasked.is_empty() {
+        return Err(SessionError::InTheWay(unasked));
+    }
     let programs = write_programs(posting)?;
     let mut written = Written {
         programs,
@@ -973,85 +1271,158 @@ pub fn write_posting(posting: &Posting) -> Result<Written, SessionError> {
     Ok(written)
 }
 
-/// Remove, from each folder `posting` writes a setup's files into, each
-/// file that is
+/// Remove the files an earlier posting of each setup `posting` writes wrote
+/// that this one does not, by what the job says it wrote there
+/// ([`Wrote`], [decision 0112]):
 ///
-/// - not one of this posting's programs;
-/// - named as the NC program names that setup's programs: `<file>.<ext>` or
+/// - **files recorded**: each recorded file this posting does not write,
+///   where it is still as written. One that holds something else is left,
+///   and said so: it is not the file the job wrote. One another setup of the
+///   job records too is that one's.
+/// - **posted before files were recorded** (0.24.0 or earlier): each file
+///   in the folder that is not one of this posting's programs; is named as
+///   the NC program names that setup's programs, `<file>.<ext>` or
 ///   `<file>-NN-<anything>.<ext>`, with its own `<file>` and its profile's
 ///   extension, and as no other setup of the job's in that folder names its
-///   own;
-/// - camcraft's own: its head names it, its name without its extension, and
-///   camcraft, in the profile's comment style, as every program camcraft
-///   writes begins ([`written_by_camcraft`]). Only its head is read.
+///   own; and begins as a program camcraft wrote under that name
+///   ([`written_by_camcraft`], only its head read). One named so that does
+///   not begin so is left, and said so.
+/// - **never posted**: nothing.
+/// - **written into another folder than the NC program's own**: nothing,
+///   since nothing says the job wrote what is there; each file the rule
+///   before would have removed is said to have been left.
 ///
-/// Nothing else is ever removed. A file that is the first two but not the
-/// third is left, and said so; one that cannot be removed is said so, and
+/// Nothing else is ever removed. One that cannot be removed is said so, and
 /// the posting stands.
+///
+/// [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 fn remove_stale(posting: &Posting, written: &mut Written) {
-    let ours: std::collections::HashSet<String> = posting
-        .programs
-        .iter()
-        .map(|p| p.path.display().to_string().to_lowercase())
-        .collect();
+    let ours: std::collections::HashSet<String> =
+        posting.programs.iter().map(|p| file_key(&p.path)).collect();
+    let remove =
+        |written: &mut Written, output: &str, path: PathBuf| match std::fs::remove_file(&path) {
+            Ok(()) => written.removed.push((output.to_string(), path)),
+            Err(e) => written.warnings.push(format!(
+                "{}, which NC program '{output}' no longer writes, could not be removed: {e}",
+                path.display(),
+            )),
+        };
+    for (naming, profile) in &posting.names {
+        match &naming.wrote {
+            Wrote::Nothing => {}
+            Wrote::Files(files) => {
+                for f in files {
+                    let path = naming.dir.join(&f.name);
+                    let key = file_key(&path);
+                    let anothers = posting.recorded.iter().any(|r| {
+                        (&r.output, &r.setup) != (&naming.output, &naming.setup)
+                            && file_key(&r.path) == key
+                    });
+                    if ours.contains(&key)
+                        || anothers
+                        || written.removed.iter().any(|(_, p)| *p == path)
+                    {
+                        continue;
+                    }
+                    match look(&path, &f.content, None).now {
+                        FileNow::AsWritten => remove(written, &naming.output, path),
+                        FileNow::Missing => {}
+                        FileNow::Changed => written.warnings.push(format!(
+                            "{}, which NC program '{}' no longer writes, was left: it is not \
+                             the file this job wrote",
+                            path.display(),
+                            naming.output
+                        )),
+                        FileNow::Unreadable(why) => written.warnings.push(format!(
+                            "{}, which NC program '{}' no longer writes, was left: it cannot \
+                             be read ({why})",
+                            path.display(),
+                            naming.output
+                        )),
+                    }
+                }
+            }
+            Wrote::BeforeRecords | Wrote::Elsewhere => {
+                for (path, camcrafts) in named_as(posting, naming, profile, &ours) {
+                    if written.removed.iter().any(|(_, p)| *p == path) {
+                        continue;
+                    }
+                    match (&naming.wrote, camcrafts) {
+                        (Wrote::BeforeRecords, true) => remove(written, &naming.output, path),
+                        (Wrote::BeforeRecords, false) => written.warnings.push(format!(
+                            "{} is not this posting's and was left: it is named as NC program \
+                             '{}' names setup '{}''s programs, but does not begin as a program \
+                             camcraft wrote",
+                            path.display(),
+                            naming.output,
+                            naming.setup
+                        )),
+                        (_, true) => written.warnings.push(format!(
+                            "{} is not this posting's and was left: it is named as NC program \
+                             '{}' names setup '{}''s programs, and the job keeps no record of \
+                             what it writes into a folder other than the NC program's own. \
+                             Remove it if it is an old program of this job",
+                            path.display(),
+                            naming.output,
+                            naming.setup
+                        )),
+                        (_, false) => {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The files in the folder `naming` writes a setup's files into that are
+/// not among `ours`, this posting's programs; are named as it names that
+/// setup's programs, with `profile`'s extension; and are named so by no
+/// other setup of the job's in that folder: each with whether it begins as
+/// a program camcraft wrote under its name. In the order of their names.
+fn named_as(
+    posting: &Posting,
+    naming: &Naming,
+    profile: &Profile,
+    ours: &std::collections::HashSet<String>,
+) -> Vec<(PathBuf, bool)> {
     let same = |a: &Path, b: &Path| match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
     };
-    for (naming, profile) in &posting.names {
-        let Ok(entries) = std::fs::read_dir(&naming.dir) else {
-            continue;
-        };
-        let others: Vec<&Naming> = posting
-            .claims
-            .iter()
-            .filter(|c| (&c.output, &c.setup) != (&naming.output, &naming.setup))
-            .filter(|c| same(&c.dir, &naming.dir))
-            .collect();
-        let mut found: Vec<PathBuf> = entries
-            .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-            .map(|e| e.path())
-            .collect();
-        found.sort();
-        for path in found {
-            if ours.contains(&path.display().to_string().to_lowercase())
-                || written.removed.iter().any(|(_, p)| *p == path)
-            {
-                continue;
-            }
-            let (Some(stem), Some(ext)) = (
-                path.file_stem().and_then(|s| s.to_str()),
-                path.extension().and_then(|s| s.to_str()),
-            ) else {
-                continue;
-            };
+    let Ok(entries) = std::fs::read_dir(&naming.dir) else {
+        return Vec::new();
+    };
+    let others: Vec<&Naming> = posting
+        .claims
+        .iter()
+        .filter(|c| (&c.output, &c.setup) != (&naming.output, &naming.setup))
+        .filter(|c| same(&c.dir, &naming.dir))
+        .collect();
+    let mut found: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| e.path())
+        .collect();
+    found.sort();
+    found
+        .into_iter()
+        .filter(|path| !ours.contains(&file_key(path)))
+        .filter_map(|path| {
+            let (stem, ext) = (
+                path.file_stem().and_then(|s| s.to_str())?,
+                path.extension().and_then(|s| s.to_str())?,
+            );
             if !ext.eq_ignore_ascii_case(&profile.extension)
                 || !naming.names(stem)
                 || others.iter().any(|o| o.names(stem))
             {
-                continue;
+                return None;
             }
-            if !head_of(&path).is_some_and(|head| written_by_camcraft(profile, stem, &head)) {
-                written.warnings.push(format!(
-                    "{} is not this posting's and was left: it is named as NC program '{}' \
-                     names setup '{}''s programs, but does not begin as a program camcraft wrote",
-                    path.display(),
-                    naming.output,
-                    naming.setup
-                ));
-                continue;
-            }
-            match std::fs::remove_file(&path) {
-                Ok(()) => written.removed.push((naming.output.clone(), path)),
-                Err(e) => written.warnings.push(format!(
-                    "{}, which NC program '{}' no longer writes, could not be removed: {e}",
-                    path.display(),
-                    naming.output
-                )),
-            }
-        }
-    }
+            let camcrafts =
+                head_of(&path).is_some_and(|head| written_by_camcraft(profile, stem, &head));
+            Some((path, camcrafts))
+        })
+        .collect()
 }
 
 /// The start of the file at `path`, as text: enough for a program's header.
@@ -1061,14 +1432,14 @@ fn head_of(path: &Path) -> Option<String> {
     let mut head = Vec::new();
     std::fs::File::open(path)
         .ok()?
-        .take(HEAD)
+        .take(HEAD as u64)
         .read_to_end(&mut head)
         .ok()?;
     Some(String::from_utf8_lossy(&head).into_owned())
 }
 
 /// How much of a file is read to know whether camcraft wrote it, in bytes.
-const HEAD: u64 = 4096;
+const HEAD: usize = 4096;
 
 /// Write every program in `posting` into place, as [`write_posting`] says:
 /// how many were written.
@@ -1086,8 +1457,11 @@ fn write_programs(posting: &Posting) -> Result<usize, SessionError> {
             let _ = std::fs::remove_file(temp(&p.path));
         }
     };
+    // Each on the disk before it is moved into place, as a saved job is
+    // ([`fs::write_atomically`]): a power cut never leaves a program's name
+    // over an empty or half-written file.
     for p in &posting.programs {
-        if let Err(e) = std::fs::write(temp(&p.path), &p.text) {
+        if let Err(e) = fs::write_synced(&temp(&p.path), p.text.as_bytes()) {
             clean();
             return Err(failed(&p.path)(e));
         }
@@ -1098,6 +1472,9 @@ fn write_programs(posting: &Posting) -> Result<usize, SessionError> {
             return Err(failed(&p.path)(e));
         }
     }
+    for dir in posting.programs.iter().map(|p| p.path.as_path()) {
+        fs::sync_folder(dir);
+    }
     Ok(posting.programs.len())
 }
 
@@ -1107,3 +1484,6 @@ pub(crate) mod frames;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests_files;

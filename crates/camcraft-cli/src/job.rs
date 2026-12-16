@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{Job as JobSpec, NcProgram};
 use camcraft_core::threads::Threads;
-use camcraft_session::fingerprint::known;
+use camcraft_session::fingerprint::{known, standing_with};
 use camcraft_session::fs::job_dir;
+use camcraft_session::on_disk::{self, not_as_written};
 use camcraft_session::report::{self, Document};
 use camcraft_session::{
-    Program, SessionError, SetupRun, Store, load_models, models_of, output_profile,
-    plan_posting_with, run_setups, write_job, write_posting,
+    InTheWay, Program, SessionError, SetupRun, Store, expected_in_the_way, load_models, models_of,
+    output_profile, plan_posting_with, run_setups, write_job, write_posting,
 };
 
 use crate::args::JobArgs;
@@ -52,6 +53,17 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     if chosen.is_empty() {
         return Err("the job has no setups to run".into());
     }
+    // Where a program this job recorded writing is not the file on disk,
+    // said before anything else: what is there is not this job's program.
+    for o in &outputs {
+        for (path, now) in not_as_written(o, &job_dir) {
+            tracing::warn!(
+                "NC program '{}': {}. What is in its folder is not this job's program: post it again",
+                o.name,
+                on_disk::said(&path, &now)
+            );
+        }
+    }
     // Each NC program kept to, with the names of the setups chosen it writes;
     // and what is written: each of them that writes one, kept to those.
     let kept: Vec<(NcProgram, Vec<String>)> = outputs
@@ -90,6 +102,15 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     if writing {
         for o in &written {
             output_profile(&job, o, &job_dir, args.profile.as_deref())?;
+        }
+    }
+    // Nor should a file in the way of a program: one this job did not write,
+    // found before the run where its name can be told.
+    if args.post && !args.replace {
+        let refs: Vec<&NcProgram> = written.iter().collect();
+        let found = expected_in_the_way(&job, &refs, &job_dir, args.profile.as_deref())?;
+        if !found.is_empty() {
+            return Err(in_the_way_said(&found).into());
         }
     }
 
@@ -171,8 +192,14 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
             }
             Ok(()) => None,
         };
+        // Where each stands now, what was written recorded: by the job, its
+        // models as they were loaded to run, and by the files it wrote.
+        let contents = loaded.contents(&job, &job_dir);
         for (o, names) in &kept {
             let why = reason(names);
+            let now = job.output(&o.name).unwrap_or(o);
+            let stands = standing_with(&job, now, &job_dir, &mut known(&contents))
+                .on_disk(not_as_written(now, &job_dir));
             doc.programs.push(report::program_report(
                 &job,
                 o,
@@ -181,6 +208,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
                 &job_dir,
                 why,
                 args.profile.as_deref(),
+                &stands,
             ));
         }
     }
@@ -192,6 +220,20 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     }
     // Written anyway with --force, a failed check is still worth reading.
     Ok(runs.iter().map(|(_, r)| r.warnings.len()).sum::<usize>() + failed)
+}
+
+/// Why nothing is written while the files `found` are where programs go:
+/// each file and what it is, and what to do about it.
+fn in_the_way_said(found: &[InTheWay]) -> String {
+    let (these, them) = match found {
+        [_] => ("A file is", "it"),
+        _ => ("Files are", "them"),
+    };
+    let files: String = found.iter().map(|f| format!("\n  {}.", f.said())).collect();
+    format!(
+        "nothing was written. {these} in the way of this job's programs:{files}\nGive the NC \
+         program another folder or file name, or pass --replace to write over {them}"
+    )
 }
 
 /// Write the NC programs `written` of `job`, read from `job_dir`, from the
@@ -241,7 +283,10 @@ fn write_programs(
         (args.out.as_deref(), args.profile.as_deref()),
         &mut known(&contents),
     )?;
-    let done = write_posting(&posting)?;
+    if !posting.in_the_way.is_empty() && !args.replace {
+        return Err(in_the_way_said(&posting.in_the_way).into());
+    }
+    let done = write_posting(&posting, args.replace)?;
     posting.programs.iter().for_each(report_program);
     programs.extend(posting.programs.iter().cloned());
     for (output, path) in &done.removed {

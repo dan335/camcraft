@@ -225,7 +225,8 @@ pub use operation::{
     METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_flank, full_width,
 };
 pub use output::{
-    DEFAULT_WCS, Files, NcProgram, OutputSetup, PostedOperation, file_safe, is_file_name,
+    DEFAULT_WCS, Files, NcProgram, OutputSetup, PostedFile, PostedOperation, file_safe,
+    is_file_name,
 };
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,

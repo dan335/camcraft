@@ -205,6 +205,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         task,
         Request::Write {
             posting: Box::new(plan),
+            replace: false,
         },
     );
     let (_, _, Reply::Written(written)) = wait(&mut worker) else {
