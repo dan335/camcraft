@@ -15,7 +15,7 @@ topics! {
     FOLDER: "Folder",
         "Where its programs are written. They go beside the job file, unless you choose another folder with Choose….";
     FILES: "Programs",
-        "One file for each setup, with tool changes inside it. Or one for each operation. Or one for each tool, if you change and zero tools by hand between files. A machine that cannot change tools inside a program, such as one running GRBL, starts with one file for each tool.";
+        "One file for each setup, with tool changes inside it. Or one for each operation. Or one for each tool, if you change and zero tools by hand between files.";
     WRITES: "Writes",
         "The files Post writes into the folder, with the names they will have. An operation that is turned off, or that cuts nothing, writes no file.";
     AUTO: "Post automatically",
