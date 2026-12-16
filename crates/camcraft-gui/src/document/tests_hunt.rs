@@ -366,7 +366,7 @@ fn what_is_posted_after_an_edit_is_what_the_job_posts_afresh() {
     let base: Job = toml::from_str(JOB).unwrap();
     let mut first = open(&base, &dir);
     generate_wanted(&mut first);
-    let before = programs(&first).expect("the job posts");
+    let before = programs(&first).unwrap();
     let only = std::env::var("HUNT_ONLY").ok();
     let skip: usize = std::env::var("HUNT_SKIP")
         .ok()
