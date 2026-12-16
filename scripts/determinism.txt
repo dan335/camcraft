@@ -43,5 +43,6 @@ camcraft-session golden::v_bit_avoid_programs
 camcraft-session golden::two_machines_programs
 camcraft-session golden::two_layouts_programs
 camcraft-session golden::four_places_programs
+camcraft-session golden::notch_and_holes_programs
 camcraft-cli tests/picture.rs::the_rail_jig_is_drawn_the_same_on_one_thread_and_eight
 camcraft-cli tests/picture.rs::both_sides_of_the_two_sided_job_are_drawn

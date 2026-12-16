@@ -1,0 +1,158 @@
+# Two setups, each under stock left standing over its part, each about how
+# a path meets what stands.
+#
+# The first: a block 46 x 30 x 12 mm made of three boxes, with a notch 6 mm
+# wide and 10 deep open at its front edge (X20 to X26, Y0 to Y10), exactly
+# as wide as the 6 mm flat that cuts it. Under 4 mm of stock, its
+# operations' clearance height is measured from the model's top, 2 mm under
+# the stock's top, and the roughing is kept to the block's outline grown by
+# 4 mm, so stock stands round it at its full height: each operation still
+# comes to its first cut and leaves its last over the stock as it stood
+# (CC106), the walls' after a tool change, where the program goes down and
+# then across from wherever the machine is. The contour rings at the notch's
+# mouth meet in a cusp, and are followed there to the tolerance (CC112).
+#
+# The second: ops_block (fixtures/step/README.md), its two holes 6 across at
+# X15 and X35, Y-22, drilled in 3 mm pecks under 4 mm of stock nothing has
+# faced: each from the stock's top, backing out over it, not from the rim.
+#
+# Whole programs posted from this job are held byte for byte
+# (crates/camcraft-session/src/golden.rs).
+
+version = 5
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 25.0
+shank_diameter = 6.0
+stickout = 30.0
+comment = "6mm flat"
+
+[tools.flat-6-walls]
+kind = "flat"
+diameter = 6.0
+number = 3
+rpm = 18000
+flute_length = 25.0
+shank_diameter = 6.0
+stickout = 30.0
+comment = "6mm flat, kept sharp for walls"
+
+[tools.drill-6]
+kind = "drill"
+diameter = 6.0
+angle = 118.0
+number = 2
+rpm = 3000
+flute_length = 30.0
+shank_diameter = 6.0
+stickout = 40.0
+comment = "6mm drill"
+
+[[model]]
+name = "left"
+box = [20.0, 30.0, 12.0]
+
+[[model]]
+name = "back"
+box = [6.0, 20.0, 12.0]
+
+[[model]]
+name = "right"
+box = [20.0, 30.0, 12.0]
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+# The notched block: the notch between the left and right boxes, in front
+# of the back one.
+[[layout]]
+name = "notched"
+
+[[layout.part]]
+model = "left"
+
+[[layout.part]]
+model = "back"
+transform = { position = [20.0, 10.0, 0.0] }
+
+[[layout.part]]
+model = "right"
+transform = { position = [26.0, 0.0, 0.0] }
+
+[[layout.stock]]
+name = "stock"
+kind = "around-models"
+margin = [8.0, 8.0, 4.0]
+
+[[layout]]
+name = "holes"
+
+[[layout.part]]
+model = "block"
+
+[[layout.stock]]
+name = "stock"
+kind = "around-models"
+margin = [5.0, 5.0, 4.0]
+
+[[setup]]
+name = "notched"
+
+[[setup.place]]
+layout = "notched"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.3 } }
+heights = { clearance = { ref = "model-top", offset = 2.0 } }
+boundary = { kind = "silhouette", containment = "center", margin = 4.0 }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6-walls"
+passes = { stepdown = 3.0, feed = 1200.0 }
+heights = { clearance = { ref = "model-top", offset = 2.0 } }
+
+[[setup]]
+name = "holes"
+
+[[setup.place]]
+layout = "holes"
+
+[[setup.operation]]
+name = "drill"
+strategy = "drill"
+tool = "drill-6"
+selection = { edges = [
+  { model = "block", index = 0, at = [18.0, -22.0, 20.0] },
+  { model = "block", index = 0, at = [38.0, -22.0, 20.0] },
+] }
+passes = { feed = 300.0 }
+linking = { plunge_feed = 300.0 }
+peck = 3.0
+
+# Posted for a GRBL control, one program a setup, its tool changes paused.
+[[output]]
+name = "grbl"
+machine = "router"
+files = "per-setup"
+
+[[output.setup]]
+name = "notched"
+wcs = 54
+
+[[output.setup]]
+name = "holes"
+wcs = 55
+
+[machines.router]
+post = "grbl"
