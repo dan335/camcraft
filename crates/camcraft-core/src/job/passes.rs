@@ -324,6 +324,21 @@ impl Default for Tabs {
     }
 }
 
+impl Tabs {
+    /// Tabs as the app starts them in a job in `unit`: as
+    /// [`Tabs::default`] in millimetres, round inch values in inches
+    /// ([`super::starting::TABS`]).
+    pub fn starting(unit: super::LengthUnit) -> Self {
+        let [width, height, spacing] = super::starting::TABS.of(unit);
+        Self {
+            shape: TabShape::default(),
+            width,
+            height,
+            spacing,
+        }
+    }
+}
+
 /// A tab's shape.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]

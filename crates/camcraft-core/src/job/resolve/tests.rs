@@ -94,7 +94,7 @@ fn new_operation(job: &Job, name: &str, tool: &str, metal: Option<&'static Metal
         (Some(tool.to_string()), job.tools.get(tool), None),
         MadeFor {
             metal,
-            rough_conventional: false,
+            ..MadeFor::default()
         },
     );
     job.work_out_operation(&mut op);

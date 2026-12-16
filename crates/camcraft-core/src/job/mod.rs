@@ -134,6 +134,7 @@ mod resolve;
 pub mod settings;
 mod setup;
 mod split;
+pub mod starting;
 mod starts;
 mod strategy_spec;
 mod tool;
@@ -764,27 +765,30 @@ impl Job {
             .any(|(_, s)| s.material.is_some_and(|m| m.kind.is_metal()))
     }
 
-    /// The tolerance a job starts with, as it is now: [`METAL_TOLERANCE`]
-    /// where a stock is a metal, else [`NEW_JOB_TOLERANCE`]. What the app
-    /// shows as the job's default.
+    /// The tolerance a job starts with, as it is now, in its unit
+    /// ([`starting`]): [`METAL_TOLERANCE`] where a stock is a metal, else
+    /// [`NEW_JOB_TOLERANCE`], or the round inch values near them in a job in
+    /// inches. What the app shows as the job's default.
     pub fn starting_tolerance(&self) -> f64 {
         if self.has_metal_stock() {
-            METAL_TOLERANCE
+            starting::METAL_TOLERANCE.of(self.unit)
         } else {
-            NEW_JOB_TOLERANCE
+            starting::TOLERANCE.of(self.unit)
         }
     }
 
     /// A stock having been made a metal: where no setup has an operation
-    /// yet, the job takes [`METAL_TOLERANCE`], or keeps a finer one it has.
-    /// Once there are operations, what they were made to is left as it is.
+    /// yet, the job takes a metal's tolerance in its unit
+    /// ([`starting::METAL_TOLERANCE`]), or keeps a finer one it has. Once
+    /// there are operations, what they were made to is left as it is.
     /// Whether it changed.
     pub fn fit_tolerance_to_metal(&mut self) -> bool {
+        let metal = starting::METAL_TOLERANCE.of(self.unit);
         let empty = self.setups.iter().all(|s| s.operations.is_empty());
-        if !(empty && self.has_metal_stock() && self.tolerance > METAL_TOLERANCE) {
+        if !(empty && self.has_metal_stock() && self.tolerance > metal) {
             return false;
         }
-        self.tolerance = METAL_TOLERANCE;
+        self.tolerance = metal;
         true
     }
 

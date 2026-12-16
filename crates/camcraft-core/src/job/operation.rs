@@ -11,6 +11,7 @@ use super::{
     Passes, Preset, ProfileSide, Selection, StandIn, StockToLeave, StrategySpec, SurfaceAction,
     Surfaces, ToolKind, ToolSpec, is_default, is_yes, yes,
 };
+use super::{LengthUnit, starting};
 use crate::load::metal::Metal;
 
 /// What a new operation's roughing leaves on the part each way, in
@@ -21,15 +22,18 @@ use crate::load::metal::Metal;
 pub const METAL_STOCK_TO_LEAVE: f64 = 0.2;
 
 /// What a new operation is made for beyond its tool: the metal its setup's
-/// stock is, and whether the machine it is first written for roughs
-/// conventional ([`Operation::fresh_for`]). Made for nothing, it starts as
-/// in wood.
+/// stock is, whether the machine it is first written for roughs
+/// conventional, and the job's unit ([`Operation::fresh_for`]). Made for
+/// nothing, it starts as in wood, in millimetres.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct MadeFor {
     /// The metal its setup's stock is, where it is one.
     pub metal: Option<&'static Metal>,
     /// Whether the machine roughs conventional ([`Machine::rough_conventional`](super::Machine::rough_conventional)).
     pub rough_conventional: bool,
+    /// The job's unit: in inches, its lengths and feeds start at round inch
+    /// values ([`Operation::fit_unit`]).
+    pub unit: LengthUnit,
 }
 
 impl MadeFor {
@@ -45,6 +49,7 @@ impl MadeFor {
         Self {
             metal,
             rough_conventional,
+            unit: job.unit,
         }
     }
 }
@@ -333,8 +338,10 @@ impl Operation {
     }
 
     /// The same, made for what `made_for` says: in a metal, fitted to it
-    /// ([`Operation::fit_metal`]) before the preset's values are copied in,
-    /// so that a preset's own stock to leave still wins.
+    /// ([`Operation::fit_metal`]), and in a job in inches, its lengths and
+    /// feeds made round inch values ([`Operation::fit_unit`]), before the
+    /// preset's values are copied in, so that a preset's own values still
+    /// win.
     pub fn fresh_for(
         name: impl Into<String>,
         strategy: StrategySpec,
@@ -348,6 +355,7 @@ impl Operation {
         if let Some(metal) = made_for.metal {
             op.fit_metal(metal, made_for.rough_conventional);
         }
+        op.fit_unit(made_for.unit);
         if let Some(p) = preset {
             op.apply_preset(p);
         }
@@ -390,6 +398,84 @@ impl Operation {
         // A metal's chips are cleared as each hole's depth needs.
         if let StrategySpec::Drill { peck_by_depth, .. } = &mut self.strategy {
             *peck_by_depth = true;
+        }
+    }
+
+    /// What a new operation starts with in a job in `unit`: in inches, each
+    /// length and feed still at its millimetre start made the round inch
+    /// value near it ([`starting`]); in millimetres, nothing changes. A
+    /// value worked out by a formula is worked out again over it.
+    pub fn fit_unit(&mut self, unit: LengthUnit) {
+        if unit == LengthUnit::Mm {
+            return;
+        }
+        let fit = |s: starting::Start, v: &mut f64| s.fit(v, unit);
+        fit(
+            starting::CLEARANCE_HEIGHT,
+            &mut self.heights.clearance.offset,
+        );
+        fit(starting::RETRACT_HEIGHT, &mut self.heights.retract.offset);
+        let passes = &mut self.passes;
+        fit(starting::STEPOVER, &mut passes.stepover);
+        if let Some(stepdown) = &mut passes.stepdown {
+            fit(starting::FINE_LEVELS, stepdown);
+            fit(starting::LEVELS, stepdown);
+        }
+        fit(starting::FEED, &mut passes.feed);
+        fit(starting::MAX_CUT_STEP, &mut passes.max_cut_step);
+        for leave in [
+            &mut passes.stock_to_leave.radial,
+            &mut passes.stock_to_leave.axial,
+        ] {
+            fit(starting::STOCK_TO_LEAVE, leave);
+            fit(starting::METAL_STOCK_TO_LEAVE, leave);
+        }
+        fit(
+            starting::SHANK_CLEARANCE,
+            &mut passes.holder.shank_clearance,
+        );
+        fit(
+            starting::HOLDER_CLEARANCE,
+            &mut passes.holder.holder_clearance,
+        );
+        if let Some(tabs) = &mut passes.tabs {
+            starting::TABS.fit([&mut tabs.width, &mut tabs.height, &mut tabs.spacing], unit);
+        }
+        let linking = &mut self.linking;
+        fit(starting::PLUNGE_FEED, &mut linking.plunge_feed);
+        fit(starting::RETRACT_FEED, &mut linking.retract_feed);
+        fit(starting::SAFE_DISTANCE, &mut linking.safe_distance);
+        match &mut self.strategy {
+            StrategySpec::Adaptive {
+                lift_height,
+                min_shallow_stepdown,
+                max_shallow_stepover,
+                ..
+            } => {
+                fit(starting::LIFT_HEIGHT, lift_height);
+                fit(starting::MIN_SHALLOW_STEPDOWN, min_shallow_stepdown);
+                fit(starting::MAX_SHALLOW_STEPOVER, max_shallow_stepover);
+            }
+            StrategySpec::Adaptive2d { lift_height, .. } => {
+                fit(starting::LIFT_HEIGHT, lift_height);
+            }
+            StrategySpec::PocketClearing {
+                min_ring_length, ..
+            } => fit(starting::MIN_RING_LENGTH, min_ring_length),
+            StrategySpec::Drill {
+                break_through: Some(past),
+                ..
+            } => fit(starting::BREAK_THROUGH, past),
+            StrategySpec::Bore { pitch, .. } => fit(starting::BORE_PITCH, pitch),
+            StrategySpec::Thread { pitch, .. } => fit(starting::THREAD_PITCH, pitch),
+            StrategySpec::Slot {
+                ramp_clearance_height,
+                ..
+            } => fit(starting::SLOT_RAMP_CLEARANCE, ramp_clearance_height),
+            StrategySpec::Chamfer2d { tip_offset, .. } => {
+                fit(starting::CHAMFER_TIP_OFFSET, tip_offset);
+            }
+            _ => {}
         }
     }
 

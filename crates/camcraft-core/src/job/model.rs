@@ -8,15 +8,16 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use super::Material;
-use super::is_default;
+use super::{is_default, starting};
 use crate::arrange::{Corner, Direction};
 use crate::setup::frame::Orientation;
 
 /// Units for a file that does not say, as an STL does not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum LengthUnit {
     /// Millimetres.
+    #[default]
     Mm,
     /// Inches.
     Inch,
@@ -216,29 +217,67 @@ impl Shape {
 
     /// One of each kind, of the sizes a new model is made at, in the order a
     /// menu lists them.
-    pub const ALL: [Self; 6] = [
-        Self::Cylinder {
-            diameter: 50.0,
-            height: 50.0,
-        },
-        Self::Tube {
-            outer: 50.0,
-            inner: 30.0,
-            height: 50.0,
-        },
-        Self::Cone {
-            bottom: 50.0,
-            top: 0.0,
-            height: 50.0,
-        },
-        Self::Sphere { diameter: 50.0 },
-        Self::Dome { diameter: 50.0 },
-        Self::Wedge {
-            length: 100.0,
-            width: 50.0,
-            height: 25.0,
-        },
-    ];
+    pub const ALL: [Self; 6] = Self::all_of(
+        starting::CYLINDER.mm,
+        starting::TUBE.mm,
+        starting::CONE.mm,
+        starting::SPHERE.mm,
+        starting::DOME.mm,
+        starting::WEDGE.mm,
+    );
+
+    /// One of each kind, as [`Shape::ALL`], of the sizes a new model is made
+    /// at in a job in `unit`: round inches in a job in inches
+    /// ([`starting`]).
+    pub fn all_in(unit: LengthUnit) -> [Self; 6] {
+        Self::all_of(
+            starting::CYLINDER.of(unit),
+            starting::TUBE.of(unit),
+            starting::CONE.of(unit),
+            starting::SPHERE.of(unit),
+            starting::DOME.of(unit),
+            starting::WEDGE.of(unit),
+        )
+    }
+
+    /// A new one of its kind, of the size a new model is made at in a job in
+    /// `unit` ([`Shape::all_in`]).
+    pub fn starting(&self, unit: LengthUnit) -> Self {
+        Self::all_in(unit)
+            .into_iter()
+            .find(|s| s.kind() == self.kind())
+            .unwrap_or(*self)
+    }
+
+    const fn all_of(
+        [diameter, height]: [f64; 2],
+        [outer, inner, tube_height]: [f64; 3],
+        [bottom, top, cone_height]: [f64; 3],
+        sphere: f64,
+        dome: f64,
+        [length, width, wedge_height]: [f64; 3],
+    ) -> [Self; 6] {
+        [
+            Self::Cylinder { diameter, height },
+            Self::Tube {
+                outer,
+                inner,
+                height: tube_height,
+            },
+            Self::Cone {
+                bottom,
+                top,
+                height: cone_height,
+            },
+            Self::Sphere { diameter: sphere },
+            Self::Dome { diameter: dome },
+            Self::Wedge {
+                length,
+                width,
+                height: wedge_height,
+            },
+        ]
+    }
 
     /// What its size `key` may be: a cone's top nothing or more, any other
     /// more than nothing.
@@ -579,6 +618,17 @@ impl Arranged {
             from: Corner::default(),
             along: Direction::default(),
             seat: Seat::default(),
+        }
+    }
+
+    /// A sheet of `size` as the app starts one in a job in `unit`: as
+    /// [`Arranged::new`], its parts' spacing and border in round inches in
+    /// a job in inches ([`super::starting`]).
+    pub fn starting(size: [f64; 3], unit: LengthUnit) -> Self {
+        Self {
+            spacing: super::starting::SHEET_SPACING.of(unit),
+            border: super::starting::SHEET_BORDER.of(unit),
+            ..Self::new(size)
         }
     }
 }

@@ -272,7 +272,9 @@ read format 4.
 A job may also have **variables** (`[variables]`, [Variables](#variables)),
 names given numbers or formulas that any of its settings' formulas read, and a
 **unit** (`unit = "inch"`; millimetres when left out) in which a formula's
-numbers without a unit are read ([Expressions](#expressions)).
+numbers without a unit are read ([Expressions](#expressions)), and in which
+what the app makes starts at round values
+([What new things start at in inches](#what-new-things-start-at-in-inches)).
 
 **An arranged sheet** (`kind = "arranged"`,
 [decision 0031](decisions/0031-arranged-sheets.md)) is a sheet of a fixed size
@@ -2203,6 +2205,81 @@ their own, and a formula is typed straight into any number field of a stock,
 a model, a part, a setup or an operation ([the app](app.md#variables)). A
 job made new in the app takes the unit the app shows; one opened keeps its
 own.
+
+### What new things start at in inches
+
+In a job in inches (`unit = "inch"`), what the app makes starts at round inch
+values, not at the millimetre values turned into inches: a new box is 12 by 6
+by 1 inches, not 11.811 by 5.906 by 0.984. The app writes these values into
+the job as it writes any value you set. Its panels show them as defaults: not
+as changed, and Reset goes back to them. In a job in millimetres nothing
+differs.
+
+These are only what new things start at. A job file that leaves a setting
+out still means the millimetre default, whatever its unit: a job written by
+hand in inches that gives no retract height has 5 mm, not 0.2 in. Changing a
+job's unit changes no value in it, so a value that started in the old unit
+may then show as changed.
+
+Each inch value is the one a person working in inches would type, near the
+millimetre one. What keeps the tool clear of the stock or a clamp rounds up,
+never down; what limits a cut rounds to the nearer value. Ratios, counts,
+angles and whatever is worked out from the tool or the stock are the same in
+either unit, and are not listed. The values are kept in
+`crates/camcraft-core/src/job/starting.rs`, and a test holds this table to
+them:
+
+<!-- starting values: begin -->
+| Of | Setting | Millimetres | Inches |
+|---|---|---|---|
+| Job | Tolerance | 0.05 mm | 0.002 in |
+| Job | Tolerance, with a stock of metal | 0.01 mm | 0.0004 in |
+| Model | Box, X by Y by Z | 300 x 150 x 25 mm | 12 x 6 x 1 in |
+| Model | Cylinder, diameter by height | 50 x 50 mm | 2 x 2 in |
+| Model | Tube, outer by inner diameter by height | 50 x 30 x 50 mm | 2 x 1.25 x 2 in |
+| Model | Cone, foot by top diameter by height | 50 x 0 x 50 mm | 2 x 0 x 2 in |
+| Model | Sphere, diameter | 50 mm | 2 in |
+| Model | Dome, diameter | 50 mm | 2 in |
+| Model | Wedge, length by width by height | 100 x 50 x 25 mm | 4 x 2 x 1 in |
+| Model | Gap beside a copy, or a place added | 10 mm | 0.5 in |
+| Model | A copy's or place's position rounded up to | 1 mm | 0.0625 in |
+| Stock | Fixed box before its models load | 100 x 100 x 25 mm | 4 x 4 x 1 in |
+| Stock | Sheet, X by Y by Z | 2440 x 1220 x 18 mm | 96 x 48 x 0.75 in |
+| Stock | Sheet spacing between parts | 10 mm | 0.5 in |
+| Stock | Sheet border | 10 mm | 0.5 in |
+| Clamp | Clearance | 5 mm | 0.2 in |
+| Clamp | Box clamp, X by Y | 50 x 25 mm | 2 x 1 in |
+| Clamp | Round clamp, diameter | 25 mm | 1 in |
+| Clamp | Height above the stock's top | 25 mm | 1 in |
+| Operation | Clearance height | 15 mm | 0.6 in |
+| Operation | Retract height | 5 mm | 0.2 in |
+| Operation | Stepover, where no formula gives it | 1 mm | 0.04 in |
+| Operation | Stepdown of a contour, ramp, circular, slot, trace or engraving | 1 mm | 0.04 in |
+| Operation | Stepdown of other levels, where no formula gives it | 2 mm | 0.08 in |
+| Operation | Cutting feed | 1200 mm/min | 50 in/min |
+| Operation | Plunge feed | 300 mm/min | 12 in/min |
+| Operation | Retract feed | 1500 mm/min | 60 in/min |
+| Operation | Maximum cut step | 0.5 mm | 0.02 in |
+| Operation | Stock to leave, roughing | 0.5 mm | 0.02 in |
+| Operation | Stock to leave, roughing in metal | 0.2 mm | 0.01 in |
+| Operation | Shank clearance | 1 mm | 0.04 in |
+| Operation | Holder clearance | 5 mm | 0.2 in |
+| Operation | Safe distance | 2 mm | 0.08 in |
+| Operation | Tabs, width by height by spacing | 6 x 3 x 150 mm | 0.25 x 0.125 x 6 in |
+| Operation | Adaptive lift height | 0.2 mm | 0.01 in |
+| Operation | Adaptive minimum shallow stepdown | 0.5 mm | 0.02 in |
+| Operation | Adaptive maximum shallow stepover | 2 mm | 0.08 in |
+| Operation | Pocket clearing's shortest ring | 3 mm | 0.125 in |
+| Operation | Drilling's peck, when ticked | 2 mm | 0.08 in |
+| Operation | Drilling's break-through | 1 mm | 0.04 in |
+| Operation | Bore pitch | 1 mm | 0.04 in |
+| Operation | Thread pitch | 1 mm | 0.05 in |
+| Operation | Slot ramp clearance height | 2.5 mm | 0.1 in |
+| Operation | Chamfer tip offset | 1 mm | 0.04 in |
+| Tool | Diameter | 6 mm | 0.25 in |
+| Tool | Thread mill pitch | 1 mm | 0.05 in |
+| Machine | Fastest feed, when ticked | 5000 mm/min | 200 in/min |
+<!-- starting values: end -->
 
 ### Format
 
