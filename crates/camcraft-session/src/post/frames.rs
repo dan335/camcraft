@@ -133,7 +133,9 @@ fn plane_in<'l>(lines: &[&'l str]) -> &'l str {
 /// The operations that were made of a setup whose files are named after
 /// `setup`, as run in `ran`, posted for `profile` at work offset `wcs` as one
 /// program and each alone, compared as the module says. How many moves were
-/// compared; it panics, saying where, at the first difference.
+/// compared, none where `profile` cannot change tools inside a program and
+/// the setup cuts with several; it panics, saying where, at the first
+/// difference.
 pub(crate) fn one_program_is_its_operations(
     setup: &str,
     wcs: u8,
@@ -153,8 +155,13 @@ pub(crate) fn one_program_is_its_operations(
     }
     let ops: Vec<&OperationResult> = made.iter().map(|&(_, op)| op).collect();
     let name = setup_program_name(setup);
-    let (one, _) = setup_program(&ops, wcs, zero, profile, &name)
-        .unwrap_or_else(|e| panic!("setup '{setup}' for {}: {e}", profile.name));
+    // A post that cannot change tools inside a program has no one program
+    // for a setup of several tools (decision 0111): nothing to compare.
+    let (one, _) = match setup_program(&ops, wcs, zero, profile, &name) {
+        Ok(one) => one,
+        Err(crate::SessionError::NoToolChange { .. }) => return 0,
+        Err(e) => panic!("setup '{setup}' for {}: {e}", profile.name),
+    };
     let whose = format!("setup '{setup}' as one program for {}", profile.name);
     let one_lines = lines(&one);
     let one_steps = readback::read(&one).unwrap();

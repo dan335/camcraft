@@ -8,7 +8,7 @@
 # the stock's top, and the roughing is kept to the block's outline grown by
 # 4 mm, so stock stands round it at its full height: each operation still
 # comes to its first cut and leaves its last over the stock as it stood
-# (CC106), the walls' after a tool change, where the program goes down and
+# (CC106), the walls' in a program of their own tool, which goes down and
 # then across from wherever the machine is. The contour rings at the notch's
 # mouth meet in a cusp, and are followed there to the tolerance (CC112).
 #
@@ -140,11 +140,12 @@ passes = { feed = 300.0 }
 linking = { plunge_feed = 300.0 }
 peck = 3.0
 
-# Posted for a GRBL control, one program a setup, its tool changes paused.
+# Posted for a GRBL control, one program a tool: nothing zeroes a tool
+# inside a program there (decision 0111).
 [[output]]
 name = "grbl"
 machine = "router"
-files = "per-setup"
+files = "per-tool"
 
 [[output.setup]]
 name = "notched"
