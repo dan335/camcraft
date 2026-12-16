@@ -16,13 +16,53 @@ pub(crate) fn beside(path: &Path, doing: &str) -> PathBuf {
 
 /// Write `contents`, text or a picture's bytes, beside `path` and move it into
 /// place; on failure, nothing is left beside it.
+///
+/// What is written is on the disk before it is moved into place
+/// ([`write_synced`]), so a power cut leaves `path` holding what it held or
+/// what was written, never an empty or half-written file under its name:
+/// without that, a file system may record the move before the bytes, and
+/// come back with the new name over nothing. The folder's entry is then
+/// made to last where the system has a way to ask ([`sync_folder`]).
 pub fn write_atomically(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     let temp = beside(path, "saving");
-    let written = std::fs::write(&temp, contents).and_then(|()| std::fs::rename(&temp, path));
+    let written =
+        write_synced(&temp, contents.as_ref()).and_then(|()| std::fs::rename(&temp, path));
     if written.is_err() {
         let _ = std::fs::remove_file(&temp);
+    } else {
+        sync_folder(path);
     }
     written
+}
+
+/// Write `contents` to a new file at `path`, and have the system put it on
+/// the disk before this returns (`fsync`, or `FlushFileBuffers` on Windows):
+/// what a file moved into place afterwards holds whatever happens next.
+pub(crate) fn write_synced(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(contents)?;
+    file.sync_all()
+}
+
+/// Have the system put the folder entry of `path`, a file just moved into
+/// place, on the disk, where it has a way to ask.
+///
+/// On Linux and macOS a folder is opened and synced as a file is, so the
+/// move itself lasts through a power cut. It is asked and not insisted on:
+/// some file systems refuse to sync a folder, and the file is whole either
+/// way. Windows gives no way to sync a folder through the standard library;
+/// NTFS journals the move, so after a power cut the name is the old file's
+/// or the new one's, each whole, and which of them is not promised.
+pub(crate) fn sync_folder(path: &Path) {
+    #[cfg(unix)]
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
+        && let Ok(dir) = std::fs::File::open(dir)
+    {
+        let _ = dir.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 /// Where a path a job gives is, from the job's folder. An absolute path is where
