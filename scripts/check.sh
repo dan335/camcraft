@@ -190,7 +190,7 @@ run "names" names
 # the notes of released versions, which stay as they were written.
 words() {
   local pattern code docs notes hits
-  pattern='\b(in|into|through|touch(ed|es)?|meets?|met|meeting|reach(es)?|clears?|clearing|thin|leaves?|leaving|left|removed|rest|no|less|more|blocks? of|ring of|tiles of|stands? as|stand in) (the )?material([^_(a-z0-9]|$)|\bmaterial (left|removal|removed|as cut|beyond|above|below|starts)\b|\b(above|clear of|off|against|on|back to|beneath) the material([^_(a-z0-9]|$)'
+  pattern='\b(in|into|through|touch(ed|es)?|meets?|met|meeting|reach(es)?|clears?|clearing|thin|leaves?|leaving|left|removed|rest|no|less|more|blocks? of|ring of|tiles of|stands? as|stand in) (the )?material([^_(a-z0-9]|$)|\bmaterial (left|removal|removed|as cut|beyond|above|below|before|after|starts)\b|\b(above|clear of|off|against|on|back to|beneath) the material([^_(a-z0-9]|$)'
   code="$(git grep -n -i -E "$pattern" -- 'crates/*.rs' ':!*tests.rs' ':!*tests_*.rs' ':!*/tests/*' ':!*ui_snapshots*')"
   [ $? -le 1 ] || { echo "git grep could not search the code" >&2; return 1; }
   docs="$(git grep -n -i -E "$pattern" -- README.md CONTRIBUTING.md PROGRESS.md 'docs/*.md' ':!docs/decisions/*' ':!docs/history.md')"

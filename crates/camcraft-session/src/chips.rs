@@ -506,7 +506,7 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
 /// CC255, where operation `spec` of setup `setup` asks to *Use grain
 /// direction*, its strategy has it, and `op`, as run, eased nothing for it:
 /// the stock gives no grain, is a metal, or its grain stands upright in the
-/// setup, which looks at a side of it. Its feeds are as asked.
+/// setup, which looks at a side of it. Nothing was eased, turned or ordered.
 pub(crate) fn grain_unused(
     job: &Job,
     setup: &Setup,
@@ -527,7 +527,7 @@ pub(crate) fn grain_unused(
         level: Level::Warn,
         code: "CC255",
         message: format!(
-            "Use grain direction is on, but {why}: nothing was eased, every feed is as asked"
+            "Use grain direction is on, but {why}: nothing was eased, turned or ordered"
         ),
         detail:
             "give the stock's material a grain, along X or Y of its layout, or turn the switch off"

@@ -85,12 +85,13 @@ pub(super) fn passes(
     }
 }
 
-/// *Use grain direction*: ticked to cut slower through the stretches cut
-/// against the stock's grain, then the feed on the worst of them.
+/// *Use grain direction*: ticked to cut for less tear-out by the stock's
+/// grain, slower against it, a finish cut both ways turned to climb there,
+/// and walls started on long grain; then the feed on the worst stretch.
 fn grain(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, passes: &mut Passes) {
     form(ui, "grain", |ui| {
         d.row(ui, &pass::USE_GRAIN, "passes.use_grain", |ui| {
-            choice::toggle(ui, &mut passes.use_grain, "slower against the grain");
+            choice::toggle(ui, &mut passes.use_grain, "for less tear-out");
         });
         widgets::dependent(ui, passes.use_grain, |ui| {
             d.row(

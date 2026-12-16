@@ -43,9 +43,9 @@ pub enum CompareError {
         /// What could not be read.
         problem: Problem,
     },
-    /// The material the run kept could not be unpacked.
-    #[error("the material before '{op}' could not be unpacked: {why}")]
-    Material {
+    /// The stock the run kept could not be unpacked.
+    #[error("the stock before '{op}' could not be unpacked: {why}")]
+    Stock {
         /// The operation.
         op: String,
         /// Why.
@@ -393,16 +393,16 @@ pub fn compare(
         .find(|o| o.name == op && o.enabled)
         .ok_or_else(missing)?;
     let unpack = |i: usize| -> Result<Stock, CompareError> {
-        let material = |why: String| CompareError::Material {
+        let unpacked = |why: String| CompareError::Stock {
             op: op.to_string(),
             why,
         };
         ran.result
             .keyframes
             .get(i)
-            .ok_or_else(|| material("the run kept none".into()))?
+            .ok_or_else(|| unpacked("the run kept none".into()))?
             .unpack()
-            .map_err(|e| material(e.to_string()))
+            .map_err(|e| unpacked(e.to_string()))
     };
     let start = unpack(index)?;
     let ours = unpack(index + 1)?;
