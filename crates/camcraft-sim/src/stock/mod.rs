@@ -52,6 +52,7 @@
 
 mod carry;
 mod guard;
+mod openings;
 mod packed;
 mod part;
 mod stands;
@@ -69,6 +70,7 @@ use rayon::prelude::*;
 
 pub use carry::{Removed, Turn, lined_up};
 pub use guard::{Collision, Guard};
+pub use openings::Openings;
 pub use packed::PackedStock;
 pub use part::PartSurface;
 pub use under::{Under, UnderBuilder};
@@ -789,8 +791,15 @@ impl Stock {
                 })
                 .collect()
         };
-        let mut left: Vec<f64> = (0..ny).into_par_iter().flat_map_iter(row).collect();
-        let (w, h) = (nx as usize, ny as usize);
+        let left: Vec<f64> = (0..ny).into_par_iter().flat_map_iter(row).collect();
+        self.places_in(CellRect::all(nx, ny), left)
+    }
+
+    /// The places of the cells of `rect` that `left` says how much is left
+    /// on, row by row, NaN on none: the cells that touch, side or corner,
+    /// are one place. The largest first, then from the front left.
+    fn places_in(&self, rect: CellRect, mut left: Vec<f64>) -> Vec<LeftoverPlace> {
+        let (w, h) = (rect.width() as usize, rect.height() as usize);
         let cell = self.field.pitch() * self.field.pitch();
         let mut places = Vec::new();
         let mut stack = Vec::new();
@@ -811,7 +820,7 @@ impl Stock {
                 place.area_mm2 += cell;
                 *v = f64::NAN;
                 if let (Ok(x), Ok(y)) = (u32::try_from(i % w), u32::try_from(i / w))
-                    && let Some(p) = self.field.position(x, y)
+                    && let Some(p) = self.field.position(rect.x0 + x, rect.y0 + y)
                 {
                     place.lo = place.lo.min(p);
                     place.hi = place.hi.max(p);

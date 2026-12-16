@@ -89,6 +89,23 @@ impl PartSurface {
         self.field.get(ix.checked_sub(x0)?, iy.checked_sub(y0)?)
     }
 
+    /// The pitch of the grid it is judged on, and its columns and rows.
+    pub(super) fn grid_size(&self) -> (f64, u32, u32) {
+        let (_, pitch, nx, ny) = self.grid;
+        (pitch, nx, ny)
+    }
+
+    /// Its window of the grid: the first cell's column and row, and how
+    /// many columns and rows.
+    pub(super) fn window_cells(&self) -> (u32, u32, u32, u32) {
+        (self.at.0, self.at.1, self.field.nx(), self.field.ny())
+    }
+
+    /// Whether the part covers cell `(wx, wy)` of its window, as rasterised.
+    pub(super) fn covers(&self, wx: u32, wy: u32) -> bool {
+        self.field.get(wx, wy).is_some()
+    }
+
     /// Height of the part at a column, or `None` where the part is absent.
     pub fn height_at(&self, x: f64, y: f64) -> Option<f64> {
         self.field.sample(x, y)
