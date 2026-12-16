@@ -2634,6 +2634,87 @@ layout = "block"
     shoot(&mut h, "model_panel_turned_part");
 }
 
+/// A model turned from its panel, as a field dragged or typed into turns
+/// it, is shown turned in the very frame it changes, before it is turned
+/// again from what was read of its file, and the camera stays where it was:
+/// then, and once the model turned again has taken the stand-in's place.
+/// Pictured before, in that frame, and after.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn a_model_turned_shows_at_once_and_the_camera_stays() {
+    use crate::document::Selection;
+    let dir = output_dir().join("model-turned");
+    std::fs::create_dir_all(&dir).unwrap();
+    let job = format!(
+        r#"version = 5
+tolerance = 0.05
+
+[[model]]
+name = "sled_base"
+path = '{}'
+
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "sled_base"
+
+[[layout.stock]]
+name = "stock"
+kind = "around-models"
+margin = [3.0, 3.0, 2.0]
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "block"
+"#,
+        repo("fixtures/step/sled_base.step").display(),
+    );
+    let path = dir.join("model-turned.camcraft");
+    std::fs::write(&path, job).unwrap();
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Model("sled_base".into()));
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "model_turned_before");
+    let camera = h.state().camera_for_snapshot();
+    let looks = |c: crate::view::camera::Camera| (c.eye(), c.basis());
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let was = doc.drawn_model("sled_base").unwrap().2;
+    doc.job.models[0].rotation = [0.0, 0.0, 90.0];
+    // One frame: the model drawn turned, a quarter about Z, its box's
+    // sides changed over, while it is still being turned again.
+    h.step();
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let (loaded, _, now) = doc.drawn_model("sled_base").unwrap();
+    assert!(
+        loaded.own.is_none(),
+        "the model turned again has not come yet"
+    );
+    let (e, w) = (now.extent(), was.extent());
+    assert!(
+        (e.x - w.y).abs() < 1e-6 && (e.y - w.x).abs() < 1e-6,
+        "drawn turned at once: {w:?} then {e:?}"
+    );
+    assert_eq!(looks(h.state().camera_for_snapshot()), looks(camera));
+    shoot(&mut h, "model_turned_at_once");
+    settle(&mut h);
+    h.run_steps(4);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let (loaded, _, exact) = doc.drawn_model("sled_base").unwrap();
+    assert!(loaded.own.is_some(), "the model turned again is in");
+    assert!(exact.min.distance(now.min) < 1e-6 && exact.max.distance(now.max) < 1e-6);
+    assert_eq!(looks(h.state().camera_for_snapshot()), looks(camera));
+    shoot(&mut h, "model_turned_after");
+}
+
 /// What is shown is whole in the view: every corner of the box round it
 /// drawn inside it. `what` says which picture.
 fn assert_whole(h: &Harness<'_, App>, what: &str) {

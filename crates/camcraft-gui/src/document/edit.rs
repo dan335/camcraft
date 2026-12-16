@@ -32,6 +32,10 @@ pub fn is_stl(path: impl AsRef<Path>) -> bool {
 pub enum Wanted {
     /// Read from its file.
     Read,
+    /// Turned and scaled again as its model now says, from this, what was
+    /// read of its file before: its file is not read again
+    /// ([`Model::read_again_as`]).
+    Again(Arc<Model>),
     /// Placed: this, its model loaded as its file has it, placed by this.
     Place(Arc<Model>, Transform),
 }
@@ -66,10 +70,12 @@ impl Document {
 
     /// Models that should be loaded and are not, or are loaded from something that
     /// has since changed, and parts of layouts that should be placed and are not,
-    /// or are placed otherwise: each with what to load it as, and how. A part is
-    /// placed once its model is loaded, from it; one being placed waits for that
-    /// to finish, so a part dragged about is placed as often as it can be and no
-    /// more.
+    /// or are placed otherwise: each with what to load it as, and how. A file
+    /// is read once for its units, body and tolerance: a model turned or
+    /// scaled otherwise is turned and scaled again from what was read. A part is
+    /// placed once its model is loaded, from it; one being placed, or a model
+    /// being read or turned again, waits for that to finish, so a part dragged
+    /// about is placed as often as it can be and no more.
     pub fn wanted_loads(&self) -> Vec<Load> {
         let dir = self.dir();
         let mut out = Vec::new();
@@ -81,11 +87,20 @@ impl Document {
             let key = ModelKey::of(&dir, def, self.job.tolerance);
             let current = self.models.get(&def.name);
             if current.map(ModelSlot::key) != Some(&key) {
+                if self.reading.contains_key(&def.name) {
+                    continue;
+                }
+                let how = match current {
+                    Some(ModelSlot::Ready(was, model, _)) if was.same_read(&key) => {
+                        Wanted::Again(model.clone())
+                    }
+                    _ => Wanted::Read,
+                };
                 out.push(Load {
                     what: SlotOf::Model(def.name.clone()),
                     def: def.clone(),
                     key,
-                    how: Wanted::Read,
+                    how,
                 });
                 continue;
             }
@@ -116,12 +131,16 @@ impl Document {
         out
     }
 
-    /// A model has started loading, or a part being placed: a part placed
-    /// before is shown where it was until it is.
+    /// A model has started loading, or a part being placed: a model or a
+    /// part loaded before is shown as it was until it is, never nothing.
     pub fn loading(&mut self, what: &SlotOf, key: ModelKey) {
         match what {
             SlotOf::Model(name) => {
-                self.models.insert(name.clone(), ModelSlot::Loading(key));
+                if matches!(self.models.get(name), Some(ModelSlot::Ready(..))) {
+                    self.reading.insert(name.clone(), key);
+                } else {
+                    self.models.insert(name.clone(), ModelSlot::Loading(key));
+                }
             }
             SlotOf::Part(layout, index) => match self.parts.entry((layout.clone(), *index)) {
                 std::collections::btree_map::Entry::Occupied(at) => {
@@ -144,10 +163,19 @@ impl Document {
     ) {
         let (name, placed) = match what {
             SlotOf::Model(name) => {
-                if !matches!(self.models.get(name), Some(ModelSlot::Loading(k)) if k == key) {
+                let again = self.reading.get(name) == Some(key);
+                if again {
+                    self.reading.remove(name);
+                }
+                let first = matches!(self.models.get(name), Some(ModelSlot::Loading(k)) if k == key);
+                // Turned again from what was read, it says nothing new of
+                // its file; one gone meanwhile is not put back.
+                let gone = again && !self.models.contains_key(name);
+                if !(again || first) || gone {
                     return;
                 }
-                (name.clone(), false)
+                let turned = again && matches!(self.models.get(name), Some(ModelSlot::Ready(k, ..)) if k.same_read(key));
+                (name.clone(), turned)
             }
             SlotOf::Part(layout, index) => {
                 let at = (layout.clone(), *index);

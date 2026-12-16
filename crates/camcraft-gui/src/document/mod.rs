@@ -30,6 +30,7 @@ mod run;
 mod setup_state;
 mod several;
 mod simulate;
+mod stand_in;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -275,10 +276,12 @@ impl ModelKey {
         }
     }
 
-    /// Whether `other` is of the same model as this, wherever either is
-    /// placed.
-    pub fn same_model(&self, other: &Self) -> bool {
+    /// Whether `other` is read from its file as this is, however either is
+    /// turned, scaled and placed after: then one is had from the other by
+    /// placing it again, never by reading the file again.
+    pub fn same_read(&self, other: &Self) -> bool {
         Self {
+            own: other.own,
             transform: other.transform,
             ..self.clone()
         } == *other
@@ -431,6 +434,13 @@ pub struct Document {
     /// Parts being placed again, by layout and place in its list, with where
     /// to: each still shown where it was until it is.
     placing: BTreeMap<(String, usize), ModelKey>,
+    /// Models being read or turned again, by name, with what as: each still
+    /// shown as it was until it is.
+    reading: BTreeMap<String, ModelKey>,
+    /// What models and parts are drawn as while they are placed again: each
+    /// loaded one moved from where it was placed to where the job puts it
+    /// now ([`stand_in`]).
+    stand_ins: BTreeMap<SlotOf, stand_in::StandIn>,
     /// Models whose measures were asked for, by name, with what each was
     /// loaded as and how far measuring it has got ([`measures`]).
     measuring: BTreeMap<String, (ModelKey, measures::Measuring)>,
@@ -521,9 +531,9 @@ impl Document {
             .and_standing(
                 layout,
                 parts.iter().enumerate().filter_map(|(i, p)| {
-                    let m = self.part_slot(layout, i, p)?.model()?;
-                    let stands = self.part_stands_shown(layout, p, m)?;
-                    Some((i, p.model.as_str(), &m.body, stands))
+                    let (_, body, bounds) = self.drawn_part(layout, i, p)?;
+                    let stands = self.part_stands_shown(layout, p, bounds)?;
+                    Some((i, p.model.as_str(), body, stands))
                 }),
             )
             .with_files(
@@ -547,9 +557,9 @@ impl Document {
             bodies = bodies.and_standing(
                 &l.name,
                 l.parts.iter().enumerate().filter_map(|(i, p)| {
-                    let m = self.part_slot(&l.name, i, p)?.model()?;
-                    let stands = self.part_stands_shown(&l.name, p, m)?;
-                    Some((i, p.model.as_str(), &m.body, stands))
+                    let (_, body, bounds) = self.drawn_part(&l.name, i, p)?;
+                    let stands = self.part_stands_shown(&l.name, p, bounds)?;
+                    Some((i, p.model.as_str(), body, stands))
                 }),
             );
         }
@@ -607,6 +617,8 @@ impl Document {
             models: BTreeMap::new(),
             parts: BTreeMap::new(),
             placing: BTreeMap::new(),
+            reading: BTreeMap::new(),
+            stand_ins: BTreeMap::new(),
             measuring: BTreeMap::new(),
             setups: BTreeMap::new(),
             shown: active.clone().map(Showing::Setup),

@@ -95,6 +95,9 @@ impl Document {
     /// its file puts it; else, once its model is loaded, its own, and its
     /// model's while it is not. A slot left at its place by a part of
     /// another model, as an undo leaves one, is not its: it is placed anew.
+    /// One placed before its model was turned or scaled otherwise is still
+    /// its, drawn moved to where it now goes until it is placed again
+    /// ([`Document::keep_stand_ins`]).
     pub fn part_slot(&self, layout: &str, index: usize, part: &LayoutPart) -> Option<&ModelSlot> {
         let file = self.models.get(&part.model);
         if part.transform == Transform::default() {
@@ -104,7 +107,7 @@ impl Document {
             Some(ModelSlot::Ready(key, ..)) => self
                 .parts
                 .get(&(layout.to_string(), index))
-                .filter(|slot| slot.key().same_model(key)),
+                .filter(|slot| slot.key().same_read(key)),
             other => other,
         }
     }

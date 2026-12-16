@@ -109,6 +109,7 @@ pub(crate) fn load_all(doc: &mut Document) {
             doc.loading(&what, key.clone());
             let loaded = match how {
                 Wanted::Read => camcraft_session::load_job_model(&dir, &def, doc.job.tolerance),
+                Wanted::Again(model) => model.read_again_as(&def),
                 Wanted::Place(model, transform) => model.placed(&transform),
             }
             .map(|m| {
@@ -118,6 +119,18 @@ pub(crate) fn load_all(doc: &mut Document) {
             doc.loaded(&what, &key, loaded);
         }
     }
+}
+
+/// Whether `drawn` is `was` moved by `by`, point for point, to a millionth
+/// of a millimetre.
+fn moved_by(drawn: &camcraft_geom::topology::Body, was: &camcraft_geom::topology::Body, by: glam::DAffine3) -> bool {
+    drawn.mesh().vertices().len() == was.mesh().vertices().len()
+        && drawn
+            .mesh()
+            .vertices()
+            .iter()
+            .zip(was.mesh().vertices())
+            .all(|(d, w)| d.distance(by.transform_point3(*w)) < 1e-6)
 }
 
 /// The public file of five pins, `Body1` to `Body5`.
@@ -605,11 +618,14 @@ fn saving_a_new_job_beside_its_model_loads_nothing_again() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A model's own rotation or scale changed is a model to read again: its key
-/// is another, so the model as loaded is wanted afresh, while a key with the
-/// same turn and scale is the same key.
+/// A model's own rotation or scale changed is a model to turn again, never
+/// to read again: its key is another, read alike, so it is turned again from
+/// what was read of its file. Meanwhile the view draws what is loaded moved
+/// by the difference between where it was placed and where it goes now, in
+/// the same frame; the model as it was stays shown, never nothing, while it
+/// is turned; and the exact one, when it comes, is where the stand-in was.
 #[test]
-fn a_models_own_turn_or_scale_reads_it_again() {
+fn a_models_own_turn_or_scale_turns_it_again_and_shows_it_at_once() {
     let (mut doc, _) = with_plate();
     assert!(doc.wanted_loads().is_empty());
     let key = |def: &ModelDef| ModelKey::of(Path::new("/"), def, 0.05);
@@ -621,15 +637,69 @@ fn a_models_own_turn_or_scale_reads_it_again() {
     assert_ne!(key(&turned), key(&plain));
     assert_ne!(key(&scaled), key(&plain));
     assert_ne!(key(&scaled), key(&turned));
+    assert!(key(&turned).same_read(&key(&plain)));
     assert_eq!(key(&turned.clone()), key(&turned));
+    let was = doc.models["p"].model().unwrap().clone();
     doc.job.models[0].rotation = [0.0, 0.0, 90.0];
+    doc.job.models[0].scale = 2.0;
     let wanted = doc.wanted_loads();
-    assert!(
-        wanted
-            .iter()
-            .any(|l| l.what == SlotOf::Model("p".into()) && matches!(l.how, Wanted::Read)),
-        "{wanted:?}"
-    );
+    let [load] = wanted.as_slice() else {
+        panic!("one load: {wanted:?}");
+    };
+    assert_eq!(load.what, SlotOf::Model("p".into()));
+    assert!(matches!(load.how, Wanted::Again(_)), "not read: {:?}", load.how);
+    // Drawn at once: what is loaded, moved by the difference.
+    doc.keep_stand_ins();
+    let wanted_matrix = doc.job.models[0].matrix();
+    let (_, drawn, bounds) = doc.drawn_model("p").unwrap();
+    let drawn = drawn.clone();
+    let difference = wanted_matrix * was.body.placement().inverse();
+    assert!(moved_by(&drawn, &was.body, difference));
+    assert_eq!(drawn.placement(), wanted_matrix);
+    // Turned again, it stays shown as it was, and nothing more is asked for
+    // until it is.
+    doc.loading(&load.what, load.key.clone());
+    assert!(matches!(doc.models["p"], ModelSlot::Ready(..)));
+    assert!(doc.drawn_model("p").is_some());
+    assert!(doc.wanted_loads().is_empty());
+    let Wanted::Again(model) = &load.how else {
+        unreachable!()
+    };
+    let again = model.read_again_as(&load.def).map(|m| {
+        let bvh = Arc::new(MeshBvh::new(m.mesh()));
+        (Arc::new(m), bvh)
+    });
+    doc.loaded(&load.what, &load.key, again);
+    doc.keep_stand_ins();
+    assert!(doc.stand_ins.is_empty());
+    let (_, exact, exact_bounds) = doc.drawn_model("p").unwrap();
+    assert!(moved_by(exact, &drawn, glam::DAffine3::IDENTITY));
+    assert!(exact_bounds.min.distance(bounds.min) < 1e-9);
+    assert!(exact_bounds.max.distance(bounds.max) < 1e-9);
+    assert!(doc.wanted_loads().is_empty());
+}
+
+/// A part moved in its layout is drawn moved at once, before it is placed:
+/// its model as loaded, moved by the part's placing; a run waits for the
+/// exact one.
+#[test]
+fn a_part_moved_is_drawn_moved_before_it_is_placed() {
+    let (mut doc, setup) = with_plate();
+    let layout = doc.job.layouts[0].name.clone();
+    doc.job.layouts[0].parts[0].transform.position = [10.0, 0.0, 0.0];
+    doc.keep_stand_ins();
+    let model = doc.models["p"].model().unwrap().clone();
+    let part = doc.job.layouts[0].parts[0].clone();
+    let (_, drawn, bounds) = doc.drawn_part(&layout, 0, &part).unwrap();
+    let by = glam::DAffine3::from_translation(glam::DVec3::new(10.0, 0.0, 0.0));
+    assert!(moved_by(drawn, &model.body, by));
+    assert!((bounds.min.x - model.bounds.min.x - 10.0).abs() < 1e-9);
+    let index = doc.setup_index(&setup).unwrap();
+    assert!(doc.models_for_run(index).is_none());
+    load_all(&mut doc);
+    doc.keep_stand_ins();
+    assert!(doc.stand_ins.is_empty());
+    assert!(doc.models_for_run(index).is_some());
 }
 
 /// However a model's file is named, from wherever, it is one key: with `..`

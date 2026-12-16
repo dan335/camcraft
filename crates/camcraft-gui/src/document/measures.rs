@@ -46,6 +46,11 @@ impl Document {
         let ModelSlot::Ready(key, model, _) = self.models.get(name)? else {
             return None;
         };
+        // Not one still shown as it was while it is turned again.
+        let def = self.job.model(name)?;
+        if *key != ModelKey::of(&self.dir(), def, self.job.tolerance) {
+            return None;
+        }
         let asked = self.measuring.get(name).is_some_and(|(k, _)| k == key);
         (!asked && !model.is_measured()).then(|| (name.clone(), key.clone(), Arc::clone(model)))
     }

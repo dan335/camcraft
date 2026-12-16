@@ -18,7 +18,6 @@
 //! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 use std::borrow::Cow;
-use std::sync::Arc;
 
 use camcraft_core::arrange::{Stand, WHERE_IT_IS};
 use camcraft_core::job::{Job, Layout, LayoutPart, LayoutPlace, Origin, Setup, StockDef};
@@ -401,20 +400,22 @@ impl Document {
         }
     }
 
-    /// Part `p` of what is shown alone, `showing`, loaded: its model's body,
-    /// placed where the layout puts it, or, for a model alone, as its file
-    /// has it; with where it is held, to tell when it is loaded again.
+    /// Part `p` of what is shown alone, `showing`, as drawn: its model's
+    /// body, placed where the layout puts it, or, for a model alone, as its
+    /// file has it, or its stand-in while it is placed again
+    /// ([`Document::keep_stand_ins`]); with where it is held, to tell when it
+    /// is loaded again or stood in for otherwise.
     fn alone_body(
         &self,
         showing: &Showing,
         index: usize,
         p: &LayoutPart,
     ) -> Option<(usize, &camcraft_geom::topology::Body)> {
-        let model = match showing {
-            Showing::Layout(l) => self.part_slot(l, index, p)?.model()?,
-            _ => self.models.get(&p.model)?.model()?,
+        let (_, body, _) = match showing {
+            Showing::Layout(l) => self.drawn_part(l, index, p)?,
+            _ => self.drawn_model(&p.model)?,
         };
-        Some((Arc::as_ptr(model) as usize, &model.body))
+        Some((std::ptr::from_ref(body) as usize, body))
     }
 
     /// Where the copies of part `p`, of body `body`, stand in what is shown

@@ -131,6 +131,14 @@ pub enum Request {
         /// Tessellation follows from the job's machining tolerance.
         tolerance: f64,
     },
+    /// Turn and scale a loaded model again as its model now says, without
+    /// reading its file.
+    ReadAgain {
+        /// The model, as loaded.
+        model: Arc<Model>,
+        /// What it now says.
+        def: ModelDef,
+    },
     /// Place a loaded model again, without reading its file.
     Place {
         /// The model, as loaded.
@@ -314,7 +322,7 @@ impl Worker {
         let what = match request {
             Request::Open { .. } => "opening job",
             Request::Load { .. } => "loading model",
-            Request::Place { .. } => "placing model",
+            Request::ReadAgain { .. } | Request::Place { .. } => "placing model",
             Request::Measure { .. } => "measuring a model",
             Request::Arrange { .. } => "arranging sheets",
             Request::Run { .. } => "running setup",
@@ -399,6 +407,18 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             let bvh = Arc::new(MeshBvh::new(m.mesh()));
             (Arc::new(m), bvh)
         })),
+        Request::ReadAgain { model, def } => Reply::Loaded(
+            model
+                .read_again_as(&def)
+                .map_err(|e| SessionError::InModel {
+                    name: def.name.clone(),
+                    source: Box::new(e),
+                })
+                .map(|m| {
+                    let bvh = Arc::new(MeshBvh::new(m.mesh()));
+                    (Arc::new(m), bvh)
+                }),
+        ),
         Request::Place { model, transform } => Reply::Loaded(model.placed(&transform).map(|m| {
             let bvh = Arc::new(MeshBvh::new(m.mesh()));
             (Arc::new(m), bvh)

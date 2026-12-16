@@ -720,6 +720,7 @@ impl App {
                         model: def,
                         tolerance: doc.job.tolerance,
                     },
+                    Wanted::Again(model) => Request::ReadAgain { model, def },
                     Wanted::Place(model, transform) => Request::Place { model, transform },
                 };
                 let task = Task::Load { what, key };
@@ -1337,15 +1338,18 @@ impl App {
         content
     }
 
-    /// The showing job's setup kept up with, each frame before anything is
-    /// drawn: its setup made ready, its part's shadow, and its playback.
-    fn keep_active_setup(&mut self, ctx: &egui::Context) {
+    /// What the showing job shows laid out as the job has it now: each model
+    /// and part drawn where the job puts it, moved there while it is placed
+    /// again ([`Document::keep_stand_ins`]), a layout or a model chosen laid
+    /// out to be shown alone, and the setup in hand made ready. Asked before
+    /// the panels and again after them, before the view is drawn, so the view
+    /// follows a number in the frame it changes in. Cheap where nothing has
+    /// changed: each is compared in place.
+    fn lay_out_shown(&mut self) {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return;
         };
-        doc.tidy_selection();
-        // M and Space, whatever is shown; the rest while a setup plays.
-        transport::keys(ctx, doc);
+        doc.keep_stand_ins();
         // A layout or a model chosen is laid out to be shown alone.
         doc.refresh_alone();
         let Some(name) = doc.active.clone() else {
@@ -1365,6 +1369,24 @@ impl App {
                 c.shift(by.as_vec3());
             }
         }
+    }
+
+    /// The showing job's setup kept up with, each frame before anything is
+    /// drawn: its setup made ready, its part's shadow, and its playback.
+    fn keep_active_setup(&mut self, ctx: &egui::Context) {
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        doc.tidy_selection();
+        // M and Space, whatever is shown; the rest while a setup plays.
+        transport::keys(ctx, doc);
+        self.lay_out_shown();
+        let Some(doc) = self.docs.get_mut(self.active) else {
+            return;
+        };
+        let Some(name) = doc.active.clone() else {
+            return;
+        };
         // Its part's shadow, cast off this thread: a large part's takes
         // a while, and what is drawn from it waits for it.
         for (key, prepared) in doc.shadows_wanted() {
@@ -1461,6 +1483,8 @@ impl App {
             }
             None => self.planes = HeightPlanes::default(),
         }
+        // What the panel has just changed, laid out before it is drawn.
+        self.lay_out_shown();
         // The viewport is taken out for the call, because the content it
         // draws borrows the rest of the app.
         let mut viewport = std::mem::take(&mut self.viewport);

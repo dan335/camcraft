@@ -1464,7 +1464,13 @@ resized or the panel beside it widens. *Add place* and a place's *Duplicate*
 fit the setup again, from the angle it is seen at, since the app chose where
 the new block stands; a position typed, or a model added, leaves the view
 where it is, the person having chosen what moved (a model is not yet loaded
-when it is added), though zooming out and panning always reach it all. A setup that cannot be laid out draws nothing, and the view
+when it is added), though zooming out and panning always reach it all.
+A model, or a layout's model, turned, moved or scaled is shown so in the
+same frame the number changes, while it is dragged and on Enter, and the
+view stays where it is: what is loaded of it is drawn moved to where it now
+goes until the exact model, worked out in the background from what was read
+of its file, takes its place with nothing seen to change. Nothing
+vanishes meanwhile: not the model, nor the stock round it. A setup that cannot be laid out draws nothing, and the view
 says why in a line: *Two of its places overlap: move one under Position*, or
 *It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
 a model with the + beside Models to see it here*.

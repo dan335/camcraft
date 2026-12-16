@@ -278,6 +278,7 @@ impl Ready {
         Self {
             laid_from: None,
             exact: true,
+            stood_in: false,
             overlap: false,
             no_model: no_model(laid.as_ref().err()),
             prepared: laid.map(Arc::new).map_err(|e| e.to_string()),
@@ -494,9 +495,16 @@ impl Document {
     /// of its layout, if every one is placed as the layout has it now.
     pub fn models_for_run(&self, index: usize) -> Option<Given> {
         let mut given = Given::default();
+        let dir = self.dir();
         for m in self.job.models_for(index) {
-            let model = self.models.get(&m.name)?.model()?;
-            given.files.insert(m.name.clone(), model.clone());
+            // One still shown as it was while it is read or turned again is
+            // not the model the job has now.
+            match self.models.get(&m.name)? {
+                ModelSlot::Ready(key, model, _) if *key == ModelKey::of(&dir, m, self.job.tolerance) => {
+                    given.files.insert(m.name.clone(), model.clone());
+                }
+                _ => return None,
+            }
         }
         let setup = self.job.setups.get(index)?;
         for layout in setup
@@ -1442,8 +1450,10 @@ impl Document {
             .as_ref()
             .map(|(p, found)| outline(p, Zero::work(*found), grain))
             .unwrap_or_default();
-        // Laid out as the job has it, its work zero found: what a run may take.
-        let exact = matches!(prepared, Ok((_, true)));
+        // Laid out as the job has it, its work zero found, from models as
+        // loaded rather than stood in for: what a run may take.
+        let stood_in = self.setup_stood_in(index);
+        let exact = matches!(prepared, Ok((_, true))) && !stood_in;
         let overlap = matches!(prepared, Err(PrepareError::PlacesOverlap { .. }));
         let no_model = no_model(prepared.as_ref().err());
         let prepared = prepared
@@ -1451,8 +1461,11 @@ impl Document {
             .map_err(|e| e.to_string());
         let shadow_key = self.shadow_key(index)?;
         // The same models turned the same way cast the same shadow: a stock or
-        // a work zero changed only moves it.
-        if let (Ok(p), Some(kept)) = (&prepared, self.kept_shadow(&shadow_key)) {
+        // a work zero changed only moves it. Models stood in for are not
+        // those models, and cast none.
+        if let (Ok(p), Some(kept)) = (&prepared, self.kept_shadow(&shadow_key))
+            && !stood_in
+        {
             p.adopt_shadow(&kept);
         }
         let state = self.setups.entry(name.to_string()).or_default();
@@ -1474,6 +1487,7 @@ impl Document {
         state.ready = Some(Ready {
             laid_from: Some(laid_from),
             exact,
+            stood_in,
             overlap,
             no_model,
             prepared,
@@ -1505,7 +1519,9 @@ impl Document {
             .filter_map(|s| {
                 let ready = s.ready.as_ref()?;
                 let prepared = ready.prepared.as_ref().ok()?;
-                let wanted = prepared.cast_shadow().is_none() && ready.shadow_failed.is_none();
+                let wanted = prepared.cast_shadow().is_none()
+                    && ready.shadow_failed.is_none()
+                    && !ready.stood_in;
                 wanted.then(|| (ready.key, prepared.clone()))
             })
             .collect()
@@ -1543,6 +1559,7 @@ impl Document {
             Ok(turned) => {
                 if let Some(ready) = &state.ready
                     && ready.shadow_key == shadow_key
+                    && !ready.stood_in
                     && let Ok(p) = &ready.prepared
                 {
                     p.adopt_shadow(&turned);
@@ -1604,8 +1621,9 @@ impl Document {
     }
 
     /// The models and parts loaded, each with what it was loaded and placed
-    /// as: one that finishes loading, or is placed again, changes the setup
-    /// made ready without changing the job.
+    /// as, then those drawn as stand-ins, each with what it stands in for:
+    /// one that finishes loading, or is placed again, or stood in for
+    /// otherwise, changes the setup made ready without changing the job.
     fn ready_models(&self) -> impl Iterator<Item = (SlotOf, &ModelKey)> {
         let models = self
             .models
@@ -1617,7 +1635,7 @@ impl Document {
             .iter()
             .filter(|(_, s)| s.model().is_some())
             .map(|((l, i), s)| (SlotOf::Part(l.clone(), *i), s.key()));
-        models.chain(parts)
+        models.chain(parts).chain(self.stand_in_keys())
     }
 
     /// Which way setup `index`'s stock's grain runs in its level, where the

@@ -128,9 +128,29 @@ impl Model {
         Ok(model)
     }
 
+    /// The model as `def` reads its file now, from what was read of it
+    /// before: its file's body turned and scaled again, never read again. For
+    /// a model whose own turn or scale has changed, and nothing else that
+    /// reading depends on (its file, units, body and tolerance); what comes
+    /// out is what [`load_job_model`] gives, as both place the same body by
+    /// the same matrix.
+    pub fn read_again_as(&self, def: &ModelDef) -> Result<Model, SessionError> {
+        if def.as_drawn() {
+            // As read, its body is its file's own, as `read_as` leaves it.
+            return self.with_body((*self.file).clone(), None);
+        }
+        let own = def.matrix();
+        self.with_body(self.file.placed(own)?, Some(own))
+    }
+
     /// Its file's body placed by `matrix`, the rest as it is.
     fn placed_by(&self, matrix: DAffine3) -> Result<Model, SessionError> {
-        let body = self.file.placed(matrix)?;
+        self.with_body(self.file.placed(matrix)?, self.own)
+    }
+
+    /// The same model with `body`, placed from its file by `own` on top of
+    /// any layout's placing.
+    fn with_body(&self, body: Body, own: Option<DAffine3>) -> Result<Model, SessionError> {
         let bounds = body.mesh().bounds().ok_or(SessionError::EmptyModel)?;
         // Field by field: cloning the whole model would copy the body only to
         // throw it away.
@@ -138,7 +158,7 @@ impl Model {
             body,
             bounds,
             file: Arc::clone(&self.file),
-            own: self.own,
+            own,
             measured: Default::default(),
             path: self.path.clone(),
             content: self.content.clone(),
@@ -1084,6 +1104,39 @@ mod tests {
             }
             other => panic!("expected a missing model, got {other:?}"),
         }
+    }
+
+    /// A model turned and scaled again from what was read of its file is
+    /// what reading the file afresh, turned and scaled so, gives, point for
+    /// point; and turned back to as drawn, its body is its file's own.
+    #[test]
+    fn read_again_is_read_afresh() {
+        let mut def = ModelDef {
+            expressions: Default::default(),
+            box_size: None,
+            shape: None,
+            body: Some(2),
+            name: "pin".into(),
+            path: fixture("lego_3_pins.step").display().to_string(),
+            units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
+        };
+        let read = load_job_model(Path::new("/"), &def, 0.1).unwrap();
+        def.rotation = [90.0, 0.0, 30.0];
+        def.scale = 2.0;
+        let fresh = load_job_model(Path::new("/"), &def, 0.1).unwrap();
+        let again = read.read_again_as(&def).unwrap();
+        assert_eq!(again.mesh().vertices(), fresh.mesh().vertices());
+        assert_eq!(again.mesh().triangles(), fresh.mesh().triangles());
+        assert_eq!(again.bounds, fresh.bounds);
+        assert_eq!(again.own, fresh.own);
+        assert_eq!(again.body.placement(), fresh.body.placement());
+        def.rotation = [0.0; 3];
+        def.scale = 1.0;
+        let back = fresh.read_again_as(&def).unwrap();
+        assert_eq!(back.mesh().vertices(), read.mesh().vertices());
+        assert_eq!(back.own, None);
     }
 
     /// One body of a file of five loads alone, where the file puts it, with

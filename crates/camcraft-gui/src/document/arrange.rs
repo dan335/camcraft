@@ -201,15 +201,15 @@ impl Document {
     }
 
     /// Where each copy of layout `layout`'s part `p` stands, to draw it,
-    /// `model` the part loaded: as [`Document::stands_shown`] has its
+    /// `bounds` those of the part as drawn: as [`Document::stands_shown`] has its
     /// sheet's, and in its row or grid where it is repeated.
     pub(crate) fn part_stands_shown(
         &self,
         layout: &str,
         p: &LayoutPart,
-        model: &camcraft_session::Model,
+        bounds: camcraft_geom::mesh::Aabb,
     ) -> Option<Cow<'_, [Stand]>> {
-        Some(p.stands(|| Some(model.bounds), self.stands_shown(layout, &p.model)?))
+        Some(p.stands(|| Some(bounds), self.stands_shown(layout, &p.model)?))
     }
 
     /// What each sheet of each layout setup `index` holds is laid from now.

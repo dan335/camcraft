@@ -65,6 +65,10 @@ pub struct Ready {
     /// picked on something no longer there, and is drawn from the model's
     /// own zero instead. Only then may a run take it.
     pub(super) exact: bool,
+    /// Whether it is laid out from a model or a part drawn moved while it
+    /// is placed again ([`super::stand_in`]): drawn, and nothing worked out
+    /// from it, neither a run nor its part's shadow.
+    pub(super) stood_in: bool,
     /// Whether it could not be laid out because blocks of two of its places
     /// overlap, seen from above: said under its places, where they are
     /// moved apart.
