@@ -52,6 +52,14 @@ mod tests_fixtures;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
+mod tests_hunt;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
 mod tests_keys;
 #[cfg(test)]
 #[allow(
