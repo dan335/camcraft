@@ -837,9 +837,14 @@ impl egui::Widget for Number<'_> {
         });
         // Named by its setting, so the keyboard stays in it as the rows
         // around it come and go; one that names none by its place in its row.
+        // One worked out from a setting stands in a row of its own that
+        // names the same setting, and is another field than the setting's.
         let id = match (self.id_salt, &self.setting, place.key) {
             (Some(salt), _, _) => ui.id().with(salt),
             (None, Some(setting), _) => ui.id().with(("field", setting.as_str())),
+            (None, None, Some(key)) if self.derived => {
+                ui.id().with(("field worked out", key, place.k))
+            }
             (None, None, Some(key)) => ui.id().with(("field", key, place.k)),
             (None, None, None) => {
                 let id = ui.next_auto_id();

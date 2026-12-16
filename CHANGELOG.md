@@ -6,6 +6,15 @@ the same notes at more length.
 
 ## Unreleased
 
+**Fields in two fixture cards no longer act as one.** In a setup's Fixtures
+tab, the fields of two fixtures of one kind (two clamps' X, Top and
+Clearance) were one field to the window, so typing or dragging in one card
+could act in the other. The same was so of a value worked out from the row
+above it: an operation's feed per revolution, and a tool's surface speed,
+chip load and feed per revolution. Each is now a field of its own, and a
+test holds every panel of a job and both libraries to that. No program
+changes.
+
 **The model you select stands out in the view.** A model selected under
 Models, or a layout's model, now has its edges drawn in amber on every
 copy, so you can tell which one the panel is showing. A selected model

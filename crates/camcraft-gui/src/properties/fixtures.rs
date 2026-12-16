@@ -163,7 +163,9 @@ pub(super) fn show(
             ui.add_space(theme::SPACE_3);
         }
         let name = f.name.clone();
-        let card = ui.scope(|ui| {
+        // Each card under an id of its own: two cards' fields edit settings
+        // of the same names, and fields in one ui of one name are one field.
+        let card = ui.scope_builder(egui::UiBuilder::new().id_salt(("fixture", i)), |ui| {
             card(
                 ui,
                 id.with(i),

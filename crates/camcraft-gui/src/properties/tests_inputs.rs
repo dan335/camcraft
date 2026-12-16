@@ -10,6 +10,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use super::tests_formulas::{every_panel, owners_job, panel};
 use super::tests_ranges::{full_tool, taper};
 use super::*;
+use crate::document::NewFixture;
 use crate::ui::typed::{FIELDS, INPUTS, Input};
 
 /// Whether `n` takes a value: a number, text, a list that drops, a box, a
@@ -40,6 +41,18 @@ fn strays<S>(h: &mut Harness<'_, S>, what: &str, named: bool, wrong: &mut Vec<St
     h.run_steps(1);
     let inputs = INPUTS.with(|i| i.borrow().clone());
     let fields = FIELDS.with(|f| f.borrow().clone());
+    // No two of one frame answer to one id: such fields are one field to
+    // egui, sharing the keyboard, what is typed and a drag.
+    let mut ids: Vec<_> = inputs.iter().collect();
+    ids.sort_by_key(|(_, id, _)| id.value());
+    for pair in ids.windows(2) {
+        if pair[0].1 == pair[1].1 {
+            wrong.push(format!(
+                "{what}: two inputs answer to one id, a {:?} of row {:?} and a {:?} of row {:?}",
+                pair[0].0, pair[0].2, pair[1].0, pair[1].2
+            ));
+        }
+    }
     let mut seen = 0;
     for n in h.query_all_by(|n| takes_a_value(n.role(), n.toggled().is_some())) {
         seen += 1;
@@ -88,6 +101,12 @@ fn every_input_of_a_jobs_panels_is_a_field_naming_its_setting() {
     let mut doc = doc;
     let boxed = doc.add_box();
     let tube = doc.add_shape(camcraft_core::job::Shape::ALL[1]);
+    // Two fixtures of each kind, so that the cards of one kind stand
+    // together with fields of the same names.
+    for new in [NewFixture::Box, NewFixture::Box, NewFixture::Cylinder] {
+        doc.add_fixture(&setup, &new).unwrap();
+        doc.add_fixture(&setup, &new).unwrap();
+    }
     let mut h = panel(doc, Measure::Metric);
     let mut wrong = Vec::new();
     let mut seen = 0;
