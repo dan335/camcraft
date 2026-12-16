@@ -358,8 +358,8 @@ fn a_top_that_failed_fails_the_bottom_with_cc116() {
     assert_eq!(
         cc116,
         [format!(
-            "starts from what '{top}' left, which did not pass its checks: do not run this \
-             program"
+            "This setup starts from the stock '{top}' left, and that setup did not pass its \
+             checks. Do not run this program."
         )]
     );
     assert!(matches!(

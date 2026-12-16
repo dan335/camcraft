@@ -346,7 +346,7 @@ fn left_out(p: &PartLaid) -> Vec<(String, &'static str)> {
         };
         out.push((
             why,
-            "it does not fit inside the border at any turn it may take",
+            "it does not fit inside the sheet's border, whichever way it is turned",
         ));
     }
     let no_room = p.no_room();
