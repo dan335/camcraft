@@ -86,7 +86,7 @@ fn finished(file: &Path, finish: &str, on: bool, feed: f64) -> Finished {
     let stock = Stock::of(&job, setup, &ran.result.places, &ran.result.stocks);
     let reading = grain_of(op, k, &stock, &ran.result.keyframes).unwrap();
     let worked = Worked::all(&ran.result.operations, &ran.result.keyframes, None, &stock);
-    let noted = findings(op, &worked[k], None, false)
+    let noted = findings(op, &worked[k], None, false, camcraft_core::say::Lengths::MM)
         .iter()
         .any(|f| f.code == "CC240");
     let mut kinds: BTreeMap<String, f64> = BTreeMap::new();

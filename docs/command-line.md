@@ -51,7 +51,8 @@ run is: a name the job does not have, a folder to write into that is not
 there, a picture too low to draw in.
 
 Every length is in millimetres, every time in seconds and every volume in
-cubic millimetres, whatever unit the job is written in, and a key's name says
+cubic millimetres, whatever unit the job is written in (only what a finding
+or a warning says, in sentences, is in the job's unit), and a key's name says
 its unit where it has one (`_mm`, `_s`, `_mm3`). Figures are not rounded:
 each is as the run worked it out, to the last digit a 64-bit float holds, so
 `238.99999999999991` stands where a person would write 239. Points are
@@ -128,8 +129,8 @@ setup's.
 |-----|------------|
 | `code` | Its code, `CC101` and so on ([the checks](jobs.md#checks)). |
 | `level` | `fail` (the program must not be run), `warning` (look before deciding), `note` (for information) or `pass` (a failure checked for and not found). |
-| `message` | What was found: what is wrong and where, in whole sentences. |
-| `detail` | More about it, in whole sentences: its numbers, and what to do about it; `null` where there is nothing more. |
+| `message` | What was found: what is wrong and where, in whole sentences. Its lengths, places and feeds are in the job's unit, as a person reads them: in millimetres to three places (`X12.000 Y40.000 Z-3.000`, mm/min, m/min), or in inches to four (`X0.4724 Y1.5748 Z-0.1181`, in/min, ft/min). |
+| `detail` | More about it, in whole sentences: its numbers, and what to do about it, in the job's unit as `message` is; `null` where there is nothing more. |
 | `line` | The line the log prints for it. |
 | `operation` | The operation it is about, by name; `null` for the setup as a whole. |
 | `operation_index` | That operation's place in the setup, from 0. |

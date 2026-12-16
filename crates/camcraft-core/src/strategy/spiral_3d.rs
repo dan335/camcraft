@@ -233,8 +233,9 @@ impl SpiralFound {
 
     /// What it says of the spiral, cut at `stepover`, that is not the one
     /// even spiral asked for, each worded once for the run's warnings and
-    /// the checks.
-    pub fn said(&self, stepover: f64) -> Vec<Said> {
+    /// the checks, its lengths and places in `u`.
+    pub fn said(&self, stepover: f64, u: crate::say::Lengths) -> Vec<Said> {
+        let place = |p: DVec3| u.xyz(p);
         let mut out = Vec::new();
         let mut say = |what, summary: String, detail: &str, at| {
             out.push(Said {
@@ -261,9 +262,9 @@ impl SpiralFound {
             say(
                 Saying::TooWide,
                 format!(
-                    "The 3D spiral's turns are up to {:.3} mm apart, more than its \
-                     {stepover:.3} mm stepover.",
-                    self.apart.1
+                    "The 3D spiral's turns are up to {} apart, more than its {} stepover.",
+                    u.len(self.apart.1, 3),
+                    u.len(stepover, 3)
                 ),
                 &format!(
                     "Its turns were drawn closer {} and are still that far apart in places. A \
@@ -341,11 +342,6 @@ pub struct Said {
     pub detail: String,
     /// Where, in the setup's coordinates.
     pub at: Option<DVec3>,
-}
-
-/// `p` as a place is said in the job's coordinates, to a thousandth.
-fn place(p: DVec3) -> String {
-    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
 }
 
 /// How many times at the most the turns are tightened and the spiral drawn

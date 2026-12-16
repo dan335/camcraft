@@ -726,11 +726,14 @@ pub(super) fn engrave_paths(
     // finds it as a gouge; here it is said why.
     if let Some((x, y, deep)) = cuts_into_part(work, &path, tolerance)? {
         report.into_part = Some(([x, y], deep));
+        let u = crate::say::Lengths(work.job.unit);
         warnings.push(format!(
-            "The V-bit cuts up to {deep:.3} mm into the model at X{x:.3} Y{y:.3}. The shape is \
-             sunk less deep in the model than the engraving goes ({:.3} mm), or is not sunk \
-             there at all. Sink it deeper in the model, or engrave less deep.",
-            params.depth
+            "The V-bit cuts up to {} into the model at {}. The shape is sunk less deep in the \
+             model than the engraving goes ({}), or is not sunk there at all. Sink it deeper in \
+             the model, or engrave less deep.",
+            u.len(deep, 3),
+            u.xy(x, y),
+            u.len(params.depth, 3)
         ));
     }
     Ok((path, report.passes, StrategyDetail::Engrave(report)))

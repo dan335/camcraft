@@ -592,7 +592,8 @@ pub(super) fn face_paths(
     }
     for top in shallow {
         warnings.push(format!(
-            "Nothing is faced, as the Bottom is not below the Top, {top:.3} mm."
+            "Nothing is faced, as the Bottom is not below the Top, {}.",
+            crate::say::Lengths(work.job.unit).len(top, 3)
         ));
     }
     Ok((path, report.passes, StrategyDetail::Face(report)))
@@ -857,12 +858,12 @@ pub(super) fn drill_paths(
     // A spot drill is not the size of the hole it spots.
     for h in holes.iter().filter(|_| spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
+            let u = crate::say::Lengths(job.unit);
             warnings.push(format!(
-                "The hole at X{:.3} Y{:.3} is {:.3} mm across, but the tool is {:.3} mm.",
-                h.at.x,
-                h.at.y,
-                2.0 * h.radius,
-                width
+                "The hole at {} is {} across, but the tool is {}.",
+                u.xy(h.at.x, h.at.y),
+                u.len(2.0 * h.radius, 3),
+                u.len(width, 3)
             ));
         }
     }
@@ -876,11 +877,12 @@ pub(super) fn drill_paths(
         .collect();
     if let Some(deepest) = under.iter().map(|h| floor - h.bottom).reduce(f64::max) {
         warnings.push(format!(
-            "{} of the holes {} drilled up to {deepest:.2} mm below the bottom of the stock, \
-             into what the stock stands on. Stand the stock on a spoilboard, or on parallels \
-             clear of the holes.",
+            "{} of the holes {} drilled up to {} below the bottom of the stock, into what the \
+             stock stands on. Stand the stock on a spoilboard, or on parallels clear of the \
+             holes.",
             under.len(),
             if under.len() == 1 { "is" } else { "are" },
+            crate::say::Lengths(job.unit).len(deepest, 2),
         ));
     }
     let report = DrillReport {

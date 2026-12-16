@@ -13,7 +13,7 @@ use rayon::prelude::*;
 
 use crate::checks::{Finding, Level, finding};
 use crate::model::quoted;
-use crate::say::xyz;
+use camcraft_core::say::Lengths;
 
 /// The tool operation `spec` cuts `op` with, as the fixtures are asked of
 /// it: its cutter as the job gives it, and its assembly as the run held it,
@@ -44,7 +44,7 @@ pub(crate) fn tool(
 /// that nothing could keep out of fails CC117.
 ///
 /// [decision 0080]: ../../../docs/decisions/0080-fixtures.md
-pub(crate) fn left(op: &OperationResult) -> Option<Finding> {
+pub(crate) fn left(op: &OperationResult, u: Lengths) -> Option<Finding> {
     if op.fixtures.is_empty() {
         return None;
     }
@@ -58,15 +58,15 @@ pub(crate) fn left(op: &OperationResult) -> Option<Finding> {
             }
             if l.left_out > 0.0 {
                 said.push(format!(
-                    "left out {:.1} mm of passes within its clearance",
-                    l.left_out
+                    "left out {} of passes within its clearance",
+                    u.len(l.left_out, 1)
                 ));
             }
             if !l.skipped.is_empty() {
                 let where_: Vec<String> = l
                     .skipped
                     .iter()
-                    .map(|s| format!("the {} at X{:.3} Y{:.3}", s.what, s.at[0], s.at[1]))
+                    .map(|s| format!("the {} at {}", s.what, u.xy(s.at[0], s.at[1])))
                     .collect();
                 said.push(format!("did not cut {}", where_.join(", ")));
             }
@@ -85,7 +85,7 @@ pub(crate) fn left(op: &OperationResult) -> Option<Finding> {
         });
     }
     if left_out > 0.0 {
-        what.push(format!("left out {left_out:.1} mm of passes"));
+        what.push(format!("left out {} of passes", u.len(left_out, 1)));
     }
     if skipped > 0 {
         what.push(format!(
@@ -134,6 +134,7 @@ pub(crate) fn kept(
     op: &OperationResult,
     fixtures: &Fixtures,
 ) -> Finding {
+    let u = Lengths(job.unit);
     let cannot = |why: String| {
         finding(
             Level::Fail,
@@ -218,10 +219,11 @@ pub(crate) fn kept(
                 quoted(fixtures.iter().map(|f| f.name()))
             ),
             format!(
-                "The ⌀{:.2} mm tool and {what} were checked along each move, to within \
-                 {slack:.3} mm. The program starts and ends at Z{:.3} or higher.",
-                2.0 * cutter.max_radius(),
-                lowest + slack
+                "The ⌀{} tool and {what} were checked along each move, to within {}. The \
+                 program starts and ends at Z{} or higher.",
+                u.len(2.0 * cutter.max_radius(), 2),
+                u.len(slack, 3),
+                u.number(lowest + slack, 3)
             ),
         );
     };
@@ -235,21 +237,21 @@ pub(crate) fn kept(
     let low_end = (first == 0 || first == last) && held.inside_at(at.at).is_none();
     let how = if low_end {
         format!(
-            "The program {} at Z{:.3}, below Z{:.3}, the height that clears every fixture, \
-             and the machine may come from or go to anywhere at that height. Raise the \
-             operation's heights.",
+            "The program {} at Z{}, below Z{}, the height that clears every fixture, and the \
+             machine may come from or go to anywhere at that height. Raise the operation's \
+             heights.",
             if first == 0 { "starts" } else { "ends" },
-            at.at.z,
-            lowest + slack
+            u.number(at.at.z, 3),
+            u.number(lowest + slack, 3)
         )
     } else {
         format!(
-            "It first comes {:.3} mm inside the {:.2} mm clearance of {}, at {}. Move the \
-             fixture, or keep the cut clear of it.",
-            at.depth,
-            fixtures.get(at.fixture).map_or(0.0, |f| f.clearance()),
+            "It first comes {} inside the {} clearance of {}, at {}. Move the fixture, or \
+             keep the cut clear of it.",
+            u.len(at.depth, 3),
+            u.len(fixtures.get(at.fixture).map_or(0.0, |f| f.clearance()), 2),
             name(at.fixture),
-            xyz(at.at)
+            u.xyz(at.at)
         )
     };
     finding(
@@ -262,10 +264,10 @@ pub(crate) fn kept(
             name(at.fixture)
         ),
         format!(
-            "{how} It goes up to {:.3} mm into the clearance of {}, past the {slack:.3} mm \
-             tolerance.",
-            deepest.depth,
-            name(deepest.fixture)
+            "{how} It goes up to {} into the clearance of {}, past the {} tolerance.",
+            u.len(deepest.depth, 3),
+            name(deepest.fixture),
+            u.len(slack, 3)
         ),
     )
     .at(first)

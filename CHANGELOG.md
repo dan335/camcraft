@@ -79,6 +79,13 @@ and as tall as what it lists, up to most of the view's height, scrolling
 only past that. It can still be moved and resized, and keeps the size it is
 given. No program changes.
 
+**What the checks find is said in the job's unit.** In a job in inches every
+check's lengths and places are in inches, to four places
+(`X0.4724 Y1.5748 Z-0.1181`), with feeds in in/min and speeds at the edge in
+ft/min, as the app's fields round them. So are the warnings an operation
+gives. A job in millimetres says exactly what it said before. The command
+line's report gives the same sentences. No program changes.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare

@@ -94,7 +94,11 @@ fn a_channel_and_a_pocket_are_each_slotted_and_cleared() {
     let ran = |slot: bool| {
         let result = run_setup(&job(slot), 0, &bodies).unwrap();
         assert_eq!(result.verify.gouged, 0, "slot clearing {slot}");
-        assert!(result.is_clean(), "{slot}: {:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{slot}: {:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         let op = &result.operations[0];
         let StrategyDetail::Adaptive(r) = &op.detail else {
             panic!("{:?}", op.detail);
@@ -142,7 +146,11 @@ fn the_roughing_meets_what_it_steers_by() {
     let reading = |slot: bool| {
         let threads = Threads::all().unwrap();
         let result = run_setup_reading_chips(&job_of(slot), 0, &bodies, &threads).unwrap();
-        assert!(result.is_clean(), "{slot}: {:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{slot}: {:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         result
     };
     let read = reading(false);

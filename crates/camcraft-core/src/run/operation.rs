@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::say::many;
+use crate::say::{Lengths, many};
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::heightmap::cell_index;
@@ -1962,7 +1962,7 @@ pub(super) fn cut_operation(
         .as_ref()
         .map_or_else(Vec::new, |b| contacts_of(b, &cutting.contacts));
     let (steep, deepest) = cut_warnings(
-        work.resolved.passes.max_cut_step,
+        (work.resolved.passes.max_cut_step, Lengths(work.job.unit)),
         &path,
         (&links, &sim, &contacts),
         &mut warnings,
@@ -2089,15 +2089,15 @@ fn blocks_apart(work: &Work<'_>) -> Parts {
 /// (`contacts`), plunges the linker (`links`) did not start above the
 /// surface, links left unresolved, rapids the simulator (`sim`) found in
 /// material, and a steep descent at cutting feed deeper than the operation
-/// allows, `max_cut_step`. How many steep descents it has, and the deepest,
-/// in millimetres.
+/// allows, `max_cut_step`, each length said in `u`. How many steep descents
+/// it has, and the deepest, in millimetres.
 fn cut_warnings(
-    max_cut_step: f64,
+    (max_cut_step, u): (f64, Lengths),
     path: &Toolpath,
     (links, sim, contacts): (&LinkReport, &SimReport, &[Contact]),
     warnings: &mut Vec<String>,
 ) -> (u64, f64) {
-    warnings.extend(contact_warning(contacts));
+    warnings.extend(contact_warning(contacts, u));
     if links.suspicious_plunges > 0 {
         warnings.push(format!(
             "{} above the surface.",
@@ -2115,17 +2115,19 @@ fn cut_warnings(
     }
     if sim.rapid_contacts > 0 {
         warnings.push(format!(
-            "{} through the stock, up to {:.2} mm deep.",
+            "{} through the stock, up to {} deep.",
             many(sim.rapid_contacts, "rapid move goes", "rapid moves go"),
-            sim.deepest_rapid_contact_mm
+            u.len(sim.deepest_rapid_contact_mm, 2)
         ));
     }
     let start = path.moves().first().map_or(glam::DVec3::ZERO, |m| m.to);
     let (steep, deepest) = path.steep_cut_descents(start, PLUNGE_RATIO);
     if deepest > max_cut_step {
         warnings.push(format!(
-            "A cutting move plunges {deepest:.2} mm down at once, more than the \
-             {max_cut_step:.2} mm the tool may take ({} in all).",
+            "A cutting move plunges {} down at once, more than the {} the tool may take ({} \
+             in all).",
+            u.len(deepest, 2),
+            u.len(max_cut_step, 2),
             many(steep, "steep plunge", "steep plunges")
         ));
     }
@@ -2166,14 +2168,15 @@ fn contacts_of(body: &Body, met: &[(usize, f64, f64)]) -> Vec<Contact> {
 }
 
 /// What an operation's result says of `contacts`, where the rest of the tool
-/// met the material: the deepest, and how many, where it met any.
-fn contact_warning(contacts: &[Contact]) -> Option<String> {
+/// met the material: the deepest, and how many, where it met any, how deep
+/// said in `u`.
+fn contact_warning(contacts: &[Contact], u: Lengths) -> Option<String> {
     let c = contacts.iter().max_by(|a, b| a.depth.total_cmp(&b.depth))?;
     Some(format!(
-        "The tool's {} hits the stock on {}, up to {:.2} mm deep.",
+        "The tool's {} hits the stock on {}, up to {} deep.",
         c.piece.name(),
         many(contacts.len(), "move", "moves"),
-        c.depth
+        u.len(c.depth, 2)
     ))
 }
 
@@ -2223,11 +2226,12 @@ pub(super) fn held_anew(
         .as_ref()
         .map_or_else(Vec::new, |b| contacts_of(b, &met));
     // The warning of what the rest of the tool met, in its place.
+    let u = Lengths(job.unit);
     let at = made.planned.as_ref().map_or(0, |p| p.warnings.len());
-    if contact_warning(&made.contacts).is_some() && at < made.warnings.len() {
+    if contact_warning(&made.contacts, u).is_some() && at < made.warnings.len() {
         made.warnings.remove(at);
     }
-    if let Some(w) = contact_warning(&contacts) {
+    if let Some(w) = contact_warning(&contacts, u) {
         made.warnings.insert(at.min(made.warnings.len()), w);
     }
     made.contacts = contacts;

@@ -305,9 +305,10 @@ pub struct Job {
     pub tolerance: f64,
     /// The unit a formula's bare numbers are in: where one is added to, taken
     /// from or compared with a length, and what one comes to put into a
-    /// length or a feed (the unit a minute). Millimetres where the file does
-    /// not say. Only formulas read it: every number the file holds is in
-    /// millimetres (mm/min, degrees) whatever it says.
+    /// length or a feed (the unit a minute); and the unit the checks and the
+    /// operations say their lengths, places and feeds in. Millimetres where
+    /// the file does not say. Every number the file holds is in millimetres
+    /// (mm/min, degrees) whatever it says.
     #[serde(default = "LengthUnit::mm", skip_serializing_if = "LengthUnit::is_mm")]
     pub unit: LengthUnit,
     /// Its variables, by name: a number or a formula each, read by name in any

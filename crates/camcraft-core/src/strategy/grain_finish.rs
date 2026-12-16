@@ -125,29 +125,36 @@ pub enum Refused {
 
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.said(crate::say::Lengths::MM))
+    }
+}
+
+impl Refused {
+    /// Why, as a person reads it, its places said in `u`.
+    pub fn said(&self, u: crate::say::Lengths) -> String {
         match self {
-            Refused::NoGrain => write!(
-                f,
+            Refused::NoGrain => {
                 "Grain finish cuts along the grain, and the stock does not say which way its \
                  grain runs. Set the grain in the stock's material; a metal has none, so \
                  finish it with 3D spiral."
-            ),
-            Refused::GrainDiffers => write!(
-                f,
+                    .into()
+            }
+            Refused::GrainDiffers => {
                 "Grain finish cuts along the grain, and this setup's places stand the grain \
                  different ways, so no one way runs along it in all of them. Turn the places \
                  alike, or give each its own setup."
-            ),
+                    .into()
+            }
             Refused::NotRing {
                 within: (lo, hi),
                 split,
                 ..
-            } => write!(
-                f,
+            } => format!(
                 "Grain finish cannot cut this with a split of {split:.1}°: the steep ground \
-                 between X{:.1} Y{:.1} and X{:.1} Y{:.1} does not go all the way round one patch \
-                 of gentler ground. Try another split angle, or a boundary that keeps to one wall.",
-                lo.x, lo.y, hi.x, hi.y
+                 between {} and {} does not go all the way round one patch of gentler ground. \
+                 Try another split angle, or a boundary that keeps to one wall.",
+                format_args!("X{} Y{}", u.number(lo.x, 1), u.number(lo.y, 1)),
+                format_args!("X{} Y{}", u.number(hi.x, 1), u.number(hi.y, 1))
             ),
         }
     }

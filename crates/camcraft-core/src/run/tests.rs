@@ -243,7 +243,7 @@ fn the_finished_result_is_the_part() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings()
+        result.warnings(crate::say::Lengths::MM)
     );
 }
 
@@ -265,7 +265,7 @@ fn a_vbit_finishes_and_verifies() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings()
+        result.warnings(crate::say::Lengths::MM)
     );
 }
 
@@ -297,7 +297,11 @@ fn a_flipped_setup_machines_the_underside() {
     let result = run_job(&job, &dome).unwrap();
     assert!((result.heights.model_top - 5.0).abs() < 1e-6);
     assert!((result.heights.model_bottom + 11.0).abs() < 1e-6);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
 }
 
 /// Two setups start from their own stock: the second's first stage is a whole
@@ -346,7 +350,11 @@ fn two_blocks_are_one_stock() {
     assert_eq!(result.heights.stock_top, 10.0);
     assert_eq!(result.stock_min, dvec2(-10.0, -10.0));
     assert_eq!(result.stock_max, dvec2(10.0, 10.0));
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
 }
 
 /// The step as the "dome" of `JOB`, with one operation left: `finish` or
@@ -442,7 +450,11 @@ fn a_hole_is_drilled_through_in_pecks() {
         .filter(|m| m.role == crate::path::toolpath::MoveRole::Retract)
         .count();
     assert!(retracts >= 3, "{retracts} retracts");
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert!(result.verify.gouged == 0);
 }
 
@@ -481,7 +493,11 @@ fn a_hole_under_stock_is_drilled_from_the_stocks_top() {
     for z in retracts {
         assert!((z - (stock_top + 2.0)).abs() < 1e-4, "backs out to {z}");
     }
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
 }
 
 /// The plate's hole goes through it, and drilled it is reported so; spotted,
@@ -736,7 +752,11 @@ fn a_hole_is_bored_and_milled_round() {
         };
         assert_eq!((report.holes, report.bosses, report.cores), (1, 0, 0));
         assert_eq!(op.strategy, strategy);
-        assert!(result.is_clean(), "{strategy}: {:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{strategy}: {:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         assert_eq!(result.verify.gouged, 0, "{strategy}");
         assert_eq!(op.sim.rapid_contacts, 0, "{strategy}");
         // Down to the plate's bottom, its hole's own, and no further.
@@ -834,7 +854,11 @@ fn a_hole_is_threaded_into_its_wall() {
     } = report.clone();
     assert_eq!((holes, passes, rising, below_floor), (1, 1, true, None));
     assert!((report.turns - 5.0).abs() < 1e-9);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert!(op.contacts.is_empty(), "{:?}", op.contacts);
     // The part as threaded: the wall 0.2 mm out, down to the bottom.
@@ -1087,7 +1111,11 @@ fn a_slot_is_cut_along_its_middle() {
         };
         assert_eq!(report.slots, 1);
         assert_eq!(report.narrower, u64::from(tool < 6.0));
-        assert!(result.is_clean(), "{tool}: {:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{tool}: {:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         assert_eq!(result.verify.gouged, 0);
         assert_eq!(op.sim.rapid_contacts, 0);
         assert!(report.legs > 1, "{tool}: ramped down");
@@ -1193,7 +1221,11 @@ fn a_trace_follows_the_picked_edges() {
         panic!("reported {:?}", op.detail);
     };
     assert_eq!((report.curves, report.closed, report.passes), (1, 1, 1));
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
     let middle = |p: DVec2| dvec2(p.x.clamp(-8.0, 8.0), 0.0).distance(p);
@@ -1242,7 +1274,11 @@ fn a_slot_is_engraved_from_its_rim() {
         assert_eq!((report.shapes, report.loops, report.passes), (1, 1, 1));
         assert!((report.deepest - 2.85).abs() < 1e-9);
         assert_eq!(report.into_part, None);
-        assert!(result.is_clean(), "{:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         assert_eq!(result.verify.gouged, 0);
         assert_eq!(op.sim.rapid_contacts, 0);
         let middle = |p: DVec2| dvec2(p.x.clamp(-8.0, 8.0), 0.0).distance(p);
@@ -1490,7 +1526,11 @@ fn a_part_is_profiled_out_hole_first() {
     assert!(first < 1.1, "starts {first} from the hole's middle");
     let last = cuts.last().unwrap().truncate();
     assert!(last.x.abs().max(last.y.abs()) > 22.9, "ends at {last}");
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
 }
 
@@ -1551,7 +1591,11 @@ fn a_pocket_with_finishing_passes_verifies() {
             .any(|p| (p.x - 3.0).abs() < 0.03 && p.z.abs() < 1e-9)
     );
     assert!(op.sim.removed_mm3 > 950.0, "{}", op.sim.removed_mm3);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
 }
 
@@ -1612,7 +1656,11 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
     );
     // All of the shelf's block but its corners, which a round tool leaves.
     assert!(op.sim.removed_mm3 > 950.0, "{}", op.sim.removed_mm3);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
 
     // Measured from the picked floor: from 3 mm above it to half a millimetre
@@ -1747,7 +1795,11 @@ fn a_profiled_part_is_held_by_tabs() {
         });
         let with = run_setup(&job, 0, &bodies).unwrap();
         let op = &with.operations[0];
-        assert!(with.is_clean(), "{shape:?}: {:?}", with.warnings());
+        assert!(
+            with.is_clean(),
+            "{shape:?}: {:?}",
+            with.warnings(crate::say::Lengths::MM)
+        );
         assert_eq!(with.verify.gouged, 0);
         assert_eq!(op.sim.rapid_contacts, 0);
         // The deepest level is 0; the tabs' top 2 mm up, and cut along.
@@ -1791,7 +1843,11 @@ fn a_profile_leads_on_and_off_each_ring() {
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
     let roles: Vec<MoveRole> = op.path.moves().iter().map(|m| m.role).collect();
@@ -2017,7 +2073,11 @@ fn facing_takes_the_stock_down_to_the_part() {
     // 60 by 60 by 3, less the grid's edges.
     let taken = op.sim.removed_mm3;
     assert!((taken - 10_800.0).abs() < 400.0, "took {taken}");
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
 }
 
@@ -2067,7 +2127,7 @@ fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
         assert!(
             result.is_clean(),
             "{angle}° {direction:?}: {:?}",
-            result.warnings()
+            result.warnings(crate::say::Lengths::MM)
         );
         let op = &result.operations[0];
         let met = op.engagement.as_deref().unwrap();
@@ -2172,7 +2232,11 @@ fn facing_is_padded_side_by_side() {
     let taken = op.sim.removed_mm3;
     let want = 60.0 * 55.0 * 3.0;
     assert!((taken - want).abs() < 400.0, "took {taken}, not {want}");
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
 
     let op = &mut job.setups[0].operations[0];
     if let StrategySpec::Face {
@@ -2227,7 +2291,7 @@ fn adaptive_roughing_is_finished_to_the_part() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings()
+        result.warnings(crate::say::Lengths::MM)
     );
     // Not even over the dome's top, where the level on its peak leaves
     // material too narrow to load the tool, does a pass go round on the spot.
@@ -2289,7 +2353,11 @@ fn adaptive_clears_what_zlevel_roughing_does() {
             below: 0.0,
         };
         let result = run_setup(&job, 0, &bodies).unwrap();
-        assert!(result.is_clean(), "{:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         result.operations[0].sim.removed_mm3
     };
     let zlevel = removed(toml::from_str(JOB).unwrap());
@@ -2313,7 +2381,11 @@ fn adaptive_goes_down_a_helix_where_it_cannot_come_from_the_side() {
     let rough = &result.operations[0];
     assert!(rough.links.helixes > 0, "{:?}", rough.links);
     assert!(rough.sim.is_clean(), "{:?}", rough.warnings);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
 }
 
 #[test]
@@ -2343,7 +2415,11 @@ fn rest_machining_clears_only_what_the_operations_before_left() {
         assert_eq!(again.strategy.uses().rest, rest);
         job.setups[0].operations.push(again);
         let result = run_job(&job, &dome()).unwrap();
-        assert!(result.is_clean(), "{:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
         let op = result.operations[1].clone();
         assert!(op.sim.is_clean(), "{:?}", op.warnings);
         op
@@ -2556,7 +2632,11 @@ fn a_finish_over_the_part_leaves_its_walls_to_rings_round_them() {
             levels.windows(2).all(|w| w[1] - w[0] <= 0.8 + 1e-6),
             "{strategy}: {levels:?}"
         );
-        assert!(result.is_clean(), "{strategy}: {:?}", result.warnings());
+        assert!(
+            result.is_clean(),
+            "{strategy}: {:?}",
+            result.warnings(crate::say::Lengths::MM)
+        );
     }
 }
 
@@ -2598,7 +2678,7 @@ fn adaptive_with_shallow_areas_and_lifted_links_is_finished_to_the_part() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings()
+        result.warnings(crate::say::Lengths::MM)
     );
 }
 
@@ -2629,7 +2709,11 @@ fn a_smoothed_profile_is_arcs_and_still_verifies() {
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
     let fit = op.smoothing.unwrap();
@@ -2705,7 +2789,11 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
     assert!(slowed > 0);
     let before = plain.operations[0].sim.removed_mm3;
     assert!((op.sim.removed_mm3 - before).abs() < 1e-6 * before);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert!(plain.operations[0].corners.is_none());
 }
@@ -2953,7 +3041,11 @@ fn a_chamfer_is_cut_to_the_width_asked_and_verifies() {
     assert_eq!((report.edges, report.closed, report.passes), (1, 1, 1));
     assert_eq!(report.lifted, 0, "nothing else within the clearance");
     assert!((report.depth - 2.0).abs() < 1e-9);
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
@@ -3122,7 +3214,11 @@ fn a_chamfer_the_model_has_is_followed() {
         panic!("reported {:?}", op.detail);
     };
     assert_eq!((report.edges, report.lifted), (1, 0));
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
     let field = stock.top();
@@ -3364,7 +3460,11 @@ fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
     let StrategyDetail::Adaptive2d(report) = &op.detail else {
         panic!("reported {:?}", op.detail);
     };
-    assert!(result.is_clean(), "{:?}", result.warnings());
+    assert!(
+        result.is_clean(),
+        "{:?}",
+        result.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
     let ramps: Vec<_> = op
@@ -3470,10 +3570,18 @@ fn adaptive_2d_cuts_in_levels_as_asked() {
     // From the stock's top, 10 mm, to the floor at 5 mm with 0.5 mm left on
     // it: whole stepdowns, the last what is left, or evenly.
     let whole = run(false, false);
-    assert!(whole.is_clean(), "{:?}", whole.warnings());
+    assert!(
+        whole.is_clean(),
+        "{:?}",
+        whole.warnings(crate::say::Lengths::MM)
+    );
     assert_eq!(levels(&whole), [8.0, 6.0, 5.5]);
     let even = run(true, false);
-    assert!(even.is_clean(), "{:?}", even.warnings());
+    assert!(
+        even.is_clean(),
+        "{:?}",
+        even.warnings(crate::say::Lengths::MM)
+    );
     let e = levels(&even);
     assert_eq!(e.len(), 3);
     assert!((e[0] - (10.0 - 4.5 / 3.0)).abs() < 1e-3, "{e:?}");

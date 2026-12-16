@@ -548,8 +548,9 @@ impl SetupResult {
         self.verify.is_clean() && self.operations.iter().all(OperationResult::is_clean)
     }
 
-    /// Everything worth a person's attention, across every operation.
-    pub fn warnings(&self) -> Vec<String> {
+    /// Everything worth a person's attention, across every operation, its
+    /// lengths said in `u`.
+    pub fn warnings(&self, u: crate::say::Lengths) -> Vec<String> {
         let mut out: Vec<String> = self
             .operations
             .iter()
@@ -557,10 +558,9 @@ impl SetupResult {
             .collect();
         if self.verify.gouged > 0 {
             out.push(format!(
-                "The program cuts into the model, up to {:.3} mm deep where {:.3} mm is \
-                 allowed, at {}.",
-                self.verify.deepest_gouge_mm,
-                self.verify_budget,
+                "The program cuts into the model, up to {} deep where {} is allowed, at {}.",
+                u.len(self.verify.deepest_gouge_mm, 3),
+                u.len(self.verify_budget, 3),
                 crate::say::many(self.verify.gouged, "point", "points")
             ));
         }

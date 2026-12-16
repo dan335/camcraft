@@ -17,7 +17,7 @@ use camcraft_core::run::{OperationResult, StrategyDetail};
 use glam::DVec3;
 
 use crate::checks::{Finding, Level, finding};
-use crate::say::xyz;
+use camcraft_core::say::Lengths;
 
 /// How low `op` may go without the job having asked it to go lower: the
 /// stock's bottom, or what the operation is asked to go down to where that
@@ -46,6 +46,7 @@ pub(crate) fn finding_of(
     path: &Toolpath,
     (floor, stock_bottom): (f64, f64),
     tolerance: f64,
+    u: Lengths,
 ) -> Option<Finding> {
     let limit = floor - tolerance.max(0.01);
     let mut first = None;
@@ -74,15 +75,16 @@ pub(crate) fn finding_of(
             Level::Warn,
             "CC256",
             format!(
-                "The tool goes up to {depth:.2} mm below the bottom of the stock, into what the \
-                 stock stands on."
+                "The tool goes up to {} below the bottom of the stock, into what the stock \
+                 stands on.",
+                u.len(depth, 2)
             ),
             format!(
-                "Nothing in the job asks it to go there. About {length:.0} mm of its moves go \
-                 below the bottom of the stock. The first of them goes to {}. Look at the \
-                 toolpath there, and give the operation a Bottom no lower than the bottom of the \
-                 stock.",
-                xyz(to)
+                "Nothing in the job asks it to go there. About {} of its moves go below the \
+                 bottom of the stock. The first of them goes to {}. Look at the toolpath there, \
+                 and give the operation a Bottom no lower than the bottom of the stock.",
+                u.len(length, 0),
+                u.xyz(to)
             ),
         )
         .at(at),

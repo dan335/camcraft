@@ -24,6 +24,7 @@ use camcraft_core::job::{Job, Machine, Material, Operation, Resolved, ToolKind, 
 use camcraft_core::load::metal::Metal;
 use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
+use camcraft_core::say::Lengths;
 
 /// A time, as a note says it: seconds under a minute, else minutes.
 fn span(seconds: f64) -> String {
@@ -129,16 +130,18 @@ pub(crate) fn findings(
     spindle: Option<(&str, &Machine)>,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
+    // Every length and speed said in the job's unit.
+    let u = Lengths(job.unit);
     if let (Some(Ok(p)), Some(m)) = (&worked.power, worked.material) {
         if let Some(spindle) = spindle {
-            out.extend(torque(p, spindle, m, speeds(worked, moving)));
+            out.extend(torque(p, spindle, m, (speeds(worked, moving), u)));
         }
         let r = op.resolved.as_ref();
-        out.extend(bent(p, bend_limit_of(job, r), r));
+        out.extend(bent(p, bend_limit_of(job, r), r, u));
     }
     let tool = spec.and_then(|s| job.tool_for(s));
     if let (Some(m), Some(tool)) = (worked.material, tool) {
-        out.extend(speed(m, tool, op.rpm, spindle));
+        out.extend(speed(m, tool, op.rpm, spindle, u));
     }
     out
 }
@@ -149,7 +152,7 @@ fn torque(
     p: &Power,
     (name, def): (&str, &Machine),
     m: Material,
-    speeds: String,
+    (speeds, u): (String, Lengths),
 ) -> Option<Finding> {
     let most = p.most?;
     let asked = p.torque(most.value);
@@ -169,7 +172,7 @@ fn torque(
             span(p.seconds_over(power)),
             span(p.seconds),
             most.value,
-            xyz(most.point)
+            u.xyz(most.point)
         ),
         detail: format!(
             "Worked out {speeds} from {}'s cutting force, kc1 {:.0} N/mm² and mc {:.2}. The \
@@ -186,24 +189,27 @@ fn torque(
 /// CC252, where `p` bends its tool more than `limit` millimetres at its
 /// tip, the operation, its run resolved as `r`, leaving stock for a later one
 /// or not.
-fn bent(p: &Power, limit: f64, r: Option<&Resolved>) -> Option<Finding> {
+fn bent(p: &Power, limit: f64, r: Option<&Resolved>, u: Lengths) -> Option<Finding> {
     let most = p.most_bend.filter(|b| b.value > limit)?;
     let what = if leaves_stock(r) {
-        format!("the {limit:.3} mm camcraft allows a pass that leaves stock for a later one")
+        format!(
+            "the {} camcraft allows a pass that leaves stock for a later one",
+            u.len(limit, 3)
+        )
     } else {
         format!(
-            "the job's tolerance of {limit:.3} mm, which a pass that cuts to the finished shape \
-             is held to"
+            "the job's tolerance of {}, which a pass that cuts to the finished shape is held to",
+            u.len(limit, 3)
         )
     };
     let b = p.beam;
     let out = if b.stickout_assumed {
         format!(
-            "{:.1} mm out of its holder, taken as the tool does not say",
-            b.stickout
+            "{} out of its holder, taken as the tool does not say",
+            u.len(b.stickout, 1)
         )
     } else {
-        format!("{:.1} mm out of its holder", b.stickout)
+        format!("{} out of its holder", u.len(b.stickout, 1))
     };
     let made = if b.material_assumed {
         format!("{}, taken as the tool does not say", b.material.name())
@@ -214,19 +220,20 @@ fn bent(p: &Power, limit: f64, r: Option<&Resolved>) -> Option<Finding> {
         level: Level::Note,
         code: "CC252",
         message: format!(
-            "This operation bends its tool up to {:.3} mm at the tip, more than {what}, for \
-             {} of its {} of cutting. It bends most at {}.",
-            most.value,
+            "This operation bends its tool up to {} at the tip, more than {what}, for {} of \
+             its {} of cutting. It bends most at {}.",
+            u.len(most.value, 3),
             span(p.seconds_bent_over(limit)),
             span(p.seconds),
-            xyz(most.point)
+            u.xyz(most.point)
         ),
         detail: format!(
-            "The tool is taken as a beam {out}, its fluted part {:.1} mm long and a rod {:.2} mm \
-             across, {made}, pushed at its tip by the mean force at its edge. Less stick-out, a \
+            "The tool is taken as a beam {out}, its fluted part {} long and a rod {} across, \
+             {made}, pushed at its tip by the mean force at its edge. Less stick-out, a \
              shallower or narrower cut, or a slower feed bends it less. The limit is camcraft's \
              own: no published one was found.",
-            b.fluted, b.core
+            u.len(b.fluted, 1),
+            u.len(b.core, 2)
         ),
         at_move: Some(most.at),
     })
@@ -242,6 +249,7 @@ fn speed(
     tool: &camcraft_core::job::ToolSpec,
     rpm: u32,
     def: Option<(&str, &Machine)>,
+    u: Lengths,
 ) -> Option<Finding> {
     let metal = Metal::of(m.kind, m.grade)?;
     let d = tool.diameter;
@@ -282,15 +290,17 @@ fn speed(
     } else if let Some((name, def)) = def {
         format!(
             "Machine '{name}' cannot turn it inside that range: the range asks {:.0} to {:.0} \
-             rev/min of a {d:.2} mm {what}, and the machine turns {}.",
+             rev/min of a {} {what}, and the machine turns {}.",
             want_lo.ceil(),
             want_hi.floor(),
+            u.len(d, 2),
             turns(def)
         )
     } else {
         format!(
             "No whole spindle speed is inside that range: it asks {want_lo:.1} to \
-             {want_hi:.1} rev/min of a {d:.2} mm {what}."
+             {want_hi:.1} rev/min of a {} {what}.",
+            u.len(d, 2)
         )
     };
     let whose = if drill {
@@ -303,9 +313,12 @@ fn speed(
         level: Level::Note,
         code: "CC253",
         message: format!(
-            "The {d:.2} mm {tool_said} turns at {rpm} rev/min, {vc:.0} m/min at its edge, \
-             {way} than the {lo:.0} to {hi:.0} m/min that published sources give such a {what} \
-             in {}. {fix}",
+            "The {} {tool_said} turns at {rpm} rev/min, {} at its edge, {way} than the {} to \
+             {} that published sources give such a {what} in {}. {fix}",
+            u.len(d, 2),
+            u.surface(vc, 0),
+            u.surface_number(lo, 0),
+            u.surface(hi, 0),
             material(m)
         ),
         detail: format!(
@@ -530,7 +543,7 @@ mod tests {
             material: Some(ToolMaterial::Hss),
             ..Default::default()
         };
-        let f = speed(hard, &wide, 100, None).unwrap();
+        let f = speed(hard, &wide, 100, None, Lengths::MM).unwrap();
         assert!(
             f.message.ends_with(
                 "No whole spindle speed is inside that range: it asks 11.1 to 11.9 rev/min of a \
@@ -583,7 +596,14 @@ mod tests {
             material: Some(ToolMaterial::Hss),
             ..Default::default()
         };
-        let f = speed(Material::of(MaterialKind::Steel), &spot, 5000, None).unwrap();
+        let f = speed(
+            Material::of(MaterialKind::Steel),
+            &spot,
+            5000,
+            None,
+            Lengths::MM,
+        )
+        .unwrap();
         assert!(
             f.message.starts_with(
                 "The 10.00 mm HSS drill turns at 5000 rev/min, 157 m/min at its edge, faster \

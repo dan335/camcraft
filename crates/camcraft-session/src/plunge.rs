@@ -18,11 +18,17 @@ use camcraft_core::run::OperationResult;
 use glam::DVec3;
 
 use crate::checks::{Finding, Level};
+use camcraft_core::say::Lengths;
 
 /// CC120 of an operation as the run made it, `made`, cut with `tool`;
 /// `tolerance` the job's, the least material counted. None where the tool
 /// does not say it cannot cut at its centre.
-pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -> Option<Finding> {
+pub(crate) fn finding(
+    tool: &ToolSpec,
+    made: &OperationResult,
+    tolerance: f64,
+    u: Lengths,
+) -> Option<Finding> {
     if tool.centre_cutting != Some(false) {
         return None;
     }
@@ -70,7 +76,7 @@ pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -
             .to_string()
     } else {
         let deepest = into.iter().map(|p| p.2).fold(0.0, f64::max);
-        format!("It goes up to {deepest:.2} mm into the stock.")
+        format!("It goes up to {} into the stock.", u.len(deepest, 2))
     };
     Some(Finding {
         level: Level::Fail,
@@ -79,7 +85,7 @@ pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -
             "This operation goes straight down into the stock {times}, first at {}, with a tool \
              that does not cut at its centre. That breaks the tool. {how_far} Do not run this \
              program.",
-            crate::say::xyz(to)
+            u.xyz(to)
         ),
         detail: made
             .resolved
@@ -160,7 +166,7 @@ mod tests {
         let op = &job.setups[0].operations[0];
         let mut made = run_small().result.operations[0].clone();
         made.plunges = read.map(Arc::new);
-        finding(job.tool_for(op).unwrap(), &made, job.tolerance)
+        finding(job.tool_for(op).unwrap(), &made, job.tolerance, Lengths::MM)
     }
 
     /// A tool that cuts at its centre, or does not say, is not checked; one
@@ -222,7 +228,7 @@ mod tests {
         path.feed_to(dvec3(20.0, 0.0, -1.0), MoveRole::Cut, 1000.0)
             .unwrap();
         made.path = Arc::new(path);
-        let failed = finding(spec, &made, job.tolerance).unwrap();
+        let failed = finding(spec, &made, job.tolerance, Lengths::MM).unwrap();
         assert_eq!((failed.level, failed.at_move), (Level::Fail, Some(1)));
         assert!(failed.message.contains("The run did not read the stock"));
         let mut level = Toolpath::new();
@@ -231,7 +237,7 @@ mod tests {
             .feed_to(dvec3(20.0, 0.0, 4.0), MoveRole::Ramp, 300.0)
             .unwrap();
         made.path = Arc::new(level);
-        let passed = finding(spec, &made, job.tolerance).unwrap();
+        let passed = finding(spec, &made, job.tolerance, Lengths::MM).unwrap();
         assert_eq!(passed.level, Level::Pass);
         assert!(passed.message.ends_with("never goes straight down."));
     }
@@ -268,7 +274,7 @@ mod tests {
         let read = made.plunges.as_deref().unwrap();
         assert!(read.straight_down > 0, "{read:?}");
         let op = &job.setups[0].operations[0];
-        let found = finding(job.tool_for(op).unwrap(), made, job.tolerance).unwrap();
+        let found = finding(job.tool_for(op).unwrap(), made, job.tolerance, Lengths::MM).unwrap();
         let into = read.into.iter().any(|p| p.depth > job.tolerance);
         assert_eq!(found.level == Level::Fail, into, "{found:?} {read:?}");
         assert!(run_small().result.operations[0].plunges.is_none());

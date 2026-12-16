@@ -3275,6 +3275,13 @@ than echoing the engine's own report: the rapid check lowers the job's cutter al
 every rapid onto the mesh, and does not consult the clearance the linker planned
 with.
 
+A finding says its lengths, places and feeds in the job's unit (`unit`), as the
+app's fields do: in a job in millimetres a length to the places it has always had
+(`0.412 mm`) and a place to three (`X12.000 Y40.000 Z-3.000`); in a job in inches
+a length to one place more (`0.0162 in`), a place to four
+(`X0.4724 Y1.5748 Z-0.1181`), a feed in in/min and a speed at the tool's edge in
+ft/min. An operation's own warnings are said the same way.
+
 | Code  | Level | What it means |
 |-------|-------|---------------|
 | CC101 | fail | The toolpath has a gap between cuts with no planned move, so it cannot be run: a fault in camcraft |

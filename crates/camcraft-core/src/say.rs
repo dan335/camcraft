@@ -30,9 +30,148 @@ pub fn times(n: impl TryInto<u64>) -> String {
     }
 }
 
+/// How a message writes a length, an area, a volume, a feed or a point: in
+/// the job's unit, `.0`. In millimetres each is written to the places the
+/// message asks; in inches to more, as an inch is 25.4 mm: one more for a
+/// length or a feed, three more for an area and four for a volume, so a
+/// length asked to 3 places is 0.001 mm or 0.0001 in, as the app's fields
+/// round them. A point is `X… Y… Z…`, to 3 places in millimetres and 4 in
+/// inches, with no unit after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Lengths(pub crate::job::LengthUnit);
+
+impl Lengths {
+    /// In millimetres, as a message says them where it is given no job.
+    pub const MM: Self = Self(crate::job::LengthUnit::Mm);
+
+    fn inch(self) -> bool {
+        self.0 == crate::job::LengthUnit::Inch
+    }
+
+    /// `mm` as a number in the unit, `places` places in millimetres.
+    pub fn number(self, mm: f64, places: usize) -> String {
+        if self.inch() {
+            let places = places + 1;
+            format!(
+                "{:.places$}",
+                mm / crate::job::LengthUnit::Inch.millimetres()
+            )
+        } else {
+            format!("{mm:.places$}")
+        }
+    }
+
+    /// The unit's name after a length: "mm" or "in".
+    pub fn unit(self) -> &'static str {
+        if self.inch() { "in" } else { "mm" }
+    }
+
+    /// A length, `mm`, with its unit: "0.412 mm", "0.0162 in".
+    pub fn len(self, mm: f64, places: usize) -> String {
+        format!("{} {}", self.number(mm, places), self.unit())
+    }
+
+    /// A length as [`Self::len`] writes it, with its trailing noughts
+    /// dropped: "2.5 mm", "3 mm", "0.1 in".
+    pub fn trimmed(self, mm: f64, places: usize) -> String {
+        let text = self.number(mm, places);
+        let text = if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            &text
+        };
+        format!("{text} {}", self.unit())
+    }
+
+    /// An area, `mm2` square millimetres: "285.1 mm²", "0.4419 in²".
+    pub fn area(self, mm2: f64, places: usize) -> String {
+        if self.inch() {
+            let places = places + 3;
+            let inch = crate::job::LengthUnit::Inch.millimetres();
+            format!("{:.places$} in²", mm2 / (inch * inch))
+        } else {
+            format!("{mm2:.places$} mm²")
+        }
+    }
+
+    /// A volume, `mm3` cubic millimetres: "22 mm³", "0.0013 in³".
+    pub fn volume(self, mm3: f64, places: usize) -> String {
+        if self.inch() {
+            let places = places + 4;
+            let inch = crate::job::LengthUnit::Inch.millimetres();
+            format!("{:.places$} in³", mm3 / (inch * inch * inch))
+        } else {
+            format!("{mm3:.places$} mm³")
+        }
+    }
+
+    /// A feed, `mm_per_min`: "2000 mm/min", "78.7 in/min".
+    pub fn feed(self, mm_per_min: f64, places: usize) -> String {
+        format!("{} {}/min", self.number(mm_per_min, places), self.unit())
+    }
+
+    /// A surface speed, `m_per_min` metres a minute at the tool's edge: "301
+    /// m/min", or in feet a minute in a job in inches, "988 ft/min", as the
+    /// app's fields show it.
+    pub fn surface(self, m_per_min: f64, places: usize) -> String {
+        let unit = if self.inch() { "ft/min" } else { "m/min" };
+        format!("{} {unit}", self.surface_number(m_per_min, places))
+    }
+
+    /// A surface speed as [`Self::surface`] writes it, without its unit: the
+    /// first of a range.
+    pub fn surface_number(self, m_per_min: f64, places: usize) -> String {
+        if self.inch() {
+            let feet = m_per_min * 1000.0 / (12.0 * crate::job::LengthUnit::Inch.millimetres());
+            format!("{feet:.places$}")
+        } else {
+            format!("{m_per_min:.places$}")
+        }
+    }
+
+    /// A point: "X12.000 Y40.000 Z-3.000", or in inches "X0.4724 Y1.5748
+    /// Z-0.1181".
+    pub fn xyz(self, p: glam::DVec3) -> String {
+        format!(
+            "X{} Y{} Z{}",
+            self.number(p.x, 3),
+            self.number(p.y, 3),
+            self.number(p.z, 3)
+        )
+    }
+
+    /// A point on the plan: "X12.000 Y40.000".
+    pub fn xy(self, x: f64, y: f64) -> String {
+        format!("X{} Y{}", self.number(x, 3), self.number(y, 3))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_length_is_said_in_the_jobs_unit() {
+        let (mm, inch) = (Lengths::MM, Lengths(crate::job::LengthUnit::Inch));
+        assert_eq!(mm.len(0.412, 3), "0.412 mm");
+        assert_eq!(inch.len(0.412, 3), "0.0162 in");
+        assert_eq!(mm.len(25.4, 2), "25.40 mm");
+        assert_eq!(inch.len(25.4, 2), "1.000 in");
+        assert_eq!(mm.trimmed(2.5, 2), "2.5 mm");
+        assert_eq!(inch.trimmed(25.4, 2), "1 in");
+        assert_eq!(mm.area(285.1, 1), "285.1 mm²");
+        assert_eq!(inch.area(645.16, 1), "1.0000 in²");
+        assert_eq!(mm.volume(22.0, 0), "22 mm³");
+        assert_eq!(inch.volume(16_387.064, 0), "1.0000 in³");
+        assert_eq!(mm.feed(2000.0, 0), "2000 mm/min");
+        assert_eq!(inch.feed(2000.0, 0), "78.7 in/min");
+        assert_eq!(mm.surface(301.6, 0), "302 m/min");
+        assert_eq!(inch.surface(304.8, 0), "1000 ft/min");
+        let p = glam::DVec3::new(12.0, 40.0, -3.0);
+        assert_eq!(mm.xyz(p), "X12.000 Y40.000 Z-3.000");
+        assert_eq!(inch.xyz(p), "X0.4724 Y1.5748 Z-0.1181");
+        assert_eq!(inch.xy(25.4, 50.8), "X1.0000 Y2.0000");
+    }
 
     #[test]
     fn a_count_is_said_in_the_singular_or_the_plural() {

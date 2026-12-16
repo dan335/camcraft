@@ -35,6 +35,7 @@ use rayon::prelude::*;
 use crate::checks::{Finding, Level};
 use crate::say::{self, made_of, xyz};
 use crate::timing::minutes;
+use camcraft_core::say::Lengths;
 
 /// What a setup's chips are read against: what its stocks are made of, the
 /// way their grain runs in the setup, where it is level there, and which way
@@ -310,17 +311,17 @@ fn material(chips: &Chips) -> String {
 
 /// The tool whose window `chips` were held to, as a report says it: in
 /// wood, a board or a plastic its bit; in a metal the tool, by what it is
-/// made of, saying where that was assumed.
-fn bit(chips: &Chips) -> String {
+/// made of, saying where that was assumed; its diameter in `u`.
+fn bit(chips: &Chips, u: Lengths) -> String {
     let w = chips.window;
+    let across = u.len(w.diameter, 2);
     match w.tool {
-        None => format!("{:.2} mm bit", w.diameter),
+        None => format!("{across} bit"),
         Some(t) if chips.tool_assumed => format!(
-            "{:.2} mm {} tool, taken as the tool does not say what it is made of,",
-            w.diameter,
+            "{across} {} tool, taken as the tool does not say what it is made of,",
             t.name()
         ),
-        Some(t) => format!("{:.2} mm {} tool", w.diameter, t.name()),
+        Some(t) => format!("{across} {} tool", t.name()),
     }
 }
 
@@ -384,7 +385,7 @@ pub(crate) fn line(
         pct(time.share(State::Above)),
         w.least,
         w.most,
-        bit(chips),
+        bit(chips, Lengths::MM),
         material(chips),
         pct(length.share(State::Below)),
         pct(length.share(State::Inside)),
@@ -410,30 +411,32 @@ pub(crate) fn findings(
     worked: &Worked,
     machine: Option<&str>,
     clears: bool,
+    u: Lengths,
 ) -> Vec<Finding> {
     let mut out = Vec::new();
     let Some(met) = op.engagement.as_deref() else {
         return out;
     };
     if let Some(Ok(chips)) = worked.chips.as_ref().filter(|_| clears) {
-        out.extend(rubbing(chips, machine));
+        out.extend(rubbing(chips, machine, u));
     }
     if let Some(tear) = &worked.tear_out {
         out.extend(tear_out(
             tear,
             met.diameter,
             (op.grain_eased.as_ref(), op.grain_ways.as_ref()),
+            u,
         ));
     }
     let kind = worked.material.map_or(MaterialKind::Hardwood, |m| m.kind);
     let limit = slot_depth(kind) * met.diameter;
-    out.extend(slotted(kind, limit, &slots(&op.path, met, limit)));
+    out.extend(slotted(kind, limit, &slots(&op.path, met, limit), u));
     out
 }
 
 /// CC239, where `found` are full-width cuts in `kind` of material deeper
 /// than `limit` millimetres.
-fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
+fn slotted(kind: MaterialKind, limit: f64, found: &Slots, u: Lengths) -> Option<Finding> {
     let deepest = found.deepest?;
     let (how_deep, detail) = if kind.is_metal() {
         let share = if slot_depth(kind) < 1.0 { "half " } else { "" };
@@ -458,12 +461,13 @@ fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
         level: Level::Note,
         code: "CC239",
         message: format!(
-            "{} deeper than {limit:.2} mm, {how_deep}, where the chips have no way out but up: \
-             {:.0} mm in all. The deepest is {:.2} mm, at {}.",
+            "{} deeper than {}, {how_deep}, where the chips have no way out but up: {} in all. \
+             The deepest is {}, at {}.",
             camcraft_core::say::many(found.moves, "full-width cut goes", "full-width cuts go"),
-            found.length,
-            deepest.value,
-            xyz(deepest.point)
+            u.len(limit, 2),
+            u.len(found.length, 0),
+            u.len(deepest.value, 2),
+            u.xyz(deepest.point)
         ),
         detail,
         at_move: Some(deepest.at),
@@ -472,7 +476,7 @@ fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
 
 /// CC238, where more than [`RUBBING`] of the time in material cuts a chip
 /// under the window.
-fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
+fn rubbing(chips: &Chips, machine: Option<&str>, u: Lengths) -> Option<Finding> {
     let all = chips.in_material();
     let below = chips.seconds.below;
     if all <= 0.0 || below <= RUBBING * all {
@@ -483,16 +487,16 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
         level: Level::Note,
         code: "CC238",
         message: format!(
-            "{:.0}% of the cutting time makes a chip thinner than the {:.3} mm its {} \
-             wants in {}, {}, where an edge is likely to rub rather than cut. The longest such \
-             move is at {}, with a {:.3} mm chip.",
+            "{:.0}% of the cutting time makes a chip thinner than the {} its {} wants in {}, \
+             {}, where an edge is likely to rub rather than cut. The longest such move is at {}, \
+             with a {} chip.",
             100.0 * below / all,
-            chips.window.least,
-            bit(chips),
+            u.len(chips.window.least, 3),
+            bit(chips, u),
             material(chips),
             speeds(chips, machine),
-            xyz(worst.point),
-            worst.value
+            u.xyz(worst.point),
+            u.len(worst.value, 3)
         ),
         detail: format!(
             "{} of {} of cutting. It happens in corners, at reversals and in plunges, where \
@@ -546,32 +550,33 @@ fn tear_out(
     tear: &TearOut,
     diameter: f64,
     (eased, ways): (Option<&Eased>, Option<&Ways>),
+    u: Lengths,
 ) -> Option<Finding> {
     let longest = tear.longest.filter(|s| s.length >= diameter)?;
     // Turned, what is still conventional could not be: said why.
     let turned = ways.map_or(String::new(), |w| {
         format!(
             " Use grain direction turned what it could of this finish to climb milling. The \
-             {:.0} mm still cut conventional against the grain could not be turned: cut \
-             backwards it would be conventional too, or it is a ramp, a lead or a pass down a \
-             wall, which are never turned.",
-            w.left
+             {} still cut conventional against the grain could not be turned: cut backwards it \
+             would be conventional too, or it is a ramp, a lead or a pass down a wall, which are \
+             never turned.",
+            u.len(w.left, 0)
         )
     });
     // Eased, it is cut slower, not cured: said so, and how slow.
     let eased = eased.filter(|e| e.eased > 0.0).map_or(String::new(), |e| {
         format!(
-            " Use grain direction slowed the feed for {:.0} mm cut against the grain, to \
-             {:.0} mm/min at the slowest.",
-            e.eased,
-            e.slowest.map_or(0.0, |s| s.0)
+            " Use grain direction slowed the feed for {} cut against the grain, to {} at the \
+             slowest.",
+            u.len(e.eased, 0),
+            u.feed(e.slowest.map_or(0.0, |s| s.0), 0)
         )
     });
     let climbing = if tear.climbing > 0.0 {
         format!(
-            " A further {:.0} mm of wall against the grain is cut by climb milling, and is \
-             not counted.",
-            tear.climbing
+            " A further {} of wall against the grain is cut by climb milling, and is not \
+             counted.",
+            u.len(tear.climbing, 0)
         )
     } else {
         String::new()
@@ -580,16 +585,16 @@ fn tear_out(
         level: Level::Note,
         code: "CC240",
         message: format!(
-            "{:.0}% of the cutting length, {:.0} mm, cuts a wall by conventional milling \
-             {:.0}° to {:.0}° against the grain, where the edge lifts the fibres and tear-out \
-             is likely. The longest stretch, {:.0} mm, runs from {} to {}.",
+            "{:.0}% of the cutting length, {}, cuts a wall by conventional milling {:.0}° to \
+             {:.0}° against the grain, where the edge lifts the fibres and tear-out is likely. \
+             The longest stretch, {}, runs from {} to {}.",
             100.0 * tear.share(),
-            tear.conventional,
+            u.len(tear.conventional, 0),
             AGAINST.0,
             AGAINST.1,
-            longest.length,
-            xyz(longest.from),
-            xyz(longest.to)
+            u.len(longest.length, 0),
+            u.xyz(longest.from),
+            u.xyz(longest.to)
         ),
         detail: format!(
             "This is a warning sign, not a prediction: the grain is taken to run as the stock \
@@ -626,7 +631,7 @@ mod tests {
     /// What the checks note of `op`'s chips at the feeds asked.
     fn findings_of(op: &OperationResult, clears: bool) -> Vec<Finding> {
         let worked = Worked::of(op, 0, None, &Stock::default());
-        findings(op, &worked, None, clears)
+        findings(op, &worked, None, clears, Lengths::MM)
     }
 
     /// A tool that does not say its flutes gets no chips, and the line says
@@ -762,7 +767,7 @@ mod tests {
                 value: 9.0,
             }),
         };
-        let steel = slotted(MaterialKind::Steel, 6.0, &found).unwrap();
+        let steel = slotted(MaterialKind::Steel, 6.0, &found, Lengths::MM).unwrap();
         assert_eq!(
             steel.message,
             "3 full-width cuts go deeper than 6.00 mm, the tool's diameter, where the chips \
@@ -774,19 +779,19 @@ mod tests {
             "That is the deepest that machine makers' charts slot steel at the chip sizes they \
              give. Take shallower passes."
         );
-        let aluminium = slotted(MaterialKind::Aluminium, 3.0, &found).unwrap();
+        let aluminium = slotted(MaterialKind::Aluminium, 3.0, &found, Lengths::MM).unwrap();
         assert!(
             aluminium
                 .message
                 .contains("3.00 mm, half the tool's diameter,")
         );
-        let wood = slotted(MaterialKind::Hardwood, 3.0, &found).unwrap();
+        let wood = slotted(MaterialKind::Hardwood, 3.0, &found, Lengths::MM).unwrap();
         assert!(
             wood.message.contains("3.00 mm, half the bit's diameter,")
                 && wood.detail.contains("downcut"),
             "{wood:?}"
         );
-        assert!(slotted(MaterialKind::Steel, 6.0, &Slots::default()).is_none());
+        assert!(slotted(MaterialKind::Steel, 6.0, &Slots::default(), Lengths::MM).is_none());
     }
 
     /// 1200 mm/min at 18 000 rev/min on two flutes is 0.033 mm a tooth, under
@@ -831,7 +836,7 @@ mod tests {
             climbing: 12.0,
             longest: Some(stretch(10.0)),
         };
-        let found = tear_out(&tear, 6.0, (None, None)).unwrap();
+        let found = tear_out(&tear, 6.0, (None, None), Lengths::MM).unwrap();
         assert_eq!(found.code, "CC240");
         assert_eq!(found.at_move, Some(7));
         assert_eq!(
@@ -856,8 +861,8 @@ mod tests {
             longest: Some(stretch(5.0)),
             ..tear
         };
-        assert!(tear_out(&corner, 6.0, (None, None)).is_none());
-        assert!(tear_out(&TearOut::default(), 6.0, (None, None)).is_none());
+        assert!(tear_out(&corner, 6.0, (None, None), Lengths::MM).is_none());
+        assert!(tear_out(&TearOut::default(), 6.0, (None, None), Lengths::MM).is_none());
     }
 
     /// CC240 eased says so: cut slower, not cured, and how slow.
@@ -882,7 +887,7 @@ mod tests {
             slowest: Some((1000.0, DVec3::ZERO)),
             ..Eased::default()
         };
-        let found = tear_out(&tear, 6.0, (Some(&eased), None)).unwrap();
+        let found = tear_out(&tear, 6.0, (Some(&eased), None), Lengths::MM).unwrap();
         assert_eq!(found.code, "CC240");
         assert!(
             found.detail.ends_with(

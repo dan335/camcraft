@@ -13,6 +13,7 @@ use camcraft_core::path::toolpath::Toolpath;
 use camcraft_core::run::OperationResult;
 
 use crate::checks::{Finding, Level};
+use camcraft_core::say::Lengths;
 
 /// What operation `spec` asks that the measures hold it to, its tool's
 /// spindle turning `spindle`.
@@ -103,20 +104,21 @@ pub fn sense_of(
     Some(sense)
 }
 
-/// Where move `k` of `path` ends, as a report says it.
-fn at(path: &Toolpath, k: usize) -> String {
-    path.moves().get(k).map_or_else(String::new, |m| {
-        format!("X{:.3} Y{:.3} Z{:.3}", m.to.x, m.to.y, m.to.z)
-    })
+/// Where move `k` of `path` ends, as a report says it, in `u`.
+fn at(path: &Toolpath, k: usize, u: Lengths) -> String {
+    path.moves()
+        .get(k)
+        .map_or_else(String::new, |m| u.xyz(m.to))
 }
 
-/// `value`, in millimetres, to as many places, two at least, as tell it from
-/// `limit`: a height over a limit by a little never prints as the limit.
-fn beyond(value: f64, limit: f64) -> String {
+/// `value`, a length in millimetres, in `u` to as many places as tell it
+/// from `limit`, two at least in millimetres: a height over a limit by a
+/// little never prints as the limit.
+fn beyond(value: f64, limit: f64, u: Lengths) -> String {
     let places = (2..=6)
-        .find(|&p| format!("{value:.p$}") != format!("{limit:.p$}"))
+        .find(|&p| u.number(value, p) != u.number(limit, p))
         .unwrap_or(6);
-    format!("{value:.places$}")
+    u.len(value, places)
 }
 
 /// Seconds as the app's tab says them: `m:ss`, or `h:mm:ss` past an hour.
@@ -150,7 +152,9 @@ pub(crate) fn findings(
     asked: &Asked,
     s: &Sense,
     resolution: Option<f64>,
+    u: Lengths,
 ) -> Vec<Finding> {
+    let at = |path: &Toolpath, k: usize| at(path, k, u);
     let mut out = Vec::new();
 
     // CC241: an entry that took less than the tool's own body.
@@ -163,14 +167,14 @@ pub(crate) fn findings(
             "CC241",
             format!(
                 "{} of the {} helix or ramp entries {} down where most of the stock is \
-                 already cut away. The emptiest took {:.0} mm³ of the {:.0} mm³ the tool's own body \
-                 would, {:.1} mm down, at {}.",
+                 already cut away. The emptiest took {} of the {} the tool's own body would, {} \
+                 down, at {}.",
                 starved.len(),
                 s.entries.len(),
                 if starved.len() == 1 { "goes" } else { "go" },
-                worst.removed,
-                worst.own,
-                worst.depth,
+                u.volume(worst.removed, 0),
+                u.volume(worst.own, 0),
+                u.len(worst.depth, 1),
                 at(path, worst.first)
             ),
             "An entry is there to open room for the tool. One that finds less stock than the \
@@ -197,15 +201,15 @@ pub(crate) fn findings(
         out.push(note(
             "CC242",
             format!(
-                "{} of the {} helix or ramp entries {} down more than the {:.2} mm safe \
-                 distance before reaching the stock, which takes {} in all. The highest starts \
-                 {} mm above it, at {}.",
+                "{} of the {} helix or ramp entries {} down more than the {} safe distance \
+                 before reaching the stock, which takes {} in all. The highest starts {} above \
+                 it, at {}.",
                 high.len(),
                 s.entries.len(),
                 if high.len() == 1 { "feeds" } else { "feed" },
-                asked.safe_distance,
+                u.len(asked.safe_distance, 2),
                 clock(fed),
-                beyond(worst.above, asked.safe_distance),
+                beyond(worst.above, asked.safe_distance, u),
                 at(path, worst.first)
             ),
             "The safe distance is how far above the stock the tool stops moving at rapid speed \
@@ -231,9 +235,9 @@ pub(crate) fn findings(
             ),
             format!(
                 "This is checked against the simulated stock as it stood when the tool left. \
-                 Each lift rose more than the {:.2} mm safe distance above a straight line \
-                 across, at the higher of where it left the stock and where it came back.",
-                asked.safe_distance
+                 Each lift rose more than the {} safe distance above a straight line across, \
+                 at the higher of where it left the stock and where it came back.",
+                u.len(asked.safe_distance, 2)
             ),
             first.from,
         ));
@@ -298,11 +302,12 @@ pub(crate) fn findings(
         out.push(note(
             "CC245",
             format!(
-                "This finishing operation cuts deeper than its whole bit for {:.0} mm ({}), \
-                 and deeper than half of it for {:.0} mm. The deepest is {depth:.2} mm, at {}.",
-                s.deeper_than_bit.length,
+                "This finishing operation cuts deeper than its whole bit for {} ({}), and \
+                 deeper than half of it for {}. The deepest is {}, at {}.",
+                u.len(s.deeper_than_bit.length, 0),
                 clock(s.deeper_than_bit.seconds),
-                s.deeper_than_half.length,
+                u.len(s.deeper_than_half.length, 0),
+                u.len(depth, 2),
                 at(path, k)
             ),
             "A finish is meant to take only what roughing left. This is roughing work: rough \
@@ -369,7 +374,8 @@ mod tests {
                 &path,
                 &asked(spec, SpindleDirection::Clockwise),
                 &Sense::default(),
-                None
+                None,
+                Lengths::MM,
             )
             .is_empty()
         );
@@ -385,7 +391,8 @@ mod tests {
                 &path,
                 &asked(spec, SpindleDirection::Clockwise),
                 &turning,
-                None
+                None,
+                Lengths::MM,
             )
             .is_empty()
         );
@@ -424,7 +431,13 @@ mod tests {
             longest_entry_feed: Some(1),
             ..Sense::default()
         };
-        let found = findings(&path, &asked(spec, SpindleDirection::Clockwise), &s, None);
+        let found = findings(
+            &path,
+            &asked(spec, SpindleDirection::Clockwise),
+            &s,
+            None,
+            Lengths::MM,
+        );
         let codes: Vec<_> = found.iter().map(|f| (f.code, f.at_move)).collect();
         assert_eq!(
             codes,
@@ -441,7 +454,7 @@ mod tests {
         // CC244 counts the passes held to the way asked, and says which side
         // climbing is for the way the spindle turns.
         let cc244 = |spindle| {
-            findings(&path, &asked(spec, spindle), &s, None)
+            findings(&path, &asked(spec, spindle), &s, None, Lengths::MM)
                 .into_iter()
                 .find(|f| f.code == "CC244")
                 .unwrap()
@@ -497,6 +510,7 @@ mod tests {
                 &asked(spec, SpindleDirection::Clockwise),
                 &fed(above),
                 resolution,
+                Lengths::MM,
             )
             .into_iter()
             .find(|f| f.code == "CC242")

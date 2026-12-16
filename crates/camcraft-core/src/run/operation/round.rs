@@ -49,13 +49,13 @@ fn round_params(work: &Work<'_>, asked: RoundAsked) -> RoundParams {
 
 /// What a bore or a circular did, said where it is worth a person's
 /// attention.
-fn tell(report: &RoundReport, warnings: &mut Vec<String>) {
+fn tell(report: &RoundReport, u: crate::say::Lengths, warnings: &mut Vec<String>) {
     if report.cores > 0 {
         warnings.push(format!(
-            "{} left with a core standing in the middle, up to {:.3} mm across. More \
-             stepovers, or wider ones, would cut it.",
+            "{} left with a core standing in the middle, up to {} across. More stepovers, or \
+             wider ones, would cut it.",
             many(report.cores, "hole is", "holes are"),
-            report.widest_core
+            u.len(report.widest_core, 3)
         ));
     }
     tell_dropped(report.dropped, warnings);
@@ -100,7 +100,7 @@ pub(super) fn bore_paths(
         BoreDown::Pitch(pitch) => Down::Pitch(pitch),
     };
     let (path, report) = bore(walls, down, &round_params(work, asked)).map_err(in_op(name))?;
-    tell(&report, warnings);
+    tell(&report, crate::say::Lengths(work.job.unit), warnings);
     Ok((path, report.passes, StrategyDetail::Bore(report)))
 }
 
@@ -119,7 +119,7 @@ pub(super) fn circular_paths(
     };
     let (path, report) =
         circular(walls, levels, &round_params(work, asked)).map_err(in_op(name))?;
-    tell(&report, warnings);
+    tell(&report, crate::say::Lengths(work.job.unit), warnings);
     Ok((path, report.passes, StrategyDetail::Circular(report)))
 }
 
@@ -173,20 +173,25 @@ pub(super) fn thread_paths(
         }
     }
     if let Some(([x, y], deep)) = report.below_floor {
+        let u = crate::say::Lengths(work.job.unit);
         warnings.push(format!(
-            "the thread's lead goes {deep:.3} mm below the floor of the hole at X{x:.3} \
-             Y{y:.3}, as it can where a thread runs to a blind hole's bottom: set the \
-             Bottom that much higher, or level leads"
+            "The thread's lead goes {} below the floor of the hole at {}, as it can where a \
+             thread runs to the bottom of a blind hole. Set the Bottom that much higher, or \
+             make the leads level.",
+            u.len(deep, 3),
+            u.xy(x, y)
         ));
     }
     tell_dropped(report.dropped, warnings);
     if let Some(ground) = work.spec.pitch
         && (ground - asked.pitch).abs() > 1.0e-6
     {
+        let u = crate::say::Lengths(work.job.unit);
         warnings.push(format!(
-            "the thread's pitch, {:.3} mm, is not the {ground:.3} mm the thread mill's tooth \
-             is ground for: its profile will not be the thread's",
-            asked.pitch
+            "The thread's pitch, {}, is not the {} the thread mill's tooth is ground for, so \
+             the thread will not have the right shape.",
+            u.len(asked.pitch, 3),
+            u.len(ground, 3)
         ));
     }
     Ok((path, report.passes, StrategyDetail::Thread(report)))

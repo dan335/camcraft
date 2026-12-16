@@ -281,7 +281,7 @@ pub(super) fn spiral_3d_paths(
         );
     }
     for (name, spiral) in report.named() {
-        for said in spiral.said(report.stepover) {
+        for said in spiral.said(report.stepover, crate::say::Lengths(work.job.unit)) {
             let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
             warnings.push(format!("{named}{} {}", said.summary, said.detail));
         }
@@ -346,7 +346,7 @@ pub(super) fn grain_paths(
     sampling_warnings(&report.lines, warnings);
     for (k, ring) in report.rings.iter().enumerate() {
         for (name, spiral) in ring.named() {
-            for said in spiral.said(ring.stepover) {
+            for said in spiral.said(ring.stepover, crate::say::Lengths(work.job.unit)) {
                 let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
                 warnings.push(format!(
                     "Steep ring {}: {named}{} {}",
@@ -884,9 +884,9 @@ pub(super) fn morphed_spiral_paths(
     let (curves, pattern) = morphed_spiral(&area, &params).map_err(in_op(name))?;
     if pattern.uneven() {
         warnings.push(format!(
-            "The spiral's turns are up to {:.3} mm apart, more than the stepover. The boundary \
-             is too far from its centre in places for one spiral to cover evenly.",
-            pattern.widest
+            "The spiral's turns are up to {} apart, more than the stepover. The boundary is too \
+             far from its centre in places for one spiral to cover evenly.",
+            crate::say::Lengths(work.job.unit).len(pattern.widest, 3)
         ));
     }
     let (path, cut) = projected(work, (&area, limit), &curves, warnings)?;

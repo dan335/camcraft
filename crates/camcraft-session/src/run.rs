@@ -328,7 +328,7 @@ pub fn run_setup_from(
                 result.operations.push(op.clone());
                 result.keyframes.push(std::sync::Arc::clone(after));
                 result.stood.push(stood.clone());
-                let mut warnings = result.warnings();
+                let mut warnings = result.warnings(camcraft_core::say::Lengths(job.unit));
                 warnings.extend(model_warnings.iter().cloned());
                 underway(Underway::SoFar(Box::new(Ran {
                     machine: machine.map(str::to_string),
@@ -494,7 +494,11 @@ fn read_off(
         )
     });
     // CC258: stock standing where the part has an opening no tool fits.
-    if let Some(found) = checks::opened(&result.opened, result.openings.as_deref()) {
+    if let Some(found) = checks::opened(
+        &result.opened,
+        result.openings.as_deref(),
+        camcraft_core::say::Lengths(job.unit),
+    ) {
         checks.add_to_setup(found);
     }
     // CC116: what it starts from passed, or it is not to be run.
@@ -510,7 +514,7 @@ fn read_off(
     if let Some(cut) = crate::post::cut_zero(job, index, machine, &result) {
         checks.add_to_setup(cut);
     }
-    let mut warnings = result.warnings();
+    let mut warnings = result.warnings(camcraft_core::say::Lengths(job.unit));
     warnings.extend(model_warnings);
     Ok(Ran {
         machine: machine.map(str::to_string),
