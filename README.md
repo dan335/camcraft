@@ -31,7 +31,8 @@ same program.
 - **Simulate:** watch the stock cut away move by move, and read what each
   cut asks of the tool.
 - **Layouts, setups and fixtures:** a layout places models in their
-  stock, each its own way; several setups to a job, a layout turned over
+  stock, each its own way, a model as many times as you like or repeated
+  in a row or a grid; several setups to a job, a layout turned over
   among them, a setup holding layouts at several places on the bed, and the
   clamps, screws and vises the toolpaths go round.
 - **Sheets:** a sheet lays its models out on itself, copies of a model too,

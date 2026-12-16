@@ -5,6 +5,46 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
+## State, 2026-12-16, before release 0.25.0
+
+What went in since 0.24.0; CHANGELOG.md has each in full. Some programs
+moved, each said in its commit: the later programs of a setup that starts
+from another (decision 0108), GRBL posting one file a tool (decision 0111),
+and the three fixes held by `fixtures/jobs/notch-and-holes.camcraft`.
+
+- **The stock as it stands**
+  ([decision 0108](docs/decisions/0108-the-stock-as-it-stands.md)): a setup
+  that starts from another is laid out on what that one left, and CC257.
+  Clearance under the stock's top, a slot as wide as the tool, and holes
+  under stock ([decision 0109](docs/decisions/0109-where-nothing-is-known-over-the-stock.md)).
+  CC258 and CC259
+  ([decision 0110](docs/decisions/0110-stock-in-openings-and-tabs-that-hold.md)).
+- **One file a tool on GRBL and CutControl**
+  ([decision 0111](docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md)),
+  and **a job knows the files it wrote**
+  ([decision 0112](docs/decisions/0112-a-job-knows-the-files-it-wrote.md)).
+- **Starting values by the job's unit**
+  ([decision 0113](docs/decisions/0113-round-inch-starts.md)); a new
+  stock's 25 mm margin and a new fixed box on the models' bottom.
+- **A model in a layout more than once, and repeated in a row or a grid**
+  ([decision 0114](docs/decisions/0114-a-model-in-a-layout-more-than-once.md)).
+- **Several rows selected in the tree and the Delete key**
+  ([decision 0116](docs/decisions/0116-several-rows-selected.md)); *Delete*
+  where a thing goes from the job, *Remove* where it stays elsewhere.
+- **A model's own origin**, Face up and Face down on the model, a model
+  following its numbers at once, the selected model outlined
+  ([decision 0117](docs/decisions/0117-a-models-origin.md)).
+- **Checks said plainly**: every check and warning in whole sentences, in
+  the job's unit; the Checks window, the tree's marks and the dock counting
+  the same findings. A fixture from a model file.
+- Left for the owner: the four points under *For the owner* in decision
+  0113 (a metal's inch tolerance, a thread's inch pitch, the 0.5 in gaps,
+  and a change of unit moving nothing). Not done, in their records:
+  0114's pick naming one copy and patterns at an angle, and 0116's
+  dragging several rows. There is no decision 0115.
+
+The items of the state before 0.24.0, below, are still open.
+
 ## State, 2026-12-15, before release 0.24.0
 
 What is in hand and left. CHANGELOG.md has what went in since 0.23.0.

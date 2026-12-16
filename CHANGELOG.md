@@ -36,18 +36,18 @@ job file without an origin means what it did, and no program changes.
 **A model follows its numbers at once.** Turning, moving or scaling a model
 or a layout's model was slow: the model vanished and came back a moment
 later. The view now shows the change in the same frame, while a number is
-dragged and on Enter, and the camera stays where you left it. The exact model is still worked out off to the side and
-takes over with no visible change. Its panel keeps its rows meanwhile, its
-size as drawn and what was measured of it before, so nothing on screen
-jumps. Picking in the view waits the moment it takes, and says so. A
-model's file is read once; turning or scaling it no longer reads it again.
-No program changes.
+dragged and on Enter, and the camera stays where you left it. The exact
+model is still worked out off to the side and takes over with no visible
+change. Its panel keeps its rows meanwhile, its size as drawn and what was
+measured of it before, so nothing on screen jumps. Picking in the view
+waits the moment it takes, and says so. A model's file is read once;
+turning or scaling it no longer reads it again. No program changes.
 
 **Laying a model again says why it waits.** Sometimes you choose a model
 that a layout already lays (from the layout's Models +, from the model's
 *Lay in*, or by dropping it on the layout) while the layout's models are
 still being placed. Nothing is added then, because there is nowhere known
-yet to set the new part clear of the others. The log now says so, in the
+yet to set the new one clear of the others. The log now says so, in the
 same words as Duplicate. Before, the choice did nothing and said nothing.
 No program changes.
 
@@ -62,8 +62,9 @@ as adding models does. No program changes.
 or takes it out, and Shift+click selects every row from the one last
 clicked. Rows of one kind under one parent go together: the job's models,
 one layout's models or stocks, one setup's operations or fixtures, setups,
-layouts, variables or NC programs. The Delete key, and Delete, Duplicate or
-Turn off in the menu of one of them, act on them all as one step to undo.
+layouts, variables or NC programs. The Delete key, and Delete, Take out of
+layout, Duplicate or Turn off in the menu of one of them, act on them all
+as one step to undo.
 One that cannot be deleted, such as a layout a setup needs, is said in the
 log and the rest are deleted. The panel shows the row last clicked, with a
 line saying how many are selected. The Delete key is new for one row too.
@@ -73,11 +74,12 @@ No program changes.
 said *Remove* for things that go from the job entirely: a model, a layout, a
 stock, a fixture, a setup's place, a tool's section or preset. They now say
 *Delete*, as setups, operations, variables and NC programs already did.
-*Remove* is kept where a thing leaves one place and stays in another: a
-model taken out of a layout, off a sheet or out of what a setup machines, a
-job off the recent list, faces out of a selection, a formula whose value
-stays. The undo menu says *remove model bowl from layout bed* for a model
-taken out of a layout. No program changes.
+Where a thing leaves one place and stays in another, the app still says
+*Remove*, or *Take out of layout* for a layout's model: a model taken out
+of a layout, off a sheet or out of what a setup machines, a job off the
+recent list, faces out of a selection, a formula whose value stays. The
+undo menu says *remove model bowl from layout bed* for a model taken out
+of a layout. No program changes.
 
 **What the checks find is said plainly.** Every check's message, and every
 warning an operation carries, is now whole sentences in everyday words: what
@@ -94,27 +96,20 @@ moves the view there, and its code small and quiet at the end of the line.
 The warnings an operation gives as it is made, such as a cut left out where
 the tool's holder would hit the stock, are listed there too: they turn the
 setup's mark amber, and the window did not show them before. Notes and the
-checks that passed are folded away under one line. When
-nothing failed or warned, the window says "No problems found." and no more.
+checks that passed are folded away under one line. When nothing failed or
+warned, the window says "No problems found." and no more. It opens 560
+pixels wide, and as tall as what it lists, up to most of the view's
+height, scrolling only past that. It can still be moved and resized, and
+keeps the size it is given. No program changes.
 
 **A red or amber mark in the tree says why.** Hovering a setup's red or
 amber mark shows the first thing its checks found, in plain words, and how
 many more there are. An operation's amber mark does the same for its own
 warnings. A click on either selects the row and opens the Checks window. A
 hollow amber mark says the setup has changed since it was generated, and
-that generating it again brings it up to date.
-
-**The dock, the tree and the Checks window count the same warnings.** The
-dock's line ("1 warning to look at"), the setup's amber mark and what its
-hover says now all count the warnings an operation gives as it is made, as
-the Checks window lists them. Before, the dock counted only the checks'
-warnings: with the example job it said 1 while the window listed 2. No
-program changes.
-
-**The Checks window opens large enough to read.** It opens 560 pixels wide,
-and as tall as what it lists, up to most of the view's height, scrolling
-only past that. It can still be moved and resized, and keeps the size it is
-given. No program changes.
+that generating it again brings it up to date. The hover counts the
+warnings an operation gives as it is made with the checks' own, as the
+Checks window lists them. No program changes.
 
 **What the checks find is said in the job's unit.** In a job in inches every
 check's lengths and places are in inches, to four places
@@ -142,9 +137,9 @@ was 11.811 by 5.906 by 0.984 inches and the retract height 0.1969 inches. It
 now starts at the round inch value a person would type: the box 12 by 6 by 1
 inches, the retract height 0.2 inches, the cutting feed 50 in/min. This holds
 for everything the app makes: models, stocks, sheets, clamps, operations,
-tabs, and new tools and machines in the libraries. The panels show these values as defaults,
-and Reset goes back to them. What keeps the tool clear of the stock or a
-clamp is rounded up, never down. A job file that leaves a setting out still
+tabs, and new tools and machines in the libraries. The panels show these
+values as defaults, and Reset goes back to them. What keeps the tool clear
+of the stock or a clamp is rounded up, never down. A job file that leaves a setting out still
 means the millimetre default, and changing a job's unit changes no value in
 it. Every value, in both units, is listed in
 [docs/jobs.md](docs/jobs.md#what-new-things-start-at-in-inches)
@@ -155,9 +150,10 @@ changes.
 be in a layout only once, so five bowls in one board meant five copies of
 the model. Now a layout's models are a list, and the same model may be in
 it any number of times, each where its own transform puts it. *Duplicate*,
-on a layout's model in the tree or in its panel, adds another of it 10 mm
-(0.5 inch in a job in inches) clear of the others, and adding a model the
-layout already holds, or dragging a copy of it there, does the same. The tree shows the first by the model's name and the others numbered:
+on a layout's model in the tree or in its panel, adds another of it at
+least 10 mm (0.5 inch in a job in inches) clear of the others, and adding a model the
+layout already holds, or dragging a copy of it there, does the same. The
+tree shows the first by the model's name and the others numbered:
 *bowl*, *bowl (2)*, *bowl (3)*. A face picked on the model is cut on every
 one of them, and a stock round the models is round all of them. Two that
 overlap seen from above are refused, naming both, since each would be cut
@@ -167,10 +163,11 @@ the sheet's copies repeat it. No program changes.
 
 **A model can repeat in a row or a grid.** A layout's model that no sheet
 lays has *Repeat* on its panel: *Copies across*, *Copies down* and the *Gap*
-between them, 10 mm to start with (0.5 inch in a job in inches). Each copy stands its own size and the gap
-from the one before, the stock round the models grows round all of them,
-and each operation cuts every copy before the next one starts. The tree
-shows the model once, with its count beside it. In the job file it is
+between them, 10 mm to start with (0.5 inch in a job in inches), up to
+1000 copies in all. Each copy stands its own size and the gap from the one
+before, the stock round the models grows round all of them, and each
+operation cuts every copy before the next one starts. The tree shows the
+model once, with its count beside it. In the job file it is
 `repeat = { across = 3, down = 2, gap = 10.0 }` on the `[[layout.part]]`,
 and its numbers can be formulas. A job that repeats nothing posts the same
 programs as before.
@@ -184,8 +181,9 @@ to see what to fix. The hover text over the tree's empty space is gone: it
 explained nothing and lay over the Simulate switch. In the Job panel the
 sentence under Unit is gone, which the row's help already says, and the Log
 button is under the job's settings, not at the end of the panel's heading
-where it was easy to miss. The Variables and Models panels no longer open
-with a paragraph saying what a variable or a model is. No program changes.
+where it was easy to miss, and has an edge so that it reads as a button.
+The Variables and Models panels no longer open with a paragraph saying what
+a variable or a model is. No program changes.
 
 **Grain is asked only of what has one.** A stock's panel offered "Grain
 runs" for plywood, MDF and plastics, which have no grain to cut by. It is
@@ -224,9 +222,11 @@ program changes.
 **What a run found is said plainly, with one button to see it.** Beside
 *Generated* the dock said *NOT verified: 0 gouged column(s), deepest 0*
 whatever was wrong. It now says *No problems found*, or how many problems
-there are and *Do not run this program*, or how many warnings, with a Show
-button that opens Checks. Simulate is a button that stays lit while it is on,
-where it was a tick box. No program changes.
+there are and *Do not run this program*, or how many warnings there are to
+look at, with a Show button that opens Checks. It counts the warnings an
+operation gives as it is made with the checks' own, as the Checks window
+lists them. Simulate is a button that stays lit while it is on, where it
+was a tick box. No program changes.
 
 **A file dialog opens at once.** A button in a panel or the tree that opens
 a file dialog, Add models above all, sometimes did nothing until the pointer
@@ -274,7 +274,8 @@ operations cut from it, with nothing to say so. A run cut back is now out
 of date until the setup has been generated again.
 
 **Closing a job stops its runs.** A job closed while a setup was being
-generated left that run working to its end, with nothing to show it.
+generated, or a sheet arranged, left that work going on to its end, with
+nothing to show it. No program changes.
 
 **A saved file is on the disk before it replaces the old one.** A job, a
 library or a program was written beside the old file and moved into place,

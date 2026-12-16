@@ -130,7 +130,7 @@ a narrow window the job tabs give way to them, scrolling sideways. Their
 windows open under that line, so the buttons stay in reach, and above the
 dock, so its line stays in sight. Settings
 chooses the theme. The job's log opens from the Job row's right-click menu
-or the **Log** button at the top of the Job panel; with no job open, a
+or the **Log** button on the Job panel, under its settings; with no job open, a
 **Log** button beside **Tools** opens the app's own, where it has anything
 in it. A setup's checks open from its right-click menu, from the
 **Checks** button on its panel beside where it stands (*passed its checks,
@@ -192,10 +192,9 @@ name.
 A row that can have something added has a + at the right end of the
 tree, the +'s in one column: Variables, Models, Layouts and each layout's
 Stocks and Models, Setups and each setup's Operations and Fixtures, and NC
-programs. A heading's + always shows, as does an empty group's; a
-thing's shows
-while its row is under the pointer, chosen, or has the keyboard, and Tab
-reaches it all the same. Where the row adds one thing, the + adds
+programs. Every row's + always shows, so what can be added is in sight
+without hunting for it with the pointer, and Tab reaches it. Where the row
+adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
 stock*, *New setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
 same words as the row's right-click menu: Models' *Add models…*, *Add
@@ -418,7 +417,9 @@ panel has its size. *Add model files…* in a setup's panel
 adds to the layout at its first place, unless one of its layouts has the
 model already, and the setup stays selected. A new job is *Layout 1* with
 *Stock 1* round its models, and *Setup 1* holding it, so the first model
-added is laid in it and machined.
+added is laid in it and machined. A new job opens with Models selected,
+whose panel offers *Add models*, and the view shows nothing until a model
+is added.
 
 A model already in the job is laid in another layout with *Add model*
 in that layout's panel or menu: it is not read again, stands where its file
@@ -501,11 +502,15 @@ finds how the sheet was laid at once.
 
 The properties panel only edits; what the tree and its menus do is not repeated in
 it. With the Job row selected it is the job's: at its top the job's unit,
-millimetres or inches, then its file, its tolerance and the tools in it. In a job whose stock is a metal the tolerance's hint says its
+millimetres or inches, then its file and its tolerance, the **Log**
+button under them, edged so that it reads as a button, and the tools in
+it. In a job whose stock is a metal the tolerance's hint says its
 default, 0.01 mm, is the metal's: a stock made a metal before the job has an
 operation takes it, unless the tolerance is finer, and the panel says so.
 
-- **Model**: a shape, as its file has it: its file, units for an STL, the body
+- **Model**: a shape, as its file has it: its file, with a **Browse…**
+  button under its name that chooses another file for it, as *Find it
+  elsewhere* does for a file that is missing; units for an STL, the body
   of the file it is, and its size; which layouts it is laid in. Where it
   stands is each layout's, not its own.
 
@@ -677,16 +682,19 @@ operation takes it, unless the tolerance is finer, and the panel says so.
 
   Every stock has a *Material* card under its fields
   ([decision 0061](decisions/0061-what-the-stock-is-made-of.md)). Not set,
-  it says a run checks the chips against hardwood's chart, and offers the kinds to
-  start from. The kinds drop down under four headings: wood, boards,
-  plastics and metals. Said, it has the kind; for softwood and hardwood the
+  it says a run checks the chips against hardwood's chart, and offers the types to
+  start from. The types, under *Type*, drop down under four headings: wood, boards,
+  plastics and metals. Said, it has the type; for softwood and hardwood the
   wood, a species from the list with its density beside it, or a density
-  typed in; for a steel its grade, not set (taken as mild) or one from the
+  typed in; for a steel its grade, *not set, using mild*, or one from the
   list ([decision 0083](decisions/0083-metals.md)); for aluminium or brass
   nothing more, a change to any metal dropping its species, density and
   grain; for the rest a density
-  typed in or not; and but for a metal the grain, not set, along
-  X, along Y or at an angle, with the angle's row when it is one. A line under
+  typed in or not; and for solid wood alone the grain, not set, along
+  X, along Y or at an angle, with the angle's row when it is one. Plywood,
+  MDF, plastics and metals have no grain to cut by: choosing one clears the
+  grain, and a grain a job file gives one of them still shows, so that it
+  can be taken out. A line under
   them says what a run makes of it, and an ✕ in its header says nothing of
   the material again. A grain given is drawn on the stock's underside in the
   view, faint lines along it, with the stock's outline, under the part and
@@ -1383,7 +1391,9 @@ each operation gave as it was made, such as a cut left out where the tool's
 holder would hit the stock: they have no code, as no check made them, but
 they turn the setup's mark amber too. The notes and the checks passed
 are folded under one line, and where nothing fails or warns the window says
-*No problems found.* *Show me* on a finding at a move selects the
+*No problems found.* The window opens 560 points wide and as tall as what
+it lists, up to most of the view's height, scrolling past that, and keeps
+the size it is dragged to. *Show me* on a finding at a move selects the
 operation the move is in, so the view shows its setup, switches Simulate on,
 takes the playhead there and flies the camera there. **Steep descents** are listed deepest first
 under the flags in the dock opened, each with *show me*, and work the same way.

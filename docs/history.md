@@ -59,9 +59,17 @@ Worth knowing, because each was found by looking rather than by a test passing.
 - **An operation turned off was written at a version an older build would cut.**
   `enabled = false` was given a version of its own, 4, in the numbering of
   that time. (Since then a job file's `version` is its format, counted again
-  from 1 and now 4: a build reads its own and every older one, and refuses a
+  from 1 and now 5: a build reads its own and every older one, and refuses a
   newer one.)
 - **Posting could leave half a job.** The command line loaded each setup's profile
   inside its write loop, so a bad profile left earlier setups' programs on disk,
   and programs were not written atomically. Posting now renders everything, then
   writes each file whole, for the command line and the app alike.
+- **An edit undone could leave a setup up to date with operations missing.**
+  Changing an operation cuts the setup's run back to the operations before
+  it. Undone before the setup was generated again, the run cut back read as
+  whole, and Post wrote a program without the operations cut from it. A
+  search run by hand found it: it makes 24 edits to a small
+  job and holds what the app would post after each, after undoing it and
+  after doing it again, to what the job opened afresh posts. A run cut back
+  is now out of date until the setup is generated again.

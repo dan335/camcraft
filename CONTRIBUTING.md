@@ -135,6 +135,15 @@ beside *in air*. The **words** gate fails if a string in the code, or a
 guide, calls the stock material in the ways it knows. Decision records,
 docs/history.md and the notes of released versions stay as written.
 
+**Delete or Remove.** The app says *Delete* where a thing goes from the job
+entirely, and *Remove* only where it leaves one place and stays in another,
+as a model taken out of a layout stays in the job.
+
+**What the checks say is in the job's unit.** A check's or a warning's
+lengths, places, feeds and speeds are written by one helper,
+`camcraft_core::say::Lengths`, so a job in inches reads inches and a job in
+millimetres reads what it always did.
+
 **No copyleft code.** Do not copy, port or read GPL, LGPL or AGPL code for this
 project, and do not add a dependency under any of them. Every dependency must be
 under a licence that `scripts/release/about.toml` accepts, and each release ships

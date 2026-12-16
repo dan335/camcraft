@@ -52,6 +52,18 @@ laid on its grid. A setup that starts from fresh blocks makes a stock solid from
 its tops down to the floor, as it always did, on its own grid, cut by the same
 loop, cell for cell.
 
+The stock also says what of a block still stands (`stock::stands`): the box
+round what is left of it, and how many of its columns still reach a level.
+A setup that starts from what others left is laid out on that: its heights,
+its work zero and each program's line about Z0 are measured on the stock as
+it stands, not on the block as bought
+([decision 0108](decisions/0108-the-stock-as-it-stands.md)). And it finds
+where the part has an opening, seen from above, that no tool of a given
+radius fits into, a hole, a slot or a gap, and the stock left standing
+there (`stock::openings`). No column of the part is under that stock, so
+the verifier cannot judge it; CC258 reports it
+([decision 0110](decisions/0110-stock-in-openings-and-tabs-that-hold.md)).
+
 What reads the stock reads what is beneath where it must. Whether a tool from
 above meets the stock, and how high the stock stands, the tops answer exactly,
 as the tops are the highest stock: the verifier, leftover, the guard, rapid
