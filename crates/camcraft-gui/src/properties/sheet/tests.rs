@@ -350,3 +350,51 @@ fn a_parts_colour_follows_its_place_on_the_sheet() {
     assert_eq!(s.bounds(), (dvec2(0.0, 0.0), dvec2(200.0, 100.0)));
     assert!(s.current().is_none() && s.parts().is_empty());
 }
+
+/// How far from the square 0 to 100 the furthest corner of `shape` as it is
+/// drawn lies.
+fn reach(shape: egui::Shape) -> f32 {
+    let mut mesh = egui::epaint::Mesh::default();
+    egui::epaint::Tessellator::new(
+        1.0,
+        egui::epaint::TessellationOptions::default(),
+        [1, 1],
+        vec![],
+    )
+    .tessellate_shape(shape, &mut mesh);
+    mesh.vertices
+        .iter()
+        .map(|v| {
+            let out = |c: f32| (-c).max(c - 100.0).max(0.0);
+            out(v.pos.x).max(out(v.pos.y))
+        })
+        .fold(0.0, f32::max)
+}
+
+/// An outline that turns back on itself, as one cast from a fine mesh does,
+/// is drawn within a few points of itself: closed, the corner where it turns
+/// back is a spike far across the drawing. And points closer than a screen
+/// point are left out.
+#[test]
+fn an_outline_that_turns_back_is_drawn_without_spikes() {
+    let p = egui::pos2;
+    let ring = [
+        p(0.0, 0.0),
+        p(100.0, 0.0),
+        p(100.0, 100.0),
+        p(60.0, 100.0),
+        p(60.0, 40.0),
+        p(60.02, 100.0),
+        p(60.2, 100.0),
+        p(0.0, 100.0),
+        p(0.0, 0.4),
+    ];
+    let stroke = egui::Stroke::new(1.25, egui::Color32::WHITE);
+    let closed = reach(egui::Shape::closed_line(ring.to_vec(), stroke));
+    assert!(closed > 100.0, "what this guards against: {closed}");
+    let line = ring_line(ring.into_iter());
+    assert_eq!(line.first(), line.last(), "it ends where it starts");
+    assert_eq!(line.len(), 8, "two points too close left out: {line:?}");
+    let open = reach(egui::Shape::line(line, stroke));
+    assert!(open < 4.0, "{open}");
+}

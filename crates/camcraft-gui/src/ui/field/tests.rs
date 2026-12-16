@@ -454,6 +454,63 @@ fn escape_cancels_a_drag() {
     assert_eq!(h.state().0, 5.0);
 }
 
+/// Press or let go the pointer's button at `pos`.
+fn button_at<S>(h: &mut Harness<'_, S>, pos: egui::Pos2, pressed: bool) {
+    h.input_mut().events.push(egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run();
+}
+
+/// A drag writes the value as it goes, before it is let go, so that
+/// whatever shows the job follows it.
+#[test]
+fn a_drag_writes_as_it_goes() {
+    let mut h = two_fields(5.0_f64, |ui, v: &mut f64| {
+        ui.add(number(v).step(1.0));
+    });
+    let at = nth(&h, 0).rect().center();
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.run();
+    button_at(&mut h, at, true);
+    for x in 1..=10_u8 {
+        let to = at + egui::vec2(2.0 * f32::from(x), 0.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(to));
+        h.run();
+    }
+    assert_eq!(h.state().0, 10.0, "written while still held");
+    button_at(&mut h, at + egui::vec2(20.0, 0.0), false);
+    assert_eq!(h.state().0, 10.0);
+}
+
+/// A whole number's field has a pair of arrows at its right: a click on
+/// the upper is one more and on the lower one fewer, stopped at its range.
+#[test]
+fn a_whole_numbers_arrows_step_it() {
+    let mut h = two_fields(2_u32, |ui, v: &mut u32| {
+        ui.add(number(v).range(1..=3));
+    });
+    let rect = nth(&h, 0).rect();
+    let up = egui::pos2(rect.right() - 8.0, rect.top() + rect.height() * 0.25);
+    let down = egui::pos2(rect.right() - 8.0, rect.top() + rect.height() * 0.75);
+    let click_at = |h: &mut Harness<'_, (u32, f64)>, pos: egui::Pos2| {
+        h.input_mut().events.push(egui::Event::PointerMoved(pos));
+        h.run();
+        button_at(h, pos, true);
+        button_at(h, pos, false);
+        h.state().0
+    };
+    assert_eq!(click_at(&mut h, up), 3);
+    assert_eq!(click_at(&mut h, up), 3, "stopped at its most");
+    assert_eq!(click_at(&mut h, down), 2);
+    assert_eq!(click_at(&mut h, down), 1);
+    assert_eq!(click_at(&mut h, down), 1, "stopped at its least");
+    assert_eq!(says_holds(&h, 0), "1");
+}
+
 // Rule 8: Tab from input to input in reading order.
 
 /// Tab goes across a row of fields, X, Y, Z, as they are read, and

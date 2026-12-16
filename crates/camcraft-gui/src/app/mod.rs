@@ -1509,9 +1509,9 @@ impl App {
     /// The end of each frame: an edit finished becomes a step to undo, closing
     /// with unsaved jobs asks first, and work running keeps the spinners turning.
     fn end_frame(&mut self, ctx: &egui::Context) {
-        // A field writes only what is taken from it, on Enter or on leaving
-        // it, or at the end of a drag: each frame's edits, once nothing is
-        // dragged, are one step to undo.
+        // A field writes what is taken from it, on Enter or on leaving it,
+        // and as it is dragged: each frame's edits, once nothing is dragged,
+        // are one step to undo, so a whole drag is one.
         if pending::settled(ctx) {
             for d in &mut self.docs {
                 d.checkpoint();

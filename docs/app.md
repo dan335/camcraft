@@ -42,8 +42,12 @@ selected by the first click; a second click places the cursor. Up and Down
 step from the exact value, Shift ten steps and Alt a tenth, and stop at the
 ends of what it takes; the mouse wheel does not change a field. A field can
 be dragged, right or up for more and left or down for less, once the pointer
-has plainly moved: the drag is one change, and Escape while dragging puts it
-back; a field keeping a formula does not drag. Tab goes through the fields
+has plainly moved: the value is written as it is dragged, so the view and
+everything else that shows the job follow the drag, the whole drag is one
+change to undo, and Escape while dragging puts it back; a field keeping a
+formula does not drag. A whole number's field, a count of copies or of
+flutes, has a pair of small arrows at its right that step it by a click, ten
+with Shift. Tab goes through the fields
 in reading order, past the ↺ and × buttons beside them, and whatever the keyboard was moved to is ringed in the
 accent colour. A list that drops opens with Space or Enter; Up and Down go
 through it, Space or Enter takes one and Escape closes it, the keyboard

@@ -31,6 +31,20 @@ elsewhere does for one that is missing. A model's and a material's "Kind" is
 now "Type". Every + in the tree always shows, where a group's showed only
 under the pointer. No program changes.
 
+**The view follows a number as it is dragged, and a whole number has
+arrows.** A field that is dragged writes its value as it goes, where it
+wrote only when let go, so the view, a sheet's drawing and everything else
+follow the drag; the whole drag is still one step to undo and Escape puts
+the value back. A whole number's field, such as a count of copies, has a
+pair of small arrows that step it by a click, ten with Shift. No program
+changes.
+
+**A sheet's drawing no longer has lines shooting across it.** The outline
+of a model cast from a fine mesh, a round one above all, was drawn with a
+spike across the whole drawing at every point where it turned back on
+itself. And each model's row on a sheet's panel has its own fields, where
+the rows shared one. No program changes.
+
 **A job knows the files it wrote.** Two jobs saved in one folder both write
 `Setup-1.nc`, since every new job's first setup is `Setup 1`. Posting the
 second wrote over the first job's program without a word, and could remove

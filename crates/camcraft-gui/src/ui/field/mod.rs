@@ -800,7 +800,13 @@ struct Layout {
     left: f32,
     /// From where the value may end to the right edge.
     right: f32,
+    /// From where its unit ends to the right edge: the field's padding, or
+    /// its arrows where it has them.
+    edge: f32,
 }
+
+/// How wide the pair of arrows at the right of a whole number's field is.
+const ARROWS: f32 = 14.0;
 
 impl egui::Widget for Number<'_> {
     #[allow(clippy::too_many_lines)]
@@ -900,14 +906,26 @@ impl egui::Widget for Number<'_> {
         } else {
             unit_wide + gap
         };
+        // A whole number has a pair of arrows that step it by a click.
+        let arrows = self.integral && !self.derived;
+        let edge = if arrows { ARROWS + theme::SPACE_1 } else { pad };
         let layout = Layout {
             left: pad + before,
-            right: pad + after,
+            right: edge + after,
+            edge,
         };
         let rest = self.rest_text(value);
         let digit = wide(ui, "0", &value_font);
+        // Room for its largest value where it is a whole number that has
+        // one, and for so many digits otherwise.
         #[allow(clippy::cast_precision_loss)]
-        let room = wide(ui, &rest, &value_font).max(DIGITS as f32 * digit);
+        let least_room = self
+            .most
+            .filter(|b| self.integral && b.at.is_finite())
+            .map_or(DIGITS as f32 * digit, |b| {
+                wide(ui, &self.rest_text(b.at), &value_font)
+            });
+        let room = wide(ui, &rest, &value_font).max(least_room);
         let narrow = flag(ui, narrow_id());
         let marked = flag(ui, marked_id());
         let mut width = layout.left + room + layout.right;
@@ -926,9 +944,11 @@ impl egui::Widget for Number<'_> {
         let names = fx.reads().map(|r| formula::names(r)).unwrap_or_default();
         let menu_rect = ctx.memory(|m| m.area_rect(id.with("menu")));
         let mut opening = None;
+        // Whether a formula being typed lies open over the field.
+        let mut covered = false;
 
         let shown_text;
-        let response = if focused {
+        let mut response = if focused {
             // Everything selected as the keyboard comes in, by Tab or a click.
             let mut select_all = edit.is_none() || gained;
             let mut e = edit
@@ -1006,6 +1026,7 @@ impl egui::Widget for Number<'_> {
                 select_all_of(&ctx, id, &e.text);
             }
             let wide_open = opened(&e) && !leave;
+            covered = wide_open;
             let mut keep = Vec::new();
             let mut make = false;
             let mut r = if wide_open {
@@ -1209,6 +1230,12 @@ impl egui::Widget for Number<'_> {
                     };
                     let steps = f64::from((moved / DRAG_STEP).trunc());
                     d.now = self.stopped(d.from, d.from + steps * step);
+                    // Written as it goes, so that whatever shows the job
+                    // follows the drag; the whole drag is one step to undo.
+                    if d.now.to_bits() != value.to_bits() {
+                        (self.get_set)(Some(d.now));
+                        changed = true;
+                    }
                 }
                 ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
             }
@@ -1220,12 +1247,13 @@ impl egui::Widget for Number<'_> {
                 d.cancelled |=
                     ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
             }
+            // Cancelled, what it started from is put back.
             if r.drag_stopped()
                 && let Some(d) = drag.take()
-                && !d.cancelled
-                && d.now.to_bits() != d.from.to_bits()
+                && d.cancelled
+                && d.from.to_bits() != (self.get_set)(None).to_bits()
             {
-                (self.get_set)(Some(d.now));
+                (self.get_set)(Some(d.from));
                 changed = true;
             }
             ui.data_mut(|data| match drag {
@@ -1283,6 +1311,29 @@ impl egui::Widget for Number<'_> {
             }
             r
         };
+        if arrows && !covered {
+            let by = self.arrows(ui, id, rect, enabled && fx.formula.is_none());
+            if by != 0.0 {
+                // From what is typed, where the field is typed into.
+                let typing = ui.memory(|m| m.has_focus(id));
+                let typed: Option<Edit> = ui.data(|d| d.get_temp(id));
+                let from = (self.get_set)(None);
+                let base = typed
+                    .filter(|_| typing)
+                    .and_then(|e| self.kept_of(&e.text).ok())
+                    .unwrap_or(from);
+                let to = self.stopped(base, base + by * self.step);
+                if to.to_bits() != from.to_bits() {
+                    (self.get_set)(Some(to));
+                    response.mark_changed();
+                }
+                if typing {
+                    let text = self.edit_text(to);
+                    select_all_of(&ctx, id, &text);
+                    ui.data_mut(|d| d.insert_temp(id, Edit::of(text, to)));
+                }
+            }
+        }
         if response.secondary_clicked() {
             opening = Some(formula::Opening::Pointer);
         }
@@ -1321,6 +1372,57 @@ impl egui::Widget for Number<'_> {
 }
 
 impl Number<'_> {
+    /// The pair of small arrows at the right of a whole number's field, in
+    /// `rect`: how many steps a click on one asks for, ten with Shift. Dim
+    /// and not to be pressed unless `live`. Up and Down do the same from the
+    /// keyboard, so the arrows take no place in the Tab order.
+    fn arrows(&self, ui: &egui::Ui, id: egui::Id, rect: egui::Rect, live: bool) -> f64 {
+        let column = egui::Rect::from_min_max(
+            egui::pos2(rect.right() - ARROWS, rect.top() + 1.0),
+            egui::pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+        );
+        let (upper, lower) = column.split_top_bottom_at_fraction(0.5);
+        let sense = if live {
+            egui::Sense::CLICK
+        } else {
+            egui::Sense::hover()
+        };
+        let mut by = 0.0;
+        for (half, name, up) in [(upper, "one more", true), (lower, "one fewer", false)] {
+            let r = ui.interact(half, id.with(name), sense);
+            let color = if !live {
+                theme::egui_color(theme::text_3()).gamma_multiply(0.5)
+            } else if r.hovered() {
+                theme::egui_color(theme::text_1())
+            } else {
+                theme::egui_color(theme::text_3())
+            };
+            // A small triangle pointing the way it steps.
+            let (c, tip) = (half.center(), if up { -2.0 } else { 2.0 });
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(c.x - 3.5, c.y - tip),
+                    egui::pos2(c.x + 3.5, c.y - tip),
+                    egui::pos2(c.x, c.y + tip),
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+            if live && r.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if r.clicked() {
+                let many = if ui.input(|i| i.modifiers.shift) {
+                    10.0
+                } else {
+                    1.0
+                };
+                by += if up { many } else { -many };
+            }
+        }
+        by
+    }
+
     /// Paint the field's ƒ, prefix and unit, quiet, and its value at rest,
     /// `text`, right-aligned in the room between them.
     fn paint_parts(
@@ -1358,7 +1460,7 @@ impl Number<'_> {
         }
         if !self.unit.is_empty() {
             painter.text(
-                egui::pos2(rect.right() - theme::SPACE_3, mid),
+                egui::pos2(rect.right() - layout.edge, mid),
                 egui::Align2::RIGHT_CENTER,
                 &self.unit,
                 unit_font,

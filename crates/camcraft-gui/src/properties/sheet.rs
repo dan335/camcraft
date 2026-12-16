@@ -683,8 +683,8 @@ impl Drawing {
                 .filter_map(|c| c.outline.as_ref())
                 .flat_map(|o| o.rings())
             {
-                let points = ring.points().iter().map(|p| fit.at(*p)).collect();
-                painter.add(egui::Shape::closed_line(points, stroke));
+                let points = ring_line(ring.points().iter().map(|p| fit.at(*p)));
+                painter.add(egui::Shape::line(points, stroke));
             }
         }
 
@@ -761,6 +761,32 @@ impl Drawing {
             egui::Stroke::new(3.0, shade(theme::egui_color(theme::accent()))),
         );
     }
+}
+
+/// A ring's points on the screen as a line to draw: a point less than a
+/// screen point from the last kept is left out, and the line ends where it
+/// starts.
+///
+/// An outline cast from a fine mesh has many points to a screen point and
+/// turns back on itself between them. A closed line's corners are not cut
+/// where it does, and each such corner is drawn as a spike across the whole
+/// drawing; an open line's are.
+fn ring_line(points: impl Iterator<Item = egui::Pos2>) -> Vec<egui::Pos2> {
+    const APART: f32 = 1.0;
+    let mut kept: Vec<egui::Pos2> = Vec::new();
+    for p in points {
+        if kept.last().is_none_or(|last| last.distance(p) >= APART) {
+            kept.push(p);
+        }
+    }
+    let Some(first) = kept.first().copied() else {
+        return kept;
+    };
+    while kept.len() > 1 && kept.last().is_some_and(|last| last.distance(first) < APART) {
+        kept.pop();
+    }
+    kept.push(first);
+    kept
 }
 
 /// What the drawing says in place of a packing, where it has none to show,
@@ -1005,8 +1031,10 @@ fn part_row(
     let click = ui.interact(rect, ui.id().with(("part-row", k)), egui::Sense::click());
     let hovered = ui.rect_contains_pointer(rect);
     list_row_background(ui, rect, row.chosen, hovered || row.lit);
+    // Each row its own, or the rows' fields would share one id.
     let mut child = ui.new_child(
         egui::UiBuilder::new()
+            .id_salt(("part", k))
             .max_rect(rect.shrink2(egui::vec2(theme::SPACE_3, 0.0)))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
