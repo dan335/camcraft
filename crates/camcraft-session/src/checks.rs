@@ -37,7 +37,7 @@ use camcraft_core::strategy::GroundFaults;
 use camcraft_core::strategy::grain_finish::{GrainFinishReport, Refused};
 use camcraft_core::strategy::lay::LayReport;
 use camcraft_core::strategy::spiral_3d::{Saying, Spiral3dReport};
-use camcraft_sim::stock::{LeftoverPlace, VerifyReport};
+use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -267,6 +267,8 @@ pub fn check(
                 findings.push(crate::fixtures::kept(job, spec, op, &fixtures));
             }
             findings.extend(crate::fixtures::left(op));
+            // CC259, where its tabs hold less than half the height asked.
+            findings.extend(tabs_hold(op));
             if let (Some(name), Some(planned)) = (moving, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
             }
@@ -511,6 +513,89 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Opti
             "{}: where no cutter reached, as a round one cannot into a square corner, or an \
              operation was told to leave it",
             said.join("; ")
+        ),
+    ))
+}
+
+/// CC259: an operation's tabs that hold less than half the height asked of
+/// them, in the stock as it stood before the operation cut
+/// ([`OperationResult::tabs`]): a tab's height is measured from the cut's
+/// floor, so a cut below the stock's bottom, or a block cut thinner from the
+/// other side, leaves it standing in less stock, or in none, and the part
+/// held by nothing.
+fn tabs_hold(op: &OperationResult) -> Option<Finding> {
+    let tabs = op.tabs.as_ref().filter(|t| t.asked > 0.0)?;
+    let weak: Vec<&([f64; 2], f64)> = tabs
+        .held
+        .iter()
+        .filter(|(_, held)| *held < tabs.asked / 2.0)
+        .collect();
+    let (first, _) = weak.first()?;
+    let most = weak.iter().map(|(_, h)| *h).fold(0.0, f64::max);
+    let least = weak.iter().map(|(_, h)| *h).fold(f64::INFINITY, f64::min);
+    let held = if most - least < 0.05 {
+        format!("{most:.1} mm of stock")
+    } else {
+        format!("{most:.1} mm of stock or less")
+    };
+    Some(finding(
+        Level::Warn,
+        "CC259",
+        format!(
+            "{} of {} tabs hold {held}; {} mm was asked",
+            weak.len(),
+            tabs.held.len(),
+            trimmed(tabs.asked, 2)
+        ),
+        format!(
+            "the first is at X{:.3} Y{:.3}. A tab's height is measured up from the bottom of \
+             the cut. The cut goes below the stock's bottom, or the stock is thinner there than \
+             its block, so less of each tab stands in the stock. The part may come loose \
+             before the cut ends. Make the tabs taller, or give the cut a Bottom no lower than \
+             the stock's bottom",
+            first[0], first[1]
+        ),
+    ))
+}
+
+/// CC258: stock the setup leaves standing where the part has an opening no
+/// tool of it fits into (`openings`), more than the leftover limit above the
+/// part's bottom: a hole, slot or gap narrower than its narrowest tool
+/// ([`camcraft_sim::stock::PartSurface::openings`]). No column of the part is
+/// under it, so CC206 cannot see it, and the part is not made as drawn. Said
+/// as CC206 says its places: how many, how much in all, how tall, and the
+/// largest, each where.
+pub(crate) fn opened(places: &[LeftoverPlace], openings: Option<&Openings>) -> Option<Finding> {
+    let openings = openings.filter(|_| !places.is_empty())?;
+    let area: f64 = places.iter().map(|p| p.area_mm2).sum();
+    let tallest = places.iter().map(|p| p.tallest_mm).fold(0.0, f64::max);
+    let mut said: Vec<String> = places
+        .iter()
+        .take(PLACES_SAID)
+        .map(|p| {
+            format!(
+                "{:.1} mm² from X{:.3} Y{:.3} to X{:.3} Y{:.3}, up to {:.2} mm",
+                p.area_mm2, p.lo.x, p.lo.y, p.hi.x, p.hi.y, p.tallest_mm
+            )
+        })
+        .collect();
+    if places.len() > PLACES_SAID {
+        said.push(format!("and {} smaller", places.len() - PLACES_SAID));
+    }
+    Some(finding(
+        Level::Warn,
+        "CC258",
+        format!(
+            "stock is left in {} place(s) where the part has a hole, slot or gap narrower than \
+             every tool of the setup, {area:.1} mm² in all, up to {tallest:.2} mm high",
+            places.len()
+        ),
+        format!(
+            "{}. The narrowest tool is {} mm across and does not fit there, so the part is not \
+             cut as it is drawn. Cut the opening with a narrower tool, or make it wider in the \
+             model",
+            said.join("; "),
+            trimmed(2.0 * openings.radius(), 2)
         ),
     ))
 }
@@ -1836,6 +1921,10 @@ fn sampling(r: &LayReport, out: &mut Vec<Finding>) {
         ));
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests_left;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]

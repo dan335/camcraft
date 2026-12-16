@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use camcraft_geom::mesh::Aabb;
-use camcraft_sim::stock::{LeftoverPlace, PackedStock, PartSurface, SimReport, VerifyReport};
+use camcraft_sim::stock::{
+    LeftoverPlace, Openings, PackedStock, PartSurface, SimReport, VerifyReport,
+};
 
 use crate::cutter::assembly::{Assembly, PieceKind};
 use glam::DVec2;
@@ -266,6 +268,10 @@ pub struct OperationResult {
     ///
     /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
     pub fixtures: Vec<LeftBy>,
+    /// What its tabs hold, where it has any: read in the stock as it stood
+    /// before it cut, so a block cut thinner from the other side, or a cut
+    /// that goes below the stock's bottom, is seen.
+    pub tabs: Option<TabsHeld>,
     /// Every value its run used, as it resolved them for its tool on the
     /// machine it was generated for ([`Operation::resolve`]): what a check or
     /// a figure of it reads, rather than the operation's settings and its own
@@ -273,6 +279,18 @@ pub struct OperationResult {
     ///
     /// [`Operation::resolve`]: crate::job::Operation::resolve
     pub resolved: Option<Resolved>,
+}
+
+/// What an operation's tabs hold ([`crate::path::tabs`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TabsHeld {
+    /// The height asked of them, from the cut's floor, in millimetres.
+    pub asked: f64,
+    /// Each tab, in the order they were put on: where it is centred, seen
+    /// from above, and how much stock stands under its top there, above the
+    /// stock's bottom, in the stock as it stood before the operation cut, in
+    /// millimetres.
+    pub held: Vec<([f64; 2], f64)>,
 }
 
 /// What one of a setup's fixtures made an operation leave
@@ -373,6 +391,15 @@ pub struct SetupResult {
     /// Where it leaves material well above the part, place by place, the
     /// largest first ([`camcraft_sim::stock::Stock::leftover_places`]).
     pub leftover: Vec<LeftoverPlace>,
+    /// Where the part has an opening no tool of the setup, or of the setups
+    /// it starts from, fits into ([`PartSurface::openings`]): `None` where
+    /// another setup starts from it, which is asked instead, or none of them
+    /// has a tool that cuts sideways.
+    pub openings: Option<Arc<Openings>>,
+    /// Where it leaves stock standing in those openings, more than
+    /// `leftover_limit` above the part's bottom, place by place, the largest
+    /// first ([`camcraft_sim::stock::Stock::left_in`]).
+    pub opened: Vec<LeftoverPlace>,
     /// Tolerance the comparison allowed.
     pub verify_budget: f64,
     /// Material further above the part than this, in millimetres, was

@@ -493,6 +493,10 @@ fn read_off(
             &model_warnings,
         )
     });
+    // CC258: stock standing where the part has an opening no tool fits.
+    if let Some(found) = checks::opened(&result.opened, result.openings.as_deref()) {
+        checks.add_to_setup(found);
+    }
     // CC116: what it starts from passed, or it is not to be run.
     if !started.is_empty() {
         let failed: Vec<&str> = started

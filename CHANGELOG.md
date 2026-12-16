@@ -78,6 +78,25 @@ No program of one tool changes.
 guide now says so, and why: these programs lift the tool with `G53 G0 Z0`,
 the top of Z only on a machine that has homed. No program changes.
 
+**Stock left in a hole the tools cannot enter is now reported.** A hole
+through the part narrower than every tool was left full of stock, and every
+check passed. The same was true of a narrow slot, a deep narrow notch, and
+a narrow gap between two models, which stayed joined. A new warning, CC258,
+says how many such places there are, how much stock is in them and how
+tall it stands, and where each is. The picture colours that stock as it
+colours other stock left on the part. A rounded inside corner is not
+counted, and neither is waste a tool could have reached, such as the slug
+in a window cut out with tabs
+([decision 0110](docs/decisions/0110-stock-in-openings-and-tabs-that-hold.md)).
+
+**Tabs that hold nothing are now reported.** A tab's height is measured from
+the bottom of the cut. A cut-out that goes 2 mm under the stock with 2 mm
+tabs left its tabs wholly under the stock, and nothing held the part. The
+same happened where an earlier setup had cut the stock away from the other
+side. A new warning, CC259, says how many tabs hold less than half the
+height asked and how much they hold. It reads the stock as it stands when
+the cut-out runs. No program changes.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel

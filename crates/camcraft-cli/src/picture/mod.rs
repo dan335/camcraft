@@ -33,7 +33,7 @@ use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::path::walls::WallCount;
 use camcraft_core::setup::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
-use camcraft_sim::stock::{Class, PartSurface, Stock, classify, leftover_shade};
+use camcraft_sim::stock::{Class, Openings, PartSurface, Stock, classify, leftover_shade};
 use glam::{DVec2, DVec3, dvec3};
 
 use raster::{Canvas, Pen, Rgb, Screen};
@@ -202,6 +202,10 @@ pub struct Scene<'a> {
     /// How far above the part material is before it counts as left over, in
     /// millimetres: the run's ([`camcraft_core::run::leftover_limit`]).
     pub leftover: f64,
+    /// Where the part has an opening no tool of the setup fits into: stock
+    /// standing there more than `leftover` above their floor is left over
+    /// too (CC258), though no part is under it.
+    pub openings: Option<&'a Openings>,
     /// The paths, in the order they are cut.
     pub paths: &'a [&'a Toolpath],
     /// Each block of stock, its box: each stock of each of its places.
@@ -600,11 +604,27 @@ fn draw_material(
                     scene.budget,
                 );
                 let class = classify(highest, near, scene.budget, scene.leftover);
-                class_color(
-                    class,
-                    near.map_or(0.0, |(t, _)| highest - t),
-                    scene.leftover,
-                )
+                // Off the part, where it has an opening no tool fits into,
+                // what stands in it is measured from the opening's floor.
+                let opened = scene
+                    .openings
+                    .filter(|o| {
+                        class == Class::OffPart
+                            && o.holds(
+                                u32::try_from(ix).unwrap_or(0),
+                                u32::try_from(iy).unwrap_or(0),
+                            )
+                    })
+                    .map(|o| highest - o.floor())
+                    .filter(|above| *above > scene.leftover);
+                match opened {
+                    Some(above) => class_color(Class::Leftover, above, scene.leftover),
+                    None => class_color(
+                        class,
+                        near.map_or(0.0, |(t, _)| highest - t),
+                        scene.leftover,
+                    ),
+                }
             };
             let slope = |a: Option<f64>, b: Option<f64>| {
                 let steep = 3.0 * pitch;

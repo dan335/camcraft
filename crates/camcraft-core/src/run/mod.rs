@@ -17,6 +17,7 @@ mod error;
 mod fine;
 mod gouge;
 mod meant;
+mod opened;
 mod operation;
 mod pitch;
 /// The material at any point in a finished job, for showing and for playback.
@@ -138,7 +139,7 @@ pub use operation::{
 };
 pub use result::{
     CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult,
-    Skipped, Stage, Stood, StrategyDetail, TopStands,
+    Skipped, Stage, Stood, StrategyDetail, TabsHeld, TopStands,
 };
 pub(crate) use start::StartKey;
 pub use start::{prepare_from, standing_of};
@@ -570,7 +571,13 @@ pub fn run_prepared_from(
     progress(Progress::Stage(Stage::Verifying));
     let limit = leftover_limit(job, setup, sim_pitch);
     let meant = declared(job, index, prepared, bodies, &operations)?;
-    let (part, verify, leftover) = threads.install(|| {
+    let (part, verify, leftover, openings, opened) = threads.install(|| {
+        // The part's openings, as it is drawn, not as an operation that cuts
+        // past it means to leave it.
+        let openings = opened::openings(job, index, &ctx, &base, budget);
+        let opened = openings
+            .as_deref()
+            .map_or_else(Vec::new, |o| stock.left_in(o, limit));
         let part = cut_past(setup, &meant, base, &keyframes)?;
         let part = Arc::new(part.reaching(budget));
         let verify = stock.verify(&part, budget, limit);
@@ -580,7 +587,7 @@ pub fn run_prepared_from(
         } else {
             Vec::new()
         };
-        Ok::<_, RunError>((part, verify, leftover))
+        Ok::<_, RunError>((part, verify, leftover, openings, opened))
     })?;
 
     Ok(SetupResult {
@@ -590,6 +597,8 @@ pub fn run_prepared_from(
         part,
         verify,
         leftover,
+        openings,
+        opened,
         verify_budget: budget,
         leftover_limit: limit,
         stocks: prepared.stocks.clone(),
@@ -915,6 +924,8 @@ impl<'a> Shared<'a> {
             part: Arc::new(base.clone().reaching(budget)),
             verify: Default::default(),
             leftover: Vec::new(),
+            openings: None,
+            opened: Vec::new(),
             verify_budget: budget,
             leftover_limit: leftover_limit(job, setup, sim_pitch),
             stocks: self.prepared.stocks.clone(),
@@ -968,7 +979,7 @@ impl<'a> Shared<'a> {
                             (op, self.machine),
                             kept,
                             (as_before, watch.reads_chips()),
-                            stock,
+                            (stock, self.heights.stock_bottom),
                         )
                     })?;
                     keyframes.push(after);
@@ -1064,10 +1075,15 @@ fn keep(
     (op, machine): (&Operation, Option<&Machine>),
     kept: &Kept,
     (as_before, chips): (bool, bool),
-    stock: &mut Stock,
+    (stock, bottom): (&mut Stock, f64),
 ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
     let mut made = kept.result.clone();
     made.made = Made::Kept;
+    // What its tabs hold in the stock as it stands now, which an earlier
+    // setup or operation changed since it was kept, perhaps.
+    if let Some(places) = made.planned.as_ref().and_then(|p| p.tab_places()) {
+        made.tabs = Some(operation::tabs_held(places, stock, bottom));
+    }
     let (spec, tool) = tool_of(job, op)?;
     let held_alike = made.assembly.as_ref() == Some(&Assembly::of(spec, machine));
     let put_back = kept

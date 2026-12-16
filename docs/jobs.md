@@ -1286,6 +1286,10 @@ top and `height` above the floor, and every cutting move over one, at any level,
 rides over it: `shape = "rectangular"` (the default) steps straight up and
 plunges down off it at the plunge feed, `"triangular"` climbs and ramps off at
 45°. They are put on before linking, so links and ramps plan round them.
+A tab's height is measured from the cut's floor, so a cut whose Bottom is
+under the stock's bottom leaves less of each tab in the stock, and a tab
+there may hold nothing. CC259 warns where a tab holds less than half its
+height of stock, read in the stock as it stands when the operation cuts.
 
 **Adaptive clearing** (`strategy = "adaptive"`,
 [decision 0007](decisions/0007-adaptive-clearing.md)) cuts Z levels
@@ -3248,6 +3252,8 @@ with.
 | CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased, turned or ordered |
 | CC256 | warn    | the tool goes below the stock's bottom, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
 | CC257 | warn    | a setup posted in several programs on its machine, a later one zeroed on the top an earlier one cut some or all of away: which programs |
+| CC258 | warn    | stock is left where the part has a hole, slot or gap narrower than every tool of the setup: how much, and the largest places, each where and how tall |
+| CC259 | warn    | an operation's tabs hold less than half the height asked of them in the stock as it stands: how many, how much they hold, and where the first is |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3266,6 +3272,38 @@ top of the wall holds the wall's height while its own is a point down the
 face; elsewhere from the column's own height. Stock above the wall's top,
 or wider than the reach, is still counted; stock within the reach of a
 steep face, at its top or in a fillet at its foot, is not.
+
+**CC258** warns of stock left where the part has an opening, seen from
+above, that no tool of the setup fits into
+([decision 0110](decisions/0110-stock-in-openings-and-tabs-that-hold.md)).
+No column of the part is under such stock, so CC206 cannot see it. The
+check reads the narrowest tool of the setup's operations and of the setups
+it starts from, leaving drills out, since a drill cuts only its own round
+hole. Three kinds of opening count. The first is a hole or window through
+the part that the tool does not fit into at all. The second is a gap or
+neck between two separate pieces of the part, such as two models a few
+millimetres apart. The third is a notch that goes further in than the
+tool's radius past where the tool reaches. The rounded corner a tool
+leaves in any inside corner does not count, nor does anything left where a
+tool fits: a slug a cut-out frees from a window, or the waste round the
+part. Stock counts when it stands more than 1 mm (a metal's own limit, as
+CC206's) above the part's bottom, or the stock's bottom where that is
+higher. The check is made in the setup that finishes the stock: a setup
+that another setup starts from is not checked, and the last one is,
+against the stock all of them left. It says how much in all, and for the
+four largest places each one's area, where it is and how tall. The picture
+(`camcraft picture`) colours that stock as it colours stock left on the
+part.
+
+**CC259** warns of an operation whose tabs hold less than half the height
+asked of them. For each tab it reads the stock standing under the tab's
+top, at the tab's middle, in the stock as it stands before the operation
+cuts: above the stock's bottom, and only where stock is left. A tab's
+height is measured from the cut's floor, so a cut whose Bottom is under the
+stock's bottom, or a block cut thinner from the other side by an earlier
+setup, leaves the tab standing in less stock or in none, and nothing holds
+the part. It says how many tabs hold too little, the most any of them
+holds, the height asked, and where the first is.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
 a 3D spiral cuts more than one, one for each separate piece of ground, each

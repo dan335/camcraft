@@ -64,6 +64,19 @@ pub struct TabReport {
     pub too_short: u64,
 }
 
+/// Where a path's tabs are: each centred on a point of the loop the tool's
+/// centre follows, and how high their tops are. The stock standing under a
+/// top is what the tab holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TabPlaces {
+    /// Where each is centred, seen from above, in the order they were put on.
+    pub centres: Vec<DVec2>,
+    /// How high their tops are: the deepest cut, and the height asked.
+    pub top: f64,
+    /// The height asked of them, from the deepest cut.
+    pub height: f64,
+}
+
 /// The tabs on a path: where each is, and the shape and height they share.
 #[derive(Debug, Clone, PartialEq)]
 struct TabField {
@@ -80,8 +93,12 @@ struct TabField {
 }
 
 /// `path` with tabs on the closed loops of its deepest cut, and every cutting
-/// move over one lifted onto it.
-pub fn add_tabs(path: &Toolpath, p: &TabParams) -> Result<(Toolpath, TabReport), ToolpathError> {
+/// move over one lifted onto it; what was done, and where the tabs are,
+/// where there are any.
+pub fn add_tabs(
+    path: &Toolpath,
+    p: &TabParams,
+) -> Result<(Toolpath, TabReport, Option<TabPlaces>), ToolpathError> {
     let mut report = TabReport::default();
     let Some(deepest) = path
         .moves()
@@ -90,7 +107,7 @@ pub fn add_tabs(path: &Toolpath, p: &TabParams) -> Result<(Toolpath, TabReport),
         .map(|m| m.to.z)
         .reduce(f64::min)
     else {
-        return Ok((path.clone(), report));
+        return Ok((path.clone(), report, None));
     };
     let half = p.tabs.width / 2.0 + p.tool_radius;
     // How far from its centre a tab lifts the tool: its flank runs out a height
@@ -127,8 +144,13 @@ pub fn add_tabs(path: &Toolpath, p: &TabParams) -> Result<(Toolpath, TabReport),
         }
     }
     if centres.is_empty() {
-        return Ok((path.clone(), report));
+        return Ok((path.clone(), report, None));
     }
+    let places = TabPlaces {
+        centres: centres.clone(),
+        top,
+        height: p.tabs.height,
+    };
 
     let field = TabField {
         centres,
@@ -169,7 +191,7 @@ pub fn add_tabs(path: &Toolpath, p: &TabParams) -> Result<(Toolpath, TabReport),
     // did, a pass never starting on a tab, and is still cut at its level, the
     // tabs being what is left standing on it.
     out.tell_as(path)?;
-    Ok((out, report))
+    Ok((out, report, Some(places)))
 }
 
 /// `p` lifted to `height`, if that is higher.

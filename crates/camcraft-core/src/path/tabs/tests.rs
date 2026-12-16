@@ -64,7 +64,8 @@ fn circle(radius: f64, z: f64) -> Toolpath {
 #[test]
 fn an_arc_is_lifted_over_a_tab_as_arcs() {
     let (radius, z) = (20.0, -2.0);
-    let (out, report) = add_tabs(&circle(radius, z), &params(TabShape::Rectangular, 60.0)).unwrap();
+    let (out, report, _) =
+        add_tabs(&circle(radius, z), &params(TabShape::Rectangular, 60.0)).unwrap();
     assert_eq!(report.tabs, 3, "{report:?}");
     let mut at = out.moves()[0].to;
     let mut turned = 0.0;
@@ -123,7 +124,7 @@ fn a_lead_rides_over_a_tab_as_the_cut_does() {
         p.feed_to(dvec3(c.0, c.1, z), MoveRole::Lead, 1000.0)
             .unwrap();
     }
-    let (out, report) = add_tabs(&p, &params(TabShape::Rectangular, 10.0)).unwrap();
+    let (out, report, _) = add_tabs(&p, &params(TabShape::Rectangular, 10.0)).unwrap();
     assert!(report.tabs > 0);
     // The first tab, 80 mm round in eight: its centre 5 mm on from the start.
     let first = dvec2(15.0, 0.0);
@@ -143,7 +144,7 @@ fn a_lead_rides_over_a_tab_as_the_cut_does() {
 #[test]
 fn a_ring_gets_tabs_on_its_deepest_level() {
     let path = square(100.0, &[-2.0, -4.0, -6.0]);
-    let (out, report) = add_tabs(&path, &params(TabShape::Rectangular, 150.0)).unwrap();
+    let (out, report, _) = add_tabs(&path, &params(TabShape::Rectangular, 150.0)).unwrap();
     // 400 mm round, 150 apart: three, at 200/3 intervals from 200/3 / 2.
     assert_eq!(
         report,
@@ -204,7 +205,7 @@ fn a_ring_gets_tabs_on_its_deepest_level() {
 #[test]
 fn a_triangular_tab_is_ramped_over() {
     let path = square(100.0, &[-6.0]);
-    let (out, report) = add_tabs(&path, &params(TabShape::Triangular, 1000.0)).unwrap();
+    let (out, report, _) = add_tabs(&path, &params(TabShape::Triangular, 1000.0)).unwrap();
     assert_eq!(report.tabs, 2);
     assert!(out.moves().iter().all(|m| m.role != MoveRole::Plunge));
     assert_eq!(out.steep_cut_descents(DVec3::ZERO, PLUNGE_RATIO).0, 0);
@@ -222,7 +223,7 @@ fn a_triangular_tab_is_ramped_over() {
 #[test]
 fn too_small_or_open_is_left_alone() {
     let small = square(1.0, &[-1.0]);
-    let (out, report) = add_tabs(&small, &params(TabShape::Rectangular, 10.0)).unwrap();
+    let (out, report, _) = add_tabs(&small, &params(TabShape::Rectangular, 10.0)).unwrap();
     assert_eq!(report.too_short, 1);
     assert_eq!(out, small);
 
@@ -231,7 +232,7 @@ fn too_small_or_open_is_left_alone() {
         .unwrap();
     open.feed_to(dvec3(50.0, 0.0, -1.0), MoveRole::Cut, 1000.0)
         .unwrap();
-    let (out, report) = add_tabs(&open, &params(TabShape::Rectangular, 10.0)).unwrap();
+    let (out, report, _) = add_tabs(&open, &params(TabShape::Rectangular, 10.0)).unwrap();
     assert_eq!(report, TabReport::default());
     assert_eq!(out, open);
 }
@@ -287,9 +288,9 @@ fn a_ring_over_its_tabs_keeps_what_it_is() {
         lay: Some(Lay::AtLevel([-1.0, -2.0][i])),
         ..all_told(i)
     });
-    let (tabbed, report) = add_tabs(&laid, &params(TabShape::Rectangular, 20.0)).unwrap();
+    let (tabbed, report, _) = add_tabs(&laid, &params(TabShape::Rectangular, 20.0)).unwrap();
     assert!(report.tabs > 0);
-    let (untold, _) = add_tabs(&rings, &params(TabShape::Rectangular, 20.0)).unwrap();
+    let (untold, _, _) = add_tabs(&rings, &params(TabShape::Rectangular, 20.0)).unwrap();
     assert!(tabbed.same_moves(&untold));
     assert_ne!(tabbed.moves(), laid.moves());
     assert_eq!(facts_of(&tabbed), facts_of(&laid));
@@ -343,8 +344,8 @@ fn whether_a_ring_closes_at_its_level_is_read_as_told() {
     let open = told_each(&closes, |_| ring(Some(false), level));
     assert_eq!(add_tabs(&open, &p).unwrap().1.tabs, 0);
     let spiral = told_each(&closes, |_| ring(None, Some(Lay::Other)));
-    let (lapped, report) = add_tabs(&spiral, &p).unwrap();
-    let (guessed, untold) = add_tabs(&closes, &p).unwrap();
+    let (lapped, report, _) = add_tabs(&spiral, &p).unwrap();
+    let (guessed, untold, _) = add_tabs(&closes, &p).unwrap();
     assert_eq!(report, untold);
     assert!(lapped.same_moves(&guessed));
 }

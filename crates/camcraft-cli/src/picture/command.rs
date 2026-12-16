@@ -232,6 +232,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         surface: &ran.result.part,
         budget: ran.result.verify_budget,
         leftover: ran.result.leftover_limit,
+        openings: ran.result.openings.as_deref(),
         paths: &paths,
         stock_boxes: &standing,
         fixtures: &ran.prepared.fixtures,

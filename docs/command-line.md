@@ -996,7 +996,9 @@ What it draws:
   it), **yellow** where stock is left more than 1 mm above the part, in a
   metal 0.1 mm or two cells of the simulation if that is more
   (CC206), the brighter the more, up to 5 mm, and **magenta** where it is cut
-  into the part (CC107). Shapes read by light from above the eye's right, a
+  into the part (CC107). Stock standing in a hole, slot or gap of the part
+  that no tool of the setup fits into (CC258) is yellow too, by how far it
+  stands above the part's bottom. Shapes read by light from above the eye's right, a
   darkening with distance, and a darker line wherever what is seen steps
   away.
 - **The part**, in blue-grey, behind the stock where both are shown, so
