@@ -194,8 +194,9 @@ while its row is under the pointer, chosen, or has the keyboard, and Tab
 reaches it all the same. Where the row adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
 stock*, *New setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
-same words as the row's right-click menu: Models' *Add models…* and *Add
-box*, a layout's Models' the job's models it does not lay and *Add model
+same words as the row's right-click menu: Models' *Add models…*, *Add
+box*, *Add cylinder*, *Add tube*, *Add cone*, *Add sphere*, *Add dome* and
+*Add wedge*, a layout's Models' the job's models it does not lay and *Add model
 files…*, a setup's Operations the groups of operations, its Fixtures'
 *Box*, *Cylinder* and the models that can be a fixture, as the Fixtures
 tab's **Add** offers.
@@ -212,9 +213,9 @@ the Setups heading's right-click menu: no small picture says it without
 meaning something else in the app.
 
 The five sections: Variables, first, since everything below can read them;
-Models, the shapes the job's files hold; Layouts, each layout with two
-groups under it, Stocks, what its models are cut from, and Models, each
-where it sits on its stocks
+Models, the shapes the job's files hold and the shapes it makes; Layouts,
+each layout with two groups under it, Stocks, what its models are cut
+from, and Models, each where it sits on its stocks
 ([decision 0091](decisions/0091-layouts.md),
 [decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)); Setups, each setup with two
 groups under it, Operations, in the order they cut, and Fixtures, the
@@ -339,7 +340,7 @@ colour when the job has changed since, hollow in the border's colour when it
 has not been output yet, hollow in a faint grey while whether it is current is
 not known yet, and a spinner while its files are written. Under the pointer it
 says which in the words its panel uses (*Up to date*, *Out of date*, *Not
-output yet*, *Not known yet*), and, out of date, what changed where that can be
+posted yet*, *Not known yet*), and, out of date, what changed where that can be
 told (*Operation 'finish' of 'top' has changed since it was output.*), after
 the job is opened again too, from what was recorded of each operation when it
 was posted. It is about
@@ -498,6 +499,15 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   of a file, and the same transform. It is saved in the job (`box`), and is
   picked from and cut as a model from a file is: a board to flatten is a box
   the board's size, in a stock a little thicker.
+
+  The same menu adds a cylinder, a tube, a cone, a sphere, a dome or a
+  wedge as a model with no file. Its panel has its sizes in place of a
+  file: *Diameter* and *Height* for a cylinder, *Outer diameter*, *Inner
+  diameter* and *Height* for a tube, *Bottom diameter*, *Top diameter* and
+  *Height* for a cone, *Diameter* for a sphere or a dome, and *Length*,
+  *Width* and *Height* for a wedge. It has the same transform as any model.
+  It is saved in the job as `shape`
+  ([decision 0102](decisions/0102-shapes-a-job-makes.md)).
 
   A STEP file of more than one body, the parts of a thing drawn together,
   asks as it is added how to add it: a window names the file and how many
@@ -736,7 +746,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   ([decision 0075](decisions/0075-nc-programs.md)), read top to bottom as
   what it writes, for which machine, where, and whether that is current.
   Its name. Then where it stands, a dot and a sentence saying why where the
-  app knows (not output yet; up to date; out of date, and what changed;
+  app knows (not posted yet; up to date; out of date, and what changed;
   not known yet, and what it waits for), with **Post**, which writes its
   programs into its folder, and **Show in folder**; where Post cannot write
   them, it is greyed, with the reason under the pointer, and, where there is
@@ -975,10 +985,15 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   feed's radius, distance and feed, each saying its default, and whether only
   inner corners are slowed. Below that, where the setup's stock gives a
   grain and is not a metal, every strategy that finishes a surface has
-  *Grain*: *Use grain direction*, ticked to feed slower where the finish
-  cuts against the grain and, on a contour, a 2D profile or a 2D chamfer,
-  to start each pass round a wall on long grain and cut first the corners
-  where the edge would leave end grain, and under it *Feed against the grain*, the feed
+  *Grain*: *Use grain direction*, *for less tear-out*. Ticked, it feeds the
+  finish slower where it cuts against the grain. On a contour, a 2D profile
+  or a 2D chamfer, it starts each pass round a wall on long grain and cuts
+  first the corners where the edge would leave end grain. On a finish set
+  to cut both ways, it turns the passes so they climb where they cut
+  against the grain: a ring goes the way round that climbs more of it, and
+  a stretch still cut conventional there is cut on its own, backwards
+  ([decision 0107](decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md)).
+  Under it, *Feed against the grain* is the feed
   on the worst stretch as a percentage of the cutting feed, 50 unless given
   ([job guide](jobs.md), decision 0097). On a stock with no grain the
   section is not shown; a job that has the switch on there is warned
@@ -987,7 +1002,10 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   by the percentage alone and as cut, and how much the chip's floor held
   faster; and where the walls were ordered, how many passes were started on
   the side most along the grain, how many of their outside corners were
-  weak and how many of those were cut first. Above *Smoothing*, every 3D strategy, the 2D
+  weak and how many of those were cut first. Where a finish that cuts both
+  ways was turned, it says how many rings and passes were turned, how far
+  was cut backwards and in how many stretches, and how much of what was cut
+  conventional against the grain is still cut so. Above *Smoothing*, every 3D strategy, the 2D
   chamfer and drilling have *Shaft and holder*: off, pull away (finishes over the part only), trim
   (*skip holes* for drilling) or fail, then the shaft and holder clearances.
   Profiles can leave tabs, from *Passes*: shape,

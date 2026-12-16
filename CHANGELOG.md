@@ -6,6 +6,22 @@ the same notes at more length.
 
 ## Unreleased
 
+**Programs no longer cut below the stock's bottom.** A finish of parallel
+lines, a spiral or radial spokes round a model standing on the stock's
+bottom could cut below it, into the bed. Beside a foot with nothing round
+it, the tool rested against the foot's edge with its tip lower than the
+foot, by up to the tool's radius. One program went 2 mm into the bed, and
+no check said so. Such a finish now stops at its Bottom, which is the
+models' bottom where none is given, and its leads stay above it too. This
+holds for every finish laid over the part: parallel, spiral, radial,
+morphed spiral, pencil, project and morph. A new warning, CC256, says when
+any program goes below the stock's bottom where nothing in the job asks it
+to. A cut-out with a Bottom below the stock, and a hole drilled through, are
+asked for, so they get no warning
+([decision 0104](docs/decisions/0104-nothing-below-the-stock-unasked.md)).
+A program changes only where its finish, or a lead onto or off it, went
+below its Bottom.
+
 **The model's panel shows what the model measures.** Select a model and its
 panel now shows, under *Measured from above*, its tightest wall corner, its
 floor corners, its smallest hole, its deepest pocket and its lowest point,
@@ -28,22 +44,6 @@ the way round changes. A ring that runs mostly along open edges, with
 nothing past them, keeps its way. Programs with a flat finish cut from the
 outside in may change: post them again
 ([decision 0106](docs/decisions/0106-flat-rings-climb.md)).
-
-**Programs no longer cut below the stock's bottom.** A finish of parallel
-lines, a spiral or radial spokes round a model standing on the stock's
-bottom could cut below it, into the bed. Beside a foot with nothing round
-it, the tool rested against the foot's edge with its tip lower than the
-foot, by up to the tool's radius. One program went 2 mm into the bed, and
-no check said so. Such a finish now stops at its Bottom, which is the
-models' bottom where none is given, and its leads stay above it too. This
-holds for every finish laid over the part: parallel, spiral, radial,
-morphed spiral, pencil, project and morph. A new warning, CC256, says when
-any program goes below the stock's bottom where nothing in the job asks it
-to. A cut-out with a Bottom below the stock, and a hole drilled through, are
-asked for, so they get no warning
-([decision 0104](docs/decisions/0104-nothing-below-the-stock-unasked.md)).
-A program changes only where its finish, or a lead onto or off it, went
-below its Bottom.
 
 **Every program says where its work zero is.** Two comment lines under
 the program's header say where the zero is, on which work offset, and where
@@ -90,6 +90,11 @@ card is in sight. No program changes.
 **A long machine name no longer wraps the NC program's link.** "See it run
 on" and the machine's name stay on one line, cut short where the panel is
 narrow, and the whole name shows when you point at it.
+
+**A setup's status words wrap clear of its Checks button.** The line at the
+top of a setup's panel that says where the setup stands wraps in the room
+beside the Checks button. In a narrow panel the words no longer run under
+the button. No program changes.
 
 **A new setup is zeroed on the bed.** Its work zero is now at the bottom,
 front-left corner of the stock, where the stock sits on the bed, not on its
@@ -174,7 +179,8 @@ chip is already thin, so it slows little: on the trial parts a scallop's
 feed against the grain came down by about a seventh, a contour's not at
 all, and no finish took more than 1% longer. The switch is shown only where
 the stock gives a grain and is not a metal; turned on without one, CC255
-warns that nothing was eased. Programs with the switch off do not change.
+warns that nothing was eased, turned or ordered. Programs with the switch
+off do not change.
 
 - The Analyze tab's grain row, the JSON report (`load.grain.eased`) and
   `camcraft picture --color-by grain` say how much of the length against
@@ -183,8 +189,8 @@ warns that nothing was eased. Programs with the switch off do not change.
 - The run's line for an operation says how much was eased and how much
   longer it takes.
 
-**Use grain direction now makes a finish that cuts both ways climb against
-the grain.** A ring is cut the way that climbs more of it where the grain
+**Use grain direction makes a finish that cuts both ways climb against the
+grain.** A ring is cut the way that climbs more of it where the grain
 rises into the surface, and what a ring or a line would still cut
 conventional there is cut on its own, from its other end, so the edge
 presses the fibres in rather than lifting them. It covers scallop, parallel,
@@ -200,7 +206,7 @@ up to 20%. Programs with the switch off do not change.
   they are, and how much is left conventional against the grain.
 - CC240 says, for a finish turned so, how much could not be turned and why.
 
-**Use grain direction** now also orders a wall's passes on a contour, a 2D
+**Use grain direction** also orders a wall's passes on a contour, a 2D
 profile and a 2D chamfer, where corners break out: each pass round a wall
 starts halfway along a side that runs with the grain, never at a corner or
 on end grain, and each outside corner where the cutter would run out of end
@@ -210,8 +216,7 @@ there go with stock the pass takes after. A contour does each such corner
 at every level one after another, without lifting where the stock as cut
 allows. It costs time: on the trial parts a contour of six levels took 11%
 to 29% longer and a profile of two levels 15% to 36%. A ramp finish starts
-each wall on long grain too. Programs with the switch off do not change;
-jobs that had it on change.
+each wall on long grain too. Programs with the switch off do not change.
 
 - The run's line, the Analyze tab's grain row, the JSON report
   (`load.grain.walls`) and the picture's grain legend say how many corners

@@ -3225,7 +3225,7 @@ with.
 | CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
 | CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, a drill's band for a drill, and the spindle speeds inside it |
 | CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
-| CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased |
+| CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased, turned or ordered |
 | CC256 | warn    | the tool goes below the stock's bottom, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
 | CC299 | warn    | a warning from reading the model                                 |
 

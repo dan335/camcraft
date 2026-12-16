@@ -5,6 +5,27 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
+## State, 2026-12-15, before release 0.24.0
+
+What is in hand and left. CHANGELOG.md has what went in since 0.23.0.
+
+- **Cut by the grain**, stage 5 of
+  [decision 0097](docs/decisions/0097-cut-by-the-grain.md), behind the same
+  switch: the last pass of a hole eased against the grain, and a note on
+  roughing, whose own exit at weak corners is not addressed.
+- **Parallel's rings round the walls** are to be cut from the top down
+  ([decision 0014](docs/decisions/0014-walls-for-every-finish-over-the-part.md)).
+  A ring at a wall's foot is cut before the one at its top. A shank check
+  catches it.
+- **Needless lifts**: Analyze calls the hops a parallel finish cut both ways
+  makes by the grain needless (CC243). Each hop takes the tool over stock to
+  a stretch cut backwards, as decision 0107 asks.
+- **A model laid in a layout**: its panel shows no measures. The model's own
+  panel does.
+- **What the view, the panel and the dock show**: the two leftovers item 19
+  of PROGRESS.md names, for the owner to say. They are selecting by a click
+  in the view, and the checks in the dock beside the analysis.
+
 ## State, 2026-12-10, before release 0.23.0
 
 What went in since 0.22.0, none of it listed below before; CHANGELOG.md has

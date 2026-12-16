@@ -76,7 +76,7 @@ was given it. No other path of the computer it ran on is in it.
 | `file` | The job file, or for `post` the model, as it was given. |
 | `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |
 | `error` | What stopped the command, in the sentence the log says; `null` where nothing did. |
-| `models` | Each model the command loaded, with what it measures (below). Added after 0.23.0. |
+| `models` | Each model the command loaded, with what it measures (below). Added in 0.24.0. |
 | `setups` | Each setup run, once for each machine it was generated for, in the order they ran (below). |
 | `programs` | Each NC program the command kept to (below). `post` gives one, named `post`. |
 | `compared` | Each comparison `compare` made (below); empty for the others. |
@@ -212,9 +212,12 @@ flutes they have, so each `chips` is `null` and `no_chips` says why; its NC
 program's machine, `router`, does not say how it moves, so the machine's
 times are `null` too; and nothing
 was written for want of `--post` or `--out`. Its figures are not rounded.
+That build wrote no `models` key and no `grain` in an operation's `load`.
+Both are shown here as a later build writes them for the same job. Its
+stock does not say which way a grain runs, so each `grain` is `null`.
 
 <details>
-<summary>The whole document, 652 lines</summary>
+<summary>The whole document, 722 lines</summary>
 
 ```json
 {
@@ -224,6 +227,70 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
   "file": "examples/rail-jig.camcraft",
   "passed": true,
   "error": null,
+  "models": [
+    {
+      "model": "sled_base",
+      "measures": {
+        "exact": true,
+        "wall_corners": {
+          "smallest_radius_mm": 2.5399999999998704,
+          "smallest_at": {
+            "x": 153.2629878454787,
+            "y": 172.56239239769602,
+            "z": 12.361333333333333
+          },
+          "smallest_count": 44,
+          "round": 44,
+          "sharp": 1,
+          "sharp_at": {
+            "x": 235.4759999999999,
+            "y": 201.60000000000002,
+            "z": 42.41799999999999
+          }
+        },
+        "foot_corners": {
+          "smallest_radius_mm": 1.27,
+          "smallest_at": {
+            "x": 14.66649615637808,
+            "y": 130.2862311998701,
+            "z": 19.054076931417537
+          },
+          "smallest_count": 2,
+          "round": 2,
+          "sharp": 2,
+          "sharp_at": {
+            "x": 37.592,
+            "y": 202.10800000000003,
+            "z": 20.066
+          }
+        },
+        "hollows": {
+          "smallest_radius_mm": null,
+          "smallest_at": null,
+          "count": 0
+        },
+        "holes": {
+          "smallest_diameter_mm": 3.174999999999954,
+          "smallest_at": {
+            "x": 205.07219999999992,
+            "y": 114.78280000000004,
+            "z": 41.91
+          },
+          "smallest_through": true,
+          "count": 12,
+          "through": 12
+        },
+        "pockets": {
+          "deepest_mm": null,
+          "width_mm": null,
+          "deepest_at": null,
+          "count": 0,
+          "pitch_mm": 0.25
+        },
+        "below_top_mm": 58.166
+      }
+    }
+  ],
   "setups": [
     {
       "setup": "top",
@@ -728,7 +795,8 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
               "deepest_finish_mm": null,
               "in_material_s": 12652.574276482754,
               "entry_feed_s": 980.1005172665128
-            }
+            },
+            "grain": null
           }
         },
         {
@@ -852,7 +920,8 @@ was written for want of `--post` or `--out`. Its figures are not rounded.
               "deepest_finish_mm": 11.657567024230957,
               "in_material_s": 1101.731269306556,
               "entry_feed_s": 19.922111837790524
-            }
+            },
+            "grain": null
           }
         }
       ]

@@ -39,9 +39,9 @@ of work are [not planned](#not-planned).
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    8 |       2 |
-| [App](#app)                                   |    8 |       2 |
+| [App](#app)                                   |    9 |       2 |
 | [Project](#project)                           |    4 |       1 |
-| **All**                                       |   71 |      42 |
+| **All**                                       |   72 |      42 |
 
 ## What is next
 

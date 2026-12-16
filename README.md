@@ -20,7 +20,8 @@ them cutting the stock and writes the G-code. A desktop app does this by hand
 and a command line scripts it. Both run the same engine, so they write the
 same program.
 
-- **Models in:** STEP and STL files, or a plain box made in the job.
+- **Models in:** STEP and STL files, or a box, cylinder, tube, cone,
+  sphere, dome or wedge made in the job.
 - **Roughing and finishing:** adaptive clearing, finishes for steep walls,
   gentle ground and whole surfaces, and the 2D work: profiles, pockets,
   facing, engraving, chamfers, bores, threads and drilling.
