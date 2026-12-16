@@ -128,9 +128,10 @@ impl Model {
         ));
         if def.origin.is_some() {
             let o = own.transform_point3(DVec3::ZERO);
+            // Read with no job to hand, so in millimetres.
             model.notes.push(format!(
-                "its origin set: moved {:.3}, {:.3}, {:.3} mm",
-                o.x, o.y, o.z
+                "its origin set: its file's zero now at {}, in millimetres",
+                camcraft_core::say::Lengths::MM.xyz(o)
             ));
         }
         Ok(model)
