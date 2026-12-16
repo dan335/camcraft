@@ -105,7 +105,10 @@ pub(super) fn card(ui: &mut egui::Ui, material: &mut Option<Material>, unit: Len
                         }
                     });
                 }
-                if !given.kind.is_metal() {
+                // Only what has a grain is asked which way it runs: solid
+                // wood, not plywood, MDF, plastics or metals. One a job
+                // file already gives stays in sight, to be taken out.
+                if given.kind.has_grain() || given.grain.is_some() {
                     widgets::row(ui, &topics::GRAIN_RUNS, |ui| grain_choice(ui, given));
                 }
                 if let Some(Grain::Angle(a)) = given.grain.as_mut() {
@@ -183,8 +186,8 @@ fn kind_select(ui: &mut egui::Ui, id: &str, current: Option<MaterialKind>) -> Op
 }
 
 /// The kind of material. What does not fit the new kind goes with a change:
-/// a species of another kind, a grade of another, and for a metal a density
-/// and a grain.
+/// a species of another kind, a grade of another, for a metal a density,
+/// and a grain for a kind that has none.
 fn kind_choice(ui: &mut egui::Ui, m: &mut Material) {
     let Some(kind) = kind_select(ui, "material-kind", Some(m.kind)) else {
         return;
@@ -197,7 +200,10 @@ fn kind_choice(ui: &mut egui::Ui, m: &mut Material) {
         m.grade = None;
     }
     if kind.is_metal() {
-        (m.density, m.grain) = (None, None);
+        m.density = None;
+    }
+    if !kind.has_grain() {
+        m.grain = None;
     }
 }
 
@@ -208,7 +214,7 @@ fn grade_choice(ui: &mut egui::Ui, m: &mut Material) {
         .collect();
     let mut picked = m.grade;
     choice::select(ui, "material-grade", &mut picked, &options, |g| match g {
-        None => "not set, so mild".to_string(),
+        None => "not set, using mild".to_string(),
         Some(g) => g.name().to_string(),
     });
     m.grade = picked;

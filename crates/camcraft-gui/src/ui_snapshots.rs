@@ -2058,7 +2058,7 @@ fn stock_material() {
     shoot(&mut h, "stock_material_steel");
     h.get_by(|n| {
         n.role() == egui::accesskit::Role::ComboBox
-            && n.value().as_deref() == Some("not set, so mild")
+            && n.value().as_deref() == Some("not set, using mild")
     })
     .click();
     h.run_steps(3);

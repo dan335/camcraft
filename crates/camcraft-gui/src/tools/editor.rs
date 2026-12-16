@@ -887,7 +887,7 @@ fn preset_fields(
             let choices: Vec<Option<Grade>> =
                 std::iter::once(None).chain(Grade::ALL.map(Some)).collect();
             choice::select(ui, "preset-grade", &mut p.grade, &choices, |g| {
-                g.map_or("not set, so mild", Grade::name)
+                g.map_or("not set, using mild", Grade::name)
             });
         });
     }

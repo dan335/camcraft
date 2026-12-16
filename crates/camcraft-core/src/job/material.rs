@@ -188,6 +188,13 @@ impl MaterialKind {
         self.family() == Family::Wood
     }
 
+    /// Whether it has a grain, a way its fibres run that a cut can tear
+    /// against: solid wood only. Plywood, whose plies cross, MDF, plastics
+    /// and metals have none.
+    pub fn has_grain(self) -> bool {
+        self.is_wood()
+    }
+
     /// Whether it is a metal: it takes no species, density or grain, and its
     /// chips are held to its own figures ([`crate::load::metal`]).
     pub fn is_metal(self) -> bool {

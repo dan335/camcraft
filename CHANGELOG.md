@@ -18,6 +18,13 @@ button is under the job's settings, not at the end of the panel's heading
 where it was easy to miss. The Variables and Models panels no longer open
 with a paragraph saying what a variable or a model is. No program changes.
 
+**Grain is asked only of what has one.** A stock's panel offered "Grain
+runs" for plywood, MDF and plastics, which have no grain to cut by. It is
+now offered for solid wood only, and choosing another material clears it. A
+job file that already gives a grain for one of those still reads and still uses
+it, and its panel shows the row so that it can be taken out. A steel with no
+grade chosen reads "not set, using mild". No program changes.
+
 **A job knows the files it wrote.** Two jobs saved in one folder both write
 `Setup-1.nc`, since every new job's first setup is `Setup 1`. Posting the
 second wrote over the first job's program without a word, and could remove
