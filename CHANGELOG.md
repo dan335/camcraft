@@ -6,6 +6,12 @@ the same notes at more length.
 
 ## Unreleased
 
+**The model you select stands out in the view.** A model selected under
+Models, or a layout's model, now has its edges drawn in amber on every
+copy, so you can tell which one the panel is showing. A selected model
+fixture is drawn in amber as before. Nothing is outlined while Simulate is
+on. No program changes.
+
 **A model can have an origin of its own.** A layout placed a model by the
 zero in its file, which could be anywhere on it or off it. A model's panel
 now has an Origin row. Choose a point of the model's box, such as a corner

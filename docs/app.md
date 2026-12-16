@@ -1489,7 +1489,12 @@ same frame the number changes, while it is dragged and on Enter, and the
 view stays where it is: what is loaded of it is drawn moved to where it now
 goes until the exact model, worked out in the background from what was read
 of its file, takes its place with nothing seen to change. Nothing
-vanishes meanwhile: not the model, nor the stock round it. A setup that cannot be laid out draws nothing, and the view
+vanishes meanwhile: not the model, nor the stock round it. The model
+selected, under Models or in a layout, has every edge drawn wide in the
+selection's amber on every copy shown (each a repeat or a sheet stands); a
+model under Models also has a dot at its origin. A model fixture selected
+is drawn in the same amber, as the fixture whose card is in hand always
+was. None of this shows while Simulate is on. A setup that cannot be laid out draws nothing, and the view
 says why in a line: *Two of its places overlap: move one under Position*, or
 *It cannot be laid out: its panel says why*; with nothing laid out yet, *Add
 a model with the + beside Models to see it here*.

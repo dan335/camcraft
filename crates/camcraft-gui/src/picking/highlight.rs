@@ -96,14 +96,38 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
     h
 }
 
-/// What `selection` shows of itself in the view, where it is a model: its
-/// origin, the point a layout places, marked on each copy of it shown.
+/// What `selection` shows of itself in the view, where it is a model under
+/// Models or a layout's model: every edge of it, on every copy of it shown
+/// (each a repeat or a sheet stands), drawn wide in the selection's colour,
+/// so it stands out from what is round it; and a model under Models marks
+/// its origin, the point a layout places, with a dot on each copy.
 pub fn chosen(scene: &PickScene, selection: &Selection) -> Highlight {
     let mut h = Highlight::default();
-    if let Selection::Model(name) = selection {
-        for m in scene.named(name) {
-            h.markers
-                .extend(m.copies.iter().map(|c| c.to_setup(DVec3::ZERO)));
+    let (models, origin): (Vec<&PickModel>, bool) = match selection {
+        Selection::Model(name) => (scene.named(name).collect(), true),
+        Selection::Part(layout, index) => (
+            scene
+                .models
+                .iter()
+                .filter(|m| m.layout() == layout && m.part() == *index)
+                .collect(),
+            false,
+        ),
+        _ => return h,
+    };
+    for m in models {
+        let body = m.body();
+        let (mesh, t) = (body.mesh(), body.topology());
+        let edges = 0..u32::try_from(t.edges().len()).unwrap_or(u32::MAX);
+        for c in &m.copies {
+            for (e, edge) in edges.clone().zip(t.edges()) {
+                let points: Vec<DVec3> = t.edge_points(mesh, e).map(|p| c.to_setup(p)).collect();
+                h.lines
+                    .extend(edge_lines(Some(&points), edge.closed, OutlineKind::Selected));
+            }
+            if origin {
+                h.markers.push(c.to_setup(DVec3::ZERO));
+            }
         }
     }
     h

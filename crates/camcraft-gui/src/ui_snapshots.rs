@@ -2720,6 +2720,36 @@ layout = "block"
     shoot(&mut h, "model_turned_after");
 }
 
+/// The model selected stands out in the view: a layout's model repeated
+/// three times is outlined in the selection's colour on every copy, and a
+/// model under Models whose origin is a corner of its box is outlined with
+/// a dot at that corner.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) runs it"]
+fn the_model_selected_is_outlined() {
+    use crate::document::Selection;
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/repeated.camcraft"));
+    settle(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Part("row".into(), 0));
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "selected_part_outlined");
+
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/model-origin-corner.camcraft"));
+    settle(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Model("boss".into()));
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "selected_model_outlined");
+}
+
 /// What is shown is whole in the view: every corner of the box round it
 /// drawn inside it. `what` says which picture.
 fn assert_whole(h: &Harness<'_, App>, what: &str) {

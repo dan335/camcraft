@@ -550,8 +550,11 @@ impl Picking {
             Some(_) => {}
         }
 
-        // What the selection shows of itself.
-        if self
+        // What the selection shows of itself: not while the cut is played,
+        // which has the view to itself.
+        if doc.simulating() {
+            self.chosen = None;
+        } else if self
             .chosen
             .as_ref()
             .is_none_or(|(d, k, s, ..)| (*d, *k, s) != (doc.id, ready, &doc.selection))
