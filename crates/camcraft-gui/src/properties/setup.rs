@@ -211,7 +211,7 @@ pub(super) fn show(
                     )),
                     more: Some((
                         "Add model files…",
-                        PropAction::AddModels(Some(name.to_string())),
+                        PropAction::AddModels(crate::document::ModelsFor::Setup(name.to_string())),
                     )),
                     withheld: None,
                 },

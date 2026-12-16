@@ -16,7 +16,7 @@ use eframe::egui;
 
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
-use crate::document::{Document, NewFixture, checked_name, fixture_default};
+use crate::document::{Document, ModelsFor, NewFixture, checked_name, fixture_default};
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
@@ -59,9 +59,20 @@ const Y: Axis = Axis {
     topic: &topics::WHERE_Y,
 };
 
+/// What the Add popup, or the tree's Fixtures +, adds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum FixtureAdd {
+    /// A new box, cylinder or one of the job's models.
+    New(NewFixture),
+    /// Models from files, chosen in the file dialog, each made a fixture.
+    FromFile,
+}
+
 /// What a card asks for, done once the list is drawn.
 enum Asked {
     Add(NewFixture),
+    /// Model files to choose, each to be a fixture.
+    FromFile,
     Duplicate(String),
     Remove(String),
     Rename(String, String),
@@ -108,9 +119,16 @@ pub(super) fn show(
                     } else {
                         doc.fixture_models(setup)
                     };
-                    if let Some(new) = add_list(ui, m, &offered) {
-                        asked = Some(Asked::Add(new));
-                        ui.close();
+                    match add_list(ui, m, &offered) {
+                        Some(FixtureAdd::New(new)) => {
+                            asked = Some(Asked::Add(new));
+                            ui.close();
+                        }
+                        Some(FixtureAdd::FromFile) => {
+                            asked = Some(Asked::FromFile);
+                            ui.close();
+                        }
+                        None => {}
                     }
                 });
         });
@@ -177,6 +195,9 @@ pub(super) fn show(
         Some(Asked::Add(new)) => {
             doc.add_fixture(setup, &new);
         }
+        Some(Asked::FromFile) => {
+            actions.push(PropAction::AddModels(ModelsFor::Fixtures(setup.to_string())));
+        }
         Some(Asked::Duplicate(name)) => {
             doc.duplicate_fixture(setup, &name);
         }
@@ -200,7 +221,7 @@ pub(crate) fn add_menu(
     doc: &Document,
     m: Measure,
     setup: &str,
-) -> Option<NewFixture> {
+) -> Option<FixtureAdd> {
     add_list(ui, m, &doc.fixture_models(setup))
 }
 
@@ -219,9 +240,9 @@ fn new_hovers(m: Measure) -> [String; 2] {
     ]
 }
 
-/// The Add popup: a box, a round post, or one of `models`, sizes in `m`. The
-/// one clicked.
-fn add_list(ui: &mut egui::Ui, m: Measure, models: &[String]) -> Option<NewFixture> {
+/// The Add popup: a box, a round post, one of `models`, sizes in `m`, or a
+/// model from a file. The one clicked.
+fn add_list(ui: &mut egui::Ui, m: Measure, models: &[String]) -> Option<FixtureAdd> {
     let mut picked = None;
     let item = |ui: &mut egui::Ui, text: &str, why: &str| {
         ui.add(egui::Button::new(text).frame(false))
@@ -230,23 +251,30 @@ fn add_list(ui: &mut egui::Ui, m: Measure, models: &[String]) -> Option<NewFixtu
     };
     let [box_hover, cylinder_hover] = new_hovers(m);
     if item(ui, "Box", &box_hover) {
-        picked = Some(NewFixture::Box);
+        picked = Some(FixtureAdd::New(NewFixture::Box));
     }
     if item(ui, "Cylinder", &cylinder_hover) {
-        picked = Some(NewFixture::Cylinder);
+        picked = Some(FixtureAdd::New(NewFixture::Cylinder));
     }
     ui.separator();
     ui.label(widgets::hint_text("From a model"));
     if models.is_empty() {
         hint(
             ui,
-            "No model can be a fixture yet. Add the fixture's model to the job, but not to this setup.",
+            "None of the job's models can be a fixture yet. Choose a model file below instead.",
         );
     }
     for model in models {
         if item(ui, model, "Where the model's position puts it") {
-            picked = Some(NewFixture::Model(model.clone()));
+            picked = Some(FixtureAdd::New(NewFixture::Model(model.clone())));
         }
+    }
+    if item(
+        ui,
+        "Model from a file…",
+        "Adds a model file to the job, and makes it a fixture of this setup where the file puts it",
+    ) {
+        picked = Some(FixtureAdd::FromFile);
     }
     picked
 }

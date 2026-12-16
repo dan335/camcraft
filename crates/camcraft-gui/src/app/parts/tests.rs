@@ -133,7 +133,7 @@ fn escape_cancels_the_question() {
     app.asked.push_back(Asked {
         doc: id,
         path: "shelf.step".into(),
-        setup: None,
+        into: crate::document::ModelsFor::Job,
         bodies: three(),
     });
     h.run_steps(3);
@@ -180,4 +180,49 @@ fn escape_stops_a_face_up_waiting() {
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     assert!(h.state().picking.armed(id).is_none(), "stopped by Escape");
+}
+
+/// A STEP file of several parts chosen for a setup's fixtures, answered *A
+/// model for each part*: each part a model of the job and a fixture of the
+/// setup, laid in no layout, the last selected.
+#[test]
+fn parts_chosen_for_fixtures_become_fixtures() {
+    use crate::document::{ModelsFor, Selection};
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1200.0, 800.0))
+        .build_eframe(|cc| App::new(cc));
+    let dir = std::env::temp_dir().join("camcraft-parts-fixtures");
+    h.state_mut()
+        .own_libraries_for_snapshot(&dir.join("libraries"));
+    let (mut doc, setup) = crate::document::with_plate();
+    doc.asked_missing = true;
+    let id = doc.id;
+    let laid = |doc: &crate::document::Document| -> usize {
+        doc.job.layouts.iter().map(|l| l.parts.len()).sum()
+    };
+    let parts = laid(&doc);
+    let app = h.state_mut();
+    app.docs.push(doc);
+    app.active = 0;
+    let asked = Asked {
+        doc: id,
+        path: "shelf.step".into(),
+        into: ModelsFor::Fixtures(setup.clone()),
+        bodies: three(),
+    };
+    app.add_asked(&asked, Choice::Parts);
+    let doc = &app.docs[0];
+    let fixtures: Vec<&str> = doc
+        .setup(&setup)
+        .unwrap()
+        .fixtures
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(fixtures.len(), 3, "{fixtures:?}");
+    assert_eq!(laid(doc), parts, "laid in no layout");
+    assert_eq!(
+        doc.selection,
+        Selection::Fixture(setup.clone(), fixtures[2].to_string())
+    );
 }

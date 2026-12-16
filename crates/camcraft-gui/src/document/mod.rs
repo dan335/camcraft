@@ -170,7 +170,7 @@ use crate::worker::DocId;
 
 pub use alone::{Alone, Showing};
 pub use arrange::{ArrangeKey, SheetNow};
-pub use edit::{Load, Wanted, is_stl, made_in};
+pub use edit::{Load, ModelsFor, Wanted, is_stl, made_in};
 pub use fixtures::{NewFixture, fixture_default};
 use history::Step;
 pub use layouts::{Given, part_name, put_on_sheet};

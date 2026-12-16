@@ -49,6 +49,18 @@ pub struct Load {
     pub how: Wanted,
 }
 
+/// What model files chosen to add are for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelsFor {
+    /// The job, laid in the layout of the setup in hand.
+    Job,
+    /// The job and setup `0`, which machines them: added from its panel.
+    Setup(String),
+    /// Fixtures of setup `0`: in the job, laid in no layout, each a fixture
+    /// of the setup, added from its Fixtures +.
+    Fixtures(String),
+}
+
 impl Document {
     // ---- models ---------------------------------------------------------------
 
@@ -199,10 +211,50 @@ impl Document {
         }
     }
 
+    /// Add model files `files` for `into`: to the job, laid in the layout of
+    /// the setup in hand ([`Document::add_models`]); to setup `s` too, which
+    /// machines them ([`Document::include_models`]); or each as a fixture of
+    /// setup `s`, in the job but laid in no layout, the last selected. One
+    /// edit. Returns the names given.
+    pub fn add_models_for(&mut self, files: &[PathBuf], into: &ModelsFor) -> Vec<String> {
+        match into {
+            ModelsFor::Fixtures(setup) => {
+                let names = self.push_models(files);
+                self.make_fixtures(setup, &names);
+                names
+            }
+            ModelsFor::Job => self.add_models(files),
+            ModelsFor::Setup(setup) => {
+                let names = self.add_models(files);
+                self.include_models(setup, &names);
+                names
+            }
+        }
+    }
+
+    /// Make each of models `names` a fixture of setup `setup`, standing
+    /// where its file puts it, the last selected.
+    pub(super) fn make_fixtures(&mut self, setup: &str, names: &[String]) {
+        for name in names {
+            self.add_fixture(setup, &super::NewFixture::Model(name.clone()));
+        }
+    }
+
     /// Add model files, each under a name from its file name, each a part of
     /// the layout of the setup in hand where its file puts it
     /// ([`Document::take_in`]). Returns the names given.
     pub fn add_models(&mut self, files: &[PathBuf]) -> Vec<String> {
+        let names = self.push_models(files);
+        let taken = self.take_in(&names);
+        if let Some(last) = names.last() {
+            self.select_taken_in(taken, last);
+        }
+        names
+    }
+
+    /// Add model files to the job's models alone, each under a name from its
+    /// file name, laid in no layout. Returns the names given.
+    fn push_models(&mut self, files: &[PathBuf]) -> Vec<String> {
         let mut names = Vec::new();
         for file in files {
             let base = file
@@ -223,10 +275,6 @@ impl Document {
                 scale: 1.0,
             });
             names.push(name);
-        }
-        let taken = self.take_in(&names);
-        if let Some(last) = names.last() {
-            self.select_taken_in(taken, last);
         }
         names
     }

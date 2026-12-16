@@ -11,7 +11,7 @@ use camcraft_geom::topology::{FaceKind, FaceSurface};
 use camcraft_session::StepBody;
 use glam::DVec3;
 
-use super::{Document, Level, ModelSlot, Selection, free};
+use super::{Document, Level, ModelSlot, ModelsFor, Selection, free};
 use crate::ui::form::take_kept;
 use crate::ui::typed::ExpressionEdit;
 
@@ -63,6 +63,31 @@ impl Document {
         names
     }
 
+    /// Add a model for each of `bodies`, the bodies of STEP file `file`, for
+    /// `into`, as [`add_models_for`] adds whole files. The names given.
+    ///
+    /// [`add_models_for`]: Document::add_models_for
+    pub fn add_parts_for(
+        &mut self,
+        file: &Path,
+        bodies: &[StepBody],
+        into: &ModelsFor,
+    ) -> Vec<String> {
+        match into {
+            ModelsFor::Fixtures(setup) => {
+                let names = self.push_parts(file, bodies);
+                self.make_fixtures(setup, &names);
+                names
+            }
+            ModelsFor::Job => self.add_parts(file, bodies),
+            ModelsFor::Setup(setup) => {
+                let names = self.add_parts(file, bodies);
+                self.include_models(setup, &names);
+                names
+            }
+        }
+    }
+
     /// Add a model for each of `bodies`, the bodies of STEP file `file`, in
     /// order, each named as [`part_names`](Self::part_names) names it, each a
     /// part of the layout of the setup in hand, as [`add_models`] adds. The
@@ -70,6 +95,17 @@ impl Document {
     ///
     /// [`add_models`]: Document::add_models
     pub fn add_parts(&mut self, file: &Path, bodies: &[StepBody]) -> Vec<String> {
+        let names = self.push_parts(file, bodies);
+        let taken = self.take_in(&names);
+        if let Some(first) = names.first() {
+            self.select_taken_in(taken, first);
+        }
+        names
+    }
+
+    /// A model for each of `bodies` of STEP file `file`, added to the job's
+    /// models alone, laid in no layout. The names given.
+    fn push_parts(&mut self, file: &Path, bodies: &[StepBody]) -> Vec<String> {
         let names = self.part_names(file, bodies);
         let path = self.job_path_for(file);
         for (name, body) in names.iter().zip(1..) {
@@ -84,10 +120,6 @@ impl Document {
                 rotation: [0.0; 3],
                 scale: 1.0,
             });
-        }
-        let taken = self.take_in(&names);
-        if let Some(first) = names.first() {
-            self.select_taken_in(taken, first);
         }
         names
     }

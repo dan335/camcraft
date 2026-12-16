@@ -82,8 +82,8 @@ pub enum Task {
     Bodies {
         /// The file.
         path: PathBuf,
-        /// The setup whose panel it was added from, which takes it too.
-        setup: Option<String>,
+        /// What it is added for: the job, a setup's models or its fixtures.
+        into: crate::document::ModelsFor,
     },
     /// Reading a machine profile file an NC program posts with, by where it
     /// is: for what it says, to tell whether the NC program is current.

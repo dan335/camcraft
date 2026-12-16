@@ -28,7 +28,7 @@ mod stock;
 mod variables;
 mod work_zero;
 
-pub(crate) use fixtures::add_menu as add_fixture_menu;
+pub(crate) use fixtures::{FixtureAdd, add_menu as add_fixture_menu};
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
 pub use output::output_dot;
 pub(crate) use parts::size_text;
@@ -58,8 +58,9 @@ use camcraft_session::library::follow::Libraries;
 /// Something the panel asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PropAction {
-    /// Pick model files to add, and to add to the named setup too.
-    AddModels(Option<String>),
+    /// Pick model files to add, for what they are for: the job, a setup's
+    /// models or its fixtures.
+    AddModels(crate::document::ModelsFor),
     /// Find model `name`'s file.
     Locate(String),
     /// Pick the folder NC program `name` writes its programs into.
@@ -167,7 +168,7 @@ pub fn show(
                 .models
                 .is_empty()
                 .then_some((Icon::Upload, "No models yet", "Add models…")),
-            || actions.push(PropAction::AddModels(None)),
+            || actions.push(PropAction::AddModels(crate::document::ModelsFor::Job)),
         ),
         Selection::Model(name) => parts::model(ui, doc, m, &name, &mut actions),
         Selection::Layouts => {

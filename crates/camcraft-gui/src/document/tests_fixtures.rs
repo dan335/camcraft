@@ -399,3 +399,41 @@ fn a_pick_stands_the_fixture_where_clicked() {
         );
     }
 }
+
+/// Model files added for a setup's fixtures are models of the job, laid in
+/// no layout and machined by no setup, each a fixture of the setup standing
+/// where its file puts it, the last selected; one undo takes them away.
+#[test]
+fn model_files_added_for_fixtures_are_fixtures_only() {
+    let (mut doc, setup) = with_plate();
+    let laid = |doc: &Document| -> usize { doc.job.layouts.iter().map(|l| l.parts.len()).sum() };
+    let (parts, fixtures) = (laid(&doc), doc.setup(&setup).unwrap().fixtures.len());
+    let files = [
+        std::path::PathBuf::from("clamp.stl"),
+        std::path::PathBuf::from("vise.stl"),
+    ];
+    let names = doc.add_models_for(&files, &ModelsFor::Fixtures(setup.clone()));
+    assert_eq!(names, ["clamp", "vise"]);
+    assert!(names.iter().all(|n| doc.job.model(n).is_some()));
+    assert_eq!(laid(&doc), parts, "laid in no layout");
+    let s = doc.setup(&setup).unwrap();
+    assert!(names.iter().all(|n| !s.models.contains(n)), "machined by none");
+    let made: Vec<(&str, &str)> = s
+        .fixtures
+        .iter()
+        .skip(fixtures)
+        .filter_map(|f| match &f.shape {
+            FixtureShape::Model { model, transform } => {
+                assert_eq!(*transform, camcraft_core::job::Transform::default());
+                Some((f.name.as_str(), model.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(made, [("clamp", "clamp"), ("vise", "vise")]);
+    assert_eq!(doc.selection, Selection::Fixture(setup.clone(), "vise".into()));
+    doc.checkpoint();
+    doc.undo();
+    assert!(doc.job.model("clamp").is_none());
+    assert_eq!(doc.setup(&setup).unwrap().fixtures.len(), fixtures);
+}

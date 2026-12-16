@@ -57,8 +57,9 @@ pub enum FileRequest {
     OpenJobs,
     /// Where to save job `doc`.
     SaveJob(DocId),
-    /// Model files to add to job `doc`, and to setup `setup` when one is named.
-    AddModels(DocId, Option<String>),
+    /// Model files to add to job `doc`, for what they are for: the job, a
+    /// setup's models or its fixtures.
+    AddModels(DocId, crate::document::ModelsFor),
     /// Where model `name` of job `doc` is now.
     Locate(DocId, String),
     /// A machine profile file for machine `name` of the machine library.
@@ -538,7 +539,7 @@ mod tests {
     const EVERY: [FileRequest; 8] = [
         FileRequest::OpenJobs,
         FileRequest::SaveJob(1),
-        FileRequest::AddModels(1, None),
+        FileRequest::AddModels(1, crate::document::ModelsFor::Job),
         FileRequest::Locate(1, String::new()),
         FileRequest::Profile(String::new()),
         FileRequest::OutputFolder(1, String::new()),
@@ -553,7 +554,7 @@ mod tests {
         let names = |r: &FileRequest| r.filters().iter().map(|f| f.name).collect::<Vec<_>>();
         assert_eq!(names(&FileRequest::OpenJobs), [JOBS.name, ALL.name]);
         assert_eq!(
-            names(&FileRequest::AddModels(1, None)),
+            names(&FileRequest::AddModels(1, crate::document::ModelsFor::Job)),
             [MODELS.name, ALL.name]
         );
         assert_eq!(
@@ -602,9 +603,9 @@ mod tests {
             std::fs::create_dir_all(d).unwrap();
         }
         let mut folders = Folders::default();
-        assert_eq!(folders.start(&FileRequest::AddModels(1, None), None), None);
+        assert_eq!(folders.start(&FileRequest::AddModels(1, crate::document::ModelsFor::Job), None), None);
 
-        let models = FileRequest::AddModels(1, None);
+        let models = FileRequest::AddModels(1, crate::document::ModelsFor::Job);
         folders.remember(
             &models,
             &[downloads.join("jig.STEP"), downloads.join("b.stl")],
@@ -646,7 +647,7 @@ mod tests {
         let models = dir.join("models");
         std::fs::create_dir_all(&models).unwrap();
         let mut folders = Folders::default();
-        let request = FileRequest::AddModels(1, None);
+        let request = FileRequest::AddModels(1, crate::document::ModelsFor::Job);
         folders.remember(&request, &[models.join("part.step")]);
         assert_eq!(folders.start(&request, None), Some(models.clone()));
         std::fs::remove_dir_all(&models).unwrap();
@@ -716,7 +717,7 @@ mod tests {
 
         let mut folders = Folders::default();
         folders.remember(
-            &FileRequest::AddModels(1, None),
+            &FileRequest::AddModels(1, crate::document::ModelsFor::Job),
             &[PathBuf::from("/home/me/Downloads/jig.STEP")],
         );
         folders.remember(
@@ -867,7 +868,7 @@ mod tests {
             ))
         );
 
-        dialog.open(FileRequest::AddModels(3, None));
+        dialog.open(FileRequest::AddModels(3, crate::document::ModelsFor::Job));
         let (send, answer) = mpsc::channel::<Answer>();
         assert_eq!(dialog.step(|_| None, |_| Ok(answer)), None);
         drop(send);
@@ -875,7 +876,7 @@ mod tests {
         assert_eq!(
             failed,
             Some(Finished::Failed(
-                FileRequest::AddModels(3, None),
+                FileRequest::AddModels(3, crate::document::ModelsFor::Job),
                 "the file dialog stopped without an answer".into()
             ))
         );

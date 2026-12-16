@@ -10,7 +10,7 @@ use eframe::egui;
 
 use super::App;
 use super::prompts::Answer;
-use crate::document::Level;
+use crate::document::{Level, ModelsFor};
 use crate::properties::size_text;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -30,8 +30,8 @@ pub(crate) struct Asked {
     pub doc: DocId,
     /// The file.
     pub path: PathBuf,
-    /// The setup whose panel it was added from, which takes it too.
-    pub setup: Option<String>,
+    /// What it is added for: the job, a setup's models or its fixtures.
+    pub into: ModelsFor,
     /// Its bodies, in order.
     pub bodies: Vec<StepBody>,
 }
@@ -108,35 +108,42 @@ pub(crate) fn question(
     )
 }
 
+/// What the log says of models `names` added for `into`.
+fn added_said(names: &[String], into: &ModelsFor) -> String {
+    let names = names.join(", ");
+    match into {
+        ModelsFor::Fixtures(setup) => format!("added {names}, each a fixture of setup '{setup}'"),
+        ModelsFor::Job | ModelsFor::Setup(_) => format!("added {names}"),
+    }
+}
+
 impl App {
-    /// Add model files `paths` to job `id`, and to its setup `setup` too where
-    /// they were added from one. A STEP file may hold several parts: its
-    /// bodies are listed first, by the worker, to ask how to add it; any
-    /// other file is one model, added at once.
+    /// Add model files `paths` to job `id` for `into`: the job, a setup's
+    /// models or its fixtures ([`ModelsFor`]). A STEP file may hold several
+    /// parts: its bodies are listed first, by the worker, to ask how to add
+    /// it, what it is for carried with it; any other file is one model, added
+    /// at once.
     pub(super) fn add_model_files(
         &mut self,
         ctx: &egui::Context,
         id: DocId,
         paths: Vec<PathBuf>,
-        setup: Option<String>,
+        into: ModelsFor,
     ) {
         let (step, others): (Vec<PathBuf>, Vec<PathBuf>) =
             paths.into_iter().partition(|p| is_step(p));
         for path in step {
             let task = Task::Bodies {
                 path: path.clone(),
-                setup: setup.clone(),
+                into: into.clone(),
             };
             self.worker.start(ctx, id, task, Request::Bodies { path });
         }
         if !others.is_empty()
             && let Some(doc) = self.find(id)
         {
-            let names = doc.add_models(&others);
-            if let Some(setup) = setup {
-                doc.include_models(&setup, &names);
-            }
-            doc.note(Level::Info, format!("added {}", names.join(", ")));
+            let names = doc.add_models_for(&others, &into);
+            doc.note(Level::Info, added_said(&names, &into));
         }
     }
 
@@ -145,7 +152,7 @@ impl App {
     #[cfg(all(test, feature = "ui-snapshots"))]
     pub fn add_models_for_snapshot(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>) {
         if let Some(id) = self.docs.get(self.active).map(|d| d.id) {
-            self.add_model_files(ctx, id, paths, None);
+            self.add_model_files(ctx, id, paths, ModelsFor::Job);
         }
     }
 
@@ -239,21 +246,18 @@ impl App {
         }
     }
 
-    /// Add file `asked` to its job as chosen, to its setup too where it was
-    /// added from one, and say so.
+    /// Add file `asked` to its job as chosen, for what it was added for, and
+    /// say so.
     pub(super) fn add_asked(&mut self, asked: &Asked, choice: Choice) {
         let Some(doc) = self.find(asked.doc) else {
             return;
         };
         let names = match choice {
-            Choice::Whole => doc.add_models(std::slice::from_ref(&asked.path)),
-            Choice::Parts => doc.add_parts(&asked.path, &asked.bodies),
+            Choice::Whole => doc.add_models_for(std::slice::from_ref(&asked.path), &asked.into),
+            Choice::Parts => doc.add_parts_for(&asked.path, &asked.bodies, &asked.into),
             Choice::Cancel => return,
         };
-        if let Some(setup) = &asked.setup {
-            doc.include_models(setup, &names);
-        }
-        doc.note(Level::Info, format!("added {}", names.join(", ")));
+        doc.note(Level::Info, added_said(&names, &asked.into));
     }
 
     /// The first file waiting on its question, not added: its question was

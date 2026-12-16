@@ -91,7 +91,7 @@ fn models_offer_files_or_a_shape() {
     assert_eq!(made.shape.map(|s| s.kind()), Some("cone"));
     press(&mut h, "add models or a shape");
     press(&mut h, "Add models…");
-    assert_eq!(h.state().1, [BrowserAction::AddModels]);
+    assert_eq!(h.state().1, [BrowserAction::AddModels(ModelsFor::Job)]);
 }
 
 /// A layout's groups each have a +: Stocks' adds a stock at once; Models'
@@ -111,7 +111,7 @@ fn a_layouts_groups_offer_a_stock_or_a_model() {
         "the jig's one model is in its layout already"
     );
     press(&mut h, "Add model files…");
-    assert_eq!(h.state().1, [BrowserAction::AddModels]);
+    assert_eq!(h.state().1, [BrowserAction::AddModels(ModelsFor::Job)]);
     assert_eq!(h.state().0.selection, Selection::Layout("block".into()));
 }
 
@@ -295,4 +295,17 @@ fn the_plusses_line_up_and_stay_in_sight() {
             );
         }
     }
+}
+
+/// A setup's Fixtures + offers a model from a file, which asks for model
+/// files to be fixtures of that setup.
+#[test]
+fn the_fixtures_plus_offers_a_model_from_a_file() {
+    let mut h = tree(360.0);
+    press(&mut h, "add a fixture");
+    press(&mut h, "Model from a file…");
+    assert_eq!(
+        h.state().1,
+        [BrowserAction::AddModels(ModelsFor::Fixtures("top".into()))]
+    );
 }

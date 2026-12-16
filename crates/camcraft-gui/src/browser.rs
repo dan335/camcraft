@@ -27,11 +27,12 @@ use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
 use crate::document::{
-    Carry, Document, Level, ModelSlot, NewFixture, OpStatus, Selection, Status, nothing_to_generate,
+    Carry, Document, Level, ModelSlot, ModelsFor, NewFixture, OpStatus, Selection, Status,
+    nothing_to_generate,
 };
 use crate::help::{Help as _, topics};
 use crate::progress;
-use crate::properties::output_dot;
+use crate::properties::{FixtureAdd, output_dot};
 use crate::ui::file_manager;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -57,8 +58,9 @@ pub enum BrowserAction {
     ShowLog,
     /// Show setup `name`, and open its checks.
     ShowChecks(String),
-    /// Pick model files to add.
-    AddModels,
+    /// Pick model files to add, for what they are for: the job, or a
+    /// setup's fixtures.
+    AddModels(ModelsFor),
     /// Find model `name`'s file.
     Locate(String),
     /// Show model `name`'s file in the system's file manager.
@@ -567,7 +569,9 @@ fn models(
     actions: &RefCell<Vec<BrowserAction>>,
 ) {
     let adds = |ui: &mut egui::Ui| {
-        item(ui, "Add models…", actions, || BrowserAction::AddModels);
+        item(ui, "Add models…", actions, || {
+            BrowserAction::AddModels(ModelsFor::Job)
+        });
         // The shapes the job makes, the box first.
         item(ui, "Add box", edits, || Edit::AddBox);
         for shape in Shape::ALL {
@@ -921,7 +925,9 @@ fn model_adds(
         edits
             .borrow_mut()
             .push(Edit::Select(Selection::Layout(l.name.clone())));
-        actions.borrow_mut().push(BrowserAction::AddModels);
+        actions
+            .borrow_mut()
+            .push(BrowserAction::AddModels(ModelsFor::Job));
         ui.close();
     }
 }
@@ -1223,7 +1229,7 @@ fn setup(
         edits.borrow_mut().push(edit);
     }
     look::body(ui, id, drawn.line, |ui| {
-        setup_groups(ui, d, (k, s), edits, m);
+        setup_groups(ui, d, (k, s), (edits, actions), m);
     });
 }
 
@@ -1236,7 +1242,7 @@ fn setup_groups(
     ui: &mut egui::Ui,
     d: &Document,
     (k, s): (usize, &Setup),
-    edits: &RefCell<Vec<Edit>>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
     m: Measure,
 ) {
     let name = &s.name;
@@ -1289,9 +1295,18 @@ fn setup_groups(
     });
 
     let add_fixture = |ui: &mut egui::Ui| {
-        if let Some(new) = crate::properties::add_fixture_menu(ui, d, m, name) {
-            edits.borrow_mut().push(Edit::AddFixture(name.clone(), new));
-            ui.close();
+        match crate::properties::add_fixture_menu(ui, d, m, name) {
+            Some(FixtureAdd::New(new)) => {
+                edits.borrow_mut().push(Edit::AddFixture(name.clone(), new));
+                ui.close();
+            }
+            Some(FixtureAdd::FromFile) => {
+                actions
+                    .borrow_mut()
+                    .push(BrowserAction::AddModels(ModelsFor::Fixtures(name.clone())));
+                ui.close();
+            }
+            None => {}
         }
     };
     let row = group("tree setup fixtures", "Fixtures", s.fixtures.len())

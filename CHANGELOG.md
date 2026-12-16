@@ -6,6 +6,13 @@ the same notes at more length.
 
 ## Unreleased
 
+**A fixture from a model file.** The + beside a setup's Fixtures, and the
+Fixtures tab's Add, offer *Model from a file…*. It opens the same dialog as
+Add models. Each file chosen is added to the job as a model and made a
+fixture of that setup, where its file puts it. It is not laid in a layout,
+and the setup does not machine it. A STEP file of several parts asks first,
+as adding models does. No program changes.
+
 **Select several rows in the tree.** Ctrl+click adds a row to the selection
 or takes it out, and Shift+click selects every row from the one last
 clicked. Rows of one kind under one parent go together: the job's models,

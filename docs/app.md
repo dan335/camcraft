@@ -202,8 +202,8 @@ same words as the row's right-click menu: Models' *Add models…*, *Add
 box*, *Add cylinder*, *Add tube*, *Add cone*, *Add sphere*, *Add dome* and
 *Add wedge*, a layout's Models' the job's models it does not lay and *Add model
 files…*, a setup's Operations the groups of operations, its Fixtures'
-*Box*, *Cylinder* and the models that can be a fixture, as the Fixtures
-tab's **Add** offers.
+*Box*, *Cylinder*, the models that can be a fixture and *Model from a
+file…*, as the Fixtures tab's **Add** offers.
 In a narrow tree the name wins: the second-rank words give way, the
 leftmost first, and what gave way is said on hovering the row; only then is
 a long name shortened, and never under the +. From the keyboard, Space or
@@ -728,8 +728,14 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     clearance are marked when changed and put back with ↺; the size and
     where it stands have no default, as in the job file. **Add** offers
     *Box* (a hold-down clamp, 50 by 25 mm, or 2 by 1 in in a job in inches),
-    *Cylinder* (25 mm or 1 in across) and the
-    models the job takes; a new box or cylinder stands with its middle on the
+    *Cylinder* (25 mm or 1 in across), the
+    models the job takes, and *Model from a file…*, which opens the dialog
+    that adds models and makes each file chosen a model of the job and a
+    fixture of this setup, standing where its file puts it, laid in no
+    layout and not machined; a STEP file of several parts asks first, as
+    adding models does, and each part it makes is a fixture. The last one
+    added is selected, and undo takes them away as it does models added. A new box or
+    cylinder stands with its middle on the
     stock's left side halfway along it, so it is seen at once. Each card has
     **Duplicate**, the copy put after it and, where it stands against one
     side, against the other, as clamps come in pairs; and **Delete**. Each of

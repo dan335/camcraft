@@ -583,13 +583,13 @@ impl App {
                 // ([`prompts`]), in place of what was said last.
                 Err(e) => self.opening = Some(opening::OpenFailed::new(path, &e)),
             },
-            (Task::Bodies { path, setup }, Reply::Bodies(listed)) => {
+            (Task::Bodies { path, into }, Reply::Bodies(listed)) => {
                 // One body, or a file that could not be listed, is added
                 // whole: loading it says what is wrong with it, as ever.
                 let asked = parts::Asked {
                     doc: id,
                     path,
-                    setup,
+                    into,
                     bodies: listed.unwrap_or_default(),
                 };
                 if asked.bodies.len() > 1 {
@@ -910,7 +910,7 @@ impl App {
                 }
                 self.checks_open = true;
             }
-            BrowserAction::AddModels => self.dialog.open(FileRequest::AddModels(id, None)),
+            BrowserAction::AddModels(into) => self.dialog.open(FileRequest::AddModels(id, into)),
             BrowserAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
             BrowserAction::Show(name) => self.show_model(id, &name),
             BrowserAction::Generate(name) => self.generate(ctx, &name),
@@ -957,7 +957,7 @@ impl App {
                         ctx.request_repaint();
                     }
                 }
-                PropAction::AddModels(setup) => self.dialog.open(FileRequest::AddModels(id, setup)),
+                PropAction::AddModels(into) => self.dialog.open(FileRequest::AddModels(id, into)),
                 PropAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
                 PropAction::OutputFolder(output) => {
                     self.dialog.open(FileRequest::OutputFolder(id, output));
@@ -1142,7 +1142,7 @@ impl App {
                     }
                 }
             }
-            FileRequest::AddModels(id, setup) => self.add_model_files(ctx, id, paths, setup),
+            FileRequest::AddModels(id, into) => self.add_model_files(ctx, id, paths, into),
             FileRequest::Locate(id, name) => {
                 if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
                     doc.locate_model(&name, path);
