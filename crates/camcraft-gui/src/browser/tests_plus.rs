@@ -95,21 +95,22 @@ fn models_offer_files_or_a_shape() {
 }
 
 /// A layout's groups each have a +: Stocks' adds a stock at once; Models'
-/// opens a menu of the job's models it does not lay, none here, the jig's
-/// one model being laid in it, and of model files, which go into the
-/// layout, chosen for them.
+/// opens a menu of every model of the job, the jig's one model too though
+/// the layout lays it already, as a layout may lay a model again (decision
+/// 0114), and of model files, which go into the layout, chosen for them.
 #[test]
 fn a_layouts_groups_offer_a_stock_or_a_model() {
     let mut h = tree(360.0);
     press(&mut h, "New stock");
     assert_eq!(h.state().0.job.layouts[0].stocks.len(), 2);
+    let rows = h.get_all_by_label("sled_base").count();
     press(&mut h, "add a model");
-    assert!(
-        h.get_by_label("No other model")
-            .accesskit_node()
-            .is_disabled(),
-        "the jig's one model is in its layout already"
+    assert_eq!(
+        h.get_all_by_label("sled_base").count(),
+        rows + 1,
+        "the jig's one model is offered though its layout lays it"
     );
+    assert!(h.query_by_label("No model").is_none());
     press(&mut h, "Add model files…");
     assert_eq!(h.state().1, [BrowserAction::AddModels(ModelsFor::Job)]);
     assert_eq!(h.state().0.selection, Selection::Layout("block".into()));

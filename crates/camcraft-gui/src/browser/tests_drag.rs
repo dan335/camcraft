@@ -334,23 +334,6 @@ fn a_wrong_row_takes_nothing() {
     let_go(&mut h, onto);
     assert_eq!(h.state().job, before);
 
-    // The job's model onto the layout it is laid in already.
-    let notes = h.state().log.len();
-    let from = nth(&h, "p", 0).center();
-    let onto = nth(&h, "Layout 1", 0).center();
-    carry_to(&mut h, from, onto);
-    assert_eq!(
-        h.output().platform_output.cursor_icon,
-        egui::CursorIcon::NotAllowed
-    );
-    let_go(&mut h, onto);
-    assert_eq!(h.state().job, before);
-    assert_eq!(h.state().log.len(), notes + 1);
-    assert_eq!(
-        last_note(&h),
-        "Nothing moved: layout 'Layout 1' has model 'p' already: a layout has each model once."
-    );
-
     // A stock among its own layout's: their order is kept, and said.
     h.state_mut().add_stock("Layout 2");
     h.run_steps(2);
@@ -362,6 +345,32 @@ fn a_wrong_row_takes_nothing() {
         last_note(&h),
         format!("Nothing moved: {}.", drag::STOCKS_KEEP_ORDER)
     );
+}
+
+/// The job's model dropped on a layout that lays it already lays another
+/// part of it there, set clear of the first as Duplicate sets one, and
+/// chooses it (decision 0114).
+#[test]
+fn a_model_dropped_on_its_layout_lays_another_part() {
+    let mut h = tree();
+    let from = nth(&h, "p", 0).center();
+    let onto = nth(&h, "Layout 1", 0).center();
+    carry_to(&mut h, from, onto);
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        egui::CursorIcon::Grabbing
+    );
+    let_go(&mut h, onto);
+    let parts = &h.state().job.layouts[0].parts;
+    assert_eq!(
+        parts.iter().map(|p| p.model.as_str()).collect::<Vec<_>>(),
+        ["p", "p"]
+    );
+    assert!(
+        parts[1].transform.position[0] > parts[0].transform.position[0] + 20.0,
+        "the second part stands clear of the first along X"
+    );
+    assert_eq!(h.state().selection, Selection::Part("Layout 1".into(), 1));
 }
 
 /// A folded group carried over opens after a rest, and what is carried goes
