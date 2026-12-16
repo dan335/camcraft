@@ -40,7 +40,7 @@ use crate::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{TabParams, add_tabs};
 use crate::path::tangent::fit_tangent_arcs;
-use crate::path::toolpath::{Move, MoveRole, Toolpath};
+use crate::path::toolpath::{Lay, Move, MoveRole, Toolpath};
 use crate::path::trim::within_heights;
 use crate::path::walls::WallGrain;
 use crate::setup::features::{Chain, FeatureError, Picking, picked_chains};
@@ -50,7 +50,9 @@ use crate::strategy::adaptive::{
     AdaptiveParams, AdaptiveReport, Shallow, adaptive_clear, adaptive_rough, peak_heights,
 };
 use crate::strategy::curve::Curve as Picked;
-use crate::strategy::drilling::{DrillParams, DrillReport, Hole, drill, holes, nearest_first};
+use crate::strategy::drilling::{
+    DrillParams, DrillReport, Hole, drill, drill_hole, holes, nearest_first,
+};
 use crate::strategy::face::{FaceParams, Held, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
 use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
@@ -87,7 +89,7 @@ mod round;
 pub(super) use clearing::hole_bottom;
 use clearing::{
     Adaptive2dAsked, AdaptiveAsked, AdaptiveShared, adaptive_2d_paths, adaptive_paths, drill_paths,
-    face_paths, planar_paths, pocket_clearing_paths,
+    drilled_from_the_stock, face_paths, planar_paths, pocket_clearing_paths,
 };
 pub(super) use clearing::{drill_holes, heights_of, planar_areas};
 #[cfg(test)]
@@ -1810,6 +1812,11 @@ pub(super) fn cut_operation(
         Some((kept, after)) => (kept, *after),
         None => (ordered, passes),
     };
+    indexed(name, ordered)?;
+    // A drilling's holes drilled from the top of the stock over each as it
+    // stands, where that is above the rim.
+    let from_the_stock = drilled_from_the_stock(work, ordered, stock, &mut detail)?;
+    let ordered = from_the_stock.as_ref().unwrap_or(ordered);
     indexed(name, ordered)?;
     // Cut by the grain, where it asks: its stretches against it turned to
     // climb where it cuts both ways, and fed slower, read on the material it

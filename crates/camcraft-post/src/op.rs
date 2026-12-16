@@ -463,6 +463,7 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
     let hole = Hole {
         at,
         top: retract - RETRACT_GAP,
+        start: retract - RETRACT_GAP,
         bottom,
         radius: 0.0,
         through: false,

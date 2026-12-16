@@ -126,6 +126,7 @@ fn pecks_back_out_between() {
     let hole = Hole {
         at: dvec2(1.0, 2.0),
         top: 10.0,
+        start: 10.0,
         bottom: 4.0,
         radius: 3.0,
         through: false,
@@ -239,6 +240,7 @@ fn holes_are_drilled_nearest_first() {
     let at = |x: f64| Hole {
         at: dvec2(x, 0.0),
         top: 1.0,
+        start: 1.0,
         bottom: 0.0,
         radius: 1.0,
         through: false,
@@ -279,6 +281,7 @@ fn deep(depth: f64) -> Hole {
     Hole {
         at: dvec2(0.0, 0.0),
         top: 0.0,
+        start: 0.0,
         bottom: -depth,
         radius: 3.0,
         through: false,

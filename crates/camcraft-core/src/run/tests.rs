@@ -377,10 +377,20 @@ fn kept_to_plateau(keep: &str, containment: crate::job::Containment) -> (Job, Bo
 /// 8 mm drill in pecks: one hole, drilled to the model's bottom, each peck
 /// backing out, and the result verifies.
 fn drilled(peck: Option<f64>) -> (SetupResult, Job) {
+    drilled_under(2.0, peck)
+}
+
+/// [`drilled`], the stock standing `over` mm over the plate's top, the
+/// hole's rim.
+fn drilled_under(over: f64, peck: Option<f64>) -> (SetupResult, Job) {
     use crate::job::{FeatureRef, ToolSpec};
     use crate::setup::features::find_edge;
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
-    let mut job: Job = toml::from_str(JOB).unwrap();
+    let mut job: Job = toml::from_str(&JOB.replace(
+        "margin = [1.0, 1.0, 2.0]",
+        &format!("margin = [1.0, 1.0, {over}]"),
+    ))
+    .unwrap();
     job.tools.insert(
         "drill".into(),
         toml::from_str::<ToolSpec>("kind = \"drill\"\ndiameter = 8.0\nnumber = 3\n").unwrap(),
@@ -434,6 +444,44 @@ fn a_hole_is_drilled_through_in_pecks() {
     assert!(retracts >= 3, "{retracts} retracts");
     assert!(result.is_clean(), "{:?}", result.warnings());
     assert!(result.verify.gouged == 0);
+}
+
+/// Under 6 mm of stock over the plate's top, nothing facing it first, the
+/// hole is drilled from the stock's top, not its rim: its R plane 2 mm over
+/// the stock, which every peck backs out to, and the first peck 3 mm into
+/// the stock, each after it 3 mm on, the last to the bottom. The report says
+/// where it started, and its rim.
+#[test]
+fn a_hole_under_stock_is_drilled_from_the_stocks_top() {
+    use crate::path::toolpath::MoveRole;
+    let (result, _) = drilled_under(6.0, Some(3.0));
+    let op = &result.operations[0];
+    let StrategyDetail::Drill(report) = &op.detail else {
+        panic!("reported {:?}", op.detail);
+    };
+    let hole = report.holes[0];
+    let stock_top = result.heights.stock_top;
+    assert!((stock_top - 11.0).abs() < 1e-6, "{stock_top}");
+    assert!((hole.top - 5.0).abs() < 1e-6, "{hole:?}");
+    assert!((hole.start - stock_top).abs() < 1e-4, "{hole:?}");
+    let moves = op.path.moves();
+    let plunges: Vec<f64> = moves
+        .iter()
+        .filter(|m| m.role == MoveRole::Plunge && m.to.truncate().length() < 1e-6)
+        .map(|m| m.to.z)
+        .collect();
+    assert!((plunges[0] - (stock_top - 3.0)).abs() < 1e-4, "{plunges:?}");
+    // The pecks' retracts, out of the hole, not the link's on up from there.
+    let retracts: Vec<f64> = moves
+        .windows(2)
+        .filter(|w| w[1].role == MoveRole::Retract && w[0].to.z < hole.start)
+        .map(|w| w[1].to.z)
+        .collect();
+    assert!(retracts.len() >= 4, "{retracts:?}");
+    for z in retracts {
+        assert!((z - (stock_top + 2.0)).abs() < 1e-4, "backs out to {z}");
+    }
+    assert!(result.is_clean(), "{:?}", result.warnings());
 }
 
 /// The plate's hole goes through it, and drilled it is reported so; spotted,

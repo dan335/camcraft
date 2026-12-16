@@ -808,17 +808,8 @@ pub(super) fn drill_paths(
         )));
     };
     let width = r.tool.diameter;
-    let (peck, by_depth) = match pecks {
-        Pecks::Off => (None, None),
-        Pecks::Each(p) => (Some(p), None),
-        Pecks::ByDepth { peck, diameter } => (Some(peck), Some(diameter)),
-    };
-    let params = DrillParams {
-        peck,
-        by_depth,
-        feed: r.feeds.plunge,
-        retract_feed: r.feeds.retract,
-    };
+    let params = drill_params(pecks, r);
+    let by_depth = params.by_depth;
     // How deep each is drilled: a spot's depth, or past a hole through.
     let spot_depth = match spot {
         Some(s) => Some(s.depth.ok_or_else(|| {
@@ -892,6 +883,80 @@ pub(super) fn drill_paths(
     };
     let count = report.holes.len() as u64;
     Ok((path, count, StrategyDetail::Drill(report)))
+}
+
+/// How a drilling that resolved to `r` drills each hole, pecking as `pecks`
+/// says.
+fn drill_params(pecks: Pecks, r: &Resolved) -> DrillParams {
+    let (peck, by_depth) = match pecks {
+        Pecks::Off => (None, None),
+        Pecks::Each(p) => (Some(p), None),
+        Pecks::ByDepth { peck, diameter } => (Some(peck), Some(diameter)),
+    };
+    DrillParams {
+        peck,
+        by_depth,
+        feed: r.feeds.plunge,
+        retract_feed: r.feeds.retract,
+    }
+}
+
+/// `ordered`, a drilling's holes as its report `detail` gives them, each
+/// started from the top of `stock`, as it stands before the operation, over
+/// it, where that is above its rim by more than the
+/// tolerance: stock left over the rim, as where nothing faced it, is drilled
+/// through from its top, its R plane the gap over that and its pecks
+/// counted from there, as from the rim where the stock is no higher. The
+/// holes the report gives start there too. `None` where every hole starts at
+/// its rim.
+///
+/// The stock is as it stands before the operation: a facing before it
+/// has taken its top down, and a drilling before it has made the hole.
+pub(super) fn drilled_from_the_stock(
+    work: &Work<'_>,
+    ordered: &Toolpath,
+    stock: &Stock,
+    detail: &mut StrategyDetail,
+) -> Result<Option<Toolpath>, RunError> {
+    let (StrategyDetail::Drill(report), Own::Drill { pecks, .. }) = (detail, work.resolved.own)
+    else {
+        return Ok(None);
+    };
+    let tolerance = work.job.tolerance;
+    // What the tool meets coming down over the hole: what stands within its
+    // radius of the axis.
+    let radius = work.tool.cutter_radius();
+    let mut raised = false;
+    for h in &mut report.holes {
+        let over = highest_under(stock.top(), h.at, h.at, radius).top;
+        if let Some(z) = over.filter(|&z| z > h.top + tolerance) {
+            h.start = z;
+            raised = true;
+        }
+    }
+    if !raised {
+        return Ok(None);
+    }
+    let params = drill_params(pecks, work.resolved);
+    let name = work.name;
+    let mut out = Toolpath::new();
+    for pass in ordered.pass_list() {
+        let hole = pass
+            .facts
+            .target
+            .filter(|_| pass.facts.lay == Some(Lay::Other))
+            .and_then(|i| {
+                let i = usize::try_from(i).ok()?;
+                Some((i, report.holes.get(i)?))
+            });
+        match hole {
+            Some((i, h)) => {
+                drill_hole(&mut out, i, h, params.pecks(h), &params).map_err(in_op(name))?;
+            }
+            None => out.append_pass(pass)?,
+        }
+    }
+    Ok(Some(out))
 }
 
 /// The round edges of every copy of the setup's models that lie level as the

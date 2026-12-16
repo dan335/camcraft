@@ -1541,10 +1541,10 @@ linking = {{ entry = "ramp" }}
     assert!(reads_back_for_every_post(&job, 0, &ran) > 50);
 }
 
-/// Under stock standing 5 mm over the holes' rims, a cycle's R plane is
-/// where the path stops coming down at rapid, a safe distance over the
-/// stock, and not the drilling's own, 2 mm over the rim and so 3 mm into the
-/// stock, where a cycle from it would rapid.
+/// Under stock standing 5 mm over the holes' rims, each hole is drilled
+/// from the stock's top, its R plane 2 mm over that and not over the rim,
+/// 3 mm into the stock; a cycle's R plane is where the path stops coming
+/// down at rapid, the same, and nothing posted rapids into the stock.
 #[test]
 fn a_cycle_rapids_no_lower_than_the_path_over_stock_above_the_rim() {
     let text = format!(
@@ -1599,9 +1599,16 @@ linking = {{ plunge_feed = 300.0 }}
     let StrategyDetail::Drill(report) = &op.detail else {
         unreachable!("a drilling: {:?}", op.detail);
     };
-    // The drilling's own R plane, 2 mm over the rims, is in the stock.
+    // The drilling's own R plane, 2 mm over the stock, not over the rims.
     let stock_top = 25.0;
-    assert!(report.holes.iter().all(|h| h.retract() < stock_top - 1.0));
+    assert!(
+        report
+            .holes
+            .iter()
+            .all(|h| (h.start - stock_top).abs() < 1e-3 && (h.top - 20.0).abs() < 1e-6),
+        "{:?}",
+        report.holes
+    );
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
     let (text, _) = program(op, 54, &WorkZero::default(), &profile, "01-drill").unwrap();

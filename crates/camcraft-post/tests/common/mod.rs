@@ -95,6 +95,7 @@ pub fn holes() -> [Hole; 3] {
     let hole = |x: f64, y: f64| Hole {
         at: dvec2(x, y),
         top: 5.0,
+        start: 5.0,
         bottom: -1.5,
         radius: 3.0,
         through: false,

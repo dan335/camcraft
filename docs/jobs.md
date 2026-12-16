@@ -1018,7 +1018,11 @@ selection = { faces = [{ model = "part", index = 12, at = [-47.0, 35.0, 10.0] }]
 
 **Drilling** (`"drill"`) drills each hole picked by its round top rim
 straight down to its bottom, where its round wall ends, or to a picked bottom
-rim or a Bottom height. Its keys
+rim or a Bottom height. It starts from the rim, or, where stock stands over
+the rim as the operation starts (nothing faced it, or a facing left some),
+from the top of that stock over the hole: it feeds down from 2 mm over
+where it starts, backs out to there between pecks, and counts its pecks
+down from where it starts. Its keys
 ([decision 0083](decisions/0083-metals.md), stage 7, for the last four):
 
 - `peck`: how deep each peck goes, backing out of the hole between them to

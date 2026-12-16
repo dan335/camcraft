@@ -73,6 +73,11 @@ pub struct Hole {
     pub at: DVec2,
     /// The height it starts at: its rim.
     pub top: f64,
+    /// The height the drill starts drilling from: its rim, or the top of the
+    /// stock over it where stock is left over the rim
+    /// (`run::operation::drilled_from_the_stock`). Its R plane is
+    /// [`RETRACT_GAP`] over this, and its pecks are counted down from it.
+    pub start: f64,
     /// The height the drill's tip goes down to.
     pub bottom: f64,
     /// Its radius, from the picked rim.
@@ -83,14 +88,15 @@ pub struct Hole {
 }
 
 impl Hole {
-    /// The height a drill feeds down from and backs out to: the R plane.
+    /// The height a drill feeds down from and backs out to: the R plane,
+    /// [`RETRACT_GAP`] over where it starts.
     pub fn retract(&self) -> f64 {
-        self.top + RETRACT_GAP
+        self.start + RETRACT_GAP
     }
 
-    /// How deep it is from its rim, in millimetres.
+    /// How deep it is drilled from where it starts, in millimetres.
     pub fn depth(&self) -> f64 {
-        self.top - self.bottom
+        self.start - self.bottom
     }
 }
 
@@ -296,6 +302,7 @@ pub fn holes(
                 Ok(Hole {
                     at,
                     top,
+                    start: top,
                     bottom,
                     radius,
                     through,
@@ -424,7 +431,7 @@ fn pass_down(
     // whole `k` pecks down, the last to the bottom.
     for k in 1..=count {
         let depth = match step {
-            Some(p) if k < count => h.top - f64::from(k) * p,
+            Some(p) if k < count => h.start - f64::from(k) * p,
             _ => h.bottom,
         };
         path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;

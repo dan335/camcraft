@@ -54,6 +54,14 @@ straight up. Before, it gave only the second, which beside a wall is the
 wall's height: a cut 0.002 mm into a wall read as 7.950 mm. A program changes
 only where its rings pass such a corner.
 
+**Holes under stock are drilled from the stock's top.** Where stock stood
+over a hole's rim, as when nothing faced it first, a drilling counted its
+pecks from the rim and backed out to 2 mm over it, still inside the stock:
+under 6 mm of stock, the first peck was 9 mm deep in one feed. Now each hole
+is drilled from the top of the stock over it as the operation starts, and
+backs out to 2 mm over that. A program changes only where stock stands over
+a rim.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel
