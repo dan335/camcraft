@@ -248,7 +248,7 @@ impl App {
                     doc.note(
                         Level::Info,
                         format!(
-                            "removed {}, which NC program '{output}' no longer writes",
+                            "deleted {}, which NC program '{output}' no longer writes",
                             path.display()
                         ),
                     );

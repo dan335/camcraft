@@ -240,13 +240,13 @@ name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
 layout*; a layout for *New stock*, *Add model* (any of the job's models, or
 model files, which go into it), *Duplicate*, *Place in*
-a setup, *Move up*, *Move down* and *Remove*;
+a setup, *Move up*, *Move down* and *Delete*;
 its Stocks for *New stock* and its Models for what its + offers; a stock to
 duplicate it, move or copy it to another layout (*Move to*, *Copy to*) or
-remove it; a layout's model to move or copy it to another layout, for
+delete it; a layout's model to move or copy it to another layout, for
 *Duplicate* or for *Take out of layout*; one of the job's models for *Lay in* a layout, *Move
 up* and *Move down*; a setup's Operations for what its + offers, its
-Fixtures for the same, and a fixture to duplicate or remove it, as its card
+Fixtures for the same, and a fixture to duplicate or delete it, as its card
 does.
 Selecting a fixture shows its setup's panel on the Fixtures tab, its card
 brought into sight and its fixture lit in the view. Selecting a model under Models
@@ -285,7 +285,7 @@ for each. Its dot is whichever of its runs asks most to be looked at, and in its
 second rank the tree says which machine's run the view shows (*on router*). A right-click
 selects its row, as a click does, then opens its menu, so the panel and the
 view are what the menu's command is about; the menu adds, duplicates, moves
-up or down, removes, and turns an operation off or on; a model not found can
+up or down, deletes, and turns an operation off or on; a model not found can
 be found elsewhere. A + selects nothing. The row chosen is lit across the whole tree, with the
 accent down its left edge; a row under the pointer is shaded, more quietly.
 The setup the view shows has its name in SemiBold and its picture in the
@@ -417,24 +417,24 @@ job, in any other layout and wherever else this layout lays it; a setup that hol
 model, and its picks on it go, where none of its places holds it any more.
 *New layout* makes *Layout n* (the next number free) with one stock, *Stock
 1*. *Duplicate* copies a layout with its stocks and its models, each where it
-places it, as *name copy*, after it. *Remove* takes a layout away with its
+places it, as *name copy*, after it. *Delete* deletes a layout with its
 stocks, its models staying in the job; each setup that holds it
 beside other layouts loses the places that hold it, and the log names them.
-A layout that some setup holds and nothing else is not removed: its Remove
+A layout that some setup holds and nothing else is not deleted: its Delete
 is greyed, and the menu and its panel say which setups hold no other, since
 a setup must stand something.
 
-Removing a model removes it however it is used: it is taken out of every
+Deleting a model deletes it however it is used: it is taken out of every
 layout that places it (the log names each layout that loses it) and
 every setup that names it among the models it
 machines, with every pick on it (faces, edges and surface groups'
 faces its operations picked, and a work zero picked on it, which goes back to
 the design's own zero), and out of every stock that names it (a box placed
 against it is placed against the rest it names, or, naming none, around the
-layout's models; a sheet no longer lays it, nor its copies). Removing a stock
+layout's models; a sheet no longer lays it, nor its copies). Deleting a stock
 takes it out of its layout; the models its sheet laid stand where their
 transforms put them, one copy each, and the log names them. Either is one
-edit, which one undo puts back whole, and the log says what was removed and
+edit, which one undo puts back whole, and the log says what was deleted and
 what it was taken out of. A setup left with no model, or no stock, says so and
 generates nothing until it has one again.
 
@@ -588,7 +588,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   Enter or Space presses them.
 - **Layout**: its name, how many stocks and models it has, **Add model**, a
   choice of the job's models it does not hold, and *New stock*,
-  *Duplicate* and *Remove* (greyed, with why under it, while a setup holds
+  *Duplicate* and *Delete* (greyed, with why under it, while a setup holds
   it and no other layout), and which setups hold it. **Layouts**, the
   group, has *New layout*.
 - **Stock**: one of its layout's, laid out as the tool library lays out a
@@ -667,7 +667,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   - *Models*: **Models machined**, a card of the models of every layout it
     holds, each once, that it machines, each with a remove button but
     the last, since a setup machines something; a model taken out takes its
-    picks in the setup with it, as removing it from the job does. It holds
+    picks in the setup with it, as deleting it from the job does. It holds
     at every place: a model machined is machined at each place whose layout
     has it, and with more than one place a line under the card says so. Add
     lists its layouts' others; **Select in view…** picks them in the view,
@@ -712,7 +712,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     models the job takes; a new box or cylinder stands with its middle on the
     stock's left side halfway along it, so it is seen at once. Each card has
     **Duplicate**, the copy put after it and, where it stands against one
-    side, against the other, as clamps come in pairs; and **Remove**. Each of
+    side, against the other, as clamps come in pairs; and **Delete**. Each of
     these is one step to undo, named for the fixture and the setup (*add
     fixture clamp to setup top*), and a changed fixture puts the setup out
     of date. The card under the pointer, or holding the field being edited,
@@ -721,7 +721,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     it is selected. A fixture added, here or in the tree, is selected, so its
     card shows on this tab; picking one on the stock opens this tab too.
     Another tab chosen while a fixture is selected selects its setup. A
-    model renamed or removed says in the log which fixtures went with it.
+    model renamed or deleted says in the log which fixtures went with it.
   - *Position*, its count the number of places: its **places**, a card
     each, *Place 1*, *Place 2* and on ([decision 0091](decisions/0091-layouts.md)).
     A place is one spot on the bed where the setup stands a layout, one way
@@ -732,7 +732,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     which quarter turn it then stands at; and its **Position**, X, Y and Z,
     how far its blocks are moved on the bed, in the job's unit. A position
     takes a number only: the job keeps no formula for it. The card's
-    **Remove** takes the place away, never the last one (greyed, saying
+    **Delete** deletes the place, never the last one (greyed, saying
     why); its **Duplicate**, and **Add place** under the cards (which copies
     the last place), add a place holding the same layout the same way up,
     moved along X so that its blocks stand 10 mm clear of the rightmost
@@ -1304,7 +1304,7 @@ too, and stops it if it is generating; it stays drawn, out of date, until
 it is made again from what that setup leaves now. A change to it alone
 leaves the setup it starts from as it is. Where that setup did not pass its
 checks, it still runs and plays back from what it left, but fails CC116
-and is not posted ([docs/jobs.md](jobs.md)). Removing that setup starts it
+and is not posted ([docs/jobs.md](jobs.md)). Deleting that setup starts it
 from a fresh block, and the log says so; renaming it is followed. Where that
 setup has none of its operations turned on, it has nothing to generate, so
 there is nothing to start from: the setup does not wait for it, but cannot
@@ -1352,7 +1352,7 @@ file read again, and the machine profile as it was read to write them.
 **A job knows the files it wrote**
 ([decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
 [Whose a file is](jobs.md#whose-a-file-is)). An NC program replaces its own
-files without asking, and removes those of its own it no longer writes, as
+files without asking, and deletes those of its own it no longer writes, as
 after a tool or an order changed, each said in the log. A file is its own
 where the job recorded writing it and it is still as written. Where a
 program would replace any other file, Post asks first. It names each file

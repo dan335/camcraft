@@ -310,7 +310,7 @@ fn tab_to<S>(h: &mut Harness<'_, S>, label: &str) -> bool {
 
 /// Tab through a setup's places, two of them, on its Position tab, as
 /// through an operation's: every number field reached, each place's
-/// layout, way up and position, its Remove and Duplicate and Add place; and
+/// layout, way up and position, its Delete and Duplicate and Add place; and
 /// Space on Add place and Enter on a place's Duplicate each add a place.
 #[test]
 fn tab_goes_through_a_setups_places() {
@@ -331,7 +331,7 @@ fn tab_goes_through_a_setups_places() {
     for label in [
         "\"As drawn\"",
         "\"Turn over\"",
-        "\"Remove\"",
+        "\"Delete\"",
         "\"Duplicate\"",
         "\"Add place\"",
     ] {
@@ -364,7 +364,7 @@ fn tab_goes_through_a_setups_places() {
 }
 
 /// Tab through a layout's panel reaches the part to add, New stock,
-/// Duplicate and Remove; Space on Duplicate makes a copy of it.
+/// Duplicate and Delete; Space on Duplicate makes a copy of it.
 #[test]
 fn tab_goes_through_a_layouts_panel() {
     let (mut doc, _) = job();
@@ -387,7 +387,7 @@ fn tab_goes_through_a_layouts_panel() {
         "\"choose a model\"",
         "\"New stock\"",
         "\"Duplicate\"",
-        "\"Remove\"",
+        "\"Delete\"",
     ] {
         if !steps.iter().any(|(_, s)| s.contains(label)) {
             wrong.push(format!("never reached: {label}"));

@@ -625,7 +625,7 @@ impl Document {
             self.note(
                 Level::Info,
                 format!(
-                    "Removed setup '{name}': {those} started from it, and {starts} from fresh \
+                    "Deleted setup '{name}': {those} started from it, and {starts} from fresh \
                      blocks now."
                 ),
             );
@@ -1009,10 +1009,10 @@ pub(super) fn listed(kind: &str, names: &[String]) -> Option<String> {
 fn removed(kind: &str, name: &str, from: &[Option<String>]) -> String {
     let from: Vec<&str> = from.iter().flatten().map(String::as_str).collect();
     if from.is_empty() {
-        format!("Removed {kind} '{name}'.")
+        format!("Deleted {kind} '{name}'.")
     } else {
         format!(
-            "Removed {kind} '{name}', taking it out of {}.",
+            "Deleted {kind} '{name}', taking it out of {}.",
             from.join(" and ")
         )
     }

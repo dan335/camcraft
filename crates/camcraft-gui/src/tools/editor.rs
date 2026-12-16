@@ -515,7 +515,7 @@ pub fn segments(
                     )
                     .help(topic);
                 }
-                if widgets::icon_button(ui, Icon::X, "remove this section").clicked() {
+                if widgets::icon_button(ui, Icon::X, "delete this section").clicked() {
                     remove = Some(i);
                 }
                 ui.end_row();
@@ -694,7 +694,7 @@ fn presets(
         }
         row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if on && editable {
-                if widgets::icon_button(ui, Icon::Trash, "remove this preset").clicked() {
+                if widgets::icon_button(ui, Icon::Trash, "delete this preset").clicked() {
                     act = Some(PresetAction::Remove(i));
                 }
                 if widgets::icon_button(ui, Icon::Copy, "duplicate this preset").clicked() {

@@ -417,18 +417,18 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
                     Variant::Secondary,
                     Size::Sm,
                     Some(Icon::Trash),
-                    "Remove",
+                    "Delete",
                 )
             })
             .inner
-            .on_hover_text("remove it and its stocks: its models stay in the job");
+            .on_hover_text("deletes it and its stocks: its models stay in the job");
         if remove.clicked() {
             asked = Some(LayoutAsk::Remove);
         }
     });
     if let Some(why) = &kept {
         ui.add_space(theme::SPACE_2);
-        hint(ui, &format!("It cannot be removed: {why}."));
+        hint(ui, &format!("It cannot be deleted: {why}."));
     }
     match asked {
         Some(LayoutAsk::Stock) => {
@@ -441,7 +441,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
             if let Err(why) = doc.remove_layout(name) {
                 doc.note(
                     Level::Warn,
-                    format!("Layout '{name}' was not removed: {why}."),
+                    format!("Layout '{name}' was not deleted: {why}."),
                 );
             }
             return;

@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+**Delete says delete.** The tree's menus, the panels' buttons and the log
+said *Remove* for things that go from the job entirely: a model, a layout, a
+stock, a fixture, a setup's place, a tool's section or preset. They now say
+*Delete*, as setups, operations, variables and NC programs already did.
+*Remove* is kept where a thing leaves one place and stays in another: a
+model taken out of a layout, off a sheet or out of what a setup machines, a
+job off the recent list, faces out of a selection, a formula whose value
+stays. The undo menu says *remove model bowl from layout bed* for a model
+taken out of a layout. No program changes.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare

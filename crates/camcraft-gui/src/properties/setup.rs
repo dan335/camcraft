@@ -420,7 +420,7 @@ fn places(
             Some(&topics::PLACE),
             |ui| {
                 let remove = ui
-                    .add_enabled_ui(!only, |ui| widgets::icon_button(ui, Icon::Trash, "Remove"))
+                    .add_enabled_ui(!only, |ui| widgets::icon_button(ui, Icon::Trash, "Delete"))
                     .inner
                     .on_disabled_hover_text(
                         "A setup needs at least one place, the spot where it cuts a layout",

@@ -276,7 +276,7 @@ fn card(
         ui,
         Some(kind),
         |ui| {
-            if widgets::icon_button(ui, Icon::Trash, "Remove").clicked() {
+            if widgets::icon_button(ui, Icon::Trash, "Delete").clicked() {
                 header = Some(Asked::Remove(name.clone()));
             }
             if widgets::icon_button(ui, Icon::Copy, "Duplicate").clicked() {

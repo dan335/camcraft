@@ -513,7 +513,7 @@ impl Document {
         self.parts.retain(|(l, _), _| l != name);
         self.placing.retain(|(l, _), _| l != name);
         self.select(Selection::Layouts);
-        let mut said = format!("Removed layout '{name}'.");
+        let mut said = format!("Deleted layout '{name}'.");
         if let Some(who) = edit::listed("setup", &losing) {
             said += &format!(" Its places in {who} went with it.");
         }
@@ -801,7 +801,7 @@ impl Document {
             return;
         };
         self.select(Selection::Layout(layout.to_string()));
-        let mut said = format!("Removed stock '{name}' of layout '{layout}'.");
+        let mut said = format!("Deleted stock '{name}' of layout '{layout}'.");
         if let Some(models) = edit::listed("model", &freed) {
             said += &format!(" Its {models} stand where their transforms put them now.");
         }

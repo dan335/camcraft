@@ -608,7 +608,7 @@ fn models(
                             BrowserAction::Locate(m.name.clone())
                         });
                     }
-                    item(ui, "Remove", edits, || Edit::RemoveModel(m.name.clone()));
+                    item(ui, "Delete", edits, || Edit::RemoveModel(m.name.clone()));
                 });
                 drawn.line
             };
@@ -789,7 +789,7 @@ fn layout_menu(
     );
     let kept = d.layout_kept(&l.name);
     ui.add_enabled_ui(kept.is_none(), |ui| {
-        let r = ui.button("Remove");
+        let r = ui.button("Delete");
         if r.clicked() {
             edits.borrow_mut().push(Edit::RemoveLayout(l.name.clone()));
             ui.close();
@@ -903,7 +903,7 @@ fn stock_row(
                     edits,
                 );
             }
-            item(ui, "Remove", edits, || {
+            item(ui, "Delete", edits, || {
                 Edit::RemoveStock(layout.to_string(), stock.to_string())
             });
         });
@@ -1233,7 +1233,7 @@ fn fixture_row(
         item(ui, "Duplicate", edits, || {
             Edit::DuplicateFixture(setup.to_string(), fixture.to_string())
         });
-        item(ui, "Remove", edits, || {
+        item(ui, "Delete", edits, || {
             Edit::RemoveFixture(setup.to_string(), fixture.to_string())
         });
     });
@@ -1875,7 +1875,7 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         }
         Edit::RemoveLayout(l) => {
             if let Err(why) = doc.remove_layout(&l) {
-                doc.note(Level::Warn, format!("Layout '{l}' was not removed: {why}."));
+                doc.note(Level::Warn, format!("Layout '{l}' was not deleted: {why}."));
             }
         }
         Edit::AddPart(l, m) => {

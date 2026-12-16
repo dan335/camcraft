@@ -874,7 +874,7 @@ fn a_start_follows_its_setup() {
     doc.job.validate().unwrap();
 
     let said = format!(
-        "Removed setup 'front': setup '{bottom}' started from it, and starts from fresh blocks now."
+        "Deleted setup 'front': setup '{bottom}' started from it, and starts from fresh blocks now."
     );
     let after = removed_then_undone(&mut doc, |d| d.remove_setup("front"), &said);
     assert_eq!(after.setups.len(), 1);
@@ -1592,7 +1592,7 @@ fn a_model_in_use_is_removed_with_its_picks() {
             d.remove_model("sled_base");
             assert_eq!(d.selection, Selection::Models);
         },
-        "Removed model 'sled_base', taking it out of layout 'block' and setup 'top'.",
+        "Deleted model 'sled_base', taking it out of layout 'block' and setup 'top'.",
     );
     assert!(after.models.is_empty() && after.layouts[0].parts.is_empty());
     assert!(after.setups[0].operations[0].selection.is_empty());
@@ -1611,7 +1611,7 @@ fn a_model_two_setups_machine_is_taken_out_of_both() {
         s.models = vec!["sled_base".into()];
     }
     let said = format!(
-        "Removed model 'sled_base', taking it out of layout 'block' and setups 'top' and '{second}'."
+        "Deleted model 'sled_base', taking it out of layout 'block' and setups 'top' and '{second}'."
     );
     let after = removed_then_undone(&mut doc, |d| d.remove_model("sled_base"), &said);
     assert_eq!(after.setups.len(), 2);
@@ -1633,7 +1633,7 @@ fn a_model_a_stock_is_around_is_taken_out_of_it() {
     let after = removed_then_undone(
         &mut doc,
         |d| d.remove_model("sled_base"),
-        "Removed model 'sled_base', taking it out of layout 'block' and setup 'top'.",
+        "Deleted model 'sled_base', taking it out of layout 'block' and setup 'top'.",
     );
     assert_eq!(after.layouts[0].stocks[0].spec.models(), [copy.as_str()]);
     assert_eq!(after.setups[0].models, [copy]);
@@ -1649,7 +1649,7 @@ fn a_model_on_a_sheet_is_taken_off_it() {
     let after = removed_then_undone(
         &mut doc,
         |d| d.remove_model("block"),
-        "Removed model 'block', taking it out of layout 'sheet' and setup 'top'.",
+        "Deleted model 'block', taking it out of layout 'sheet' and setup 'top'.",
     );
     let parts: Vec<&str> = after.layouts[0].models().collect();
     assert_eq!(parts, ["plate"]);
@@ -1667,7 +1667,7 @@ fn a_stock_is_removed_from_its_layout() {
             d.remove_stock("block", "block");
             assert_eq!(d.selection, Selection::Layout("block".into()));
         },
-        "Removed stock 'block' of layout 'block'.",
+        "Deleted stock 'block' of layout 'block'.",
     );
     assert!(after.layouts[0].stocks.is_empty());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sheet.camcraft");
@@ -1676,7 +1676,7 @@ fn a_stock_is_removed_from_its_layout() {
     let after = removed_then_undone(
         &mut doc,
         |d| d.remove_stock("sheet", "sheet"),
-        "Removed stock 'sheet' of layout 'sheet'. Its models 'plate' and 'block' stand where \
+        "Deleted stock 'sheet' of layout 'sheet'. Its models 'plate' and 'block' stand where \
          their transforms put them now.",
     );
     assert!(after.layouts[0].parts.iter().all(|p| p.sheet.is_none()));

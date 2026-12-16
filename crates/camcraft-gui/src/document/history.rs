@@ -97,7 +97,7 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }
             if let Some(k) = one(&was, &now) {
                 return Some(Change {
-                    what: format!("delete model {} from layout {}", was.get(k)?, a.name),
+                    what: format!("remove model {} from layout {}", was.get(k)?, a.name),
                     at: None,
                 });
             }
@@ -110,6 +110,11 @@ pub fn change(before: &Job, after: &Job) -> Change {
                 Some("delete") => "from",
                 _ => "in",
             };
+            // A model taken out of a layout stays in the job: it is removed
+            // from the layout, not deleted.
+            if let Some(rest) = c.what.strip_prefix("delete ") {
+                c.what = format!("remove {rest}");
+            }
             c.what = format!("{} {to} layout {}", c.what, a.name);
             Some(c)
         })
@@ -749,7 +754,7 @@ mod tests {
         assert_eq!(change(&out, &before).what, "add model part to layout bed");
         assert_eq!(
             change(&before, &out).what,
-            "delete model part from layout bed"
+            "remove model part from layout bed"
         );
         let mut renamed = before.clone();
         renamed.models[0].name = "bracket".into();
