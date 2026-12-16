@@ -1472,8 +1472,8 @@ fn write_programs(posting: &Posting) -> Result<usize, SessionError> {
             return Err(failed(&p.path)(e));
         }
     }
-    for dir in posting.programs.iter().map(|p| p.path.as_path()) {
-        fs::sync_folder(dir);
+    for p in &posting.programs {
+        fs::sync_folder(&p.path);
     }
     Ok(posting.programs.len())
 }

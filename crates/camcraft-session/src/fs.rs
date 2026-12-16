@@ -54,16 +54,19 @@ pub(crate) fn write_synced(path: &Path, contents: &[u8]) -> std::io::Result<()> 
 /// way. Windows gives no way to sync a folder through the standard library;
 /// NTFS journals the move, so after a power cut the name is the old file's
 /// or the new one's, each whole, and which of them is not promised.
+#[cfg(unix)]
 pub(crate) fn sync_folder(path: &Path) {
-    #[cfg(unix)]
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty())
         && let Ok(dir) = std::fs::File::open(dir)
     {
         let _ = dir.sync_all();
     }
-    #[cfg(not(unix))]
-    let _ = path;
 }
+
+/// As on Linux and macOS, where there is a way to ask: here there is none,
+/// and nothing is done.
+#[cfg(not(unix))]
+pub(crate) fn sync_folder(_path: &Path) {}
 
 /// Where a path a job gives is, from the job's folder. An absolute path is where
 /// it says.
