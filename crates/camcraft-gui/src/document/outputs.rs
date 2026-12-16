@@ -663,25 +663,28 @@ impl Document {
                         more.to_string()
                     }
                 };
-                if other.is_empty() {
-                    OutputState::NotOnDisk(format!(
-                        "{} {} not in its folder",
+                // Each begins with a word of its own, not a file's name: a
+                // sentence made of it is not to capitalise a name.
+                let gone = |n: usize| {
+                    format!(
+                        "{} {} {}",
+                        is(n, "the program", "the programs"),
                         listed(&missing),
-                        is(missing.len(), "is", "are")
-                    ))
+                        is(n, "is not in its folder", "are not in their folder")
+                    )
+                };
+                if other.is_empty() {
+                    OutputState::NotOnDisk(gone(missing.len()))
                 } else {
                     let also = match missing.len() {
                         0 => String::new(),
-                        n => format!(
-                            ", and {} {} not in its folder",
-                            listed(&missing),
-                            is(n, "is", "are")
-                        ),
+                        n => format!(", and {}", gone(n)),
                     };
                     OutputState::ChangedOnDisk(format!(
-                        "{} {} this job wrote{also}",
+                        "{} {} {} this job wrote{also}",
+                        is(other.len(), "the program", "the programs"),
                         listed(&other),
-                        is(other.len(), "is not the file", "are not the files")
+                        is(other.len(), "is not the one", "are not the ones")
                     ))
                 }
             }

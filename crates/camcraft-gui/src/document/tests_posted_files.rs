@@ -294,7 +294,7 @@ fn two_jobs_in_one_folder_do_not_take_each_others_programs() {
     let shown = dot(&mut a);
     assert_eq!(
         shown,
-        OutputState::ChangedOnDisk("Setup-1.nc is not the file this job wrote".into())
+        OutputState::ChangedOnDisk("the program Setup-1.nc is not the one this job wrote".into())
     );
     assert_eq!(dot(&mut open_file(&bracket)), shown);
     assert!(a.outputs_to_post().is_empty());
@@ -337,7 +337,7 @@ fn posted_from_changes_that_were_not_saved_is_not_shown_up_to_date() {
     let mut again = open_file(&path);
     assert_eq!(
         dot(&mut again),
-        OutputState::ChangedOnDisk("top.nc is not the file this job wrote".into())
+        OutputState::ChangedOnDisk("the program top.nc is not the one this job wrote".into())
     );
     // Posting it finds the file changed, and asks.
     generate_wanted(&mut again);
@@ -355,7 +355,7 @@ fn posted_from_changes_that_were_not_saved_is_not_shown_up_to_date() {
     again.look_at_files_again();
     assert_eq!(
         dot(&mut again),
-        OutputState::NotOnDisk("top.nc is not in its folder".into())
+        OutputState::NotOnDisk("the program top.nc is not in its folder".into())
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

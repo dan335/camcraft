@@ -2087,11 +2087,11 @@ pub(crate) fn every_status(ui: &mut egui::Ui) {
             "not known yet",
         ),
         (
-            OutputState::NotOnDisk("top.nc is not in its folder".into()),
+            OutputState::NotOnDisk("the program top.nc is not in its folder".into()),
             "not on disk",
         ),
         (
-            OutputState::ChangedOnDisk("top.nc is not the file this job wrote".into()),
+            OutputState::ChangedOnDisk("the program top.nc is not the one this job wrote".into()),
             "changed on disk",
         ),
     ] {
