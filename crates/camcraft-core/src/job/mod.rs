@@ -219,8 +219,8 @@ pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction, SLOT_RAMP_STEPDO
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
-    Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, Place, Rotation, Seat, Shape, StockDef,
-    StockSpec, Transform,
+    Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, OwnOrigin, Place, Rotation, Seat,
+    Shape, StockDef, StockSpec, Transform,
 };
 pub use operation::{
     METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_flank, full_width,

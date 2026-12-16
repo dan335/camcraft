@@ -170,7 +170,7 @@ pub fn show(
                 .then_some((Icon::Upload, "No models yet", "Add models…")),
             || actions.push(PropAction::AddModels(crate::document::ModelsFor::Job)),
         ),
-        Selection::Model(name) => parts::model(ui, doc, m, &name, &mut actions),
+        Selection::Model(name) => parts::model(ui, doc, m, (&name, picks), &mut actions),
         Selection::Layouts => {
             let mut add = false;
             group(

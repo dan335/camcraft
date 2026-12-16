@@ -226,6 +226,9 @@ pub struct Picking {
     /// What could be picked into the armed slot, drawn faintly: for which job,
     /// setup made ready and slot, with its upload key.
     ghost: Option<(DocId, u64, Slot, Highlight, u64)>,
+    /// What the selection shows of itself ([`highlight::chosen`]): for which
+    /// job, setup made ready and selection, with its upload key.
+    chosen: Option<(DocId, u64, Selection, Highlight, u64)>,
     /// Where the view is in the window, as of the last frame. Only the snapshot
     /// harness asks.
     #[cfg(all(test, feature = "ui-snapshots"))]
@@ -447,6 +450,7 @@ impl Picking {
         });
         let Some((showing, ready, prepared, silhouette)) = laid else {
             self.scene = None;
+            self.chosen = None;
             self.shown = None;
             self.hovered = None;
             self.hover = None;
@@ -544,6 +548,16 @@ impl Picking {
                 self.ghost = Some((doc.id, ready, slot.clone(), h, next_key()));
             }
             Some(_) => {}
+        }
+
+        // What the selection shows of itself.
+        if self
+            .chosen
+            .as_ref()
+            .is_none_or(|(d, k, s, ..)| (*d, *k, s) != (doc.id, ready, &doc.selection))
+        {
+            let h = highlight::chosen(scene, &doc.selection);
+            self.chosen = Some((doc.id, ready, doc.selection.clone(), h, next_key()));
         }
 
         // The selection's picks: the setup's work zero, or an operation's faces and
@@ -650,7 +664,10 @@ impl Picking {
             .shown
             .as_ref()
             .filter(|(f, ..)| f.doc == doc && (f.op.is_none() || geometry));
-        content.selection = shown.map(|(_, s, key)| (*key, &s.highlight));
+        content.selection = shown.map(|(_, s, key)| (*key, &s.highlight)).or_else(|| {
+            let (.., h, key) = self.chosen.as_ref().filter(|(d, ..)| *d == doc)?;
+            Some((*key, h))
+        });
         content.tint = shown.and_then(|(_, s, key)| Some((*key, s.tint.as_ref()?)));
         content.hover = self.hovered.as_ref().map(|(_, h, key)| (*key, h));
         content.ghost = self

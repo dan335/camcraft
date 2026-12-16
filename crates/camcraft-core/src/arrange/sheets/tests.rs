@@ -25,6 +25,7 @@ fn job(size: [f64; 3], corner: [f64; 3], parts: &[&str]) -> Job {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
     }
     let mut sheet = Arranged::new(size);

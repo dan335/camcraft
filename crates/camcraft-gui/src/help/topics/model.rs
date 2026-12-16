@@ -32,6 +32,10 @@ topics! {
         "Keeps the scale the same along X, Y and Z.";
     MODEL_ROTATION: "Rotation",
         "Turns the model about its file's zero, about X, then Y, then Z. Use it for a file drawn the wrong way up. Every layout that uses the model sees it turned.";
+    MODEL_FACE_UP: "Face up",
+        "Click a flat face of the model in the view to turn it up. This sets the model's rotation, so every layout that uses the model sees it turned. Esc stops.";
+    MODEL_FACE_DOWN: "Face down",
+        "Click a flat face of the model in the view to turn it face down. This sets the model's rotation, so every layout that uses the model sees it turned. Esc stops.";
     QUARTER_TURN: "Quarter turn",
         "Turns the model 90° more about X, Y or Z, as it now stands. Four turns about one axis bring it back.";
     MODEL_SCALE: "Scale",
@@ -61,7 +65,11 @@ topics! {
     VOLUME: "Volume",
         "How much space the model fills, added up from its triangles. It is a little under the true volume where the model curves. It shows only for a closed shape.";
     ORIGIN: "Origin",
-        "Where its file's zero is on the model. A layout positions a model by that point, which explains where the model lands.";
+        "The point of the model that a layout places. A layout's position puts this point where it says, and a layout's rotation turns the model about it. At first it is the zero in the model's file. Choose a point of its box, or pick a corner on it, to use that point instead. ↺ goes back to the file's zero.";
+    ORIGIN_ON_BOX: "On its box",
+        "Click a point of the box round the model, seen from above, and choose its height. That point becomes the model's origin. It stays that point of the box when you turn the model.";
+    ORIGIN_PICKED: "On the model",
+        "Click a corner of the model in the view to make it the model's origin. The origin stays on that corner when you turn or scale the model. Esc stops.";
     LAYOUTS: "Layouts",
         "The layouts this model is in. To add it to another layout, use that layout's Models row in the tree.";
     SETUPS: "Setups",

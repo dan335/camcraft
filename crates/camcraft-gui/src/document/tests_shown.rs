@@ -194,6 +194,7 @@ fn a_model_added_selects_the_part_it_became() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     };
     let (mut doc, setup) = with_plate();
     doc.select(Selection::Setup(setup.clone()));

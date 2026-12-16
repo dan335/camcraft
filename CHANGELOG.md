@@ -6,11 +6,22 @@ the same notes at more length.
 
 ## Unreleased
 
+**A model can have an origin of its own.** A layout placed a model by the
+zero in its file, which could be anywhere on it or off it. A model's panel
+now has an Origin row. Choose a point of the model's box, such as a corner
+of its bottom, or click Pick a corner… and click a corner of the model in
+the view. A layout's position then puts that point where it says, and a
+layout's rotation turns the model about it. The point stays the same point
+of the model when you turn or scale it, and faces and points picked on the
+model stay where they were. The origin is marked in the view while the
+model is selected, and ↺ goes back to the file's zero. The model's panel
+also has Face up… and Face down…, which turn the model in every layout. A
+job file without an origin means what it did, and no program changes.
+
 **A model follows its numbers at once.** Turning, moving or scaling a model
-or a layout's model was slow: the model vanished, came back a moment later,
-and the view jumped to fit it again. The view now shows the change in the
-same frame, while a number is dragged and on Enter, and the camera stays
-where you left it. The exact model is still worked out off to the side and
+or a layout's model was slow: the model vanished and came back a moment
+later. The view now shows the change in the same frame, while a number is
+dragged and on Enter, and the camera stays where you left it. The exact model is still worked out off to the side and
 takes over with no visible change. A model's file is read once; turning or
 scaling it no longer reads it again. No program changes.
 

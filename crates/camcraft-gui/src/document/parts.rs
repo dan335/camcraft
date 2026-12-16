@@ -5,8 +5,8 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use camcraft_core::job::face_up::turned_up;
-use camcraft_core::job::{ModelDef, Part};
+use camcraft_core::job::face_up::{rotation_up, turned_up};
+use camcraft_core::job::{ModelDef, OwnOrigin, Part, PointRef};
 use camcraft_geom::topology::{FaceKind, FaceSurface};
 use camcraft_session::StepBody;
 use glam::DVec3;
@@ -119,6 +119,7 @@ impl Document {
                 units: None,
                 rotation: [0.0; 3],
                 scale: 1.0,
+                origin: None,
             });
         }
         names
@@ -298,6 +299,69 @@ impl Document {
             .and_then(|l| l.parts.get_mut(index))
         {
             *part = turned;
+        }
+        self.checkpoint();
+        true
+    }
+
+    /// Set model `model`'s own rotation so that face `face` of it, clicked
+    /// at `at` where its file has it, points up, or down where `down`
+    /// ([`rotation_up`]): every layout that has the model has it so. Its
+    /// rotation is written as numbers typed into it are: a formula of it
+    /// ends. A face that is not flat is refused, said in the log, and nothing
+    /// changes. What was taken before it is a step to undo of its own, and
+    /// the turn is one. Whether it changed.
+    pub fn turn_model_face_up(&mut self, model: &str, face: u32, at: DVec3, down: bool) -> bool {
+        let Some(loaded) = self.models.get(model).and_then(ModelSlot::model).cloned() else {
+            return false;
+        };
+        let Some(normal) = outward(&loaded.file, face, at) else {
+            self.note(
+                Level::Warn,
+                format!(
+                    "That face of '{model}' is curved, so it has no one way to turn up: \
+                     click a flat face."
+                ),
+            );
+            return false;
+        };
+        let Some(rotation) = rotation_up(if down { -normal } else { normal }) else {
+            return false;
+        };
+        let Some(was) = self.job.model(model).cloned() else {
+            return false;
+        };
+        let mut turned = was.clone();
+        turned.rotation = rotation;
+        let written = (0..3).map(|k| (format!("rotation.{k}"), ExpressionEdit::Dropped));
+        take_kept(&mut turned.expressions, "", written);
+        self.put_model(was, turned)
+    }
+
+    /// Make the corner `point` picked on model `model` its origin
+    /// ([`OwnOrigin::Point`]). Whether it changed.
+    pub fn set_model_origin(&mut self, model: &str, point: &PointRef) -> bool {
+        let Some(was) = self.job.model(model).cloned() else {
+            return false;
+        };
+        let mut moved = was.clone();
+        moved.origin = Some(OwnOrigin::Point {
+            snap: point.snap,
+            index: point.index,
+            at: point.at,
+        });
+        self.put_model(was, moved)
+    }
+
+    /// Put `now` in the place of model `was`, as one step to undo, what was
+    /// taken before it a step of its own. Whether it changed.
+    fn put_model(&mut self, was: ModelDef, now: ModelDef) -> bool {
+        if now == was {
+            return false;
+        }
+        self.checkpoint();
+        if let Some(m) = self.job.models.iter_mut().find(|m| m.name == was.name) {
+            *m = now;
         }
         self.checkpoint();
         true

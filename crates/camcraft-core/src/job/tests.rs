@@ -146,6 +146,7 @@ fn a_job_round_trips() {
         units: Some(LengthUnit::Inch),
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.layouts[0].parts.push(LayoutPart {
         transform: Transform {
@@ -1748,6 +1749,7 @@ fn a_setup_of_two_layouts_is_of_one_material() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let e = j.validate().unwrap_err();
     assert_eq!(
@@ -1799,6 +1801,7 @@ fn names_in_a_layout_are_its_own() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.setups[0].models = vec!["spare".into()];
     assert_eq!(
@@ -1840,6 +1843,7 @@ fn a_setup_needs_the_models_its_stock_is_around() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.layouts[0].parts.push(LayoutPart::of("fixture"));
     j.setups[0].models = vec!["part".into()];

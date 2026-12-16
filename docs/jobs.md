@@ -75,13 +75,33 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   ([decision 0099](decisions/0099-how-a-model-reads-its-file.md)). Added in
   0.24.0: 0.23.0 and the builds before it do not read a job that turns or
   scales a model.
+  A model may also say which point of it is its **origin**, the point a
+  layout's position places and its rotation turns about. Left out, the
+  origin is where its file has it, as before. `origin = { kind =
+  "box-point", x = "min", y = "min", z = "min" }` puts it at a point of the
+  model's own box, after its rotation and scale: `min`, `center` or `max`
+  along each of X, Y and Z, so `min` on all three is its front-left bottom
+  corner. It stays at that point when the model is turned or scaled, or its
+  file changes. `origin = { kind = "point", snap = "vertex", index = 12, at
+  = [10.0, 0.0, 5.0] }` puts it at a point picked on the model, a corner
+  (`snap = "vertex"`), where `at` is the point in the file's own
+  coordinates, as every pick's is, so it follows the model's turn; `index`
+  is the corner's number when it was picked. The model is moved so that
+  point is at 0, 0, 0, after its rotation and scale and before any layout
+  places it. Picks on the model stay where they are on it. A point whose
+  `at` is not a number is refused, and so is splitting a model whose origin
+  is on its box, as each part would find it on a box of its own. Added after
+  0.24.0, in the same format: a job that leaves it out means what it did,
+  and the builds before it do not read a job that sets it
+  ([decision 0117](decisions/0117-a-models-origin.md)).
 - **Layouts** ([decision 0091](decisions/0091-layouts.md)): stock and the
   models laid out in it, each named, the name its own in the job.
   - Its **models**, each a model laid in the layout, are its
     `[[layout.part]]` tables, each by
     `model` and its `transform`, a position, rotation and scale: `position`
-    where the file's origin goes, `rotation` in degrees about the layout's X,
-    then Y, then Z, about that origin, and `scale` along the model's X, Y and
+    where the model's origin goes (its file's, unless the model sets its
+    own `origin`), `rotation` in degrees about the layout's X, then Y, then
+    Z, about that origin, and `scale` along the model's X, Y and
     Z, more than zero (never mirrored), for example `transform = { position =
     [60.0, 5.0, 0.0], rotation = [0.0, 0.0, 30.0], scale = [1.5, 1.5, 1.5]
     }`. They are added to the model's own rotation and scale, where it has

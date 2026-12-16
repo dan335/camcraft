@@ -62,6 +62,7 @@ fn a_part_says_how_its_model_is_already_turned() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
         expressions: BTreeMap::new(),
     };
     assert_eq!(already_turned(&def), None);

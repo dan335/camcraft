@@ -99,6 +99,20 @@ pub enum Slot {
         /// Whether the face goes down rather than up.
         down: bool,
     },
+    /// Model `model`'s own rotation, set so the face clicked on it points
+    /// up, or down where `down` ([`Document::turn_model_face_up`]).
+    ModelFaceUp {
+        /// The model, by name.
+        model: String,
+        /// Whether the face goes down rather than up.
+        down: bool,
+    },
+    /// Model `model`'s origin: a corner clicked on it
+    /// ([`Document::set_model_origin`]).
+    ModelOrigin {
+        /// The model, by name.
+        model: String,
+    },
 }
 
 impl Slot {
@@ -108,7 +122,11 @@ impl Slot {
             Slot::WorkZero { .. } => Accept::Points,
             Slot::Models { .. } => Accept::Models,
             Slot::PlaceFixture { .. } => Accept::Place,
-            Slot::Faces { .. } | Slot::GroupFaces { .. } | Slot::FaceUp { .. } => Accept::Faces,
+            Slot::Faces { .. }
+            | Slot::GroupFaces { .. }
+            | Slot::FaceUp { .. }
+            | Slot::ModelFaceUp { .. } => Accept::Faces,
+            Slot::ModelOrigin { .. } => Accept::Corners,
             Slot::Edges { .. } | Slot::Curves { .. } | Slot::Chains { .. } => Accept::Edges,
         }
     }
@@ -117,7 +135,11 @@ impl Slot {
     pub fn single(&self) -> bool {
         matches!(
             self,
-            Slot::WorkZero { .. } | Slot::PlaceFixture { .. } | Slot::FaceUp { .. }
+            Slot::WorkZero { .. }
+                | Slot::PlaceFixture { .. }
+                | Slot::FaceUp { .. }
+                | Slot::ModelFaceUp { .. }
+                | Slot::ModelOrigin { .. }
         )
     }
 
@@ -146,11 +168,14 @@ impl Slot {
             Slot::GroupFaces { .. } => {
                 "Click faces to add them to the group, moving them out of any other, or take them out · Esc or Done to finish"
             }
-            Slot::FaceUp { down: false, .. } => {
+            Slot::FaceUp { down: false, .. } | Slot::ModelFaceUp { down: false, .. } => {
                 "Click a flat face of the model to turn it up · Esc to stop"
             }
-            Slot::FaceUp { down: true, .. } => {
+            Slot::FaceUp { down: true, .. } | Slot::ModelFaceUp { down: true, .. } => {
                 "Click a flat face of the model to turn it down · Esc to stop"
+            }
+            Slot::ModelOrigin { .. } => {
+                "Click a corner of the model to make it the model's origin · Esc to stop"
             }
         }
     }
@@ -203,6 +228,9 @@ impl Slot {
                     .and_then(|l| l.parts.get(*index))
                     .is_some_and(|p| p.model == *model)
                     && doc.selection == Selection::Part(layout.clone(), *index)
+            }
+            Slot::ModelFaceUp { model, .. } | Slot::ModelOrigin { model } => {
+                doc.job.model(model).is_some() && doc.selection == Selection::Model(model.clone())
             }
         }
     }
@@ -346,6 +374,17 @@ pub fn apply(
                 );
                 false
             }
+        }
+        (
+            Slot::ModelFaceUp { model, down },
+            Target::Face {
+                model: on,
+                face,
+                at,
+            },
+        ) if on == model => doc.turn_model_face_up(model, *face, *at, *down),
+        (Slot::ModelOrigin { model }, Target::Point { point, .. }) if point.model == *model => {
+            doc.set_model_origin(model, point)
         }
         _ => false,
     }

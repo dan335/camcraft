@@ -66,6 +66,8 @@ pub enum Accept {
     /// Points on the models (corners, round edges' centres, edges' middles), or
     /// on the stock's box.
     Points,
+    /// Corners of the models: their vertices, and nothing else.
+    Corners,
     /// Whole parts of the setup's layout, those it machines and the others.
     Models,
     /// Any point on the stock's box, or on the table round it: where a
@@ -467,8 +469,9 @@ impl PickScene {
             }
 
             Accept::Points => self
-                .model_point(sight, proj, cursor)
+                .model_point(sight, proj, cursor, false)
                 .or_else(|| self.stock_point(sight, proj, cursor)),
+            Accept::Corners => self.model_point(sight, proj, cursor, true),
             Accept::Place => self.on_stock(eye, dir),
             Accept::Edges => {
                 let near = self.nearest_edge(sight, proj, cursor)?;
@@ -503,8 +506,15 @@ impl PickScene {
 
     /// The nearest point on a model within reach of `cursor` that can be seen,
     /// vertices first on a tie, as the likeliest meant; or over a round edge, its
-    /// centre: the usual way to put a work zero on a hole.
-    fn model_point(&self, sight: Sight, proj: &Projector, cursor: Pos2) -> Option<Target> {
+    /// centre: the usual way to put a work zero on a hole. Only vertices
+    /// where `corners`.
+    fn model_point(
+        &self,
+        sight: Sight,
+        proj: &Projector,
+        cursor: Pos2,
+        corners: bool,
+    ) -> Option<Target> {
         let mut best: Option<(f32, f64, Target)> = None;
         for m in &self.models {
             for c in &m.copies {
@@ -518,7 +528,9 @@ impl PickScene {
                     )
                     .chain(c.middles.iter().map(|p| (Snap::EdgeMiddle, *p)).enumerate());
                 for (i, (snap, p)) in points {
-                    let Some(p) = p else { continue };
+                    let Some(p) = p.filter(|_| !corners || snap == Snap::Vertex) else {
+                        continue;
+                    };
                     let Some(d) = near(proj, cursor, p, POINT_REACH) else {
                         continue;
                     };
@@ -534,6 +546,9 @@ impl PickScene {
         }
         if let Some((.., t)) = best {
             return Some(t);
+        }
+        if corners {
+            return None;
         }
         let near = self.nearest_edge(sight, proj, cursor)?;
         let m = self.models.get(near.model)?;

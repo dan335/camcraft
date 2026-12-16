@@ -699,6 +699,7 @@ mod tests {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
         let mut layout = Layout::new("bed");
         layout.parts.push(LayoutPart::of("part"));

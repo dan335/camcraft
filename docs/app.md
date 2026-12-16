@@ -518,6 +518,25 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   panel says under them that they apply in every layout that uses the
   model. They are `rotation` and `scale` under `[[model]]` in the job file.
 
+  **Origin** is the point of the model a layout places: a layout's position
+  puts it where it says, and a layout's rotation turns the model about it
+  ([decision 0117](decisions/0117-a-models-origin.md)). It reads *As in its
+  file*, with where the file's zero is on the model, until it is set. **On
+  its box**, the work zero's small top view of nine points and its *Top*,
+  *Middle* and *Bottom*, sets it to a point of the box round the model as
+  it stands turned and scaled; **On the model**, *Pick a corner…*, waits
+  for a click on the model in the view and takes the corner nearest it,
+  a second click on the button stopping it. ↺ beside the row goes back to
+  the file's zero. While the model is selected its origin is marked in the
+  view with a dot. Faces and points picked on the model keep their place on
+  it when the origin is set or changed. It is `origin` under `[[model]]`.
+
+  **Face up…** and **Face down…** under them wait for a click on a flat face
+  of the model in the view, and set its rotation so that face points up, or
+  down, in every layout that uses it, a formula in the rotation replaced as
+  typing a number would. A layout's model has its own *Face up…*, below,
+  which turns it in that layout only.
+
   Under them, *Measured from above* gives what the model measures for
   choosing a tool, a row for each: *Tightest wall corner*, *Sharp wall
   corners*, *Floor corners*, *Tightest hollow curve* where there is one,

@@ -200,6 +200,7 @@ fn what_reads_no_unit_is_left_as_it_is() {
         expressions: Default::default(),
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut layout = crate::job::Layout::new("l");
     layout.parts.push(crate::job::LayoutPart {
@@ -621,6 +622,7 @@ fn every_job_comes_to_what_it_did() {
             expressions: Default::default(),
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
         layout.parts.push(crate::job::LayoutPart {
             expressions: [(

@@ -1,0 +1,65 @@
+# A model whose origin is a corner of its box (decision 0117): the boss with
+# an oval pocket in its top (fixtures/stl/README.md), drawn round its file's
+# zero, turned a quarter about Z and given the front-left corner of its
+# bottom as its origin. Its layout puts that corner 10 mm along X and 8 mm
+# along Y from the layout's zero, the setup's work zero, so the boss stands
+# from X10 Y8 to X40 Y58. Its walls cut with a 3 mm flat. Whole programs
+# posted from this job are held byte for byte
+# (crates/camcraft-session/src/golden.rs).
+
+version = 5
+tolerance = 0.05
+
+[tools.flat-3]
+kind = "flat"
+diameter = 3.0
+number = 1
+rpm = 20000
+flute_length = 16.0
+shank_diameter = 3.0
+stickout = 22.0
+comment = "3mm flat"
+
+[[model]]
+name = "boss"
+path = "../stl/boss-pocket.stl"
+units = "mm"
+rotation = [0.0, 0.0, 90.0]
+origin = { kind = "box-point", x = "min", y = "min", z = "min" }
+
+[[layout]]
+name = "corner"
+
+[[layout.part]]
+model = "boss"
+transform = { position = [10.0, 8.0, 0.0] }
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [6.0, 6.0, 1.0]
+below = 2.0
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "corner"
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-3"
+passes = { stepdown = 3.0, feed = 1000.0 }
+
+[[output]]
+name = "masso"
+machine = "router"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[machines.router]
+post = "masso"

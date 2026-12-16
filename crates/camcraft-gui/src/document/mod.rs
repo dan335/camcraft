@@ -231,11 +231,39 @@ pub struct ModelKey {
     pub body: Option<u32>,
     /// The machining tolerance it was tessellated for, as bits.
     pub tolerance: u64,
-    /// The model's own turn and scale, as its job reads its file, as bits:
-    /// its rotation about X, Y and Z, then its scale.
-    pub own: [u64; 4],
+    /// The model's own turn, scale and origin, as its job reads its file,
+    /// as bits: its rotation about X, Y and Z, its scale, then its origin
+    /// ([`origin_key`]).
+    pub own: [u64; 8],
     /// Its position, rotation and scale in its layout, as bits.
     pub transform: [u64; 9],
+}
+
+/// What [`ModelKey::own`] holds for `def`.
+fn own_key(def: &ModelDef) -> [u64; 8] {
+    let [x, y, z] = def.rotation.map(f64::to_bits);
+    let [kind, a, b, c] = origin_key(def.origin);
+    [x, y, z, def.scale.to_bits(), kind, a, b, c]
+}
+
+/// A model's origin as bits: none as its file has it; 1 then where along X,
+/// Y and Z for a point of its box; 2 then the point's coordinates for a
+/// point picked on it.
+fn origin_key(origin: Option<camcraft_core::job::OwnOrigin>) -> [u64; 4] {
+    use camcraft_core::job::{Along, OwnOrigin};
+    let along = |a: Along| match a {
+        Along::Min => 0,
+        Along::Center => 1,
+        Along::Max => 2,
+    };
+    match origin {
+        None => [0; 4],
+        Some(OwnOrigin::BoxPoint { x, y, z }) => [1, along(x), along(y), along(z)],
+        Some(OwnOrigin::Point { at, .. }) => {
+            let [a, b, c] = at.map(f64::to_bits);
+            [2, a, b, c]
+        }
+    }
 }
 
 /// What [`ModelKey::made`] holds for `def`.
@@ -271,7 +299,7 @@ impl ModelKey {
             units: def.units,
             body: def.body,
             tolerance: tolerance.to_bits(),
-            own: [def.rotation[0], def.rotation[1], def.rotation[2], def.scale].map(f64::to_bits),
+            own: own_key(def),
             transform: transform_bits(&Transform::default()),
         }
     }

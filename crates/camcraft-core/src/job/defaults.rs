@@ -232,6 +232,16 @@ fn record() -> Record {
             ("wedge", "length = 1.0\nwidth = 1.0\nheight = 1.0"),
         ],
     );
+    // An origin has no defaults either: each kind is probed with its keys.
+    every_variant::<super::OwnOrigin>(
+        &mut r,
+        "model origin",
+        "kind",
+        &[
+            ("box-point", "x = \"min\"\ny = \"min\"\nz = \"min\""),
+            ("point", "snap = \"vertex\"\nindex = 0\nat = [0.0, 0.0, 0.0]"),
+        ],
+    );
     r.probe::<super::Layout>("A layout", "name = \"l\"");
     r.probe::<super::LayoutPart>("A layout's part", "model = \"m\"");
     r.probe::<Transform>("A part's transform, given empty", "");

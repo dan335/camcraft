@@ -260,7 +260,7 @@ pub(super) fn model(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
-    name: &str,
+    (name, picks): (&str, ViewPicks<'_>),
     actions: &mut Vec<PropAction>,
 ) {
     let Some(i) = doc.job.models.iter().position(|x| x.name == name) else {
@@ -278,6 +278,7 @@ pub(super) fn model(
         return;
     }
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));
+    let loaded = matches!(doc.models.get(name), Some(ModelSlot::Ready(..)));
     let part = doc.job.models.get(i).and_then(|def| doc.body_said(def));
     let about = doc
         .models
@@ -295,10 +296,11 @@ pub(super) fn model(
         .map(|def| crate::ui::formulas::of(doc, &of, def, None, m));
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
         // Its own as it is, a box's size having no default to differ from,
-        // but read as drawn: its rotation and scale differ from that.
+        // but read as drawn: its rotation, scale and origin differ from that.
         let drawn = ModelDef {
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
             ..def.clone()
         };
         let mut d = Form::of(&*def, &drawn).formulas(formulas);
@@ -353,6 +355,13 @@ pub(super) fn model(
                 }
             }
             turn_rows(ui, &mut d, m, def, turn_kept);
+            let file_zero = about.as_ref().and_then(|a| a.origin.as_ref());
+            origin_rows(ui, m, def, file_zero, (loaded, picks), actions);
+        });
+        // The small top view is taller than a form's row, which would
+        // centre it over the rows round it: it stands between two forms.
+        origin_on_box(ui, def);
+        form(ui, "model-about", |ui| {
             // What is so of it, read only, under what is set: the settings
             // a model may gain come above.
             if let Some(about) = &about {
@@ -366,8 +375,10 @@ pub(super) fn model(
         }
         hint(
             ui,
-            "Rotation and scale set here apply in every layout that uses this model.",
+            "Rotation, scale and origin set here apply in every layout that uses this model.",
         );
+        ui.add_space(theme::SPACE_2);
+        super::model_actions::model_faces(ui, doc, name, picks, actions);
     }
 
     if let Some(measures) = &measures {
@@ -391,6 +402,97 @@ pub(super) fn model(
     }
     ui.add_space(theme::SPACE_2);
     super::model_actions::split(ui, doc, name);
+}
+
+/// A model's Origin: where its file has its zero, said, until a point of
+/// its box is chosen ([`origin_on_box`]) or a corner is picked on it in the
+/// view, On the model; ↺ goes back to its file's.
+/// `file_zero` is where the zero is on it as loaded. Picking waits for the
+/// model to be `loaded`.
+fn origin_rows(
+    ui: &mut egui::Ui,
+    m: Measure,
+    def: &mut ModelDef,
+    file_zero: Option<&Origin>,
+    (loaded, picks): (bool, ViewPicks<'_>),
+    actions: &mut Vec<PropAction>,
+) {
+    use camcraft_core::job::OwnOrigin;
+    widgets::row(ui, &topics::ORIGIN, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let said = match (&def.origin, file_zero) {
+                (None, Some(o)) => format!("As in its file, {}", o.said(m)),
+                (None, None) => "As in its file".to_string(),
+                (Some(OwnOrigin::BoxPoint { x, y, z }), _) => format!(
+                    "The {} of its box",
+                    crate::picking::describe::describe_box_point(*x, *y, *z)
+                ),
+                (Some(OwnOrigin::Point { .. }), _) => "A corner picked on it".to_string(),
+            };
+            ui.add(egui::Label::new(said).wrap());
+            if def.origin.is_some() && widgets::reset_button(ui).clicked() {
+                def.origin = None;
+            }
+        });
+    });
+    widgets::row(ui, &topics::ORIGIN_PICKED, |ui| {
+        let slot = Slot::ModelOrigin {
+            model: def.name.clone(),
+        };
+        super::model_actions::arm_button(
+            ui,
+            slot,
+            ("Pick a corner…", &topics::ORIGIN_PICKED),
+            loaded,
+            picks,
+            actions,
+        );
+    });
+}
+
+/// A model's origin On its box: the work zero's small top view of the box's
+/// nine points, and its heights beside it, the point of the box set lit;
+/// a click on either sets the origin there.
+fn origin_on_box(ui: &mut egui::Ui, def: &mut ModelDef) {
+    use camcraft_core::job::{Along, OwnOrigin};
+    let on_box = match def.origin {
+        Some(OwnOrigin::BoxPoint { x, y, z }) => Some((x, y, z)),
+        _ => None,
+    };
+    ui.horizontal_top(|ui| {
+        // Under the form's labels, as wide as their column.
+        let label = egui::RichText::new(topics::ORIGIN_ON_BOX.title)
+            .color(theme::egui_color(theme::text_3()));
+        ui.allocate_ui_with_layout(
+            egui::vec2(96.0 + theme::SPACE_4, 0.0),
+            egui::Layout::left_to_right(egui::Align::Min),
+            |ui| {
+                ui.set_min_width(96.0 + theme::SPACE_4);
+                ui.label(label).help(&topics::ORIGIN_ON_BOX);
+            },
+        );
+        let (mut x, mut y, mut z) = on_box.unwrap_or((Along::Min, Along::Min, Along::Min));
+        let mut chose = false;
+        if let Some((ax, ay)) =
+            super::work_zero::box_grid(ui, on_box.map(|(x, y, _)| (x, y)), &topics::ORIGIN_ON_BOX)
+        {
+            (x, y, chose) = (ax, ay, true);
+        }
+        ui.add_space(theme::SPACE_4);
+        let mut height = on_box.map(|(.., z)| z);
+        let heights = [
+            (Some(Along::Max), "Top"),
+            (Some(Along::Center), "Middle"),
+            (Some(Along::Min), "Bottom"),
+        ];
+        choice::segmented(ui, &mut height, &heights).help(&topics::ORIGIN_ON_BOX);
+        if let Some(h) = height.filter(|h| Some(*h) != on_box.map(|(.., z)| z)) {
+            (z, chose) = (h, true);
+        }
+        if chose {
+            def.origin = Some(OwnOrigin::BoxPoint { x, y, z });
+        }
+    });
 }
 
 /// A model's measures, seen from above as the job reads its file, in a form
@@ -623,9 +725,6 @@ impl About {
         }
         if let Some(v) = self.volume {
             widgets::row(ui, &topics::VOLUME, |ui| ui.label(m.volume(v)));
-        }
-        if let Some(origin) = &self.origin {
-            widgets::row(ui, &topics::ORIGIN, |ui| ui.label(origin.said(m)));
         }
     }
 

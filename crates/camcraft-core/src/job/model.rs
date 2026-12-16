@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use super::Material;
+use super::{Along, Snap};
 use super::{is_default, starting};
 use crate::arrange::{Corner, Direction};
 use crate::setup::frame::Orientation;
@@ -91,11 +92,61 @@ pub struct ModelDef {
     /// units: more than zero, so never mirrored. One where it is as drawn.
     #[serde(default = "unscaled", skip_serializing_if = "is_unscaled")]
     pub scale: f64,
+    /// Which point of it is its origin: the point a layout's position puts
+    /// where it says, and its rotation turns about. `None`, as a job that
+    /// leaves it out means, where its file has it. Set, the model is moved
+    /// so that point is at 0, 0, 0, after its rotation and scale
+    /// ([`ModelDef::own`], [decision 0117]).
+    ///
+    /// [decision 0117]: ../../../docs/decisions/0117-a-models-origin.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<OwnOrigin>,
     /// Settings worked out from formulas, each by its place (`"box.2" =
     /// "board_thickness"`), as an operation's are
     /// ([`Operation::expressions`](super::Operation::expressions)).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub expressions: BTreeMap<String, String>,
+}
+
+/// Which point of a model is its origin, where it is not its file's
+/// ([decision 0117](../../../docs/decisions/0117-a-models-origin.md)): in the
+/// words a setup's work zero uses for a point of a box and a point picked.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, tag = "kind", rename_all = "kebab-case")]
+pub enum OwnOrigin {
+    /// A point of the model's own box, as the model stands after its
+    /// rotation and scale: a corner, the middle of an edge or a face, or its
+    /// centre. It stays that point however the model is turned, and when its
+    /// file changes.
+    BoxPoint {
+        /// Where along X.
+        x: Along,
+        /// Where along Y.
+        y: Along,
+        /// Where along Z.
+        z: Along,
+    },
+    /// A point picked on the model: a corner.
+    Point {
+        /// Which point of the feature it is.
+        snap: Snap,
+        /// The vertex's number in the model's topology when it was picked.
+        index: u32,
+        /// The point, in its file's coordinates, millimetres, as every
+        /// pick's point is, so it follows the model's turn and scale.
+        at: [f64; 3],
+    },
+}
+
+impl OwnOrigin {
+    /// The front-left corner on the bottom of the model's box.
+    pub fn corner() -> Self {
+        OwnOrigin::BoxPoint {
+            x: Along::Min,
+            y: Along::Min,
+            z: Along::Min,
+        }
+    }
 }
 
 /// A solid a job makes in place of a file, every size in millimetres. A
@@ -357,9 +408,38 @@ impl ModelDef {
         )
     }
 
-    /// Whether it is read as its file has it: not turned, not scaled.
+    /// Whether it is read as its file has it: not turned, not scaled, its
+    /// origin its file's.
     pub fn as_drawn(&self) -> bool {
-        is_default(&self.rotation) && is_unscaled(&self.scale)
+        is_default(&self.rotation) && is_unscaled(&self.scale) && self.origin.is_none()
+    }
+
+    /// From its file's coordinates, in millimetres, to its own: turned and
+    /// scaled ([`ModelDef::matrix`]), then moved so its origin is at 0, 0, 0
+    /// where it sets one. `points` are its file's points, for an origin on
+    /// its box. `None` where it is read as its file has it
+    /// ([`ModelDef::as_drawn`]), so nothing is multiplied by it. Everything
+    /// that places a model from its file places it by this: a part is
+    /// placed by its transform's matrix times this.
+    pub fn own(&self, points: &[DVec3]) -> Option<DAffine3> {
+        if self.as_drawn() {
+            return None;
+        }
+        let turned = self.matrix();
+        let origin = match self.origin {
+            None => return Some(turned),
+            Some(OwnOrigin::Point { at, .. }) => turned.transform_point3(DVec3::from_array(at)),
+            Some(OwnOrigin::BoxPoint { x, y, z }) => {
+                let mut placed = points.iter().map(|&p| turned.transform_point3(p));
+                // No points: nothing to put anywhere.
+                let Some(first) = placed.next() else {
+                    return Some(turned);
+                };
+                let (lo, hi) = placed.fold((first, first), |(lo, hi), p| (lo.min(p), hi.max(p)));
+                DVec3::new(x.pick(lo.x, hi.x), y.pick(lo.y, hi.y), z.pick(lo.z, hi.z))
+            }
+        };
+        Some(DAffine3::from_translation(-origin) * turned)
     }
 }
 

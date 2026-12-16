@@ -49,6 +49,16 @@ impl Job {
         if parts.len() < 2 {
             return Err("its file holds one body".into());
         }
+        // Each part would find the point on a box of its own, and the parts
+        // would no longer sit together. A point picked on it is the same
+        // point for each part (decision 0117).
+        if matches!(whole.origin, Some(super::OwnOrigin::BoxPoint { .. })) {
+            return Err(
+                "its origin is set on its box, and each part has a box of its own: \
+                 set its origin back to its file's first"
+                    .into(),
+            );
+        }
         for (k, p) in parts.iter().enumerate() {
             let taken = self
                 .models

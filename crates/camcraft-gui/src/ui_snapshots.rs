@@ -1636,6 +1636,7 @@ fn setup_panel() {
             expressions: Default::default(),
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
         job.layouts[0].parts.push(LayoutPart::of(name));
     }
@@ -2682,6 +2683,10 @@ layout = "block"
     h.state_mut()
         .select_for_snapshot(Selection::Model("sled_base".into()));
     settle(&mut h);
+    // Turned by the person, as a view is: one not touched since it was
+    // fitted fits again when the view changes shape, as it does when the
+    // panel beside it widens for the model's rows coming back.
+    h.state_mut().orbit_for_snapshot(40.0, 0.0);
     h.run_steps(4);
     shoot(&mut h, "model_turned_before");
     let camera = h.state().camera_for_snapshot();
@@ -6202,6 +6207,7 @@ fn fixtures() {
         expressions: Default::default(),
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let over = |offset: f64| Height {
         reference: HeightRef::StockTop,

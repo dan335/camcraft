@@ -24,6 +24,7 @@ fn job_at(places: &[([f64; 3], Orientation)]) -> Job {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut layout = Layout::new("l");
     layout.parts.push(LayoutPart::of("m"));
@@ -247,6 +248,7 @@ fn two_layouts_in_one_setup_each_stand_their_own_parts() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut other = j.layouts[0].clone();
     other.name = "other".into();

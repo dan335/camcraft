@@ -1,6 +1,6 @@
 //! Whole programs held byte for byte.
 //!
-//! Eighteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Nineteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/grain-eased.camcraft`,
 //! `fixtures/jobs/grain-walls.camcraft`, `fixtures/jobs/grain-both.camcraft`,
@@ -10,8 +10,9 @@
 //! `fixtures/jobs/two-machines.camcraft`,
 //! `fixtures/jobs/two-layouts.camcraft`,
 //! `fixtures/jobs/four-places.camcraft`,
-//! `fixtures/jobs/notch-and-holes.camcraft` and
-//! `fixtures/jobs/repeated.camcraft`, are each loaded, run, checked and
+//! `fixtures/jobs/notch-and-holes.camcraft`,
+//! `fixtures/jobs/repeated.camcraft` and
+//! `fixtures/jobs/model-origin-corner.camcraft`, are each loaded, run, checked and
 //! posted as `camcraft job --out` posts them, each setup after those it
 //! starts from ([`run_setups`]), once on
 //! one thread and once on eight ([`Threads`]). The two must post the same
@@ -29,7 +30,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The eighteen are `#[ignore]`d for the time they take: the full run
+//! The nineteen are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -606,6 +607,15 @@ fn notch_and_holes_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn repeated_programs() {
     holds("repeated", "fixtures/jobs/repeated.camcraft");
+}
+
+/// A model whose origin is a corner of its box, turned a quarter (decision
+/// 0117): the layout puts that corner where its position says, so the
+/// walls are cut there.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn model_origin_corner_programs() {
+    holds("model-origin-corner", "fixtures/jobs/model-origin-corner.camcraft");
 }
 
 /// A program names this build on the line its profile puts it, in every

@@ -14,6 +14,7 @@ fn doc_with_op() -> Document {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
     }
     let setup = doc.job.setups[0].name.clone();

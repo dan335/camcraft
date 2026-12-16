@@ -277,7 +277,7 @@ impl<'a> Bodies<'a> {
 
     /// Model `name` as its file has it, if it is given: what a fixture of it
     /// is placed from, by the fixture's transform on top of the model's own
-    /// turn and scale ([`ModelDef::matrix`](crate::job::ModelDef::matrix)),
+    /// turn, scale and origin ([`ModelDef::own`](crate::job::ModelDef::own)),
     /// which this body never has.
     pub fn file(&self, name: &str) -> Option<&'a Body> {
         self.files.get(name).copied()

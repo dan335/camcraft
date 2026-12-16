@@ -298,3 +298,62 @@ fn a_flat_face_of_a_step_part_turns_up_and_a_round_one_does_not() {
     }
     assert_eq!(t.rotation[2], 0.0, "no turn about Z");
 }
+
+/// Face up and Face down on a model under Models set the model's own
+/// rotation, in every layout, so the face clicked, where its file has it,
+/// points up or down; a corner picked on it becomes its origin, the point
+/// picked kept where its file has it. Each is one step to undo, and done
+/// again changes nothing.
+#[test]
+fn a_models_face_turns_it_and_a_corner_picked_is_its_origin() {
+    use camcraft_core::job::{OwnOrigin, PointRef, Snap};
+    let (mut doc, _) = with_plate();
+    let model = doc.models["p"].model().unwrap().clone();
+    let topology = model.body.topology();
+    let facing = |want: DVec3| {
+        topology
+            .faces()
+            .iter()
+            .position(|f| {
+                matches!(f.kind, FaceKind::Plane { normal, .. } if normal.distance(want) < 1e-9)
+            })
+            .unwrap() as u32
+    };
+    let on = |face: u32| {
+        let f = &topology.faces()[face as usize];
+        let [a, b, c] = model.mesh().triangle(f.triangles[0] as usize).unwrap();
+        (a + b + c) / 3.0
+    };
+    let side = facing(DVec3::X);
+    assert!(doc.turn_model_face_up("p", side, on(side), false));
+    let def = doc.job.models[0].clone();
+    let now = def.matrix().transform_vector3(DVec3::X);
+    assert!(now.distance(DVec3::Z) < 1e-9, "the side faces {now}");
+    assert_eq!(doc.job.layouts[0].parts[0].transform, Default::default());
+    assert!(!doc.turn_model_face_up("p", side, on(side), false));
+    assert!(doc.turn_model_face_up("p", side, on(side), true));
+    let now = doc.job.models[0].matrix().transform_vector3(DVec3::X);
+    assert!(now.distance(-DVec3::Z) < 1e-9, "the side faces {now}");
+    doc.undo();
+    assert_eq!(doc.job.models[0], def);
+
+    let corner = topology.vertices()[0].position;
+    let point = PointRef {
+        model: "p".into(),
+        snap: Snap::Vertex,
+        index: 0,
+        at: corner.to_array(),
+    };
+    assert!(doc.set_model_origin("p", &point));
+    assert_eq!(
+        doc.job.models[0].origin,
+        Some(OwnOrigin::Point {
+            snap: Snap::Vertex,
+            index: 0,
+            at: corner.to_array(),
+        })
+    );
+    assert!(!doc.set_model_origin("p", &point));
+    let own = doc.job.models[0].own(&[]).unwrap();
+    assert!(own.transform_point3(corner).length() < 1e-9);
+}

@@ -92,7 +92,9 @@ pub(super) fn show(
             match origin {
                 Origin::BoxPoint { of, x, y, z, .. } => {
                     ui.horizontal(|ui| {
-                        box_grid(ui, x, y);
+                        if let Some((ax, ay)) = box_grid(ui, Some((*x, *y)), &topics::WORK_ZERO_POINT) {
+                            (*x, *y) = (ax, ay);
+                        }
                         d.reset(ui, "origin.x,origin.y");
                         ui.add_space(theme::SPACE_4);
                         ui.vertical(|ui| {
@@ -184,9 +186,14 @@ fn on_row(ui: &mut egui::Ui, d: &mut Form<Setup>, origin: &mut Origin) {
     });
 }
 
-/// The box seen from above: nine points, X to the right and Y away. Click one to
-/// put the work zero over it.
-fn box_grid(ui: &mut egui::Ui, x: &mut Along, y: &mut Along) {
+/// The box seen from above: nine points, X to the right and Y away, the one
+/// `chosen` filled. The point clicked, if one was: a work zero or a model's
+/// origin goes over it.
+pub(super) fn box_grid(
+    ui: &mut egui::Ui,
+    chosen: Option<(Along, Along)>,
+    topic: &crate::help::Topic,
+) -> Option<(Along, Along)> {
     const SIDE: f32 = 104.0;
     const INSET: f32 = 16.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(SIDE, SIDE), egui::Sense::click());
@@ -212,12 +219,8 @@ fn box_grid(ui: &mut egui::Ui, x: &mut Along, y: &mut Along) {
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(xy, _)| xy)
     });
-    if response.clicked()
-        && let Some((ax, ay)) = nearest
-    {
-        *x = ax;
-        *y = ay;
-    }
+    let clicked = nearest.filter(|_| response.clicked());
+    let chosen = clicked.or(chosen);
     let painter = ui.painter();
     painter.rect(
         inner,
@@ -229,7 +232,7 @@ fn box_grid(ui: &mut egui::Ui, x: &mut Along, y: &mut Along) {
     for ax in along {
         for ay in along {
             let p = at(ax, ay);
-            if (ax, ay) == (*x, *y) {
+            if chosen == Some((ax, ay)) {
                 painter.circle_filled(p, 5.0, theme::egui_color(theme::accent()));
             } else if nearest == Some((ax, ay)) {
                 painter.circle_filled(p, 4.0, theme::egui_color(theme::HOVER));
@@ -259,7 +262,8 @@ fn box_grid(ui: &mut egui::Ui, x: &mut Along, y: &mut Along) {
         small,
         faint,
     );
-    response.help(&topics::WORK_ZERO_POINT);
+    response.help(topic);
+    clicked
 }
 
 /// A point picked on the part: what it is, or why it cannot be found, and a way

@@ -17,6 +17,7 @@ fn job(stock: StockSpec) -> Job {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut layout = Layout::new("l");
     layout.parts.push(LayoutPart::of("m"));
@@ -128,6 +129,7 @@ fn a_fixed_box_can_be_placed_against_named_models() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["m".into()];
@@ -315,6 +317,7 @@ fn pieces_name_the_models_merged_in_order() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["n".into(), "m".into()];
@@ -475,6 +478,7 @@ fn a_model_with_no_copy_adds_nothing() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     j.setups[0].models = vec!["m".into(), "n".into()];
@@ -554,6 +558,7 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     j.layouts[0].parts.push(LayoutPart::of("n"));
     let two = [Stand::NONE, moved[0]];
@@ -611,6 +616,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
     }
     let m = Body::derived(cuboid(DVec3::ZERO, dvec3(40.0, 30.0, 10.0)));
@@ -671,6 +677,7 @@ fn fixtured(stock: StockSpec) -> Job {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let top = |reference, offset| Height { reference, offset };
     j.setups[0].fixtures = vec![

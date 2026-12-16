@@ -139,3 +139,63 @@ fn formulas_set_the_turn_and_the_scale() {
     );
     assert_eq!(job.models[0].scale, 1.5);
 }
+
+/// A model's origin (decision 0117). Left out, it is its file's: nothing is
+/// moved and nothing is written. On its box, the point of the box round the
+/// model as it stands, turned and scaled, goes to 0, 0, 0; picked, the point
+/// picked does, turned and scaled with it. Either is written back as read.
+#[test]
+fn a_models_origin_goes_to_its_zero() {
+    let plain = job_with("");
+    assert!(plain.models[0].origin.is_none());
+    assert_eq!(plain.models[0].own(&[DVec3::ONE]), None);
+
+    // A box from 0, 0, 0 to 10, 20, 5 in its file.
+    let (lo, hi) = (DVec3::ZERO, DVec3::new(10.0, 20.0, 5.0));
+    let points = [lo, hi];
+    let corner = job_with(r#"origin = { kind = "box-point", x = "max", y = "min", z = "min" }"#);
+    corner.check_common().unwrap();
+    let m = &corner.models[0];
+    assert!(!m.as_drawn());
+    let own = m.own(&points).unwrap();
+    assert!(near(own.transform_point3(DVec3::new(10.0, 0.0, 0.0)), DVec3::ZERO));
+    assert!(near(own.transform_vector3(DVec3::X), DVec3::X), "moved, not turned");
+    let text = toml::to_string(&corner).unwrap();
+    assert!(text.contains("kind = \"box-point\""), "{text}");
+    assert_eq!(toml::from_str::<Job>(&text).unwrap(), corner);
+
+    // Turned a quarter about Z and doubled, the box stands from -40, 0, 0
+    // to 0, 20, 10: its corner of least X and greatest Y and Z is the
+    // file's 10, 20, 5.
+    let turned = job_with(
+        r#"rotation = [0.0, 0.0, 90.0]
+scale = 2.0
+origin = { kind = "box-point", x = "min", y = "max", z = "max" }"#,
+    );
+    let m = &turned.models[0];
+    let own = m.own(&points).unwrap();
+    assert!(near(own.transform_point3(hi), DVec3::ZERO));
+    assert!(near(
+        own.transform_vector3(DVec3::X),
+        m.matrix().transform_vector3(DVec3::X)
+    ));
+
+    // Picked, the point goes to its zero however the model is turned.
+    let picked = job_with(
+        r#"rotation = [0.0, 0.0, 90.0]
+scale = 2.0
+origin = { kind = "point", snap = "vertex", index = 6, at = [10.0, 20.0, 5.0] }"#,
+    );
+    picked.check_common().unwrap();
+    let own = picked.models[0].own(&[]).unwrap();
+    assert!(near(own.transform_point3(hi), DVec3::ZERO));
+    let text = toml::to_string(&picked).unwrap();
+    assert_eq!(toml::from_str::<Job>(&text).unwrap(), picked);
+
+    // A point that is no number is refused, naming the model.
+    let lost = job_with(
+        r#"origin = { kind = "point", snap = "vertex", index = 0, at = [nan, 0.0, 0.0] }"#,
+    );
+    let why = lost.check_common().unwrap_err().to_string();
+    assert!(why.contains("part") && why.contains("origin"), "{why}");
+}

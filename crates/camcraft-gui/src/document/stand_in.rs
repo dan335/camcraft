@@ -31,11 +31,9 @@ pub(super) struct StandIn {
 }
 
 impl Document {
-    /// What `what` is to be placed as now: its key, and the matrix from its
-    /// file's coordinates to where it goes, as [`Model::placed`] and
-    /// [`Model::read_again_as`] place it. `None` for one the job does not
-    /// have.
-    pub(super) fn wanted_placing(&self, what: &SlotOf) -> Option<(ModelKey, DAffine3)> {
+    /// What `what` is to be placed as now: its key, and its part's
+    /// transform. `None` for one the job does not have.
+    fn wanted_key(&self, what: &SlotOf) -> Option<(ModelKey, Transform)> {
         let (name, transform) = match what {
             SlotOf::Model(name) => (name.as_str(), Transform::default()),
             SlotOf::Part(layout, index) => {
@@ -45,12 +43,22 @@ impl Document {
         };
         let def = self.job.model(name)?;
         let key = ModelKey::of(&self.dir(), def, self.job.tolerance).placed(&transform);
-        let own = if def.as_drawn() {
-            DAffine3::IDENTITY
-        } else {
-            def.matrix()
+        Some((key, transform))
+    }
+
+    /// The matrix from the file's coordinates of `model`, loaded, to where
+    /// `what` goes now, placed by `transform`, as [`Model::placed`] and
+    /// [`Model::read_again_as`] place it.
+    fn wanted_matrix(&self, what: &SlotOf, model: &Model, transform: &Transform) -> Option<DAffine3> {
+        let name = match what {
+            SlotOf::Model(name) => name.as_str(),
+            SlotOf::Part(layout, index) => &self.job.layout(layout)?.parts.get(*index)?.model,
         };
-        Some((key, transform.matrix() * own))
+        let def = self.job.model(name)?;
+        let own = def
+            .own(model.file.mesh().vertices())
+            .unwrap_or(DAffine3::IDENTITY);
+        Some(transform.matrix() * own)
     }
 
     /// What `what` is drawn from, loaded, with what it was loaded as: a
@@ -97,7 +105,7 @@ impl Document {
         }
         let mut kept = std::mem::take(&mut self.stand_ins);
         for what in wanted {
-            let Some((key, matrix)) = self.wanted_placing(&what) else {
+            let Some((key, transform)) = self.wanted_key(&what) else {
                 continue;
             };
             let Some((loaded, model)) = self.drawn_from(&what) else {
@@ -109,6 +117,9 @@ impl Document {
             let stand_in = match kept.remove(&what) {
                 Some(s) if s.key == key => s,
                 _ => {
+                    let Some(matrix) = self.wanted_matrix(&what, model, &transform) else {
+                        continue;
+                    };
                     // The difference: from where it was placed to where it
                     // goes, as placing a body from its file is.
                     let Ok(body) = model.body.placed(matrix) else {
@@ -172,7 +183,7 @@ impl Document {
     /// places it now.
     fn stand_in(&self, what: &SlotOf) -> Option<&StandIn> {
         let s = self.stand_ins.get(what)?;
-        let (key, _) = self.wanted_placing(what)?;
+        let (key, _) = self.wanted_key(what)?;
         (s.key == key).then_some(s)
     }
 

@@ -155,6 +155,11 @@ impl Job {
                 model: model.name.clone(),
                 why,
             };
+            if let Some(super::OwnOrigin::Point { at, .. }) = &model.origin
+                && !at.iter().all(|v| v.is_finite())
+            {
+                return Err(source("has an origin whose point is not a number".into()));
+            }
             // What it is made as, where the job makes it.
             let made = match (&model.box_size, &model.shape) {
                 (Some(_), Some(_)) => {

@@ -301,6 +301,7 @@ impl Document {
                 units: is_stl(file).then_some(LengthUnit::Mm),
                 rotation: [0.0; 3],
                 scale: 1.0,
+                origin: None,
             });
             names.push(name);
         }
@@ -366,6 +367,7 @@ impl Document {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
         // A setup made to hold it is the one in hand, the model shown.
         if let Some(made) = self

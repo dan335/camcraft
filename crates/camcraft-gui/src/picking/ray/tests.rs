@@ -71,6 +71,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     held_by_top(&mut j, &["p"]);
     let bodies: Bodies<'_> = [("p", &model.body)].into_iter().collect();
@@ -184,6 +185,14 @@ fn a_round_rim_offers_its_centre() {
         unreachable!("no edge");
     };
     assert_eq!(edge, point.index);
+    // Picking corners alone, a model's origin, the rim offers no centre;
+    // a corner is still a corner.
+    assert_eq!(pick_at(&scene, rim, Accept::Corners), None);
+    let top = proj.screen(dvec3(20.0, 20.0, 5.0)).unwrap();
+    let Some(Target::Point { point, .. }) = pick_at(&scene, top, Accept::Corners) else {
+        unreachable!("no corner");
+    };
+    assert_eq!(point.snap, Snap::Vertex);
 }
 
 /// A corner under the pointer is a vertex; one on the far side, hidden by the
@@ -259,6 +268,7 @@ fn others_are_picked_only_whole() {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
     }
     held_by_top(&mut j, &["p"]);
@@ -363,6 +373,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         });
         let m = Arc::new(at_file.placed(&transform).unwrap());
         let bvh = Arc::new(MeshBvh::new(m.mesh()));
@@ -464,6 +475,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     held_by_top(&mut j, &["p"]);
     let bodies = Bodies::standing([("p", &two.body, stands.as_slice())]);

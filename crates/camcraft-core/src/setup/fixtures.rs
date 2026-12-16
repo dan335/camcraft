@@ -21,7 +21,7 @@ use camcraft_geom::synthetic::{cuboid, prism_round_circle};
 use glam::{DVec2, DVec3};
 
 use super::{Bodies, PrepareError, Prepared};
-use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, ModelDef, Setup, Transform};
+use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, Setup, Transform};
 
 /// One of a setup's fixtures, placed in the setup's frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -116,8 +116,7 @@ fn mesh_of(
             // from its file's body, on top of the model's own turn and scale.
             let own = job
                 .model(model)
-                .filter(|m| !m.as_drawn())
-                .map(ModelDef::matrix);
+                .and_then(|m| m.own(file.mesh().vertices()));
             let placed;
             let body = match own {
                 None if *transform == Transform::default() => file,

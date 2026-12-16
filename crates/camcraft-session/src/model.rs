@@ -110,12 +110,13 @@ impl Model {
     }
 
     /// The model as `def` reads its file: turned and scaled about the file's
-    /// origin where it says ([`ModelDef::matrix`]), else as it is.
+    /// origin where it says ([`ModelDef::matrix`]), and moved so its own
+    /// origin is at 0, 0, 0 where it sets one ([`ModelDef::own`]); else as it
+    /// is.
     pub fn read_as(self, def: &ModelDef) -> Result<Model, SessionError> {
-        if def.as_drawn() {
+        let Some(own) = def.own(self.file.mesh().vertices()) else {
             return Ok(self);
-        }
-        let own = def.matrix();
+        };
         let mut model = self.placed_by(own)?;
         model.own = Some(own);
         let [x, y, z] = def.rotation;
@@ -125,6 +126,13 @@ impl Model {
              {:.1} x {:.1} x {:.1} mm",
             def.scale, e.x, e.y, e.z
         ));
+        if def.origin.is_some() {
+            let o = own.transform_point3(DVec3::ZERO);
+            model.notes.push(format!(
+                "its origin set: moved {:.3}, {:.3}, {:.3} mm",
+                o.x, o.y, o.z
+            ));
+        }
         Ok(model)
     }
 
@@ -135,12 +143,11 @@ impl Model {
     /// out is what [`load_job_model`] gives, as both place the same body by
     /// the same matrix.
     pub fn read_again_as(&self, def: &ModelDef) -> Result<Model, SessionError> {
-        if def.as_drawn() {
+        match def.own(self.file.mesh().vertices()) {
+            Some(own) => self.with_body(self.file.placed(own)?, Some(own)),
             // As read, its body is its file's own, as `read_as` leaves it.
-            return self.with_body((*self.file).clone(), None);
+            None => self.with_body((*self.file).clone(), None),
         }
-        let own = def.matrix();
-        self.with_body(self.file.placed(own)?, Some(own))
     }
 
     /// Its file's body placed by `matrix`, the rest as it is.
@@ -886,6 +893,7 @@ mod tests {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         };
         let at_file = load_job_model(Path::new("/"), &def, 0.05).unwrap();
         let mut part = camcraft_core::job::LayoutPart::of("hinge");
@@ -929,6 +937,7 @@ mod tests {
             units: None,
             rotation,
             scale,
+            origin: None,
         };
         let drawn = load_job_model(Path::new("/"), &def([0.0; 3], 1.0), 0.05).unwrap();
         assert!(drawn.own.is_none());
@@ -1036,6 +1045,7 @@ mod tests {
                 units: None,
                 rotation: [0.0; 3],
                 scale: 1.0,
+                origin: None,
             };
             load_job_model(Path::new("/"), &def, 0.05).unwrap()
         };
@@ -1096,6 +1106,7 @@ mod tests {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         };
         match load_job_model(Path::new("/tmp"), &m, 0.05) {
             Err(SessionError::ModelMissing { name, path }) => {
@@ -1121,6 +1132,7 @@ mod tests {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         };
         let read = load_job_model(Path::new("/"), &def, 0.1).unwrap();
         def.rotation = [90.0, 0.0, 30.0];
@@ -1139,6 +1151,80 @@ mod tests {
         assert_eq!(back.own, None);
     }
 
+    /// Picks stay on the model whatever its origin (decision 0117). A pick
+    /// keeps its point where the model's file has it, and the origin, as
+    /// the model's turn and scale, is in its body's placement: a corner and
+    /// a face picked as drawn are found where the model now has them, the
+    /// same corner and the same face, as its origin is set and changed. Its
+    /// own origin picked on that corner puts the corner at 0, 0, 0.
+    #[test]
+    fn picks_stay_on_the_model_whatever_its_origin() {
+        use camcraft_core::job::{Along, FeatureRef, OwnOrigin, PointRef, Snap};
+        use camcraft_core::setup::features::{find_face, find_point};
+        let mut def = ModelDef {
+            expressions: Default::default(),
+            box_size: None,
+            shape: None,
+            body: Some(2),
+            name: "pin".into(),
+            path: fixture("lego_3_pins.step").display().to_string(),
+            units: None,
+            rotation: [0.0; 3],
+            scale: 1.0,
+            origin: None,
+        };
+        let drawn = load_job_model(Path::new("/"), &def, 0.1).unwrap();
+        let (t, mesh) = (drawn.body.topology(), drawn.mesh());
+        let corner = t.vertices().get(3).unwrap().position;
+        let point = PointRef {
+            model: "pin".into(),
+            snap: Snap::Vertex,
+            index: 3,
+            at: corner.to_array(),
+        };
+        let tri = *t.faces().first().unwrap().triangles.first().unwrap();
+        let [a, b, c] = mesh.triangle(tri as usize).unwrap();
+        let on_face = (a + b + c) / 3.0;
+        let face = FeatureRef {
+            model: "pin".into(),
+            index: 0,
+            at: on_face.to_array(),
+        };
+        def.rotation = [90.0, 0.0, 30.0];
+        def.scale = 2.0;
+        // The corner as the model turned has it, with no origin set: a
+        // turn may number the corners again, and the pick finds it where it
+        // is.
+        let turned = drawn.read_again_as(&def).unwrap();
+        let (_, at_first) = find_point(&turned.body, &point, 1e-6).unwrap();
+        for origin in [
+            None,
+            Some(OwnOrigin::corner()),
+            Some(OwnOrigin::BoxPoint {
+                x: Along::Center,
+                y: Along::Center,
+                z: Along::Max,
+            }),
+            Some(OwnOrigin::Point {
+                snap: Snap::Vertex,
+                index: 3,
+                at: corner.to_array(),
+            }),
+        ] {
+            def.origin = origin;
+            let m = drawn.read_again_as(&def).unwrap();
+            let own = m.own.unwrap();
+            let (p, found) = find_point(&m.body, &point, 1e-6).unwrap();
+            assert_eq!(found.index, at_first.index, "{origin:?}");
+            assert!(p.distance(own.transform_point3(corner)) < 1e-9, "{origin:?}");
+            let found = find_face(&m.body, &face, 1e-6).unwrap();
+            assert_eq!(found.index, 0, "{origin:?}");
+            if matches!(origin, Some(OwnOrigin::Point { .. })) {
+                assert!(p.length() < 1e-9, "the corner picked is its zero: {p:?}");
+            }
+        }
+    }
+
     /// One body of a file of five loads alone, where the file puts it, with
     /// its faces and the file's list of bodies; a body the file does not have
     /// is refused, saying how many it has, and an STL has none.
@@ -1155,6 +1241,7 @@ mod tests {
             units: None,
             rotation: [0.0; 3],
             scale: 1.0,
+            origin: None,
         };
         let m = load_job_model(Path::new("/"), &def, 0.1).unwrap();
         assert_eq!(m.bodies.len(), 5);
@@ -1276,6 +1363,7 @@ mod tests {
             units: None,
             rotation,
             scale: 1.0,
+            origin: None,
         };
         let drawn = load_job_model(Path::new("/"), &def([0.0; 3]), 0.05).unwrap();
         let turned_def = def([0.0, 0.0, 90.0]);

@@ -92,6 +92,9 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         | "A setup an NC program writes"
         | "A machine, given empty"
         | "A machine's motion" => None,
+        // A model's origin is chosen, a point of its box or a corner
+        // picked, not typed: no formula sets it (decision 0117).
+        "model origin box-point" | "model origin point" => None,
         // A setup's fixtures take no formulas yet: they come with the
         // setup's other settings' machinery (decision 0080).
         "A setup's fixture"

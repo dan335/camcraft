@@ -228,6 +228,7 @@ fn laid_out(body: &Body) -> Prepared {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut layout = Layout::new("l");
     layout.parts.push(LayoutPart::of("p"));
@@ -500,6 +501,7 @@ fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
         units: None,
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut layout = Layout::new("l");
     layout.parts.push(LayoutPart::of("p"));

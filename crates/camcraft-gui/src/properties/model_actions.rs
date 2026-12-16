@@ -39,27 +39,66 @@ pub(super) fn faces(
                 model: model.to_string(),
                 down,
             };
-            let armed = picks.armed == Some(&slot);
-            let variant = if armed {
-                Variant::Primary
-            } else {
-                Variant::Secondary
-            };
-            let r = ui
-                .add_enabled_ui(loaded, |ui| {
-                    widgets::button(ui, variant, Size::Sm, None, label)
-                })
-                .inner
-                .help(topic);
-            if r.clicked() {
-                actions.push(if armed {
-                    PropAction::Disarm
-                } else {
-                    PropAction::Arm(slot)
-                });
-            }
+            arm_button(ui, slot, (label, topic), loaded, picks, actions);
         }
     });
+}
+
+/// Model `model`'s own Face up… and Face down…, on its panel: each waits
+/// for a click on a face of it while armed, which sets its rotation, and
+/// stops at a second click.
+pub(super) fn model_faces(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    model: &str,
+    picks: ViewPicks<'_>,
+    actions: &mut Vec<PropAction>,
+) {
+    let loaded = matches!(doc.models.get(model), Some(ModelSlot::Ready(..)));
+    ui.horizontal_wrapped(|ui| {
+        for (down, label, topic) in [
+            (false, "Face up…", &topics::MODEL_FACE_UP),
+            (true, "Face down…", &topics::MODEL_FACE_DOWN),
+        ] {
+            let slot = Slot::ModelFaceUp {
+                model: model.to_string(),
+                down,
+            };
+            arm_button(ui, slot, (label, topic), loaded, picks, actions);
+        }
+    });
+}
+
+/// A button that arms the view for `slot`, lit while it is armed, a click
+/// on it then stopping it: greyed where `enabled` is not, such as while
+/// the model is loading.
+pub(super) fn arm_button(
+    ui: &mut egui::Ui,
+    slot: Slot,
+    (label, topic): (&str, &crate::help::Topic),
+    enabled: bool,
+    picks: ViewPicks<'_>,
+    actions: &mut Vec<PropAction>,
+) {
+    let armed = picks.armed == Some(&slot);
+    let variant = if armed {
+        Variant::Primary
+    } else {
+        Variant::Secondary
+    };
+    let r = ui
+        .add_enabled_ui(enabled, |ui| {
+            widgets::button(ui, variant, Size::Sm, None, label)
+        })
+        .inner
+        .help(topic);
+    if r.clicked() {
+        actions.push(if armed {
+            PropAction::Disarm
+        } else {
+            PropAction::Arm(slot)
+        });
+    }
 }
 
 /// Split into its parts, on model `name`'s panel, where its file holds

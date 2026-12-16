@@ -6,6 +6,7 @@ use camcraft_geom::topology::Body;
 use glam::{DVec3, Vec3};
 
 use crate::picking::ray::{PickModel, PickScene, Target};
+use crate::document::Selection;
 use crate::picking::slots::Slot;
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
 
@@ -88,7 +89,22 @@ pub fn ghosts(scene: &PickScene, slot: &Slot) -> Highlight {
         | Slot::Curves { .. }
         | Slot::Chains { .. }
         | Slot::GroupFaces { .. }
-        | Slot::FaceUp { .. } => {}
+        | Slot::FaceUp { .. }
+        | Slot::ModelFaceUp { .. }
+        | Slot::ModelOrigin { .. } => {}
+    }
+    h
+}
+
+/// What `selection` shows of itself in the view, where it is a model: its
+/// origin, the point a layout places, marked on each copy of it shown.
+pub fn chosen(scene: &PickScene, selection: &Selection) -> Highlight {
+    let mut h = Highlight::default();
+    if let Selection::Model(name) = selection {
+        for m in scene.named(name) {
+            h.markers
+                .extend(m.copies.iter().map(|c| c.to_setup(DVec3::ZERO)));
+        }
     }
     h
 }

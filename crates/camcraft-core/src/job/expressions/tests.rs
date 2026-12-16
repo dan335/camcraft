@@ -283,6 +283,7 @@ pub(super) fn owners_job(unit: LengthUnit) -> Job {
         expressions: formulas(&[("box.0", "x"), ("box.1", "y"), ("box.2", "target_height")]),
         rotation: [0.0; 3],
         scale: 1.0,
+        origin: None,
     });
     let mut layout = crate::job::Layout::new("blank");
     layout.parts.push(crate::job::LayoutPart {
