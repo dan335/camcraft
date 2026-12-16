@@ -596,6 +596,13 @@ impl SetupState {
     /// Keep only the first `kept` operations of its last run, as
     /// [`SetupState::cut_run_back`] does, leaving the view as it is: for a
     /// run of a machine not shown.
+    ///
+    /// A run cut back did not get to the end any more, and says so
+    /// ([`camcraft_session::Ran::finished`]). It still holds the keys of the
+    /// job it was made from, so with the job put back to that, an edit
+    /// undone before the setup was generated again or after generating it
+    /// failed, it would otherwise read as whole and up to date, and be
+    /// posted without the operations cut from it.
     pub(super) fn trim_run(&mut self, kept: usize) {
         let Some(ran) = self.ran.as_mut() else {
             return;
@@ -606,6 +613,9 @@ impl SetupState {
             self.live = None;
             self.outgoing = None;
             return;
+        }
+        if kept < ran.ran.result.operations.len() {
+            ran.ran.finished = false;
         }
         let result = &mut ran.ran.result;
         result.operations.truncate(kept);

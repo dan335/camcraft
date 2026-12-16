@@ -38,6 +38,14 @@ writes over what is in `DIR` as before, and no longer removes anything
 there. A job file that records its files is not read by 0.24.0 or earlier.
 No program changes.
 
+**An edit undone no longer leaves a setup up to date with operations
+missing.** Changing an operation cuts the setup's run back to the operations
+before it, and the setup is generated again. Where the change was undone
+before that was done, or after generating it had failed, the run cut back
+read as whole and up to date. Post then wrote a program without the
+operations cut from it, with nothing to say so. A run cut back is now out
+of date until the setup has been generated again.
+
 **Closing a job stops its runs.** A job closed while a setup was being
 generated left that run working to its end, with nothing to show it.
 

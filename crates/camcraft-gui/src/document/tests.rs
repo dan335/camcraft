@@ -1202,6 +1202,19 @@ fn a_changed_operation_takes_its_toolpath_with_it() {
     // Asked again, nothing more goes.
     doc.invalidate_changed_operations();
     assert_eq!(ops(&doc), 1);
+    // The finish put back as it was, as an edit undone before the setup was
+    // generated again: the run holds the keys of this very job, and is still
+    // not whole. It is not up to date, and nothing is posted from it.
+    doc.job.setups[0].operations[1].passes.feed -= 100.0;
+    doc.invalidate_changed_operations();
+    assert_eq!(ops(&doc), 1);
+    assert_eq!(
+        doc.status("top"),
+        Status::Stale,
+        "a run cut back is not whole"
+    );
+    assert_eq!(doc.op_status("top", 1), OpStatus::NotRun);
+    doc.job.setups[0].operations[1].passes.feed += 100.0;
 
     // Deleting the finish keeps the roughing.
     run(&mut doc);
