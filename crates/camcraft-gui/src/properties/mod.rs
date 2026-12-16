@@ -861,6 +861,7 @@ mod tests {
     /// In a job in inches, a new operation of every strategy starts at round
     /// inch values, and its tabs show none of them as changed.
     #[test]
+    #[allow(clippy::float_cmp)]
     fn a_new_operation_in_inches_shows_nothing_changed() {
         use camcraft_core::job::{LengthUnit, ToolSpec, starting};
         let (mut doc, setup) = crate::document::with_plate();
