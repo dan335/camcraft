@@ -2105,18 +2105,20 @@ fn results_know_when_they_are_out_of_date() {
     assert!(!same(&doc));
     doc.job.outputs[0].machine.clone_from(&machine);
     assert!(same(&doc));
-    // Its machine's post changes what its checks note; its work offset and
-    // how its programs are written cut nothing otherwise.
+    // Its machine's post changes what its checks note, and so does how its
+    // programs are written, one or several, which CC257 reads; its work
+    // offset cuts nothing.
     doc.job.machines.get_mut(&machine).unwrap().post = "grbl".into();
     assert!(!same(&doc));
     doc.job.machines.get_mut(&machine).unwrap().post = "masso".into();
     doc.job.outputs[0].setups[0].wcs = 55;
+    assert!(same(&doc));
     let files = doc.job.outputs[0].files;
     doc.job.outputs[0].files = match files {
         Files::PerSetup => Files::PerOperation,
         Files::PerOperation | Files::PerTool => Files::PerSetup,
     };
-    assert!(same(&doc));
+    assert!(!same(&doc));
     doc.job.outputs[0].setups[0].wcs = 54;
     doc.job.outputs[0].files = files;
     doc.job.tolerance = 0.1;

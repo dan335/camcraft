@@ -282,8 +282,9 @@ fn turns_by_grain(own: &Own) -> bool {
 /// and a strategy that clears what the operations before it left
 /// ([`Uses::rest`](crate::job::Uses::rest)) plans over the material as it
 /// stands, which starts as that. Every other strategy's passes are found from
-/// the part alone, the same whatever the setup starts from, and a run after
-/// a setup it starts from changed links them again as they are.
+/// the part alone, beyond the material. Every operation's heights and work
+/// zero are measured on the stock as that material stands (decision 0108),
+/// which the setup's keys hold its passes to apart from this.
 pub fn start_shapes(op: &Operation) -> bool {
     op.strategy.uses().rest
         || matches!(

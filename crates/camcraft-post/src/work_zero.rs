@@ -197,10 +197,9 @@ fn z_line(s: &StockAround, inches: bool) -> String {
     if !near(s.min.z)
         && let Some(e) = s.earlier
         && near(e.top)
+        && let Some(line) = cut_top_line(s, e.face, inches)
     {
-        if let Some(line) = cut_top_line(s, e.face, inches) {
-            return line;
-        }
+        return line;
     }
     let (bed, under) = if s.one_bottom {
         ("the bed", "on the bed, under the stock")

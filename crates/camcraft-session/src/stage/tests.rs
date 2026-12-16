@@ -546,38 +546,38 @@ fn an_edit_moves_exactly_the_keys_it_should() {
     }
 }
 
-/// A setup that comes to start from another is laid out on what that one
-/// left (decision 0108): its work zero and its heights are measured on the
-/// stock as it stands, so every key of it moves but what it is laid out
-/// from alone, and every one's material after it. A change to the setup it
-/// starts from moves the same, a finish's passes as much as a clearing's.
+/// A setup that comes to start from another moves what is laid out, the
+/// material it starts from and so what is read, and every operation's
+/// passes: it is laid out on what the other left, its heights and work zero
+/// measured on the stock as it stands (decision 0108). No operation's own
+/// paths move, though every one's material after it does: a run of it
+/// stays drawn, out of date, until it is made again, keeping nothing.
 #[test]
-fn a_start_moves_every_cut() {
+fn a_start_moves_what_reads_it() {
     let before = keys_of(&job(), 1);
     let mut j = job();
     j.setups[1].starts_from = Some("top".into());
     let after = keys_of(&j, 1);
-    let every = [
-        "ground", "starts", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
-    ];
     assert_eq!(
         moved(&before, &after),
-        [
-            "ground", "ready", "starts", "grid", "op0", "op1", "op2", "passes0", "passes1",
-            "passes2", "read"
-        ]
+        ["ready", "starts", "passes0", "passes1", "passes2", "read"]
     );
     assert!((0..3).all(|i| before.after(i) != after.after(i)));
-    // The setup it starts from changed: the same, but for what it is laid
-    // out from alone.
+    // The setup it starts from changed: the same, but for what is laid out.
     let mut changed = j.clone();
     changed.setups[0].operations[1].passes.feed += 1.0;
-    assert_eq!(moved(&after, &keys_of(&changed, 1)), every);
-    // A finish there instead: its passes move too.
+    assert_eq!(
+        moved(&after, &keys_of(&changed, 1)),
+        ["starts", "passes0", "passes1", "passes2", "read"]
+    );
+    // So with an adaptive clearing there.
     for job in [&mut j, &mut changed] {
-        job.setups[1].operations[1].strategy = StrategySpec::named("parallel").unwrap();
+        job.setups[1].operations[1].strategy = StrategySpec::named("adaptive").unwrap();
     }
-    assert_eq!(moved(&keys_of(&j, 1), &keys_of(&changed, 1)), every);
+    assert_eq!(
+        moved(&keys_of(&j, 1), &keys_of(&changed, 1)),
+        ["starts", "passes0", "passes1", "passes2", "read"]
+    );
 }
 
 /// A grain finish's paths and passes follow the grain, and so do the paths

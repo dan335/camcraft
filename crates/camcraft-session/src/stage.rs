@@ -12,10 +12,7 @@
 //!   its work zero is and its fixtures; each layout it holds, its parts as
 //!   they are placed, laid and stand, and its stocks by name and shape; and
 //!   each model as the job defines it but for where its file is, with what
-//!   its file said when it was loaded. In a setup that starts from others,
-//!   `starts` too, for every key below but `ready`: it is laid out on what
-//!   they left, its work zero and its heights measured on the stock as it
-//!   stands ([decision 0108]).
+//!   its file said when it was loaded.
 //! - `ready`: the setup laid out: `ground`, its name and the setup it says
 //!   it starts from.
 //! - `starts`: the material it starts from: what each setup it starts from
@@ -33,7 +30,9 @@
 //!   that clears what the operations before it left
 //!   ([`Uses::rest`](camcraft_core::job::Uses::rest)), every operation before
 //!   it with its tool; and `starts`, where the material it starts from can
-//!   change them ([`start_shapes`]); and `grid`, where they read the
+//!   change them ([`start_shapes`]) and in every setup that starts from
+//!   others, which is laid out on what they left, its heights and work zero
+//!   measured on the stock as it stands ([decision 0108]); and `grid`, where they read the
 //!   material on it: one that clears what was left, or one the start shapes
 //!   where the setup starts from others.
 //! - `after[i]`: the material after operation `i`: `starts` and `grid`, then
@@ -385,17 +384,6 @@ pub fn keys(
         }
         w.done()
     };
-    // A setup that starts from others is laid out on what they left
-    // (decision 0108): its work zero and every height measured on the stock
-    // as it stands, so what they left shapes every cut of it.
-    let ground = if has_starts {
-        Writer::new(&format!("{WHAT} ground standing"))
-            .key(&ground)
-            .key(&starts)
-            .done()
-    } else {
-        ground
-    };
     let material = Writer::new(&format!("{WHAT} material"))
         .text(&MadeOf {
             stocks: setup
@@ -478,8 +466,13 @@ pub fn keys(
         }
         // From the same material, where that can change them.
         let from_start = start_shapes(op);
-        w.flag(from_start);
-        if from_start {
+        // A setup that starts from others is laid out on what they left
+        // (decision 0108): its work zero and every height are measured on
+        // the stock as it stands, so what they left reaches every one of
+        // its passes. Its paths are held to it by `starts` as the run is.
+        let reached = from_start || has_starts;
+        w.flag(reached);
+        if reached {
             w.key(&starts);
         }
         // On the same grid, where they read the material on it: the material

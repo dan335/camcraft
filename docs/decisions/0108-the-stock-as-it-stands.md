@@ -97,12 +97,16 @@ What should a setup, and each of its programs, measure from?
   warning, not a failure: the programs say how to set Z, and a control that
   keeps its zero between programs needs nothing. How a setup is split into
   programs is now part of what its checks are read from (`stage::PostRead`).
-- **What a setup starts from moves every key of it.** Its heights and work
-  zero now depend on what the setups it starts from left, so `starts` is
-  part of its `ground` (decision 0086), and a change to a setup it starts
-  from makes every operation of it again, a finish's passes as much as a
-  clearing's. A finer key, by the boxes the earlier run left rather than
-  by what it was made from, would keep more; it is not needed for
+- **What a setup starts from reaches every one of its passes.** Its
+  heights and work zero now depend on what the setups it starts from left,
+  so in a setup that starts from others every operation's `passes` key
+  holds `starts` (decision 0086), not only adaptive clearing's and a
+  clearing of what was left. A change to a setup it starts from already
+  kept none of its operations (`Against::standing`); now none of their
+  passes is linked again as it was either, a finish's as much as a
+  clearing's: each is made again. Its run stays drawn, out of date, until
+  it is. A finer key, by the boxes the earlier run left rather than by
+  what it was made from, would keep more; it is not needed for
   correctness and is left for later.
 
 ## Programs

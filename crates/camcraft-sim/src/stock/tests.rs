@@ -1192,13 +1192,12 @@ fn what_stands_of_a_block_is_measured() {
     assert!(reach == of && of > 0, "{reach} of {of}");
 
     let cut = |s: &mut Stock, from: glam::DVec3, to: glam::DVec3| {
-        let moves = [(from, MoveClass::Rapid), (to, MoveClass::MayCut)].map(|(to, class)| {
-            SimMove {
+        let moves =
+            [(from, MoveClass::Rapid), (to, MoveClass::MayCut)].map(|(to, class)| SimMove {
                 to,
                 class,
                 arc: None,
-            }
-        });
+            });
         s.apply(&moves, &Flat(2.0));
     };
     cut(&mut s, dvec3(10.0, -5.0, 2.0), dvec3(10.0, 15.0, 2.0));
@@ -1206,11 +1205,18 @@ fn what_stands_of_a_block_is_measured() {
     assert_eq!((min, max), (dvec3(0.0, 0.0, 0.0), dvec3(20.0, 10.0, 6.0)));
     let (reach, of) = s.reaching(lo, hi, top - 0.05);
     assert!(reach < of && reach > of / 2, "{reach} of {of}");
-    assert_eq!(s.reaching(dvec2(9.5, 0.0), dvec2(10.5, 10.0), top - 0.05).0, 0);
+    assert_eq!(
+        s.reaching(dvec2(9.5, 0.0), dvec2(10.5, 10.0), top - 0.05).0,
+        0
+    );
 
     // The right end cut away to under the floor, from X16 on.
     for x in [18.0, 20.0, 22.0] {
-        cut(&mut s, dvec3(x, -5.0, floor - 2.0), dvec3(x, 15.0, floor - 2.0));
+        cut(
+            &mut s,
+            dvec3(x, -5.0, floor - 2.0),
+            dvec3(x, 15.0, floor - 2.0),
+        );
     }
     let (_, max) = s.material_within(lo, hi, 0.0).unwrap();
     assert!((max.x - 16.0).abs() <= 0.5 + 1e-9, "{max}");
