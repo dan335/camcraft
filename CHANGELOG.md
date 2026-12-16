@@ -30,6 +30,19 @@ programs. A setup posted as one program is zeroed once and is unchanged.
 Programs change only where the stock as it stands differs from the block as
 bought. In the held programs, only the line about Z0 moved.
 
+**An operation no longer comes or goes through uncut stock.** Where an
+operation's clearance height was under the stock's top, as one measured
+from the model's top under thicker stock is, the tool came to its first cut
+and left its last at that height. A program then crossed from wherever the
+machine was, after a tool change say, straight through the stock still
+standing, and every check passed. In one job it went 10 mm deep through
+stock for 30 mm. Now the tool comes and goes no lower than the highest the
+stock stands as the operation starts, and the safe distance over it, as it
+already did over a fixture. CC106 now also fails a program whose first or
+last move is under the stock's top, and says, when it passes, the height
+the program comes and goes at. A program changes only where its clearance
+height was under the stock's top and the safe distance.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel

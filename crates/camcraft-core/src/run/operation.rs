@@ -1822,8 +1822,10 @@ pub(super) fn cut_operation(
     indexed(name, ordered)?;
 
     // Traverses clear the material as it stood before the operation, and go
-    // from one part of the setup to another as its retraction says.
-    let (clearance, parts, (arrive_z, retract_z)) = traverses(work, stock)?;
+    // from one part of the setup to another as its retraction says; the tool
+    // comes and goes over the highest of it.
+    let stood_z = highest(stock);
+    let (clearance, parts, (arrive_z, retract_z)) = traverses(work, stock, stood_z)?;
     let clearance = BetweenParts {
         inner: &clearance,
         parts: &parts,
@@ -1915,6 +1917,7 @@ pub(super) fn cut_operation(
         travel_saved,
         links,
         clearance_z: arrive_z,
+        stood_z,
         steep_cut_descents: steep,
         deepest_cut_descent_mm: deepest,
         smoothing,
@@ -1950,27 +1953,31 @@ fn mark_undrilled(kept: &Toolpath, detail: &mut StrategyDetail) {
 }
 
 /// What `work`'s traverses keep clear of over `stock`, the material as it
-/// stood before the operation, and the parts of the setup they go between;
-/// the height the tool arrives and leaves at, and the retract height.
+/// stood before the operation, the highest of which is `stood`, and the parts
+/// of the setup they go between; the height the tool arrives and leaves at,
+/// and the retract height.
 ///
 /// Traverses clear the material as it stood before the operation: never
 /// lower than it will stand, so they are safe whatever the operation cuts
 /// first. Between cuts, the safe distance over it, the least it lifts; with a
 /// full one, the retract height or higher. The clearance height is where the
-/// tool arrives and leaves: no lower than every fixture's top and its
+/// tool arrives and leaves: no lower than the highest of the stock and the
+/// safe distance over it, nor than every fixture's top and its
 /// clearance, where the setup has any, since where the tool comes from to the
 /// first move, goes to after the last and crosses at between tool changes is
 /// not known.
 fn traverses(
     work: &Work<'_>,
     stock: &Stock,
+    stood: Option<f64>,
 ) -> Result<(ClearanceField, Parts, (f64, f64)), RunError> {
     let (name, ctx, r) = (work.name, work.heights, work.resolved);
     let clearance_z = r.heights.clearance.resolve(ctx);
-    let arrive_z = work
-        .fixtures
-        .above_all()
-        .map_or(clearance_z, |z| clearance_z.max(z));
+    let over_stock = stood.map(|z| z + r.linking.safe_distance);
+    let arrive_z = [over_stock, work.fixtures.above_all()]
+        .into_iter()
+        .flatten()
+        .fold(clearance_z, f64::max);
     let retract_z = r.heights.retract.resolve(ctx);
     let clearance = ClearanceField::new(stock.top().clone(), r.linking.safe_distance, clearance_z)
         .map_err(in_op(name))?;
@@ -1985,6 +1992,18 @@ fn traverses(
         Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
     };
     Ok((clearance, parts, (arrive_z, retract_z)))
+}
+
+/// The highest `stock` stands anywhere: `None` where it stands nowhere.
+fn highest(stock: &Stock) -> Option<f64> {
+    stock
+        .top()
+        .data()
+        .iter()
+        .copied()
+        .filter(|h| h.is_finite())
+        .map(f64::from)
+        .reduce(f64::max)
 }
 
 /// The groups of the setup's blocks that `work`'s operation machines apart
@@ -2115,6 +2134,7 @@ pub(super) fn held_anew(
     let mut reading =
         Reading::new(recorder.as_mut(), made.path.moves(), 0).with_plunges(plunges.as_mut());
     let before = stock.volume();
+    made.stood_z = highest(stock);
     let (swept, met) = match &body {
         Some(b) => {
             let mut guard = Guard::new(stock, b, job.tolerance);
@@ -2245,6 +2265,7 @@ fn result_of(
         grain_eased: None,
         grain_ways: None,
         clearance_z: 0.0,
+        stood_z: None,
         steep_cut_descents: 0,
         deepest_cut_descent_mm: 0.0,
         // Without a tool, the cut step of a strategy that has none.

@@ -215,13 +215,20 @@ pub struct OperationResult {
     /// the stock gives a grain ([`crate::path::grain::ways`]).
     pub grain_ways: Option<crate::path::grain::ways::Ways>,
     /// The clearance height, resolved: where the tool arrives and leaves, and
-    /// where a drilling cycle crosses between holes; raised, where the setup
-    /// has fixtures, to every fixture's top and its clearance, if that is
-    /// higher. Between cuts it flies over the material by the safe distance
-    /// (or at the retract height, with a full retraction), never lower than
-    /// the operation's clearance height where the material is unknown, and
-    /// over any fixture in its way.
+    /// where a drilling cycle crosses between holes; raised, where that is
+    /// higher, to the stock's top as it stood before the operation and the
+    /// safe distance over it ([`stood_z`](Self::stood_z)), and, where the
+    /// setup has fixtures, to every fixture's top and its clearance. Between
+    /// cuts it flies over the stock by the safe distance (or at the
+    /// retract height, with a full retraction), never lower than the
+    /// operation's clearance height where the stock is unknown, and over
+    /// any fixture in its way.
     pub clearance_z: f64,
+    /// The highest the stock stood anywhere as the operation started: what
+    /// its program comes to its first cut and leaves its last above, since
+    /// where it goes across from and to there is not known (CC106). `None`
+    /// where it was not cut, or no stock stood.
+    pub stood_z: Option<f64>,
     /// Continuous cutting descents steeper than [`PLUNGE_RATIO`](super::PLUNGE_RATIO).
     pub steep_cut_descents: u64,
     /// Deepest of those, in millimetres.

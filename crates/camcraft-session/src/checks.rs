@@ -876,25 +876,10 @@ fn operation_findings(
         .at(d.last),
     });
 
-    // CC106: the simulator's own verdict, which needs the material as it stood.
-    out.push(if op.sim.rapid_contacts == 0 {
-        finding(
-            Level::Pass,
-            "CC106",
-            "simulator: no rapid touched the stock".into(),
-            String::new(),
-        )
-    } else {
-        finding(
-            Level::Fail,
-            "CC106",
-            format!(
-                "simulator: {} rapid(s) pass through the stock",
-                op.sim.rapid_contacts
-            ),
-            format!("deepest {:.2} mm", op.sim.deepest_rapid_contact_mm),
-        )
-    });
+    // CC106: the simulator's own verdict, which needs the stock as it
+    // stood; and the program's first and last moves, gone across from and to
+    // anywhere at their height, no lower than the highest of it.
+    out.push(rapids_kept_out(op, tolerance));
 
     // CC108: the rest of the tool, its shank and its holder or the spindle's
     // nose, against the material as it stood ([decision 0021]).
@@ -1245,6 +1230,78 @@ fn operation_findings(
         ));
     }
     out
+}
+
+/// CC106. No rapid goes through the stock, as the simulator found cutting
+/// the path into it as it stood before the operation; and the program's
+/// first move and its last are no lower than the highest it stood to
+/// ([`OperationResult::stood_z`]), less the `tolerance`. Before the first and
+/// after the last, the tool goes across from or to wherever the machine is,
+/// at their height, over stock nothing has cut, as CC117 holds them over the
+/// fixtures.
+fn rapids_kept_out(op: &OperationResult, tolerance: f64) -> Finding {
+    let moves = op.path.moves();
+    let last = moves.len().saturating_sub(1);
+    let ends: &[usize] = if last == 0 { &[0] } else { &[0, last] };
+    let low: Vec<(usize, f64)> = op.stood_z.map_or_else(Vec::new, |top| {
+        ends.iter()
+            .filter_map(|&i| Some((i, moves.get(i)?.to.z)))
+            .filter(|&(_, z)| z < top - tolerance)
+            .collect()
+    });
+    let contacts = op.sim.rapid_contacts;
+    let (Some(top), Some(&(at, z))) = (op.stood_z, low.first()) else {
+        return if contacts == 0 {
+            let over = op.stood_z.and_then(|top| {
+                let z = ends
+                    .iter()
+                    .filter_map(|&i| moves.get(i).map(|m| m.to.z))
+                    .reduce(f64::min)?;
+                Some(format!(
+                    "it comes and goes at Z{z:.3} or higher, over the stock's top at Z{top:.3} \
+                     as it stood"
+                ))
+            });
+            finding(
+                Level::Pass,
+                "CC106",
+                "simulator: no rapid touched the stock".into(),
+                over.unwrap_or_default(),
+            )
+        } else {
+            finding(
+                Level::Fail,
+                "CC106",
+                format!("simulator: {contacts} rapid(s) pass through the stock"),
+                format!("deepest {:.2} mm", op.sim.deepest_rapid_contact_mm),
+            )
+        };
+    };
+    let deepest = low
+        .iter()
+        .map(|&(_, z)| top - z)
+        .fold(op.sim.deepest_rapid_contact_mm, f64::max);
+    let how = match (low.len(), at) {
+        (2, _) => "starts and ends",
+        (_, 0) if last > 0 => "starts",
+        (_, 0) => "starts and ends",
+        _ => "ends",
+    };
+    let and = if contacts > 0 {
+        format!("; and {contacts} rapid(s) pass through the stock")
+    } else {
+        String::new()
+    };
+    finding(
+        Level::Fail,
+        "CC106",
+        format!(
+            "the program {how} at Z{z:.3}, under the stock's top at Z{top:.3}, where it goes \
+             across from or to wherever the machine is{and}"
+        ),
+        format!("deepest {deepest:.2} mm into the stock"),
+    )
+    .at(at)
 }
 
 /// CC102. The cutter, lowered onto the part at points along each rapid, must sit
@@ -2061,6 +2118,58 @@ mod tests {
         assert!((first - (plain.result.heights.stock_top + 5.0)).abs() < 1e-9);
     }
 
+    /// CC106 holds a program's first and last moves over the stock as it
+    /// stood before the operation: passed, it says the height it comes and
+    /// goes at; with the stock taken to stand higher than they are, it fails
+    /// at the first, how far into the stock it would cross.
+    #[test]
+    fn a_program_that_comes_or_goes_under_the_stock_fails_cc106() {
+        let ran = run_small();
+        let mut op = ran.result.operations[0].clone();
+        let stood = op.stood_z.unwrap();
+        assert!(
+            (stood - ran.result.heights.stock_top).abs() < 1e-4,
+            "{stood}"
+        );
+        let kept = rapids_kept_out(&op, 0.05);
+        assert_eq!(kept.level, Level::Pass, "{kept:?}");
+        let moves = op.path.moves();
+        let (first, last) = (moves[0].to.z, moves.last().unwrap().to.z);
+        assert!(
+            kept.detail.starts_with(&format!(
+                "it comes and goes at Z{:.3} or higher",
+                first.min(last)
+            )),
+            "{kept:?}"
+        );
+        op.stood_z = Some(first.max(last) + 10.0);
+        let low = rapids_kept_out(&op, 0.05);
+        assert_eq!(low.level, Level::Fail, "{low:?}");
+        assert_eq!(low.at_move, Some(0));
+        assert!(
+            low.message
+                .starts_with(&format!("the program starts and ends at Z{first:.3}")),
+            "{low:?}"
+        );
+        assert_eq!(
+            low.detail,
+            format!(
+                "deepest {:.2} mm into the stock",
+                first.max(last) + 10.0 - first.min(last)
+            )
+        );
+        // Gone up out of it at the end, only its start is under it.
+        let end = moves.last().unwrap().to;
+        std::sync::Arc::make_mut(&mut op.path)
+            .rapid_to(end + glam::dvec3(0.0, 0.0, 20.0))
+            .unwrap();
+        let start = rapids_kept_out(&op, 0.05);
+        assert!(
+            start.message.starts_with("the program starts at Z"),
+            "{start:?}"
+        );
+    }
+
     /// Each failure the checks exist for is found, and found at its move, from the
     /// path alone: the engine's own reports still say all is well.
     #[test]
@@ -2071,10 +2180,15 @@ mod tests {
         let b = ran.prepared.part.bounds().unwrap();
         let mid = b.center();
 
+        // Where the program came and went, over the stock: each change below
+        // goes back up there, so it ends where CC106 asks.
+        let over = ran.result.operations[0].path.moves()[0].to.z;
+
         // A rapid straight through the middle of the part.
         let c = recheck(&ran, |p| {
             p.rapid_to(dvec3(b.min.x - 10.0, mid.y, mid.z)).unwrap();
             p.rapid_to(dvec3(b.max.x + 10.0, mid.y, mid.z)).unwrap();
+            p.rapid_to(dvec3(b.max.x + 10.0, mid.y, over)).unwrap();
         });
         assert_eq!(failed(&c), ["CC102"]);
         // At one of the two added rapids: the first also cuts through the part on
@@ -2196,10 +2310,19 @@ mod tests {
             })
             .max_by(|x, y| x.z.total_cmp(&y.z))
             .unwrap();
+        // Back up out of it, to where the program came and went, over the
+        // stock, as CC106 asks.
+        let over = ran.result.operations[0].path.moves()[0].to.z;
         let c = recheck(&ran, |p| {
             p.rapid_to(middle + dvec3(0.0, 0.0, 0.2)).unwrap();
             p.feed_to(middle + dvec3(0.5, 0.0, -0.2), MoveRole::Cut, 1000.0)
                 .unwrap();
+            p.feed_to(
+                (middle + dvec3(0.5, 0.0, 0.0)).truncate().extend(over),
+                MoveRole::Retract,
+                1000.0,
+            )
+            .unwrap();
         });
         assert_eq!(failed(&c), ["CC112"]);
         let (_, f) = c.failures().next().unwrap();

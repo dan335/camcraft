@@ -1660,7 +1660,10 @@ across to where the next depth's way in starts, and down it.
 [decision 0006](decisions/0006-2d-linking-and-arcs.md)). It rapids down to the
 *safe distance* (2 mm) above the stock under it and feeds from there, and feeds
 out of a cut only that far before rapiding. It arrives at the clearance height
-above the first cut, and between cuts it goes across as its *retraction*
+above the first cut, and leaves the last at it, raised where it is lower to
+the highest the stock stands anywhere as the operation starts and the safe
+distance over that: where the tool comes from and goes to is not known, and
+it goes across at that height. Between cuts it goes across as its *retraction*
 says: `"minimum"` (the default), the safe distance over the stock under the
 way across as the operation found it; `"full"`, the retract height, or higher
 where the stock is. With the minimum, a link from a cut over one part of the
@@ -3169,7 +3172,7 @@ with.
 | CC103 | fail    | a plunge or retract moves sideways                               |
 | CC104 | fail    | a feed does not suit its move (a plunge at cutting feed, say)    |
 | CC105 | fail    | a cutting descent plunges past the allowance                     |
-| CC106 | fail    | simulator: a rapid touched the stock                             |
+| CC106 | fail    | simulator: a rapid touched the stock, or the program starts or ends under the stock's top as it stood |
 | CC107 | fail    | simulator: the finished stock is below the part (a gouge)        |
 | CC108 | fail    | simulator: the shank, holder or spindle nose met the stock       |
 | CC109 | fail    | a sheet left a copy of a model out, or could not be arranged     |
@@ -3382,6 +3385,14 @@ checks. The setup still runs and can be played back, but it is planned and
 checked against stock that is not to be cut as it stands, so its program
 is not to be run and is not posted; the check names the setups to make pass
 first. A setup that starts from fresh blocks has no CC116.
+
+**CC106** refuses a program that rapids through the stock, as the simulator
+finds cutting the program into the stock as it stood before the operation;
+and one whose first move or last is lower than the highest the stock stood
+before it, less the tolerance, since the machine goes across to the first
+and from the last at their height from and to wherever it is, over stock
+nothing has cut. Passing, it says the height it comes and goes at, and the
+stock's top.
 
 **CC117** refuses a program that brings any of the tool within a fixture's
 clearance ([Fixtures](#fixtures)), and is only run where the setup has

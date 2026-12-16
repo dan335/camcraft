@@ -199,6 +199,42 @@ fn no_operation_rapids_through_stock() {
     }
 }
 
+/// A clearance height under the stock's top, measured from the model's top
+/// under 2 mm of stock: each operation still comes to its first cut and
+/// leaves its last over the stock as it stood before it, by the safe
+/// distance, since where it goes across from and to is not known.
+#[test]
+fn a_clearance_under_the_stock_comes_and_goes_over_it() {
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    for op in &mut job.setups[0].operations {
+        op.heights.clearance = Height {
+            reference: HeightRef::ModelTop,
+            offset: 1.0,
+        };
+    }
+    let result = run_job(&job, &dome()).unwrap();
+    let stock_top = result.heights.stock_top;
+    let model_top = result.heights.model_top;
+    assert!(model_top + 1.0 < stock_top, "{model_top} {stock_top}");
+    for (i, o) in result.operations.iter().enumerate() {
+        let stood = o.stood_z.unwrap();
+        if i == 0 {
+            assert!((stood - stock_top).abs() < 1e-4, "{stood} {stock_top}");
+        }
+        let safe = o.resolved.as_ref().unwrap().linking.safe_distance;
+        let moves = o.path.moves();
+        for end in [moves.first().unwrap(), moves.last().unwrap()] {
+            assert!(
+                end.to.z >= stood + safe - 1e-9,
+                "{}: {end:?} under {stood}",
+                o.name
+            );
+        }
+        assert!((o.clearance_z - (stood + safe).max(model_top + 1.0)).abs() < 1e-9);
+        assert!(o.sim.is_clean(), "{}", o.name);
+    }
+}
+
 /// The whole job must land on the part.
 #[test]
 fn the_finished_result_is_the_part() {
