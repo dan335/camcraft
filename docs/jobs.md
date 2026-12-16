@@ -1872,6 +1872,19 @@ How the stock is carried:
   setup cannot be generated and why, where it would otherwise wait.
 - The setup passes CC116 only if every setup it starts from passed its own
   checks.
+- The setup is laid out on the stock as it stands
+  ([decision 0108](decisions/0108-the-stock-as-it-stands.md)): each block
+  is the box round what the setups it starts from left of it, turned into
+  this setup's frame, so a block faced on top and turned over is as thick
+  as it was left and rests on its faced side. Its work zero on the stock's
+  box, `stock-top` and `stock-bottom`, the fixtures' table, CC256, the
+  stock's box the command line's report and picture give, and the box the
+  app draws are all measured on it. A face within the job's tolerance of
+  the block as bought is taken to be there. The app lays the setup out on
+  what the run of the setup it starts from left, for the machine it shows;
+  until there is one, on the block as bought, and a run lays it out again.
+  A change to any setup it starts from makes every operation of it again,
+  since its heights and zero can move with what is left.
 - Pocket clearing and adaptive clearing know the stock taken from the
   other side: a level clears only where stock stands between it and the
   level above it, so a level under a pocket the other side cut, or in a hole
@@ -3227,6 +3240,7 @@ with.
 | CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
 | CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased, turned or ordered |
 | CC256 | warn    | the tool goes below the stock's bottom, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
+| CC257 | warn    | a setup posted in several programs on its machine, a later one zeroed on the top an earlier one cut some or all of away: which programs |
 | CC299 | warn    | a warning from reading the model                                 |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3301,6 +3315,18 @@ kind = "flat"
 diameter = 10.0
 centre_cutting = false
 ```
+
+**CC257** warns of a setup posted on its machine as one program for each
+operation or each tool, where a later program is zeroed on the top of the
+stock the setup started with and an earlier program of it cuts some or all
+of that top away ([decision 0108](decisions/0108-the-stock-as-it-stands.md)).
+Each such program says where Z0 is against the stock as it then stands, and
+how to set Z on it: on what is left of the top or on the bed, set to the
+figure it gives, or on a corner still uncut. Set as before, on what is
+left of the top, Z0 would be as far too low as the top was cut down, and
+every cut of the program as much too deep. It names the programs. Posted
+as one program, the setup is zeroed once, before anything is cut, and has
+no such warning.
 
 **CC256** warns of an operation whose tool goes below the stock's bottom,
 into the bed, a spoilboard or whatever the stock stands on, where nothing
@@ -3825,7 +3851,35 @@ the zero is on a face:
 Where the setup's blocks have tops at other heights, the highest is named,
 `the top of the highest stock`; where their bottoms differ, the lowest is,
 `the bottom of the lowest stock`, in place of the bed, since not every block
-then stands on it. A program holding more than one operation says it again
+then stands on it.
+
+The stock is measured as it stands when the program starts
+([decision 0108](decisions/0108-the-stock-as-it-stands.md)). In a setup
+that starts from another, that is what the other left: a block faced on
+top and turned over rests on its faced side, so it is as thick as it was
+left. A setup posted as one program is zeroed once, before anything is
+cut. A setup posted as one program for each operation or each tool is
+zeroed before each program, and a program after the first says where Z0 is
+against what the programs before it left. Where they lowered the top, the
+top is `the top of the stock as it now stands`. Where Z0 is on the top the
+setup started with and the programs before cut some or all of it away, the
+second line says how to set Z on what is left:
+
+- all of it cut away: `Z0 is 2 mm above the top of the stock as it now
+  stands, and 22 mm above the bed. Earlier programs cut away the top that Z0
+  was on. Touch off Z on the top of the stock and set Z to -2, or touch off
+  on the bed and set Z to -22.`
+- some of it: `Z0 is the top of the stock, 22 mm above the bed. Earlier
+  programs cut away part of it. Touch off Z on the top of the stock at its
+  front left corner, which is still uncut.`: the uncut corner of the stock
+  nearest the zero, seen from above, a square 10 mm along each side of it
+  that still reaches the top all over. Where no corner is uncut, it says
+  `Touch off Z only where the top of the stock is still uncut.`
+
+The setup's CC257 warns of such programs. Across, nothing is measured again:
+X and Y are set once, before anything is cut.
+
+A program holding more than one operation says it again
 before one cut at another offset or zero, which no posting makes today (one
 program holds one setup). The lines are the profile's own comments, cleaned
 as every comment is: the Centroid profiles write them in capitals without the

@@ -4,6 +4,32 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**A block turned over is measured as it stands.** A setup that starts from
+another, such as a block turned over after its top was faced, measured its
+heights and its work zero on the block as bought. Faced 4 mm and turned
+over, a 24 mm block is 20 mm thick and rests on its faced side, but its
+program said "24 mm above the bed", and a cut-out to just under the stock
+went 4.2 mm into the bed with its tabs in the air. Zeroed on the bed, the
+facing of the new top cut in the air and the part came out too thick. Such
+a setup now stands on what the earlier setups left: its work zero, every
+height measured from the stock's top or bottom, the fixtures' table, CC256,
+and the stock's box the app, `camcraft picture` and the report show are all
+measured on it ([decision 0108](docs/decisions/0108-the-stock-as-it-stands.md)).
+
+**Each program says where Z0 is on the stock as it then stands.** A setup
+posted as one program for each operation or each tool is zeroed before each
+program. A program after a face that took the top away said to touch off on
+the top, and a control zeroed by hand then cut 2 mm too deep. Such a
+program now says where Z0 is against what is left and how to set it: on
+the top as it now stands or on the bed, set to the figure it gives, or on a
+corner of the top that is still uncut. A new warning, CC257, names those
+programs. A setup posted as one program is zeroed once and is unchanged.
+
+Programs change only where the stock as it stands differs from the block as
+bought. In the held programs, only the line about Z0 moved.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel

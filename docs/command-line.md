@@ -112,7 +112,7 @@ setup's.
 | `asked` | Whether it was asked for, rather than run only because a setup asked for starts from what it leaves. Only those asked for are written. |
 | `passed` | Whether it may be posted: it ran to the end, its stock verified and no check failed. |
 | `started_from` | The setups whose leftover stock it started from, in the order they ran. |
-| `stock` | The box round all its stock, `{"min", "max"}`, in its frame. |
+| `stock` | The box round all its stock as it stands when the setup starts, `{"min", "max"}`, in its frame: for a setup that starts from another, round what that one left ([decision 0108](decisions/0108-the-stock-as-it-stands.md)). |
 | `verified` | How its finished stock compares with the part: `columns` compared, `gouged` (below the part by more than `budget_mm`), `deepest_gouge_mm`, `budget_mm`, `leftover` (columns with stock well above the part, CC206), `tallest_leftover_mm`. |
 | `time` | Its operations' times added up: `asked_s`, `machine_s` (see `operations[].time`). |
 | `counts` | How many findings of each level: `fail`, `warning`, `note`, `pass`. |
@@ -1011,7 +1011,10 @@ What it draws:
   half a millimetre, is hidden.
 - **The stock's boxes**, each block's twelve edges in dark grey (a setup
   holding its layouts at several places has a block at each), hidden where the
-  stock or the part stands in front of them, as a path is.
+  stock or the part stands in front of them, as a path is. Each is the block
+  as it stands when the setup starts: for a setup that starts from another,
+  the box round what that one left of it, which its heights and work zero
+  are measured on ([decision 0108](decisions/0108-the-stock-as-it-stands.md)).
 - **The fixtures**, the setup's clamps, screws and vises, each solid in
   **violet**, the app's colour for them, and its clearance as a violet line
   at its top round it: its footprint seen from above grown by the clearance,
