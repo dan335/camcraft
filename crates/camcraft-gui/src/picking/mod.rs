@@ -200,6 +200,10 @@ impl ShownFrom<'_> {
     }
 }
 
+/// What the view says while picking waits for a model or part moved, turned
+/// or scaled to be placed.
+const WAITING: &str = "Waiting for the model to be placed · Esc to stop";
+
 /// Picking, across frames.
 #[derive(Default)]
 pub struct Picking {
@@ -229,6 +233,10 @@ pub struct Picking {
     /// What the selection shows of itself ([`highlight::chosen`]): for which
     /// job, setup made ready and selection, with its upload key.
     chosen: Option<(DocId, u64, Selection, Highlight, u64)>,
+    /// The job whose view draws a model or part moved before it is placed
+    /// ([`Document::stand_in_drawn`]): nothing is picked from it, nor shown
+    /// picked, until it is placed, as what could be picked is where it was.
+    waiting: Option<DocId>,
     /// Where the view is in the window, as of the last frame. Only the snapshot
     /// harness asks.
     #[cfg(all(test, feature = "ui-snapshots"))]
@@ -422,6 +430,12 @@ impl Picking {
         changed
     }
 
+    /// Whether picking in job `doc` waits for a model or part drawn moved to
+    /// be placed: nothing is picked from the view until it is.
+    pub fn waiting(&self, doc: DocId) -> bool {
+        self.waiting == Some(doc)
+    }
+
     /// Esc: stop picking. Whether anything was being picked.
     pub fn escape(&mut self) -> bool {
         self.armed.take().is_some()
@@ -448,6 +462,10 @@ impl Picking {
             let prepared = ready.prepared.as_ref().ok()?;
             Some((showing, ready.key, prepared, ready.silhouette()))
         });
+        // A model or part drawn moved before it is placed is drawn where
+        // what could be picked of it is not yet: picking waits for it.
+        self.waiting = doc.stand_in_drawn().then_some(doc.id);
+        let laid = laid.filter(|_| self.waiting.is_none());
         let Some((showing, ready, prepared, silhouette)) = laid else {
             self.scene = None;
             self.chosen = None;
@@ -660,6 +678,10 @@ impl Picking {
     /// show only while its geometry is being looked at, `geometry`; a setup's
     /// work zero, whenever the setup is selected.
     pub fn decorate<'a>(&'a self, doc: DocId, geometry: bool, content: &mut Content<'a>) {
+        if self.waiting == Some(doc) && self.armed(doc).is_some() {
+            content.hint = Some(WAITING);
+            return;
+        }
         if self.scene.as_ref().is_none_or(|(d, ..)| *d != doc) {
             return;
         }

@@ -734,3 +734,44 @@ fn exact_shapes_that_do_not_fit_the_body_are_refused() {
         Err(TopologyError::SideCurve { .. })
     ));
 }
+
+/// How long placing a body of a million triangles again takes: what the app
+/// does on its window thread to draw a model moved before the exact one
+/// comes. A measurement, run by hand in a release build:
+/// `cargo test --release -p camcraft-geom --lib placing_a_million -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, run by hand in a release build"]
+fn placing_a_million_triangles_timed() {
+    let (w, h) = (1000u32, 500u32);
+    let mut vertices = Vec::new();
+    for j in 0..=h {
+        for i in 0..=w {
+            let (x, y) = (f64::from(i) * 0.1, f64::from(j) * 0.1);
+            vertices.push(dvec3(x, y, (x * 0.3).sin() * (y * 0.2).cos()));
+        }
+    }
+    let at = |i: u32, j: u32| j * (w + 1) + i;
+    let mut triangles = Vec::new();
+    for j in 0..h {
+        for i in 0..w {
+            triangles.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)]);
+            triangles.push([at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+        }
+    }
+    let mesh = TriMesh::new(vertices, triangles).unwrap();
+    let body = Body::derived(mesh);
+    let to = DAffine3::from_rotation_translation(
+        glam::DQuat::from_rotation_z(0.5),
+        dvec3(10.0, 5.0, 0.0),
+    );
+    for _ in 0..3 {
+        let start = std::time::Instant::now();
+        let placed = body.placed(to).unwrap();
+        let took = start.elapsed();
+        println!(
+            "placed {} triangles in {:.1} ms",
+            placed.mesh().len(),
+            took.as_secs_f64() * 1e3
+        );
+    }
+}

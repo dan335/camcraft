@@ -28,8 +28,11 @@ job file without an origin means what it did, and no program changes.
 or a layout's model was slow: the model vanished and came back a moment
 later. The view now shows the change in the same frame, while a number is
 dragged and on Enter, and the camera stays where you left it. The exact model is still worked out off to the side and
-takes over with no visible change. A model's file is read once; turning or
-scaling it no longer reads it again. No program changes.
+takes over with no visible change. Its panel keeps its rows meanwhile, its
+size as drawn and what was measured of it before, so nothing on screen
+jumps. Picking in the view waits the moment it takes, and says so. A
+model's file is read once; turning or scaling it no longer reads it again.
+No program changes.
 
 **Laying a model again says why it waits.** Sometimes you choose a model
 that a layout already lays (from the layout's Models +, from the model's

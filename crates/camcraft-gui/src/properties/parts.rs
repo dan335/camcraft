@@ -12,6 +12,7 @@ use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     ExpressionOf, LayoutPart, LengthUnit, ModelDef, Repeat, Setup, Transform,
 };
+use camcraft_geom::mesh::Aabb;
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
@@ -280,12 +281,12 @@ pub(super) fn model(
     let failed = matches!(doc.models.get(name), Some(ModelSlot::Failed { .. }));
     let loaded = matches!(doc.models.get(name), Some(ModelSlot::Ready(..)));
     let part = doc.job.models.get(i).and_then(|def| doc.body_said(def));
+    // Its box as drawn: while it is turned or scaled again, as the view
+    // draws it, so its rows say what is seen and stay while it is placed.
     let about = doc
-        .models
-        .get(name)
-        .and_then(ModelSlot::model)
+        .drawn_model(name)
         .zip(doc.job.models.get(i))
-        .map(|(model, def)| About::of(ui, model, def));
+        .map(|((model, _, bounds), def)| About::of(ui, (model, bounds), def));
     let used = Used::of(doc, name);
     let measures = doc.measures_of(name);
     let of = ExpressionOf::Model(name.to_string());
@@ -655,11 +656,15 @@ enum Origin {
 }
 
 impl About {
-    fn of(ui: &egui::Ui, model: &std::sync::Arc<camcraft_session::Model>, def: &ModelDef) -> Self {
-        // The model as the job uses it, as loaded: never its file's body as
-        // drawn, which a model's own turn or scale may change.
+    fn of(
+        ui: &egui::Ui,
+        (model, bounds): (&std::sync::Arc<camcraft_session::Model>, Aabb),
+        def: &ModelDef,
+    ) -> Self {
+        // The model as the job uses it, as loaded, and its box as it is
+        // drawn: never its file's body, which a model's own turn or scale
+        // may change.
         let mesh = model.mesh();
-        let bounds = mesh.bounds();
         // Whether it is closed, every edge between two faces with no open
         // boundary, and what it then holds: worked out once for the model,
         // and kept from frame to frame.
@@ -695,12 +700,12 @@ impl About {
         let volume = closed.then_some(held);
 
         Self {
-            size: bounds.map(|b| b.extent()),
+            size: Some(bounds.extent()),
             kind,
             units: (!made).then(|| model.units.clone()),
             bodies,
             volume,
-            origin: bounds.map(|b| Origin::of(b.min, b.max)),
+            origin: Some(Origin::of(bounds.min, bounds.max)),
             warnings: model.warnings.clone(),
             made,
         }

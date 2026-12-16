@@ -534,6 +534,11 @@ impl App {
         self.viewport.camera()
     }
 
+    /// Where the view was last drawn. Only the snapshot harness asks.
+    pub fn view_rect_for_snapshot(&self) -> Option<egui::Rect> {
+        self.viewport.rect()
+    }
+
     /// Orbit the camera as a drag of `dx`, `dy` points would. Only the
     /// snapshot harness asks.
     pub fn orbit_for_snapshot(&mut self, dx: f32, dy: f32) {

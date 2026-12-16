@@ -2683,13 +2683,11 @@ layout = "block"
     h.state_mut()
         .select_for_snapshot(Selection::Model("sled_base".into()));
     settle(&mut h);
-    // Turned by the person, as a view is: one not touched since it was
-    // fitted fits again when the view changes shape, as it does when the
-    // panel beside it widens for the model's rows coming back.
-    h.state_mut().orbit_for_snapshot(40.0, 0.0);
+    // The camera as it was fitted, not touched since: it stays so too.
     h.run_steps(4);
     shoot(&mut h, "model_turned_before");
     let camera = h.state().camera_for_snapshot();
+    let rect = h.state().view_rect_for_snapshot();
     let looks = |c: crate::view::camera::Camera| (c.eye(), c.basis());
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     let was = doc.drawn_model("sled_base").unwrap().2;
@@ -2710,12 +2708,24 @@ layout = "block"
     );
     assert_eq!(looks(h.state().camera_for_snapshot()), looks(camera));
     shoot(&mut h, "model_turned_at_once");
+    h.run_steps(2);
+    assert_eq!(
+        h.state().view_rect_for_snapshot(),
+        rect,
+        "the view keeps its shape"
+    );
+    assert_eq!(looks(h.state().camera_for_snapshot()), looks(camera));
     settle(&mut h);
     h.run_steps(4);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     let (loaded, _, exact) = doc.drawn_model("sled_base").unwrap();
     assert!(loaded.own.is_some(), "the model turned again is in");
     assert!(exact.min.distance(now.min) < 1e-6 && exact.max.distance(now.max) < 1e-6);
+    assert_eq!(
+        h.state().view_rect_for_snapshot(),
+        rect,
+        "the view keeps its shape"
+    );
     assert_eq!(looks(h.state().camera_for_snapshot()), looks(camera));
     shoot(&mut h, "model_turned_after");
 }
@@ -2748,6 +2758,22 @@ fn the_model_selected_is_outlined() {
     settle(&mut h);
     h.run_steps(4);
     shoot(&mut h, "selected_model_outlined");
+
+    // A fixture that is a model: selected as a fixture, and its model
+    // selected under Models.
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/clamped.camcraft"));
+    settle(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Fixture("top".into(), "vise".into()));
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "selected_fixture_model");
+    h.state_mut()
+        .select_for_snapshot(Selection::Model("vise".into()));
+    settle(&mut h);
+    h.run_steps(4);
+    shoot(&mut h, "selected_model_of_a_fixture");
 }
 
 /// What is shown is whole in the view: every corner of the box round it

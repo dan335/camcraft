@@ -218,9 +218,25 @@ impl Document {
             }
         };
         match what {
-            SlotOf::Model(name) => self.models.insert(name.clone(), slot),
-            SlotOf::Part(layout, index) => self.parts.insert((layout.clone(), *index), slot),
-        };
+            SlotOf::Model(name) => {
+                // Turned again, its panel shows what was measured of it as
+                // it was until it is measured as it is, rather than its rows
+                // giving way to a line that it is being measured.
+                let was = self.models.insert(name.clone(), slot);
+                match was {
+                    Some(ModelSlot::Ready(_, old, _)) if placed && old.is_measured() => {
+                        self.measured_before.insert(name.clone(), old);
+                    }
+                    _ if !placed => {
+                        self.measured_before.remove(name);
+                    }
+                    _ => {}
+                }
+            }
+            SlotOf::Part(layout, index) => {
+                self.parts.insert((layout.clone(), *index), slot);
+            }
+        }
     }
 
     /// The names of models whose files are not where the job says.

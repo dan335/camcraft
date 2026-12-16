@@ -713,6 +713,80 @@ fn a_part_moved_is_drawn_moved_before_it_is_placed() {
     assert!(doc.models_for_run(index).is_some());
 }
 
+/// What the window's thread pays for each new position of a part of a
+/// million triangles moved: its stand-in made, and its setup laid out from
+/// it. A measurement, run by hand in a release build:
+/// `cargo test --release -p camcraft-gui --bin camcraft-gui a_part_moved_timed -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement, run by hand in a release build"]
+fn a_part_moved_timed() {
+    let (mut doc, setup) = with_plate();
+    let (w, h) = (1000u32, 500u32);
+    let mut vertices = Vec::new();
+    for j in 0..=h {
+        for i in 0..=w {
+            let (x, y) = (f64::from(i) * 0.1, f64::from(j) * 0.1);
+            vertices.push(DVec3::new(x, y, 5.0 + (x * 0.3).sin() * (y * 0.2).cos()));
+        }
+    }
+    let at = |i: u32, j: u32| j * (w + 1) + i;
+    let mut triangles = Vec::new();
+    for j in 0..h {
+        for i in 0..w {
+            triangles.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)]);
+            triangles.push([at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+        }
+    }
+    let mesh = camcraft_geom::mesh::TriMesh::new(vertices, triangles).unwrap();
+    let body = camcraft_geom::topology::Body::derived(mesh);
+    let Some(ModelSlot::Ready(key, model, _)) = doc.models.get("p").cloned() else {
+        panic!("the plate is loaded");
+    };
+    let model = Arc::new(Model {
+        bounds: body.mesh().bounds().unwrap(),
+        file: Arc::new(body.clone()),
+        body,
+        ..(*model).clone()
+    });
+    let bvh = Arc::new(MeshBvh::new(model.body.mesh()));
+    doc.models
+        .insert("p".into(), ModelSlot::Ready(key, model, bvh));
+    doc.refresh_ready(&setup);
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;
+    for x in 1..=3 {
+        doc.job.layouts[0].parts[0].transform.position = [f64::from(x) * 10.0, 0.0, 0.0];
+        let start = std::time::Instant::now();
+        doc.keep_stand_ins();
+        let stand_in = ms(start);
+        let start = std::time::Instant::now();
+        doc.refresh_ready(&setup);
+        let laid = ms(start);
+        println!("moved: stand-in {stand_in:.1} ms, laid out {laid:.1} ms");
+    }
+}
+
+/// While a part is drawn moved before it is placed, nothing is picked from
+/// the view, as what could be picked of it is still where it was: picking
+/// waits, and picks again once the part is placed where it is drawn.
+#[test]
+fn picking_waits_while_a_part_is_drawn_moved() {
+    use crate::picking::Picking;
+    let (mut doc, setup) = with_plate();
+    doc.active = Some(setup.clone());
+    let mut picking = Picking::default();
+    let mut frame = |doc: &mut Document, picking: &mut Picking| {
+        doc.keep_stand_ins();
+        doc.refresh_ready(&setup);
+        picking.refresh(Some(doc), crate::ui::measure::Measure::Metric);
+        picking.waiting(doc.id)
+    };
+    assert!(!frame(&mut doc, &mut picking), "placed: picked from");
+    doc.job.layouts[0].parts[0].transform.position = [10.0, 0.0, 0.0];
+    assert!(frame(&mut doc, &mut picking), "drawn moved: picking waits");
+    load_all(&mut doc);
+    assert!(!frame(&mut doc, &mut picking), "placed again: picked from");
+}
+
 /// However a model's file is named, from wherever, it is one key: with `..`
 /// in it, and on Windows as `\\?\` names it and with the drive letter in the
 /// other case.

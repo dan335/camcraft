@@ -192,6 +192,12 @@ impl Document {
         (s.key == key).then_some(s)
     }
 
+    /// Whether anything is drawn from a stand-in: drawn moved, it stands
+    /// where nothing could be picked of it yet, so picking waits.
+    pub fn stand_in_drawn(&self) -> bool {
+        self.stand_ins.keys().any(|w| self.stand_in(w).is_some())
+    }
+
     /// Whether setup `index` is drawn from any stand-in: laid out so, it is
     /// drawn, and never run.
     pub(super) fn setup_stood_in(&self, index: usize) -> bool {

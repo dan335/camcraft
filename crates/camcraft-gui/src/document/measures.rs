@@ -4,7 +4,8 @@
 //! the worker's thread, into the model itself ([`Model::measures`]), and its
 //! panel says so until it is. They are kept with the model as loaded, so
 //! they last until the model, its rotation or its scale changes, which loads
-//! it again.
+//! it again; turned or scaled again, its panel shows what was measured of it
+//! before until it is measured as it now stands, so its rows stay.
 //!
 //! [decision 0100]: ../../../../docs/decisions/0100-a-models-measures.md
 
@@ -70,6 +71,8 @@ impl Document {
                     .insert(name.to_string(), (key.clone(), Measuring::Lost));
             } else {
                 self.measuring.remove(name);
+                // Measured as it stands: what was measured before is let go.
+                self.measured_before.remove(name);
             }
         }
     }
@@ -87,10 +90,15 @@ impl Document {
             .measuring
             .get(name)
             .is_some_and(|(k, m)| k == key && *m == Measuring::Lost);
-        Some(if lost {
-            ModelMeasures::Lost
-        } else {
-            ModelMeasures::Measuring
+        if lost {
+            return Some(ModelMeasures::Lost);
+        }
+        // Turned again and not yet measured as it is: what was measured of
+        // it before, so the panel keeps its rows while it is measured.
+        let before = self.measured_before.get(name);
+        Some(match before.and_then(|m| m.measured_rows(self.job.unit)) {
+            Some(rows) => ModelMeasures::Rows(rows),
+            None => ModelMeasures::Measuring,
         })
     }
 }

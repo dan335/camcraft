@@ -1489,7 +1489,11 @@ same frame the number changes, while it is dragged and on Enter, and the
 view stays where it is: what is loaded of it is drawn moved to where it now
 goes until the exact model, worked out in the background from what was read
 of its file, takes its place with nothing seen to change. Nothing
-vanishes meanwhile: not the model, nor the stock round it. The model
+vanishes meanwhile: not the model, nor the stock round it, nor the rows of
+its panel, which give its size as drawn and what was measured of it before
+until it is measured again as it now stands; so the panel keeps its width
+and the view its shape. Picking waits while a model is drawn moved, and the
+view says so, as what a click would pick is still where the model was. The model
 selected, under Models or in a layout, has every edge drawn wide in the
 selection's amber on every copy shown (each a repeat or a sheet stands); a
 model under Models also has a dot at its origin. A model fixture selected

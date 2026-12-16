@@ -469,6 +469,10 @@ pub struct Document {
     /// loaded one moved from where it was placed to where the job puts it
     /// now ([`stand_in`]).
     stand_ins: BTreeMap<SlotOf, stand_in::StandIn>,
+    /// Each model turned or placed again since it was measured, as it was
+    /// measured: what its panel shows of its measures until it is measured
+    /// again as it now stands ([`Document::measures_of`]).
+    measured_before: BTreeMap<String, Arc<Model>>,
     /// Models whose measures were asked for, by name, with what each was
     /// loaded as and how far measuring it has got ([`measures`]).
     measuring: BTreeMap<String, (ModelKey, measures::Measuring)>,
@@ -647,6 +651,7 @@ impl Document {
             placing: BTreeMap::new(),
             reading: BTreeMap::new(),
             stand_ins: BTreeMap::new(),
+            measured_before: BTreeMap::new(),
             measuring: BTreeMap::new(),
             setups: BTreeMap::new(),
             shown: active.clone().map(Showing::Setup),
