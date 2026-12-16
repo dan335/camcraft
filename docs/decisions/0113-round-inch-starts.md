@@ -55,6 +55,13 @@ started in the old unit, such as a 5 mm retract height in a job made inches,
 then shows as changed from 0.2 in, which is true; Reset makes it 0.2 in. The
 Unit row's help says so.
 
+**A new stock round its models** starts 25 mm (1 in) larger along X and
+Y on each side and 2 mm (0.08 in) over the top, on the owner's word of the
+same day ("for around model stock default should be larger. like 1 inch"),
+where it started 2 mm larger each way. It comes from the same table
+(`StockSpec::starting`); `StockSpec::default`, which a job file never reads
+in place of a stock it leaves out, keeps its 2 mm for the tests built on it.
+
 ## For the owner
 
 - The change of unit: nothing moves, as above. The other way, values left at

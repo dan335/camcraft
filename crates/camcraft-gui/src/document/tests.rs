@@ -2646,6 +2646,22 @@ fn what_is_added_in_inches_starts_round() {
     use camcraft_core::job::{FixtureShape, LengthUnit, Shape};
     let mut doc = Document::untitled(1, LengthUnit::Inch);
     assert_eq!(doc.job.tolerance, 0.0508);
+    let around = |doc: &Document, layout: usize| {
+        let camcraft_core::job::StockSpec::AroundModels { margin, below, .. } =
+            doc.job.layouts[layout].stocks.last().unwrap().spec
+        else {
+            panic!("a stock round its models");
+        };
+        (margin, below)
+    };
+    assert_eq!(around(&doc, 0), ([25.4, 25.4, 2.032], 0.0));
+    let layout = doc.add_layout();
+    doc.add_stock(&layout).unwrap();
+    assert_eq!(around(&doc, 1), ([25.4, 25.4, 2.032], 0.0));
+    assert_eq!(
+        around(&Document::untitled(1, LengthUnit::Mm), 0),
+        ([25.0, 25.0, 2.0], 0.0)
+    );
     let b = doc.add_box();
     let size = doc
         .job

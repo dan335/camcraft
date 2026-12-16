@@ -6,6 +6,19 @@ the same notes at more length.
 
 ## Unreleased
 
+**A new fixed box sits the models on the bed.** A new fixed box stock was
+placed with its top level with the models' top, so the spare stock hung
+below them. Its bottom is now level with the models' bottom, and the spare
+stock is above them. It is still centred along X and Y. A job file means
+what it did, and no program changes.
+
+**A new stock leaves room round its models.** A new stock round its models
+started 2 mm larger than them each way, too tight for clamps. It now starts
+25 mm larger along X and Y on each side, or 1 inch in a job in inches, and
+still 2 mm (0.08 inch) over the top and nothing below. This is a new
+stock's starting size only: a job file means what it did, and no program
+changes.
+
 **In inches, new things start at round sizes.** In a job in inches, what the
 app makes started at the millimetre values turned into inches, so a new box
 was 11.811 by 5.906 by 0.984 inches and the retract height 0.1969 inches. It

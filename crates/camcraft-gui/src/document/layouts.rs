@@ -176,7 +176,8 @@ impl Document {
             }
             None => {
                 let layout = free("Layout", self.job.layouts.iter().map(|l| l.name.as_str()));
-                self.job.layouts.push(new_layout(&layout, "Stock 1"));
+                let unit = self.job.unit;
+                self.job.layouts.push(new_layout(&layout, "Stock 1", unit));
                 let place = vec![LayoutPlace::of(&layout)];
                 let holder = match in_hand.and_then(|s| self.setup_mut(&s).map(|x| (s, x))) {
                     Some((name, s)) if s.places.is_empty() => {
@@ -415,7 +416,8 @@ impl Document {
     /// Its name.
     pub fn add_layout(&mut self) -> String {
         let name = free("Layout", self.job.layouts.iter().map(|l| l.name.as_str()));
-        self.job.layouts.push(new_layout(&name, "Stock 1"));
+        let unit = self.job.unit;
+        self.job.layouts.push(new_layout(&name, "Stock 1", unit));
         self.select(Selection::Layout(name.clone()));
         name
     }
@@ -597,15 +599,17 @@ impl Document {
 
     // ---- stocks ---------------------------------------------------------------
 
-    /// Add a stock to layout `layout`, around its parts. Its name.
+    /// Add a stock to layout `layout`, around its parts, as a job in its
+    /// unit starts one ([`StockSpec::starting`]). Its name.
     pub fn add_stock(&mut self, layout: &str) -> Option<String> {
+        let unit = self.job.unit;
         let l = self.job.layout_mut(layout)?;
         let name = free("Stock", l.stocks.iter().map(|s| s.name.as_str()));
         l.stocks.push(StockDef {
             expressions: Default::default(),
             name: name.clone(),
             material: None,
-            spec: StockSpec::default(),
+            spec: StockSpec::starting(unit),
         });
         self.select(Selection::Stock(layout.to_string(), name.clone()));
         Some(name)

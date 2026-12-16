@@ -146,6 +146,12 @@ pub fn rounded_up(x: f64, unit: LengthUnit) -> f64 {
     }
 }
 
+/// A new stock round its models: its margin along X and Y on each side, and
+/// on top. Nothing is added below.
+pub const STOCK_MARGIN: Size<3> = Size {
+    mm: [25.0, 25.0, 2.0],
+    inch: [1.0, 1.0, 0.08],
+};
 /// A fixed box's size before its models are loaded, X, Y and Z.
 pub const FIXED_BOX: Size<3> = Size {
     mm: [100.0, 100.0, 25.0],
@@ -312,6 +318,11 @@ pub fn table() -> Vec<Row> {
             "Model",
             "A copy's or place's position rounded up to",
             ROUNDED_TO,
+        ),
+        size(
+            "Stock",
+            "Margin round its models, X by Y by top",
+            STOCK_MARGIN,
         ),
         size("Stock", "Fixed box before its models load", FIXED_BOX),
         size("Stock", "Sheet, X by Y by Z", SHEET),

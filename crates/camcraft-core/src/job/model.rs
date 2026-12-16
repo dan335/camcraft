@@ -485,7 +485,8 @@ pub enum StockSpec {
 }
 
 impl Default for StockSpec {
-    /// Around its layout's parts, as the block a new job starts with.
+    /// Around its layout's parts, 2 mm larger each way but below. Not what
+    /// the app starts a new stock at, which is [`StockSpec::starting`].
     fn default() -> Self {
         StockSpec::AroundModels {
             models: Vec::new(),
@@ -496,6 +497,17 @@ impl Default for StockSpec {
 }
 
 impl StockSpec {
+    /// A stock as the app starts one, in a job in `unit`: round its
+    /// layout's parts, with the margins [`super::starting::STOCK_MARGIN`]
+    /// gives, room for clamps beside it and a skim off its top.
+    pub fn starting(unit: LengthUnit) -> Self {
+        StockSpec::AroundModels {
+            models: Vec::new(),
+            margin: super::starting::STOCK_MARGIN.of(unit),
+            below: 0.0,
+        }
+    }
+
     /// The models it names, by name, in order: those a box is around or
     /// placed against, where empty means every part of its layout. A sheet
     /// names none: its parts name it.
@@ -798,8 +810,9 @@ pub struct FixedBox {
 }
 
 impl FixedBox {
-    /// A block of `size`, centred on the models in X and Y with its top flush with
-    /// theirs: where a new one goes.
+    /// A block of `size`, centred on the models in X and Y with its bottom
+    /// flush with theirs, so the models sit on the bed and what is spare is
+    /// above them: where a new one goes.
     pub fn centred(size: [f64; 3]) -> Self {
         Self {
             size,
@@ -807,7 +820,7 @@ impl FixedBox {
             place: [
                 Place::Center {},
                 Place::Center {},
-                Place::Max { offset: 0.0 },
+                Place::Min { offset: 0.0 },
             ],
         }
     }

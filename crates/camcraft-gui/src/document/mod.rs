@@ -552,7 +552,7 @@ impl Document {
             tolerance: camcraft_core::job::starting::TOLERANCE.of(unit),
             ..Job::default()
         };
-        job.layouts.push(new_layout("Layout 1", "Stock 1"));
+        job.layouts.push(new_layout("Layout 1", "Stock 1", unit));
         let mut setup = edit::fresh_setup("Setup 1");
         setup.places = vec![LayoutPlace::of("Layout 1")];
         job.setups.push(setup);
@@ -962,14 +962,15 @@ fn moved_post(post: &str, from: &Path, to: &Path) -> String {
 }
 
 /// A layout called `name` holding no part yet, with one stock called `stock`
-/// around whatever parts it is given.
-fn new_layout(name: &str, stock: &str) -> Layout {
+/// around whatever parts it is given, as a job in `unit` starts one
+/// ([`StockSpec::starting`]).
+fn new_layout(name: &str, stock: &str, unit: LengthUnit) -> Layout {
     let mut layout = Layout::new(name);
     layout.stocks.push(StockDef {
         expressions: Default::default(),
         name: stock.into(),
         material: None,
-        spec: StockSpec::default(),
+        spec: StockSpec::starting(unit),
     });
     layout
 }

@@ -108,8 +108,14 @@ fn a_fixed_box_can_be_placed_against_named_models() {
     let body = Body::derived(brick());
     let other = Body::derived(brick().mapped(|p| p + dvec3(100.0, 0.0, 0.0)).unwrap());
     let meshes: Bodies<'_> = [("m", &body), ("n", &other)].into_iter().collect();
+    // Its top flush with theirs, as the expected block says.
     let mut j = job(StockSpec::FixedBox(FixedBox {
         models: vec!["n".into()],
+        place: [
+            Place::Center {},
+            Place::Center {},
+            Place::Max { offset: 0.0 },
+        ],
         ..FixedBox::centred([10.0, 20.0, 6.0])
     }));
     j.models.push(ModelDef {

@@ -583,6 +583,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   models it is around or placed against, and its corners in model coordinates.
   Then its fields: for a fixed box, one row per axis with the size, where it
   sits against the models and the offset; around models, one row per margin.
+  A new fixed box is centred on the models along X and Y, and its bottom is
+  level with theirs, so the models sit on the bed and the spare stock is
+  above them.
 
   An arranged sheet ([jobs](jobs.md#a-job-file)) starts as a whole board,
   2440 by 1220 and 18 thick, or 96 by 48 and 0.75 thick in a job in inches,

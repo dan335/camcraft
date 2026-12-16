@@ -2243,6 +2243,7 @@ them:
 | Model | Wedge, length by width by height | 100 x 50 x 25 mm | 4 x 2 x 1 in |
 | Model | Gap beside a copy, or a place added | 10 mm | 0.5 in |
 | Model | A copy's or place's position rounded up to | 1 mm | 0.0625 in |
+| Stock | Margin round its models, X by Y by top | 25 x 25 x 2 mm | 1 x 1 x 0.08 in |
 | Stock | Fixed box before its models load | 100 x 100 x 25 mm | 4 x 4 x 1 in |
 | Stock | Sheet, X by Y by Z | 2440 x 1220 x 18 mm | 96 x 48 x 0.75 in |
 | Stock | Sheet spacing between parts | 10 mm | 0.5 in |

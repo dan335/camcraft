@@ -101,7 +101,7 @@ pub(super) fn stock(
         .stocks
         .get_mut(i)
         .map(|s| &mut s.spec)?;
-    let mut shape = Form::of(&*spec, &StockSpec::default());
+    let mut shape = Form::of(&*spec, &StockSpec::starting(m.length_unit()));
     form(ui, "stock", |ui| {
         shape.row(ui, &topics::SHAPE, "kind", |ui| {
             kind_choice(ui, spec, fit, m.length_unit());
@@ -187,7 +187,7 @@ pub(super) fn stock(
                     widgets::button(ui, Variant::Secondary, Size::Sm, None, "Fit to the models")
                 })
                 .inner
-                .on_hover_text("Size it to the models, centred, its top flush with theirs")
+                .on_hover_text("Size it to the models, centred on them")
                 .clicked()
                 && let Some(f) = fit
             {
@@ -251,7 +251,7 @@ fn seatable(l: &Layout, name: &str) -> Vec<String> {
 /// it holds, a fixed box's sized to the models `fit`.
 fn default_of(spec: &StockSpec, fit: Option<Aabb>, unit: LengthUnit) -> StockSpec {
     match spec {
-        StockSpec::AroundModels { models, .. } => match StockSpec::default() {
+        StockSpec::AroundModels { models, .. } => match StockSpec::starting(unit) {
             StockSpec::AroundModels { margin, below, .. } => StockSpec::AroundModels {
                 models: models.clone(),
                 margin,
@@ -314,7 +314,7 @@ fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>, unit:
         let size = box_size(fit, unit);
         let choices = [
             (
-                StockSpec::default(),
+                StockSpec::starting(unit),
                 "A box round the models, grown by margins",
             ),
             (
