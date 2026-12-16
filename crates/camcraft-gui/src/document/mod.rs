@@ -28,6 +28,7 @@ mod parts;
 pub mod progress;
 mod run;
 mod setup_state;
+mod several;
 mod simulate;
 #[cfg(test)]
 #[allow(
@@ -69,6 +70,9 @@ mod tests_keys;
     clippy::float_cmp
 )]
 mod tests_layouts;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_several;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_measures;
@@ -435,6 +439,8 @@ pub struct Document {
     /// What is selected in its tree: changed only through
     /// [`Document::select`], which keeps the view with it.
     pub selection: Selection,
+    /// The rows selected beside it, where several are ([`several`]).
+    several: several::Several,
     /// The setup in hand: the one the view shows, or, while a layout or a
     /// model is shown alone, the one it showed last. What the Setup and Add
     /// menus, the checks and models added act on; what the view shows is
@@ -606,6 +612,7 @@ impl Document {
             shown: active.clone().map(Showing::Setup),
             shown_op: None,
             selection,
+            several: several::Several::default(),
             active,
             alone: None,
             alone_views: Vec::new(),
@@ -856,6 +863,7 @@ impl Document {
     /// The job has just gone from `was` to what it is by undoing or
     /// redoing: what was run follows its setups through renames.
     fn moved(&mut self, was: &Job) {
+        self.several_gone();
         self.follow_renames(was);
         self.follow_parts(was);
         self.checkpoint = self.job.clone();

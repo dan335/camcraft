@@ -6,6 +6,17 @@ the same notes at more length.
 
 ## Unreleased
 
+**Select several rows in the tree.** Ctrl+click adds a row to the selection
+or takes it out, and Shift+click selects every row from the one last
+clicked. Rows of one kind under one parent go together: the job's models,
+one layout's models or stocks, one setup's operations or fixtures, setups,
+layouts, variables or NC programs. The Delete key, and Delete, Duplicate or
+Turn off in the menu of one of them, act on them all as one step to undo.
+One that cannot be deleted, such as a layout a setup needs, is said in the
+log and the rest are deleted. The panel shows the row last clicked, with a
+line saying how many are selected. The Delete key is new for one row too.
+No program changes.
+
 **Delete says delete.** The tree's menus, the panels' buttons and the log
 said *Remove* for things that go from the job entirely: a model, a layout, a
 stock, a fixture, a setup's place, a tool's section or preset. They now say

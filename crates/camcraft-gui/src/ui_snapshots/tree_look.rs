@@ -355,6 +355,33 @@ fn tree_look() {
     assert!(over.is_empty(), "{}", over.join("\n"));
 }
 
+/// The jig with two copies of its model, all three selected by a click and
+/// a Shift click ([decision 0116]): each row lit as selected, and the panel
+/// the last clicked's, under one quiet line that says how many.
+///
+/// [decision 0116]: ../../../../docs/decisions/0116-several-rows-selected.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tree_several_selected() {
+    use crate::document::Selection;
+
+    let mut over = Vec::new();
+    let mut h = opened(OPENING, &repo("examples/rail-jig.camcraft"));
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.duplicate_model("sled_base");
+        doc.duplicate_model("sled_base");
+        doc.select_alone(Selection::Model("sled_base".into()));
+        doc.select_through(Selection::Model("sled_base copy".into()));
+    }
+    settle(&mut h);
+    look(&mut h, "tree_several_selected", &mut over);
+    assert!(
+        h.query_by_label("3 models selected").is_some(),
+        "the panel says how many"
+    );
+    assert!(over.is_empty(), "{}", over.join("\n"));
+}
+
 /// Every status a row of the tree shows, at once, as the tree draws them,
 /// in the dark theme and the light.
 #[test]

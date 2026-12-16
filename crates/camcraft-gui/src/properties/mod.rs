@@ -147,6 +147,14 @@ pub fn show(
     let mut fixture = None;
     // Deleting a variable formulas read waits on an answer.
     variables::asking(ui.ctx(), doc);
+    // Several rows selected: the panel is the lead's, and one quiet line
+    // above it says how many ([decision 0116]).
+    //
+    // [decision 0116]: ../../../../docs/decisions/0116-several-rows-selected.md
+    if let Some(said) = doc.several_said() {
+        hint(ui, &said);
+        ui.add_space(theme::SPACE_2);
+    }
     match doc.selection.clone() {
         Selection::Job => job(ui, doc, m, open.log, &mut actions),
         Selection::Variables => variables::show(ui, doc, m, None),

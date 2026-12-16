@@ -79,7 +79,24 @@ pub enum BrowserAction {
 
 /// A change to the job, applied once the tree is drawn.
 enum Edit {
+    /// Select a row alone, as a plain click does.
     Select(Selection),
+    /// Add a row to the selection, or take it out, as a Ctrl click does
+    /// ([`Document::select_also`]).
+    SelectAlso(Selection),
+    /// Select every row from the one last clicked to this, as a Shift click
+    /// does ([`Document::select_through`]).
+    SelectThrough(Selection),
+    /// Select a row right-clicked, keeping the others where it is one of
+    /// several selected ([`Document::select_keeping`]).
+    SelectKeeping(Selection),
+    /// Delete every row selected, as the Delete key does
+    /// ([`Document::delete_selected`]).
+    DeleteSelected,
+    /// Duplicate every row selected.
+    DuplicateSelected,
+    /// Turn every operation selected on or off.
+    EnableSelected(bool),
     AddVariable,
     /// Select a variable, its name ready to type over in its panel.
     RenameVariable(String),
@@ -298,9 +315,37 @@ fn worked_on(d: &Document, name: &str, op: Option<usize>) -> Option<Piece> {
 ///
 /// [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
 fn selects(r: &egui::Response, selection: Selection, edits: &RefCell<Vec<Edit>>) {
-    if r.clicked() || r.secondary_clicked() {
-        edits.borrow_mut().push(Edit::Select(selection));
+    if r.clicked() {
+        let held = r.ctx.input(|i| i.modifiers);
+        edits.borrow_mut().push(if held.command {
+            Edit::SelectAlso(selection)
+        } else if held.shift {
+            Edit::SelectThrough(selection)
+        } else {
+            Edit::Select(selection)
+        });
+    } else if r.secondary_clicked() {
+        edits.borrow_mut().push(Edit::SelectKeeping(selection));
     }
+}
+
+/// The edit a row's menu item makes: `alone` for the row alone, or `all`
+/// where the row is one of several selected, which it then acts on all of
+/// ([decision 0116]).
+///
+/// [decision 0116]: ../../../docs/decisions/0116-several-rows-selected.md
+fn alone_or_all(d: &Document, row: &Selection, alone: impl FnOnce() -> Edit, all: Edit) -> Edit {
+    if d.one_of_several(row) { all } else { alone() }
+}
+
+/// Whether the Delete key is pressed for the tree: not while a field has
+/// the keyboard, which the key is the field's, nor while a menu is open or
+/// a question waits on an answer.
+fn delete_pressed(ctx: &egui::Context) -> bool {
+    !crate::ui::field::pending::text_has_keyboard(ctx)
+        && !egui::Popup::is_any_open(ctx)
+        && ctx.memory(|m| m.top_modal_layer().is_none())
+        && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::Delete))
 }
 
 /// A section's heading, `name`, holding `count`, selecting `selection`: kept
@@ -376,6 +421,9 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     }
 
     drag::end(ui);
+    if delete_pressed(ui.ctx()) {
+        edits.borrow_mut().push(Edit::DeleteSelected);
+    }
     for edit in edits.into_inner() {
         apply(ui.ctx(), doc, edit);
     }
@@ -472,7 +520,7 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
                 name,
             )
             .kind(Kind::Variable)
-            .selected(d.selection == selection);
+            .selected(d.is_selected(&selection));
             let row = match value {
                 Err(why) => row
                     .look(Look::Fault)
@@ -485,10 +533,17 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
                 }
             };
             let drawn = look::row(ui, row);
-            selects(&drawn.row, selection, edits);
+            selects(&drawn.row, selection.clone(), edits);
             drawn.row.context_menu(|ui| {
                 item(ui, "Rename", edits, || Edit::RenameVariable(name.clone()));
-                item(ui, "Delete", edits, || Edit::DeleteVariable(name.clone()));
+                item(ui, "Delete", edits, || {
+                    alone_or_all(
+                        d,
+                        &selection,
+                        || Edit::DeleteVariable(name.clone()),
+                        Edit::DeleteSelected,
+                    )
+                });
             });
         }
     });
@@ -562,7 +617,7 @@ fn models(
                 .kind(Kind::Model)
                 .look(look)
                 .hover(hover)
-                .selected(d.selection == selection);
+                .selected(d.is_selected(&selection));
                 if let Some(ModelSlot::Loading(_)) = slot {
                     row = row.status(|ui| {
                         ui.add(egui::Spinner::new().size(10.0))
@@ -571,7 +626,7 @@ fn models(
                     });
                 }
                 let drawn = look::row(ui, row);
-                selects(&drawn.row, selection, edits);
+                selects(&drawn.row, selection.clone(), edits);
                 let r = drag::carry(
                     drawn.row,
                     drag::Dragged::Model(m.name.clone()),
@@ -579,7 +634,12 @@ fn models(
                 );
                 row_menu(&r, |ui| {
                     item(ui, "Duplicate", edits, || {
-                        Edit::DuplicateModel(m.name.clone())
+                        alone_or_all(
+                            d,
+                            &selection,
+                            || Edit::DuplicateModel(m.name.clone()),
+                            Edit::DuplicateSelected,
+                        )
                     });
                     let layouts: Vec<&str> =
                         d.job.layouts.iter().map(|l| l.name.as_str()).collect();
@@ -608,7 +668,14 @@ fn models(
                             BrowserAction::Locate(m.name.clone())
                         });
                     }
-                    item(ui, "Delete", edits, || Edit::RemoveModel(m.name.clone()));
+                    item(ui, "Delete", edits, || {
+                        alone_or_all(
+                            d,
+                            &selection,
+                            || Edit::RemoveModel(m.name.clone()),
+                            Edit::DeleteSelected,
+                        )
+                    });
                 });
                 drawn.line
             };
@@ -655,7 +722,7 @@ fn layouts(
                 &l.name,
             )
             .kind(Kind::Layout)
-            .selected(d.selection == selection)
+            .selected(d.is_selected(&selection))
             .branch();
             let id = row.id;
             let drawn = look::row(ui, row);
@@ -762,10 +829,16 @@ fn layout_menu(
     (k, l): (usize, &camcraft_core::job::Layout),
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
+    let row = Selection::Layout(l.name.clone());
     layout_adds(ui, d, l, (edits, actions));
     ui.separator();
     item(ui, "Duplicate", edits, || {
-        Edit::DuplicateLayout(l.name.clone())
+        alone_or_all(
+            d,
+            &row,
+            || Edit::DuplicateLayout(l.name.clone()),
+            Edit::DuplicateSelected,
+        )
     });
     let setups: Vec<&str> = d.job.setups.iter().map(|s| s.name.as_str()).collect();
     to_menu(
@@ -787,11 +860,17 @@ fn layout_menu(
         |to| Edit::MoveLayoutTo(l.name.clone(), to),
         edits,
     );
-    let kept = d.layout_kept(&l.name);
+    // One of several is deleted with them, those that cannot be saying why.
+    let several = d.one_of_several(&row);
+    let kept = d.layout_kept(&l.name).filter(|_| !several);
     ui.add_enabled_ui(kept.is_none(), |ui| {
         let r = ui.button("Delete");
         if r.clicked() {
-            edits.borrow_mut().push(Edit::RemoveLayout(l.name.clone()));
+            edits.borrow_mut().push(if several {
+                Edit::DeleteSelected
+            } else {
+                Edit::RemoveLayout(l.name.clone())
+            });
             ui.close();
         }
         if let Some(why) = &kept {
@@ -871,17 +950,22 @@ fn stock_row(
         .depth(2)
         .kind(Kind::Stock)
         .look(look)
-        .selected(d.selection == selection);
+        .selected(d.is_selected(&selection));
         if let Some(why) = fault {
             row = row.hover(why);
         }
         let drawn = look::row(ui, row);
-        selects(&drawn.row, selection, edits);
+        selects(&drawn.row, selection.clone(), edits);
         let what = drag::Dragged::Stock(layout.to_string(), stock.to_string());
         let r = drag::carry(drawn.row, what, stock.to_string());
         row_menu(&r, |ui| {
             item(ui, "Duplicate", edits, || {
-                Edit::DuplicateStock(layout.to_string(), stock.to_string())
+                alone_or_all(
+                    d,
+                    &selection,
+                    || Edit::DuplicateStock(layout.to_string(), stock.to_string()),
+                    Edit::DuplicateSelected,
+                )
             });
             let others = other_layouts(d, layout);
             for (label, carry) in [("Move to", Carry::Move), ("Copy to", Carry::Copy)] {
@@ -904,7 +988,12 @@ fn stock_row(
                 );
             }
             item(ui, "Delete", edits, || {
-                Edit::RemoveStock(layout.to_string(), stock.to_string())
+                alone_or_all(
+                    d,
+                    &selection,
+                    || Edit::RemoveStock(layout.to_string(), stock.to_string()),
+                    Edit::DeleteSelected,
+                )
             });
         });
         drawn.line
@@ -965,7 +1054,7 @@ fn part_row(
         .kind(Kind::Model)
         .look(look)
         .hover(hover)
-        .selected(d.selection == selection);
+        .selected(d.is_selected(&selection));
         match &p.sheet {
             Some(sheet) if p.copies > 1 => {
                 row = row.rank(Piece::new(Rank::Words(format!("{} on {sheet}", p.copies))));
@@ -986,7 +1075,7 @@ fn part_row(
             });
         }
         let drawn = look::row(ui, row);
-        selects(&drawn.row, selection, edits);
+        selects(&drawn.row, selection.clone(), edits);
         let what = drag::Dragged::Laid(layout.to_string(), index);
         let r = drag::carry(drawn.row, what, label.clone());
         row_menu(&r, |ui| {
@@ -1011,10 +1100,20 @@ fn part_row(
                 );
             }
             item(ui, "Duplicate", edits, || {
-                Edit::DuplicatePart(layout.to_string(), index)
+                alone_or_all(
+                    d,
+                    &selection,
+                    || Edit::DuplicatePart(layout.to_string(), index),
+                    Edit::DuplicateSelected,
+                )
             });
             item(ui, "Take out of layout", edits, || {
-                Edit::RemovePart(layout.to_string(), index)
+                alone_or_all(
+                    d,
+                    &selection,
+                    || Edit::RemovePart(layout.to_string(), index),
+                    Edit::DeleteSelected,
+                )
             });
         });
         drawn.line
@@ -1226,15 +1325,25 @@ fn fixture_row(
     )
     .depth(2)
     .kind(Kind::Fixture)
-    .selected(d.selection == selection);
+    .selected(d.is_selected(&selection));
     let drawn = look::row(ui, row);
-    selects(&drawn.row, selection, edits);
+    selects(&drawn.row, selection.clone(), edits);
     row_menu(&drawn.row, |ui| {
         item(ui, "Duplicate", edits, || {
-            Edit::DuplicateFixture(setup.to_string(), fixture.to_string())
+            alone_or_all(
+                d,
+                &selection,
+                || Edit::DuplicateFixture(setup.to_string(), fixture.to_string()),
+                Edit::DuplicateSelected,
+            )
         });
         item(ui, "Delete", edits, || {
-            Edit::RemoveFixture(setup.to_string(), fixture.to_string())
+            alone_or_all(
+                d,
+                &selection,
+                || Edit::RemoveFixture(setup.to_string(), fixture.to_string()),
+                Edit::DeleteSelected,
+            )
         });
     });
 }
@@ -1263,7 +1372,7 @@ fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
     let mut row = Row::new(Style::Item, egui::Id::new(("tree setup", d.id, name)), name)
         .kind(Kind::Setup)
         .look(look)
-        .selected(d.selection == selection)
+        .selected(d.is_selected(&selection))
         .branch();
     if let Some(why) = fault {
         row = row.hover(why);
@@ -1334,7 +1443,7 @@ fn outputs(
                 &name,
             )
             .kind(Kind::NcProgram)
-            .selected(d.selection == selection)
+            .selected(d.is_selected(&selection))
             .rank(Piece::new(Rank::Words(o.machine.clone())).hover("the machine it is for"))
             .status(move |ui| {
                 output_dot(ui, &state);
@@ -1405,8 +1514,14 @@ fn output_menu(
         BrowserAction::ShowFolder(name.to_string())
     });
     ui.separator();
+    let row = Selection::Output(name.to_string());
     item(ui, "Duplicate", edits, || {
-        Edit::DuplicateOutput(name.to_string())
+        alone_or_all(
+            d,
+            &row,
+            || Edit::DuplicateOutput(name.to_string()),
+            Edit::DuplicateSelected,
+        )
     });
     item(ui, "Move up", edits, || {
         Edit::MoveOutput(name.to_string(), -1)
@@ -1414,7 +1529,14 @@ fn output_menu(
     item(ui, "Move down", edits, || {
         Edit::MoveOutput(name.to_string(), 1)
     });
-    item(ui, "Delete", edits, || Edit::RemoveOutput(name.to_string()));
+    item(ui, "Delete", edits, || {
+        alone_or_all(
+            d,
+            &row,
+            || Edit::RemoveOutput(name.to_string()),
+            Edit::DeleteSelected,
+        )
+    });
 }
 
 /// Setup `name`'s machining time, once its last run is made whole and
@@ -1477,7 +1599,7 @@ fn operation_row(
     .kind(Kind::of(&op.strategy))
     .look(look)
     .hover(hover)
-    .selected(d.selection == selection)
+    .selected(d.is_selected(&selection))
     .playhead(playhead_in(d, name) == Some(i));
     if !op.strategy.reviewed() {
         row = row.rank(Piece::new(Rank::Pill(UNTESTED_TAG.into())).hover(untested_hover()));
@@ -1528,6 +1650,7 @@ fn operation_menu(
     op: &Operation,
     edits: &RefCell<Vec<Edit>>,
 ) {
+    let row = Selection::Operation(name.to_string(), i);
     let label = if op.enabled { "Turn off" } else { "Turn on" };
     if ui
         .button(label)
@@ -1537,14 +1660,22 @@ fn operation_menu(
         )
         .clicked()
     {
-        edits
-            .borrow_mut()
-            .push(Edit::SetEnabled(name.to_string(), i, !op.enabled));
+        edits.borrow_mut().push(alone_or_all(
+            d,
+            &row,
+            || Edit::SetEnabled(name.to_string(), i, !op.enabled),
+            Edit::EnableSelected(!op.enabled),
+        ));
         ui.close();
     }
     ui.separator();
     item(ui, "Duplicate", edits, || {
-        Edit::DuplicateOperation(name.to_string(), i)
+        alone_or_all(
+            d,
+            &row,
+            || Edit::DuplicateOperation(name.to_string(), i),
+            Edit::DuplicateSelected,
+        )
     });
     item(ui, "Move up", edits, || {
         Edit::MoveOperation(name.to_string(), i, -1)
@@ -1576,7 +1707,12 @@ fn operation_menu(
         );
     }
     item(ui, "Delete", edits, || {
-        Edit::RemoveOperation(name.to_string(), i)
+        alone_or_all(
+            d,
+            &row,
+            || Edit::RemoveOperation(name.to_string(), i),
+            Edit::DeleteSelected,
+        )
     });
 }
 
@@ -1839,8 +1975,14 @@ fn setup_menu(
             .push(Edit::AddOperation(name.to_string(), strategy));
     });
     ui.separator();
+    let row = Selection::Setup(name.to_string());
     item(ui, "Duplicate", edits, || {
-        Edit::DuplicateSetup(name.to_string())
+        alone_or_all(
+            doc,
+            &row,
+            || Edit::DuplicateSetup(name.to_string()),
+            Edit::DuplicateSelected,
+        )
     });
     item(ui, "Move up", edits, || {
         Edit::MoveSetup(name.to_string(), -1)
@@ -1848,12 +1990,25 @@ fn setup_menu(
     item(ui, "Move down", edits, || {
         Edit::MoveSetup(name.to_string(), 1)
     });
-    item(ui, "Delete", edits, || Edit::RemoveSetup(name.to_string()));
+    item(ui, "Delete", edits, || {
+        alone_or_all(
+            doc,
+            &row,
+            || Edit::RemoveSetup(name.to_string()),
+            Edit::DeleteSelected,
+        )
+    });
 }
 
 fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
     match edit {
-        Edit::Select(s) => doc.select(s),
+        Edit::Select(s) => doc.select_alone(s),
+        Edit::SelectAlso(s) => doc.select_also(s),
+        Edit::SelectThrough(s) => doc.select_through(s),
+        Edit::SelectKeeping(s) => doc.select_keeping(s),
+        Edit::DeleteSelected => doc.delete_selected(),
+        Edit::DuplicateSelected => doc.duplicate_selected(),
+        Edit::EnableSelected(on) => doc.enable_selected(on),
         Edit::AddVariable => {
             doc.add_variable();
         }
@@ -2137,6 +2292,10 @@ mod tests_rows;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_drag;
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used)]
+mod tests_several;
 
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(

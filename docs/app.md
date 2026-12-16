@@ -288,6 +288,26 @@ view are what the menu's command is about; the menu adds, duplicates, moves
 up or down, deletes, and turns an operation off or on; a model not found can
 be found elsewhere. A + selects nothing. The row chosen is lit across the whole tree, with the
 accent down its left edge; a row under the pointer is shaded, more quietly.
+
+Several rows are selected at once with Ctrl+click (Cmd on a Mac), which adds
+a row or takes it out, and Shift+click, which selects every row from the one
+last clicked to this one
+([decision 0116](decisions/0116-several-rows-selected.md)). Only rows of one
+kind under one parent go together: the job's models, one layout's models,
+one layout's stocks, one setup's operations, one setup's fixtures, setups,
+layouts, variables or NC programs. A Ctrl or Shift click on a row of another
+kind or under another parent selects it alone. Each row selected is lit; the
+panel shows the row last clicked, under one quiet line that says how many
+are selected (*3 models selected*). A right-click on one of them keeps them
+all, and its menu's *Delete*, *Take out of layout*, *Duplicate* and *Turn
+off* or *Turn on* act on them all, as does the Delete key, each as one step
+to undo named for how many (*delete 6 models*). One that cannot be done,
+such as a layout a setup holds and nothing else, is said once in the log,
+and the rest are done. The menu's other commands act on the row
+right-clicked alone, and a drag carries the row grabbed alone. Escape, a
+plain click or a click on the tree's empty space leaves one row selected.
+The Delete key works on one row too, as its menu's *Delete* does, but not
+while a field has the keyboard.
 The setup the view shows has its name in SemiBold and its picture in the
 text's full colour, and is not lit for being shown, so it is told from the
 row chosen at a glance; while a model or a layout is shown, none is, and the view's caption
