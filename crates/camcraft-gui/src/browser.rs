@@ -363,11 +363,10 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
         ui.available_width(),
         ui.available_height().clamp(BLANK, 4000.0),
     );
+    // No hover text: over empty space it explains nothing, and it lay over
+    // the Simulate switch under the tree.
     let (_, space) = ui.allocate_exact_size(rest, egui::Sense::click());
-    if space
-        .on_hover_text("the job, with its unit, file, tolerance and tools")
-        .clicked()
-    {
+    if space.clicked() {
         edits.borrow_mut().push(Edit::Select(Selection::Job));
     }
 

@@ -6,6 +6,14 @@ the same notes at more length.
 
 ## Unreleased
 
+**A new job opens on Models.** A new job opened with its setup selected and
+the view saying "It can't be arranged. Its panel shows why", which said
+nothing of what to do. It now opens with Models selected, whose panel says
+there are none yet and offers Add models, and the view asks for a model. A
+setup that cannot be shown for another reason says to select it in the tree
+to see what to fix. The hover text over the tree's empty space is gone: it
+explained nothing and lay over the Simulate switch. No program changes.
+
 **A job knows the files it wrote.** Two jobs saved in one folder both write
 `Setup-1.nc`, since every new job's first setup is `Setup 1`. Posting the
 second wrote over the first job's program without a word, and could remove

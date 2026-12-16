@@ -69,6 +69,10 @@ pub struct Ready {
     /// overlap, seen from above: said under its places, where they are
     /// moved apart.
     pub overlap: bool,
+    /// Whether it could not be laid out because it has no model to cut: a
+    /// new job's setup, or one whose layout holds none. The view then asks
+    /// for a model, not for something to be put right.
+    pub no_model: bool,
     /// Why the part's shadow could not be cast, once the worker has tried.
     pub(super) shadow_failed: Option<String>,
     /// What its part's shadow is cast from, to keep it by and find it again.

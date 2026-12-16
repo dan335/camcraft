@@ -565,7 +565,9 @@ impl Document {
             ..camcraft_core::job::NcProgram::new(camcraft_core::job::DEFAULT_POST, NEW_MACHINE)
         });
         let mut doc = Self::opened(id, None, job);
-        doc.select(Selection::Setup("Setup 1".into()));
+        // A new job's first step is a model: Models selected, its panel
+        // says there are none yet and offers to add them.
+        doc.select(Selection::Models);
         doc
     }
 

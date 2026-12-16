@@ -230,6 +230,12 @@ pub struct ShadowKey {
     places: Vec<PlaceShadow>,
 }
 
+/// Whether a setup could not be laid out for `why` because it has no model to
+/// cut: its layout holds none, or it machines none of them.
+fn no_model(why: Option<&PrepareError>) -> bool {
+    matches!(why, Some(PrepareError::Job(JobError::NoModels(_))))
+}
+
 impl Ready {
     /// The one setup of `job`, made to show a layout or a model alone
     /// ([`super::alone`]), laid out from `bodies` as a setup made ready is,
@@ -273,6 +279,7 @@ impl Ready {
             laid_from: None,
             exact: true,
             overlap: false,
+            no_model: no_model(laid.as_ref().err()),
             prepared: laid.map(Arc::new).map_err(|e| e.to_string()),
             shadow_failed: None,
             shadow_key: ShadowKey { places: Vec::new() },
@@ -1438,6 +1445,7 @@ impl Document {
         // Laid out as the job has it, its work zero found: what a run may take.
         let exact = matches!(prepared, Ok((_, true)));
         let overlap = matches!(prepared, Err(PrepareError::PlacesOverlap { .. }));
+        let no_model = no_model(prepared.as_ref().err());
         let prepared = prepared
             .map(|(p, _)| Arc::new(p))
             .map_err(|e| e.to_string());
@@ -1467,6 +1475,7 @@ impl Document {
             laid_from: Some(laid_from),
             exact,
             overlap,
+            no_model,
             prepared,
             shadow_failed: None,
             shadow_key,
