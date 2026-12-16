@@ -431,7 +431,9 @@ impl Picking {
     }
 
     /// Whether picking in job `doc` waits for a model or part drawn moved to
-    /// be placed: nothing is picked from the view until it is.
+    /// be placed: nothing is picked from the view until it is. Only the tests
+    /// ask; the view hears it in its hint ([`Picking::decorate`]).
+    #[cfg(test)]
     pub fn waiting(&self, doc: DocId) -> bool {
         self.waiting == Some(doc)
     }

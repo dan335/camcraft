@@ -486,7 +486,8 @@ fn origin_on_box(ui: &mut egui::Ui, def: &mut ModelDef) {
             (Some(Along::Center), "Middle"),
             (Some(Along::Min), "Bottom"),
         ];
-        choice::segmented(ui, &mut height, &heights).help(&topics::ORIGIN_ON_BOX);
+        typed::named("origin.z", || choice::segmented(ui, &mut height, &heights))
+            .help(&topics::ORIGIN_ON_BOX);
         if let Some(h) = height.filter(|h| Some(*h) != on_box.map(|(.., z)| z)) {
             (z, chose) = (h, true);
         }

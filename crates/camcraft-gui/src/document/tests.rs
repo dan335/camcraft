@@ -774,7 +774,7 @@ fn picking_waits_while_a_part_is_drawn_moved() {
     let (mut doc, setup) = with_plate();
     doc.active = Some(setup.clone());
     let mut picking = Picking::default();
-    let mut frame = |doc: &mut Document, picking: &mut Picking| {
+    let frame = |doc: &mut Document, picking: &mut Picking| {
         doc.keep_stand_ins();
         doc.refresh_ready(&setup);
         picking.refresh(Some(doc), crate::ui::measure::Measure::Metric);
