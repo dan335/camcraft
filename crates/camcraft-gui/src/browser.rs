@@ -246,9 +246,10 @@ fn found_hover(d: &Document, name: &str, status: Status) -> Option<String> {
                 .map(move |f| format!("{}: {}", g.title, f.message))
         })
         .collect();
-    // Warned of by the run, not by a check: an operation's own warnings.
-    if said.is_empty() {
-        said.clone_from(&ran.ran.warnings);
+    // Warned of as they were made, not by a check: the operations' own, as
+    // the Checks window lists them after the checks' warnings.
+    if level == Found::Warn {
+        said.extend(crate::playback::operation_warnings(&ran.ran));
     }
     Some(first_and_more(&said))
 }

@@ -705,7 +705,9 @@ pub fn elapsed(since: std::time::Instant) -> String {
 
 /// One structured finding, as `Diagnostic.jsx`: a 2 px edge in the level's
 /// colour on a card, the level in mono, then the message. `actions` go on the
-/// right: the buttons that answer it, when it asks something.
+/// right: the buttons that answer it, when it asks something. They are laid
+/// first, and the message wraps in the room left of them, so a long one never
+/// runs under them.
 pub fn diagnostic(
     ui: &mut egui::Ui,
     level: Level,
@@ -724,13 +726,18 @@ pub fn diagnostic(
                     [48.0, 18.0],
                     egui::Label::new(mono(level.word(), theme::TEXT_XS).color(level.color())),
                 );
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(message).color(theme::egui_color(theme::text_1())),
-                    )
-                    .wrap(),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    actions(ui);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(message)
+                                    .color(theme::egui_color(theme::text_1())),
+                            )
+                            .wrap(),
+                        );
+                    });
+                });
             });
         })
         .response;

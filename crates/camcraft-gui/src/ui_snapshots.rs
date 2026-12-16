@@ -6582,8 +6582,10 @@ fn step_parts() {
     shoot(&mut h, "part_face_up");
 }
 
-/// What the checks found, said plainly: the example job, run, all well, the
-/// Checks window one line; then with a failure and a warning put among what
+/// What the checks found, said plainly: the example job, run, as it is, a
+/// check's warning and an operation's own both listed; then with its warnings
+/// taken out, the Checks window one line; then with a
+/// failure and a warning put among what
 /// its checks found, so the window shows the failure first and then the
 /// warning, each its sentence with Show me and its code small at the end, and
 /// the notes and passes folded under one line. Then the tree: the setup's
@@ -6607,6 +6609,23 @@ fn plain_findings() {
     h.state_mut().start_run(&ctx);
     settle(&mut h);
     h.state_mut().checks_for_snapshot(true);
+    h.run_steps(4);
+    shoot(&mut h, "plain_findings_as_run");
+    // Its warnings taken out, the window is one line.
+    if let Some(ran) = h
+        .state_mut()
+        .doc_for_snapshot()
+        .and_then(|doc| doc.setups.get_mut("top"))
+        .and_then(|s| s.ran.as_mut())
+    {
+        for g in &mut ran.ran.checks.groups {
+            g.findings.retain(|f| f.level != Level::Warn);
+        }
+        for op in &mut ran.ran.result.operations {
+            op.warnings.clear();
+        }
+        ran.ran.warnings.clear();
+    }
     h.run_steps(4);
     shoot(&mut h, "plain_findings_all_well");
     if let Some(ran) = h
@@ -6669,7 +6688,8 @@ fn plain_findings() {
         );
     }
     h.run_steps(4);
-    // A row's status mark sits left of its +, at the right of the tree.
+    // A row's status mark sits just right of what the row's own response
+    // reaches: 4 px on, in a column 14 px wide.
     let mark = |h: &Harness<'static, App>, label: &str| {
         let row = h
             .get_all_by_label(label)
@@ -6677,13 +6697,13 @@ fn plain_findings() {
             .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
             .unwrap_or_else(|| panic!("the tree has a row '{label}'"))
             .rect();
-        egui::pos2(row.right() - 39.0, row.center().y)
+        egui::pos2(row.right() + 11.0, row.center().y)
     };
     let at = mark(&h, "top");
     h.hover_at(at);
     h.run_steps(30);
     shoot(&mut h, "plain_findings_tree_setup");
-    let at = mark(&h, "rough");
+    let at = mark(&h, "1. rough");
     h.hover_at(at);
     h.run_steps(30);
     shoot(&mut h, "plain_findings_tree_operation");

@@ -54,7 +54,10 @@ and no program changes.
 **The Checks window puts what needs looking at first.** Failures come
 first, then warnings, each as its sentence with a **Show me** button that
 moves the view there, and its code small and quiet at the end of the line.
-Notes and the checks that passed are folded away under one line. When
+The warnings an operation gives as it is made, such as a cut left out where
+the tool's holder would hit the stock, are listed there too: they turn the
+setup's mark amber, and the window did not show them before. Notes and the
+checks that passed are folded away under one line. When
 nothing failed or warned, the window says "No problems found." and no more.
 
 **A red or amber mark in the tree says why.** Hovering a setup's red or

@@ -1359,7 +1359,10 @@ its own*.
 The checks window lists what the checks found for the setup in hand, the
 failures first under a red banner and then the warnings, each as its
 sentence after the operation it is in, what to do under it in quieter text,
-and its code small at the end of the line. The notes and the checks passed
+and its code small at the end of the line. After them come the warnings
+each operation gave as it was made, such as a cut left out where the tool's
+holder would hit the stock: they have no code, as no check made them, but
+they turn the setup's mark amber too. The notes and the checks passed
 are folded under one line, and where nothing fails or warns the window says
 *No problems found.* *Show me* on a finding at a move selects the
 operation the move is in, so the view shows its setup, switches Simulate on,

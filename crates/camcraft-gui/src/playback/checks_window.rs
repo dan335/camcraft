@@ -53,7 +53,8 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             .collect()
     };
     let (warnings, notes, passed) = (of(Level::Warn), of(Level::Note), of(Level::Pass));
-    if failed == 0 && warnings.is_empty() {
+    let warned = operation_warnings(&ran.ran);
+    if failed == 0 && warnings.is_empty() && warned.is_empty() {
         ui.colored_label(widgets::Level::Ok.color(), "No problems found.");
     }
     let mut go = None;
@@ -62,6 +63,10 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
         if finding(ui, Some(&group.title), f, segment.is_some()) {
             go = segment;
         }
+    }
+    // What an operation warned of as it was made: no check's, so no code.
+    for said in &warned {
+        widgets::diagnostic(ui, widgets::Level::Warn, said, |_| {});
     }
     egui::CollapsingHeader::new(folded(notes.len(), passed.len()))
         .id_salt("passed")
@@ -80,6 +85,26 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             }
         });
     go_to_move(state, go?)
+}
+
+/// What each operation of `ran` warned of as it was made, each after where
+/// it is, its operation as the checks title it ("1. rough"). These turn its
+/// setup's mark amber as a check's warning does, so they are shown with them.
+pub fn operation_warnings(ran: &camcraft_session::Ran) -> Vec<String> {
+    ran.result
+        .operations
+        .iter()
+        .enumerate()
+        .flat_map(|(i, op)| {
+            let title = ran
+                .checks
+                .groups
+                .iter()
+                .find(|g| g.op == Some(i))
+                .map_or_else(|| op.name.clone(), |g| g.title.clone());
+            op.warnings.iter().map(move |w| format!("{title}: {w}"))
+        })
+        .collect()
 }
 
 /// The line the notes and the passes are folded under: how many of each.
@@ -110,7 +135,7 @@ pub(super) fn finding(ui: &mut egui::Ui, place: Option<&str>, f: &Finding, goes:
         None => f.message.clone(),
     };
     let mut clicked = false;
-    let actions = |ui: &mut egui::Ui| {
+    let mut actions = |ui: &mut egui::Ui| {
         ui.label(code(f.code));
         if goes {
             clicked = widgets::button(
@@ -136,12 +161,18 @@ pub(super) fn finding(ui: &mut egui::Ui, place: Option<&str>, f: &Finding, goes:
         }
         // The system's diagnostics have no level for a note: said quietly.
         Level::Note => {
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal(|ui| {
                 ui.label(
                     widgets::mono("note", theme::TEXT_XS).color(theme::egui_color(theme::text_3())),
                 );
-                ui.label(message);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions);
+                // The actions first, from the right; the sentence wraps in
+                // the room left of them.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    actions(ui);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(message).wrap());
+                    });
+                });
             });
         }
     }
