@@ -2,8 +2,10 @@
 #
 # Deliberately more conservative than the Masso profile: GRBL builds vary, parsing
 # is stricter, and line length matters on slow serial links. Trailing zeros are
-# stripped to keep blocks short, and no tool changer is assumed -- M6 pauses for a
-# manual change on most setups, so the program stops and says what to fit.
+# stripped to keep blocks short, and no tool changer is assumed: a program begins
+# by stopping at M0 and saying what to fit. GRBL takes no jog while stopped and
+# nothing in the program zeroes a new tool, so a program holds one tool, fitted
+# and zeroed before it is started (decision 0111).
 
 name      = "GRBL"
 extension = "nc"

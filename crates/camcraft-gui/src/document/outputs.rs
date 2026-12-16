@@ -85,12 +85,52 @@ impl Document {
         self.job.outputs.iter_mut().find(|o| o.name == name)
     }
 
-    /// Add an NC program writing every setup, as one program for each setup
-    /// into the job's folder, and select it. It is cut on the machine of the
-    /// job's first NC program, or where it has none, the first of its
-    /// machines; a job with no machine is given one with it, [`NEW_MACHINE`],
-    /// which says nothing but its post, for another to be chosen. It is named
-    /// after its machine's post.
+    /// The files an NC program on machine `machine` is given as the app makes
+    /// one ([decision 0111]): one for each tool where the machine's post
+    /// cannot change tools inside a program, so each tool is fitted and
+    /// zeroed before its own file is started; one for each setup otherwise,
+    /// or where that is not known yet, as of a profile file not yet read.
+    ///
+    /// [decision 0111]: ../../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
+    pub fn files_for(&self, machine: &str) -> Files {
+        let Some(post) = self.job.machines.get(machine).map(|m| m.post.as_str()) else {
+            return Files::PerSetup;
+        };
+        let content = self
+            .post_path(post)
+            .and_then(|p| match self.outputs.profiles.get(&p) {
+                Some(ProfileFile::Read(content)) => Some(content.as_str()),
+                _ => None,
+            });
+        match camcraft_session::changes_tools(post, content) {
+            Some(false) => Files::PerTool,
+            _ => Files::PerSetup,
+        }
+    }
+
+    /// Put NC program `output` on machine `machine`; its files follow the
+    /// machine's ([`Self::files_for`]) where they were the last machine's,
+    /// and are kept where they were chosen otherwise.
+    pub fn set_output_machine(&mut self, output: &str, machine: &str) {
+        let Some(o) = self.output(output) else {
+            return;
+        };
+        let follow = (o.files == self.files_for(&o.machine)).then(|| self.files_for(machine));
+        let Some(o) = self.output_mut(output) else {
+            return;
+        };
+        o.machine = machine.to_string();
+        if let Some(files) = follow {
+            o.files = files;
+        }
+    }
+
+    /// Add an NC program writing every setup into the job's folder, its files
+    /// as its machine's are by default ([`Self::files_for`]), and select it.
+    /// It is cut on the machine of the job's first NC program, or where it
+    /// has none, the first of its machines; a job with no machine is given
+    /// one with it, [`NEW_MACHINE`], which says nothing but its post, for
+    /// another to be chosen. It is named after its machine's post.
     ///
     /// [`NEW_MACHINE`]: super::NEW_MACHINE
     pub fn add_output(&mut self) -> String {
@@ -115,8 +155,9 @@ impl Document {
             .file_stem()
             .map_or_else(|| post.to_string(), |s| s.to_string_lossy().into_owned());
         let name = free(&after, self.job.outputs.iter().map(|o| o.name.as_str()));
+        let files = self.files_for(&machine);
         self.job.outputs.push(NcProgram {
-            files: Files::PerSetup,
+            files,
             setups: self
                 .job
                 .setups
@@ -326,7 +367,11 @@ impl Document {
     /// Where NC program `output`'s machine's post is a file, the file, found
     /// from the job's folder.
     fn profile_path(&self, output: &NcProgram) -> Option<PathBuf> {
-        let post = self.job.post_of(output).ok()?;
+        self.post_path(self.job.post_of(output).ok()?)
+    }
+
+    /// Where post `post` is a file, the file, found from the job's folder.
+    fn post_path(&self, post: &str) -> Option<PathBuf> {
         (!camcraft_session::is_builtin_post(post)).then(|| resolve(&self.dir(), post))
     }
 
@@ -542,8 +587,8 @@ impl Document {
         }
         if let Some((setup, tools)) = self.tools_it_cannot_change(o) {
             return Some(format!(
-                "'{setup}' cuts with {tools}, and machine '{}' changes no tool: \
-                 write one file for each tool",
+                "'{setup}' cuts with {tools}, and machine '{}' cannot change tools \
+                 inside a program: write one file for each tool",
                 o.machine
             ));
         }
@@ -605,7 +650,8 @@ impl Document {
     }
 
     /// Where NC program `o` writes one file for each setup and its post's
-    /// control has no tool change: the first setup it writes whose operations
+    /// control cannot change tools inside a program
+    /// ([`camcraft_session::changes_tools`]): the first setup it writes whose operations
     /// cut with more than one tool, and those tools, `T1, T3`. Posting would
     /// refuse it.
     fn tools_it_cannot_change(&self, o: &NcProgram) -> Option<(String, String)> {

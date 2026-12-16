@@ -62,6 +62,18 @@ is drilled from the top of the stock over it as the operation starts, and
 backs out to 2 mm over that. A program changes only where stock stands over
 a rim.
 
+**A GRBL program holds one tool.** Posted for GRBL as one file for a setup,
+a second tool was changed inside the program by stopping at `M0` for you to
+fit it. While stopped there GRBL takes no jog, and nothing in the program
+set the new tool's zero, so the second tool cut at the first one's zero: too
+deep or in the air, by the difference in how far the two tools stick out.
+Now one file for a setup of two tools is refused for GRBL, as it already was
+for CutControl, saying to write one file for each tool, and an NC program
+on a GRBL or CutControl machine starts with one file for each tool. Fit and
+zero each tool before starting its file
+([decision 0111](docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md)).
+No program of one tool changes.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel

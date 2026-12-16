@@ -394,7 +394,11 @@ impl<'a> Writer<'a> {
                 let s = format!("T{tool}");
                 self.raw(&s);
                 self.raw("M0");
-                // The operator may have jogged anywhere, down included.
+                // Where the tool is after the stop is not the program's to
+                // know: nothing is suppressed against what came before. A
+                // program begins with the stop and holds no other, since
+                // one of several tools is refused before it is rendered
+                // (`Profile::changes_tools_in_program`).
                 self.lost();
             }
             ToolChangeStyle::None => {

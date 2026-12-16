@@ -23,9 +23,18 @@ use serde::Deserialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolChangeStyle {
-    /// `T<n> M6`, for a machine with a changer or a macro.
+    /// `T<n> M6`, for a machine with a changer or a macro, which takes up
+    /// the new tool's length itself: the one style that can change tools
+    /// inside a program ([`Profile::changes_tools_in_program`]).
     M6,
-    /// A program pause with a comment, for changing by hand.
+    /// A stop for the operator, a comment saying which tool to fit, `T<n>`
+    /// and `M0`, for changing by hand. Nothing in the program zeroes the
+    /// tool, and GRBL, the control it is for, takes no jog while stopped, so
+    /// it begins a program only: the tool is zeroed before the program is
+    /// started, and a program holding more than one tool cannot be written
+    /// ([decision 0111]).
+    ///
+    /// [decision 0111]: ../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
     Pause,
     /// None at all, for a control that has no tool change: it takes no `T`
     /// and does nothing at `M6`, and its user fits and zeroes each tool
@@ -403,6 +412,18 @@ impl Profile {
         }
     }
 
+    /// Whether a program for this profile can change to another tool inside
+    /// it and go on cutting: only by `M6` ([`ToolChangeStyle::M6`]), where
+    /// the control takes up the new tool's length. A stop for the operator
+    /// cannot, since nothing in the program zeroes the new tool and GRBL
+    /// takes no jog while stopped, and nor can a control with no tool change
+    /// ([decision 0111]).
+    ///
+    /// [decision 0111]: ../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
+    pub fn changes_tools_in_program(&self) -> bool {
+        self.tool_change == ToolChangeStyle::M6
+    }
+
     fn number(&self, v: f64, decimals: u8) -> String {
         let mut s = format!("{v:.*}", decimals as usize);
         // "-0.000" is the same position as "0.000" and reads like an error.
@@ -565,6 +586,18 @@ mod tests {
             let p = Profile::builtin(name).unwrap().unwrap();
             assert!(p.helical_arcs && !p.ends_at_file_end, "{name}");
             assert_ne!(p.tool_change, ToolChangeStyle::None, "{name}");
+        }
+    }
+
+    /// GRBL stops for the operator and CutControl has no tool change, so
+    /// neither can change tools inside a program; every other built-in
+    /// profile changes them by `M6`.
+    #[test]
+    fn only_a_change_by_m6_is_written_inside_a_program() {
+        for name in Profile::builtin_names() {
+            let p = Profile::builtin(name).unwrap().unwrap();
+            let by_hand = name == "grbl" || name.starts_with("cutcontrol");
+            assert_eq!(p.changes_tools_in_program(), !by_hand, "{name}");
         }
     }
 

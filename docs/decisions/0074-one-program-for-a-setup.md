@@ -11,6 +11,14 @@ a setup's operations. No program a job already posts moves. · **Milestone:**
 > format-1 file's `programs` is carried into the NC program its setup becomes
 > part of, so every program it posted is posted again under the same name.
 
+> **Amended by [decision 0111](0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md).**
+> Only a profile that changes tools by `M6` writes a change of tool inside a
+> program. One that stops for the operator (GRBL) cannot have the new tool
+> zeroed while stopped, so a setup of more than one tool is refused as one
+> program for it, as for a control with no tool change; the stop is written
+> only at a program's start. What is said below of GRBL's stop between two
+> tools no longer happens.
+
 ## Question
 
 camcraft wrote one program per operation. A setup of a roughing and a

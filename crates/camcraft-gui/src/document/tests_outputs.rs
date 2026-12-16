@@ -140,9 +140,11 @@ fn the_files_an_nc_program_writes_are_named() {
 
 /// One file for each tool: a file for each run of operations with one tool,
 /// in the setup's order, numbered in the order cut and named for the tool,
-/// as posting names them. For a machine whose post changes no tool, one file
-/// for a setup of two tools cannot be posted, and the panel says why before
-/// Post is pressed; one for each tool or each operation can.
+/// as posting names them. For a machine whose post cannot change tools
+/// inside a program, CutControl's with no tool change or GRBL's that stops
+/// for the operator, one file for a setup of two tools cannot be posted, and
+/// the panel says why before Post is pressed; one for each tool or each
+/// operation can.
 #[test]
 fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change() {
     let (mut doc, _) = quick_example();
@@ -164,23 +166,30 @@ fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change()
     doc.operation_mut("top", 1).unwrap().enabled = true;
 
     let machine = doc.job.outputs[0].machine.clone();
-    doc.job.machines.get_mut(&machine).unwrap().post = "cutcontrol".into();
     let blocked = |doc: &Document| {
         doc.output_blocker("masso")
-            .is_some_and(|w| w.contains("changes no tool"))
+            .is_some_and(|w| w.contains("cannot change tools inside a program"))
     };
-    for (files, refused) in [
-        (camcraft_core::job::Files::PerSetup, true),
-        (camcraft_core::job::Files::PerTool, false),
-        (camcraft_core::job::Files::PerOperation, false),
-    ] {
-        doc.output_mut("masso").unwrap().files = files;
-        assert_eq!(blocked(&doc), refused, "{files:?}");
+    for post in ["cutcontrol", "grbl"] {
+        doc.job.machines.get_mut(&machine).unwrap().post = post.into();
+        doc.output_mut("masso").unwrap().setups[0].operations = None;
+        for (files, refused) in [
+            (camcraft_core::job::Files::PerSetup, true),
+            (camcraft_core::job::Files::PerTool, false),
+            (camcraft_core::job::Files::PerOperation, false),
+        ] {
+            doc.output_mut("masso").unwrap().files = files;
+            assert_eq!(blocked(&doc), refused, "{post} {files:?}");
+        }
+        // One tool in the setup: one file of it can be posted.
+        doc.output_mut("masso").unwrap().files = camcraft_core::job::Files::PerSetup;
+        doc.output_mut("masso").unwrap().setups[0].operations =
+            Some(vec!["rough".into(), "rough again".into()]);
+        assert!(!blocked(&doc), "{post}");
     }
-    // One tool in the setup: one file of it can be posted.
-    doc.output_mut("masso").unwrap().files = camcraft_core::job::Files::PerSetup;
-    doc.output_mut("masso").unwrap().setups[0].operations =
-        Some(vec!["rough".into(), "rough again".into()]);
+    // A post that changes tools by M6 posts one file of two tools.
+    doc.job.machines.get_mut(&machine).unwrap().post = "masso".into();
+    doc.output_mut("masso").unwrap().setups[0].operations = None;
     assert!(!blocked(&doc));
 }
 
@@ -484,6 +493,41 @@ fn an_nc_program_added_has_a_machine() {
     assert_eq!(doc.output(&added).unwrap().machine, super::NEW_MACHINE);
     assert!(doc.job.machines[super::NEW_MACHINE].says_only_its_post());
     doc.job.check_outputs().unwrap();
+}
+
+/// The files an NC program gets as the app makes one follow its machine's
+/// post (decision 0111): one for each setup on a machine that changes tools
+/// inside a program, one for each tool on one that cannot, GRBL's or
+/// CutControl's. Put on another machine, it follows that one's while its
+/// files are still the last machine's; chosen otherwise, they are kept.
+#[test]
+fn a_new_nc_program_for_a_machine_that_cannot_change_tools_writes_a_file_for_each_tool() {
+    use camcraft_core::job::Files;
+    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    assert_eq!(doc.job.outputs[0].files, Files::PerSetup, "on Masso");
+    doc.job
+        .machines
+        .insert("router".into(), Machine::posting("grbl"));
+    doc.job
+        .machines
+        .insert("mill".into(), Machine::posting("cutcontrol"));
+    let first = doc.job.outputs[0].name.clone();
+    let files = |doc: &Document, name: &str| doc.output(name).unwrap().files;
+
+    doc.set_output_machine(&first, "router");
+    assert_eq!(doc.job.outputs[0].machine, "router");
+    assert_eq!(files(&doc, &first), Files::PerTool, "on GRBL");
+    let added = doc.add_output();
+    assert_eq!(doc.output(&added).unwrap().machine, "router");
+    assert_eq!(files(&doc, &added), Files::PerTool, "added on GRBL");
+    doc.set_output_machine(&first, "mill");
+    assert_eq!(files(&doc, &first), Files::PerTool, "on CutControl");
+    doc.set_output_machine(&first, super::NEW_MACHINE);
+    assert_eq!(files(&doc, &first), Files::PerSetup, "back on Masso");
+
+    doc.output_mut(&first).unwrap().files = Files::PerOperation;
+    doc.set_output_machine(&first, "router");
+    assert_eq!(files(&doc, &first), Files::PerOperation, "as chosen");
 }
 
 /// A post changed on a machine puts out of date the NC programs on that

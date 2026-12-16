@@ -22,7 +22,7 @@ use camcraft_core::job::{
 use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail, TopStands};
 use camcraft_geom::mesh::Aabb;
 use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
-use camcraft_post::profile::{Profile, ProfileError, ToolChangeStyle};
+use camcraft_post::profile::{Profile, ProfileError};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render, written_by_camcraft};
 use camcraft_post::work_zero::{Corner, Earlier, Face, StockAround, WorkZero};
@@ -376,10 +376,13 @@ pub fn setup_program_name(setup: &str) -> String {
 /// Refused for a profile with no safe retract: between two operations the tool
 /// goes straight up clear of everything, and without one nothing says how.
 /// Refused, too, where the operations cut with more than one tool and the
-/// profile's control has no tool change ([`ToolChangeStyle::None`]): nothing
-/// in a program can put the second tool in and zero it.
+/// profile cannot change tools inside a program
+/// ([`Profile::changes_tools_in_program`], [decision 0111]): a control with
+/// no tool change, or one that stops for the operator but takes no jog while
+/// stopped, as GRBL; nothing in such a program can zero the second tool.
 ///
 /// [decision 0074]: ../../../docs/decisions/0074-one-program-for-a-setup.md
+/// [decision 0111]: ../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
 pub fn setup_program(
     ops: &[&OperationResult],
     wcs: u8,
@@ -387,7 +390,7 @@ pub fn setup_program(
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport), SessionError> {
-    if profile.tool_change == ToolChangeStyle::None {
+    if !profile.changes_tools_in_program() {
         let mut tools: Vec<u32> = Vec::new();
         for op in ops {
             if !tools.contains(&op.tool_number) {
@@ -931,13 +934,13 @@ pub fn program_extension(post: &str, content: Option<&str>) -> Option<String> {
     Some(post_profile(post, content)?.extension)
 }
 
-/// Whether the control machine profile `post` is for changes tools inside a
-/// program, by a changer or by stopping for the operator: false for one that
-/// has no tool change, whose programs hold one tool each. `post` and
-/// `content` as [`program_extension`] takes them; none where that is not
-/// known.
+/// Whether a program for machine profile `post` can change tools inside it
+/// ([`Profile::changes_tools_in_program`]): false for one whose programs
+/// hold one tool each, fitted and zeroed before each is started, as GRBL's
+/// and CutControl's. `post` and `content` as [`program_extension`] takes
+/// them; none where that is not known.
 pub fn changes_tools(post: &str, content: Option<&str>) -> Option<bool> {
-    Some(post_profile(post, content)?.tool_change != ToolChangeStyle::None)
+    Some(post_profile(post, content)?.changes_tools_in_program())
 }
 
 /// Machine profile `post`: a built-in one, or, where it names a file, the

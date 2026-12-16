@@ -50,13 +50,14 @@ use crate::ui::widgets::{self, Size, Variant, form, hint};
 const NAMED_FILES: usize = 4;
 
 /// What an NC program that says nothing but its name, `name`, and its
-/// machine, `machine`, writing `setups`, is, as the app makes one: what each
+/// machine, `machine`, writing `setups`, is, as the app makes one, its files
+/// `files`, the machine's ([`Document::files_for`]): what each
 /// setting shows as changed from, and goes back to, a file name typed going
 /// back to the setup's own. Its machine, which setups it writes, and which of
 /// their operations, are chosen, not set; nor is what was posted.
-fn new_one(name: &str, machine: &str, setups: &[OutputSetup]) -> NcProgram {
+fn new_one(name: &str, machine: &str, setups: &[OutputSetup], files: Files) -> NcProgram {
     NcProgram {
-        files: Files::PerSetup,
+        files,
         setups: setups
             .iter()
             .map(|s| OutputSetup {
@@ -142,10 +143,13 @@ pub(super) fn show(
             .is_some_and(|f| std::path::Path::new(f).is_absolute());
         (doc.path.is_some() || given).then(|| camcraft_session::output_folder(o, &doc.dir(), None))
     });
+    let Some(files) = doc.output(name).map(|o| doc.files_for(&o.machine)) else {
+        return;
+    };
     let Some(o) = doc.output_mut(name) else {
         return;
     };
-    let def = new_one(name, &o.machine, &o.setups);
+    let def = new_one(name, &o.machine, &o.setups, files);
     let mut d = Form::of(&*o, &def).keeps_none("an NC program keeps no formula");
     let mut chosen = None;
 
@@ -305,8 +309,8 @@ pub(super) fn show(
         }
         None => None,
     };
-    if let (Some(machine), Some(o)) = (machine, doc.output_mut(name)) {
-        o.machine = machine;
+    if let Some(machine) = machine {
+        doc.set_output_machine(name, &machine);
     }
 }
 

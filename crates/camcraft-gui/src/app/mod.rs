@@ -963,9 +963,8 @@ impl App {
                     if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id)
                         && let Some(name) =
                             libraries::adopt_machine(doc, &mut self.machines, &which)
-                        && let Some(o) = doc.output_mut(&output)
                     {
-                        o.machine = name;
+                        doc.set_output_machine(&output, &name);
                     }
                 }
                 PropAction::OpenMachines => self.machines.open = true,

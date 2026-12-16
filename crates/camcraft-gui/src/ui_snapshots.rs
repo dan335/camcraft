@@ -949,7 +949,8 @@ fn nc_programs() {
 }
 
 /// An NC program for a small gantry mill whose control changes no tool, one
-/// file for each tool: the rough, the finish with another tool, and a second
+/// file for each tool, as the app gives it for that machine, so not marked
+/// changed: the rough, the finish with another tool, and a second
 /// rough with the first tool again, written as three files in the order they
 /// are cut, listed under Writes. Then one file for the setup chosen instead,
 /// which its post cannot write, and the panel says why before Post is
@@ -995,7 +996,10 @@ fn output_panel_per_tool() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.output_mut("mill").unwrap().files = Files::PerSetup;
         let blocker = doc.output_blocker("mill").unwrap_or_default();
-        assert!(blocker.contains("changes no tool"), "{blocker}");
+        assert!(
+            blocker.contains("cannot change tools inside a program"),
+            "{blocker}"
+        );
     }
     h.run_steps(4);
     shoot(&mut h, "output_panel_per_setup_no_tool_change");

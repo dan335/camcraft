@@ -574,7 +574,9 @@ fn a_posting_writes_only_the_operations_chosen() {
 }
 
 /// Two NC programs on machines of two posts write into one folder, each its
-/// own files in its own post's words; the same setup in both, named apart.
+/// own files in its own post's words; the same setup in both, named apart,
+/// one file for Masso and one for each of its two tools for GRBL, which
+/// cannot change tools inside a program (decision 0111).
 /// The machines say nothing but their posts, so the setup's run for one is
 /// its run for the other.
 #[test]
@@ -591,6 +593,7 @@ fn two_nc_programs_of_two_posts_write_into_one_folder() {
     grbl.name = "grbl".into();
     grbl.machine = "grbl router".into();
     grbl.setups[0].file = Some("top-grbl".into());
+    grbl.files = Files::PerTool;
     job.outputs.push(grbl);
     let mut on_grbl = ran.clone();
     on_grbl.machine = Some("grbl router".into());
@@ -604,17 +607,21 @@ fn two_nc_programs_of_two_posts_write_into_one_folder() {
     let grbl_ext = load_profile("grbl", None).unwrap().extension;
     assert_eq!(
         names(&p),
-        ["top.nc".to_string(), format!("top-grbl.{grbl_ext}")]
+        [
+            "top.nc".to_string(),
+            format!("top-grbl-01-T1.{grbl_ext}"),
+            format!("top-grbl-02-T2.{grbl_ext}")
+        ]
     );
     assert_eq!(
         p.programs
             .iter()
             .map(|g| g.output.as_str())
             .collect::<Vec<_>>(),
-        ["masso", "grbl"]
+        ["masso", "grbl", "grbl"]
     );
     assert_ne!(p.programs[0].profile, p.programs[1].profile);
-    assert_eq!(write_posting(&p).unwrap().programs, 2);
+    assert_eq!(write_posting(&p).unwrap().programs, 3);
     assert!(
         p.programs
             .iter()
@@ -741,9 +748,9 @@ fn one_program_is_its_operations_for_every_post() {
             ("one tool", &one_tool),
             ("one tool at two speeds", &two_speeds),
         ] {
-            // A control with no tool change cannot hold two tools in one
-            // program: refused, as the next test says.
-            if what == "other tools" && profile.tool_change == ToolChangeStyle::None {
+            // A post that cannot change tools inside a program cannot hold
+            // two tools in one: refused, as the next two tests say.
+            if what == "other tools" && !profile.changes_tools_in_program() {
                 continue;
             }
             let moves = frames::one_program_is_its_operations(
@@ -799,6 +806,46 @@ fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
                 g.text
             );
         }
+    }
+}
+
+/// The example job's two operations with a tool each, posted for GRBL, whose
+/// control stops for the operator to fit a tool but takes no jog and no new
+/// zero while stopped (decision 0111): as one program of the setup, refused
+/// before anything is written, saying to write one file for each tool; as one
+/// file for each tool, two files, each read back to its own path, the stop
+/// for its tool at its start and none after.
+#[test]
+fn a_control_that_cannot_zero_a_tool_mid_program_gets_a_file_for_each_tool() {
+    let (job, job_dir, mut ran) = example();
+    ran.result.operations[1].tool_number = ran.result.operations[0].tool_number + 1;
+    let dir = scratch("grbl-tools");
+    let mut job = into(job, &dir);
+    let m = job.outputs[0].machine.clone();
+    job.machines.get_mut(&m).unwrap().post = "grbl".into();
+    job.outputs[0].files = Files::PerSetup;
+    let err = plan(&job, &ran, &job_dir).unwrap_err();
+    let said = err.to_string();
+    assert!(
+        said.contains("T1, T2") && said.contains("one file for each tool"),
+        "{said}"
+    );
+    assert!(!dir.exists(), "planning writes nothing");
+
+    let profile = load_profile("grbl", None).unwrap();
+    job.outputs[0].files = Files::PerTool;
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    assert_eq!(names(&p), ["top-01-T1.nc", "top-02-T2.nc"]);
+    for (g, op) in p.programs.iter().zip(&ran.result.operations) {
+        let spec = program_spec(op, 54, &work_zero(&job, &job.setups[0], &ran), &profile);
+        readback::check(&g.text, &op.path, &spec, &profile)
+            .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
+        assert_eq!(
+            g.text.lines().filter(|l| *l == "M0").count(),
+            1,
+            "{}",
+            g.text
+        );
     }
 }
 

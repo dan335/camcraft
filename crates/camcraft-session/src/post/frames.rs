@@ -67,7 +67,8 @@ fn spindle(spec: &ProgramSpec) -> String {
 /// program for `profile`, block numbers left off, with `plane` in force
 /// before it: `a`'s coolant off; `b`'s comment; for another tool, or the
 /// spindle turned the other way, the spindle stopped (the plane put back to
-/// `G17` first); the safe retract, always; for another tool, the tool change;
+/// `G17` first); the safe retract, always; for another tool, the tool change,
+/// by `M6`, the only style a program of several tools is written in;
 /// the work offset where it is another tool's or another offset; the spindle
 /// started where it was stopped or its speed differs; and `b`'s coolant on.
 fn frame(profile: &Profile, a: &ProgramSpec, b: &ProgramSpec, plane: &str) -> Vec<String> {
@@ -96,26 +97,9 @@ fn frame(profile: &Profile, a: &ProgramSpec, b: &ProgramSpec, plane: &str) -> Ve
                 }
                 f.push(format!("T{} M6", b.tool));
             }
-            ToolChangeStyle::Pause => {
-                let fit = if b.tool_comment.is_empty() {
-                    format!("fit tool {}", b.tool)
-                } else {
-                    format!("fit tool {}: {}", b.tool, b.tool_comment)
-                };
-                f.push(profile.comment(&fit));
-                f.push(format!("T{}", b.tool));
-                f.push("M0".to_string());
-            }
-            ToolChangeStyle::None => {
-                let fit = if b.tool_comment.is_empty() {
-                    format!("fit tool {} and zero it before starting", b.tool)
-                } else {
-                    format!(
-                        "fit tool {} and zero it before starting: {}",
-                        b.tool, b.tool_comment
-                    )
-                };
-                f.push(profile.comment(&fit));
+            // Refused before it is written (decision 0111).
+            ToolChangeStyle::Pause | ToolChangeStyle::None => {
+                unreachable!("a change of tool inside a program for {}", profile.name)
             }
         }
     }

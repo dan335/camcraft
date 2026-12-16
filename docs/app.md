@@ -789,9 +789,13 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     machine whose tools are changed and zeroed by hand between programs);
     *Writes*, the names of the files Post writes, named as posting names
     them, the first four and how many more; and *Post automatically*. Where
-    the machine's post changes no tool (`cutcontrol`) and one file for each
-    setup would hold more than one tool, Post is greyed and the panel says
-    *You cannot post yet* and why: write one file for each tool.
+    the machine's post cannot change tools inside a program (`grbl`, whose
+    control takes no jog while stopped for a tool, and `cutcontrol`, which
+    has no tool change) and one file for each setup would hold more than one
+    tool, Post is greyed and the panel says *You cannot post yet* and why:
+    write one file for each tool. An NC program on such a machine starts
+    with one file for each tool; put on another machine, its *Programs*
+    follow that machine's start while you have not changed them.
   - *Setups*: each setup of the job, ticked where it writes it, and under a
     ticked one the *Work offset* it is cut at on this machine, its *File
     name* (letters, digits, `-` and `_`; left empty, the setup's own name)
@@ -804,8 +808,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   nothing but that it posts for Masso, and one NC program on it, `masso`,
   one program for each setup, beside the job; an NC program added is put on
   the machine of the job's first NC program, or with none its first machine,
-  or, in a job with no machine, on a new *My machine*, and named after its
-  post. A setup added is ticked in every NC
+  or, in a job with no machine, on a new *My machine*, named after its
+  post, and writes the files that machine starts with. A setup added is ticked in every NC
   program that writes every other setup, and in none else.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,

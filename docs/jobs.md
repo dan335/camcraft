@@ -3919,6 +3919,20 @@ inches), and comments in capitals holding only letters, digits and ` .,=_-`
 measures the tool on the tool height setter, and the first move down after it
 takes up that length (`length_offset`: `G43 Z25 H3`).
 
+The GRBL profile (`grbl`) is for a router or mill run by GRBL 1.1 or a
+control that takes the same words. GRBL has no tool table and no tool
+change of its own, so a program begins by stopping for the operator,
+`(fit tool 2: 3mm flat)`, `T2`, `M0`, and goes on at cycle start. While a
+program is stopped at `M0`, GRBL takes no jog, and nothing in the program
+sets the new tool's zero, so a program for it holds one tool: the tool is
+fitted and zeroed before the program is started, and the stop only waits for
+cycle start
+([decision 0111](decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md)).
+One file for a setup of two tools is refused before anything is written,
+saying to write one file for each tool (`files = "per-tool"`) or each
+operation, and an NC program made in the app on a machine posting `grbl`
+writes one file for each tool.
+
 The CutControl profiles (`cutcontrol`, `cutcontrol-inch`) are for the
 control a small gantry mill, the MR-1, is sold with: a modified GRBL with no
 tool table, which takes no `T` and does nothing at `M6`, so each tool is
@@ -3932,7 +3946,9 @@ what is not confirmed. What they do:
   starting: 6mm flat)`, and writes no `T`, `M6` or `M0`. A program holding
   more than one tool cannot be written: one file for a setup of two tools is
   refused before anything is written, saying to write one file for each tool
-  (`files = "per-tool"`) or each operation. Read back, the first operation's
+  (`files = "per-tool"`) or each operation, and an NC program made in the
+  app on the MR-1 or another machine posting `cutcontrol` writes one file
+  for each tool. Read back, the first operation's
   tool is the one fitted, and a `T` or `M6` in the program is refused;
 - a helix written as straight moves along it, none straying more than
   0.002 mm from it (`helical_arcs = false`), until someone has seen the
@@ -3967,11 +3983,18 @@ named after the setup's `file`, by default its name:
   in the setup, each as above.
 - `"per-setup"`: one program for the whole setup, named `<file>`, holding
   every operation that was made, in order, with the tool changes inside it.
-  A job made new in the app says this.
+  A job made new in the app says this, and so does every NC program made in
+  the app on a machine whose post changes tools by `T<n> M6`. Only such a
+  post can write a change of tool inside a program: for GRBL and CutControl,
+  whose operator fits and zeroes each tool, one program of a setup of more
+  than one tool is refused before anything is written.
 - `"per-tool"`: one program for each run of operations, one after another
   in the setup, that cut with one tool, named `<file>-NN-T<tool>`, numbered
   from `01` in the order they are cut: for a machine with no tool changer
-  whose operator changes and zeroes each tool between programs. The
+  whose operator changes and zeroes each tool between programs. An NC
+  program made in the app on a machine posting `grbl` or `cutcontrol` says
+  this, and follows the machine it is put on while it still says what the
+  last machine gave it. The
   operations are never put in another order to gather a tool's: five
   operations with tools 1, 1, 2, 3, 1 are four files, `top-01-T1` (the first
   two), `top-02-T2`, `top-03-T3` and `top-04-T1`. Each is whole by itself:
@@ -4018,8 +4041,8 @@ operations, after the last one's moves
 - the next one's comment, `(name - strategy - T<n> G<offset>)`;
 - for another tool, what begins every program: the spindle stopped (`M5`),
   the safe retract, the tool change (`T<n> M6` with the tool's comment
-  before it, or GRBL's stop for the operator), the work offset (`G54`) and
-  the spindle (`S<rpm> M3`);
+  before it; no other post writes one inside a program), the work offset
+  (`G54`) and the spindle (`S<rpm> M3`);
 - for the same tool, the safe retract, with the spindle left turning; `S<rpm>
   M3` only where the speed differs, and where it turns the other way `M5`
   first; the work offset only where it differs;

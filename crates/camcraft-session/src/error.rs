@@ -217,11 +217,11 @@ pub enum SessionError {
         profile: String,
     },
     /// A program of operations with more than one tool asked of a profile
-    /// whose control has no tool change: nothing in the program can put the
-    /// next tool in, nor zero it.
+    /// that cannot change tools inside a program: its control has no tool
+    /// change, or stops for the operator with nothing to zero the next tool.
     #[error(
-        "program {name} would cut with {tools}, and the control of post {profile} has no tool \
-         change: write one file for each tool, or one for each operation"
+        "program {name} would cut with {tools}, and post {profile} cannot change tools inside \
+         a program: write one file for each tool, or one for each operation"
     )]
     NoToolChange {
         /// The program.
