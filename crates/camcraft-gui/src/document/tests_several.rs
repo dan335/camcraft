@@ -52,10 +52,7 @@ fn a_ctrl_click_adds_a_row_or_takes_it_out() {
     let mut doc = three_models();
     doc.select_also(b());
     assert_eq!(doc.selection, b());
-    assert_eq!(
-        doc.selected(),
-        [b(), a()]
-    );
+    assert_eq!(doc.selected(), [b(), a()]);
     assert!(doc.is_selected(&a()));
     assert!(!doc.is_selected(&c()));
     assert_eq!(doc.several_said().as_deref(), Some("2 models selected"));
@@ -134,10 +131,7 @@ fn delete_on_several_is_one_step_to_undo() {
     assert_eq!(doc.undo_name().as_deref(), Some("delete 3 models"));
     assert_eq!(doc.selected().len(), 1, "one row selected after");
     doc.undo();
-    assert_eq!(
-        names(&doc),
-        ROWS
-    );
+    assert_eq!(names(&doc), ROWS);
     doc.redo();
     assert!(names(&doc).is_empty());
 
@@ -184,7 +178,10 @@ fn a_refusal_stops_none_of_the_others() {
         .map(|(_, s)| s.as_str())
         .collect();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].starts_with("Layout 'block' was not deleted"), "{said:?}");
+    assert!(
+        said[0].starts_with("Layout 'block' was not deleted"),
+        "{said:?}"
+    );
 }
 
 /// Several duplicated are one step to undo, and several operations turned
@@ -215,10 +212,7 @@ fn rows_gone_drop_out() {
     doc.select_also(b());
     assert_eq!(doc.selected().len(), 3);
     doc.job.models.retain(|m| m.name != "sled_base copy");
-    assert_eq!(
-        doc.selected(),
-        [b(), a()]
-    );
+    assert_eq!(doc.selected(), [b(), a()]);
     assert!(!doc.is_selected(&c()));
 
     let mut doc = three_models();

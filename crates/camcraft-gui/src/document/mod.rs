@@ -71,9 +71,6 @@ mod tests_keys;
 )]
 mod tests_layouts;
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
-mod tests_several;
-#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_measures;
 #[cfg(test)]
@@ -116,6 +113,9 @@ mod tests_progress;
     clippy::float_cmp
 )]
 mod tests_regen;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_several;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,

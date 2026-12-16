@@ -417,7 +417,10 @@ fn model_files_added_for_fixtures_are_fixtures_only() {
     assert!(names.iter().all(|n| doc.job.model(n).is_some()));
     assert_eq!(laid(&doc), parts, "laid in no layout");
     let s = doc.setup(&setup).unwrap();
-    assert!(names.iter().all(|n| !s.models.contains(n)), "machined by none");
+    assert!(
+        names.iter().all(|n| !s.models.contains(n)),
+        "machined by none"
+    );
     let made: Vec<(&str, &str)> = s
         .fixtures
         .iter()
@@ -431,7 +434,10 @@ fn model_files_added_for_fixtures_are_fixtures_only() {
         })
         .collect();
     assert_eq!(made, [("clamp", "clamp"), ("vise", "vise")]);
-    assert_eq!(doc.selection, Selection::Fixture(setup.clone(), "vise".into()));
+    assert_eq!(
+        doc.selection,
+        Selection::Fixture(setup.clone(), "vise".into())
+    );
     doc.checkpoint();
     doc.undo();
     assert!(doc.job.model("clamp").is_none());

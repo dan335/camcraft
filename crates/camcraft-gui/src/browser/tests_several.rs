@@ -47,7 +47,9 @@ fn job_row(h: &Harness<'_, Document>, name: &str) -> egui::Pos2 {
 fn click_with(h: &mut Harness<'_, Document>, at: egui::Pos2, held: egui::Modifiers) {
     h.hover_at(at);
     h.run();
-    h.input_mut().events.push(egui::Event::ModifiersChanged(held));
+    h.input_mut()
+        .events
+        .push(egui::Event::ModifiersChanged(held));
     h.run();
     for pressed in [true, false] {
         h.input_mut().events.push(egui::Event::PointerButton {

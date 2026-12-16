@@ -603,7 +603,13 @@ mod tests {
             std::fs::create_dir_all(d).unwrap();
         }
         let mut folders = Folders::default();
-        assert_eq!(folders.start(&FileRequest::AddModels(1, crate::document::ModelsFor::Job), None), None);
+        assert_eq!(
+            folders.start(
+                &FileRequest::AddModels(1, crate::document::ModelsFor::Job),
+                None
+            ),
+            None
+        );
 
         let models = FileRequest::AddModels(1, crate::document::ModelsFor::Job);
         folders.remember(

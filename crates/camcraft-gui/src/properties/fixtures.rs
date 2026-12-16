@@ -196,7 +196,9 @@ pub(super) fn show(
             doc.add_fixture(setup, &new);
         }
         Some(Asked::FromFile) => {
-            actions.push(PropAction::AddModels(ModelsFor::Fixtures(setup.to_string())));
+            actions.push(PropAction::AddModels(ModelsFor::Fixtures(
+                setup.to_string(),
+            )));
         }
         Some(Asked::Duplicate(name)) => {
             doc.duplicate_fixture(setup, &name);

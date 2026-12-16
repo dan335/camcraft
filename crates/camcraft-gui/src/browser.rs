@@ -1294,20 +1294,19 @@ fn setup_groups(
         }
     });
 
-    let add_fixture = |ui: &mut egui::Ui| {
-        match crate::properties::add_fixture_menu(ui, d, m, name) {
-            Some(FixtureAdd::New(new)) => {
-                edits.borrow_mut().push(Edit::AddFixture(name.clone(), new));
-                ui.close();
-            }
-            Some(FixtureAdd::FromFile) => {
-                actions
-                    .borrow_mut()
-                    .push(BrowserAction::AddModels(ModelsFor::Fixtures(name.clone())));
-                ui.close();
-            }
-            None => {}
+    let add_fixture = |ui: &mut egui::Ui| match crate::properties::add_fixture_menu(ui, d, m, name)
+    {
+        Some(FixtureAdd::New(new)) => {
+            edits.borrow_mut().push(Edit::AddFixture(name.clone(), new));
+            ui.close();
         }
+        Some(FixtureAdd::FromFile) => {
+            actions
+                .borrow_mut()
+                .push(BrowserAction::AddModels(ModelsFor::Fixtures(name.clone())));
+            ui.close();
+        }
+        None => {}
     };
     let row = group("tree setup fixtures", "Fixtures", s.fixtures.len())
         .hover("the clamps, screws, vises and jigs on the table, which the tool keeps clear of")
