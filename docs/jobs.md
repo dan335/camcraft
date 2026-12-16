@@ -3275,88 +3275,88 @@ than echoing the engine's own report: the rapid check lowers the job's cutter al
 every rapid onto the mesh, and does not consult the clearance the linker planned
 with.
 
-| Code  | Level   | What it says                                                     |
-|-------|---------|------------------------------------------------------------------|
-| CC101 | fail    | a link was left unresolved                                       |
-| CC102 | fail    | a rapid passes through the part                                  |
-| CC103 | fail    | a plunge or retract moves sideways                               |
-| CC104 | fail    | a feed does not suit its move (a plunge at cutting feed, say)    |
-| CC105 | fail    | a cutting descent plunges past the allowance                     |
-| CC106 | fail    | simulator: a rapid touched the stock, or the program starts or ends under the stock's top as it stood |
-| CC107 | fail    | simulator: the finished stock is below the part (a gouge)        |
-| CC108 | fail    | simulator: the shank, holder or spindle nose met the stock       |
-| CC109 | fail    | a sheet left a copy of a model out, or could not be arranged     |
-| CC110 | fail    | a model stands above or below its sheet                          |
-| CC111 | fail    | the tool comes within an avoided surface's clearance             |
-| CC112 | fail    | the tool cuts into the part, dropped onto the part itself        |
-| CC113 | fail    | a grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none, or the setup's places stand its grain different ways |
-| CC114 | fail    | a grain finish cut nothing: its steeper ground is no ring round gentler ground, saying where |
-| CC115 | fail    | adaptive clearing ended a level on a bound on its work: not to be run |
-| CC116 | fail    | the setup starts from a setup that did not pass                  |
-| CC117 | fail    | the tool, its shank, holder or the spindle's nose comes within a fixture's clearance on some move, or the program starts or ends under the tallest fixture's clearance |
-| CC118 | fail    | an operation's spindle speed is outside the speeds the machine's spindle turns at |
-| CC119 | fail    | an operation's tool turns counter-clockwise on a spindle that cannot reverse |
-| CC120 | fail    | an operation goes straight down into the stock with a tool that says it does not cut at its centre: where first, how deep at most, what to change |
-| CC201 | warn    | spans hit the refinement limit                                   |
-| CC202 | warn    | plunges that do not start above the surface                      |
-| CC203 | note    | spans stopped at a surface discontinuity                         |
-| CC204 | note    | passes broken at a wall or steep face                            |
-| CC205 | warn    | roughing found nothing to clear                                  |
-| CC206 | note    | stock left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
-| CC207 | warn    | a profile's or pocket's area not cut: its floor is not below the top |
-| CC208 | warn    | adaptive clearing left an area it had no room to go down into    |
-| CC209 | warn    | a finishing strategy found nothing to finish                     |
-| CC210 | warn    | a scallop's, 3D spiral's or morphed spiral's grid coarsened to its budget |
-| CC211 | note    | no longer raised: scallop cuts every slope (decision 0035)       |
-| CC212 | warn    | points of a scallop's area not reached from its boundary         |
-| CC213 | warn    | a morphed spiral's laps further apart than the stepover          |
-| CC214 | note    | pieces of a morphed spiral cut in rings, too concave for one spiral |
-| CC215 | note    | contour or ramp points not pulled onto the part, left clear of it |
-| CC216 | note    | the shank and holder were checked with an assumed length or size |
-| CC217 | note    | no holder or spindle nose to check: only the shank was           |
-| CC218 | warn    | a bore or circular left a core standing in a hole                |
-| CC219 | note    | a slot wider than the tool: its walls left                       |
-| CC220 | note    | stretches of a trace steeper than its maximum angle left out     |
-| CC221 | warn    | stretches of a 2D chamfer lifted to keep its clearance           |
-| CC222 | note    | a bore's or circular's passes past a hole's middle left out      |
-| CC223 | warn    | an engraving cuts into the part: its shape is sunk less deep     |
-| CC224 | warn    | a thread's helical lead goes below a hole's floor                |
-| CC225 | warn    | its layout or a sheet holds models the setup neither machines nor checks |
-| CC226 | warn    | the tool cuts into the stock to leave it was asked to keep       |
-| CC227 | warn    | a 3D spiral turns sharply, crossing an edge that is no rim flat  |
-| CC228 | warn    | a 3D spiral farther from itself a revolution before than the stepover |
-| CC229 | warn    | pieces of a 3D spiral's turns off it, and where the first is     |
-| CC230 | note    | a 3D spiral cut in pieces by the check that keeps it out of the part |
-| CC231 | warn    | a 3D spiral going back round its middle, and where it first does |
-| CC232 | warn    | prisms of the surface a scallop's or 3D spiral's tool rides left out: a hole in it |
-| CC233 | note    | places where a scallop's or 3D spiral's ground ends found only to its search's bound |
-| CC234 | note    | steps between a 3D spiral's turns found only to their search's bound, closer than need be |
-| CC235 | note    | bands of a 3D spiral blended before every edge was flipped to Delaunay |
-| CC236 | note    | cuts well under the feed they ask for on the machine, and how much at under half of it |
-| CC237 | note    | feeds faster than the machine's axes go, timed at their top speed |
-| CC238 | note    | an operation clearing stock more than a quarter of its cutting time with a chip under the bit's window |
-| CC239 | note    | full-width cuts deeper than half the bit's diameter (a metal's own depth: one diameter in steel and brass) |
-| CC240 | note    | walls cut conventional 20° to 80° against the stock's grain, the longest stretch at least the bit's width |
-| CC241 | note    | helix or ramp entries that took less than the tool's own body sunk as deep |
-| CC242 | note    | helix or ramp entries fed down more than the safe distance before they meet the stock |
-| CC243 | note    | lifts that could have stayed down: straight across would have cut nothing |
-| CC244 | note    | passes held to a way asked that spend more than half their cutting the other way, cutting on both sides counting as not |
-| CC245 | note    | a finishing operation cutting deeper than its whole bit           |
-| CC246 | note    | more than half the cutting time at the ramp or plunge feed        |
-| CC247 | note    | adaptive clearing fell back on a guard, cap or fallback that changed its path |
-| CC248 | note    | adaptive clearing left stock the tool could reach, level by level, with where and why |
-| CC249 | note    | a setup's fixtures made an operation leave stock: which went round, how much of its passes were left out within a clearance, which holes or features were not cut |
-| CC250 | note    | an operation's tool asks for coolant the machine does not have   |
-| CC251 | note    | a cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
-| CC252 | note    | a cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the part |
-| CC253 | note    | an operation's surface speed is outside what a tool of its material wants in the metal, a drill's band for a drill, and the spindle speeds inside it |
-| CC254 | note    | in a metal, an operation's tool asks for coolant other than the metal wants for a tool of its material, and why |
-| CC255 | warn    | Use grain direction is on, but the stock gives no grain level in the setup (none given, a metal, or the setup looks at a side): nothing was eased, turned or ordered |
-| CC256 | warn    | the tool goes below the stock's bottom, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
-| CC257 | warn    | a setup posted in several programs on its machine, a later one zeroed on the top an earlier one cut some or all of away: which programs |
-| CC258 | warn    | stock is left where the part has a hole, slot or gap narrower than every tool of the setup: how much, and the largest places, each where and how tall |
-| CC259 | warn    | an operation's tabs hold less than half the height asked of them in the stock as it stands: how many, how much they hold, and where the first is |
-| CC299 | warn    | a warning from reading the model                                 |
+| Code  | Level | What it means |
+|-------|-------|---------------|
+| CC101 | fail | The toolpath has a gap between cuts with no planned move, so it cannot be run: a fault in camcraft |
+| CC102 | fail | A rapid move goes through the model |
+| CC103 | fail | A plunge or a lift moves sideways instead of straight down or up |
+| CC104 | fail | A move has the wrong kind of feed: a cutting move without a feed rate, or a rapid move with one |
+| CC105 | fail | A cutting move plunges deeper at once than the tool may take |
+| CC106 | fail | A rapid move goes through the stock, or the program starts or ends below the top of the stock as it stood |
+| CC107 | fail | The program cuts into the model: the simulated stock is below the model somewhere |
+| CC108 | fail | The tool's shank, its holder or the spindle nose hits the stock |
+| CC109 | fail | A sheet has no room for a copy of a model, or its models could not be laid out |
+| CC110 | fail | A model sticks out above or below its sheet |
+| CC111 | fail | The tool comes too close to a face it is to keep clear of |
+| CC112 | fail | The tool cuts into the model, checked against the model itself |
+| CC113 | fail | A grain finish cut nothing: the stock does not say which way its grain runs, or is a metal, which has none, or the setup's places stand its grain different ways |
+| CC114 | fail | A grain finish cut nothing: its steep ground is no ring round gentler ground, saying where |
+| CC115 | fail | Adaptive clearing stopped a level early, at its limit on work |
+| CC116 | fail | The setup starts from the stock of a setup that did not pass its checks |
+| CC117 | fail | The tool, its shank or holder, or the spindle nose comes too close to a fixture on some move, or the program starts or ends below the height that clears the tallest fixture |
+| CC118 | fail | The spindle speed is one the machine's spindle cannot turn at |
+| CC119 | fail | The tool turns counter-clockwise on a spindle that cannot reverse |
+| CC120 | fail | The operation goes straight down into the stock with a tool that does not cut at its centre: where first, how deep at most, what to change |
+| CC201 | warn | In places, the toolpath could not follow the model as closely as the tolerance asks |
+| CC202 | warn | Plunges that do not start above the surface |
+| CC203 | note | Passes stop at a sudden step in the model's surface, as they do at upright walls |
+| CC204 | note | Passes broken at a wall or a steep face, the tool lifting and going back in |
+| CC205 | warn | A clearing operation found nothing to clear |
+| CC206 | note | Stock is left more than 1 mm above the part (in a metal, two simulation cells or 0.1 mm): how much, and the largest places, each where and how tall; beside a steep wall, above the highest the part comes within the check's reach |
+| CC207 | warn | Areas of a profile, pocket or facing not cut, as the Bottom is not below the Top there |
+| CC208 | warn | Adaptive clearing left an area uncut, with no room to go down into it |
+| CC209 | warn | A finishing operation found nothing to finish, and why |
+| CC210 | warn | A scallop's, 3D spiral's or morphed spiral's grid was made coarser to keep within its memory limit |
+| CC211 | note | No longer raised: scallop cuts every slope (decision 0035) |
+| CC212 | warn | Points of a scallop's area could not be reached from its edge, and are not finished |
+| CC213 | warn | A morphed spiral's turns are further apart than the stepover |
+| CC214 | note | Pieces of a morphed spiral cut in rings, where the boundary curves in too much for one spiral |
+| CC215 | note | Contour or ramp points that could not be pulled onto the model, left clear of it |
+| CC216 | note | The tool's shank and holder were checked with a guessed length or size |
+| CC217 | note | Only the tool's shank was checked: there is no holder or spindle nose to check |
+| CC218 | warn | A bore or circular left a core standing in a hole |
+| CC219 | note | A slot is wider than the tool, so its walls are left |
+| CC220 | note | Stretches of a trace steeper than its maximum angle left out |
+| CC221 | warn | A 2D chamfer is lifted in places to keep its clearance, so it is narrower there |
+| CC222 | note | A bore's or circular's passes past a hole's middle left out |
+| CC223 | warn | An engraving cuts into the model, where its shape is sunk less deep than the V-bit goes |
+| CC224 | warn | A thread's lead-in goes below the bottom of a hole |
+| CC225 | warn | The layout or a sheet holds models this setup does not cut or check |
+| CC226 | warn | The tool cuts into the stock it was to leave on the model |
+| CC227 | warn | A 3D spiral turns sharply where it crosses an edge of the model |
+| CC228 | warn | A 3D spiral's turns are further apart than its stepover |
+| CC229 | warn | Pieces of a 3D spiral's turns could not be joined into it, and where the first is |
+| CC230 | note | A 3D spiral cut in pieces by the check that keeps it out of the model |
+| CC231 | warn | A 3D spiral goes back round its middle, and where it first does |
+| CC232 | warn | The surface a scallop's or 3D spiral's tool tip follows has a hole in it |
+| CC233 | note | Places where the edge of a scallop's or 3D spiral's ground was found only roughly |
+| CC234 | note | Steps between a 3D spiral's turns found only roughly, closer than need be |
+| CC235 | note | Bands of a 3D spiral blended before its surface was fully tidied (every edge flipped to Delaunay) |
+| CC236 | note | The cuts go well under the feed they ask for on the machine, and how much of them at under half of it |
+| CC237 | note | Moves that ask for a feed faster than the machine can go, timed at its top speed |
+| CC238 | note | An operation clearing stock spends more than a quarter of its cutting time making a chip thinner than the bit wants, where the edge rubs |
+| CC239 | note | Full-width cuts deeper than half the bit's diameter, where the chips have no way out (a metal's own depth: one diameter in steel and brass) |
+| CC240 | note | Walls cut by conventional milling 20° to 80° against the stock's grain, the longest stretch at least the bit's width |
+| CC241 | note | Helix or ramp entries that go down where most of the stock is already cut away |
+| CC242 | note | Helix or ramp entries that feed down more than the safe distance before they reach the stock |
+| CC243 | note | Lifts that could have stayed down, as nothing in the stock was in the way |
+| CC244 | note | Passes that do more than half their cutting the other way, climb or conventional, from the way asked |
+| CC245 | note | A finishing operation cutting deeper than its whole bit |
+| CC246 | note | More than half the cutting time at the ramp or plunge feed |
+| CC247 | note | Adaptive clearing could not clear some places in its usual way, and used a fallback there |
+| CC248 | note | Adaptive clearing left stock the tool could reach, level by level, with where and why |
+| CC249 | note | An operation leaves stock to keep clear of the setup's fixtures: which it went round, how much of its passes were left out, which holes or features were not cut |
+| CC250 | note | The tool asks for coolant the machine does not have |
+| CC251 | note | A cut in a metal asks more torque than the machine's spindle has at its speed, and for how long |
+| CC252 | note | A cut in a metal bends the tool at its tip more than 0.025 mm leaving stock, or the job's tolerance cutting to the finished shape |
+| CC253 | note | The surface speed is outside what a tool of its material wants in the metal, a drill's range for a drill, and the spindle speeds inside it |
+| CC254 | note | In a metal, the tool asks for coolant other than the metal wants for a tool of its material, and why |
+| CC255 | warn | Use grain direction is on, but the stock gives no grain in the setup (none given, a metal, or the setup looks at a side of it), so it changed nothing |
+| CC256 | warn | The tool goes below the bottom of the stock, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
+| CC257 | warn | A setup posted in several programs on its machine, a later one zeroed on the top an earlier one cut some or all of away: which programs |
+| CC258 | warn | Stock is left where the model has a hole, slot or gap narrower than every tool of the setup: how much, and the largest places, each where and how tall |
+| CC259 | warn | An operation's tabs hold less than half the height asked of them in the stock as it stands: how many, how much they hold, and where the first is |
+| CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
 (in a metal, more than two simulation cells or 0.1 mm, whichever is more, and

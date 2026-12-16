@@ -128,8 +128,8 @@ setup's.
 |-----|------------|
 | `code` | Its code, `CC101` and so on ([the checks](jobs.md#checks)). |
 | `level` | `fail` (the program must not be run), `warning` (look before deciding), `note` (for information) or `pass` (a failure checked for and not found). |
-| `message` | What was found, in a sentence. |
-| `detail` | Its supporting numbers, in words; `null` where there are none. |
+| `message` | What was found: what is wrong and where, in whole sentences. |
+| `detail` | More about it, in whole sentences: its numbers, and what to do about it; `null` where there is nothing more. |
 | `line` | The line the log prints for it. |
 | `operation` | The operation it is about, by name; `null` for the setup as a whole. |
 | `operation_index` | That operation's place in the setup, from 0. |

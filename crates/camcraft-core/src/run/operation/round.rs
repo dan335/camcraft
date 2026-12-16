@@ -52,17 +52,22 @@ fn round_params(work: &Work<'_>, asked: RoundAsked) -> RoundParams {
 fn tell(report: &RoundReport, warnings: &mut Vec<String>) {
     if report.cores > 0 {
         warnings.push(format!(
-            "{} hole(s) left with a core standing in the middle, up to {:.3} mm across: \
-             more stepovers, or wider ones, would cut it",
-            report.cores, report.widest_core
+            "{} left with a core standing in the middle, up to {:.3} mm across. More \
+             stepovers, or wider ones, would cut it.",
+            many(report.cores, "hole is", "holes are"),
+            report.widest_core
         ));
     }
     tell_dropped(report.dropped, warnings);
     if report.no_room_to_lead > 0 {
         warnings.push(format!(
-            "{} pass(es) have no room for a lead inside the hole, and are entered and \
-             left without",
-            report.no_room_to_lead
+            "{} no room for a lead-in inside the hole, so {} entered and left without one.",
+            many(report.no_room_to_lead, "pass has", "passes have"),
+            if report.no_room_to_lead == 1 {
+                "it is"
+            } else {
+                "they are"
+            }
         ));
     }
 }
@@ -72,8 +77,10 @@ fn tell(report: &RoundReport, warnings: &mut Vec<String>) {
 fn tell_dropped(dropped: u64, warnings: &mut Vec<String>) {
     if dropped > 0 {
         warnings.push(format!(
-            "{dropped} pass(es) past the middle of a hole left out: fewer stepovers, or \
-             narrower ones, would keep them"
+            "{} left out, as {} would go past the middle of the hole. Fewer stepovers, or \
+             narrower ones, would keep them.",
+            many(dropped, "pass is", "passes are"),
+            if dropped == 1 { "it" } else { "they" }
         ));
     }
 }

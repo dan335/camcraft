@@ -38,7 +38,7 @@ macro_rules! guards {
                 }
             }
 
-            /// What a count of it is, in words, after the count.
+            /// What one of it is, in words; a count of them is said beside it.
             pub fn says(self) -> &'static str {
                 match self {
                     $(Guard::$variant => $says,)*
@@ -52,155 +52,155 @@ guards! {
     // Going round on the spot.
     /// A pass ended as it turned a full circle on the spot without taking
     /// the load (`Orbit`).
-    Orbits = "orbits", true, "pass(es) ended going round on the spot";
+    Orbits = "orbits", true, "a pass ended going round on the spot";
     /// Of them, the second from within `SAME_START_RADII` of the same start,
     /// which is then not started from again.
-    OrbitsAgain = "orbits_again", true, "start(s) given up after going round on the spot twice";
+    OrbitsAgain = "orbits_again", true, "a start was given up after going round on the spot twice";
     /// A pass along material too narrow to load the tool, taken after a pass
     /// went round on the spot.
-    OrbitTakes = "orbit_takes", true, "pass(es) along thin stock after going round on the spot";
+    OrbitTakes = "orbit_takes", true, "a pass went along thin stock after going round on the spot";
     /// A pass that cut nothing, or no more than the record's tolerance (the
     /// sliver over the length it went engaged), its start not started from
     /// again (`dead`).
-    EmptyPasses = "empty_passes", true, "pass(es) that cut nothing";
+    EmptyPasses = "empty_passes", true, "a pass cut nothing";
     /// Of them, a pass from an entry: the helix or ramp is cut alone.
-    EmptyEntries = "empty_entries", true, "entry(ies) whose pass cut nothing";
+    EmptyEntries = "empty_entries", true, "an entry's pass cut nothing";
     /// A search for the next start whose answer a start not to be started
     /// from again changed: one was nearer than what was found.
-    DeadSkipped = "dead_skipped", true, "start(s) passed over as given up";
+    DeadSkipped = "dead_skipped", true, "a start was passed over as given up";
     /// An entry placed in room the discs about given-up starts took some of.
-    DeadEntryRoom = "dead_entry_room", true, "entry(ies) placed away from given-up starts";
+    DeadEntryRoom = "dead_entry_room", true, "an entry was placed away from starts given up";
     /// A level ended after `MAX_FUTILE` passes in a row that cleared nothing.
-    FutileEnds = "futile_ends", true, "level(s) ended after 64 passes in a row that cut nothing";
+    FutileEnds = "futile_ends", true, "a level ended after 64 passes in a row that cut nothing";
     /// A pass ended after going the tool's radius through air.
-    AirEnds = "air_ends", false, "pass(es) ended in air";
+    AirEnds = "air_ends", false, "a pass ended in the air";
     /// A pass ended after going the tool's radius engaged while taking less
     /// than a sliver's width along the way, cut back to where it last took.
-    IdleEnds = "idle_ends", true, "pass(es) ended as they took nothing though engaged";
+    IdleEnds = "idle_ends", true, "a pass ended taking nothing, though the tool was in the stock";
 
     // Links staying down.
     /// A straight link refused as it would bring the tool into what is left
     /// worth a pass.
-    StraightNear = "straight_near", false, "straight link(s) refused as they would cut the stock";
+    StraightNear = "straight_near", false, "a straight link was refused, as it would cut the stock";
     /// A straight link refused as it would come nearer the material than the
     /// tool and the stay-down clearance, between where it leaves a pass and
     /// comes to the next.
-    StraightClearance = "straight_clearance", false, "straight link(s) refused for the clearance";
+    StraightClearance = "straight_clearance", false, "a straight link was refused for the clearance";
     /// A straight link refused as it would leave where the tool may be.
-    StraightLeftRoom = "straight_left_room", false, "straight link(s) refused as they leave the room";
+    StraightLeftRoom = "straight_left_room", false, "a straight link was refused, as it would leave the area";
     /// A link lifted as an end was too near the edge of what was looked at
     /// to be known (`MARGIN`).
-    StayUnknown = "stay_unknown", true, "link(s) lifted as an end was not known well enough";
+    StayUnknown = "stay_unknown", true, "a link was lifted, as an end was not known well enough";
     /// A link lifted as the straight way is longer than the stay-down
     /// distance, or lifting, allows.
-    StayTooLong = "stay_too_long", false, "link(s) lifted as too long to stay down";
+    StayTooLong = "stay_too_long", false, "a link was lifted, as it was too long to stay down";
     /// A way round not found as no corner of where the tool stands clear lay
     /// within the length allowed.
-    RouteNoCorner = "route_no_corner", false, "link(s) lifted with no corner to go round by";
+    RouteNoCorner = "route_no_corner", false, "a link was lifted, with no corner to go round by";
     /// A way round not found where some leg tried failed the test of keeping
     /// off the material and within where the tool may be.
-    RouteLegRefused = "route_leg_refused", false, "link(s) lifted as no way round kept clear";
+    RouteLegRefused = "route_leg_refused", false, "a link was lifted, as no way round kept clear";
     /// A way round not found for no reason above: every way by the corners
     /// longer than allowed.
-    RouteOther = "route_other", false, "link(s) lifted as every way round was too long";
+    RouteOther = "route_other", false, "a link was lifted, as every way round was too long";
     /// A link found staying down lifted instead, as the pass cut before was
     /// not the one it was found after.
-    StayDemoted = "stay_demoted", true, "link(s) found staying down lifted instead";
+    StayDemoted = "stay_demoted", true, "a link that could stay down was lifted instead";
     /// A lifted link staying down made lower than asked, being too short to
     /// rise so far and come down.
-    LiftLowered = "lift_lowered", false, "link(s) lifted less than asked, being short";
+    LiftLowered = "lift_lowered", false, "a link was lifted less than asked, being short";
 
     // Steering.
     /// A heading refused as cutting mostly the wrong way (`WRONG_WAY`).
-    WrongWay = "wrong_way", false, "heading(s) refused as cutting the wrong way";
+    WrongWay = "wrong_way", false, "a heading was refused, as it cut the wrong way";
     /// A step turned further away from the material than the most a step
     /// turns (`HARDER_AWAY`).
-    HarderAway = "harder_away", false, "step(s) turned harder away";
+    HarderAway = "harder_away", false, "a step turned harder away";
     /// A step taken over the target, as even turned hard away it took more,
     /// but no more than the limit.
-    OverTargetTaken = "over_target_taken", false, "step(s) taken over the target";
+    OverTargetTaken = "over_target_taken", false, "a step was taken over the target load";
     /// A step taken within two tool radii of an entry, where the steering is
     /// lenient: any engagement, and either side, taken.
-    LenientSteps = "lenient_steps", false, "step(s) steered leniently after an entry";
+    LenientSteps = "lenient_steps", false, "a step was steered leniently after an entry";
     /// Of them, a step whose choice the leniency changed: steered strictly,
     /// another step, or none, would have been taken.
-    LenientUsed = "lenient_used", true, "step(s) after an entry that strict steering would not take";
+    LenientUsed = "lenient_used", true, "a step after an entry was one strict steering would not take";
     /// A step taken over the limit, leniently, just after an entry.
-    LenientOverLimit = "lenient_over_limit", true, "step(s) after an entry taken over the limit";
+    LenientOverLimit = "lenient_over_limit", true, "a step after an entry was taken over the load limit";
     /// A step taken under the target, as even turned the most a step turns
     /// toward the material it took less (`MAX_TURN`).
-    UnderTargetTaken = "under_target_taken", false, "step(s) taken under the target";
+    UnderTargetTaken = "under_target_taken", false, "a step was taken under the target load";
     /// A step whose heading was searched `SEARCH_ITERATIONS` times without
     /// coming close enough to the target, the last under it taken.
-    SearchSpent = "search_spent", false, "step(s) whose heading search ran out";
+    SearchSpent = "search_spent", false, "a step's search for a heading ran out";
     /// A step halved as no way on was found at its length.
-    HalvedNoWay = "halved_no_way", false, "step(s) halved for no way on";
+    HalvedNoWay = "halved_no_way", false, "a step was halved, with no way on";
     /// A step halved after one turned more than `TURNING`.
-    TurnShortened = "turn_shortened", false, "step(s) shortened after a turn";
+    TurnShortened = "turn_shortened", false, "a step was shortened after a turn";
     /// A step lengthened after one turned less than `STRAIGHT`.
-    StraightLengthened = "straight_lengthened", false, "step(s) lengthened after a straight one";
+    StraightLengthened = "straight_lengthened", false, "a step was lengthened after a straight one";
     /// Of them, held to the longest step.
-    AtLongest = "at_longest", false, "step(s) held to the longest";
+    AtLongest = "at_longest", false, "a step was held to the longest";
     /// A step that would have been shorter than the shortest, held to it.
-    AtShortest = "at_shortest", false, "step(s) held to the shortest";
+    AtShortest = "at_shortest", false, "a step was held to the shortest";
     /// A pass ended as no way on was found at the shortest step, that saw a
     /// heading leave where the tool may be.
-    OverloadLeftRoom = "overload_left_room", false, "pass(es) ended with no way on, a heading leaving the room";
+    OverloadLeftRoom = "overload_left_room", false, "a pass ended with no way on, a heading leaving the area";
     /// Such a pass that saw a heading cut mostly the wrong way.
-    OverloadWrongWay = "overload_wrong_way", false, "pass(es) ended with no way on, a heading cutting the wrong way";
+    OverloadWrongWay = "overload_wrong_way", false, "a pass ended with no way on, a heading cutting the wrong way";
     /// Such a pass that saw a heading take more than the limit.
-    OverloadOverLimit = "overload_over_limit", false, "pass(es) ended with no way on, a heading over the limit";
+    OverloadOverLimit = "overload_over_limit", false, "a pass ended with no way on, a heading over the load limit";
     /// A step taken over the target and what is close enough to it.
-    OverTarget = "over_target", false, "step(s) over the target";
+    OverTarget = "over_target", false, "a step went over the target load";
     /// A step taken over the limit.
-    OverLimit = "over_limit", false, "step(s) over the limit";
+    OverLimit = "over_limit", false, "a step went over the load limit";
 
     // The stand-off.
     /// A pass started or ended a third of the tool off the material, where
     /// the linker lifts.
-    StandOffs = "stand_offs", false, "stand-off(s) made";
+    StandOffs = "stand_offs", false, "a stand-off was made";
     /// A stand-off not made, as it would leave where the tool may be.
-    StandOffSkipped = "stand_off_skipped", true, "lifted pass end(s) left against the stock, with no room to stand off";
+    StandOffSkipped = "stand_off_skipped", true, "a lifted pass end was left against the stock, with no room to stand off";
 
     // Where a ring of where the tool stands clear is opened.
     /// A ring opened at its point nearest the tool, as none of its first
     /// `OFF_CORNERS` points was off the material, though one further on was.
-    RingOpenedNear = "ring_opened_near", true, "edge(s) searched for a start from a point on the stock, past the first 64 points";
+    RingOpenedNear = "ring_opened_near", true, "an edge was searched for a start from a point on the stock, past the first 64 points";
 
     // Others.
     /// A level ended at `MAX_PASSES` passes.
-    PassCap = "pass_cap", true, "level(s) ended at 50,000 passes";
+    PassCap = "pass_cap", true, "a level ended at 50,000 passes";
     /// A level ended at `MAX_STEPS` steps.
-    StepCap = "step_cap", true, "level(s) ended at 20,000,000 steps";
+    StepCap = "step_cap", true, "a level ended at 20,000,000 steps";
     /// A next start looked for further, `FURTHER_RADII`, as none was within
     /// `NEAR_RADII`.
-    StartFurther = "start_further", false, "start(s) looked for further off";
+    StartFurther = "start_further", false, "a start was looked for further off";
     /// A next start looked for over the whole level, as none was within
     /// `FURTHER_RADII`.
-    StartEverywhere = "start_everywhere", false, "start(s) looked for over the whole level";
+    StartEverywhere = "start_everywhere", false, "a start was looked for over the whole level";
     /// A helix made smaller than asked, for room.
-    HelixSmaller = "helix_smaller", false, "helix(es) made smaller for room";
+    HelixSmaller = "helix_smaller", false, "a helix was made smaller to fit";
     /// An entry with no helix, gone straight down where one was asked for.
-    HelixPlunged = "helix_plunged", true, "entry(ies) gone straight down where a helix was asked for";
+    HelixPlunged = "helix_plunged", true, "an entry went straight down where a helix was asked for";
     /// With slot clearing, a closed area gone into down a helix or a ramp,
     /// as no slot along its middle was made.
-    SlotRefused = "slot_refused", true, "closed area(s) gone into without a slot";
+    SlotRefused = "slot_refused", true, "a closed area was gone into without a slot";
     /// A piece of material narrower than the tool, with no way in from the
     /// side, left as no way along it took any.
-    NarrowLeft = "narrow_left", false, "thin piece(s) left, no way along taking any";
+    NarrowLeft = "narrow_left", false, "a thin piece was left, as no way along it took any";
     /// A take of material narrower than the tool stopped at `SMALL_ROUNDS`.
-    SmallRounds = "small_rounds", true, "take(s) of thin stock stopped at 64 rounds";
+    SmallRounds = "small_rounds", true, "a take of thin stock stopped at 64 rounds";
     /// A way round such material looked for nearer its edge, the load in
     /// halved, as none fitted.
-    SmallHalved = "small_halved", false, "way(s) along thin stock looked for nearer its edge";
+    SmallHalved = "small_halved", false, "a way along thin stock was looked for nearer its edge";
     /// A way along such material refused as it would cut into another piece
     /// of material.
-    SmallTouchesOther = "small_touches_other", true, "way(s) along thin stock refused for touching another piece";
+    SmallTouchesOther = "small_touches_other", true, "a way along thin stock was refused for touching another piece";
     /// A way along such material refused as it would take none of it.
-    SmallTakesNone = "small_takes_none", false, "way(s) along thin stock refused as they take none";
+    SmallTakesNone = "small_takes_none", false, "a way along thin stock was refused, as it took none";
     /// A pass, steered or along thin material, shorter than the tool is
     /// across.
-    ShortPasses = "short_passes", false, "pass(es) shorter than the tool is across";
+    ShortPasses = "short_passes", false, "a pass was shorter than the tool is wide";
 }
 
 /// How many there are.

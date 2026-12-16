@@ -248,7 +248,7 @@ fn each_part_says_how_many_of_its_copies_are_placed() {
     assert_eq!(placed_text(&large), "0 of 2");
     let (why, detail) = &left_out(&large)[0];
     assert_eq!(why, "too large for the sheet");
-    assert!(detail.contains("at any turn it may take"));
+    assert!(detail.contains("whichever way it is turned"));
 
     // The sheet lists only those with copies left out.
     let laid = sheet(parts.clone());

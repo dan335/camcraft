@@ -72,13 +72,14 @@ pub(crate) fn findings(machine: &str, planned: &Planned) -> Vec<Finding> {
             level: Level::Note,
             code: "CC236",
             message: format!(
-                "its cuts go at {:.0}% of the feed asked on average on machine '{machine}': \
-                 {:.0}% of their length at under half of it",
+                "On machine '{machine}', the cuts go at {:.0}% of the feed asked, on average, \
+                 and {:.0}% of their length at under half of it.",
                 100.0 * cutting.asked_seconds / cutting.seconds,
                 100.0 * cutting.under_half / cutting.length
             ),
             detail: format!(
-                "cutting takes {} on the machine, {} at the feeds asked",
+                "Cutting takes {} on the machine, against {} at the feeds asked. The machine \
+                 cannot reach the feed asked on short moves and round corners.",
                 minutes(cutting.seconds),
                 minutes(cutting.asked_seconds)
             ),
@@ -91,10 +92,11 @@ pub(crate) fn findings(machine: &str, planned: &Planned) -> Vec<Finding> {
             level: Level::Note,
             code: "CC237",
             message: format!(
-                "{clamped} move(s) ask for a feed faster than machine '{machine}' goes along \
-                 them, timed at its top speed"
+                "{} for a feed faster than machine '{machine}' can go along them, so they are \
+                 timed at its top speed.",
+                camcraft_core::say::many(clamped, "move asks", "moves ask")
             ),
-            detail: "the program asks for the feed as written".into(),
+            detail: "The program still asks for the feed as written.".into(),
             at_move: first,
         });
     }
@@ -173,7 +175,7 @@ mod tests {
             })
             .unwrap();
         assert!(
-            line.contains("of the feed asked on average on machine 'router'")
+            line.contains("On machine 'router', the cuts go at")
                 && line.contains("of their length at under half of it"),
             "{line}"
         );

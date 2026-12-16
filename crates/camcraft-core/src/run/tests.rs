@@ -1275,7 +1275,7 @@ fn an_engraving_into_the_part_is_said() {
     assert_eq!((report.shapes, report.loops), (1, 2));
     let (_, deep) = report.into_part.unwrap();
     assert!((deep - 2.85).abs() < 0.05, "{deep}");
-    assert!(op.warnings.iter().any(|w| w.contains("into the part")));
+    assert!(op.warnings.iter().any(|w| w.contains("into the model")));
     assert!(result.verify.gouged > 0);
 
     let body = slotted_block();

@@ -121,7 +121,10 @@ fn a_sheet_is_run_and_held_to_its_parts() {
     assert!(!ran.passed());
     assert_eq!(
         found(&ran, "CC109"),
-        [(Level::Fail, "sheet 'sheet' has no room for 'b'".to_string())]
+        [(
+            Level::Fail,
+            "Sheet 'sheet' has no room left for 'b'.".to_string()
+        )]
     );
     assert_eq!(ran.prepared.pieces.len(), 1);
     assert!(
@@ -163,7 +166,7 @@ fn a_sheet_is_run_and_held_to_its_parts() {
         found(&ran, "CC225"),
         [(
             Level::Warn,
-            "sheet 'sheet' holds 'b', which this setup neither machines nor checks".to_string()
+            "Sheet 'sheet' holds 'b', which this setup does not cut or check.".to_string()
         )]
     );
     assert!(
@@ -191,7 +194,7 @@ fn copies_with_no_room_are_counted() {
     let ran = run_setup(&job, 0, &models_of(&loaded)).unwrap();
     let said = (
         Level::Fail,
-        format!("sheet 'sheet' has no room for {left} of 6 'a'"),
+        format!("Sheet 'sheet' has no room left for {left} of the 6 copies of 'a'."),
     );
     assert!(
         found(&ran, "CC109").contains(&said),
@@ -237,7 +240,7 @@ fn copies_with_no_room_are_counted() {
         found(&ran, "CC109"),
         [(
             Level::Pass,
-            "sheet 'sheet' holds all 4 copies of its 2 models".to_string()
+            "Sheet 'sheet' holds all 4 copies of its 2 models.".to_string()
         )]
     );
     assert_eq!(ran.prepared.pieces.len(), 4);

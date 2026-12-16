@@ -74,13 +74,14 @@ pub(crate) fn finding_of(
             Level::Warn,
             "CC256",
             format!(
-                "the tool goes up to {depth:.2} mm below the stock's bottom, into what the \
-                 stock stands on"
+                "The tool goes up to {depth:.2} mm below the bottom of the stock, into what the \
+                 stock stands on."
             ),
             format!(
                 "Nothing in the job asks it to go there. About {length:.0} mm of its moves go \
-                 below the stock's bottom. The first of them goes to {}. Look at the path \
-                 there, and give the operation a Bottom no lower than the stock's bottom",
+                 below the bottom of the stock. The first of them goes to {}. Look at the \
+                 toolpath there, and give the operation a Bottom no lower than the bottom of the \
+                 stock.",
                 xyz(to)
             ),
         )

@@ -1351,7 +1351,7 @@ fn asking_for_the_bottom_runs_the_top_first() {
     assert_eq!(found[0].level, checks::Level::Pass, "{:?}", found[0]);
     assert_eq!(
         found[0].message,
-        "starts from what 'finish' left, which passed its checks"
+        "This setup starts from the stock 'finish' left, and that setup passed its checks."
     );
 
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
@@ -1420,9 +1420,9 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     assert_eq!(
         bottom.checks.failure_lines(),
         [
-            "CC116 setup bottom: starts from what 'finish' left, which did not pass its checks: \
-             do not run this program (this setup is planned and checked against the \
-             stock 'finish' left; make 'finish' pass first)"
+            "CC116 setup bottom: This setup starts from the stock 'finish' left, and that setup \
+             did not pass its checks. Do not run this program. (This setup is planned and \
+             checked on the stock 'finish' left. Fix the problems in 'finish' first.)"
         ]
     );
     assert!(matches!(gate(&bottom, false), Err(SessionError::Refused)));

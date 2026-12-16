@@ -1697,7 +1697,7 @@ fn a_hole_the_holder_skips_gets_no_cycle() {
     assert!(
         op.warnings
             .iter()
-            .any(|w| w.contains("1 hole(s) not drilled")),
+            .any(|w| w.contains("1 hole is not drilled")),
         "{:?}",
         op.warnings
     );

@@ -248,12 +248,12 @@ impl SpiralFound {
             say(
                 Saying::Sharp,
                 format!(
-                    "3D spiral turns sharply at {} place(s), most by {angle:.0}° at {}",
-                    self.sharp,
+                    "The 3D spiral turns sharply in {}, most by {angle:.0}° at {}.",
+                    crate::say::many(self.sharp, "place", "places"),
                     place(at)
                 ),
-                "where it crosses an edge of the part that is not a flat between two sharp \
-                 edges: the machine slows there",
+                "It does so where it crosses an edge of the model, and the machine slows down \
+                 there.",
                 Some(at),
             );
         }
@@ -261,13 +261,14 @@ impl SpiralFound {
             say(
                 Saying::TooWide,
                 format!(
-                    "3D spiral {:.3} mm from its turn before, past its {stepover:.3} mm stepover",
+                    "The 3D spiral's turns are up to {:.3} mm apart, more than its \
+                     {stepover:.3} mm stepover.",
                     self.apart.1
                 ),
                 &format!(
-                    "its turns were drawn closer {} time(s) and are still that far apart in \
-                     places: a smaller stepover leaves less",
-                    self.rounds
+                    "Its turns were drawn closer {} and are still that far apart in places. A \
+                     smaller stepover leaves less.",
+                    crate::say::times(self.rounds)
                 ),
                 None,
             );
@@ -279,11 +280,11 @@ impl SpiralFound {
             say(
                 Saying::OffSpiral,
                 format!(
-                    "{} piece(s) of a 3D spiral's turns not on it{}",
-                    self.off_spiral,
+                    "{} of the 3D spiral's turns could not be joined into it{}.",
+                    crate::say::many(self.off_spiral, "piece", "pieces"),
                     first(self.off_spiral_at)
                 ),
-                "and not finished",
+                "Those places are not finished.",
                 self.off_spiral_at,
             );
         }
@@ -291,20 +292,20 @@ impl SpiralFound {
             say(
                 Saying::Backward,
                 format!(
-                    "3D spiral goes back round its middle at {} place(s){}",
-                    self.backward,
+                    "The 3D spiral goes back round its middle in {}{}.",
+                    crate::say::many(self.backward, "place", "places"),
                     first(self.backward_at)
                 ),
-                "it is not one even spiral there",
+                "It is not one even spiral there.",
                 self.backward_at,
             );
         }
         if self.passes > 1 {
             say(
                 Saying::Pieces,
-                format!("3D spiral cut in {} pieces", self.passes),
-                "the check that keeps the tool out of the part broke it, and the pieces are \
-                 linked",
+                format!("The 3D spiral is cut in {} pieces.", self.passes),
+                "The check that keeps the tool out of the model broke it up, and the pieces are \
+                 linked.",
                 None,
             );
         }

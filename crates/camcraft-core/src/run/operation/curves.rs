@@ -488,8 +488,9 @@ pub(super) fn trace_paths(
     let (path, report) = trace(curves, &params).map_err(in_op(name))?;
     if report.steep > 0 {
         warnings.push(format!(
-            "{} stretch(es) steeper than the maximum angle left out",
-            report.steep
+            "{} steeper than the maximum angle {} left out.",
+            many(report.steep, "stretch", "stretches"),
+            if report.steep == 1 { "is" } else { "are" }
         ));
     }
     Ok((path, report.passes, StrategyDetail::Trace(report)))
@@ -726,9 +727,9 @@ pub(super) fn engrave_paths(
     if let Some((x, y, deep)) = cuts_into_part(work, &path, tolerance)? {
         report.into_part = Some(([x, y], deep));
         warnings.push(format!(
-            "the V cuts up to {deep:.3} mm into the part, at X{x:.3} Y{y:.3}: the shape is \
-             sunk less deep in the model than the engraving goes ({:.3} mm), or nothing is \
-             sunk there; sink it deeper in the model, or engrave less deep",
+            "The V-bit cuts up to {deep:.3} mm into the model at X{x:.3} Y{y:.3}. The shape is \
+             sunk less deep in the model than the engraving goes ({:.3} mm), or is not sunk \
+             there at all. Sink it deeper in the model, or engrave less deep.",
             params.depth
         ));
     }
@@ -837,15 +838,15 @@ pub(super) fn chamfer_paths(
     let (path, report) = chamfer(&chamfers.edges, &params).map_err(in_op(name))?;
     if report.lifted > 0 {
         warnings.push(format!(
-            "the tool was lifted on {} stretch(es) to keep the chamfer clearance off the \
-             part: the chamfer is narrower there",
-            report.lifted
+            "The tool is lifted in {} to keep the chamfer clearance off the model, so the \
+             chamfer is narrower there.",
+            many(report.lifted, "place", "places")
         ));
     }
     if asked.width <= 0.0 {
         warnings.push(
-            "the chamfer width is zero: a sharp edge is not cut, only a chamfer the model \
-             has is followed"
+            "The chamfer width is zero, so a sharp edge is not cut. Only a chamfer already in \
+             the model is followed."
                 .into(),
         );
     }

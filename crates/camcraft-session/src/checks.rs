@@ -43,7 +43,9 @@ use rayon::prelude::*;
 
 use crate::chips::Worked;
 use crate::model::quoted;
-use crate::say::{trimmed, xyz};
+use crate::say::{capitalised, trimmed, xyz};
+pub use camcraft_core::say::thousands;
+use camcraft_core::say::{many, times};
 
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -131,11 +133,11 @@ pub(crate) fn started_from(from: &[String], failed: &[&str]) -> Finding {
             Level::Pass,
             "CC116",
             format!(
-                "starts from what {all} left, {} passed its checks",
+                "This setup starts from the stock {all} left, and {} its checks.",
                 if from.len() > 1 {
-                    "each of which"
+                    "each of those setups passed"
                 } else {
-                    "which"
+                    "that setup passed"
                 }
             ),
             String::new(),
@@ -145,14 +147,19 @@ pub(crate) fn started_from(from: &[String], failed: &[&str]) -> Finding {
             Level::Fail,
             "CC116",
             format!(
-                "starts from what {} left, which did not pass {} checks: do not run this \
-                 program",
+                "This setup starts from the stock {} left, and {} not pass {} checks. Do not \
+                 run this program.",
                 quoted(failed.iter().copied()),
+                if failed.len() > 1 {
+                    "those setups did"
+                } else {
+                    "that setup did"
+                },
                 if failed.len() > 1 { "their" } else { "its" }
             ),
             format!(
-                "this setup is planned and checked against the stock {all} left; make \
-                 {} pass first",
+                "This setup is planned and checked on the stock {all} left. Fix the problems \
+                 in {} first.",
                 quoted(failed.iter().copied())
             ),
         )
@@ -337,8 +344,8 @@ fn adaptive_guards(r: &camcraft_core::strategy::adaptive::AdaptiveReport) -> Opt
         .counts()
         .filter(|(g, n)| g.tells() && *n > 0)
         .map(|(g, n)| match r.guards.first(g) {
-            Some(at) => format!("{n} {}, the first at {}", g.says(), xyz(at)),
-            None => format!("{n} {}", g.says()),
+            Some(at) => format!("{} ({}, the first at {})", g.says(), times(n), xyz(at)),
+            None => format!("{} ({})", g.says(), times(n)),
         })
         .collect();
     if hit.is_empty() {
@@ -347,10 +354,14 @@ fn adaptive_guards(r: &camcraft_core::strategy::adaptive::AdaptiveReport) -> Opt
     Some(finding(
         Level::Note,
         "CC247",
-        format!("adaptive clearing fell back on a guard: {}", hit.join("; ")),
-        "each is a guard, cap or fallback it falls back on where the part or the load is \
-         one it does not clear as it is meant to there; look at the path there"
+        "Adaptive clearing could not clear some places in its usual way, and used a \
+         fallback there."
             .into(),
+        format!(
+            "{}. It does this where the shape or the load is one it cannot clear in its usual \
+             way. Look at the toolpath there.",
+            hit.join("; ")
+        ),
     ))
 }
 
@@ -375,7 +386,8 @@ fn adaptive_leftovers(r: &camcraft_core::strategy::adaptive::AdaptiveReport) -> 
         .map(|l| {
             let room = if l.room.0 > 0.0 {
                 format!(
-                    ", the tool's centre having {:.2} mm² over it, {:.2} mm wide and {:.2} mm along",
+                    ", with room for the tool's centre of {:.2} mm², {:.2} mm wide and {:.2} mm \
+                     long",
                     l.room.0, l.room.1, l.room.2
                 )
             } else {
@@ -392,21 +404,28 @@ fn adaptive_leftovers(r: &camcraft_core::strategy::adaptive::AdaptiveReport) -> 
         .collect();
     if pieces > 0 {
         levels.push(format!(
-            "and {pieces} piece(s), {within:.2} mm² in all, no thicker than the stock it is to \
-             leave on the part's sides, which the finish takes, not counted as left"
+            "and {}, {within:.2} mm² in all, no thicker than the stock to leave on the sides, \
+             which the finishing pass takes, so not counted",
+            many(pieces, "piece", "pieces")
         ));
     }
     let message = if left.is_empty() {
-        "nothing the tool could reach was left thicker than the stock it is to leave on \
-         the part's sides"
+        "Adaptive clearing left nothing it could reach thicker than the stock to leave on the \
+         sides."
             .to_string()
     } else {
         format!(
-            "{area:.1} mm² the tool could reach was left on {} level(s), about {volume:.0} mm³",
-            left.len(),
+            "Adaptive clearing left {area:.1} mm² it could reach, on {}, about {volume:.0} mm³ \
+             in all.",
+            many(left.len(), "level", "levels"),
         )
     };
-    Some(finding(Level::Note, "CC248", message, levels.join("; ")))
+    Some(finding(
+        Level::Note,
+        "CC248",
+        message,
+        format!("{}.", levels.join("; ")),
+    ))
 }
 
 /// CC115: a level of adaptive clearing that ended on a bound on its work,
@@ -438,13 +457,13 @@ fn adaptive_bound(r: &camcraft_core::strategy::adaptive::AdaptiveReport) -> Opti
         Level::Fail,
         "CC115",
         format!(
-            "adaptive clearing ended {} level(s) on a bound on its work, leaving {area:.1} mm² \
-             the tool could reach: do not run this program",
-            bound.len()
+            "Adaptive clearing stopped early on {} and left {area:.1} mm² that the tool could \
+             reach. Do not run this program.",
+            many(bound.len(), "level", "levels")
         ),
         format!(
-            "{}; a level is bounded in its passes, its steps and the passes in a row that cut \
-             nothing, and this one reached it: look at the path there, and report it",
+            "{}. Each level has a limit on its passes, its steps and the passes in a row that \
+             cut nothing, and this one reached it. Look at the toolpath there, and report it.",
             levels.join("; ")
         ),
     ))
@@ -486,16 +505,7 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Opti
         return None;
     }
     let area: f64 = places.iter().map(|p| p.area_mm2).sum();
-    let mut said: Vec<String> = places
-        .iter()
-        .take(PLACES_SAID)
-        .map(|p| {
-            format!(
-                "{:.1} mm² from X{:.3} Y{:.3} to X{:.3} Y{:.3}, up to {:.2} mm",
-                p.area_mm2, p.lo.x, p.lo.y, p.hi.x, p.hi.y, p.tallest_mm
-            )
-        })
-        .collect();
+    let mut said: Vec<String> = places.iter().take(PLACES_SAID).map(said_place).collect();
     if places.len() > PLACES_SAID {
         said.push(format!("and {} smaller", places.len() - PLACES_SAID));
     }
@@ -503,15 +513,15 @@ fn leftover(verify: &VerifyReport, places: &[LeftoverPlace], limit: f64) -> Opti
         Level::Note,
         "CC206",
         format!(
-            "stock left more than {} mm above the part in {} place(s), {area:.1} mm² in \
-             all, up to {:.2} mm",
+            "Stock is left more than {} mm above the part in {}, {area:.1} mm² in all and up \
+             to {:.2} mm high.",
             trimmed(limit, 2),
-            places.len(),
+            many(places.len(), "place", "places"),
             verify.tallest_leftover_mm
         ),
         format!(
-            "{}: where no cutter reached, as a round one cannot into a square corner, or an \
-             operation was told to leave it",
+            "{}. No tool reached there, as a round tool cannot reach into a square inside \
+             corner, or an operation was set to leave it.",
             said.join("; ")
         ),
     ))
@@ -542,17 +552,18 @@ fn tabs_hold(op: &OperationResult) -> Option<Finding> {
         Level::Warn,
         "CC259",
         format!(
-            "{} of {} tabs hold {held}; {} mm was asked",
+            "{} of the {} tabs {} only {held}, less than half the {} mm asked for.",
             weak.len(),
             tabs.held.len(),
+            if weak.len() == 1 { "holds" } else { "hold" },
             trimmed(tabs.asked, 2)
         ),
         format!(
-            "the first is at X{:.3} Y{:.3}. A tab's height is measured up from the bottom of \
-             the cut. The cut goes below the stock's bottom, or the stock is thinner there than \
-             its block, so less of each tab stands in the stock. The part may come loose \
+            "The first is at X{:.3} Y{:.3}. A tab's height is measured up from the bottom of \
+             the cut. The cut goes below the bottom of the stock, or the stock is thinner there \
+             than its block, so less of each tab stands in the stock. The part may come loose \
              before the cut ends. Make the tabs taller, or give the cut a Bottom no lower than \
-             the stock's bottom",
+             the bottom of the stock.",
             first[0], first[1]
         ),
     ))
@@ -569,16 +580,7 @@ pub(crate) fn opened(places: &[LeftoverPlace], openings: Option<&Openings>) -> O
     let openings = openings.filter(|_| !places.is_empty())?;
     let area: f64 = places.iter().map(|p| p.area_mm2).sum();
     let tallest = places.iter().map(|p| p.tallest_mm).fold(0.0, f64::max);
-    let mut said: Vec<String> = places
-        .iter()
-        .take(PLACES_SAID)
-        .map(|p| {
-            format!(
-                "{:.1} mm² from X{:.3} Y{:.3} to X{:.3} Y{:.3}, up to {:.2} mm",
-                p.area_mm2, p.lo.x, p.lo.y, p.hi.x, p.hi.y, p.tallest_mm
-            )
-        })
-        .collect();
+    let mut said: Vec<String> = places.iter().take(PLACES_SAID).map(said_place).collect();
     if places.len() > PLACES_SAID {
         said.push(format!("and {} smaller", places.len() - PLACES_SAID));
     }
@@ -586,18 +588,27 @@ pub(crate) fn opened(places: &[LeftoverPlace], openings: Option<&Openings>) -> O
         Level::Warn,
         "CC258",
         format!(
-            "stock is left in {} place(s) where the part has a hole, slot or gap narrower than \
-             every tool of the setup, {area:.1} mm² in all, up to {tallest:.2} mm high",
-            places.len()
+            "Stock is left in {} where the model has a hole, slot or gap narrower than every \
+             tool of this setup, {area:.1} mm² in all and up to {tallest:.2} mm high.",
+            many(places.len(), "place", "places")
         ),
         format!(
             "{}. The narrowest tool is {} mm across and does not fit there, so the part is not \
              cut as it is drawn. Cut the opening with a narrower tool, or make it wider in the \
-             model",
+             model.",
             said.join("; "),
             trimmed(2.0 * openings.radius(), 2)
         ),
     ))
+}
+
+/// A place stock is left, as CC206 and CC258 say it: how much, where and
+/// how tall.
+fn said_place(p: &LeftoverPlace) -> String {
+    format!(
+        "{:.1} mm² from X{:.3} Y{:.3} to X{:.3} Y{:.3}, up to {:.2} mm high",
+        p.area_mm2, p.lo.x, p.lo.y, p.hi.x, p.hi.y, p.tallest_mm
+    )
 }
 
 fn setup_findings(
@@ -610,10 +621,11 @@ fn setup_findings(
         finding(
             Level::Pass,
             "CC107",
-            "simulator: finished stock is nowhere below the part".into(),
+            "Nothing cuts into the model.".into(),
             format!(
-                "{} column(s) compared, budget {budget:.3} mm",
-                thousands(verify.compared)
+                "The simulated stock was compared with the model at {}, to within \
+                 {budget:.3} mm.",
+                many(verify.compared, "point", "points")
             ),
         )
     } else {
@@ -621,10 +633,15 @@ fn setup_findings(
             Level::Fail,
             "CC107",
             format!(
-                "simulator: finished stock is below the part in {} column(s)",
-                thousands(verify.gouged)
+                "The program cuts into the model, up to {:.3} mm deep.",
+                verify.deepest_gouge_mm
             ),
-            format!("deepest {:.3} mm", verify.deepest_gouge_mm),
+            format!(
+                "The simulated stock is below the model at {} of the {} compared. Play the \
+                 program back to see where, and look at the operations' own problems below.",
+                many(verify.gouged, "point", "points"),
+                thousands(verify.compared)
+            ),
         )
     });
     out.extend(leftover(verify, places, limit));
@@ -659,9 +676,9 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                 out.push(finding(
                     Level::Fail,
                     "CC109",
-                    format!("sheet '{name}' was not arranged"),
+                    format!("The models could not be laid out on sheet '{name}'."),
                     format!(
-                        "it waits for {}",
+                        "It waits for {}.",
                         quoted(missing.iter().map(String::as_str))
                     ),
                 ));
@@ -671,7 +688,7 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                 out.push(finding(
                     Level::Fail,
                     "CC109",
-                    format!("sheet '{name}' cannot be arranged"),
+                    format!("The models cannot be laid out on sheet '{name}'."),
                     e.to_string(),
                 ));
                 continue;
@@ -680,7 +697,7 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                 out.push(finding(
                     Level::Fail,
                     "CC109",
-                    format!("sheet '{name}' was not arranged"),
+                    format!("The models could not be laid out on sheet '{name}'."),
                     String::new(),
                 ));
                 continue;
@@ -694,16 +711,18 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             let too_large = p.too_large();
             if too_large > 0 {
                 let why = match (copies, too_large == copies) {
-                    (1, _) => format!("sheet '{name}' is too small for '{model}'"),
+                    (1, _) => format!("Sheet '{name}' is too small for '{model}'."),
                     (_, true) => format!(
-                        "sheet '{name}' is too small for '{model}': none of its {copies} copies \
-                         is placed"
+                        "Sheet '{name}' is too small for '{model}', so none of its {copies} \
+                         copies is placed."
                     ),
-                    (_, false) => {
-                        format!("sheet '{name}' is too small for {too_large} of {copies} '{model}'")
-                    }
+                    (_, false) => format!(
+                        "Sheet '{name}' is too small for {too_large} of the {copies} copies of \
+                         '{model}'."
+                    ),
                 };
-                let detail = "it does not fit inside the border at any turn it may take";
+                let detail = "It does not fit inside the sheet's border, whichever way it is \
+                              turned. Use a larger sheet, or a narrower border.";
                 out.push(finding(Level::Fail, "CC109", why, detail.into()));
                 left_out = true;
             }
@@ -711,13 +730,18 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             if no_room > 0 {
                 let (why, detail) = if copies == 1 {
                     (
-                        format!("sheet '{name}' has no room for '{model}'"),
-                        "it fits alone, but not beside the others",
+                        format!("Sheet '{name}' has no room left for '{model}'."),
+                        "It fits on its own, but not beside the other models. Use a larger \
+                         sheet, or put a model on another sheet.",
                     )
                 } else {
                     (
-                        format!("sheet '{name}' has no room for {no_room} of {copies} '{model}'"),
-                        "each fits alone, but not beside the others",
+                        format!(
+                            "Sheet '{name}' has no room left for {no_room} of the {copies} copies \
+                             of '{model}'."
+                        ),
+                        "Each fits on its own, but not beside the other models. Use a larger \
+                         sheet, or put fewer copies on it.",
                     )
                 };
                 out.push(finding(Level::Fail, "CC109", why, detail.into()));
@@ -728,14 +752,21 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             let placed: usize = parts.iter().map(PartLaid::placed).sum();
             let message = match parts.as_slice() {
                 _ if placed == parts.len() => {
-                    format!("sheet '{name}' holds all {placed} of its models")
+                    format!(
+                        "Sheet '{name}' holds {}.",
+                        if placed == 1 {
+                            "its model".to_string()
+                        } else {
+                            format!("all {placed} of its models")
+                        }
+                    )
                 }
                 [one] => format!(
-                    "sheet '{name}' holds all {placed} copies of '{}'",
+                    "Sheet '{name}' holds all {placed} copies of '{}'.",
                     one.model
                 ),
                 _ => format!(
-                    "sheet '{name}' holds all {placed} copies of its {} models",
+                    "Sheet '{name}' holds all {placed} copies of its {} models.",
                     parts.len()
                 ),
             };
@@ -753,8 +784,8 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             let [low, high] = p.heights;
             let (above, below) = (high - top, bottom - low);
             let which = match p.copies.len() {
-                1 => format!("'{}'", p.model),
-                _ => format!("every copy of '{}'", p.model),
+                1 => format!("Model '{}'", p.model),
+                _ => format!("Every copy of '{}'", p.model),
             };
             for (by, side) in [(above, "above"), (below, "below")] {
                 if by > tolerance {
@@ -762,9 +793,10 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                     out.push(finding(
                         Level::Fail,
                         "CC110",
-                        format!("{which} stands {by:.3} mm {side} sheet '{name}'"),
+                        format!("{which} sticks out {by:.3} mm {side} sheet '{name}'."),
                         format!(
-                            "the sheet is {:.3} mm thick and the model {:.3} mm tall",
+                            "The sheet is {:.3} mm thick and the model is {:.3} mm tall. Use a \
+                             thicker sheet, or check which way up the model lies.",
                             a.size[2],
                             high - low
                         ),
@@ -776,7 +808,7 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             out.push(finding(
                 Level::Pass,
                 "CC110",
-                format!("every model on sheet '{name}' stands within its thickness"),
+                format!("Every model on sheet '{name}' fits within its thickness."),
                 String::new(),
             ));
         }
@@ -792,10 +824,10 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
                 Level::Warn,
                 "CC225",
                 format!(
-                    "sheet '{name}' holds {}, which this setup neither machines nor checks",
+                    "Sheet '{name}' holds {}, which this setup does not cut or check.",
                     quoted(unlisted.iter().copied())
                 ),
-                "their programs are another setup's, or none".into(),
+                "Another setup cuts them, or none does.".into(),
             ));
         }
     }
@@ -812,11 +844,11 @@ fn sheet_findings(job: &Job, setup: &Setup, arrangement: &Arrangement) -> Vec<Fi
             Level::Warn,
             "CC225",
             format!(
-                "layout '{}' holds {}, which this setup neither machines nor checks",
+                "Layout '{}' holds {}, which this setup does not cut or check.",
                 layout.name,
                 quoted(unlisted.iter().copied())
             ),
-            "they stand as stock: their programs are another setup's, or none".into(),
+            "This setup treats them as stock. Another setup cuts them, or none does.".into(),
         ));
     }
     out
@@ -844,17 +876,17 @@ fn operation_findings(
         None => finding(
             Level::Pass,
             "CC101",
-            "no unresolved links".into(),
+            "Every move between cuts is planned.".into(),
             String::new(),
         ),
         Some(&i) => finding(
             Level::Fail,
             "CC101",
             format!(
-                "{} unresolved link(s): the path is not machinable",
-                links.len()
+                "The toolpath has {} with no planned move, so it cannot be run.",
+                many(links.len(), "gap between cuts", "gaps between cuts")
             ),
-            String::new(),
+            "This is a fault in camcraft. Generate again, and report it if it stays.".into(),
         )
         .at(i),
     });
@@ -865,8 +897,8 @@ fn operation_findings(
         None => out.push(finding(
             Level::Fail,
             "CC102",
-            "the operation's tool could not be built, so its rapids cannot be checked".into(),
-            String::new(),
+            "The operation's tool could not be made, so its rapid moves cannot be checked.".into(),
+            "Check the tool's sizes in the tool library.".into(),
         )),
     }
 
@@ -886,17 +918,23 @@ fn operation_findings(
         None => finding(
             Level::Pass,
             "CC103",
-            "plunges and retracts are vertical".into(),
+            "Every plunge goes straight down and every lift straight up.".into(),
             String::new(),
         ),
         Some(&i) => finding(
             Level::Fail,
             "CC103",
             format!(
-                "{} plunge or retract move(s) travel sideways",
-                sideways.len()
+                "{} sideways.",
+                many(
+                    sideways.len(),
+                    "plunge or lift moves",
+                    "plunges or lifts move"
+                )
             ),
-            "drags the cutter through the wall it just cut".into(),
+            "Moving sideways on the way in or out drags the tool through the wall it has just \
+             cut. This is a fault in camcraft. Report it."
+                .into(),
         )
         .at(i),
     });
@@ -919,17 +957,19 @@ fn operation_findings(
         None => finding(
             Level::Pass,
             "CC104",
-            "feed rates are consistent with move roles".into(),
+            "Every cutting move has a feed rate, and no rapid move has one.".into(),
             String::new(),
         ),
         Some(&i) => finding(
             Level::Fail,
             "CC104",
             format!(
-                "{} move(s) with a feed that does not suit their role",
-                bad_feed.len()
+                "{} the wrong kind of feed.",
+                many(bad_feed.len(), "move has", "moves have")
             ),
-            "a feeding move without a feed, or a rapid with one".into(),
+            "A cutting move has no feed rate, or a rapid move has one. Check the operation's \
+             feeds."
+                .into(),
         )
         .at(i),
     });
@@ -945,18 +985,20 @@ fn operation_findings(
         None => finding(
             Level::Pass,
             "CC105",
-            "no cutting descent plunges past the allowance".into(),
-            format!("{allowance:.2} mm allowed"),
+            format!("No cutting move plunges deeper than {allowance:.2} mm at once."),
+            String::new(),
         ),
         Some(d) => finding(
             Level::Fail,
             "CC105",
             format!(
-                "a steep cutting descent of {:.2} mm exceeds the {allowance:.2} mm \
-                 allowance",
+                "A cutting move plunges {:.2} mm down at once, more than the {allowance:.2} mm \
+                 the tool may take.",
                 d.depth
             ),
-            "a plunge at cutting feed breaks cutters".into(),
+            "Plunging that deep at cutting feed can break the tool. Use a ramp or helix \
+             entry, or a smaller stepdown."
+                .into(),
         )
         .at(d.last),
     });
@@ -970,9 +1012,9 @@ fn operation_findings(
     // nose, against the material as it stood ([decision 0021]).
     let held = op.assembly.as_ref().is_some_and(Assembly::is_held);
     let (what, were) = if held {
-        ("the shank and holder", "were")
+        ("shank and holder", "were")
     } else {
-        ("the shank", "was")
+        ("shank", "was")
     };
     let deepest = op
         .contacts
@@ -985,7 +1027,8 @@ fn operation_findings(
                 .zip(op.assembly.as_ref())
                 .map(|(needed, a)| {
                     format!(
-                        "; it needs {needed:.1} mm out of the holder, not {:.1}",
+                        ". The tool needs to stick out {needed:.1} mm from the holder, not {:.1} \
+                         mm. Set it to stick out further, or use a longer tool",
                         a.stickout
                     )
                 })
@@ -994,18 +1037,21 @@ fn operation_findings(
                 Level::Fail,
                 "CC108",
                 format!(
-                    "simulator: the tool's {} meets the stock on {} move(s)",
+                    "The tool's {} hits the stock on {}.",
                     c.piece.name(),
-                    op.contacts.len()
+                    many(op.contacts.len(), "move", "moves")
                 ),
-                format!("{:.2} mm deep{needs}", c.depth),
+                format!("Up to {:.2} mm deep{needs}.", c.depth),
             )
             .at(first.at)
         }
         _ => finding(
             Level::Pass,
             "CC108",
-            format!("simulator: {what} met no stock"),
+            format!(
+                "The tool's {what} {} clear of the stock.",
+                if held { "stay" } else { "stays" }
+            ),
             String::new(),
         ),
     });
@@ -1015,10 +1061,10 @@ fn operation_findings(
             Level::Note,
             "CC216",
             format!(
-                "{what} {were} checked with an assumed {}",
+                "The tool's {what} {were} checked with a guessed {}.",
                 a.assumed.join(", ")
             ),
-            "give them in the tool, measured".into(),
+            "For a surer check, enter the real sizes in the tool library.".into(),
         ));
     }
     // CC217: nothing holding the tool to check.
@@ -1026,8 +1072,10 @@ fn operation_findings(
         out.push(finding(
             Level::Note,
             "CC217",
-            "no holder or spindle nose to check: only the shank was".into(),
-            "give the tool a holder, or its machine a spindle nose".into(),
+            "Only the tool's shank was checked against the stock, not what holds it.".into(),
+            "To check that too, give the tool a holder in the tool library, or give the machine \
+             a spindle nose."
+                .into(),
         ));
     }
 
@@ -1036,117 +1084,118 @@ fn operation_findings(
         StrategyDetail::Parallel(r) => sampling(r, &mut out),
         StrategyDetail::Scallop(r) => {
             sampling(&r.sweep, &mut out);
-            finished(op, r.passes, NOTHING_IN_SLOPES, &mut out);
-            coarsened(op, r.coarsened, r.pitch, &mut out);
-            ground_faults(op, &r.faults, &mut out);
+            finished(r.passes, NOTHING_IN_SLOPES, &mut out);
+            coarsened(r.coarsened, r.pitch, &mut out);
+            ground_faults(&r.faults, &mut out);
             if r.unreached > 0 {
                 out.push(finding(
                     Level::Warn,
                     "CC212",
-                    format!("{} point(s) not reached from the boundary", r.unreached),
-                    "and not finished".into(),
+                    format!(
+                        "{} could not be reached from the edge of the area, so {} not finished.",
+                        many(r.unreached, "point", "points"),
+                        if r.unreached == 1 {
+                            "it is"
+                        } else {
+                            "they are"
+                        }
+                    ),
+                    String::new(),
                 ));
             }
         }
         StrategyDetail::Contour(r) => {
-            finished(
-                op,
-                r.passes,
-                "no wall within the boundary, the heights and the slopes asked for",
-                &mut out,
-            );
+            finished(r.passes, NO_WALL, &mut out);
             if r.unpulled > 0 {
                 out.push(finding(
                     Level::Note,
                     "CC215",
-                    format!("{} contour point(s) not pulled onto the part", r.unpulled),
-                    "left where the tool's reach put them, clear of it and within the tolerance"
+                    format!(
+                        "{} of the contour could not be pulled onto the model.",
+                        many(r.unpulled, "point", "points")
+                    ),
+                    "They are left where the tool's reach put them, clear of the model and \
+                     within the tolerance."
                         .into(),
                 ));
             }
         }
         StrategyDetail::Ramp(r) => {
-            finished(
-                op,
-                r.passes,
-                "no wall within the boundary, the heights and the slopes asked for",
-                &mut out,
-            );
+            finished(r.passes, NO_WALL, &mut out);
             if r.unpulled > 0 {
                 out.push(finding(
                     Level::Note,
                     "CC215",
-                    format!("{} ramp point(s) not pulled onto the part", r.unpulled),
-                    "left on the ring they were pulled from, clear of the part".into(),
+                    format!(
+                        "{} of the ramp could not be pulled onto the model.",
+                        many(r.unpulled, "point", "points")
+                    ),
+                    "They are left on the ring they came from, clear of the model.".into(),
                 ));
             }
         }
         StrategyDetail::Pencil(r) => {
             sampling(&r.sweep, &mut out);
             finished(
-                op,
                 r.passes,
-                "the tool touches the part in two places nowhere within the boundary at the \
-                 bitangency angle",
+                "There is no inside corner within the boundary at the angle set.",
                 &mut out,
             );
-            coarsened(op, r.coarsened, r.pitch, &mut out);
+            coarsened(r.coarsened, r.pitch, &mut out);
         }
         StrategyDetail::Spiral3d(r) => {
             sampling(&r.sweep, &mut out);
-            finished(op, r.passes, "nothing within the boundary", &mut out);
-            coarsened(op, r.coarsened, r.pitch, &mut out);
-            ground_faults(op, &r.faults, &mut out);
+            finished(r.passes, NOTHING_IN_BOUNDARY, &mut out);
+            coarsened(r.coarsened, r.pitch, &mut out);
+            ground_faults(&r.faults, &mut out);
             spiral_3d(op, r, None, &mut out);
         }
         StrategyDetail::GrainFinish(r) => grain_finish(op, r, &mut out),
         StrategyDetail::Flat(r) => finished(
-            op,
             r.passes,
             if r.flats == 0 {
-                "the part has no flat face it machines between the top and the bottom"
+                "The model has no flat face between the Top and the Bottom."
             } else {
-                "no flat within the boundary has room for the tool"
+                "No flat face within the boundary has room for the tool."
             },
             &mut out,
         ),
         StrategyDetail::Project(r) => {
             sampling(&r.sweep, &mut out);
             finished(
-                op,
                 r.passes,
-                "no picked curve passes over the part within the boundary and slopes",
+                "None of the picked curves passes over the model within the boundary and the \
+                 slopes set.",
                 &mut out,
             );
         }
         StrategyDetail::Morph(r) => {
             sampling(&r.cut.sweep, &mut out);
             finished(
-                op,
                 r.cut.passes,
-                "no pass between the picked curves passes over the part within the boundary and \
-                 slopes",
+                "No pass between the picked curves passes over the model within the boundary and \
+                 the slopes set.",
                 &mut out,
             );
         }
         StrategyDetail::Spiral(r) | StrategyDetail::Radial(r) => {
             sampling(&r.sweep, &mut out);
-            finished(op, r.passes, NOTHING_IN_SLOPES, &mut out);
+            finished(r.passes, NOTHING_IN_SLOPES, &mut out);
         }
         StrategyDetail::MorphedSpiral(r) => {
             sampling(&r.cut.sweep, &mut out);
-            finished(op, r.cut.passes, NOTHING_IN_SLOPES, &mut out);
-            coarsened(op, r.pattern.coarsened, 0.0, &mut out);
+            finished(r.cut.passes, NOTHING_IN_SLOPES, &mut out);
+            coarsened(r.pattern.coarsened, 0.0, &mut out);
             if r.pattern.uneven() {
                 out.push(finding(
                     Level::Warn,
                     "CC213",
                     format!(
-                        "morphed spiral's laps up to {:.3} mm apart",
+                        "The spiral's turns are up to {:.3} mm apart, more than the stepover.",
                         r.pattern.widest
                     ),
-                    "more than the stepover: the boundary is too far from its centre in \
-                     places for a spiral to reach evenly"
+                    "The boundary is too far from its centre in places for one spiral to \
+                     cover evenly. A rounder boundary, or two operations, would."
                         .into(),
                 ));
             }
@@ -1155,10 +1204,13 @@ fn operation_findings(
                     Level::Note,
                     "CC214",
                     format!(
-                        "{} piece(s) of a morphed spiral cut in rings",
-                        r.pattern.in_rings
+                        "{} of the spiral {} cut in rings instead.",
+                        many(r.pattern.in_rings, "piece", "pieces"),
+                        if r.pattern.in_rings == 1 { "is" } else { "are" }
                     ),
-                    "too concave for one spiral from its boundary to its centre".into(),
+                    "The boundary curves in too much there for one spiral from its edge to its \
+                     centre."
+                        .into(),
                 ));
             }
         }
@@ -1173,11 +1225,11 @@ fn operation_findings(
                     Level::Warn,
                     "CC221",
                     format!(
-                        "{} stretch(es) of a chamfer lifted to keep its clearance",
-                        r.lifted
+                        "The chamfer is lifted in {} to keep its clearance, so it is narrower \
+                         there.",
+                        many(r.lifted, "place", "places")
                     ),
-                    "the chamfer is narrower there: a smaller chamfer clearance, or a \
-                     smaller tool, would cut it"
+                    "A smaller chamfer clearance, or a smaller tool, would cut it full width."
                         .into(),
                 ));
             }
@@ -1187,9 +1239,9 @@ fn operation_findings(
                 out.push(finding(
                     Level::Warn,
                     "CC223",
-                    format!("an engraving cuts {deep:.3} mm into the part at X{x:.3} Y{y:.3}"),
-                    "the shape is sunk less deep in the model than the V goes, or nothing is \
-                     sunk there: sink it deeper, or engrave less deep"
+                    format!("The engraving cuts {deep:.3} mm into the model at X{x:.3} Y{y:.3}."),
+                    "The shape is sunk less deep in the model than the V-bit goes, or is not \
+                     sunk there at all. Sink it deeper in the model, or engrave less deep."
                         .into(),
                 ));
             }
@@ -1202,8 +1254,12 @@ fn operation_findings(
                 out.push(finding(
                     Level::Warn,
                     "CC208",
-                    format!("{} area(s) left: no room to go down into them", r.no_room),
-                    "a smaller helix, or a smaller tool, would reach them".into(),
+                    format!(
+                        "{} left uncut, as there is no room to go down into {}.",
+                        many(r.no_room, "area is", "areas are"),
+                        if r.no_room == 1 { "it" } else { "them" }
+                    ),
+                    "A smaller helix, or a smaller tool, would reach them.".into(),
                 ));
             }
             out.extend(adaptive_bound(r));
@@ -1216,10 +1272,10 @@ fn operation_findings(
                     Level::Warn,
                     "CC207",
                     format!(
-                        "{} area(s) not cut: the floor is not below the top",
-                        r.too_shallow
+                        "{} not cut, as the Bottom is not below the Top there.",
+                        many(r.too_shallow, "area is", "areas are")
                     ),
-                    "set the bottom lower, or the top higher".into(),
+                    "Set the Bottom lower, or the Top higher.".into(),
                 ));
             }
         }
@@ -1231,11 +1287,11 @@ fn operation_findings(
                     Level::Note,
                     "CC222",
                     format!(
-                        "{} pass(es) past the middle of a hole left out",
-                        r.dropped
+                        "{} left out, as {} would go past the middle of the hole.",
+                        many(r.dropped, "pass is", "passes are"),
+                        if r.dropped == 1 { "it" } else { "they" }
                     ),
-                    "a pass would be past the hole's middle, so it is not cut: fewer stepovers, or narrower ones, would keep them"
-                        .into(),
+                    "Fewer stepovers, or narrower ones, would keep them.".into(),
                 ));
             }
             if r.cores > 0 {
@@ -1243,12 +1299,12 @@ fn operation_findings(
                     Level::Warn,
                     "CC218",
                     format!(
-                        "{} hole(s) left with a core standing in the middle",
-                        r.cores
+                        "{} left with a core standing in the middle.",
+                        many(r.cores, "hole is", "holes are")
                     ),
                     format!(
-                        "up to {:.2} mm across: more stepovers, or wider ones, would cut it; \
-                         through a hole, it comes loose",
+                        "The core is up to {:.2} mm across. More stepovers, or wider ones, would \
+                         cut it. In a hole that goes right through, the core comes loose.",
                         r.widest_core
                     ),
                 ));
@@ -1262,11 +1318,11 @@ fn operation_findings(
                     Level::Warn,
                     "CC224",
                     format!(
-                        "a thread's lead goes {deep:.3} mm below the floor of the hole at \
-                         X{x:.3} Y{y:.3}"
+                        "The thread's lead-in goes {deep:.3} mm below the bottom of the hole at \
+                         X{x:.3} Y{y:.3}."
                     ),
-                    "its helical lead continues the thread below the hole's bottom: set the \
-                     Bottom that much higher, or level the leads"
+                    "The lead-in carries the thread on below the hole's bottom. Set the Bottom \
+                     that much higher, or make the leads level."
                         .into(),
                 ));
             }
@@ -1278,12 +1334,12 @@ fn operation_findings(
                     Level::Note,
                     "CC219",
                     format!(
-                        "{} slot(s) wider than the tool: their walls are left",
-                        r.narrower
+                        "{} wider than the tool, so the walls are left uncut.",
+                        many(r.narrower, "slot is", "slots are")
                     ),
                     format!(
-                        "up to {:.2} mm on each wall: finish \
-                         them with a 2D contour, or use a tool as wide as the slot",
+                        "Up to {:.2} mm is left on each wall. Finish the walls with a 2D \
+                         contour, or use a tool as wide as the slot.",
                         r.most_left
                     ),
                 ));
@@ -1295,10 +1351,11 @@ fn operation_findings(
                     Level::Note,
                     "CC220",
                     format!(
-                        "{} stretch(es) of a trace steeper than its maximum angle left out",
-                        r.steep
+                        "{} of the trace steeper than its maximum angle {} left out.",
+                        many(r.steep, "stretch", "stretches"),
+                        if r.steep == 1 { "is" } else { "are" }
                     ),
-                    "raise the maximum angle to follow them".into(),
+                    "Raise the maximum angle to follow them.".into(),
                 ));
             }
         }
@@ -1308,10 +1365,14 @@ fn operation_findings(
             Level::Warn,
             "CC202",
             format!(
-                "{} plunge(s) do not start above the surface",
-                op.links.suspicious_plunges
+                "{} above the surface.",
+                many(
+                    op.links.suspicious_plunges,
+                    "plunge does not start",
+                    "plunges do not start"
+                )
             ),
-            String::new(),
+            "A plunge should start clear of the stock. Play the program back to look at it.".into(),
         ));
     }
     out
@@ -1343,22 +1404,29 @@ fn rapids_kept_out(op: &OperationResult, tolerance: f64) -> Finding {
                     .filter_map(|&i| moves.get(i).map(|m| m.to.z))
                     .reduce(f64::min)?;
                 Some(format!(
-                    "it comes and goes at Z{z:.3} or higher, over the stock's top at Z{top:.3} \
-                     as it stood"
+                    "The program starts and ends at Z{z:.3} or higher, above the top of the stock \
+                     at Z{top:.3}."
                 ))
             });
             finding(
                 Level::Pass,
                 "CC106",
-                "simulator: no rapid touched the stock".into(),
+                "No rapid move touches the stock.".into(),
                 over.unwrap_or_default(),
             )
         } else {
             finding(
                 Level::Fail,
                 "CC106",
-                format!("simulator: {contacts} rapid(s) pass through the stock"),
-                format!("deepest {:.2} mm", op.sim.deepest_rapid_contact_mm),
+                format!(
+                    "{} through the stock.",
+                    many(contacts, "rapid move goes", "rapid moves go")
+                ),
+                format!(
+                    "Up to {:.2} mm deep. Raise the operation's heights, or play the program \
+                     back to see where.",
+                    op.sim.deepest_rapid_contact_mm
+                ),
             )
         };
     };
@@ -1373,7 +1441,10 @@ fn rapids_kept_out(op: &OperationResult, tolerance: f64) -> Finding {
         _ => "ends",
     };
     let and = if contacts > 0 {
-        format!("; and {contacts} rapid(s) pass through the stock")
+        format!(
+            " Also, {} through the stock.",
+            many(contacts, "rapid move goes", "rapid moves go")
+        )
     } else {
         String::new()
     };
@@ -1381,10 +1452,10 @@ fn rapids_kept_out(op: &OperationResult, tolerance: f64) -> Finding {
         Level::Fail,
         "CC106",
         format!(
-            "the program {how} at Z{z:.3}, under the stock's top at Z{top:.3}, where it goes \
-             across from or to wherever the machine is{and}"
+            "The program {how} at Z{z:.3}, below the top of the stock at Z{top:.3}, so the \
+             machine would move through the stock to get there.{and}"
         ),
-        format!("deepest {deepest:.2} mm into the stock"),
+        format!("Up to {deepest:.2} mm into the stock. Raise the operation's heights."),
     )
     .at(at)
 }
@@ -1429,9 +1500,9 @@ fn rapids_through_part(
         finding(
             Level::Pass,
             "CC102",
-            "no rapid passes through the part".into(),
+            "No rapid move goes through the model.".into(),
             format!(
-                "cutter ⌀{:.2} mm lowered every {spacing:.2} mm along each rapid",
+                "The ⌀{:.2} mm tool was checked every {spacing:.2} mm along each rapid move.",
                 2.0 * r
             ),
         )
@@ -1441,8 +1512,14 @@ fn rapids_through_part(
             ..finding(
                 Level::Fail,
                 "CC102",
-                format!("{hits} rapid(s) pass through the part"),
-                format!("deepest {deepest:.2} mm under the cutter"),
+                format!(
+                    "{} through the model.",
+                    many(hits, "rapid move goes", "rapid moves go")
+                ),
+                format!(
+                    "Up to {deepest:.2} mm deep. Raise the operation's heights, or play the \
+                     program back to see where."
+                ),
             )
         }
     }
@@ -1491,7 +1568,8 @@ fn clearances_kept(
         finding(
             Level::Fail,
             "CC111",
-            "the faces avoided could not be found again, so their clearances cannot be checked"
+            "The faces this operation keeps clear of could not be found again, so it cannot be \
+             checked against them."
                 .into(),
             why,
         )
@@ -1510,7 +1588,7 @@ fn clearances_kept(
         .as_ref()
         .map(|r| r.total_tolerance(job.tolerance))
     else {
-        return cannot("it was not run with a tool".into());
+        return cannot("It was not run with a tool.".into());
     };
     let r = seat.tool().max_radius();
     let spacing = if r > slack {
@@ -1545,9 +1623,9 @@ fn clearances_kept(
         finding(
             Level::Pass,
             "CC111",
-            "the tool keeps every avoided face's clearance".into(),
+            "The tool keeps clear of every face it is to keep clear of.".into(),
             format!(
-                "cutter ⌀{:.2} mm lowered every {spacing:.2} mm along each move",
+                "The ⌀{:.2} mm tool was checked every {spacing:.2} mm along each move.",
                 2.0 * r
             ),
         )
@@ -1557,8 +1635,14 @@ fn clearances_kept(
             ..finding(
                 Level::Fail,
                 "CC111",
-                format!("the tool comes within an avoided surface's clearance on {hits} move(s)"),
-                format!("deepest {deepest:.3} mm inside it"),
+                format!(
+                    "The tool comes too close to a face it is to keep clear of, on {}.",
+                    many(hits, "move", "moves")
+                ),
+                format!(
+                    "It comes up to {deepest:.3} mm inside the clearance. Play the program back \
+                     to see where."
+                ),
             )
         }
     }
@@ -1586,7 +1670,8 @@ fn part_kept(
         vec![finding(
             Level::Fail,
             "CC112",
-            "the part could not be dropped onto, so the program cannot be checked against it"
+            "The model could not be prepared for checking, so this operation cannot be checked \
+             against it."
                 .into(),
             why,
         )]
@@ -1609,15 +1694,15 @@ fn part_kept(
     out.push(if into_part.found() {
         let mut detail = incursion_detail(&into_part, slack);
         if let Some(why) = wider_than_a_hole(op, r, job.tolerance) {
-            detail = format!("{why}; {detail}");
+            detail = format!("{why} {detail}");
         }
         located(
             finding(
                 Level::Fail,
                 "CC112",
                 format!(
-                    "the tool cuts into the part on {} move(s)",
-                    thousands(into_part.moves)
+                    "The tool cuts into the model on {}.",
+                    many(into_part.moves, "move", "moves")
                 ),
                 detail,
             ),
@@ -1627,11 +1712,10 @@ fn part_kept(
         finding(
             Level::Pass,
             "CC112",
-            "the tool keeps out of the part".into(),
+            "The tool stays out of the model.".into(),
             format!(
-                "cutter ⌀{:.2} mm shown clear along each move to {slack:.3} mm, {} triangle tests",
-                2.0 * r,
-                thousands(into_part.tests)
+                "The ⌀{:.2} mm tool was checked along each move, to within {slack:.3} mm.",
+                2.0 * r
             ),
         )
     });
@@ -1641,8 +1725,8 @@ fn part_kept(
                 Level::Warn,
                 "CC226",
                 format!(
-                    "the tool cuts into the stock it was to leave on {} move(s)",
-                    thousands(left.moves)
+                    "The tool cuts into the stock it was to leave on the model, on {}.",
+                    many(left.moves, "move", "moves")
                 ),
                 incursion_detail(&left, slack),
             ),
@@ -1658,11 +1742,11 @@ fn part_kept(
 /// height however little the tool is into it.
 fn incursion_detail(i: &Incursion, slack: f64) -> String {
     let at = i.first.map_or(String::new(), |(_, p)| {
-        format!(", first at X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
+        format!(" The first is at X{:.3} Y{:.3} Z{:.3}.", p.x, p.y, p.z)
     });
     format!(
-        "deepest {:.3} mm in past the {slack:.3} mm tolerance, sideways or down, and {:.3} mm \
-         too low to clear it straight up{at}",
+        "It goes up to {:.3} mm too deep, past the {slack:.3} mm tolerance, and would have to \
+         be {:.3} mm higher to clear it.{at}",
         i.all_round, i.deepest
     )
 }
@@ -1684,20 +1768,7 @@ fn wider_than_a_hole(op: &OperationResult, radius: f64, tolerance: f64) -> Optio
     r.holes
         .iter()
         .any(|h| radius - h.radius > tolerance)
-        .then_some("the tool is wider than the hole")
-}
-
-/// `n` with its thousands grouped by commas: `18,000`.
-pub fn thousands(n: u64) -> String {
-    let s = n.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3);
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
+        .then_some("The tool is wider than the hole.")
 }
 
 /// Roughing that found nothing to clear.
@@ -1705,46 +1776,49 @@ fn nothing_to_clear() -> Finding {
     finding(
         Level::Warn,
         "CC205",
-        "roughing found nothing to clear".into(),
-        "the stock may already be below this operation's top".into(),
+        "This operation found nothing to clear.".into(),
+        "The stock may already be below its Top. Check its Top and Bottom.".into(),
     )
 }
 
 /// Why a finishing pass over a pattern may find nothing: none of it within the
 /// boundary and the slopes.
-const NOTHING_IN_SLOPES: &str = "nothing within the boundary and the slopes asked for";
+const NOTHING_IN_SLOPES: &str = "No part of the model lies within the boundary and the slopes set.";
 
-/// A finishing strategy's name as a finding says it.
-fn said(op: &OperationResult) -> String {
-    op.strategy.replace('-', " ")
-}
+/// Why a finishing pass over a pattern may find nothing: none of it within the
+/// boundary.
+const NOTHING_IN_BOUNDARY: &str = "No part of the model lies within the boundary.";
+
+/// Why a finishing pass round walls may find nothing.
+const NO_WALL: &str = "No wall lies within the boundary, the heights and the slopes set.";
 
 /// A finishing pass that cut nothing, and `why`.
-fn finished(op: &OperationResult, passes: u64, why: &str, out: &mut Vec<Finding>) {
+fn finished(passes: u64, why: &str, out: &mut Vec<Finding>) {
     if passes == 0 {
         out.push(finding(
             Level::Warn,
             "CC209",
-            format!("{} found nothing to finish", said(op)),
+            "This operation found nothing to finish.".into(),
             why.into(),
         ));
     }
 }
 
 /// A field's grid coarsened to stay within its budget, to `pitch` if known.
-fn coarsened(op: &OperationResult, coarsened: bool, pitch: f64, out: &mut Vec<Finding>) {
+fn coarsened(coarsened: bool, pitch: f64, out: &mut Vec<Finding>) {
     if coarsened {
         out.push(finding(
             Level::Warn,
             "CC210",
             if pitch > 0.0 {
-                format!("{}'s grid coarsened to {pitch:.3} mm", said(op))
+                format!(
+                    "This operation worked on a coarser grid, {pitch:.3} mm, to keep within \
+                     its memory limit."
+                )
             } else {
-                format!("{}'s grid coarsened", said(op))
+                "This operation worked on a coarser grid, to keep within its memory limit.".into()
             },
-            "to stay within its budget: the passes are placed less exactly; keep it to \
-             a boundary"
-                .into(),
+            "Its passes are placed less exactly. Give it a smaller boundary.".into(),
         ));
     }
 }
@@ -1753,27 +1827,19 @@ fn coarsened(op: &OperationResult, coarsened: bool, pitch: f64, out: &mut Vec<Fi
 /// cutting the ground a finish runs over from it: prisms left out, a hole in
 /// it (CC232); places where the ground ends found only to the bound of their
 /// search (CC233).
-fn ground_faults(op: &OperationResult, f: &GroundFaults, out: &mut Vec<Finding>) {
+fn ground_faults(f: &GroundFaults, out: &mut Vec<Finding>) {
     if let Some((summary, detail)) = f.left_out() {
-        out.push(finding(
-            Level::Warn,
-            "CC232",
-            format!("{}: {summary}", said(op)),
-            detail,
-        ));
+        out.push(finding(Level::Warn, "CC232", summary, detail));
     }
     if f.halvings_bounded > 0 {
         out.push(finding(
             Level::Note,
             "CC233",
             format!(
-                "{} place(s) where {}'s ground ends found only to its search's bound",
-                f.halvings_bounded,
-                said(op)
+                "In {}, the edge of the ground to finish was found only roughly.",
+                many(f.halvings_bounded, "place", "places")
             ),
-            "each is a place the tool is held as the ground asks, and may stop short of where \
-             the hold changes"
-                .into(),
+            "The tool may stop a little short of where the surface changes there.".into(),
         ));
     }
 }
@@ -1795,9 +1861,9 @@ fn spiral_3d(
 ) {
     for (name, s) in r.named() {
         let named = match (whose, name) {
-            (Some(w), Some(n)) => format!("{w}, {n}: "),
-            (Some(w), None) => format!("{w}: "),
-            (None, Some(n)) => format!("{n}: "),
+            (Some(w), Some(n)) => capitalised(&format!("{w}, {n}: ")),
+            (Some(w), None) => capitalised(&format!("{w}: ")),
+            (None, Some(n)) => capitalised(&format!("{n}: ")),
             (None, None) => String::new(),
         };
         for said in s.said(r.stepover) {
@@ -1821,11 +1887,12 @@ fn spiral_3d(
                 Level::Note,
                 "CC234",
                 format!(
-                    "{named}{} step(s) between a 3D spiral's turns found only to their search's \
-                     bound",
-                    s.steps_bounded
+                    "{named}{} between the spiral's turns {} found only roughly.",
+                    many(s.steps_bounded, "step", "steps"),
+                    if s.steps_bounded == 1 { "was" } else { "were" }
                 ),
-                "each is within the stepover and closer than it need be: more turns than needed"
+                "Each is within the stepover but closer than it need be, so there are more \
+                 turns than needed."
                     .into(),
             ));
         }
@@ -1834,12 +1901,12 @@ fn spiral_3d(
                 Level::Note,
                 "CC235",
                 format!(
-                    "{named}{} band(s) of a 3D spiral blended before every edge was flipped to \
-                     Delaunay",
-                    s.flips_bounded
+                    "{named}{} of the spiral {} blended before its surface was fully tidied.",
+                    many(s.flips_bounded, "band", "bands"),
+                    if s.flips_bounded == 1 { "was" } else { "were" }
                 ),
-                "the flips stopped at their bound; the blend was still counted for false peaks, \
-                 and none was found"
+                "The tidying stopped at its limit. The blend was still checked for false peaks, \
+                 and none was found."
                     .into(),
             ));
         }
@@ -1858,18 +1925,18 @@ fn grain_finish(op: &OperationResult, r: &GrainFinishReport, out: &mut Vec<Findi
         out.push(finding(
             Level::Fail,
             code,
-            format!("{} refused, and cut nothing", said(op)),
+            "This operation cut nothing, as it cannot be used here.".into(),
             refused.to_string(),
         ));
         return;
     }
     sampling(&r.lines, out);
-    finished(op, r.passes, "nothing within the boundary", out);
+    finished(r.passes, NOTHING_IN_BOUNDARY, out);
     let rings = r.rings.len();
     for (k, ring) in r.rings.iter().enumerate() {
         sampling(&ring.sweep, out);
-        coarsened(op, ring.coarsened, ring.pitch, out);
-        ground_faults(op, &ring.faults, out);
+        coarsened(ring.coarsened, ring.pitch, out);
+        ground_faults(&ring.faults, out);
         let whose = (rings > 1).then(|| format!("steep ring {}", k + 1));
         spiral_3d(op, ring, whose.as_deref(), out);
     }
@@ -1894,8 +1961,12 @@ fn sampling(r: &LayReport, out: &mut Vec<Finding>) {
         out.push(finding(
             Level::Warn,
             "CC201",
-            format!("{} span(s) hit the refinement limit", r.refinement_limited),
-            "the path is coarser than the requested tolerance".into(),
+            format!(
+                "In {}, the toolpath could not follow the model as closely as the tolerance \
+                 asks.",
+                many(r.refinement_limited, "place", "places")
+            ),
+            "The cut there is a little coarser than asked.".into(),
         ));
     }
     if r.discontinuities > 0 {
@@ -1903,10 +1974,10 @@ fn sampling(r: &LayReport, out: &mut Vec<Finding>) {
             Level::Note,
             "CC203",
             format!(
-                "{} span(s) stopped at a surface discontinuity",
-                r.discontinuities
+                "The passes stop at a sudden step in the model's surface in {}.",
+                many(r.discontinuities, "place", "places")
             ),
-            "expected wherever the part has vertical walls".into(),
+            "This is expected wherever the model has upright walls.".into(),
         ));
     }
     if r.wall_breaks > 0 {
@@ -1914,10 +1985,10 @@ fn sampling(r: &LayReport, out: &mut Vec<Finding>) {
             Level::Note,
             "CC204",
             format!(
-                "{} pass(es) broken at a wall or a steep face",
-                r.wall_breaks
+                "{} at a wall or a steep face.",
+                many(r.wall_breaks, "pass is broken", "passes are broken")
             ),
-            "each a plunge turned into a retract and a controlled re-entry".into(),
+            "At each, the tool lifts and goes back in under control instead of plunging.".into(),
         ));
     }
 }
@@ -1955,11 +2026,11 @@ mod tests {
         let said = |limit: f64| leftover(&verify, &places, limit).unwrap().message;
         assert_eq!(
             said(1.0),
-            "stock left more than 1 mm above the part in 1 place(s), 3.0 mm² in all, up to \
-             0.40 mm"
+            "Stock is left more than 1 mm above the part in 1 place, 3.0 mm² in all and up to \
+             0.40 mm high."
         );
-        assert!(said(0.1).starts_with("stock left more than 0.1 mm above"));
-        assert!(said(0.16).starts_with("stock left more than 0.16 mm above"));
+        assert!(said(0.1).starts_with("Stock is left more than 0.1 mm above"));
+        assert!(said(0.16).starts_with("Stock is left more than 0.16 mm above"));
     }
 
     /// A grain finish that refused fails its checks with the code for why,
@@ -2021,9 +2092,9 @@ mod tests {
         };
         let (off, back) = (of("CC229"), of("CC231"));
         assert_eq!((off.level, back.level), (Level::Warn, Level::Warn));
-        assert!(off.message.contains("2 piece(s)"), "{off:?}");
+        assert!(off.message.contains("2 pieces"), "{off:?}");
         assert!(off.message.contains("X1.250 Y-2.500 Z3.000"), "{off:?}");
-        assert!(back.message.contains("3 place(s)"), "{back:?}");
+        assert!(back.message.contains("3 places"), "{back:?}");
         assert!(back.message.contains("X-4.000 Y6.125 Z0.500"), "{back:?}");
         assert!(off.at_move.is_some() && back.at_move.is_some());
         // One spiral is not named.
@@ -2059,7 +2130,7 @@ mod tests {
         let back: Vec<&&Finding> = found.iter().filter(|f| f.code == "CC231").collect();
         assert_eq!(back.len(), 1, "{found:?}");
         assert!(
-            back[0].message.starts_with("spiral 2 of 2: "),
+            back[0].message.starts_with("Spiral 2 of 2: "),
             "{:?}",
             back[0]
         );
@@ -2132,8 +2203,8 @@ mod tests {
         let tall = with("clamp", aside(s.max.z + 20.0), &|_| {});
         assert_eq!(tall.level, Level::Fail, "{tall:?}");
         assert_eq!(tall.at_move, Some(0), "{tall:?}");
-        assert!(tall.detail.starts_with("it starts at"), "{tall:?}");
-        assert!(tall.message.contains("2 move(s)"), "{tall:?}");
+        assert!(tall.detail.starts_with("The program starts at"), "{tall:?}");
+        assert!(tall.message.contains("2 moves"), "{tall:?}");
         // Come to and left above it, it passes.
         let high = |p: &mut Toolpath| {
             let z = s.max.z + 30.0;
@@ -2158,8 +2229,12 @@ mod tests {
             &high,
         );
         assert_eq!(on.level, Level::Fail, "{on:?}");
-        assert!(on.message.ends_with("first that of 'clamp'"), "{on:?}");
-        assert!(on.detail.contains("clearance of 'clamp' at X"), "{on:?}");
+        assert!(
+            on.message
+                .contains("first to 'clamp'. Do not run this program."),
+            "{on:?}"
+        );
+        assert!(on.detail.contains("clearance of 'clamp', at X"), "{on:?}");
         assert!(on.at_move.is_some_and(|i| i > 0), "{on:?}");
     }
 
@@ -2230,7 +2305,7 @@ mod tests {
         let (first, last) = (moves[0].to.z, moves.last().unwrap().to.z);
         assert!(
             kept.detail.starts_with(&format!(
-                "it comes and goes at Z{:.3} or higher",
+                "The program starts and ends at Z{:.3} or higher",
                 first.min(last)
             )),
             "{kept:?}"
@@ -2241,13 +2316,13 @@ mod tests {
         assert_eq!(low.at_move, Some(0));
         assert!(
             low.message
-                .starts_with(&format!("the program starts and ends at Z{first:.3}")),
+                .starts_with(&format!("The program starts and ends at Z{first:.3}")),
             "{low:?}"
         );
         assert_eq!(
             low.detail,
             format!(
-                "deepest {:.2} mm into the stock",
+                "Up to {:.2} mm into the stock. Raise the operation's heights.",
                 first.max(last) + 10.0 - first.min(last)
             )
         );
@@ -2258,7 +2333,7 @@ mod tests {
             .unwrap();
         let start = rapids_kept_out(&op, 0.05);
         assert!(
-            start.message.starts_with("the program starts at Z"),
+            start.message.starts_with("The program starts at Z"),
             "{start:?}"
         );
     }
@@ -2458,8 +2533,13 @@ mod tests {
         assert_eq!(thin.len(), 1, "{thin:?}");
         assert_eq!(thin[0].code, "CC248");
         assert_eq!(thin[0].level, Level::Note);
-        assert!(thin[0].message.starts_with("nothing"), "{thin:?}");
-        assert!(thin[0].detail.contains("3 piece(s), 0.25 mm²"), "{thin:?}");
+        assert!(
+            thin[0]
+                .message
+                .starts_with("Adaptive clearing left nothing"),
+            "{thin:?}"
+        );
+        assert!(thin[0].detail.contains("3 pieces, 0.25 mm²"), "{thin:?}");
         // A bound: a failure, and the note as before.
         let bound = findings(AdaptiveReport {
             passes: 1,

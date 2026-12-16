@@ -344,10 +344,10 @@ impl LeftWhy {
     /// Why, in words.
     pub fn says(self) -> &'static str {
         match self {
-            LeftWhy::NoWayAlong => "narrower than the tool, and no way along it took any",
-            LeftWhy::NoRoom => "no room to go down into it",
-            LeftWhy::Cavities => "no way in from the side, and cavities are not machined",
-            LeftWhy::Bound => "a bound on the level's work was reached",
+            LeftWhy::NoWayAlong => "it is narrower than the tool, and no pass along it took any",
+            LeftWhy::NoRoom => "there is no room to go down into it",
+            LeftWhy::Cavities => "there is no way in from the side, and closed hollows are not cut",
+            LeftWhy::Bound => "the level reached its limit on work",
             LeftWhy::Ended => "the level ended with it left",
         }
     }

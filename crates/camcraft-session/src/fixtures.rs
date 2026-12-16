@@ -11,7 +11,7 @@ use camcraft_core::job::{Job, Operation};
 use camcraft_core::run::OperationResult;
 use rayon::prelude::*;
 
-use crate::checks::{Finding, Level, finding, thousands};
+use crate::checks::{Finding, Level, finding};
 use crate::model::quoted;
 use crate::say::xyz;
 
@@ -88,7 +88,10 @@ pub(crate) fn left(op: &OperationResult) -> Option<Finding> {
         what.push(format!("left out {left_out:.1} mm of passes"));
     }
     if skipped > 0 {
-        what.push(format!("did not cut {skipped} feature(s)"));
+        what.push(format!(
+            "did not cut {}",
+            camcraft_core::say::many(skipped, "feature", "features")
+        ));
     }
     let what = match what.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
@@ -98,11 +101,11 @@ pub(crate) fn left(op: &OperationResult) -> Option<Finding> {
         Level::Note,
         "CC249",
         format!(
-            "{} made it leave stock: it {what}",
+            "This operation leaves stock to keep clear of {}: it {what}.",
             quoted(op.fixtures.iter().map(|l| l.name.as_str()))
         ),
         format!(
-            "{}; what is left there stands in the simulation and in CC206",
+            "{}. The stock left there shows in the simulation.",
             each.join("; ")
         ),
     ))
@@ -135,14 +138,14 @@ pub(crate) fn kept(
         finding(
             Level::Fail,
             "CC117",
-            "the tool could not be held over the fixtures, so the program cannot be checked \
-             against them"
+            "The tool could not be placed over the fixtures, so this operation cannot be checked \
+             against them."
                 .into(),
             why,
         )
     };
     let Some(spec) = spec else {
-        return cannot("the operation has no tool".into());
+        return cannot("The operation has no tool.".into());
     };
     let (cutter, assembly) = match tool(job, spec, op) {
         Ok(tool) => tool,
@@ -154,7 +157,7 @@ pub(crate) fn kept(
         .as_ref()
         .map(|r| r.total_tolerance(job.tolerance))
     else {
-        return cannot("the operation has no tool".into());
+        return cannot("The operation has no tool.".into());
     };
     let held = match fixtures.held(&cutter, &assembly.body(0.0, 0.0), slack, slack) {
         Ok(held) => held,
@@ -211,12 +214,12 @@ pub(crate) fn kept(
             Level::Pass,
             "CC117",
             format!(
-                "the tool keeps the clearance of {}",
+                "The tool keeps clear of {}.",
                 quoted(fixtures.iter().map(|f| f.name()))
             ),
             format!(
-                "cutter ⌀{:.2} mm and {what} shown clear along each move to {slack:.3} mm; it \
-                 comes and goes at Z{:.3} or higher",
+                "The ⌀{:.2} mm tool and {what} were checked along each move, to within \
+                 {slack:.3} mm. The program starts and ends at Z{:.3} or higher.",
                 2.0 * cutter.max_radius(),
                 lowest + slack
             ),
@@ -232,15 +235,17 @@ pub(crate) fn kept(
     let low_end = (first == 0 || first == last) && held.inside_at(at.at).is_none();
     let how = if low_end {
         format!(
-            "it {} at Z{:.3}, where nothing knows where it goes across from or to, under the \
-             Z{:.3} that clears every fixture",
+            "The program {} at Z{:.3}, below Z{:.3}, the height that clears every fixture, \
+             and the machine may come from or go to anywhere at that height. Raise the \
+             operation's heights.",
             if first == 0 { "starts" } else { "ends" },
             at.at.z,
             lowest + slack
         )
     } else {
         format!(
-            "first {:.3} mm inside the {:.2} mm clearance of {} at {}",
+            "It first comes {:.3} mm inside the {:.2} mm clearance of {}, at {}. Move the \
+             fixture, or keep the cut clear of it.",
             at.depth,
             fixtures.get(at.fixture).map_or(0.0, |f| f.clearance()),
             name(at.fixture),
@@ -251,12 +256,14 @@ pub(crate) fn kept(
         Level::Fail,
         "CC117",
         format!(
-            "the tool comes within a fixture's clearance on {} move(s), first that of {}",
-            thousands(u64::try_from(inside.len()).unwrap_or(u64::MAX)),
+            "The tool comes too close to a fixture on {}, first to {}. Do not run this \
+             program.",
+            camcraft_core::say::many(inside.len(), "move", "moves"),
             name(at.fixture)
         ),
         format!(
-            "{how}; deepest {:.3} mm, into {}, past the {slack:.3} mm tolerance",
+            "{how} It goes up to {:.3} mm into the clearance of {}, past the {slack:.3} mm \
+             tolerance.",
             deepest.depth,
             name(deepest.fixture)
         ),

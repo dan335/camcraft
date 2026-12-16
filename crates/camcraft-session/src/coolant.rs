@@ -25,23 +25,23 @@ pub(crate) fn finding(metal: &Metal, tool: &ToolSpec, asked: Coolant) -> Option<
     let (wanted, why, change) = match (wants, asked) {
         (Wants::DryOrAir, Coolant::Flood | Coolant::Mist) => (
             "none, or an air blast to clear the chips",
-            "water on a hot edge cutting on and off cracks it",
-            "turn the tool's coolant off, and blow the chips clear where the machine can",
+            "Water on a hot edge that cuts on and off cracks it.",
+            "Turn the tool's coolant off, and blow the chips clear where the machine can.",
         ),
         (Wants::MistOrFlood, Coolant::Off) => (
             "mist or flood",
-            "without a fluid the metal smears on the edge and clogs it",
-            "give the tool mist or flood coolant",
+            "Without a fluid the metal smears on the edge and clogs it.",
+            "Give the tool mist or flood coolant.",
         ),
         (Wants::Flood, Coolant::Off | Coolant::Mist) => (
             "flood",
-            "without a flood the metal smears on the edge and clogs it",
-            "give the tool flood coolant",
+            "Without a flood the metal smears on the edge and clogs it.",
+            "Give the tool flood coolant.",
         ),
         _ => return None,
     };
     let assumed = if tool.material.is_none() {
-        " (taken as carbide: the tool does not say what it is made of)"
+        " (taken as carbide, as the tool does not say what it is made of)"
     } else {
         ""
     };
@@ -49,12 +49,12 @@ pub(crate) fn finding(metal: &Metal, tool: &ToolSpec, asked: Coolant) -> Option<
         level: Level::Note,
         code: "CC254",
         message: format!(
-            "its {} tool{assumed} asks for {}, and in {} it wants {wanted}: {why}",
+            "The {} tool{assumed} asks for {}, but in {} it wants {wanted}. {why}",
             made_of.name(),
             asked_as(asked),
             camcraft_core::job::named(metal.kind, metal.grade),
         ),
-        detail: format!("the program runs as written; {change}"),
+        detail: format!("The program runs as written. {change}"),
         at_move: None,
     })
 }
@@ -99,18 +99,18 @@ mod tests {
         assert_eq!((flood.code, flood.level), ("CC254", Level::Note));
         assert_eq!(
             flood.message,
-            "its carbide tool (taken as carbide: the tool does not say what it is made of) asks \
-             for flood coolant, and in mild steel it wants none, or an air blast to clear the \
-             chips: water on a hot edge cutting on and off cracks it"
+            "The carbide tool (taken as carbide, as the tool does not say what it is made of) \
+             asks for flood coolant, but in mild steel it wants none, or an air blast to clear \
+             the chips. Water on a hot edge that cuts on and off cracks it."
         );
-        assert!(flood.detail.contains("turn the tool's coolant off"));
+        assert!(flood.detail.contains("Turn the tool's coolant off"));
         assert!(noted(Steel, Some(Carbide), Mist).is_some());
         assert!(noted(Steel, Some(Carbide), Off).is_none());
         assert!(noted(Steel, Some(Hss), Flood).is_none());
         let dry = noted(Aluminium, Some(Carbide), Off).unwrap();
         assert!(
             dry.message
-                .starts_with("its carbide tool asks for no coolant")
+                .starts_with("The carbide tool asks for no coolant")
         );
         assert!(dry.message.contains("it wants mist or flood"));
         assert!(noted(Aluminium, Some(Carbide), Mist).is_none());

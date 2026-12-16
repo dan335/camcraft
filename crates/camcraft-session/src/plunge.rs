@@ -43,12 +43,12 @@ pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -
     };
     let Some(&(at, to, _)) = into.first() else {
         let message = if straight_down == 0 {
-            "its tool, which does not cut at its centre, never goes straight down".to_string()
+            "The tool does not cut at its centre, and never goes straight down.".to_string()
         } else {
             let s = if straight_down == 1 { "" } else { "s" };
             format!(
-                "its tool, which does not cut at its centre, goes straight down {straight_down} \
-                 time{s}, each into air or what was cut before"
+                "The tool does not cut at its centre, and goes straight down {straight_down} \
+                 time{s}, each into air or what was cut before."
             )
         };
         return Some(Finding {
@@ -66,18 +66,19 @@ pub(crate) fn finding(tool: &ToolSpec, made: &OperationResult, tolerance: f64) -
         format!("{n} times")
     };
     let how_far = if assumed {
-        "the run did not read the stock, so each move straight down is taken to be into it"
+        "The run did not read the stock, so each move straight down is taken to be into it."
             .to_string()
     } else {
         let deepest = into.iter().map(|p| p.2).fold(0.0, f64::max);
-        format!("{deepest:.2} mm of it at most")
+        format!("It goes up to {deepest:.2} mm into the stock.")
     };
     Some(Finding {
         level: Level::Fail,
         code: "CC120",
         message: format!(
-            "goes straight down into the stock {times}, first at {}, with a tool that does not \
-             cut at its centre, which breaks it: {how_far}; do not run this program",
+            "This operation goes straight down into the stock {times}, first at {}, with a tool \
+             that does not cut at its centre. That breaks the tool. {how_far} Do not run this \
+             program.",
             crate::say::xyz(to)
         ),
         detail: made
@@ -100,15 +101,15 @@ fn what_to_change(r: &Resolved) -> String {
     let centre = "or cut with a tool that cuts at its centre";
     match r.linking.entry {
         Some(Entry::Plunge) if ramps => {
-            format!("enter by helix or ramp (Linking, Entry), {centre}")
+            format!("Enter by helix or ramp (Linking, Entry), {centre}.")
         }
         Some(_) if ramps => format!(
-            "where it went straight down no helix or ramp had room: clear room there first with \
-             a smaller tool, {centre}"
+            "Where it went straight down, no helix or ramp had room. Clear room there first \
+             with a smaller tool, {centre}."
         ),
         _ => format!(
-            "this operation has no helix or ramp entry: clear the stock there first with one \
-             that enters by helix or ramp, {centre}"
+            "This operation has no helix or ramp entry. Clear the stock there first with one \
+             that enters by helix or ramp, {centre}."
         ),
     }
 }
@@ -186,21 +187,21 @@ mod tests {
         assert_eq!(failed.at_move, Some(7));
         assert_eq!(
             failed.message,
-            "goes straight down into the stock once, first at X10.000 Y-5.000 Z-3.000, with a \
-             tool that does not cut at its centre, which breaks it: 2.00 mm of it at most; do \
-             not run this program"
+            "This operation goes straight down into the stock once, first at X10.000 Y-5.000 \
+             Z-3.000, with a tool that does not cut at its centre. That breaks the tool. It goes \
+             up to 2.00 mm into the stock. Do not run this program."
         );
         // Parallel finishing has no entry to change.
         assert!(
             failed
                 .detail
-                .starts_with("this operation has no helix or ramp entry")
+                .starts_with("This operation has no helix or ramp entry")
         );
         let thin = of(Some(false), Some(into(0.02))).unwrap();
         assert_eq!(thin.level, Level::Pass);
         assert!(
             thin.message
-                .ends_with("each into air or what was cut before")
+                .ends_with("each into air or what was cut before.")
         );
     }
 
@@ -223,7 +224,7 @@ mod tests {
         made.path = Arc::new(path);
         let failed = finding(spec, &made, job.tolerance).unwrap();
         assert_eq!((failed.level, failed.at_move), (Level::Fail, Some(1)));
-        assert!(failed.message.contains("the run did not read the stock"));
+        assert!(failed.message.contains("The run did not read the stock"));
         let mut level = Toolpath::new();
         level.rapid_to(dvec3(0.0, 0.0, 5.0)).unwrap();
         level
@@ -232,7 +233,7 @@ mod tests {
         made.path = Arc::new(level);
         let passed = finding(spec, &made, job.tolerance).unwrap();
         assert_eq!(passed.level, Level::Pass);
-        assert!(passed.message.ends_with("never goes straight down"));
+        assert!(passed.message.ends_with("never goes straight down."));
     }
 
     /// What to change follows what the operation offers: an entry asked to
@@ -245,11 +246,11 @@ mod tests {
         };
         let mut op = Operation::new("a", StrategySpec::named("adaptive").unwrap());
         op.linking.entry = Some(Entry::Plunge);
-        assert!(said(&op).starts_with("enter by helix or ramp"));
+        assert!(said(&op).starts_with("Enter by helix or ramp"));
         op.linking.entry = None;
-        assert!(said(&op).starts_with("where it went straight down no helix"));
+        assert!(said(&op).starts_with("Where it went straight down, no helix"));
         let contour = Operation::new("c", StrategySpec::named("contour").unwrap());
-        assert!(said(&contour).starts_with("this operation has no helix"));
+        assert!(said(&contour).starts_with("This operation has no helix"));
     }
 
     /// A run reads the plunges of an operation whose tool says it does not

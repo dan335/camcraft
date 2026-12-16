@@ -557,9 +557,11 @@ impl SetupResult {
             .collect();
         if self.verify.gouged > 0 {
             out.push(format!(
-                "finished stock is below the part in {} column(s), deepest {:.3} mm \
-                 against a {:.3} mm budget",
-                self.verify.gouged, self.verify.deepest_gouge_mm, self.verify_budget
+                "The program cuts into the model, up to {:.3} mm deep where {:.3} mm is \
+                 allowed, at {}.",
+                self.verify.deepest_gouge_mm,
+                self.verify_budget,
+                crate::say::many(self.verify.gouged, "point", "points")
             ));
         }
         out

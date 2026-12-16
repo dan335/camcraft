@@ -42,6 +42,15 @@ job off the recent list, faces out of a selection, a formula whose value
 stays. The undo menu says *remove model bowl from layout bed* for a model
 taken out of a layout. No program changes.
 
+**What the checks find is said plainly.** Every check's message, and every
+warning an operation carries, is now whole sentences in everyday words: what
+is wrong, where, and what to do about it. "simulator: finished stock is
+below the part in 12 column(s)" is now "The program cuts into the model, up
+to 0.412 mm deep.", and "3 rapid(s) pass through the part" is "3 rapid moves
+go through the model." A count is said in the singular or the plural, never
+"move(s)". The codes, what each check finds and its level are as they were,
+and no program changes.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare

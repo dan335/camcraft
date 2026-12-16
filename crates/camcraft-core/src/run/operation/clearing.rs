@@ -38,11 +38,7 @@ pub(super) fn pocket_clearing_paths(
     let (path, report) =
         pocket_clearing(&mut reach, &sweep, limit, stock, &base, &params).map_err(in_op(name))?;
     if report.rings == 0 {
-        warnings.push(
-            "found nothing to clear: the stock may already be below this \
-             operation's top"
-                .into(),
-        );
+        warnings.push(NOTHING_TO_CLEAR.into());
     }
     Ok((path, report.rings, StrategyDetail::PocketClearing(report)))
 }
@@ -256,24 +252,27 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
 fn tell_adaptive(params: &AdaptiveParams, report: &AdaptiveReport, warnings: &mut Vec<String>) {
     if params.feed_from_cut && params.machine.is_none() {
         warnings.push(
-            "feed from the cut is on, but there is no machine or it does not say how it moves, \
-             so every feed is as set: say how its NC program's machine moves, its top speeds, \
-             to feed from the cut"
+            "Feed from the cut is on, but there is no machine, or the machine does not say how \
+             it moves, so every feed is used as set. Give the machine its top speeds to feed \
+             from the cut."
                 .into(),
         );
     }
     if report.passes == 0 {
-        warnings.push(
-            "found nothing to clear: the stock may already be below this operation's top".into(),
-        );
+        warnings.push(NOTHING_TO_CLEAR.into());
     }
     if report.no_room > 0 {
         warnings.push(format!(
-            "{} area(s) have no room for the tool to go down into, and are left",
-            report.no_room
+            "{} left uncut, as there is no room for the tool to go down into {}.",
+            many(report.no_room, "area is", "areas are"),
+            if report.no_room == 1 { "it" } else { "them" }
         ));
     }
 }
+
+/// What clearing that found nothing to clear says.
+const NOTHING_TO_CLEAR: &str =
+    "This operation found nothing to clear. The stock may already be below its Top.";
 
 /// What a 2D adaptive clearing operation asks of its strategy.
 pub(super) struct Adaptive2dAsked {
@@ -377,9 +376,7 @@ pub(super) fn adaptive_2d_paths(
         Ok(())
     })?;
     if too_shallow > 0 {
-        warnings.push(format!(
-            "{too_shallow} area(s) have their floor at or above their top, and are not cut"
-        ));
+        warnings.push(too_shallow_said(too_shallow));
     }
     tell_adaptive(&base, &report, warnings);
     Ok((path, report.passes, StrategyDetail::Adaptive2d(report)))
@@ -450,18 +447,32 @@ pub(super) fn planar_paths(
         };
     if report.no_room_to_lead > 0 {
         warnings.push(format!(
-            "{} ring(s) have no room for a lead in the waste beside them, and are \
-             entered and left without",
-            report.no_room_to_lead
+            "{} no room for a lead-in beside {}, so {} entered and left without one.",
+            many(report.no_room_to_lead, "ring has", "rings have"),
+            if report.no_room_to_lead == 1 {
+                "it"
+            } else {
+                "them"
+            },
+            if report.no_room_to_lead == 1 {
+                "it is"
+            } else {
+                "they are"
+            }
         ));
     }
     if report.too_shallow > 0 {
-        warnings.push(format!(
-            "{} area(s) have their floor at or above their top, and are not cut",
-            report.too_shallow
-        ));
+        warnings.push(too_shallow_said(report.too_shallow));
     }
     Ok((path, report.passes, detail(report)))
+}
+
+/// What areas not cut, as their Bottom is not below their Top, say.
+fn too_shallow_said(n: impl TryInto<u64>) -> String {
+    format!(
+        "{} not cut, as the Bottom is not below the Top there.",
+        many(n, "area is", "areas are")
+    )
 }
 
 /// Where the setup's fixtures keep a 2D pocket's tool's centre out of each of
@@ -581,7 +592,7 @@ pub(super) fn face_paths(
     }
     for top in shallow {
         warnings.push(format!(
-            "the bottom is not below the top, {top:.3} mm, so nothing is faced"
+            "Nothing is faced, as the Bottom is not below the Top, {top:.3} mm."
         ));
     }
     Ok((path, report.passes, StrategyDetail::Face(report)))
@@ -847,7 +858,7 @@ pub(super) fn drill_paths(
     for h in holes.iter().filter(|_| spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
             warnings.push(format!(
-                "the hole at ({:.3}, {:.3}) is {:.3} mm across but the tool is {:.3} mm",
+                "The hole at X{:.3} Y{:.3} is {:.3} mm across, but the tool is {:.3} mm.",
                 h.at.x,
                 h.at.y,
                 2.0 * h.radius,
@@ -865,9 +876,9 @@ pub(super) fn drill_paths(
         .collect();
     if let Some(deepest) = under.iter().map(|h| floor - h.bottom).reduce(f64::max) {
         warnings.push(format!(
-            "{} of its holes {} drilled up to {deepest:.2} mm below the stock's bottom, into \
-             what the stock stands on: stand it on a spoilboard, or on parallels clear of the \
-             holes",
+            "{} of the holes {} drilled up to {deepest:.2} mm below the bottom of the stock, \
+             into what the stock stands on. Stand the stock on a spoilboard, or on parallels \
+             clear of the holes.",
             under.len(),
             if under.len() == 1 { "is" } else { "are" },
         ));

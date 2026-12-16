@@ -43,6 +43,7 @@ pub mod job;
 pub mod load;
 pub mod path;
 pub mod run;
+pub mod say;
 pub mod setup;
 pub mod strategy;
 pub mod threads;

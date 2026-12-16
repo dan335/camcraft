@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use crate::say::many;
+
 use camcraft_geom::contour::Region;
 use camcraft_geom::heightmap::cell_index;
 use camcraft_sim::stock::{Guard, SimReport, Stock};
@@ -888,16 +890,18 @@ fn held_clear(
     }
     warnings.push(match how {
         Some(Clear::PullAway) => format!(
-            "the shank or holder would meet the stock: {} stretch(es) pulled away, leaving stock there",
-            report.stretches
+            "The tool's shank or holder would hit the stock, so the tool is pulled away from it \
+             in {}, leaving stock there.",
+            many(report.stretches, "place", "places")
         ),
         Some(Clear::Trim) => format!(
-            "the shank or holder would meet the stock: {} stretch(es) trimmed, leaving stock there",
-            report.stretches
+            "The tool's shank or holder would hit the stock, so the cut is left out in {}, \
+             leaving stock there.",
+            many(report.stretches, "place", "places")
         ),
         None => format!(
-            "the shank or holder would meet the stock: {} hole(s) not drilled",
-            report.stretches
+            "The tool's shank or holder would hit the stock, so {} not drilled.",
+            many(report.stretches, "hole is", "holes are")
         ),
     });
     Ok(Some((kept, report.after)))
@@ -983,7 +987,7 @@ fn within_top_and_bottom(
     let (trimmed, report) =
         within_heights(&raw, top, bottom, work.job.tolerance).map_err(in_op(name))?;
     if report.after == 0 && report.before > 0 {
-        warnings.push("found nothing to finish between the Top and Bottom".into());
+        warnings.push("This operation found nothing to finish between its Top and Bottom.".into());
     }
     Ok((trimmed, report.after))
 }
@@ -1015,7 +1019,7 @@ fn on_faces_machined(
     let (kept, report) =
         machined_only(&raw, &work.seat()?, work.job.tolerance).map_err(in_op(work.name))?;
     if report.after == 0 && report.before > 0 {
-        warnings.push("found nothing to finish on the faces machined".into());
+        warnings.push("This operation found nothing to finish on the faces it is to cut.".into());
     }
     Ok((kept, report.after))
 }
@@ -1038,7 +1042,7 @@ fn clear_of_the_fixtures(
     let (kept, report, lengths) = clear_of_fixtures(&raw, held, (step, reach), work.job.tolerance)
         .map_err(in_op(work.name))?;
     if report.after == 0 && report.before > 0 {
-        warnings.push("found nothing to cut clear of the fixtures".into());
+        warnings.push("This operation found nothing to cut clear of the fixtures.".into());
     }
     for (l, length) in left.iter_mut().zip(lengths) {
         l.left_out += length;
@@ -1134,11 +1138,13 @@ fn tabbed(
     };
     let (tabbed, report, places) = add_tabs(&ordered, &params).map_err(in_op(name))?;
     if report.tabs == 0 {
-        warnings.push("no tabs: no closed loop at the deepest level has room for one".into());
+        warnings.push(
+            "No tabs are made, as no closed loop at the deepest level has room for one.".into(),
+        );
     } else if report.too_short > 0 {
         warnings.push(format!(
-            "{} loop(s) at the deepest level too short for a tab",
-            report.too_short
+            "{} at the deepest level too short for a tab.",
+            many(report.too_short, "loop is", "loops are")
         ));
     }
     Ok((tabbed, places))
@@ -2094,25 +2100,33 @@ fn cut_warnings(
     warnings.extend(contact_warning(contacts));
     if links.suspicious_plunges > 0 {
         warnings.push(format!(
-            "{} plunge(s) do not start above the surface",
-            links.suspicious_plunges
+            "{} above the surface.",
+            many(
+                links.suspicious_plunges,
+                "plunge does not start",
+                "plunges do not start"
+            )
         ));
     }
     if path.has_unplanned_links() {
-        warnings.push("path still contains unresolved links and is NOT machinable".into());
+        warnings.push(
+            "The toolpath has gaps between cuts with no planned move, so it cannot be run.".into(),
+        );
     }
     if sim.rapid_contacts > 0 {
         warnings.push(format!(
-            "{} rapid move(s) pass through the stock, deepest {:.2} mm",
-            sim.rapid_contacts, sim.deepest_rapid_contact_mm
+            "{} through the stock, up to {:.2} mm deep.",
+            many(sim.rapid_contacts, "rapid move goes", "rapid moves go"),
+            sim.deepest_rapid_contact_mm
         ));
     }
     let start = path.moves().first().map_or(glam::DVec3::ZERO, |m| m.to);
     let (steep, deepest) = path.steep_cut_descents(start, PLUNGE_RATIO);
     if deepest > max_cut_step {
         warnings.push(format!(
-            "a steep cutting descent of {deepest:.2} mm exceeds the {max_cut_step:.2} mm \
-             allowance: a plunge at cutting feed ({steep} steep descent(s))"
+            "A cutting move plunges {deepest:.2} mm down at once, more than the \
+             {max_cut_step:.2} mm the tool may take ({} in all).",
+            many(steep, "steep plunge", "steep plunges")
         ));
     }
     (steep, deepest)
@@ -2156,9 +2170,9 @@ fn contacts_of(body: &Body, met: &[(usize, f64, f64)]) -> Vec<Contact> {
 fn contact_warning(contacts: &[Contact]) -> Option<String> {
     let c = contacts.iter().max_by(|a, b| a.depth.total_cmp(&b.depth))?;
     Some(format!(
-        "the tool's {} meets the stock on {} move(s), {:.2} mm deep",
+        "The tool's {} hits the stock on {}, up to {:.2} mm deep.",
         c.piece.name(),
-        contacts.len(),
+        many(contacts.len(), "move", "moves"),
         c.depth
     ))
 }

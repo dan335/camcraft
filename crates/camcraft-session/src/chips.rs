@@ -440,15 +440,17 @@ fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
         (
             format!("{share}the tool's diameter"),
             format!(
-                "the deepest a machine builder's sheets slot {} at the chips they give",
+                "That is the deepest that machine makers' charts slot {} at the chip sizes they \
+                 give. Take shallower passes.",
                 kind.name()
             ),
         )
     } else {
         (
             "half the bit's diameter".to_string(),
-            "half a diameter is the rule for a downcut bit and one for an upcut; the job does \
-             not say which way its bit lifts chips, so the stricter is used"
+            "The usual limit is half the bit's diameter for a downcut bit and the whole diameter \
+             for an upcut bit. The job does not say which kind the bit is, so the stricter limit \
+             is used. Take shallower passes."
                 .to_string(),
         )
     };
@@ -456,9 +458,9 @@ fn slotted(kind: MaterialKind, limit: f64, found: &Slots) -> Option<Finding> {
         level: Level::Note,
         code: "CC239",
         message: format!(
-            "{} full-width cut(s), {:.0} mm of them, deeper than {limit:.2} mm, {how_deep}, \
-             where chips have no way out but up; deepest {:.2} mm at {}",
-            found.moves,
+            "{} deeper than {limit:.2} mm, {how_deep}, where the chips have no way out but up: \
+             {:.0} mm in all. The deepest is {:.2} mm, at {}.",
+            camcraft_core::say::many(found.moves, "full-width cut goes", "full-width cuts go"),
             found.length,
             deepest.value,
             xyz(deepest.point)
@@ -481,9 +483,9 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
         level: Level::Note,
         code: "CC238",
         message: format!(
-            "{:.0}% of its cutting time cuts a chip thinner than the {:.3} mm its {} \
-             wants in {}, {}, where an edge is likely to rub rather than cut; the move \
-             longest so is at {}, its chip there {:.3} mm",
+            "{:.0}% of the cutting time makes a chip thinner than the {:.3} mm its {} \
+             wants in {}, {}, where an edge is likely to rub rather than cut. The longest such \
+             move is at {}, with a {:.3} mm chip.",
             100.0 * below / all,
             chips.window.least,
             bit(chips),
@@ -493,8 +495,9 @@ fn rubbing(chips: &Chips, machine: Option<&str>) -> Option<Finding> {
             worst.value
         ),
         detail: format!(
-            "{} of {} cutting; corners, reversals and plunges, where the feed falls and \
-             the spindle does not, and a feed low for the {}'s chip load",
+            "{} of {} of cutting. It happens in corners, at reversals and in plunges, where \
+             the feed slows and the spindle does not, and where the feed is low for the {}'s \
+             chip load. A faster feed or a slower spindle makes a thicker chip.",
             minutes(below),
             minutes(all),
             cutter(chips.window.tool.is_some())
@@ -526,12 +529,10 @@ pub(crate) fn grain_unused(
     Some(Finding {
         level: Level::Warn,
         code: "CC255",
-        message: format!(
-            "Use grain direction is on, but {why}: nothing was eased, turned or ordered"
-        ),
-        detail:
-            "give the stock's material a grain, along X or Y of its layout, or turn the switch off"
-                .into(),
+        message: format!("Use grain direction is on, but {why}, so it changed nothing."),
+        detail: "Give the stock's material a grain along X or Y of its layout, or turn the \
+                 switch off."
+            .into(),
         at_move: None,
     })
 }
@@ -550,24 +551,26 @@ fn tear_out(
     // Turned, what is still conventional could not be: said why.
     let turned = ways.map_or(String::new(), |w| {
         format!(
-            "; Use grain direction turned what it could of this finish to climb, and {:.0} mm \
-             it read conventional against the grain is not: cut backwards it would be \
-             conventional too, or it is a ramp, a lead or a pass down a wall, which are \
-             never turned",
+            " Use grain direction turned what it could of this finish to climb milling. The \
+             {:.0} mm still cut conventional against the grain could not be turned: cut \
+             backwards it would be conventional too, or it is a ramp, a lead or a pass down a \
+             wall, which are never turned.",
             w.left
         )
     });
     // Eased, it is cut slower, not cured: said so, and how slow.
     let eased = eased.filter(|e| e.eased > 0.0).map_or(String::new(), |e| {
         format!(
-            "; Use grain direction eased {:.0} mm cut against the grain, the slowest at {:.0} mm/min",
+            " Use grain direction slowed the feed for {:.0} mm cut against the grain, to \
+             {:.0} mm/min at the slowest.",
             e.eased,
             e.slowest.map_or(0.0, |s| s.0)
         )
     });
     let climbing = if tear.climbing > 0.0 {
         format!(
-            "; {:.0} mm more of wall against the grain is cut climbing, and not noted",
+            " A further {:.0} mm of wall against the grain is cut by climb milling, and is \
+             not counted.",
             tear.climbing
         )
     } else {
@@ -577,9 +580,9 @@ fn tear_out(
         level: Level::Note,
         code: "CC240",
         message: format!(
-            "{:.0}% of its cutting length, {:.0} mm, cuts a wall conventional {:.0}° to \
-             {:.0}° against the grain, where the edge leaves the wall lifting its fibres and \
-             tear-out is likely; the longest stretch, {:.0} mm, runs from {} to {}",
+            "{:.0}% of the cutting length, {:.0} mm, cuts a wall by conventional milling \
+             {:.0}° to {:.0}° against the grain, where the edge lifts the fibres and tear-out \
+             is likely. The longest stretch, {:.0} mm, runs from {} to {}.",
             100.0 * tear.share(),
             tear.conventional,
             AGAINST.0,
@@ -589,9 +592,9 @@ fn tear_out(
             xyz(longest.to)
         ),
         detail: format!(
-            "a flag, not a prediction: the grain is taken to run as the stock says, and a \
-             board's wanders; cut climbing, the edge would come to the wall pressing the fibres \
-             in rather than lifting them{climbing}{turned}{eased}"
+            "This is a warning sign, not a prediction: the grain is taken to run as the stock \
+             says, and a real board's grain wanders. Climb milling would press the fibres in \
+             instead of lifting them.{climbing}{turned}{eased}"
         ),
         at_move: Some(longest.at),
     })
@@ -762,12 +765,14 @@ mod tests {
         let steel = slotted(MaterialKind::Steel, 6.0, &found).unwrap();
         assert_eq!(
             steel.message,
-            "3 full-width cut(s), 22 mm of them, deeper than 6.00 mm, the tool's diameter, \
-             where chips have no way out but up; deepest 9.00 mm at X1.000 Y2.000 Z-3.000"
+            "3 full-width cuts go deeper than 6.00 mm, the tool's diameter, where the chips \
+             have no way out but up: 22 mm in all. The deepest is 9.00 mm, at X1.000 Y2.000 \
+             Z-3.000."
         );
         assert_eq!(
             steel.detail,
-            "the deepest a machine builder's sheets slot steel at the chips they give"
+            "That is the deepest that machine makers' charts slot steel at the chip sizes they \
+             give. Take shallower passes."
         );
         let aluminium = slotted(MaterialKind::Aluminium, 3.0, &found).unwrap();
         assert!(
@@ -831,15 +836,18 @@ mod tests {
         assert_eq!(found.at_move, Some(7));
         assert_eq!(
             found.message,
-            "30% of its cutting length, 30 mm, cuts a wall conventional 20° to 80° against \
-             the grain, where the edge leaves the wall lifting its fibres and tear-out is likely; \
-             the longest stretch, 10 mm, runs from X1.000 Y2.000 Z-3.000 to X11.000 Y2.000 \
-             Z-3.000"
+            "30% of the cutting length, 30 mm, cuts a wall by conventional milling 20° to 80° \
+             against the grain, where the edge lifts the fibres and tear-out is likely. The \
+             longest stretch, 10 mm, runs from X1.000 Y2.000 Z-3.000 to X11.000 Y2.000 \
+             Z-3.000."
         );
         assert!(
-            found.detail.starts_with("a flag, not a prediction")
+            found
+                .detail
+                .starts_with("This is a warning sign, not a prediction")
                 && found.detail.ends_with(
-                    "12 mm more of wall against the grain is cut climbing, and not noted"
+                    "A further 12 mm of wall against the grain is cut by climb milling, and is \
+                     not counted."
                 ),
             "{}",
             found.detail
@@ -878,7 +886,8 @@ mod tests {
         assert_eq!(found.code, "CC240");
         assert!(
             found.detail.ends_with(
-                "Use grain direction eased 38 mm cut against the grain, the slowest at 1000 mm/min"
+                "Use grain direction slowed the feed for 38 mm cut against the grain, to 1000 \
+                 mm/min at the slowest."
             ),
             "{}",
             found.detail

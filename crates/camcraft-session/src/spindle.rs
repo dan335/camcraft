@@ -42,15 +42,16 @@ fn speed(machine: &str, def: &Machine, rpm: u32) -> Option<Finding> {
     }
     let range = crate::say::turns(def);
     let fix = format!(
-        "give the operation, or its tool, a spindle speed machine '{machine}' turns at: {range}"
+        "Give the operation, or its tool, a spindle speed machine '{machine}' can turn at: \
+         {range}."
     );
     if let Some(most) = def.max_rpm.filter(|most| rpm > *most) {
         return Some(finding(
             Level::Fail,
             "CC118",
             format!(
-                "turns its spindle at {rpm} rev/min, faster than machine '{machine}' turns, \
-                 {most} at most: do not run this program"
+                "The spindle speed, {rpm} rev/min, is faster than machine '{machine}' can turn, \
+                 {most} rev/min at most. Do not run this program."
             ),
             fix,
         ));
@@ -60,8 +61,8 @@ fn speed(machine: &str, def: &Machine, rpm: u32) -> Option<Finding> {
             Level::Fail,
             "CC118",
             format!(
-                "turns its spindle at {rpm} rev/min, slower than machine '{machine}' turns, \
-                 {least} at least: do not run this program"
+                "The spindle speed, {rpm} rev/min, is slower than machine '{machine}' can turn, \
+                 {least} rev/min at least. Do not run this program."
             ),
             fix,
         ));
@@ -69,7 +70,9 @@ fn speed(machine: &str, def: &Machine, rpm: u32) -> Option<Finding> {
     Some(finding(
         Level::Pass,
         "CC118",
-        format!("turns its spindle at {rpm} rev/min, which machine '{machine}' does: {range}"),
+        format!(
+            "The spindle speed, {rpm} rev/min, is one machine '{machine}' can turn at: {range}."
+        ),
         String::new(),
     ))
 }
@@ -85,19 +88,19 @@ fn direction(machine: &str, def: &Machine, way: SpindleDirection) -> Option<Find
             Level::Fail,
             "CC119",
             format!(
-                "its tool turns counter-clockwise, which machine '{machine}''s spindle cannot: \
-                 do not run this program"
+                "The tool turns counter-clockwise, and machine '{machine}''s spindle cannot. Do \
+                 not run this program."
             ),
-            "cut with a right-hand tool turning clockwise, or on a machine whose spindle \
-             reverses"
+            "Cut with a right-hand tool turning clockwise, or on a machine whose spindle \
+             reverses."
                 .into(),
         ),
         SpindleDirection::Clockwise => finding(
             Level::Pass,
             "CC119",
             format!(
-                "its tool turns clockwise, as machine '{machine}''s spindle, which cannot \
-                 reverse, does"
+                "The tool turns clockwise, as machine '{machine}''s spindle does: it cannot \
+                 reverse."
             ),
             String::new(),
         ),
@@ -112,10 +115,10 @@ fn coolant(machine: &str, def: &Machine, asked: Coolant) -> Option<Finding> {
     }
     let had = def.coolant.as_deref().unwrap_or_default();
     let has = if had.is_empty() {
-        "it has none".to_string()
+        "It has none".to_string()
     } else {
         format!(
-            "it has {}",
+            "It has {}",
             had.iter()
                 .map(|c| name(*c))
                 .collect::<Vec<_>>()
@@ -126,10 +129,10 @@ fn coolant(machine: &str, def: &Machine, asked: Coolant) -> Option<Finding> {
         Level::Note,
         "CC250",
         format!(
-            "its tool asks for {} coolant, which machine '{machine}' does not have: {has}",
+            "The tool asks for {} coolant, which machine '{machine}' does not have. {has}.",
             name(asked)
         ),
-        "the program asks for it as written; give the tool coolant the machine has, or none".into(),
+        "The program still asks for it. Give the tool a coolant the machine has, or none.".into(),
     ))
 }
 
@@ -178,13 +181,13 @@ mod tests {
         let said = &findings("mill", &mill, &op)[0];
         assert_eq!(
             said.message,
-            "turns its spindle at 18000 rev/min, faster than machine 'mill' turns, 8000 at \
-             most: do not run this program"
+            "The spindle speed, 18000 rev/min, is faster than machine 'mill' can turn, 8000 \
+             rev/min at most. Do not run this program."
         );
         assert_eq!(
             said.detail,
-            "give the operation, or its tool, a spindle speed machine 'mill' turns at: 0 to \
-             8000 rev/min"
+            "Give the operation, or its tool, a spindle speed machine 'mill' can turn at: 0 to \
+             8000 rev/min."
         );
         op.rpm = 6000;
         assert_eq!(found(&mill, &op), [("CC118", Level::Pass)]);
@@ -196,7 +199,7 @@ mod tests {
         assert!(
             findings("mill", &slow, &op)[0]
                 .message
-                .contains("8000 at least")
+                .contains("8000 rev/min at least")
         );
         assert!(found(&Machine::default(), &op).is_empty());
     }
@@ -237,7 +240,7 @@ mod tests {
         assert_eq!(found(&flood, &op), [("CC250", Level::Note)]);
         assert_eq!(
             findings("mill", &flood, &op)[0].message,
-            "its tool asks for mist coolant, which machine 'mill' does not have: it has flood"
+            "The tool asks for mist coolant, which machine 'mill' does not have. It has flood."
         );
         let none = Machine {
             coolant: Some(Vec::new()),
@@ -246,7 +249,7 @@ mod tests {
         assert!(
             findings("mill", &none, &op)[0]
                 .message
-                .ends_with("it has none")
+                .ends_with("It has none.")
         );
         op.coolant = Coolant::Flood;
         assert!(found(&flood, &op).is_empty());

@@ -89,7 +89,7 @@ fn stock_left_in_a_hole_no_tool_fits_is_warned() {
     assert_eq!(f.level, Level::Warn);
     assert!(
         f.message
-            .starts_with("stock is left in 1 place(s) where the part has a hole"),
+            .starts_with("Stock is left in 1 place where the model has a hole"),
         "{}",
         f.message
     );
@@ -265,7 +265,9 @@ fn tabs_under_the_stock_are_warned() {
     assert!(n >= 2, "{tabs:?}");
     assert_eq!(
         f.message,
-        format!("{n} of {n} tabs hold 0.0 mm of stock; 2 mm was asked")
+        format!(
+            "{n} of the {n} tabs hold only 0.0 mm of stock, less than half the 2 mm asked for."
+        )
     );
     let through = ran(&plate(-0.2, "", ""), 0);
     assert!(found(&through, "CC259").is_none(), "{:?}", through.checks);
@@ -306,7 +308,8 @@ feed = 1200.0
     let cut = ran(&two, 1);
     let f = found(&cut, "CC259").unwrap_or_else(|| panic!("{:?}", cut.checks));
     assert!(
-        f.message.contains("hold 0.0 mm of stock; 2 mm was asked"),
+        f.message
+            .contains("hold only 0.0 mm of stock, less than half the 2 mm asked for."),
         "{}",
         f.message
     );

@@ -162,18 +162,19 @@ pub(crate) fn findings(
         out.push(note(
             "CC241",
             format!(
-                "{} of {} helix or ramp entries took less stock than the tool's own body \
-                 sunk as deep: the least took {:.0} mm³ of the {:.0} mm³ its body would, {:.1} \
-                 mm down, at {}",
+                "{} of the {} helix or ramp entries {} down where most of the stock is \
+                 already cut away. The emptiest took {:.0} mm³ of the {:.0} mm³ the tool's own body \
+                 would, {:.1} mm down, at {}.",
                 starved.len(),
                 s.entries.len(),
+                if starved.len() == 1 { "goes" } else { "go" },
                 worst.removed,
                 worst.own,
                 worst.depth,
                 at(path, worst.first)
             ),
-            "an entry opens room for the tool; one that finds less stock than the tool \
-             itself went down where the stock was already cut away"
+            "An entry is there to open room for the tool. One that finds less stock than the \
+             tool itself takes time and opens nothing."
                 .into(),
             worst.first,
         ));
@@ -196,17 +197,19 @@ pub(crate) fn findings(
         out.push(note(
             "CC242",
             format!(
-                "{} of {} helix or ramp entries are fed down more than the {:.2} mm safe \
-                 distance before they meet the stock, {} in all; the highest {} mm, at {}",
+                "{} of the {} helix or ramp entries {} down more than the {:.2} mm safe \
+                 distance before reaching the stock, which takes {} in all. The highest starts \
+                 {} mm above it, at {}.",
                 high.len(),
                 s.entries.len(),
+                if high.len() == 1 { "feeds" } else { "feed" },
                 asked.safe_distance,
                 clock(fed),
                 beyond(worst.above, asked.safe_distance),
                 at(path, worst.first)
             ),
-            "the safe distance is how far above the stock the job asks the tool to stop \
-             rapiding and feed"
+            "The safe distance is how far above the stock the tool stops moving at rapid speed \
+             and starts to feed. Feeding through the air above that takes time."
                 .into(),
             worst.first,
         ));
@@ -218,18 +221,18 @@ pub(crate) fn findings(
         out.push(note(
             "CC243",
             format!(
-                "{} of {} lifts could have stayed down: straight across at the higher of where \
-                 each left the stock and came back to it, nothing in the stock as it stood \
-                 was in the way; up, across and down to there they take {}; the first leaves \
-                 at {}",
+                "{} of the {} lifts could have stayed down, as nothing in the stock was in the \
+                 way. Going up, across and down again takes {} for them. The first leaves at \
+                 {}.",
                 needless.len(),
                 s.lifts.len(),
                 clock(s.needless_seconds),
                 at(path, first.from)
             ),
             format!(
-                "asked of the simulated stock as it stood when the tool left; each rose more \
-                 than the {:.2} mm safe distance above that line",
+                "This is checked against the simulated stock as it stood when the tool left. \
+                 Each lift rose more than the {:.2} mm safe distance above a straight line \
+                 across, at the higher of where it left the stock and where it came back.",
                 asked.safe_distance
             ),
             first.from,
@@ -239,28 +242,28 @@ pub(crate) fn findings(
     // CC244: passes cutting mostly on the side not asked.
     if let Some(worst) = s.against.iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
         let (asked_way, other) = match asked.direction {
-            Some(CutDirection::Conventional) => ("conventional", "climbing"),
+            Some(CutDirection::Conventional) => ("conventional", "climb"),
             _ => ("climb", "conventional"),
         };
         // A finish's, read at the surface it makes; else from where what
         // the tool takes lies.
         let (cutting, why) = if s.at_surface {
             (
-                "making their surface",
-                "read at the surface each pass makes: climbing, the edge comes to it against \
-                 the way the tool goes and presses its fibres in",
+                "more than half their surface",
+                "This is read at the surface each pass makes. When climb milling, the edge \
+                 comes to the surface against the way the tool goes, and presses its fibres in.",
             )
         } else {
             (
-                "their cutting",
+                "more than half their cutting",
                 match asked.spindle {
                     SpindleDirection::Clockwise => {
-                        "with the spindle turning clockwise, climbing has the stock on the \
-                         tool's right as it goes"
+                        "With the spindle turning clockwise, climbing has the stock on the \
+                         tool's right as it goes."
                     }
                     SpindleDirection::CounterClockwise => {
-                        "with the spindle turning counter-clockwise, climbing has the stock \
-                         on the tool's left as it goes"
+                        "With the spindle turning counter-clockwise, climbing has the stock \
+                         on the tool's left as it goes."
                     }
                 },
             )
@@ -268,10 +271,16 @@ pub(crate) fn findings(
         out.push(note(
             "CC244",
             format!(
-                "{} of {} passes spend more than half {cutting} {other}, though {asked_way} was \
-                 asked; the most, {:.0}%, from {}",
+                "{} of the {} passes {} {cutting} by {other} milling, though {asked_way} \
+                 milling was asked. The worst, {:.0}%, starts at {}.",
                 s.against.len(),
                 s.held,
+                match (s.against.len(), s.at_surface) {
+                    (1, true) => "makes",
+                    (1, false) => "does",
+                    (_, true) => "make",
+                    (_, false) => "do",
+                },
                 100.0 * worst.1,
                 at(path, worst.0)
             ),
@@ -287,14 +296,16 @@ pub(crate) fn findings(
         out.push(note(
             "CC245",
             format!(
-                "a finishing operation cuts deeper than its whole bit for {:.0} mm, {}, and \
-                 deeper than half of it for {:.0} mm; deepest {depth:.2} mm at {}",
+                "This finishing operation cuts deeper than its whole bit for {:.0} mm ({}), \
+                 and deeper than half of it for {:.0} mm. The deepest is {depth:.2} mm, at {}.",
                 s.deeper_than_bit.length,
                 clock(s.deeper_than_bit.seconds),
                 s.deeper_than_half.length,
                 at(path, k)
             ),
-            "a finish is meant to take what a roughing left; this is roughing work".into(),
+            "A finish is meant to take only what roughing left. This is roughing work: rough \
+             it first."
+                .into(),
             k,
         ));
     }
@@ -309,13 +320,13 @@ pub(crate) fn findings(
         out.push(note(
             "CC246",
             format!(
-                "{:.0}% of its cutting time is fed at its ramp or plunge feed, more than \
-                 half: the slow feed does most of the work; the longest such move ends at {}",
+                "{:.0}% of the cutting time is at the ramp or plunge feed, so the slow feed \
+                 does most of the work. The longest such move ends at {}.",
                 100.0 * s.entry_feed / s.in_material,
                 at(path, k)
             ),
             format!(
-                "{} of {} cutting",
+                "{} of {} of cutting.",
                 clock(s.entry_feed),
                 clock(s.in_material)
             ),
@@ -434,7 +445,11 @@ mod tests {
                 .unwrap()
         };
         let f = cc244(SpindleDirection::Clockwise);
-        assert!(f.message.starts_with("1 of 2 passes"), "{}", f.message);
+        assert!(
+            f.message.starts_with("1 of the 2 passes does"),
+            "{}",
+            f.message
+        );
         assert!(
             f.detail
                 .contains("turning clockwise, climbing has the stock on the tool's right")
@@ -490,7 +505,7 @@ mod tests {
         let over = noted(safe + 0.004, Some(0.001)).unwrap();
         assert!(
             over.message
-                .contains(&format!("the highest {:.3} mm", safe + 0.004)),
+                .contains(&format!("The highest starts {:.3} mm", safe + 0.004)),
             "{}",
             over.message
         );

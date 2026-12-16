@@ -135,10 +135,7 @@ fn the_hole_under_the_clamp_is_not_drilled() {
     let note = finding(&with, "CC249").unwrap();
     assert_eq!(note.level, Level::Note);
     assert!(note.message.contains("'strap clamp'"), "{note:?}");
-    assert!(
-        note.message.contains("did not cut 1 feature(s)"),
-        "{note:?}"
-    );
+    assert!(note.message.contains("did not cut 1 feature"), "{note:?}");
     assert!(
         note.detail.contains("the hole at X35.000 Y-22.000"),
         "{note:?}"

@@ -21,6 +21,14 @@ pub(crate) fn trimmed(v: f64, places: usize) -> String {
     }
 }
 
+/// `s` with its first letter a capital, to begin a sentence.
+pub(crate) fn capitalised(s: &str) -> String {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
 /// The speeds machine `def`'s spindle turns at, where it says them.
 pub(crate) fn turns(def: &Machine) -> String {
     match (def.min_rpm, def.max_rpm) {

@@ -279,14 +279,14 @@ pub(crate) fn cut_zero(
         Level::Warn,
         "CC257",
         format!(
-            "an earlier program of this setup cuts away the top that Z0 is on, before {them} \
-             {} {start}",
+            "An earlier program of this setup cuts away the top that Z0 is set on, before {them} \
+             {} {start}.",
             quoted(programs.iter().map(String::as_str))
         ),
         format!(
             "{each} how to set Z on the stock as it now stands. Do not touch off on what is \
              left of the top as before. Post the setup as one program to set Z once, before \
-             anything is cut"
+             anything is cut."
         ),
     ))
 }

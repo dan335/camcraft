@@ -82,12 +82,11 @@ impl GroundFaults {
         (self.odd_prisms > 0).then(|| {
             (
                 format!(
-                    "{} prism(s) of the surface the tool's tip rides left out",
-                    self.odd_prisms
+                    "The surface the tool's tip follows has a hole in it, where {} could not be \
+                     made.",
+                    crate::say::many(self.odd_prisms, "piece", "pieces")
                 ),
-                "their faces did not cross as a prism's can: the surface has a hole there, and \
-                 the passes over it may be wrong"
-                    .into(),
+                "The passes over that place may be wrong. Look at the toolpath there.".into(),
             )
         })
     }

@@ -114,9 +114,8 @@ fn with_walls(
 pub(super) fn sampling_warnings(report: &LayReport, warnings: &mut Vec<String>) {
     if !report.is_clean() {
         warnings.push(format!(
-            "{} span(s) hit the refinement limit; the path is coarser than the \
-             requested tolerance",
-            report.refinement_limited
+            "In {}, the toolpath could not follow the model as closely as the tolerance asks.",
+            many(report.refinement_limited, "place", "places")
         ));
     }
 }
@@ -124,7 +123,7 @@ pub(super) fn sampling_warnings(report: &LayReport, warnings: &mut Vec<String>) 
 /// What went wrong building the ground that the path should say.
 fn ground_warnings(faults: &crate::strategy::GroundFaults, warnings: &mut Vec<String>) {
     if let Some((summary, detail)) = faults.left_out() {
-        warnings.push(format!("{summary}: {detail}"));
+        warnings.push(format!("{summary} {detail}"));
     }
 }
 
@@ -222,15 +221,23 @@ pub(super) fn scallop_paths(
     let seat = work.seat()?;
     let (path, report) = scallop_finish(&seat, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
-        warnings.push("found nothing to finish: nothing within the boundary and slopes".into());
+        warnings.push(
+            "This operation found nothing to finish. No part of the model lies within the \
+             boundary and the slopes set."
+                .into(),
+        );
     }
     sampling_warnings(&report.sweep, warnings);
     ground_warnings(&report.faults, warnings);
     if report.unreached > 0 {
         warnings.push(format!(
-            "{} point(s) of the area were not reached from its boundary, and are not \
-             finished",
-            report.unreached
+            "{} of the area could not be reached from its edge, so {} not finished.",
+            many(report.unreached, "point", "points"),
+            if report.unreached == 1 {
+                "it is"
+            } else {
+                "they are"
+            }
         ));
     }
     Ok((path, report.passes, StrategyDetail::Scallop(report)))
@@ -267,12 +274,16 @@ pub(super) fn spiral_3d_paths(
     let seat = work.seat()?;
     let (path, report) = spiral_3d_finish(&seat, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
-        warnings.push("found nothing to finish: nothing within the boundary".into());
+        warnings.push(
+            "This operation found nothing to finish. No part of the model lies within the \
+             boundary."
+                .into(),
+        );
     }
     for (name, spiral) in report.named() {
         for said in spiral.said(report.stepover) {
             let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
-            warnings.push(format!("{named}{}: {}", said.summary, said.detail));
+            warnings.push(format!("{named}{} {}", said.summary, said.detail));
         }
     }
     sampling_warnings(&report.sweep, warnings);
@@ -326,7 +337,11 @@ pub(super) fn grain_paths(
     let seat = work.seat()?;
     let (path, report) = grain_finish(&seat, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 && report.refused.is_none() {
-        warnings.push("found nothing to finish: nothing within the boundary".into());
+        warnings.push(
+            "This operation found nothing to finish. No part of the model lies within the \
+             boundary."
+                .into(),
+        );
     }
     sampling_warnings(&report.lines, warnings);
     for (k, ring) in report.rings.iter().enumerate() {
@@ -334,7 +349,7 @@ pub(super) fn grain_paths(
             for said in spiral.said(ring.stepover) {
                 let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
                 warnings.push(format!(
-                    "steep ring {}: {named}{}: {}",
+                    "Steep ring {}: {named}{} {}",
                     k + 1,
                     said.summary,
                     said.detail
@@ -488,7 +503,9 @@ pub(super) fn contour_paths(
     .map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
-            "found nothing to finish: no wall within the boundary, heights and slopes".into(),
+            "This operation found nothing to finish. No wall lies within the boundary, the \
+             heights and the slopes set."
+                .into(),
         );
     }
     Ok((path, report.passes, StrategyDetail::Contour(report)))
@@ -542,7 +559,9 @@ pub(super) fn ramp_paths(
     let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
-            "found nothing to finish: no wall within the boundary, heights and slopes".into(),
+            "This operation found nothing to finish. No wall lies within the boundary, the \
+             heights and the slopes set."
+                .into(),
         );
     }
     Ok((path, report.passes, StrategyDetail::Ramp(report)))
@@ -596,8 +615,8 @@ pub(super) fn pencil_paths(
     let (path, report) = pencil(&work.seat()?, &finder, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
-            "found nothing to finish: the tool touches the part in two places nowhere \
-             within the boundary at the bitangency angle"
+            "This operation found nothing to finish. There is no inside corner within the \
+             boundary at the angle set."
                 .into(),
         );
     }
@@ -635,11 +654,13 @@ pub(super) fn flat_paths(
     let (path, report) = flat_finish(&mut reach, &area, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(if report.flats == 0 {
-            "found nothing to finish: the part has no flat face it machines between the \
-             top and bottom"
+            "This operation found nothing to finish. The model has no flat face between the \
+             Top and the Bottom."
                 .into()
         } else {
-            "found nothing to finish: no flat within the boundary has room for the tool".into()
+            "This operation found nothing to finish. No flat face within the boundary has room \
+             for the tool."
+                .into()
         });
     }
     Ok((path, report.passes, StrategyDetail::Flat(report)))
@@ -710,8 +731,8 @@ pub(super) fn project_paths(
         project_curves(&work.seat()?, &area, curves, &params).map_err(in_op(name))?;
     if report.passes == 0 {
         warnings.push(
-            "found nothing to finish: no picked curve passes over the part within the boundary \
-             and slopes"
+            "This operation found nothing to finish. None of the picked curves passes over the \
+             model within the boundary and the slopes set."
                 .into(),
         );
     }
@@ -740,8 +761,8 @@ pub(super) fn morph_paths(
         morph_curves(&work.seat()?, &area, curves, &params).map_err(in_op(name))?;
     if report.cut.passes == 0 {
         warnings.push(
-            "found nothing to finish: no pass between the picked curves passes over the part \
-             within the boundary and slopes"
+            "This operation found nothing to finish. No pass between the picked curves passes \
+             over the model within the boundary and the slopes set."
                 .into(),
         );
     }
@@ -774,7 +795,11 @@ pub(super) fn projected(
     report.walls = with_walls(work, limit, band.as_ref(), slope_to, &mut path)?;
     report.passes += report.walls;
     if report.passes == 0 {
-        warnings.push("found nothing to finish: nothing within the boundary and slopes".into());
+        warnings.push(
+            "This operation found nothing to finish. No part of the model lies within the \
+             boundary and the slopes set."
+                .into(),
+        );
     }
     sampling_warnings(&report.sweep, warnings);
     Ok((path, report))
@@ -859,8 +884,8 @@ pub(super) fn morphed_spiral_paths(
     let (curves, pattern) = morphed_spiral(&area, &params).map_err(in_op(name))?;
     if pattern.uneven() {
         warnings.push(format!(
-            "the laps are up to {:.3} mm apart, more than the stepover: the boundary \
-             is too far from its centre in places for a spiral to reach evenly",
+            "The spiral's turns are up to {:.3} mm apart, more than the stepover. The boundary \
+             is too far from its centre in places for one spiral to cover evenly.",
             pattern.widest
         ));
     }

@@ -162,9 +162,9 @@ fn torque(
         level: Level::Note,
         code: "CC251",
         message: format!(
-            "asks up to {asked:.2} N·m of the spindle at {:.0} rev/min, more than the {has:.2} \
-             N·m machine '{name}' has there, for {} of its {} cutting; the most, {:.2} kW, \
-             at {}",
+            "This operation asks up to {asked:.2} N·m of the spindle at {:.0} rev/min, more \
+             than the {has:.2} N·m machine '{name}' has there, for {} of its {} of cutting. The \
+             most power it asks is {:.2} kW, at {}.",
             p.rpm,
             span(p.seconds_over(power)),
             span(p.seconds),
@@ -172,9 +172,9 @@ fn torque(
             xyz(most.point)
         ),
         detail: format!(
-            "worked out {speeds} from {}'s cutting force, kc1 {:.0} N/mm² and mc {:.2}; there the \
-             spindle is likely to slow or stall: a narrower or shallower cut, or a slower feed, \
-             asks less",
+            "Worked out {speeds} from {}'s cutting force, kc1 {:.0} N/mm² and mc {:.2}. The \
+             spindle is likely to slow down or stall there. A narrower or shallower cut, or a \
+             slower feed, asks less.",
             material(m),
             p.law.kc1,
             p.law.mc
@@ -189,9 +189,12 @@ fn torque(
 fn bent(p: &Power, limit: f64, r: Option<&Resolved>) -> Option<Finding> {
     let most = p.most_bend.filter(|b| b.value > limit)?;
     let what = if leaves_stock(r) {
-        "camcraft holds a pass that leaves stock for a later one to"
+        format!("the {limit:.3} mm camcraft allows a pass that leaves stock for a later one")
     } else {
-        "the job's tolerance, which a pass that cuts to the part is held to, is"
+        format!(
+            "the job's tolerance of {limit:.3} mm, which a pass that cuts to the finished shape \
+             is held to"
+        )
     };
     let b = p.beam;
     let out = if b.stickout_assumed {
@@ -211,18 +214,18 @@ fn bent(p: &Power, limit: f64, r: Option<&Resolved>) -> Option<Finding> {
         level: Level::Note,
         code: "CC252",
         message: format!(
-            "bends its tool up to {:.3} mm at the tip, more than the {limit:.3} mm {what}, for \
-             {} of its {} cutting; the most at {}",
+            "This operation bends its tool up to {:.3} mm at the tip, more than {what}, for \
+             {} of its {} of cutting. It bends most at {}.",
             most.value,
             span(p.seconds_bent_over(limit)),
             span(p.seconds),
             xyz(most.point)
         ),
         detail: format!(
-            "the tool taken as a beam {out}, its fluted part {:.1} mm long a rod {:.2} mm \
-             across, {made}, pushed at its tip by the mean force at its edge; less stick-out, a \
+            "The tool is taken as a beam {out}, its fluted part {:.1} mm long and a rod {:.2} mm \
+             across, {made}, pushed at its tip by the mean force at its edge. Less stick-out, a \
              shallower or narrower cut, or a slower feed bends it less. The limit is camcraft's \
-             own: no published one was found",
+             own: no published one was found.",
             b.fluted, b.core
         ),
         at_move: Some(most.at),
@@ -275,39 +278,39 @@ fn speed(
     };
     let fix = if from <= to {
         let on = def.map_or(String::new(), |(name, _)| format!(" on machine '{name}'"));
-        format!("{from:.0} to {to:.0} rev/min{on} is inside it")
+        format!("{from:.0} to {to:.0} rev/min{on} is inside that range.")
     } else if let Some((name, def)) = def {
         format!(
-            "machine '{name}' cannot turn it inside it: the band asks {:.0} to {:.0} rev/min of \
-             a {d:.2} mm {what}, and it turns {}",
+            "Machine '{name}' cannot turn it inside that range: the range asks {:.0} to {:.0} \
+             rev/min of a {d:.2} mm {what}, and the machine turns {}.",
             want_lo.ceil(),
             want_hi.floor(),
             turns(def)
         )
     } else {
         format!(
-            "no whole spindle speed is inside it: the band asks {want_lo:.1} to {want_hi:.1} \
-             rev/min of a {d:.2} mm {what}"
+            "No whole spindle speed is inside that range: it asks {want_lo:.1} to \
+             {want_hi:.1} rev/min of a {d:.2} mm {what}."
         )
     };
     let whose = if drill {
-        "a drill's band, not a milling cutter's, runs from the least any published source \
+        "A drill's range, not a milling cutter's, runs from the least any published source \
          gives a drill of its material to the most"
     } else {
-        "the band runs from the least any published source gives to the most"
+        "The range runs from the least any published source gives to the most"
     };
     Some(Finding {
         level: Level::Note,
         code: "CC253",
         message: format!(
-            "turns its {d:.2} mm {tool_said} at {rpm} rev/min, {vc:.0} m/min at its edge, {way} \
-             than the {lo:.0} to {hi:.0} m/min published sources give such a {what} in {}; \
-             {fix}",
+            "The {d:.2} mm {tool_said} turns at {rpm} rev/min, {vc:.0} m/min at its edge, \
+             {way} than the {lo:.0} to {hi:.0} m/min that published sources give such a {what} \
+             in {}. {fix}",
             material(m)
         ),
         detail: format!(
-            "{whose} (decision 0083): turned faster, the edge heats and wears; turned slower, at \
-             the same chip, the {what} is fed slower than it can be"
+            "{whose} (decision 0083). Turned faster, the edge heats up and wears. Turned slower, \
+             at the same chip, the {what} is fed slower than it could be."
         ),
         at_move: None,
     })
@@ -386,12 +389,13 @@ mod tests {
         // 0.01 kW at its rated 5030 rev/min: 0.01 · 30 000 / (π · 5030),
         // 0.019 N·m.
         assert!(
-            f.message.starts_with("asks up to ")
+            f.message.starts_with("This operation asks up to ")
                 && f.message.contains(
                     " N·m of the spindle at 5000 rev/min, more than the 0.02 N·m machine 'mill' \
                      has there, for "
                 )
-                && f.message.contains(" cutting; the most, "),
+                && f.message
+                    .contains(" of cutting. The most power it asks is "),
             "{}",
             f.message
         );
@@ -426,22 +430,23 @@ mod tests {
         let f = &found[0];
         assert_eq!(f.level, Level::Note);
         assert!(
-            f.message.starts_with("bends its tool up to ")
+            f.message
+                .starts_with("This operation bends its tool up to ")
                 && f.message.contains(
-                    "mm at the tip, more than the 0.050 mm the job's tolerance, which a pass that \
-                     cuts to the part is held to, is, for "
+                    "mm at the tip, more than the job's tolerance of 0.050 mm, which a pass that \
+                     cuts to the finished shape is held to, for "
                 ),
             "{}",
             f.message
         );
         assert!(
             f.detail.contains(
-                "150.0 mm out of its holder, its fluted part 12.0 mm long a rod 4.20 mm across, \
-                 carbide, taken as the tool does not say"
+                "150.0 mm out of its holder, its fluted part 12.0 mm long and a rod 4.20 mm \
+                 across, carbide, taken as the tool does not say"
             ) && f
                 .detail
-                .contains("less stick-out, a shallower or narrower cut, or a slower feed")
-                && f.detail.ends_with("no published one was found"),
+                .contains("Less stick-out, a shallower or narrower cut, or a slower feed")
+                && f.detail.ends_with("no published one was found."),
             "{}",
             f.detail
         );
@@ -476,17 +481,17 @@ mod tests {
         let f = of(&found, "CC253").unwrap();
         assert_eq!(
             f.message,
-            "turns its 6.00 mm carbide tool, taken as the tool does not say, at 18000 rev/min, 339 \
-             m/min at its edge, faster than the 30 to 168 m/min published sources give such a tool \
-             in mild steel, taken as the stock does not say its grade; 1592 to 8912 rev/min is \
-             inside it"
+            "The 6.00 mm carbide tool, taken as the tool does not say, turns at 18000 rev/min, \
+             339 m/min at its edge, faster than the 30 to 168 m/min that published sources give \
+             such a tool in mild steel, taken as the stock does not say its grade. 1592 to 8912 \
+             rev/min is inside that range."
         );
         assert_eq!(f.level, Level::Note);
         let on_mill = noted(&steel, &op, Some(&mill()));
         let f = of(&on_mill, "CC253").unwrap();
         assert!(
             f.message
-                .ends_with("1592 to 8000 rev/min on machine 'mill' is inside it"),
+                .ends_with("1592 to 8000 rev/min on machine 'mill' is inside that range."),
             "{}",
             f.message
         );
@@ -505,9 +510,10 @@ mod tests {
         let slow: Vec<_> = found.iter().filter(|f| f.code == "CC253").collect();
         assert!(
             slow[0].message.contains(
-                "slower than the 101 to 701 m/min published sources give such a tool in \
-                 aluminium; machine 'mill' cannot turn it inside it: the band asks 32150 to \
-                 223135 rev/min of a 1.00 mm tool, and it turns 0 to 8000 rev/min"
+                "slower than the 101 to 701 m/min that published sources give such a tool in \
+                 aluminium. Machine 'mill' cannot turn it inside that range: the range asks \
+                 32150 to 223135 rev/min of a 1.00 mm tool, and the machine turns 0 to 8000 \
+                 rev/min."
             ),
             "{}",
             slow[0].message
@@ -527,8 +533,8 @@ mod tests {
         let f = speed(hard, &wide, 100, None).unwrap();
         assert!(
             f.message.ends_with(
-                "no whole spindle speed is inside it: the band asks 11.1 to 11.9 rev/min of a \
-                 400.00 mm tool"
+                "No whole spindle speed is inside that range: it asks 11.1 to 11.9 rev/min of a \
+                 400.00 mm tool."
             ),
             "{}",
             f.message
@@ -556,14 +562,14 @@ mod tests {
         let f = of(&found, "CC253").unwrap();
         assert_eq!(
             f.message,
-            "turns its 6.00 mm carbide drill, taken as the tool does not say, at 18000 rev/min, \
-             339 m/min at its edge, faster than the 80 to 120 m/min published sources give such \
-             a drill in mild steel, taken as the stock does not say its grade; 4245 to 6366 \
-             rev/min is inside it"
+            "The 6.00 mm carbide drill, taken as the tool does not say, turns at 18000 \
+             rev/min, 339 m/min at its edge, faster than the 80 to 120 m/min that published \
+             sources give such a drill in mild steel, taken as the stock does not say its \
+             grade. 4245 to 6366 rev/min is inside that range."
         );
         assert!(
             f.detail.starts_with(
-                "a drill's band, not a milling cutter's, runs from the least any published source \
+                "A drill's range, not a milling cutter's, runs from the least any published source \
                  gives a drill of its material to the most (decision 0083)"
             ),
             "{}",
@@ -580,8 +586,8 @@ mod tests {
         let f = speed(Material::of(MaterialKind::Steel), &spot, 5000, None).unwrap();
         assert!(
             f.message.starts_with(
-                "turns its 10.00 mm HSS drill at 5000 rev/min, 157 m/min at its edge, faster \
-                 than the 15 to 44 m/min published sources give such a drill in mild steel"
+                "The 10.00 mm HSS drill turns at 5000 rev/min, 157 m/min at its edge, faster \
+                 than the 15 to 44 m/min that published sources give such a drill in mild steel"
             ),
             "{}",
             f.message

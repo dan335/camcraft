@@ -226,8 +226,12 @@ pub fn load_model(
             let (mesh, import) = read_stl(&name, bytes, units)?;
             if import.degenerate > 0 {
                 warnings.push(format!(
-                    "{} degenerate triangle(s) in the model",
-                    import.degenerate
+                    "The model file has {}, with no area.",
+                    camcraft_core::say::many(
+                        import.degenerate,
+                        "broken triangle",
+                        "broken triangles"
+                    )
                 ));
             }
             notes.push(format!(
@@ -269,13 +273,18 @@ pub fn load_model(
             }
             if report.degenerate > 0 {
                 warnings.push(format!(
-                    "{} degenerate triangle(s) from tessellation",
-                    report.degenerate
+                    "Turning the model's faces into triangles made {}, with no area.",
+                    camcraft_core::say::many(
+                        report.degenerate,
+                        "broken triangle",
+                        "broken triangles"
+                    )
                 ));
             }
             if let FileCheck::Skipped(why) = report.check {
                 warnings.push(format!(
-                    "the mesh was not checked against the file's geometry: {why}"
+                    "The triangles made from the model were not checked against its exact shape: \
+                     {why}."
                 ));
             }
             notes.push(format!(
