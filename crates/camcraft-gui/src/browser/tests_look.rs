@@ -72,13 +72,12 @@ fn lowest<'h>(h: &'h Harness<'_, Document>, label: &'h str) -> egui_kittest::Nod
         .unwrap_or_else(|| panic!("no row '{label}'"))
 }
 
-/// A section's + shows at rest, as does a group's holding nothing; one
-/// holding something shows its + while it is hovered or has the keyboard,
-/// and not otherwise. Tab from the row reaches its + all the same, and the +
-/// key on it opens what it adds. A setup's own row has none: its groups
-/// have them, as a layout's do.
+/// A row's + always shows: a section's, a group's holding nothing and one
+/// holding something, hovered or not. Tab from the row reaches its +, and
+/// the + key on it opens what it adds. A setup's own row has none: its
+/// groups have them, as a layout's do.
 #[test]
-fn a_rows_plus_shows_when_it_is_wanted() {
+fn a_rows_plus_always_shows() {
     let mut h = tree(360.0, |doc| {
         doc.setup_mut("top copy").unwrap().fixtures.clear();
     });
@@ -101,7 +100,7 @@ fn a_rows_plus_shows_when_it_is_wanted() {
     );
     let copy_row = lowest(&h, "Operations").rect();
     let copy = on_line(&h, copy_row, "add an operation").unwrap();
-    assert!(!shown(&h, copy), "a group's + is hidden at rest");
+    assert!(shown(&h, copy), "a group's + shows at rest too");
 
     // Hovered.
     h.hover_at(copy_row.center());
@@ -109,7 +108,7 @@ fn a_rows_plus_shows_when_it_is_wanted() {
     assert!(shown(&h, copy), "the hovered group's + shows");
     h.hover_at(egui::pos2(copy_row.center().x, 790.0));
     h.run_steps(2);
-    assert!(!shown(&h, copy), "hidden again once the pointer leaves");
+    assert!(shown(&h, copy), "and once the pointer leaves");
 
     // The keyboard on the row, then Tab to its +: shown, and the + key on
     // it opens its menu.

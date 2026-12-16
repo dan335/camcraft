@@ -10,9 +10,8 @@
 //!
 //! The name wins: in a narrow tree the second-rank words give way, the
 //! leftmost first, before the name is shortened; what gave way is said on
-//! hovering the row. A section's + always shows, as does an empty group's,
-//! adding being all there is to do there; a row's shows while it is hovered,
-//! selected or has the keyboard, and Tab reaches it at rest all the same.
+//! hovering the row. A row's + always shows, so that what can be added is
+//! in sight without hunting for it with the pointer.
 //!
 //! [decision 0095]: ../../../../docs/decisions/0095-how-the-tree-is-drawn.md
 
@@ -844,17 +843,7 @@ pub(super) fn row(ui: &mut egui::Ui, mut row: Row<'_>) -> Drawn {
 
     // The + at the right end.
     if let Some(adds) = row.adds.take() {
-        let at_rest = match row.style {
-            Style::Section => true,
-            Style::Group => row.count == Some(0),
-            _ => false,
-        };
-        plus_button(
-            ui,
-            (id, plus),
-            (adds, at_rest, row.keyed),
-            (&response, hovered || selected, selected),
-        );
+        plus_button(ui, (id, plus), (adds, row.keyed), (&response, selected));
     }
 
     Drawn {
@@ -1035,24 +1024,20 @@ fn playhead_mark(ui: &mut egui::Ui, at: egui::Pos2) {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, PLAYHEAD_HERE));
     r.on_hover_text(PLAYHEAD_HERE);
 }
-/// The + of the row `row`, `id` and in `rect`: drawn at rest where `at_rest`,
-/// else while the row is `lit` (hovered or selected) or either has the
-/// keyboard; there for the pointer and Tab all the same. It adds what `adds`
-/// says when clicked, pressed with Space or Enter, or on the + key
+/// The + of the row `row`, `id` and in `rect`: always drawn. It adds what
+/// `adds` says when clicked, pressed with Space or Enter, or on the + key
 /// ([`plus_key`]); a menu it opens is gone through with the arrows and Enter.
 fn plus_button(
     ui: &mut egui::Ui,
     (id, rect): (egui::Id, egui::Rect),
-    (adds, at_rest, keyed): (Adds<'_>, bool, bool),
-    (row, lit, chosen): (&egui::Response, bool, bool),
+    (adds, keyed): (Adds<'_>, bool),
+    (row, chosen): (&egui::Response, bool),
 ) {
     let plus = ui.interact(rect, id.with("plus"), egui::Sense::click());
     let about = adds.about().to_string();
     plus.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &about));
     let menu_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&plus));
-    let shown =
-        at_rest || lit || plus.hovered() || plus.has_focus() || row.has_focus() || menu_open;
-    if shown {
+    {
         let painter = ui.painter();
         if plus.is_pointer_button_down_on() {
             painter.rect_filled(rect, theme::RADIUS_SM, theme::press_overlay().color());

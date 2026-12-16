@@ -539,7 +539,20 @@ fn cannot_generate(ui: &mut egui::Ui, doc: &Document, name: &str) {
 /// A button that opens a window, `about` it on hover, lit while it is open
 /// and closing it when pressed again: whether it was pressed.
 pub(crate) fn window_button(ui: &mut egui::Ui, open: bool, text: &str, about: &str) -> bool {
-    let r = widgets::lit_button(ui, open, text, theme::TEXT_BASE, None).on_hover_text(if open {
+    window_button_on(ui, open, text, about, None)
+}
+
+/// As [`window_button`], edged with a hairline on `frame` where it is given:
+/// for one that stands alone in a panel, where bare words do not read as a
+/// button.
+fn window_button_on(
+    ui: &mut egui::Ui,
+    open: bool,
+    text: &str,
+    about: &str,
+    frame: Option<egui::Color32>,
+) -> bool {
+    let r = widgets::lit_button(ui, open, text, theme::TEXT_BASE, frame).on_hover_text(if open {
         format!("{about}: click to close it")
     } else {
         about.to_string()
@@ -659,7 +672,14 @@ fn job(
     // The job's log, under its settings where it is seen, not at the end of
     // the panel's heading.
     ui.add_space(theme::SPACE_3);
-    if window_button(ui, log_open, "Log", "what happened in this job") {
+    let ground = theme::egui_color(theme::surface_1());
+    if window_button_on(
+        ui,
+        log_open,
+        "Log",
+        "what happened in this job",
+        Some(ground),
+    ) {
         actions.push(PropAction::ToggleLog);
     }
 
