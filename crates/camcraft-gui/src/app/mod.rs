@@ -1552,10 +1552,12 @@ fn state_of<'a>(
 }
 
 /// Take job `id` out of `docs`, and everything it holds with it (a reading
-/// kept to compare among them), keeping `active` on the job it was on.
-fn remove_doc(docs: &mut Vec<Document>, active: &mut usize, id: DocId) {
+/// kept to compare among them), keeping `active` on the job it was on. What
+/// it had under way is stopped ([`Document::stop_all_work`]): nobody is left
+/// to take what a run of a closed job makes.
+pub(crate) fn remove_doc(docs: &mut Vec<Document>, active: &mut usize, id: DocId) {
     if let Some(i) = docs.iter().position(|d| d.id == id) {
-        docs.remove(i);
+        docs.remove(i).stop_all_work();
         if *active >= i && *active > 0 {
             *active -= 1;
         }

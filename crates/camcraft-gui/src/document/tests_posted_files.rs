@@ -1,7 +1,7 @@
 //! The files a job wrote, as the app keeps them ([decision 0112]): two jobs
 //! in one folder, a job posted from changes that were not saved, a job saved
-//! as another file, and an NC program that posts by itself with a file in
-//! the way.
+//! as another file, an NC program that posts by itself with a file in the
+//! way, and a job closed while it generates.
 //!
 //! Each job here is a small wedge roughed and finished, generated, posted and
 //! looked at as the app does those: the worker's own code renders, writes and
@@ -452,4 +452,26 @@ fn a_job_saved_as_another_file_has_posted_nothing() {
         [&NotOurs::AnotherProgram]
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A job closed while a setup of it is generating has its run told to stop
+/// (the hunt's reading of `remove_doc`): nobody is left to take what it
+/// makes.
+#[test]
+fn closing_a_job_stops_its_runs() {
+    let dir = folder("closing");
+    let mut doc = opened(1, &dir.join("job.camcraft"), job("top", 1700));
+    doc.refresh_ready("top");
+    // Started as the app starts it; the worker would be given the request.
+    let machine = doc.shown_machine_of("top");
+    let Some((_, Request::Run { control, .. })) = doc.start_run("top", machine.as_deref()) else {
+        panic!("a run starts");
+    };
+    assert_eq!(control.stopped_from(), None);
+    // Closed, as the app closes it.
+    let (mut docs, mut active) = (vec![doc], 0);
+    crate::app::remove_doc(&mut docs, &mut active, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(docs.is_empty());
+    assert_eq!(control.stopped_from(), Some(0), "told to stop");
 }

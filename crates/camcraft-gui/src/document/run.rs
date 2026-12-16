@@ -1037,6 +1037,23 @@ impl Document {
         }
     }
 
+    /// Stop everything the job has under way, as it is closed: every run in
+    /// flight, for every machine, and its sheets being arranged. Nobody is
+    /// left to take what they make, and each would work on to its end, and
+    /// hold the shared threads, for nothing.
+    pub fn stop_all_work(&self) {
+        for state in self.setups.values() {
+            for machine in state.machines() {
+                if let Some(running) = state.run_for(machine.as_deref()).running {
+                    running.control.stop();
+                }
+            }
+        }
+        if let Some((.., control)) = &self.arranging {
+            control.stop();
+        }
+    }
+
     /// Generate setup `name` by itself again, as it stands, for every machine:
     /// let go of whatever stopped it, or the failure it is left at.
     pub fn resume_generating(&mut self, name: &str) {
