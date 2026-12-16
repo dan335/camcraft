@@ -3,7 +3,9 @@
 //! it on the bed, and the setup's one work zero is measured from there.
 
 use super::*;
-use crate::job::{Along, BoxOf, LayoutPart, LayoutPlace, ModelDef, PointRef, Snap, StockDef};
+use crate::job::{
+    Along, BoxOf, LayoutPart, LayoutPlace, ModelDef, PointRef, Repeat, Snap, StockDef,
+};
 use crate::setup::frame::{Axis, Orientation};
 use glam::{DVec2, dvec3};
 
@@ -256,10 +258,13 @@ fn two_layouts_in_one_setup_each_stand_their_own_parts() {
     });
     let one = [Stand::NONE];
     let bodies = Bodies::default()
-        .and_standing("l", [(0, "m", &body, &one[..])])
+        .and_standing("l", [(0, "m", &body, Cow::Borrowed(&one[..]))])
         .and_standing(
             "other",
-            [(0, "w", &wide, &one[..]), (1, "m", &body, &one[..])],
+            [
+                (0, "w", &wide, Cow::Borrowed(&one[..])),
+                (1, "m", &body, Cow::Borrowed(&one[..])),
+            ],
         );
     let p = prepare(&j, 0, &bodies).unwrap();
     let said: Vec<(&str, usize, usize)> = p
@@ -297,8 +302,13 @@ fn a_model_laid_twice_in_a_layout_stands_twice() {
     assert_eq!(j.layouts[0].models().collect::<Vec<_>>(), ["m"]);
     assert_eq!(j.layouts[0].copies("m"), (2, None));
     let one = [Stand::NONE];
-    let bodies = Bodies::default()
-        .and_standing("l", [(0, "m", &body, &one[..]), (1, "m", &moved, &one[..])]);
+    let bodies = Bodies::default().and_standing(
+        "l",
+        [
+            (0, "m", &body, Cow::Borrowed(&one[..])),
+            (1, "m", &moved, Cow::Borrowed(&one[..])),
+        ],
+    );
     let p = prepare(&j, 0, &bodies).unwrap();
     let said: Vec<(usize, usize)> = p.pieces.iter().map(|q| (q.part, q.copy)).collect();
     assert_eq!(said, [(0, 0), (1, 1)]);
@@ -324,8 +334,13 @@ fn a_model_laid_twice_in_a_layout_stands_twice() {
         dvec3(5.0, 0.0, 10.0),
         dvec3(15.0, 20.0, 15.0),
     ));
-    let bodies =
-        Bodies::default().and_standing("l", [(0, "m", &body, &one[..]), (1, "m", &over, &one[..])]);
+    let bodies = Bodies::default().and_standing(
+        "l",
+        [
+            (0, "m", &body, Cow::Borrowed(&one[..])),
+            (1, "m", &over, Cow::Borrowed(&one[..])),
+        ],
+    );
     let e = prepare(&j, 0, &bodies).unwrap_err();
     assert!(
         matches!(
@@ -341,8 +356,13 @@ fn a_model_laid_twice_in_a_layout_stands_twice() {
     assert!(e.to_string().contains("'m' and 'm (2)'"), "{e}");
 
     // A work zero on a point of it is no one place.
-    let bodies = Bodies::default()
-        .and_standing("l", [(0, "m", &body, &one[..]), (1, "m", &moved, &one[..])]);
+    let bodies = Bodies::default().and_standing(
+        "l",
+        [
+            (0, "m", &body, Cow::Borrowed(&one[..])),
+            (1, "m", &moved, Cow::Borrowed(&one[..])),
+        ],
+    );
     j.setups[0].origin = Origin::Point {
         point: PointRef {
             model: "m".into(),
@@ -357,4 +377,44 @@ fn a_model_laid_twice_in_a_layout_stands_twice() {
         matches!(e, PrepareError::NotOnce { ref model, copies: 2 } if model == "m"),
         "{e:?}"
     );
+}
+
+/// A part repeated in a grid (decision 0114) stands a copy at each place of
+/// it, row by row along Y and each row along X, each copy its size and the
+/// gap from the one before; the stock round the models is round them all.
+/// Repeated once each way, it stands as a part not repeated does, where it
+/// is.
+#[test]
+fn a_part_repeated_in_a_grid_stands_a_copy_at_each_place_of_it() {
+    let body = Body::derived(brick());
+    let mut j = job_at(&[([0.0; 3], UP)]);
+    j.layouts[0].parts[0].repeat = Repeat {
+        across: 3,
+        down: 2,
+        gap: 5.0,
+    };
+    let arrangement = Arrangement::default();
+    let bodies = Bodies::arranged([(0, "m", &body, &j.layouts[0].parts[0])], &arrangement, "l");
+    let p = prepare(&j, 0, &bodies).unwrap();
+    let at: Vec<(usize, DVec3)> = p.pieces.iter().map(|q| (q.copy, q.stand.offset)).collect();
+    assert_eq!(
+        at,
+        [
+            (0, dvec3(0.0, 0.0, 0.0)),
+            (1, dvec3(15.0, 0.0, 0.0)),
+            (2, dvec3(30.0, 0.0, 0.0)),
+            (3, dvec3(0.0, 25.0, 0.0)),
+            (4, dvec3(15.0, 25.0, 0.0)),
+            (5, dvec3(30.0, 25.0, 0.0)),
+        ]
+    );
+    assert_eq!(p.pieces[0].stand, Stand::NONE);
+    assert_eq!(p.stocks[0].min, dvec3(-2.0, -2.0, 0.0));
+    assert_eq!(p.stocks[0].max, dvec3(42.0, 47.0, 6.0));
+    assert_eq!(p.part.len(), 6 * brick().len());
+
+    j.layouts[0].parts[0].repeat = Repeat::default();
+    let bodies = Bodies::arranged([(0, "m", &body, &j.layouts[0].parts[0])], &arrangement, "l");
+    let copies = bodies.part("l", 0, "m").unwrap();
+    assert!(matches!(copies.stands, Cow::Borrowed(s) if s == WHERE_IT_IS));
 }

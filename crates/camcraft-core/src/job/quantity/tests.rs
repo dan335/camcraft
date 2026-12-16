@@ -107,6 +107,7 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         "A layout" => None,
         "A layout's part" => Some((Scope::Part, vec![""], PART.into())),
         "A part's transform, given empty" => Some((Scope::Part, vec!["transform."], PART.into())),
+        "A part's repeat, given empty" => Some((Scope::Part, vec!["repeat."], PART.into())),
         // A place takes no formulas yet: this build holds it where its
         // layout is (decision 0091).
         "A setup's place" => None,

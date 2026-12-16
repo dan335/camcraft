@@ -95,6 +95,18 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
     pick, a work zero picked on it) names every time it is laid, and a face
     picked once is cut on each. A model a sheet arranges is laid in its
     layout once: the sheet lays as many copies as its part asks for.
+    A part off a sheet may repeat in a row or a grid: `repeat = { across =
+    3, down = 2, gap = 10.0 }`, its copies along X, its rows along Y (each 1
+    or more, at most 1000 copies in all) and the space between one copy and
+    the next, in mm (0 or more; 10 left out). The first copy stands where
+    the part's transform puts it; each next is the part's size as it stands
+    plus the gap further along X, and each next row as far along Y. Left out
+    it is one copy, and a job file writes nothing. Its numbers may be
+    formulas (`repeat.across`, `repeat.down`, `repeat.gap`). A stock around
+    the models is around every copy, every copy is cut, each operation over
+    all of them before the next, and a work zero picked on the model is
+    refused, as on a sheet's copies. `repeat` on a part a sheet arranges is
+    refused: the sheet lays its own copies.
   - Its **stocks** (`[[layout.stock]]`) are blocks of stock in the
     layout's coordinates, each named, the name its own in the layout: around
     models (those its `models` names, or every model of the layout when none

@@ -393,7 +393,7 @@ fn a_model_collected_from_its_body_stands_once_where_it_is() {
     let body = Body::derived(brick());
     let collected: Bodies<'_> = [("m", &body)].into_iter().collect();
     let copies = collected.part("l", 0, "m").unwrap();
-    assert_eq!(copies.stands, [Stand::NONE]);
+    assert_eq!(*copies.stands, [Stand::NONE]);
     let stood = Bodies::standing([("m", &body, &[Stand::NONE][..])]);
     let j = job(StockSpec::default());
     let (a, b) = (
@@ -625,8 +625,13 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     )
     .unwrap();
     assert_eq!(arrangement.stands("l", "big"), Some(&[][..]), "too large");
-    let at = |n: &str| j.layouts[0].parts_of(n).next().unwrap().0;
-    let bodies = Bodies::arranged(loaded.map(|(n, b)| (at(n), n, b)), &arrangement, "l");
+    let layout = &j.layouts[0];
+    let at = |n: &str| layout.parts_of(n).next().unwrap().0;
+    let bodies = Bodies::arranged(
+        loaded.map(|(n, b)| (at(n), n, b, &layout.parts[at(n)])),
+        &arrangement,
+        "l",
+    );
     let p = prepare(&j, 0, &bodies).unwrap();
 
     assert_eq!(p.stocks[0].min, dvec3(100.0, 50.0, -18.0));

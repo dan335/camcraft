@@ -460,6 +460,38 @@ pub enum JobError {
         /// Which operation, as `setup/operation`.
         op: String,
     },
+    /// A part a sheet arranges is repeated as well: the sheet lays its
+    /// copies itself.
+    #[error(
+        "layout '{layout}' repeats model '{model}', which stock '{stock}' arranges: a sheet lays \
+         its own copies; give the model more copies on the sheet, or take it off the sheet to \
+         repeat it"
+    )]
+    RepeatOnSheet {
+        /// The layout.
+        layout: String,
+        /// The model.
+        model: String,
+        /// The sheet.
+        stock: String,
+    },
+    /// A part repeated no times across or down, or more than
+    /// [`MOST_COPIES`] times in all.
+    #[error(
+        "layout '{layout}' repeats model '{model}' {across} across and {down} down: each is at \
+         least 1, and together at most {} copies",
+        MOST_COPIES
+    )]
+    RepeatCopies {
+        /// The layout.
+        layout: String,
+        /// The model.
+        model: String,
+        /// Copies along X.
+        across: u32,
+        /// Rows along Y.
+        down: u32,
+    },
     /// A sheet asks for no copy of a part, or for more than a sheet lays.
     #[error(
         "stock '{stock}' asks for {copies} copies of '{model}': a model is from 1 to {} copies",

@@ -973,6 +973,9 @@ fn part_row(
             Some(sheet) => {
                 row = row.rank(Piece::new(Rank::Words(format!("on {sheet}"))));
             }
+            None if p.count() > 1 => {
+                row = row.rank(Piece::new(Rank::Words(format!("{} copies", p.count()))));
+            }
             None => {}
         }
         if let Some(ModelSlot::Loading(_)) = slot {

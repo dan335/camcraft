@@ -91,6 +91,14 @@ pub mod stock {
     );
 }
 
+/// A part of a layout's.
+pub mod part {
+    use super::*;
+
+    /// The space between a repeated part's copies: less would overlap them.
+    pub const GAP: Range = Range::AT_LEAST_ZERO;
+}
+
 /// A stock's material's.
 pub mod material {
     use super::*;

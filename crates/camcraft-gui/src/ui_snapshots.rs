@@ -2413,6 +2413,20 @@ fn model_transform() {
     doc.select(Selection::Part("block".into(), again));
     h.run_steps(4);
     shoot(&mut h, "part_duplicated");
+
+    // That one repeated, three across: its Repeat rows, its count in the
+    // tree, and its copies in a row clear of the rest.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    doc.job.layouts[0].parts[again].repeat = camcraft_core::job::Repeat {
+        across: 3,
+        down: 1,
+        gap: 10.0,
+    };
+    settle(&mut h);
+    h.state_mut()
+        .focus_for_snapshot(glam::DVec3::new(200.0, 28.0, 5.0), 260.0);
+    h.run_steps(4);
+    shoot(&mut h, "part_repeated");
 }
 
 /// Layouts at several places, in a tall and narrow window and in a wide and

@@ -10,6 +10,7 @@
 //! body is placed again only when its file or its own rotation or scale
 //! changes.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outlines, Stand, WHERE_IT_IS};
@@ -197,6 +198,18 @@ impl Document {
                     .any(|s| s.layout == layout && s.models.iter().any(|m| m == name))
             })
             .find_map(|a| a.stands(layout, name))
+    }
+
+    /// Where each copy of layout `layout`'s part `p` stands, to draw it,
+    /// `model` the part loaded: as [`Document::stands_shown`] has its
+    /// sheet's, and in its row or grid where it is repeated.
+    pub(crate) fn part_stands_shown(
+        &self,
+        layout: &str,
+        p: &LayoutPart,
+        model: &camcraft_session::Model,
+    ) -> Option<Cow<'_, [Stand]>> {
+        Some(p.stands(|| Some(model.bounds), self.stands_shown(layout, &p.model)?))
     }
 
     /// What each sheet of each layout setup `index` holds is laid from now.

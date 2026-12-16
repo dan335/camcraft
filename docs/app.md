@@ -408,7 +408,9 @@ one is and moved along X 10 mm clear of every model in the layout, at a
 whole millimetre. The tree shows the first by the model's name and the
 others numbered, *bowl*, *bowl (2)*, *bowl (3)*, each with its own panel
 and transform. A face picked on the model is cut on each. One a sheet lays
-is not laid again: Duplicate gives the sheet one more copy of it. *Take out
+is not laid again: Duplicate gives the sheet one more copy of it. A model off
+a sheet may also be repeated in a row or a grid from its panel's *Repeat*
+rows; the tree shows it once, with its count beside it, *6 copies*. *Take out
 of layout*, in the panel
 or menu of a layout's model, takes that one out of its layout and leaves the model in the
 job, in any other layout and wherever else this layout lays it; a setup that holds the layout stops naming the
@@ -557,8 +559,13 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   generating. One on an arranged sheet has no position to give: its
   panel says *placed by sheet 'sheet'* in its place, its rotation and scale
   say which way up it stands, and its copies and the turns it may take (as
-  the sheet, or its own) are on it, as they are on the sheet's panel. Under
-  them, *Duplicate*, *Take out of layout*, and which setups machine it. Where the model
+  the sheet, or its own) are on it, as they are on the sheet's panel. One
+  off a sheet has *Repeat* under its transform: *Copies across* (along X),
+  *Copies down* (rows along Y), and, where there is more than one copy,
+  *Gap*, the space between one copy and the next, 10 mm unless changed;
+  each copy stands its size and the gap from the one before, and a stock
+  round the models is round every copy. Under them, *Duplicate*, *Take out
+  of layout*, and which setups machine it. Where the model
   itself is turned or scaled, the panel says so under its heading, for
   example *This model is already turned 90° about X and scaled 2×. What you
   set here is added to that, in this layout only.*

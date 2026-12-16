@@ -50,6 +50,7 @@ mod fixtures;
 pub mod frame;
 mod memo;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
@@ -65,7 +66,8 @@ use glam::{DVec2, DVec3};
 use crate::arrange::{Arrangement, Stand, WHERE_IT_IS};
 use crate::cutter::dropcutter::DropCutter;
 use crate::job::{
-    Arranged, BoxOf, HeightContext, Job, JobError, Layout, Origin, Setup, StockDef, StockSpec,
+    Arranged, BoxOf, HeightContext, Job, JobError, Layout, LayoutPart, Origin, Setup, StockDef,
+    StockSpec,
 };
 use crate::load::Grains;
 use crate::run::StartKey;
@@ -77,15 +79,16 @@ use frame::{BadOrientation, Frame, Orientation};
 use memo::Memo;
 
 /// A model as the engine takes it: its body, and where each copy of it stands.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Copies<'a> {
     /// Its triangles and topology, in model coordinates, where its own
     /// transform places it: one body however many copies stand.
     pub body: &'a Body,
     /// Where each copy stands, in order: one, [`Stand::NONE`], for a model off
-    /// a sheet; none for one its sheet had no room for, which has nothing to
-    /// machine.
-    pub stands: &'a [Stand],
+    /// a sheet; one for each copy of a part repeated in a row or a grid
+    /// ([`LayoutPart::stands`](crate::job::LayoutPart::stands)); none for one
+    /// its sheet had no room for, which has nothing to machine.
+    pub stands: Cow<'a, [Stand]>,
 }
 
 impl Copies<'_> {
@@ -105,6 +108,15 @@ impl Copies<'_> {
 fn stood_bounds(mesh: &TriMesh, stand: &Stand) -> Option<Aabb> {
     if stand.is_none() {
         return mesh.bounds();
+    }
+    // Only moved, the box is moved: the same bit for bit, since adding the
+    // same number keeps the points' order.
+    if stand.turn.is_none() {
+        let b = mesh.bounds()?;
+        return Some(Aabb {
+            min: b.min + stand.offset,
+            max: b.max + stand.offset,
+        });
     }
     // A turn by a free angle turns the box too, so the box is the stood
     // points', not the body's box stood.
@@ -133,7 +145,7 @@ pub struct Bodies<'a> {
 
 /// One part of a layout as given: its place in the layout's list, its model,
 /// and its copies.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Given<'a> {
     part: usize,
     model: &'a str,
@@ -148,19 +160,23 @@ impl<'a> Bodies<'a> {
             layouts: BTreeMap::new(),
             everywhere: models
                 .into_iter()
-                .map(|(name, body, stands)| (name, Copies { body, stands }))
+                .map(|(name, body, stands)| {
+                    let stands = Cow::Borrowed(stands);
+                    (name, Copies { body, stands })
+                })
                 .collect(),
             files: BTreeMap::new(),
         }
     }
 
     /// The bodies `loaded` of layout `layout`'s parts, each by its place in
-    /// the layout's list and its model, each standing where `arrangement`
-    /// has it: as its sheet laid it, or once where it is for a part no sheet
-    /// arranges. A part on a sheet that was not laid stands nowhere yet, and
-    /// is left out, as a part not given is.
-    pub fn arranged(
-        loaded: impl IntoIterator<Item = (usize, &'a str, &'a Body)>,
+    /// the layout's list and its model, with the part itself, each standing
+    /// where `arrangement` has it: as its sheet laid it, in its row or grid
+    /// for a part repeated, or once where it is for any other. A part on a
+    /// sheet that was not laid stands nowhere yet, and is left out, as a
+    /// part not given is.
+    pub fn arranged<'p>(
+        loaded: impl IntoIterator<Item = (usize, &'a str, &'a Body, &'p LayoutPart)>,
         arrangement: &'a Arrangement,
         layout: &str,
     ) -> Self {
@@ -170,15 +186,15 @@ impl<'a> Bodies<'a> {
     /// The same, with layout `layout`'s parts added: for a setup that holds
     /// several layouts.
     #[must_use]
-    pub fn and_arranged(
+    pub fn and_arranged<'p>(
         self,
-        loaded: impl IntoIterator<Item = (usize, &'a str, &'a Body)>,
+        loaded: impl IntoIterator<Item = (usize, &'a str, &'a Body, &'p LayoutPart)>,
         arrangement: &'a Arrangement,
         layout: &str,
     ) -> Self {
-        let parts = loaded.into_iter().filter_map(|(part, name, body)| {
-            let stands = arrangement.stands(layout, name)?;
-            Some((part, name, body, stands))
+        let parts = loaded.into_iter().filter_map(|(part, name, body, p)| {
+            let laid = arrangement.stands(layout, name)?;
+            Some((part, name, body, p.stands(|| body.mesh().bounds(), laid)))
         });
         self.and_standing(layout, parts)
     }
@@ -191,7 +207,7 @@ impl<'a> Bodies<'a> {
     pub fn and_standing(
         mut self,
         layout: &str,
-        parts: impl IntoIterator<Item = (usize, &'a str, &'a Body, &'a [Stand])>,
+        parts: impl IntoIterator<Item = (usize, &'a str, &'a Body, Cow<'a, [Stand]>)>,
     ) -> Self {
         let given = self.layouts.entry(layout.to_string()).or_default();
         for (part, model, body, stands) in parts {
@@ -226,7 +242,7 @@ impl<'a> Bodies<'a> {
     /// Layout `layout`'s parts of model `name` that are loaded, in its
     /// order, each by its place in the layout's list, with its body and where
     /// its copies stand: none where none is.
-    pub fn parts_of(&self, layout: &Layout, name: &str) -> Vec<(usize, Copies<'a>)> {
+    pub fn parts_of(&self, layout: &Layout, name: &str) -> Vec<(usize, &Copies<'a>)> {
         layout
             .parts_of(name)
             .filter_map(|(i, _)| Some((i, self.part(&layout.name, i, name)?)))
@@ -237,13 +253,13 @@ impl<'a> Bodies<'a> {
     /// body and where its copies stand, if it is loaded. Where the layout
     /// was given no part of the model, every part of it is the model given
     /// for no layout in particular, if it was.
-    pub fn part(&self, layout: &str, part: usize, name: &str) -> Option<Copies<'a>> {
+    pub fn part(&self, layout: &str, part: usize, name: &str) -> Option<&Copies<'a>> {
         let given = self.layouts.get(layout).into_iter().flatten();
         let mine: Vec<&Given<'a>> = given.filter(|g| g.model == name).collect();
         if mine.is_empty() {
-            return self.everywhere.get(name).copied();
+            return self.everywhere.get(name);
         }
-        mine.into_iter().find(|g| g.part == part).map(|g| g.copies)
+        mine.into_iter().find(|g| g.part == part).map(|g| &g.copies)
     }
 
     /// A body of model `name`, as some layout given places it: for finding
@@ -254,8 +270,8 @@ impl<'a> Bodies<'a> {
             .values()
             .flatten()
             .find(|g| g.model == name)
-            .map(|g| g.copies)
-            .or_else(|| self.everywhere.get(name).copied())
+            .map(|g| &g.copies)
+            .or_else(|| self.everywhere.get(name))
             .map(|c| c.body)
     }
 

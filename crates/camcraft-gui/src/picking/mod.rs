@@ -480,7 +480,7 @@ impl Picking {
                 .flat_map(|l| {
                     l.parts.iter().enumerate().filter_map(|(i, p)| {
                         let (model, bvh) = doc.part_slot(&l.name, i, p)?.loaded()?;
-                        let stands = doc.stands_shown(&l.name, &p.model)?.to_vec();
+                        let stands = doc.part_stands_shown(&l.name, p, model)?.into_owned();
                         Some((
                             l.name.clone(),
                             i,

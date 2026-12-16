@@ -1580,11 +1580,14 @@ impl Document {
                     .into_iter()
                     .flat_map(|name| layout.parts_of(name))
                     .map(|(i, part)| {
+                        let slot = self.part_slot(&layout.name, i, part);
+                        // A part repeated stands where its body's box puts
+                        // each copy, known once it is placed.
+                        let bounds = || Some(slot?.model()?.bounds);
                         let stands = self
                             .stands_now(&layout.name, &part.model)
-                            .map(<[Stand]>::to_vec);
-                        let key = self.part_slot(&layout.name, i, part).map(ModelSlot::key);
-                        (key.cloned(), stands)
+                            .map(|laid| part.stands(bounds, laid).into_owned());
+                        (slot.map(ModelSlot::key).cloned(), stands)
                     })
                     .collect(),
             });

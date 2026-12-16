@@ -1,6 +1,6 @@
 # The defaults of job format 5
 
-What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 341 keys in all may be left out.
+What a job file of format 5 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 345 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -185,7 +185,7 @@ The file:
 
     model = "m"
 
-Its keys: model, transform, expressions, sheet, copies, turns
+Its keys: model, transform, expressions, sheet, copies, turns, repeat
 
 Reads as:
 
@@ -212,6 +212,11 @@ LayoutPart {
     sheet: None,
     copies: 1,
     turns: None,
+    repeat: Repeat {
+        across: 1,
+        down: 1,
+        gap: 10.0,
+    },
 }
 
 ## A part's transform, given empty
@@ -240,6 +245,22 @@ Transform {
         1.0,
         1.0,
     ],
+}
+
+## A part's repeat, given empty
+
+The file:
+
+    (nothing)
+
+Its keys: across, down, gap
+
+Reads as:
+
+Repeat {
+    across: 1,
+    down: 1,
+    gap: 10.0,
 }
 
 ## A stock

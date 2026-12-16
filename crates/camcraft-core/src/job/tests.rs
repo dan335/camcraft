@@ -1625,6 +1625,105 @@ fn a_setup_holds_its_layouts_at_places() {
     j.validate().unwrap();
 }
 
+/// A part repeated in a row or a grid (decision 0114): left out it is one
+/// copy and is written as nothing; given, it reads back as written, its
+/// numbers may be formulas, and its copies count where a pick must be one
+/// place; refused on a sheet, with no copy either way or more than a sheet
+/// may lay in all, and with copies closer than touching.
+#[test]
+fn a_part_repeats_in_a_row_or_a_grid() {
+    let mut j = sample();
+    assert_eq!(j.layouts[0].parts[0].repeat, Repeat::default());
+    assert!(!toml::to_string(&j).unwrap().contains("repeat"));
+    j.layouts[0].parts[0].repeat = Repeat {
+        across: 3,
+        down: 2,
+        gap: 4.5,
+    };
+    j.validate().unwrap();
+    assert_eq!(j.layouts[0].copies("part"), (6, None));
+    let written = toml::to_string(&j).unwrap();
+    assert!(
+        written.contains("[layout.part.repeat]\nacross = 3\ndown = 2\ngap = 4.5\n"),
+        "{written}"
+    );
+    assert_eq!(toml::from_str::<Job>(&written).unwrap(), j);
+    let part: LayoutPart = toml::from_str("model = \"part\"\nrepeat = { across = 4 }").unwrap();
+    assert_eq!(
+        part.repeat,
+        Repeat {
+            across: 4,
+            ..Repeat::default()
+        }
+    );
+
+    // Its numbers from formulas.
+    j.layouts[0].parts[0]
+        .expressions
+        .insert("repeat.across".into(), "2 + 3".into());
+    j.layouts[0].parts[0]
+        .expressions
+        .insert("repeat.gap".into(), "1.5 * 2".into());
+    assert_eq!(j.work_out_expressions(), []);
+    assert_eq!(
+        j.layouts[0].parts[0].repeat,
+        Repeat {
+            across: 5,
+            down: 2,
+            gap: 3.0
+        }
+    );
+    j.layouts[0].parts[0].expressions.clear();
+
+    // A work zero picked on it is no one place.
+    j.setups[0].origin = Origin::Point {
+        point: PointRef {
+            model: "part".into(),
+            snap: Snap::Vertex,
+            index: 0,
+            at: [0.0; 3],
+        },
+        offset: [0.0; 3],
+    };
+    let layout = j.layouts[0].name.clone();
+    assert_eq!(
+        j.validate().unwrap_err(),
+        JobError::ZeroOnCopies {
+            setup: "top".into(),
+            model: "part".into(),
+            copies: 10,
+            how: format!("layout '{layout}' holds 10 copies of")
+        }
+    );
+    j.setups[0].origin = Origin::default();
+
+    let refused = |r: Repeat| {
+        let mut j = j.clone();
+        j.layouts[0].parts[0].repeat = r;
+        j.validate().unwrap_err().to_string()
+    };
+    for (across, down) in [(0, 1), (1, 0), (1001, 1), (40, 26)] {
+        let e = refused(Repeat {
+            across,
+            down,
+            ..Repeat::default()
+        });
+        assert!(e.contains("at most 1000 copies"), "{e}");
+    }
+    let mut most = j.clone();
+    most.layouts[0].parts[0].repeat = Repeat {
+        across: 40,
+        down: 25,
+        gap: 0.0,
+    };
+    most.validate().unwrap();
+    let e = refused(Repeat {
+        gap: -0.5,
+        ..Repeat::default()
+    });
+    assert!(e.contains("repeat.gap"), "{e}");
+}
+
 /// A setup that holds two layouts machines the parts of either, and its
 /// stocks, at every place, are of one material.
 #[test]

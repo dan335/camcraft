@@ -48,6 +48,16 @@ where the other stands, and a work zero picked on a model laid twice is
 refused, since it is no one place. A model a sheet lays is still on it once:
 the sheet's copies repeat it. No program changes.
 
+**A model can repeat in a row or a grid.** A layout's model that no sheet
+lays has *Repeat* on its panel: *Copies across*, *Copies down* and the *Gap*
+between them, 10 mm to start with. Each copy stands its own size and the gap
+from the one before, the stock round the models grows round all of them,
+and each operation cuts every copy before the next one starts. The tree
+shows the model once, with its count beside it. In the job file it is
+`repeat = { across = 3, down = 2, gap = 10.0 }` on the `[[layout.part]]`,
+and its numbers can be formulas. A job that repeats nothing posts the same
+programs as before.
+
 **A new job opens on Models.** A new job opened with its setup selected and
 the view saying "It can't be arranged. Its panel shows why", which said
 nothing of what to do. It now opens with Models selected, whose panel says

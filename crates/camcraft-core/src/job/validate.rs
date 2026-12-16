@@ -6,8 +6,8 @@ use super::entries::{self, Entry};
 use super::limits;
 use super::{
     Arranged, Boundary, CutDirection, Depths, ExpressionOf, FixedBox, Grain, JOB_VERSION, Job,
-    JobError, Layout, Machine, Material, Operation, Origin, Retraction, Rotation, StockSpec,
-    StockToLeave, StrategySpec, SurfaceAction, ToolSpec, Transform,
+    JobError, Layout, MOST_COPIES, Machine, Material, Operation, Origin, Repeat, Retraction,
+    Rotation, StockSpec, StockToLeave, StrategySpec, SurfaceAction, ToolSpec, Transform,
 };
 use crate::must::FINITE;
 
@@ -271,6 +271,13 @@ impl Job {
                             step,
                         )?;
                     }
+                    if part.repeat != Repeat::default() {
+                        return Err(JobError::RepeatOnSheet {
+                            layout: of.clone(),
+                            model: part.model.clone(),
+                            stock: sheet.clone(),
+                        });
+                    }
                     if part.transform.position.iter().any(|v| *v != 0.0) {
                         return Err(JobError::PlacedBySheet {
                             model: part.model.clone(),
@@ -285,7 +292,24 @@ impl Job {
                         model: part.model.clone(),
                     });
                 }
-                None => {}
+                None => {
+                    let r = &part.repeat;
+                    if r.across == 0
+                        || r.down == 0
+                        || u64::from(r.across) * u64::from(r.down) > u64::from(MOST_COPIES)
+                    {
+                        return Err(JobError::RepeatCopies {
+                            layout: of.clone(),
+                            model: part.model.clone(),
+                            across: r.across,
+                            down: r.down,
+                        });
+                    }
+                    limits::part::GAP.check(
+                        format!("layout '{of}' part '{}'.repeat.gap", part.model),
+                        r.gap,
+                    )?;
+                }
             }
         }
         let mut names = BTreeSet::new();

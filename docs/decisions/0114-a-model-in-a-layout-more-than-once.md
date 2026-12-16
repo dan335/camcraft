@@ -65,6 +65,30 @@ not offered: two models of the same file do that, as before.
   stands twice and is refused, saying that the layout holds two copies.
   `MorphOnCopies` counts every part.
 
+### A part repeated in a row or a grid
+
+A part off a sheet has `repeat`: its copies across (along X), its rows down
+(along Y) and the gap between one copy and the next. Each copy is the part
+moved, never turned: the first where the part's transform puts it, each next
+along X by the part's size as it stands plus the gap, each next row along Y
+the same. They are `Stand`s like a sheet's copies, filled into the same list
+of where copies stand, so everything that already counts, merges, picks and
+cuts a sheet's copies does the same to these: a stock around the models
+grows round every copy, a face picked once is cut on each, each operation
+cuts every copy before the next starts, and a work zero on a point of the
+model is refused. One copy each way is the part as before, its one copy
+standing where it is bit for bit, and is left out of the file.
+
+The pitch comes from the part's box as it stands, not a number a person
+types, so a part turned or scaled keeps its gap. A gap is what a person sees
+on the board between the pieces, and what leaves room for the cutter
+between them.
+
+Refused: `repeat` on a part a sheet arranges (`RepeatOnSheet`: the sheet
+lays its own copies); copies across or down below 1, or more than
+`MOST_COPIES` (1000) in all (`RepeatCopies`); a gap below 0, which would
+overlap the copies.
+
 ### In the app
 
 A model laid in a layout is a row of the tree for each part. The first part
@@ -88,11 +112,19 @@ placed again; an undo or a redo that adds or removes parts does the same.
   as Duplicate does.
 - **Take out of layout** takes out that part alone; the model leaves the
   layout's stocks and the setups' lists only with its last part.
+- A part off a sheet has **Repeat** rows on its panel: *Copies across*,
+  *Copies down* and, once there is more than one copy, *Gap* (1, 1 and
+  10 mm to start with). The tree shows the part once, with its count beside
+  it (*6 copies*). Duplicate sets the new part clear of every copy.
+  Putting a repeated part on a sheet takes its repeat away: the sheet lays
+  its copies.
 - Each is one step to undo.
 
 ## Not done
 
 - A setup's `models` or a pick naming one part of a model and not the
   others.
+- A row at an angle, copies turned one from the next, or a pattern round a
+  centre.
 - Moving the job file from names to ids. Names are the keys throughout the
   file because it is read and written by hand; a part needs neither.

@@ -439,3 +439,42 @@ fn a_model_is_laid_twice_in_one_layout() {
     let e = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap_err();
     assert!(e.to_string().contains("'p (2)' and 'p (3)'"), "{e}");
 }
+
+/// A model repeated in a row (decision 0114) stands a copy at each place of
+/// the row, as the setup lays it out; duplicated, the new part goes clear of
+/// the whole row; and put on a sheet, its row goes, the sheet laying its
+/// copies.
+#[test]
+fn a_model_repeated_in_a_row() {
+    let (mut doc, _) = plate();
+    load_all(&mut doc);
+    doc.job.layouts[0].parts[0].repeat = camcraft_core::job::Repeat {
+        across: 3,
+        down: 1,
+        gap: 5.0,
+    };
+    doc.checkpoint();
+    let one = doc.part_model("Layout 1", 0).unwrap().bounds;
+    let bodies = doc.bodies_of_setup(0);
+    let copies = bodies.part("Layout 1", 0, "p").unwrap();
+    assert_eq!(copies.stands.len(), 3);
+    let p = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap();
+    assert_eq!(p.pieces.len(), 3);
+    let row_end = one.max.x + 2.0 * (one.extent().x + 5.0);
+
+    assert_eq!(doc.duplicate_part("Layout 1", 0), Some(1));
+    doc.checkpoint();
+    load_all(&mut doc);
+    let next = doc.part_model("Layout 1", 1).unwrap().bounds;
+    assert!(
+        next.min.x - row_end >= PLACE_GAP - 1e-9,
+        "{next:?} {row_end}"
+    );
+    assert_eq!(doc.job.layouts[0].parts[1].repeat.across, 3, "a copy of it");
+
+    let p = &mut doc.job.layouts[0].parts[0];
+    p.expressions.insert("repeat.gap".into(), "2 * 3".into());
+    crate::document::put_on_sheet(p, "Stock 1");
+    assert_eq!(p.repeat, camcraft_core::job::Repeat::default());
+    assert!(p.expressions.is_empty());
+}

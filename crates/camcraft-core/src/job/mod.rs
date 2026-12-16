@@ -214,7 +214,7 @@ pub use geometry::{
     SurfaceGroup, Surfaces,
 };
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
-pub use layout::{Layout, LayoutPart, LayoutPlace};
+pub use layout::{Layout, LayoutPart, LayoutPlace, Repeat};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction, SLOT_RAMP_STEPDOWN};
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};

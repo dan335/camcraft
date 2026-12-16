@@ -516,12 +516,8 @@ impl Document {
                 layout,
                 parts.iter().enumerate().filter_map(|(i, p)| {
                     let m = self.part_slot(layout, i, p)?.model()?;
-                    Some((
-                        i,
-                        p.model.as_str(),
-                        &m.body,
-                        self.stands_shown(layout, &p.model)?,
-                    ))
+                    let stands = self.part_stands_shown(layout, p, m)?;
+                    Some((i, p.model.as_str(), &m.body, stands))
                 }),
             )
             .with_files(
@@ -546,12 +542,8 @@ impl Document {
                 &l.name,
                 l.parts.iter().enumerate().filter_map(|(i, p)| {
                     let m = self.part_slot(&l.name, i, p)?.model()?;
-                    Some((
-                        i,
-                        p.model.as_str(),
-                        &m.body,
-                        self.stands_shown(&l.name, &p.model)?,
-                    ))
+                    let stands = self.part_stands_shown(&l.name, p, m)?;
+                    Some((i, p.model.as_str(), &m.body, stands))
                 }),
             );
         }

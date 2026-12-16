@@ -556,13 +556,13 @@ impl<'a> Models<'a> {
             .unwrap_or_default()
         {
             // Named by the files' own names, which live as long as the bodies.
-            let parts: Vec<(usize, &'a str, &'a Body)> = l
+            let parts: Vec<(usize, &'a str, &'a Body, &LayoutPart)> = l
                 .parts
                 .iter()
                 .enumerate()
                 .filter_map(|(i, p)| {
                     let body = &self.part(&l.name, i, p)?.body;
-                    Some((i, *self.files.get_key_value(p.model.as_str())?.0, body))
+                    Some((i, *self.files.get_key_value(p.model.as_str())?.0, body, p))
                 })
                 .collect();
             bodies = bodies.and_arranged(parts, self.arrangement, &l.name);

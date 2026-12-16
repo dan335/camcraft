@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 
 use camcraft_core::job::limits::model as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{ExpressionOf, LayoutPart, LengthUnit, ModelDef, Setup, Transform};
+use camcraft_core::job::{
+    ExpressionOf, LayoutPart, LengthUnit, ModelDef, Repeat, Setup, Transform,
+};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
@@ -851,8 +853,12 @@ pub(super) fn part(
             m,
             ((layout, &label), sheet.as_deref()),
             (t, kept),
-            formulas,
+            formulas.clone(),
         );
+        if sheet.is_none() {
+            ui.add_space(theme::SPACE_3);
+            repeat(ui, m, p, formulas);
+        }
     }
     ui.add_space(theme::SPACE_3);
     let slot = doc
@@ -1002,6 +1008,47 @@ fn on_sheet(
         }
     });
     d.apply(p);
+}
+
+/// How part `p`, off a sheet, is repeated in a row or a grid: its copies
+/// across and down, and, where there is more than one, the gap between them
+/// ([decision 0114]). One copy each way is a part as the file leaves it.
+///
+/// [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
+fn repeat(
+    ui: &mut egui::Ui,
+    m: Measure,
+    p: &mut LayoutPart,
+    formulas: crate::ui::formulas::Formulas,
+) {
+    use camcraft_core::job::limits;
+    ui.label(widgets::section_label("Repeat"));
+    ui.add_space(theme::SPACE_2);
+    let (r, kept) = (&mut p.repeat, &mut p.expressions);
+    let mut d = Form::of(&*r, &Repeat::default()).formulas_kept(formulas, kept, "repeat.");
+    form(ui, "repeat", |ui| {
+        d.row(ui, &topics::ACROSS, "across", |ui| {
+            ui.add(
+                m.field(&mut r.across, Quantity::Count)
+                    .within(limits::stock::COPIES),
+            );
+        });
+        d.row(ui, &topics::DOWN, "down", |ui| {
+            ui.add(
+                m.field(&mut r.down, Quantity::Count)
+                    .within(limits::stock::COPIES),
+            );
+        });
+        if r.count() > 1 {
+            d.row(ui, &topics::GAP, "gap", |ui| {
+                ui.add(
+                    m.field(&mut r.gap, Quantity::Length)
+                        .within(limits::part::GAP),
+                );
+            });
+        }
+    });
+    d.apply_kept(r, kept);
 }
 
 /// Where layout `layout`'s part of model `name` sits: its position, its

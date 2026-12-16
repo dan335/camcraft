@@ -59,7 +59,7 @@ use std::fmt;
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
     Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Machine, Material, ModelDef,
-    Operation, Origin, Rotation, Setup, StockSpec, ToolSpec, Transform,
+    Operation, Origin, Repeat, Rotation, Setup, StockSpec, ToolSpec, Transform,
 };
 use camcraft_core::run::{
     grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
@@ -200,8 +200,17 @@ struct PartGiven<'a> {
     sheet: Option<&'a str>,
     copies: u32,
     turns: Option<&'a Rotation>,
+    /// Its row or grid, left out where it is one copy, as a job file leaves
+    /// it out, so a key made before parts repeated is the same.
+    #[serde(skip_serializing_if = "is_one_copy")]
+    repeat: &'a Repeat,
     /// Each copy's turn in degrees and its offset.
     stands: Option<Vec<[f64; 4]>>,
+}
+
+/// Whether `r` is a part's one copy, as a job file leaves it out.
+fn is_one_copy(r: &&Repeat) -> bool {
+    **r == Repeat::default()
 }
 
 impl<'a> PartGiven<'a> {
@@ -214,6 +223,7 @@ impl<'a> PartGiven<'a> {
             sheet,
             copies,
             turns,
+            repeat,
         } = part;
         let stands = models.arrangement().stands(layout, model).map(|stands| {
             stands
@@ -227,6 +237,7 @@ impl<'a> PartGiven<'a> {
             sheet: sheet.as_deref(),
             copies: *copies,
             turns: turns.as_ref(),
+            repeat,
             stands,
         }
     }

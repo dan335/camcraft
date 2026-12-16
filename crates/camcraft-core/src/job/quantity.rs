@@ -96,6 +96,9 @@ const PART: &[(&str, Quantity)] = &[
     ("transform.scale", Ratio),
     ("copies", Count),
     ("turns.step", Angle),
+    ("repeat.across", Count),
+    ("repeat.down", Count),
+    ("repeat.gap", Length),
 ];
 
 /// A stock's, of each kind. Not its material's.

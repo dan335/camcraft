@@ -565,9 +565,11 @@ impl Document {
             return Some(index);
         }
         let own = self.part_model(layout, index)?.bounds;
-        let right = (0..l.parts.len())
-            .filter(|&i| l.parts.get(i).is_some_and(|p| p.sheet.is_none()))
-            .map(|i| self.part_model(layout, i).map(|m| m.bounds.max.x))
+        // Clear of every copy of every part off a sheet, each repeated
+        // across as far as it is.
+        let right = (l.parts.iter().enumerate())
+            .filter(|(_, p)| p.sheet.is_none())
+            .map(|(i, p)| Some(p.repeat.bounds(&self.part_model(layout, i)?.bounds).max.x))
             .collect::<Option<Vec<f64>>>()?
             .into_iter()
             .fold(own.max.x, f64::max);
@@ -790,14 +792,15 @@ impl Document {
     }
 }
 
-/// Part `p` put on sheet `sheet`, which places it: a position would do
-/// nothing, and the job refuses one, so its position and its formulas go,
-/// with the same edit.
+/// Part `p` put on sheet `sheet`, which places it: a position or a row of
+/// copies would do nothing, and the job refuses either, so they and their
+/// formulas go, with the same edit; the sheet lays its copies.
 pub fn put_on_sheet(p: &mut LayoutPart, sheet: &str) {
     p.sheet = Some(sheet.to_string());
     p.transform.position = [0.0; 3];
+    p.repeat = camcraft_core::job::Repeat::default();
     p.expressions
-        .retain(|k, _| !k.starts_with("transform.position."));
+        .retain(|k, _| !k.starts_with("transform.position.") && !k.starts_with("repeat."));
 }
 
 /// The name the tree gives `layout`'s part at `index`, of model `model`:

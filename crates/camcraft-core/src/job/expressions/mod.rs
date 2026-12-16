@@ -476,6 +476,14 @@ impl Keeps for LayoutPart {
         if self.sheet.is_some() && !t.contains_key("copies") {
             t.insert("copies".into(), Toml::Integer(i64::from(self.copies)));
         }
+        // Left out as one copy, it is there for a formula to set, off a
+        // sheet.
+        if self.sheet.is_none() && !t.contains_key("repeat") {
+            t.insert(
+                "repeat".into(),
+                Toml::Table(Table::try_from(self.repeat).ok()?),
+            );
+        }
         Some(t)
     }
 }

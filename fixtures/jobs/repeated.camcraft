@@ -1,0 +1,78 @@
+# One model repeated in a row (decision 0114): the boss with an oval
+# pocket in its top (fixtures/stl/README.md), three copies across, 12 mm
+# apart, in one block round all three. Roughed with a 6 mm flat, then its
+# walls cut with a 3 mm flat: each operation cuts every copy before the
+# next starts, so the one program changes tool once. Whole programs posted from
+# this job are held byte for byte (crates/camcraft-session/src/golden.rs).
+
+version = 5
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 25.0
+comment = "6mm flat"
+
+[tools.flat-3]
+kind = "flat"
+diameter = 3.0
+number = 2
+rpm = 20000
+flute_length = 16.0
+shank_diameter = 3.0
+stickout = 22.0
+comment = "3mm flat"
+
+[[model]]
+name = "boss"
+path = "../stl/boss-pocket.stl"
+units = "mm"
+
+[[layout]]
+name = "row"
+
+[[layout.part]]
+model = "boss"
+repeat = { across = 3, gap = 12.0 }
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [6.0, 6.0, 1.0]
+below = 2.0
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "row"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.2 } }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-3"
+passes = { stepdown = 2.0, feed = 1000.0 }
+
+# One program for the setup, the tool changed inside it.
+[[output]]
+name = "masso"
+machine = "router"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[machines.router]
+post = "masso"

@@ -235,6 +235,7 @@ fn record() -> Record {
     r.probe::<super::Layout>("A layout", "name = \"l\"");
     r.probe::<super::LayoutPart>("A layout's part", "model = \"m\"");
     r.probe::<Transform>("A part's transform, given empty", "");
+    r.probe::<super::Repeat>("A part's repeat, given empty", "");
     r.probe::<super::StockDef>("A stock", "name = \"s\"\nkind = \"around-models\"");
     r.probe::<super::Material>("A stock's material, its kind alone", "kind = \"hardwood\"");
     every_variant::<StockSpec>(

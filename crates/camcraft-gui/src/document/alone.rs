@@ -17,6 +17,7 @@
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 //! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use camcraft_core::arrange::{Stand, WHERE_IT_IS};
@@ -290,10 +291,9 @@ impl Document {
             .parts
             .iter()
             .enumerate()
-            .map(|(i, p)| {
-                let model = self.alone_body(&showing, i, p).map_or(0, |m| m.0);
-                let stands = self.alone_stands(&showing, &p.model).to_vec();
-                (model, stands)
+            .map(|(i, p)| match self.alone_body(&showing, i, p) {
+                Some((model, body)) => (model, self.alone_stands(&showing, p, body).into_owned()),
+                None => (0, Vec::new()),
             })
             .collect();
         let from = (job, loaded);
@@ -316,7 +316,7 @@ impl Document {
                         i,
                         p.model.as_str(),
                         body,
-                        self.alone_stands(&showing, &p.model),
+                        self.alone_stands(&showing, p, body),
                     ))
                 }),
             )
@@ -417,13 +417,21 @@ impl Document {
         Some((Arc::as_ptr(model) as usize, &model.body))
     }
 
-    /// Where the copies of model `model` stand in what is shown alone,
-    /// `showing`: as its layout's sheet lays them, or, for a model alone,
-    /// where it is.
-    fn alone_stands(&self, showing: &Showing, model: &str) -> &[Stand] {
+    /// Where the copies of part `p`, of body `body`, stand in what is shown
+    /// alone, `showing`: as its layout's sheet lays them or its row or grid
+    /// repeats them, or, for a model alone, where it is.
+    fn alone_stands(
+        &self,
+        showing: &Showing,
+        p: &LayoutPart,
+        body: &camcraft_geom::topology::Body,
+    ) -> Cow<'_, [Stand]> {
         match showing {
-            Showing::Layout(l) => self.stands_shown(l, model).unwrap_or(&[]),
-            _ => WHERE_IT_IS,
+            Showing::Layout(l) => p.stands(
+                || body.mesh().bounds(),
+                self.stands_shown(l, &p.model).unwrap_or(&[]),
+            ),
+            _ => Cow::Borrowed(WHERE_IT_IS),
         }
     }
 }

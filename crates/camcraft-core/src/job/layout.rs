@@ -16,12 +16,16 @@
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 //! [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use camcraft_geom::mesh::Aabb;
+use glam::{DVec3, dvec3};
 use serde::{Deserialize, Serialize};
 
 use super::model::{Rotation, Transform, is_one, one};
 use super::{StockDef, StockSpec, is_default};
+use crate::arrange::{Stand, WHERE_IT_IS};
 use crate::setup::frame::Orientation;
 
 /// Material and the parts laid out in it.
@@ -232,6 +236,78 @@ pub struct LayoutPart {
     /// grain, where it must run one way. `None` for the sheet's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns: Option<Rotation>,
+    /// Its copies in a row or a grid, off a sheet: one copy, left out.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub repeat: Repeat,
+}
+
+/// A part repeated in a row along X, or in a grid, the gap apart
+/// ([decision 0114]): the first copy where its transform puts it, each next
+/// along X its size as it stands and the gap further on, and each next row
+/// along Y the same. A copy is the part moved, never turned.
+///
+/// [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Repeat {
+    /// How many copies along X, from 1.
+    pub across: u32,
+    /// How many rows of them along Y, from 1.
+    pub down: u32,
+    /// The space between one copy and the next, mm, 0 or more.
+    pub gap: f64,
+}
+
+impl Default for Repeat {
+    /// One copy, and 10 mm between copies where there are more.
+    fn default() -> Self {
+        Self {
+            across: 1,
+            down: 1,
+            gap: 10.0,
+        }
+    }
+}
+
+impl Repeat {
+    /// How many copies: across times down.
+    pub fn count(&self) -> u32 {
+        self.across.saturating_mul(self.down)
+    }
+
+    /// How far each copy is from the one before it along X and along Y,
+    /// for a part of box `bounds` as it stands: its size and the gap.
+    fn pitch(&self, bounds: &Aabb) -> DVec3 {
+        let size = bounds.extent();
+        dvec3(size.x + self.gap, size.y + self.gap, 0.0)
+    }
+
+    /// Where each copy of a part of box `bounds` stands, row by row along
+    /// Y, each row along X: the first where the part is.
+    pub fn stands(&self, bounds: &Aabb) -> Vec<Stand> {
+        let pitch = self.pitch(bounds);
+        (0..self.down)
+            .flat_map(|row| (0..self.across).map(move |col| (col, row)))
+            .map(|(col, row)| Stand {
+                offset: dvec3(f64::from(col) * pitch.x, f64::from(row) * pitch.y, 0.0),
+                ..Stand::NONE
+            })
+            .collect()
+    }
+
+    /// The box round every copy of a part of box `bounds`.
+    pub fn bounds(&self, bounds: &Aabb) -> Aabb {
+        let pitch = self.pitch(bounds);
+        let far = dvec3(
+            f64::from(self.across.saturating_sub(1)) * pitch.x,
+            f64::from(self.down.saturating_sub(1)) * pitch.y,
+            0.0,
+        );
+        Aabb {
+            min: bounds.min,
+            max: bounds.max + far,
+        }
+    }
 }
 
 impl LayoutPart {
@@ -244,13 +320,37 @@ impl LayoutPart {
             sheet: None,
             copies: 1,
             turns: None,
+            repeat: Repeat::default(),
         }
     }
 
     /// How many copies of it stand: as many as it asks its sheet for, or
-    /// one off a sheet.
+    /// as many as it repeats off a sheet.
     pub fn count(&self) -> u32 {
-        if self.sheet.is_some() { self.copies } else { 1 }
+        if self.sheet.is_some() {
+            self.copies
+        } else {
+            self.repeat.count()
+        }
+    }
+
+    /// Where each of its copies stands: repeated in a row or a grid off a
+    /// sheet, `bounds` the box of its body as it stands, worked out only
+    /// then; otherwise as `laid` says, its sheet's copies or the one where
+    /// it is. One copy is `laid` itself, so a part not repeated stands bit
+    /// for bit as before.
+    pub fn stands<'s>(
+        &self,
+        bounds: impl FnOnce() -> Option<Aabb>,
+        laid: &'s [Stand],
+    ) -> Cow<'s, [Stand]> {
+        if self.sheet.is_some() || self.repeat.count() <= 1 {
+            return Cow::Borrowed(laid);
+        }
+        match bounds() {
+            Some(b) => Cow::Owned(self.repeat.stands(&b)),
+            None => Cow::Borrowed(WHERE_IT_IS),
+        }
     }
 
     /// Model `model` as a part sheet `sheet` arranges: one copy, turned as

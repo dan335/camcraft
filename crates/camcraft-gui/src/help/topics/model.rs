@@ -38,6 +38,12 @@ topics! {
         "Grows or shrinks the model the same every way. Use it for a file drawn at the wrong size. 1× is the size in its file. Every layout sees it scaled.";
     PART: "Part",
         "Which part of its file this model is, counted in the file's order. The rest of the file is left out.";
+    ACROSS: "Copies across",
+        "How many copies of this model stand in a row along X. Each copy is cut the same way. What you pick on one copy is picked on every copy.";
+    DOWN: "Copies down",
+        "How many rows of copies stand along Y. Each row has as many copies as the first.";
+    GAP: "Gap",
+        "The space between one copy and the next, along X and along Y. A gap of 0 leaves the copies touching.";
     FACE_UP: "Face up",
         "Click a flat face in the view to turn it up. The model's middle keeps its X and Y, and its lowest point keeps its height. Esc stops.";
     FACE_DOWN: "Face down",
