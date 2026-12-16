@@ -1176,3 +1176,42 @@ fn a_sloping_move_is_its_samples_stamped_in_turn() {
     check(&Ball(1.7));
     check(&Flat(1.2));
 }
+
+/// What stands of a block (decision 0108): uncut, its box is the block's;
+/// with a slot cut down its middle to 2 mm above its bottom, the box is
+/// as high as before, its top still reaches the level it was at outside
+/// the slot, and the slot's columns do not; cut off whole at one end, the
+/// box stops where the stock does, within a cell.
+#[test]
+fn what_stands_of_a_block_is_measured() {
+    let (lo, hi, top, floor) = (dvec2(0.0, 0.0), dvec2(20.0, 10.0), 6.0, -1.0);
+    let mut s = Stock::from_boxes(&[(lo, hi, top)], floor, 0.5).unwrap();
+    let (min, max) = s.material_within(lo, hi, 0.0).unwrap();
+    assert_eq!((min, max), (dvec3(0.0, 0.0, 0.0), dvec3(20.0, 10.0, 6.0)));
+    let (reach, of) = s.reaching(lo, hi, top - 0.05);
+    assert!(reach == of && of > 0, "{reach} of {of}");
+
+    let cut = |s: &mut Stock, from: glam::DVec3, to: glam::DVec3| {
+        let moves = [(from, MoveClass::Rapid), (to, MoveClass::MayCut)].map(|(to, class)| {
+            SimMove {
+                to,
+                class,
+                arc: None,
+            }
+        });
+        s.apply(&moves, &Flat(2.0));
+    };
+    cut(&mut s, dvec3(10.0, -5.0, 2.0), dvec3(10.0, 15.0, 2.0));
+    let (min, max) = s.material_within(lo, hi, 0.0).unwrap();
+    assert_eq!((min, max), (dvec3(0.0, 0.0, 0.0), dvec3(20.0, 10.0, 6.0)));
+    let (reach, of) = s.reaching(lo, hi, top - 0.05);
+    assert!(reach < of && reach > of / 2, "{reach} of {of}");
+    assert_eq!(s.reaching(dvec2(9.5, 0.0), dvec2(10.5, 10.0), top - 0.05).0, 0);
+
+    // The right end cut away to under the floor, from X16 on.
+    for x in [18.0, 20.0, 22.0] {
+        cut(&mut s, dvec3(x, -5.0, floor - 2.0), dvec3(x, 15.0, floor - 2.0));
+    }
+    let (_, max) = s.material_within(lo, hi, 0.0).unwrap();
+    assert!((max.x - 16.0).abs() <= 0.5 + 1e-9, "{max}");
+}
