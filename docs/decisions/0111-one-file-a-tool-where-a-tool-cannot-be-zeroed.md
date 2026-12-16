@@ -94,6 +94,16 @@ operator can touch off during the stop loses the change inside a program;
 it writes one file for each tool instead, which is safe on any control. A
 control that measures its tools at a change is `"m6"`'s.
 
+## Homing
+
+GRBL's and CutControl's safe retract is `G53 G0 Z0`, the top of Z in machine
+coordinates once the machine has homed. On a machine that does not home,
+machine Z0 is wherever Z was when it was switched on, and the line can
+drive the tool down into the work. The programs are not changed; the job
+guide now says that these machines must be homed before a program is run,
+and why. Whether to offer a profile for a machine that does not home is the
+owner's to decide.
+
 ## What it costs, and what is left
 
 - A GRBL user who posted one file for each setup with two tools is refused

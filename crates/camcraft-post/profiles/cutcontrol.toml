@@ -57,7 +57,8 @@ header = [
 ]
 
 # Straight up to the top of Z in machine coordinates, which is Z0 once GRBL has
-# homed. Nothing is sent home across.
+# homed; unhomed, it is wherever Z was at power-on, so the machine must be homed
+# before a program is run (docs/jobs.md, Posts). Nothing is sent home across.
 safe_retract = ["G53 G0 Z0"]
 
 # The spindle is stopped before the last retract; the coolant is turned off

@@ -74,6 +74,10 @@ zero each tool before starting its file
 ([decision 0111](docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md)).
 No program of one tool changes.
 
+**Home a GRBL or CutControl machine before running a program.** The job
+guide now says so, and why: these programs lift the tool with `G53 G0 Z0`,
+the top of Z only on a machine that has homed. No program changes.
+
 ## 0.24.0 — 2026-12-15
 
 **Programs no longer cut below the stock's bottom.** A finish of parallel

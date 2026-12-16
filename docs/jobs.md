@@ -3933,6 +3933,13 @@ saying to write one file for each tool (`files = "per-tool"`) or each
 operation, and an NC program made in the app on a machine posting `grbl`
 writes one file for each tool.
 
+**Home a GRBL or CutControl machine before running a program.** Their safe
+retract, at the start, between operations and at the end, is `G53 G0 Z0`:
+straight to Z0 in machine coordinates, which is the top of Z only once the
+machine has homed. On a machine that has not homed, or has no homing
+switches, machine Z0 is wherever Z was when the control was switched on or
+reset, and the line can drive the tool down into the stock or the bed.
+
 The CutControl profiles (`cutcontrol`, `cutcontrol-inch`) are for the
 control a small gantry mill, the MR-1, is sold with: a modified GRBL with no
 tool table, which takes no `T` and does nothing at `M6`, so each tool is
@@ -3950,6 +3957,8 @@ what is not confirmed. What they do:
   app on the MR-1 or another machine posting `cutcontrol` writes one file
   for each tool. Read back, the first operation's
   tool is the one fitted, and a `T` or `M6` in the program is refused;
+- the machine must be homed before a program is run (above: its safe
+  retract is `G53 G0 Z0`);
 - a helix written as straight moves along it, none straying more than
   0.002 mm from it (`helical_arcs = false`), until someone has seen the
   control cut one; level and upright arcs stay arcs, by `I J K`;
