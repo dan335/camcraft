@@ -1353,8 +1353,12 @@ panel: a 3D spiral over a floor with two deep places, for one, *the floor has
 2 peaks, at (…), (…): one spiral goes round one; cut each with a boundary of
 its own*.
 
-The checks window lists the findings of the setup in hand by operation, under
-a HALT banner when anything fails; a click on one at a move selects the
+The checks window lists what the checks found for the setup in hand, the
+failures first under a red banner and then the warnings, each as its
+sentence after the operation it is in, what to do under it in quieter text,
+and its code small at the end of the line. The notes and the checks passed
+are folded under one line, and where nothing fails or warns the window says
+*No problems found.* *Show me* on a finding at a move selects the
 operation the move is in, so the view shows its setup, switches Simulate on,
 takes the playhead there and flies the camera there. **Steep descents** are listed deepest first
 under the flags in the dock opened, each with *show me*, and work the same way.
@@ -1771,7 +1775,7 @@ out, and set against another, one that applies to one side shows a dash on
 the other. No colour says which is better: a difference
 is a number with its sign.
 
-Every way of going to a move, *show me* in the dock, *go there* in the
+Every way of going to a move, *show me* in the dock, *Show me* in the
 checks window, a mark clicked on the path, a steep descent under the flags,
 switches Simulate on and selects the operation the move is in, so
 the view shows its setup cut to the move and the panel that operation (the

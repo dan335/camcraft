@@ -6582,6 +6582,75 @@ fn step_parts() {
     shoot(&mut h, "part_face_up");
 }
 
+/// What the checks found, said plainly: the example job, run, all well, the
+/// Checks window one line; then with a failure and a warning put among what
+/// its checks found, so the window shows the failure first and then the
+/// warning, each its sentence with Show me and its code small at the end, and
+/// the notes and passes folded under one line.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn plain_findings() {
+    use crate::document::Selection;
+    use camcraft_session::checks::{Finding, Level};
+    let mut h = harness_of(egui::vec2(1400.0, 900.0), 1.0);
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Setup("top".into()));
+        doc.active = Some("top".into());
+    }
+    h.run_steps(2);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.state_mut().checks_for_snapshot(true);
+    h.run_steps(4);
+    shoot(&mut h, "plain_findings_all_well");
+    if let Some(ran) = h
+        .state_mut()
+        .doc_for_snapshot()
+        .and_then(|doc| doc.setups.get_mut("top"))
+        .and_then(|s| s.ran.as_mut())
+    {
+        let groups = &mut ran.ran.checks.groups;
+        if let Some(g) = groups.iter_mut().find(|g| g.op == Some(0)) {
+            g.findings.insert(
+                0,
+                Finding {
+                    level: Level::Fail,
+                    code: "CC112",
+                    message: "The tool cuts into the model on 3 moves.".into(),
+                    detail: "It goes up to 0.412 mm too deep, past the 0.050 mm tolerance, and \
+                             would have to be 0.380 mm higher to clear it. The first is at \
+                             X12.000 Y40.000 Z-3.000."
+                        .into(),
+                    at_move: Some(10),
+                },
+            );
+        }
+        if let Some(g) = groups.iter_mut().find(|g| g.op.is_none()) {
+            g.findings.insert(
+                0,
+                Finding {
+                    level: Level::Warn,
+                    code: "CC256",
+                    message: "The tool goes up to 1.50 mm below the bottom of the stock, into \
+                              what the stock stands on."
+                        .into(),
+                    detail: "Nothing in the job asks it to go there. Look at the toolpath \
+                             there, and give the operation a Bottom no lower than the bottom \
+                             of the stock."
+                        .into(),
+                    at_move: None,
+                },
+            );
+        }
+    }
+    h.run_steps(4);
+    shoot(&mut h, "plain_findings_checks");
+}
+
 /// What the view shows ([decision 0093]), on the example job, run: the
 /// model selected while its setup played back, and while it was analysed
 /// (the model's panel, the model alone, the setup paused); the job selected
@@ -6664,12 +6733,12 @@ fn what_is_shown() {
     shoot(&mut h, "go_there_from_layout_before");
     // Scrolled to the first finding at a move, then clicked.
     let went = h
-        .get_all_by_label("go there")
+        .get_all_by_label("Show me")
         .next()
         .map(|go| go.scroll_to_me());
     if went.is_some() {
         h.run_steps(4);
-        h.get_all_by_label("go there").next().unwrap().click();
+        h.get_all_by_label("Show me").next().unwrap().click();
         h.run_steps(4);
         catch_up(&mut h, 60);
         let doc = h.state_mut().doc_for_snapshot().unwrap();

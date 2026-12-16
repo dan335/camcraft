@@ -51,6 +51,12 @@ go through the model." A count is said in the singular or the plural, never
 "move(s)". The codes, what each check finds and its level are as they were,
 and no program changes.
 
+**The Checks window puts what needs looking at first.** Failures come
+first, then warnings, each as its sentence with a **Show me** button that
+moves the view there, and its code small and quiet at the end of the line.
+Notes and the checks that passed are folded away under one line. When
+nothing failed or warned, the window says "No problems found." and no more.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare

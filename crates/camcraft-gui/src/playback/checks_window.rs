@@ -1,16 +1,18 @@
-//! The checks window's body: what the checks found for a setup's run, failures
-//! first, each as the design system's diagnostic, with a button that goes there
-//! when it is at a move.
+//! The checks window's body: what the checks found for a setup's run, the
+//! failures first and then the warnings, each as its sentence with a button
+//! that shows the place when it is at a move, and its code small at the end;
+//! the notes and the passes folded away under one line. When nothing failed
+//! and nothing warns, one line says so.
 
-use camcraft_session::checks::{Finding, Level};
+use camcraft_session::checks::{Finding, Group, Level};
 use eframe::egui;
 
 use super::{finding_segment, go_to_move};
 use crate::document::SetupState;
 use crate::ui::theme;
-use crate::ui::widgets::{self, hint_text, section_label};
+use crate::ui::widgets::{self, hint_text};
 
-/// What the checks found for this setup's run, failures first; going to a finding
+/// What the checks found for this setup's run, failures first; showing a finding
 /// that is at a move goes there. Returns a point to bring the camera in on, and
 /// how far round it to show.
 pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo> {
@@ -39,73 +41,98 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
                 );
             });
     }
+    let all: Vec<(&Group, &Finding)> = checks
+        .groups
+        .iter()
+        .flat_map(|g| g.findings.iter().map(move |f| (g, f)))
+        .collect();
+    let of = |level: Level| -> Vec<(&Group, &Finding)> {
+        all.iter()
+            .copied()
+            .filter(|(_, f)| f.level == level)
+            .collect()
+    };
+    let (warnings, notes, passed) = (of(Level::Warn), of(Level::Note), of(Level::Pass));
+    if failed == 0 && warnings.is_empty() {
+        ui.colored_label(widgets::Level::Ok.color(), "No problems found.");
+    }
     let mut go = None;
-    let mut passed = Vec::new();
-    for group in &checks.groups {
-        let shown: Vec<_> = group
-            .findings
-            .iter()
-            .filter(|f| f.level != Level::Pass)
-            .collect();
-        passed.extend(
-            group
-                .findings
-                .iter()
-                .filter(|f| f.level == Level::Pass)
-                .map(|f| (group, f)),
-        );
-        if shown.is_empty() {
-            continue;
-        }
-        ui.label(section_label(&group.title));
-        for f in shown {
-            let segment = finding_segment(scene, group.op, f);
-            if finding(ui, f, segment.is_some()) {
-                go = segment;
-            }
+    for (group, f) in of(Level::Fail).into_iter().chain(warnings) {
+        let segment = finding_segment(scene, group.op, f);
+        if finding(ui, Some(&group.title), f, segment.is_some()) {
+            go = segment;
         }
     }
-    egui::CollapsingHeader::new(format!("{} passed", passed.len()))
+    egui::CollapsingHeader::new(folded(notes.len(), passed.len()))
         .id_salt("passed")
         .show(ui, |ui| {
+            for (group, f) in notes {
+                let segment = finding_segment(scene, group.op, f);
+                if finding(ui, Some(&group.title), f, segment.is_some()) {
+                    go = segment;
+                }
+            }
             for (group, f) in passed {
                 ui.horizontal_wrapped(|ui| {
-                    ui.colored_label(widgets::Level::Ok.color(), "pass");
-                    ui.monospace(f.code);
                     ui.label(format!("{}: {}", group.title, f.message));
+                    ui.label(code(f.code));
                 });
             }
         });
     go_to_move(state, go?)
 }
 
-/// One finding, as a diagnostic, with a button to go there when it is at a move.
-/// Returns whether that was clicked.
-pub(super) fn finding(ui: &mut egui::Ui, f: &Finding, goes: bool) -> bool {
-    let message = format!("{}  {}", f.code, f.message);
+/// The line the notes and the passes are folded under: how many of each.
+fn folded(notes: usize, passed: usize) -> String {
+    let notes = match notes {
+        0 => String::new(),
+        1 => "1 note and ".into(),
+        n => format!("{n} notes and "),
+    };
+    match passed {
+        1 => format!("{notes}1 check passed"),
+        n => format!("{notes}{n} checks passed"),
+    }
+}
+
+/// A finding's code, small and quiet, after its sentence.
+fn code(code: &str) -> egui::RichText {
+    widgets::mono(code, theme::TEXT_XS).color(theme::egui_color(theme::text_3()))
+}
+
+/// One finding, as a diagnostic: where it is, `place`, its operation or the
+/// setup, where that is not plain from beside it; its sentence; a button
+/// that shows it when it is at a move; its code, small at the end; and
+/// under it what to do. Returns whether the button was clicked.
+pub(super) fn finding(ui: &mut egui::Ui, place: Option<&str>, f: &Finding, goes: bool) -> bool {
+    let message = match place {
+        Some(place) => format!("{place}: {}", f.message),
+        None => f.message.clone(),
+    };
     let mut clicked = false;
-    let mut go = |ui: &mut egui::Ui| {
+    let actions = |ui: &mut egui::Ui| {
+        ui.label(code(f.code));
         if goes {
             clicked = widgets::button(
                 ui,
                 widgets::Variant::Ghost,
                 widgets::Size::Sm,
                 None,
-                "go there",
+                "Show me",
             )
-            .on_hover_text("Goes there and shows the stock as it is at that point.")
+            .on_hover_text("Moves the view there, and shows the stock as it is at that point.")
             .clicked();
         }
     };
     match f.level {
         Level::Fail => {
-            widgets::diagnostic(ui, widgets::Level::Err, &message, go);
+            widgets::diagnostic(ui, widgets::Level::Err, &message, actions);
         }
         Level::Warn => {
-            widgets::diagnostic(ui, widgets::Level::Warn, &message, go);
+            widgets::diagnostic(ui, widgets::Level::Warn, &message, actions);
         }
         Level::Pass => {
-            widgets::diagnostic(ui, widgets::Level::Ok, &message, go);
+            widgets::diagnostic(ui, widgets::Level::Ok, &message, actions);
         }
         // The system's diagnostics have no level for a note: said quietly.
         Level::Note => {
@@ -114,7 +141,7 @@ pub(super) fn finding(ui: &mut egui::Ui, f: &Finding, goes: bool) -> bool {
                     widgets::mono("note", theme::TEXT_XS).color(theme::egui_color(theme::text_3())),
                 );
                 ui.label(message);
-                go(ui);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions);
             });
         }
     }

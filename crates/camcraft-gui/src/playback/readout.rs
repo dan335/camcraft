@@ -400,7 +400,7 @@ pub fn info(ui: &mut egui::Ui, state: &SetupState, m: Measure, on: bool) {
     // Last, so that a move with some moves nothing above them.
     for f in found {
         ui.add_space(theme::SPACE_2);
-        finding(ui, f, false);
+        finding(ui, None, f, false);
     }
 }
 
