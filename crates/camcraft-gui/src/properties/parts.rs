@@ -838,6 +838,7 @@ pub(super) fn part(
             camcraft_core::job::StockSpec::Arranged(a) => Some(a.rotation),
             _ => None,
         });
+    let unit = doc.job.unit;
     if let (Some(p), Some(formulas)) = (
         doc.job.layout_mut(layout).and_then(|l| l.parts.get_mut(i)),
         formulas,
@@ -857,7 +858,7 @@ pub(super) fn part(
         );
         if sheet.is_none() {
             ui.add_space(theme::SPACE_3);
-            repeat(ui, m, p, formulas);
+            repeat(ui, (m, unit), p, formulas);
         }
     }
     ui.add_space(theme::SPACE_3);
@@ -1012,20 +1013,29 @@ fn on_sheet(
 
 /// How part `p`, off a sheet, is repeated in a row or a grid: its copies
 /// across and down, and, where there is more than one, the gap between them
-/// ([decision 0114]). One copy each way is a part as the file leaves it.
+/// ([decision 0114]). One copy each way is a part as the file leaves it, its
+/// gap the file's; given more, the gap starts at the starting table's for
+/// the job's `unit`, 0.5 in in a job in inches ([decision 0113]), which the
+/// panel shows as not changed and Reset goes back to.
 ///
+/// [decision 0113]: ../../../../docs/decisions/0113-round-inch-starts.md
 /// [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
 fn repeat(
     ui: &mut egui::Ui,
-    m: Measure,
+    (m, unit): (Measure, LengthUnit),
     p: &mut LayoutPart,
     formulas: crate::ui::formulas::Formulas,
 ) {
-    use camcraft_core::job::limits;
+    use camcraft_core::job::{limits, starting};
     ui.label(widgets::section_label("Repeat"));
     ui.add_space(theme::SPACE_2);
+    let start = Repeat {
+        gap: starting::REPEAT_GAP.of(unit),
+        ..Repeat::default()
+    };
+    let was_one = p.repeat.count() <= 1;
     let (r, kept) = (&mut p.repeat, &mut p.expressions);
-    let mut d = Form::of(&*r, &Repeat::default()).formulas_kept(formulas, kept, "repeat.");
+    let mut d = Form::of(&*r, &start).formulas_kept(formulas, kept, "repeat.");
     form(ui, "repeat", |ui| {
         d.row(ui, &topics::ACROSS, "across", |ui| {
             ui.add(
@@ -1049,6 +1059,15 @@ fn repeat(
         }
     });
     d.apply_kept(r, kept);
+    // Back to one copy, the part is as a file leaves it out; given more,
+    // its gap starts at the unit's.
+    if !kept.contains_key("repeat.gap") {
+        match (was_one, r.count() <= 1) {
+            (false, true) => r.gap = Repeat::default().gap,
+            (true, false) => r.gap = start.gap,
+            _ => {}
+        }
+    }
 }
 
 /// Where layout `layout`'s part of model `name` sits: its position, its

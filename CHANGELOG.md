@@ -39,8 +39,8 @@ be in a layout only once, so five bowls in one board meant five copies of
 the model. Now a layout's models are a list, and the same model may be in
 it any number of times, each where its own transform puts it. *Duplicate*,
 on a layout's model in the tree or in its panel, adds another of it 10 mm
-clear of the others, and adding a model the layout already holds does the
-same. The tree shows the first by the model's name and the others numbered:
+(0.5 inch in a job in inches) clear of the others, and adding a model the
+layout already holds, or dragging a copy of it there, does the same. The tree shows the first by the model's name and the others numbered:
 *bowl*, *bowl (2)*, *bowl (3)*. A face picked on the model is cut on every
 one of them, and a stock round the models is round all of them. Two that
 overlap seen from above are refused, naming both, since each would be cut
@@ -50,7 +50,7 @@ the sheet's copies repeat it. No program changes.
 
 **A model can repeat in a row or a grid.** A layout's model that no sheet
 lays has *Repeat* on its panel: *Copies across*, *Copies down* and the *Gap*
-between them, 10 mm to start with. Each copy stands its own size and the gap
+between them, 10 mm to start with (0.5 inch in a job in inches). Each copy stands its own size and the gap
 from the one before, the stock round the models grows round all of them,
 and each operation cuts every copy before the next one starts. The tree
 shows the model once, with its count beside it. In the job file it is

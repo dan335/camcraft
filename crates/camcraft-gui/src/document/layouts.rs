@@ -549,7 +549,8 @@ impl Document {
     /// Add another part of the model of layout `layout`'s part at `index`,
     /// after the layout's last part: turned and scaled as that part is, with
     /// its formulas but those of its position, and moved along X by as much
-    /// as sets it [`PLACE_GAP`] clear of every part, to a whole millimetre.
+    /// as sets it [`place_gap`] clear of every part
+    /// ([`Document::clear_of_parts`]).
     /// A part a sheet arranges gives its sheet another copy to lay instead,
     /// a model a sheet arranges being a part of its layout once. The part
     /// added, chosen, or `None` where there is no such part, or where the
@@ -565,24 +566,37 @@ impl Document {
             return Some(index);
         }
         let own = self.part_model(layout, index)?.bounds;
-        // Clear of every copy of every part off a sheet, each repeated
-        // across as far as it is.
+        let mut copy = part;
+        copy.transform.position[0] =
+            self.clear_of_parts(layout, own, copy.transform.position[0])?;
+        copy.expressions
+            .retain(|k, _| !k.starts_with("transform.position."));
+        let l = self.job.layout_mut(layout)?;
+        l.parts.push(copy);
+        let added = l.parts.len() - 1;
+        self.select(Selection::Part(layout.to_string(), added));
+        Some(added)
+    }
+
+    /// Where along X a part to be added to layout `layout`, standing at X
+    /// `at` with its own box `own`, is to stand to be [`place_gap`] clear of
+    /// every copy of every part off a sheet the layout lays, each repeated
+    /// as far as it is: rounded up to a whole millimetre, or a sixteenth of
+    /// an inch in a job in inches. `None` where one of them is not yet
+    /// loaded, and so cannot be measured.
+    pub(super) fn clear_of_parts(&self, layout: &str, own: Aabb, at: f64) -> Option<f64> {
+        let l = self.job.layout(layout)?;
         let right = (l.parts.iter().enumerate())
             .filter(|(_, p)| p.sheet.is_none())
             .map(|(i, p)| Some(p.repeat.bounds(&self.part_model(layout, i)?.bounds).max.x))
             .collect::<Option<Vec<f64>>>()?
             .into_iter()
             .fold(own.max.x, f64::max);
-        let mut copy = part;
-        copy.expressions
-            .retain(|k, _| !k.starts_with("transform.position."));
-        let x = copy.transform.position[0] + (right - own.min.x) + PLACE_GAP;
-        copy.transform.position[0] = x.ceil();
-        let l = self.job.layout_mut(layout)?;
-        l.parts.push(copy);
-        let added = l.parts.len() - 1;
-        self.select(Selection::Part(layout.to_string(), added));
-        Some(added)
+        let unit = self.job.unit;
+        Some(starting::rounded_up(
+            at + (right - own.min.x) + place_gap(unit),
+            unit,
+        ))
     }
 
     /// Take layout `layout`'s part at `index` out of it, the model staying

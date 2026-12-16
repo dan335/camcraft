@@ -103,19 +103,26 @@ placed again; an undo or a redo that adds or removes parts does the same.
   the same model at the end of the layout's list: turned and scaled as the
   part is, with its formulas but those of its position, and moved along X
   clear of every part off a sheet by 10 mm, rounded up to a whole
-  millimetre, as a place added is set clear of the others. A part a sheet
+  millimetre (0.5 in, rounded up to a sixteenth, in a job in inches, from
+  the starting table of decision 0113), as a place added is set clear of
+  the others. A part a sheet
   arranges gives the sheet another copy instead. It waits, and says so,
   while the layout's models are still being placed, since there is then
   nowhere known to put it.
 - **Adding a model a layout already holds** (the layout's *Add model*, a
   model's *Lay in*, dragging a model onto a layout) adds another part of it,
-  as Duplicate does.
+  as Duplicate does. A part dragged as a copy from another layout into one
+  that lays its model already is set clear of its parts the same way,
+  where it is off a sheet; moved, or into a layout without the model, it
+  stands where its transform puts it.
 - **Take out of layout** takes out that part alone; the model leaves the
   layout's stocks and the setups' lists only with its last part.
 - A part off a sheet has **Repeat** rows on its panel: *Copies across*,
   *Copies down* and, once there is more than one copy, *Gap* (1, 1 and
-  10 mm to start with). The tree shows the part once, with its count beside
-  it (*6 copies*). Duplicate sets the new part clear of every copy.
+  10 mm to start with, or 0.5 in in a job in inches, from the starting
+  table of [decision 0113](0113-round-inch-starts.md); a file that leaves
+  the gap out still means 10 mm). The tree shows the part once, with its
+  count beside it (*6 copies*). Duplicate sets the new part clear of every copy.
   Putting a repeated part on a sheet takes its repeat away: the sheet lays
   its copies.
 - Each is one step to undo.

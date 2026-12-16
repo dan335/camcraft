@@ -130,6 +130,10 @@ pub const WEDGE: Size<3> = Size {
 /// Between a model and its copy, and between a setup's place and one added
 /// beside it: room for a clamp or a saw cut.
 pub const GAP: Start = start(10.0, 0.5);
+/// Between one copy of a model repeated in a row or a grid and the next:
+/// room for the cutter between them. A job file that leaves it out still
+/// means 10 mm ([`super::Repeat`]).
+pub const REPEAT_GAP: Start = start(10.0, 0.5);
 /// The step a copy's or a place's position is rounded up to, and a place
 /// picked for a clamp is rounded to, so it reads as a person would type it.
 pub const ROUNDED_TO: Start = start(1.0, 0.0625);
@@ -314,6 +318,7 @@ pub fn table() -> Vec<Row> {
         one("Model", "Dome, diameter", DOME),
         size("Model", "Wedge, length by width by height", WEDGE),
         one("Model", "Gap beside a copy, or a place added", GAP),
+        one("Model", "Gap between a repeated model's copies", REPEAT_GAP),
         one(
             "Model",
             "A copy's or place's position rounded up to",
@@ -450,6 +455,7 @@ mod tests {
             SLOT_RAMP_CLEARANCE,
             BREAK_THROUGH,
             GAP,
+            REPEAT_GAP,
             SHEET_SPACING,
             SHEET_BORDER,
             CLAMP_ABOVE,

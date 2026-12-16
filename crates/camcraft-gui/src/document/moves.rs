@@ -169,7 +169,10 @@ impl Document {
     /// `to`, or lay it there too, where `carry` says, standing in `to` as it
     /// stood in `from`: its position, rotation, scale and formulas go with
     /// it. On a sheet `to` has not, it stands where its transform puts it,
-    /// one copy, as when its sheet is removed. Moved, it leaves `from` as
+    /// one copy, as when its sheet is removed. A copy off a sheet into a
+    /// layout that lays its model already is set clear of its parts as
+    /// Duplicate sets one ([`Document::clear_of_parts`]), where they are
+    /// loaded. Moved, it leaves `from` as
     /// *Take out of layout* takes it: where it was `from`'s last part of its
     /// model, `from`'s stocks stop naming the model, and a setup that holds
     /// `from` and not `to` stops naming it, and says so in the log. Refused,
@@ -212,6 +215,20 @@ impl Document {
                      it, one copy."
                 ));
             }
+        }
+        // A copy beside the parts of its model the layout lays already, set
+        // clear of them as Duplicate sets it: placed again from its model.
+        let mut placed_as_was = true;
+        if carry == Carry::Copy
+            && laid.sheet.is_none()
+            && self.job.layout(to).is_some_and(|l| l.holds(&model))
+            && let Some(own) = self.part_model(from, index).map(|m| m.bounds)
+            && let Some(x) = self.clear_of_parts(to, own, laid.transform.position[0])
+        {
+            laid.transform.position[0] = x;
+            laid.expressions
+                .retain(|k, _| !k.starts_with("transform.position."));
+            placed_as_was = false;
         }
         let Some(target) = self.job.layout_mut(to) else {
             return Err(format!("there is no layout '{to}'"));
@@ -268,7 +285,7 @@ impl Document {
                     ));
                 }
             }
-            Carry::Copy => {
+            Carry::Copy if placed_as_was => {
                 if let Some(slot) = self.parts.get(&from_key).cloned() {
                     self.parts.insert(to_key.clone(), slot);
                 }
@@ -276,6 +293,7 @@ impl Document {
                     self.placing.insert(to_key, key);
                 }
             }
+            Carry::Copy => {}
         }
         let done = match carry {
             Carry::Move => "Moved",

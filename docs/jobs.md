@@ -98,7 +98,8 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
     A part off a sheet may repeat in a row or a grid: `repeat = { across =
     3, down = 2, gap = 10.0 }`, its copies along X, its rows along Y (each 1
     or more, at most 1000 copies in all) and the space between one copy and
-    the next, in mm (0 or more; 10 left out). The first copy stands where
+    the next, in mm (0 or more; 10 left out, whatever the job's unit; the
+    app starts it at 0.5 in in a job in inches). The first copy stands where
     the part's transform puts it; each next is the part's size as it stands
     plus the gap further along X, and each next row as far along Y. Left out
     it is one copy, and a job file writes nothing. Its numbers may be
@@ -2264,6 +2265,7 @@ them:
 | Model | Dome, diameter | 50 mm | 2 in |
 | Model | Wedge, length by width by height | 100 x 50 x 25 mm | 4 x 2 x 1 in |
 | Model | Gap beside a copy, or a place added | 10 mm | 0.5 in |
+| Model | Gap between a repeated model's copies | 10 mm | 0.5 in |
 | Model | A copy's or place's position rounded up to | 1 mm | 0.0625 in |
 | Stock | Margin round its models, X by Y by top | 25 x 25 x 2 mm | 1 x 1 x 0.08 in |
 | Stock | Fixed box before its models load | 100 x 100 x 25 mm | 4 x 4 x 1 in |

@@ -195,12 +195,20 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
         doc.undo_name().as_deref(),
         Some("copy model p to layout Layout 2")
     );
-    // Copied again, the layout lays it twice, where its transform puts it
-    // (decision 0114).
+    // Copied again, the layout lays it twice, the second set clear of the
+    // first as Duplicate sets it (decision 0114).
+    load_all(&mut doc);
     doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Copy)
         .unwrap();
     assert_eq!(laid(&doc, "Layout 2"), ["p", "p"]);
     assert_eq!(doc.selection, Selection::Part("Layout 2".into(), 1));
+    load_all(&mut doc);
+    let (a, b) = (
+        doc.part_model("Layout 2", 0).unwrap().bounds,
+        doc.part_model("Layout 2", 1).unwrap().bounds,
+    );
+    let gap = b.min.x - a.max.x;
+    assert!((10.0..11.0).contains(&gap), "{gap}");
 }
 
 /// A model on a sheet the other layout has not stands there where its

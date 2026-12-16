@@ -562,7 +562,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   the sheet, or its own) are on it, as they are on the sheet's panel. One
   off a sheet has *Repeat* under its transform: *Copies across* (along X),
   *Copies down* (rows along Y), and, where there is more than one copy,
-  *Gap*, the space between one copy and the next, 10 mm unless changed;
+  *Gap*, the space between one copy and the next, starting at 10 mm (0.5 in
+  in a job in inches);
   each copy stands its size and the gap from the one before, and a stock
   round the models is round every copy. Under them, *Duplicate*, *Take out
   of layout*, and which setups machine it. Where the model
