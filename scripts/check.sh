@@ -187,7 +187,8 @@ run "names" names
 # only what a stock or a tool is made of (CONTRIBUTING.md). No text a person
 # reads may call the stock material: the code's strings, its comments and tests
 # left out, and the guides, but for the decision records, docs/history.md and
-# the notes of released versions, which stay as they were written.
+# the notes of released versions, which stay as they were written. The command
+# line's doc comments in args.rs are its --help, so they are searched too.
 words() {
   local pattern code docs notes hits
   pattern='\b(in|into|through|touch(ed|es)?|meets?|met|meeting|reach(es)?|clears?|clearing|thin|leaves?|leaving|left|removed|rest|no|less|more|blocks? of|ring of|tiles of|stands? as|stand in) (the )?material([^_(a-z0-9]|$)|\bmaterial (left|removal|removed|as cut|beyond|above|below|before|after|starts)\b|\b(above|clear of|off|against|on|back to|beneath) the material([^_(a-z0-9]|$)'
@@ -199,6 +200,7 @@ words() {
   notes="$(sed -n '1,/^## [0-9]/p' CHANGELOG.md | grep -n -i -E "$pattern" | sed 's/^/CHANGELOG.md:/')"
   hits="$(
     printf '%s\n' "$code" | grep -v -E '^[^:]+:[0-9]+:[[:space:]]*//'
+    printf '%s\n' "$code" | grep -E '^crates/camcraft-cli/src/args\.rs:[0-9]+:[[:space:]]*///'
     printf '%s\n%s\n' "$docs" "$notes"
   )"
   hits="$(printf '%s\n' "$hits" | grep -v '^$')"

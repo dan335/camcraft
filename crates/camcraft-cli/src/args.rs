@@ -27,12 +27,12 @@ pub enum Command {
     ///
     /// Refuses unless the result passes its checks, the simulator's against the
     /// part among them, because a file that can reach a machine should have been
-    /// checked against material and not merely against geometry.
+    /// checked against the stock it cuts and not merely against geometry.
     Post(PostArgs),
     /// Run a job file: its setups, each with its own models and stock, and
     /// write its NC programs.
     ///
-    /// A setup's operations run in order against one block of material, each
+    /// A setup's operations run in order against the setup's stock, each
     /// reading what the last one left. A setup is generated once for each
     /// machine among the NC programs that write it, and once for no machine
     /// where none does. Every run is checked and the findings printed. With
@@ -44,21 +44,21 @@ pub enum Command {
     /// Cut any G-code program from the same stock as one of a job's operations
     /// and compare it with camcraft's own program for it.
     ///
-    /// Runs one setup of a job, then cuts each program given from the material
+    /// Runs one setup of a job, then cuts each program given from the stock
     /// camcraft had before that operation, with the operation's tool, and
     /// compares the two: what each program does, read back as a controller reads
-    /// it, and the material each leaves, column by column and against the part.
+    /// it, and the stock each leaves, column by column and against the part.
     /// A program is read as a Fanuc-style control (Masso, Haas, Centroid) reads
     /// it, with work zero where the setup has it. Writes nothing.
     Compare(CompareArgs),
     /// Draw a picture of a setup as a run leaves it, as a PNG file: the
-    /// material, the part, the paths and the stock's box, drawn in software
+    /// stock as cut, the part, the paths and the stock's box, drawn in software
     /// with no window and no graphics card.
     ///
     /// Runs the setup (and every setup it starts from) as `job` does, then
-    /// draws the material after the operation asked for, or after the last,
-    /// with the paths up to it, seen square-on from one side or from above
-    /// the front right. The top of the material is coloured as the checks
+    /// draws the stock as it is after the operation asked for, or after the
+    /// last, with the paths up to it, seen square-on from one side or from above
+    /// the front right. The top of the stock is coloured as the checks
     /// judge it: left over the part, cut into it, or as it should be. Writes
     /// nothing else.
     Picture(PictureArgs),
@@ -73,7 +73,7 @@ pub struct PictureArgs {
     #[arg(long)]
     pub setup: Option<String>,
 
-    /// Draw the material as this operation leaves it, by name, and the paths
+    /// Draw the stock as this operation leaves it, by name, and the paths
     /// up to it and its own: the whole setup when not given.
     #[arg(long)]
     pub operation: Option<String>,
@@ -93,10 +93,11 @@ pub struct PictureArgs {
     #[arg(long)]
     pub below: bool,
 
-    /// What to draw, any of part, stock (the material as cut), paths,
-    /// outline (the stock's box) and fixtures (the setup's, each with its
-    /// clearance), joined by commas: stock and paths when not given, and
-    /// fixtures where the setup has some.
+    /// What to draw, joined by commas: any of part, stock, paths, outline
+    /// and fixtures. The stock is drawn as cut, the outline is the stock's
+    /// box, and the fixtures are the setup's, each with its clearance. Stock
+    /// and paths are drawn when this is not given, and fixtures where the
+    /// setup has some.
     #[arg(long, value_enum, value_delimiter = ',')]
     pub show: Vec<picture::Show>,
 
@@ -111,7 +112,7 @@ pub struct PictureArgs {
     pub fit: picture::Fit,
 
     /// What the paths are coloured by: the kind of each move, or how each
-    /// stretch in material meets the stock's grain (with it, neither, or
+    /// cutting stretch meets the stock's grain (with it, neither, or
     /// against it, conventional drawn wide), the operation asked's paths
     /// alone, or every operation's.
     #[arg(long, value_enum, default_value_t = picture::ColorBy::Kind)]
@@ -136,8 +137,8 @@ pub struct CompareArgs {
     #[arg(required = true, value_name = "OPERATION=PROGRAM")]
     pub programs: Vec<String>,
 
-    /// How far apart the material may be and still be alike, in millimetres:
-    /// the job's tolerance when not given.
+    /// How far apart the stock each program leaves may be and still be
+    /// alike, in millimetres: the job's tolerance when not given.
     #[arg(long)]
     pub tolerance: Option<f64>,
 
@@ -256,7 +257,7 @@ pub struct PostArgs {
     pub max_cut_step: f64,
 
     /// How far above the model's top the tool arrives and leaves, in
-    /// millimetres. Between cuts it lifts only clear of the material.
+    /// millimetres. Between cuts it lifts only clear of the stock.
     #[arg(long, default_value_t = 10.0)]
     pub clearance: f64,
 

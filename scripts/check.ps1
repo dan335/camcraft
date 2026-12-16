@@ -70,8 +70,9 @@ Invoke-Gate 'names' {
 # only what a stock or a tool is made of (CONTRIBUTING.md). No text a person
 # reads may call the stock material: the code's strings, its comments and tests
 # left out, and the guides, but for the decision records, docs/history.md and
-# the notes of released versions, which stay as they were written. The same
-# pattern as scripts/check.sh's.
+# the notes of released versions, which stay as they were written. The command
+# line's doc comments in args.rs are its --help, so they are searched too. The
+# same pattern as scripts/check.sh's.
 Invoke-Gate 'words' {
     $pattern = '\b(in|into|through|touch(ed|es)?|meets?|met|meeting|reach(es)?|clears?|clearing|thin|leaves?|leaving|left|removed|rest|no|less|more|blocks? of|ring of|tiles of|stands? as|stand in) (the )?material([^_(a-z0-9]|$)|\bmaterial (left|removal|removed|as cut|beyond|above|below|before|after|starts)\b|\b(above|clear of|off|against|on|back to|beneath) the material([^_(a-z0-9]|$)'
     $code = @(git grep -n -i -E $pattern -- 'crates/*.rs' ':!*tests.rs' ':!*tests_*.rs' ':!*/tests/*' ':!*ui_snapshots*')
@@ -91,7 +92,8 @@ Invoke-Gate 'words' {
         if ($line -match '^## \d') { break }
         if ($line -match $pattern) { $notes += "CHANGELOG.md:${n}:$line" }
     }
-    $hits = @($code | Where-Object { $_ -notmatch '^[^:]+:\d+:\s*//' }) + $docs + $notes
+    $help = @($code | Where-Object { $_ -match '^crates/camcraft-cli/src/args\.rs:\d+:\s*///' })
+    $hits = @($code | Where-Object { $_ -notmatch '^[^:]+:\d+:\s*//' }) + $help + $docs + $notes
     if ($hits.Count -gt 0) {
         $hits | ForEach-Object { Write-Host "  $_" }
         Write-Host "$($hits.Count) line(s) call the stock material; say stock, or cutting for the time the tool cuts" -ForegroundColor Red

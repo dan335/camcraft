@@ -3,7 +3,7 @@
 **Status:** proposed, 2026-12-10, from the owner's words after using
 0.23.0; built on branch `tree-look`, waiting on the owner seeing the
 pictures. No program moves: this is the app's window only. ·
-**Milestone:** after 0.23.0
+**Milestone:** 0.24.0
 
 ## Question
 

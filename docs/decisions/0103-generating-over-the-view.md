@@ -4,7 +4,7 @@
 `quiet-dock`; built there, waiting on the owner seeing the pictures. No
 program moves: this is the app's window only. Amends
 [0093](0093-what-is-shown.md), which put the generating bars in the dock.
-· **Milestone:** after 0.23.0
+· **Milestone:** 0.24.0
 
 ## Question
 

@@ -2,7 +2,7 @@
 
 **Status:** proposed, 2026-12-11, from the owner's words; built on branch
 `control-states`, waiting on the owner seeing the pictures. No program
-moves: this is the app's window only. · **Milestone:** after 0.23.0
+moves: this is the app's window only. · **Milestone:** 0.24.0
 
 ## Question
 

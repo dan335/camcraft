@@ -103,7 +103,7 @@ pub struct Shown {
 pub enum Show {
     /// The part.
     Part,
-    /// The material as cut.
+    /// The stock as cut.
     Stock,
     /// The paths.
     Paths,
@@ -136,7 +136,7 @@ pub enum ColorBy {
     /// The kind of each move: cut, lead, plunge and the rest.
     #[default]
     Kind,
-    /// How each stretch in material meets the stock's grain: with it,
+    /// How each cutting stretch meets the stock's grain: with it,
     /// neither, or against it, climbing or conventional.
     Grain,
     /// The order the cuts are made in: from the first to the last along a
