@@ -247,15 +247,17 @@ pub(crate) fn findings(
         };
         // A finish's, read at the surface it makes; else from where what
         // the tool takes lies.
+        let one = s.against.len() == 1;
+        let their = if one { "its" } else { "their" };
         let (cutting, why) = if s.at_surface {
             (
-                "more than half their surface",
+                format!("more than half {their} surface"),
                 "This is read at the surface each pass makes. When climb milling, the edge \
                  comes to the surface against the way the tool goes, and presses its fibres in.",
             )
         } else {
             (
-                "more than half their cutting",
+                format!("more than half {their} cutting"),
                 match asked.spindle {
                     SpindleDirection::Clockwise => {
                         "With the spindle turning clockwise, climbing has the stock on the \
@@ -275,11 +277,11 @@ pub(crate) fn findings(
                  milling was asked. The worst, {:.0}%, starts at {}.",
                 s.against.len(),
                 s.held,
-                match (s.against.len(), s.at_surface) {
-                    (1, true) => "makes",
-                    (1, false) => "does",
-                    (_, true) => "make",
-                    (_, false) => "do",
+                match (one, s.at_surface) {
+                    (true, true) => "makes",
+                    (true, false) => "does",
+                    (false, true) => "make",
+                    (false, false) => "do",
                 },
                 100.0 * worst.1,
                 at(path, worst.0)

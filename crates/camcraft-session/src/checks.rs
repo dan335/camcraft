@@ -1062,7 +1062,11 @@ fn operation_findings(
             "CC216",
             format!(
                 "The tool's {what} {were} checked with a guessed {}.",
-                a.assumed.join(", ")
+                match a.assumed.split_last() {
+                    Some((last, rest)) if !rest.is_empty() =>
+                        format!("{} and {last}", rest.join(", ")),
+                    _ => a.assumed.join(", "),
+                }
             ),
             "For a surer check, enter the real sizes in the tool library.".into(),
         ));
