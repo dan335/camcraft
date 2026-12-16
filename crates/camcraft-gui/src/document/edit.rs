@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use camcraft_core::job::{
     Job, LayoutPart, LayoutPlace, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation,
-    Origin, OutputSetup, Setup, Shape, StrategySpec, ToolSpec, Transform,
+    Origin, OutputSetup, Setup, Shape, StrategySpec, ToolSpec, Transform, starting,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
@@ -249,19 +249,21 @@ impl Document {
     }
 
     /// Add a box as a model, of a size to start from that its panel changes,
-    /// a part of the layout of the setup in hand ([`Document::take_in`]).
+    /// a board ([`starting::BOX`], round inches in a job in inches), a part
+    /// of the layout of the setup in hand ([`Document::take_in`]).
     /// The model is selected, not the part it became, as a model from a file
     /// is: a box's size, the first thing set, is on the model's panel.
     /// Returns the name given.
     pub fn add_box(&mut self) -> String {
-        /// A board 300 by 150 and 25 thick, millimetres.
-        const SIZE: [f64; 3] = [300.0, 150.0, 25.0];
-        self.add_made("Box", Some(SIZE), None)
+        let size = starting::BOX.of(self.job.unit);
+        self.add_made("Box", Some(size), None)
     }
 
-    /// Add `shape` as a model, as [`Document::add_box`] adds a box, named
-    /// for its kind. Returns the name given.
+    /// Add a new one of `shape`'s kind as a model, as [`Document::add_box`]
+    /// adds a box, at the size its kind starts at in the job's unit
+    /// ([`Shape::starting`]), named for its kind. Returns the name given.
     pub fn add_shape(&mut self, shape: Shape) -> String {
+        let shape = shape.starting(self.job.unit);
         let kind = shape.kind();
         let mut base = kind[..1].to_ascii_uppercase();
         base.push_str(&kind[1..]);
@@ -371,15 +373,16 @@ impl Document {
 
     /// Copy a model, as another of the same part: the same file, and, in each
     /// layout the original is a part of, a part of the copy turned and scaled
-    /// the same, beside it along X by its width and a gap, rounded up to a
-    /// whole millimetre, so it is seen as another; or, on a sheet, laid by
+    /// the same, beside it along X by its width and a gap
+    /// ([`starting::GAP`]), rounded up to a whole millimetre or a sixteenth
+    /// of an inch ([`starting::rounded_up`]), so it is seen as another; or, on a sheet, laid by
     /// the same sheet, as many copies with the same turns. Every setup and
     /// stock that names it names the copy too, so it is machined with it. Its
     /// picks stay the original's. Loaded, the copy starts from the one loaded
     /// rather than reading the file again.
     pub fn duplicate_model(&mut self, name: &str) -> Option<String> {
-        /// Between the original and its copy, millimetres.
-        const GAP: f64 = 10.0;
+        let unit = self.job.unit;
+        let gap = starting::GAP.of(unit);
         let i = self.job.models.iter().position(|m| m.name == name)?;
         let mut copy = self.job.models.get(i)?.clone();
         copy.name = free(
@@ -409,8 +412,9 @@ impl Document {
             if part.sheet.is_none()
                 && let Some(w) = widths.get(&l.name)
             {
-                // In whole millimetres, so the copy's position reads as typed.
-                part.transform.position[0] += (w + GAP).ceil();
+                // In whole millimetres or sixteenths of an inch, so the
+                // copy's position reads as typed.
+                part.transform.position[0] += starting::rounded_up(w + gap, unit);
             }
             l.parts.insert(at + 1, part);
             for s in &mut l.stocks {
@@ -837,11 +841,15 @@ impl Document {
     }
 
     /// What a new operation in `setup` is made for: the metal its stock is,
-    /// where it is one, and whether its machine roughs conventional.
+    /// where it is one, whether its machine roughs conventional, and the
+    /// job's unit.
     pub fn made_for(&self, setup: &str) -> MadeFor {
         self.setup_index(setup)
             .map(|i| MadeFor::of(&self.job, i))
-            .unwrap_or_default()
+            .unwrap_or(MadeFor {
+                unit: self.job.unit,
+                ..MadeFor::default()
+            })
     }
 
     /// The material a new operation in `setup` is cut in and the machine it

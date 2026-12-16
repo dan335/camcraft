@@ -13,7 +13,7 @@ use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{
     Coating, Coolant, DRILL_POINT, Grade, Holder, HolderSegment, Leave, Machine, Material,
     MaterialKind, Preset, SpindleDirection, StockToLeave, THREAD_PROFILE, ToolFieldError, ToolKind,
-    ToolMaterial, ToolSpec, free_preset_name,
+    ToolMaterial, ToolSpec, free_preset_name, starting,
 };
 use camcraft_session::presets::{self, ForMachine};
 use eframe::egui;
@@ -145,15 +145,15 @@ pub fn tool_fields(
     let page = widgets::remembered_tabs(ui, ui.id().with("tool-page"), &tabs, 1, None);
 
     let page = PAGES.get(page).copied().unwrap_or(Page::Cutter);
-    // What a new tool of its kind has: what its settings show as changed
-    // from, and go back to. Its presets are its own.
+    // What a new tool of its kind has, in the unit shown: what its settings
+    // show as changed from, and go back to. Its presets are its own.
     let mut new = ToolSpec {
         kind: tool.kind,
         number: tool.number,
         presets: tool.presets.clone(),
-        ..ToolSpec::default()
+        ..new_tool(m)
     };
-    fit_kind(&mut new);
+    fit_kind(&mut new, m);
     let mut d = Form::of(&*tool, &new).keeps_none(IN_THE_LIBRARY);
     // A tab named by a term says first what that is.
     if let Some(what) = page.what() {
@@ -183,24 +183,35 @@ pub fn tool_fields(
     d.apply(tool);
 }
 
+/// A new tool as the library makes one while lengths are shown in `m`: its
+/// diameter 6 mm, or a quarter of an inch in inches
+/// ([`starting::TOOL_DIAMETER`]).
+pub fn new_tool(m: Measure) -> ToolSpec {
+    ToolSpec {
+        diameter: starting::TOOL_DIAMETER.of(m.length_unit()),
+        ..ToolSpec::default()
+    }
+}
+
 /// What a tool of its kind must have that a tool may be without, as choosing
 /// the kind gives it: a cone's angle, 90° until set; a thread mill's pitch, a
-/// millimetre until set.
-fn fit_kind(tool: &mut ToolSpec) {
+/// millimetre until set, or 20 threads an inch while lengths are shown in
+/// inches ([`starting::THREAD_PITCH`]).
+fn fit_kind(tool: &mut ToolSpec, m: Measure) {
     if tool.kind == ToolKind::Cone && tool.angle.is_none() {
         tool.angle = Some(90.0);
     }
     if tool.kind == ToolKind::ThreadMill && tool.pitch.is_none() {
-        tool.pitch = Some(1.0);
+        tool.pitch = Some(starting::THREAD_PITCH.of(m.length_unit()));
     }
 }
 
 /// A tool whose kind has just been changed: its angle, a cone's included
 /// angle, a drill's point or a thread mill's profile, means something else
 /// in each, so it goes to the new kind's own ([`fit_kind`]).
-fn kind_changed(tool: &mut ToolSpec) {
+fn kind_changed(tool: &mut ToolSpec, m: Measure) {
     tool.angle = None;
-    fit_kind(tool);
+    fit_kind(tool, m);
 }
 
 fn general(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
@@ -272,9 +283,9 @@ fn cutter(
         );
     });
     if tool.kind != was {
-        kind_changed(tool);
+        kind_changed(tool, m);
     }
-    fit_kind(tool);
+    fit_kind(tool, m);
     // Twice a bull nose's corner at least, and wider than a cone's tip.
     let narrowest = match tool.kind {
         ToolKind::Bullnose => Some((2.0 * tool.corner, false)),

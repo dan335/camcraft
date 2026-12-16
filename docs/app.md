@@ -585,7 +585,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   sits against the models and the offset; around models, one row per margin.
 
   An arranged sheet ([jobs](jobs.md#a-job-file)) starts as a whole board,
-  2440 by 1220 and 18 thick, holding the models of its layout that no other
+  2440 by 1220 and 18 thick, or 96 by 48 and 0.75 thick in a job in inches,
+  holding the models of its layout that no other
   sheet holds. At the top is a drawing of it from above, to
   scale: the sheet in amber with its border dashed inside it, the corner packing
   starts from marked, every copy's outline where it stands, holes too, in its
@@ -686,7 +687,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     has its **Clearance**, 5 mm unless changed. The angle, the top and the
     clearance are marked when changed and put back with ↺; the size and
     where it stands have no default, as in the job file. **Add** offers
-    *Box* (a hold-down clamp, 50 by 25 mm), *Cylinder* (25 mm across) and the
+    *Box* (a hold-down clamp, 50 by 25 mm, or 2 by 1 in in a job in inches),
+    *Cylinder* (25 mm or 1 in across) and the
     models the job takes; a new box or cylinder stands with its middle on the
     stock's left side halfway along it, so it is seen at once. Each card has
     **Duplicate**, the copy put after it and, where it stands against one

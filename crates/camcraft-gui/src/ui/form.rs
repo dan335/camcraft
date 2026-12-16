@@ -405,6 +405,20 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         label: &str,
         group: &mut Option<G>,
     ) {
+        self.optional_group_from(ui, topic, (path, label), group, G::default);
+    }
+
+    /// The same, the group given as `start` makes it when ticked: one that
+    /// starts otherwise than its default, as tabs start in round inches in a
+    /// job in inches.
+    pub fn optional_group_from<G>(
+        &mut self,
+        ui: &mut egui::Ui,
+        topic: &Topic,
+        (path, label): (&str, &str),
+        group: &mut Option<G>,
+        start: impl FnOnce() -> G,
+    ) {
         let mut on = group.is_some();
         #[cfg(all(test, feature = "ui-snapshots"))]
         note_row(path, topic.title, topic, None);
@@ -413,7 +427,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
             self.reset_group(ui, path);
         });
         match (on, group.is_some()) {
-            (true, false) => *group = Some(G::default()),
+            (true, false) => *group = Some(start()),
             (false, true) => *group = None,
             _ => {}
         }

@@ -5,8 +5,8 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
-use super::fixtures::{NEW_ABOVE, NEW_BOX};
 use super::*;
+use camcraft_core::job::starting;
 use camcraft_core::job::{FixturePlace, FixtureShape, Origin, StrategySpec, ToolKind, ToolSpec};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use glam::{DVec2, DVec3};
@@ -107,11 +107,11 @@ fn each_edit_is_one_step_named_for_the_fixture() {
     else {
         panic!("a box: {f:?}");
     };
-    assert_eq!(*size, NEW_BOX);
+    assert_eq!(*size, starting::CLAMP_BOX.mm);
     assert_eq!(*angle, 0.0);
     assert_eq!(*x, FixturePlace::Min { offset: 0.0 });
     assert_eq!(*y, FixturePlace::Center {});
-    assert_eq!(top.offset, NEW_ABOVE);
+    assert_eq!(top.offset, starting::CLAMP_ABOVE.mm);
     assert_eq!(f.clearance, camcraft_core::job::FIXTURE_CLEARANCE);
     // The job takes it as it is.
     doc.job.check_fixtures(0).unwrap();
@@ -244,7 +244,10 @@ fn a_changed_fixture_remakes_the_setup() {
         "{at}"
     );
     let top = p.fixtures[0].mesh.bounds().unwrap().max.z;
-    assert!((top - (b.max.z + NEW_ABOVE)).abs() < 1e-9, "{top}");
+    assert!(
+        (top - (b.max.z + starting::CLAMP_ABOVE.mm)).abs() < 1e-9,
+        "{top}"
+    );
 
     generate(&mut doc, &setup);
     let ran = &doc.setups[&setup].ran.as_ref().unwrap().ran;

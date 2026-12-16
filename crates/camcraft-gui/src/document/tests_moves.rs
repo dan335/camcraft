@@ -242,7 +242,8 @@ fn a_layout_is_placed_in_a_setup() {
     let b: Vec<_> = doc.place_boxes(0).into_iter().map(Option::unwrap).collect();
     let gap = b[1].min.x - b[0].max.x;
     assert!(
-        (super::layouts::PLACE_GAP..super::layouts::PLACE_GAP + 1.0).contains(&gap),
+        (camcraft_core::job::starting::GAP.mm..camcraft_core::job::starting::GAP.mm + 1.0)
+            .contains(&gap),
         "{gap} mm apart"
     );
     assert_eq!(doc.selection, Selection::Setup(setup.clone()));

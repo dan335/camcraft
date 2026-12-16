@@ -11,9 +11,9 @@
 //!
 //! [decision 0094]: ../../../../docs/decisions/0094-tree-groups-and-drag-and-drop.md
 
-use camcraft_core::job::{LayoutPlace, StockSpec};
+use camcraft_core::job::{LayoutPlace, StockSpec, starting};
 
-use super::{Document, Level, Selection, edit, free, layouts::PLACE_GAP};
+use super::{Document, Level, Selection, edit, free, layouts::place_gap};
 
 /// Why a layout cannot be placed in a setup yet: its blocks are measured
 /// once its models are loaded and placed.
@@ -303,8 +303,9 @@ impl Document {
 
     /// Place layout `layout` in setup `setup`, as *Add place* does with the
     /// setup's own: the way up its file has it, after its other places,
-    /// moved along X so that its blocks stand [`PLACE_GAP`] clear of the
-    /// setup's rightmost block, at a whole millimetre, or where it is drawn
+    /// moved along X so that its blocks stand [`place_gap`] clear of the
+    /// setup's rightmost block, at a whole millimetre or a sixteenth of an
+    /// inch, or where it is drawn
     /// where the setup stands nothing yet. A setup that names the models it
     /// machines names the new layout's too, so they are machined as the
     /// setup's others are. Refused, and why, as [`Document::place_refused`]
@@ -324,6 +325,7 @@ impl Document {
         };
         let others = s.places.len();
         s.places.push(LayoutPlace::of(layout));
+        let unit = self.job.unit;
         // Clear of every block the setup stands; a layout with no block to
         // measure (no model, or no stock) beside them.
         let boxes = self.place_boxes(index);
@@ -335,8 +337,10 @@ impl Document {
             .reduce(f64::max);
         let own = boxes.get(others).copied().flatten();
         let x = match (right, own) {
-            (Some(right), Some(own)) => (right - own.min.x + PLACE_GAP).ceil(),
-            (Some(right), None) => (right + PLACE_GAP).ceil(),
+            (Some(right), Some(own)) => {
+                starting::rounded_up(right - own.min.x + place_gap(unit), unit)
+            }
+            (Some(right), None) => starting::rounded_up(right + place_gap(unit), unit),
             (None, _) => 0.0,
         };
         if let Some(p) = self

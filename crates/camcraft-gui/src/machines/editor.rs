@@ -538,7 +538,9 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
             choice::optional(
                 ui,
                 &mut machine.fastest_feed,
-                slower.unwrap_or(5000.0),
+                slower.unwrap_or_else(|| {
+                    camcraft_core::job::starting::FASTEST_FEED.of(m.length_unit())
+                }),
                 &absent,
                 |ui, v| {
                     ui.add(

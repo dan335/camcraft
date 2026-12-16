@@ -858,6 +858,68 @@ mod tests {
         }
     }
 
+    /// In a job in inches, a new operation of every strategy starts at round
+    /// inch values, and its tabs show none of them as changed.
+    #[test]
+    fn a_new_operation_in_inches_shows_nothing_changed() {
+        use camcraft_core::job::{LengthUnit, ToolSpec, starting};
+        let (mut doc, setup) = crate::document::with_plate();
+        doc.job.unit = LengthUnit::Inch;
+        doc.job.tools.insert(
+            "t".into(),
+            ToolSpec {
+                diameter: 6.35,
+                ..ToolSpec::default()
+            },
+        );
+        let strategies: Vec<_> = crate::browser::operation_groups()
+            .into_iter()
+            .flat_map(|(_, sections)| sections.into_iter().flatten())
+            .map(|(_, s)| s)
+            .collect();
+        let mut fonts = false;
+        let mut h = Harness::new_ui_state(
+            move |ui, doc: &mut Document| {
+                if !fonts {
+                    theme::apply(ui.ctx());
+                    fonts = true;
+                    return;
+                }
+                show(
+                    ui,
+                    doc,
+                    Measure::Imperial,
+                    ViewPicks::default(),
+                    &no_machines(),
+                    crate::properties::Open::default(),
+                );
+            },
+            doc,
+        );
+        h.run();
+        for strategy in strategies {
+            let name = strategy.name();
+            let doc = h.state_mut();
+            doc.job.setups[0].operations.clear();
+            let i = doc.add_operation(&setup, strategy).unwrap();
+            doc.use_tool(&setup, i, "t".into(), None);
+            doc.select(Selection::Operation(setup.clone(), i));
+            let op = doc.operation(&setup, i).unwrap();
+            let retract = starting::RETRACT_HEIGHT.of(LengthUnit::Inch);
+            assert_eq!(op.heights.retract.offset, retract, "{name}");
+            assert_eq!(op.linking.safe_distance, 2.032, "{name}");
+            for k in 0..5 {
+                h.ctx
+                    .data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), k));
+                h.run();
+                let resets = h
+                    .query_all_by(|n| n.label().is_some_and(|l| l.contains('\u{e148}')))
+                    .count();
+                assert_eq!(resets, 0, "{name}, tab {k}: changed at its defaults");
+            }
+        }
+    }
+
     /// Every row of every operation tab, for every strategy, is its setting's
     /// entry's ([`camcraft_core::job::entries`]): shown by a label and help
     /// the entry has, on the tab it says, saying what a value left out is as

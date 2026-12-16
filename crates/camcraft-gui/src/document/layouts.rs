@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 use camcraft_core::arrange::Arrangement;
 use camcraft_core::job::{
-    Job, LayoutPart, LayoutPlace, Origin, Setup, StockDef, StockSpec, Transform,
+    Job, LayoutPart, LayoutPlace, LengthUnit, Origin, Setup, StockDef, StockSpec, Transform,
+    starting,
 };
 use camcraft_core::setup::prepare;
 use camcraft_geom::bvh::MeshBvh;
@@ -28,9 +29,12 @@ use super::{
 };
 
 /// How far apart a place added stands its blocks from those beside it, in
-/// millimetres: room for a clamp or a saw cut between them, and moved by
-/// its place's position where more is wanted.
-pub const PLACE_GAP: f64 = 10.0;
+/// millimetres, in a job in `unit`: room for a clamp or a saw cut between
+/// them ([`starting::GAP`]), and moved by its place's position where more is
+/// wanted.
+pub fn place_gap(unit: LengthUnit) -> f64 {
+    starting::GAP.of(unit)
+}
 
 /// Models and parts as a run or an arrangement is given them: each model as
 /// its file has it, and each part of a layout placed where the layout puts
@@ -338,8 +342,8 @@ impl Document {
 
     /// Add a copy of place `k` of setup `setup` after its last: the same
     /// layout the same way up, moved along X by as much as puts its blocks
-    /// [`PLACE_GAP`] to the right of every block the setup stands, rounded
-    /// up to a whole millimetre; the view fits the setup again. Its index, or
+    /// [`place_gap`] to the right of every block the setup stands, rounded
+    /// up to a whole millimetre or a sixteenth of an inch; the view fits the setup again. Its index, or
     /// `None` where there is no such place or the blocks cannot be measured
     /// yet.
     pub fn duplicate_place(&mut self, setup: &str, k: usize) -> Option<usize> {
@@ -351,10 +355,11 @@ impl Document {
             .flatten()
             .map(|b| b.max.x)
             .fold(own.max.x, f64::max);
+        let unit = self.job.unit;
         let s = self.job.setups.get_mut(index)?;
         let mut copy = s.places.get(k)?.clone();
-        let x = copy.position[0] + (right - own.min.x) + PLACE_GAP;
-        copy.position[0] = x.ceil();
+        let x = copy.position[0] + (right - own.min.x) + place_gap(unit);
+        copy.position[0] = starting::rounded_up(x, unit);
         s.places.push(copy);
         let added = s.places.len() - 1;
         // The app chose where it stands: the view fits the setup again, so

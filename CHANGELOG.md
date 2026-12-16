@@ -6,6 +6,21 @@ the same notes at more length.
 
 ## Unreleased
 
+**In inches, new things start at round sizes.** In a job in inches, what the
+app makes started at the millimetre values turned into inches, so a new box
+was 11.811 by 5.906 by 0.984 inches and the retract height 0.1969 inches. It
+now starts at the round inch value a person would type: the box 12 by 6 by 1
+inches, the retract height 0.2 inches, the cutting feed 50 in/min. This holds
+for everything the app makes: models, stocks, sheets, clamps, operations,
+tabs, and new tools and machines in the libraries. The panels show these values as defaults,
+and Reset goes back to them. What keeps the tool clear of the stock or a
+clamp is rounded up, never down. A job file that leaves a setting out still
+means the millimetre default, and changing a job's unit changes no value in
+it. Every value, in both units, is listed in
+[docs/jobs.md](docs/jobs.md#what-new-things-start-at-in-inches)
+([decision 0113](docs/decisions/0113-round-inch-starts.md)). No program
+changes.
+
 **A new job opens on Models.** A new job opened with its setup selected and
 the view saying "It can't be arranged. Its panel shows why", which said
 nothing of what to do. It now opens with Models selected, whose panel says

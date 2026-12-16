@@ -10,7 +10,9 @@
 
 use camcraft_core::job::limits::stock as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Arranged, ExpressionOf, FixedBox, Layout, Place, StockSpec};
+use camcraft_core::job::{
+    Arranged, ExpressionOf, FixedBox, Layout, LengthUnit, Place, StockSpec, starting,
+};
 use camcraft_geom::mesh::Aabb;
 use eframe::egui;
 use glam::DVec3;
@@ -102,7 +104,7 @@ pub(super) fn stock(
     let mut shape = Form::of(&*spec, &StockSpec::default());
     form(ui, "stock", |ui| {
         shape.row(ui, &topics::SHAPE, "kind", |ui| {
-            kind_choice(ui, spec, fit);
+            kind_choice(ui, spec, fit, m.length_unit());
         });
     });
     shape.apply(spec);
@@ -150,7 +152,7 @@ pub(super) fn stock(
     let Layout { parts, stocks, .. } = doc.job.layout_mut(layout)?;
     let stock = stocks.get_mut(i)?;
     let (spec, kept) = (&mut stock.spec, &mut stock.expressions);
-    let def = default_of(spec, fit);
+    let def = default_of(spec, fit, m.length_unit());
     let mut d = Form::of(&*spec, &def).formulas_kept(formulas, kept, "");
     let mut lit = None;
     match spec {
@@ -219,7 +221,7 @@ pub(super) fn stock(
             Level::Info,
             format!(
                 "the job's tolerance is now {}, a metal's default",
-                m.length_trimmed(camcraft_core::job::METAL_TOLERANCE)
+                m.length_trimmed(doc.job.tolerance)
             ),
         );
     }
@@ -234,10 +236,6 @@ pub(super) fn stock(
     lit
 }
 
-/// The size a new sheet starts at: a whole sheet of board as it is sold,
-/// 2440 by 1220, 18 thick.
-const NEW_SHEET: [f64; 3] = [2440.0, 1220.0, 18.0];
-
 /// What a sheet made of stock `name` of layout `l` starts with: its parts
 /// that no other sheet lays.
 fn seatable(l: &Layout, name: &str) -> Vec<String> {
@@ -249,9 +247,9 @@ fn seatable(l: &Layout, name: &str) -> Vec<String> {
 }
 
 /// What each setting of a stock shaped `spec` shows as changed from, and goes
-/// back to: a new one of its kind's, holding the models it holds, a fixed
-/// box's sized to the models `fit`.
-fn default_of(spec: &StockSpec, fit: Option<Aabb>) -> StockSpec {
+/// back to: a new one of its kind's in a job in `unit`, holding the models
+/// it holds, a fixed box's sized to the models `fit`.
+fn default_of(spec: &StockSpec, fit: Option<Aabb>, unit: LengthUnit) -> StockSpec {
     match spec {
         StockSpec::AroundModels { models, .. } => match StockSpec::default() {
             StockSpec::AroundModels { margin, below, .. } => StockSpec::AroundModels {
@@ -263,17 +261,17 @@ fn default_of(spec: &StockSpec, fit: Option<Aabb>) -> StockSpec {
         },
         StockSpec::FixedBox(b) => StockSpec::FixedBox(FixedBox {
             models: b.models.clone(),
-            ..FixedBox::centred(box_size(fit))
+            ..FixedBox::centred(box_size(fit, unit))
         }),
         // Its size is its own, which nothing defaults.
-        StockSpec::Arranged(a) => StockSpec::Arranged(Arranged::new(a.size)),
+        StockSpec::Arranged(a) => StockSpec::Arranged(Arranged::starting(a.size, unit)),
     }
 }
 
-/// The size a fixed box starts at: the models' `fit`, or 100 by 100 by 25
-/// before any are loaded.
-fn box_size(fit: Option<Aabb>) -> [f64; 3] {
-    fit.map_or([100.0, 100.0, 25.0], |f| f.extent().to_array())
+/// The size a fixed box starts at: the models' `fit`, or before any are
+/// loaded, [`starting::FIXED_BOX`] in a job in `unit`.
+fn box_size(fit: Option<Aabb>, unit: LengthUnit) -> [f64; 3] {
+    fit.map_or(starting::FIXED_BOX.of(unit), |f| f.extent().to_array())
 }
 
 /// The models a box is around or placed against, under its `title`, by name
@@ -303,16 +301,17 @@ fn models_list(
 }
 
 /// The choice of a stock's kind. A new choice starts as a new one of its kind
-/// starts: a fixed box sized to the models `fit`, a sheet laying the parts of
+/// starts in a job in `unit`: a fixed box sized to the models `fit`, a sheet
+/// a whole board as it is sold ([`starting::SHEET`]), laying the parts of
 /// its layout no other sheet lays.
-fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>) {
+fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>, unit: LengthUnit) {
     let text = |s: &StockSpec| match s {
         StockSpec::AroundModels { .. } => "around models",
         StockSpec::FixedBox(_) => "fixed box",
         StockSpec::Arranged(_) => "arranged sheet",
     };
     choice::Select::new("stock-kind", text(spec)).show(ui, |list| {
-        let size = box_size(fit);
+        let size = box_size(fit, unit);
         let choices = [
             (
                 StockSpec::default(),
@@ -323,7 +322,7 @@ fn kind_choice(ui: &mut egui::Ui, spec: &mut StockSpec, fit: Option<Aabb>) {
                 "A box of a size you give, placed against the models",
             ),
             (
-                StockSpec::Arranged(Arranged::new(NEW_SHEET)),
+                StockSpec::Arranged(Arranged::starting(starting::SHEET.of(unit), unit)),
                 "A board with the models arranged on it to fit",
             ),
         ];

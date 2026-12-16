@@ -15,8 +15,8 @@ pub use heights::HeightPlanes;
 
 use camcraft_core::job::entries;
 use camcraft_core::job::{
-    Finishing, Leads, METAL_STOCK_TO_LEAVE, Operation, Resolved, StockToLeave, StrategySpec, Tabs,
-    ToolKind, ToolSpec, named,
+    Finishing, Leads, LengthUnit, Operation, Resolved, StockToLeave, StrategySpec, Tabs, ToolKind,
+    ToolSpec, named, starting,
 };
 use camcraft_core::load::metal::Metal;
 use camcraft_session::library::follow::Libraries;
@@ -133,10 +133,10 @@ pub fn show_tab_of(ctx: &egui::Context, setting: &str) {
 }
 
 /// `def`, an operation's default, with each optional group `op` has given as
-/// ticking it starts it: tabs, a pocket's finishing passes, leads and
-/// levels, each as its box makes it; and each of its surface groups as Add
-/// group starts it, with its own action and faces.
-fn started(op: &Operation, def: &Operation) -> Operation {
+/// ticking it starts it in a job in `unit`: tabs, a pocket's finishing
+/// passes, leads and levels, each as its box makes it; and each of its
+/// surface groups as Add group starts it, with its own action and faces.
+fn started(op: &Operation, def: &Operation, unit: LengthUnit) -> Operation {
     let mut started = def.clone();
     started.surfaces.groups = op
         .surfaces
@@ -146,7 +146,7 @@ fn started(op: &Operation, def: &Operation) -> Operation {
         .collect();
     let (passes, linking) = (&mut started.passes, &mut started.linking);
     if op.passes.tabs.is_some() && passes.tabs.is_none() {
-        passes.tabs = Some(Tabs::default());
+        passes.tabs = Some(Tabs::starting(unit));
     }
     if op.passes.finishing.is_some() && passes.finishing.is_none() {
         passes.finishing = Some(Finishing::default());
@@ -155,15 +155,15 @@ fn started(op: &Operation, def: &Operation) -> Operation {
         linking.leads = Some(Leads::default());
     }
     if op.passes.stepdown.is_some() && passes.stepdown.is_none() {
-        passes.stepdown = Some(passes::starting_stepdown(op));
+        passes.stepdown = Some(passes::starting_stepdown(op, unit));
     }
     started
 }
 
-/// What a new operation starts with in `metal`, as its panel says it: the
-/// defaults its settings show as changed from, and go back to, are these
-/// ([`Operation::fit_metal`](camcraft_core::job::Operation::fit_metal)).
-fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool) -> String {
+/// What a new operation starts with in `metal`, as its panel says it, in
+/// `m`: the defaults its settings show as changed from, and go back to, are
+/// these ([`Operation::fit_metal`](camcraft_core::job::Operation::fit_metal)).
+fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool, m: Measure) -> String {
     if drilling {
         return format!(
             "Its defaults are for {}. Each hole is pecked as its depth needs, and a hole through \
@@ -178,10 +178,10 @@ fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool) -> St
     };
     format!(
         "Its defaults are for {}. The tool goes into the stock down a helix or a ramp, no \
-         steeper than {}°, and roughing leaves {} mm{conventional}.",
+         steeper than {}°, and roughing leaves {}{conventional}.",
         named(metal.kind, metal.grade),
         metal.ramp,
-        METAL_STOCK_TO_LEAVE
+        m.length_trimmed(starting::METAL_STOCK_TO_LEAVE.of(m.length_unit()))
     )
 }
 
@@ -226,7 +226,7 @@ pub(super) fn show(
         let drilling = matches!(op.strategy, StrategySpec::Drill { .. });
         widgets::hint(
             ui,
-            &metal_defaults(metal, made_for.rough_conventional, drilling),
+            &metal_defaults(metal, made_for.rough_conventional, drilling, m),
         );
     }
     ui.add_space(theme::SPACE_3);
@@ -291,7 +291,9 @@ pub(super) fn show(
     // operation's, and inside each optional group it has given, what giving
     // it starts it as.
     let def = doc.operation_defaults(setup, index)?;
-    let started = doc.operation(setup, index).map(|op| started(op, &def))?;
+    let started = doc
+        .operation(setup, index)
+        .map(|op| started(op, &def, m.length_unit()))?;
     // Each tab's form: its settings against those, and a formula able to be
     // kept in each number.
     let of = camcraft_core::job::ExpressionOf::Operation {

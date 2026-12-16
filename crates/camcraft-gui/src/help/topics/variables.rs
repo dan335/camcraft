@@ -10,5 +10,5 @@ topics! {
     VALUE: "Comes to",
         "What it works out to, in the units the app shows, and how many formulas use it. Hover to see which ones.";
     JOB_UNIT: "Unit",
-        "The unit this job's lengths are shown and typed in, and the unit of a bare number in a formula. If you change it, formulas keep the old unit, so nothing moves.";
+        "The unit lengths are shown and typed in, and of a bare number in a formula. New things start at round sizes in it. Changing it changes no value in the job.";
 }

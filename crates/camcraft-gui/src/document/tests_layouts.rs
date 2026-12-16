@@ -4,7 +4,10 @@
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
-use super::layouts::PLACE_GAP;
+use camcraft_core::job::starting;
+
+/// The gap a place added stands at, in a job in millimetres.
+const PLACE_GAP: f64 = starting::GAP.mm;
 use super::*;
 use crate::document::with_plate;
 use crate::view::viewport::OutlineKind;

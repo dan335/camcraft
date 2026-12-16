@@ -2638,6 +2638,61 @@ fn a_box_is_added_as_a_model_with_no_file() {
     assert!(doc.job.models.iter().all(|m| m.path.is_empty()));
 }
 
+/// In a job in inches, what is added starts at round inch sizes: a new job's
+/// tolerance, a box, each shape, a clamp and its clearance; in a job in
+/// millimetres, at the millimetre ones.
+#[test]
+fn what_is_added_in_inches_starts_round() {
+    use camcraft_core::job::{FixtureShape, LengthUnit, Shape};
+    let mut doc = Document::untitled(1, LengthUnit::Inch);
+    assert_eq!(doc.job.tolerance, 0.0508);
+    let b = doc.add_box();
+    let size = doc
+        .job
+        .models
+        .iter()
+        .find(|m| m.name == b)
+        .unwrap()
+        .box_size;
+    assert_eq!(size, Some([304.8, 152.4, 25.4]));
+    let tube = doc.add_shape(Shape::ALL[1]);
+    let shape = doc
+        .job
+        .models
+        .iter()
+        .find(|m| m.name == tube)
+        .unwrap()
+        .shape;
+    assert_eq!(
+        shape,
+        Some(Shape::Tube {
+            outer: 50.8,
+            inner: 31.75,
+            height: 50.8
+        })
+    );
+    let setup = doc.job.setups[0].name.clone();
+    let clamp = doc.add_fixture(&setup, &NewFixture::Box).unwrap();
+    let f = doc.job.setups[0]
+        .fixtures
+        .iter()
+        .find(|f| f.name == clamp)
+        .unwrap();
+    assert_eq!(f.clearance, 5.08);
+    let FixtureShape::Box { size, top, .. } = &f.shape else {
+        panic!("a box: {f:?}");
+    };
+    assert_eq!(*size, [50.8, 25.4]);
+    assert_eq!(top.offset, 25.4);
+    assert_eq!(fixture_default(f, LengthUnit::Inch), *f);
+
+    let mut mm = Document::untitled(1, LengthUnit::Mm);
+    assert_eq!(mm.job.tolerance, camcraft_core::job::NEW_JOB_TOLERANCE);
+    let b = mm.add_box();
+    let size = mm.job.models.iter().find(|m| m.name == b).unwrap().box_size;
+    assert_eq!(size, Some([300.0, 150.0, 25.0]));
+}
+
 /// Each shape is added as a box is: a model with no file, named for its
 /// kind, of sizes the job takes, selected, and loaded again when a size
 /// changes.

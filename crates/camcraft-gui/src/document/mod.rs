@@ -167,7 +167,7 @@ use crate::worker::DocId;
 pub use alone::{Alone, Showing};
 pub use arrange::{ArrangeKey, SheetNow};
 pub use edit::{Load, Wanted, is_stl, made_in};
-pub use fixtures::{NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, fixture_default};
+pub use fixtures::{NewFixture, fixture_default};
 use history::Step;
 pub use layouts::{Given, put_on_sheet};
 pub use measures::ModelMeasures;
@@ -549,6 +549,7 @@ impl Document {
     pub fn untitled(id: DocId, unit: LengthUnit) -> Self {
         let mut job = Job {
             unit,
+            tolerance: camcraft_core::job::starting::TOLERANCE.of(unit),
             ..Job::default()
         };
         job.layouts.push(new_layout("Layout 1", "Stock 1"));

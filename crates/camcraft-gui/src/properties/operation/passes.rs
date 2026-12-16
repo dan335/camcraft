@@ -4,11 +4,10 @@
 use camcraft_core::job::entries::{self, Entry};
 use camcraft_core::job::{
     Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
-    HolderClearance, HolderMode, Leave, Links, Operation, Own, PassOrder, Passes, ProjectDirection,
-    RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave, StrategySpec, TabShape,
-    Tabs, ThreadHand, Uses,
+    HolderClearance, HolderMode, Leave, LengthUnit, Links, Operation, Own, PassOrder, Passes,
+    ProjectDirection, RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave,
+    StrategySpec, TabShape, Tabs, ThreadHand, Uses, starting,
 };
-use camcraft_core::strategy::drilling::BREAK_THROUGH;
 use eframe::egui;
 
 use crate::browser::strategy_label;
@@ -606,7 +605,8 @@ fn drill_rows(
         &pass::PECK
     };
     d.row(ui, topic, "peck", |ui| {
-        choice::optional(ui, peck, 2.0, peck_said, |ui, p| {
+        let start = starting::PECK.of(m.length_unit());
+        choice::optional(ui, peck, start, peck_said, |ui, p| {
             ui.add(m.entry(p, &entries::PECK));
         });
     });
@@ -618,7 +618,7 @@ fn drill_rows(
             choice::optional(
                 ui,
                 break_through,
-                BREAK_THROUGH,
+                starting::BREAK_THROUGH.of(m.length_unit()),
                 words_of(&entries::BREAK_THROUGH),
                 |ui, b| {
                     ui.add(m.entry(b, &entries::BREAK_THROUGH).prefix("point +"));
@@ -1181,17 +1181,21 @@ fn preserve_order_row(ui: &mut egui::Ui, d: &mut Form<Operation>, preserve_order
     });
 }
 
-/// The stepdown a box ticked to step down in levels starts at: the
-/// strategy's own, or a millimetre for a slot, a trace and an engraving, or
-/// 2 mm.
-pub(super) fn starting_stepdown(op: &Operation) -> f64 {
+/// The stepdown a box ticked to step down in levels starts at in a job in
+/// `unit`: the strategy's own, or a millimetre for a slot, a trace and an
+/// engraving, or 2 mm, each a round inch value in a job in inches
+/// ([`starting::FINE_LEVELS`], [`starting::LEVELS`]).
+pub(super) fn starting_stepdown(op: &Operation, unit: LengthUnit) -> f64 {
     let otherwise = match op.strategy {
         StrategySpec::Slot { .. } | StrategySpec::Trace { .. } | StrategySpec::Engrave { .. } => {
-            1.0
+            starting::FINE_LEVELS
         }
-        _ => 2.0,
+        _ => starting::LEVELS,
     };
-    op.strategy.default_stepdown().unwrap_or(otherwise)
+    let mut stepdown = op.strategy.default_stepdown().unwrap_or(otherwise.mm);
+    starting::FINE_LEVELS.fit(&mut stepdown, unit);
+    starting::LEVELS.fit(&mut stepdown, unit);
+    stepdown
 }
 
 /// Multiple depths, on the Passes tab: ticked to cut in levels,
@@ -1228,7 +1232,7 @@ fn multiple_depths(
         })
         .inner;
     if r.changed() {
-        op.passes.stepdown = on.then(|| starting_stepdown(op));
+        op.passes.stepdown = on.then(|| starting_stepdown(op, m.length_unit()));
         // Its stepdown's expression comes and goes with the levels: left on,
         // it would put them back.
         let worked_out = op
@@ -1453,12 +1457,12 @@ fn stock_to_leave(
 
 /// Tabs left across the deepest cut to hold what it frees, and their size.
 fn tabs(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, tabs: &mut Option<Tabs>) {
-    d.optional_group(
+    d.optional_group_from(
         ui,
         &pass::TABS,
-        "passes.tabs",
-        "Leave tabs to hold the part",
+        ("passes.tabs", "Leave tabs to hold the part"),
         tabs,
+        || Tabs::starting(m.length_unit()),
     );
     let Some(t) = tabs else {
         return;

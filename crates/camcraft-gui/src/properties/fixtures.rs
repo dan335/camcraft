@@ -11,14 +11,12 @@
 
 use camcraft_core::job::limits::fixture as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape};
+use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape, starting};
 use eframe::egui;
 
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
-use crate::document::{
-    Document, NEW_ABOVE, NEW_BOX, NEW_CYLINDER, NewFixture, checked_name, fixture_default,
-};
+use crate::document::{Document, NewFixture, checked_name, fixture_default};
 use crate::help::topics::fixtures as topics;
 use crate::help::{Help, Topic};
 use crate::picking::slots::Slot;
@@ -207,15 +205,16 @@ pub(crate) fn add_menu(
 }
 
 /// What the Add popup says of a new box and a new cylinder, their sizes in
-/// `m`.
+/// `m`, as a job in its unit starts them.
 fn new_hovers(m: Measure) -> [String; 2] {
-    let [x, y] = NEW_BOX.map(|l| m.length_trimmed(l));
-    let above = m.length_trimmed(NEW_ABOVE);
+    let unit = m.length_unit();
+    let [x, y] = starting::CLAMP_BOX.of(unit).map(|l| m.length_trimmed(l));
+    let above = m.length_trimmed(starting::CLAMP_ABOVE.of(unit));
     [
         format!("A hold-down clamp, {x} by {y}, {above} over the stock"),
         format!(
             "A round post, {} across, {above} over the stock",
-            m.length_trimmed(NEW_CYLINDER)
+            m.length_trimmed(starting::CLAMP_ROUND.of(unit))
         ),
     ]
 }
@@ -268,7 +267,7 @@ fn card(
         FixtureShape::Cylinder { .. } => "Cylinder",
         FixtureShape::Model { .. } => "Model",
     };
-    let def = fixture_default(f);
+    let def = fixture_default(f, m.length_unit());
     let mut d =
         Form::of(&*f, &def).keeps_none("a fixture is one of a list, which keeps no formula");
     let name = f.name.clone();
@@ -542,7 +541,7 @@ mod tests {
     use super::*;
 
     /// The Add popup gives a new box's and cylinder's sizes in the units the
-    /// app shows, from the sizes they are made at.
+    /// app shows, from the sizes they are made at: round inches in inches.
     #[test]
     fn a_new_fixtures_size_is_said_in_the_apps_units() {
         assert_eq!(
@@ -555,8 +554,8 @@ mod tests {
         assert_eq!(
             new_hovers(Measure::Imperial),
             [
-                "A hold-down clamp, 1.969 in by 0.9843 in, 0.9843 in over the stock",
-                "A round post, 0.9843 in across, 0.9843 in over the stock",
+                "A hold-down clamp, 2 in by 1 in, 1 in over the stock",
+                "A round post, 1 in across, 1 in over the stock",
             ]
         );
     }

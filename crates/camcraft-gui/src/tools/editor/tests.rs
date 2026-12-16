@@ -108,15 +108,15 @@ fn a_new_kind_takes_its_own_angle() {
         ..ToolSpec::default()
     };
     tool.kind = ToolKind::Drill;
-    kind_changed(&mut tool);
+    kind_changed(&mut tool, Measure::Metric);
     assert_eq!(tool.point_angle(), Some(DRILL_POINT));
     tool.angle = Some(135.0);
     tool.kind = ToolKind::ThreadMill;
-    kind_changed(&mut tool);
+    kind_changed(&mut tool, Measure::Metric);
     assert_eq!(tool.thread_profile(), THREAD_PROFILE);
     tool.angle = Some(55.0);
     tool.kind = ToolKind::Cone;
-    kind_changed(&mut tool);
+    kind_changed(&mut tool, Measure::Metric);
     assert_eq!(tool.angle, Some(90.0));
 }
 

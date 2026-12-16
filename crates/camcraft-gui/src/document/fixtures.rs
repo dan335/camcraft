@@ -8,34 +8,21 @@
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 use camcraft_core::job::{
-    FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, LengthUnit,
-    Transform,
+    FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, LengthUnit, Transform, starting,
 };
-use camcraft_geom::MM_PER_INCH;
 use camcraft_geom::mesh::Aabb;
 use glam::DVec2;
 
 use super::{Document, Selection, checked_name, free};
 
-/// A new box clamp's size, along X and Y, in millimetres: the footprint of a
-/// hold-down clamp on a router's table, its strap and the bolt through it,
-/// 50 long and 25 wide.
-pub const NEW_BOX: [f64; 2] = [50.0, 25.0];
-
-/// A new round clamp's diameter, in millimetres: a cam clamp or the knob of
-/// a hold-down.
-pub const NEW_CYLINDER: f64 = 25.0;
-
-/// How high a new box or cylinder stands above the stock's top, in
-/// millimetres: a clamp's strap, nut and the end of its bolt.
-pub const NEW_ABOVE: f64 = 25.0;
-
 /// What kind of fixture to add.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewFixture {
-    /// A box clamp, [`NEW_BOX`].
+    /// A box clamp, [`starting::CLAMP_BOX`]: the footprint of a hold-down
+    /// clamp on a router's table, its strap and the bolt through it.
     Box,
-    /// A round clamp, [`NEW_CYLINDER`] across.
+    /// A round clamp, [`starting::CLAMP_ROUND`] across: a cam clamp or the
+    /// knob of a hold-down.
     Cylinder,
     /// One of the job's models, by name.
     Model(String),
@@ -46,27 +33,33 @@ pub enum NewFixture {
 const NEW_X: FixturePlace = FixturePlace::Min { offset: 0.0 };
 const NEW_Y: FixturePlace = FixturePlace::Center {};
 
-/// How high a new box or cylinder stands: [`NEW_ABOVE`] over the stock's top.
-const NEW_TOP: Height = Height {
-    reference: HeightRef::StockTop,
-    offset: NEW_ABOVE,
-};
+/// How high a new box or cylinder stands in a job in `unit`:
+/// [`starting::CLAMP_ABOVE`] over the stock's top, a clamp's strap, nut and
+/// the end of its bolt.
+fn new_top(unit: LengthUnit) -> Height {
+    Height {
+        reference: HeightRef::StockTop,
+        offset: starting::CLAMP_ABOVE.of(unit),
+    }
+}
 
-/// A new fixture of kind `new`, called `name`, as [`NewFixture`] says.
-pub fn new_fixture(new: &NewFixture, name: String) -> FixtureDef {
+/// A new fixture of kind `new`, called `name`, as [`NewFixture`] says, its
+/// sizes and clearance as the app starts them in a job in `unit`
+/// ([`starting`]).
+pub fn new_fixture(new: &NewFixture, name: String, unit: LengthUnit) -> FixtureDef {
     let shape = match new {
         NewFixture::Box => FixtureShape::Box {
-            size: NEW_BOX,
+            size: starting::CLAMP_BOX.of(unit),
             angle: 0.0,
             x: NEW_X,
             y: NEW_Y,
-            top: NEW_TOP,
+            top: new_top(unit),
         },
         NewFixture::Cylinder => FixtureShape::Cylinder {
-            diameter: NEW_CYLINDER,
+            diameter: starting::CLAMP_ROUND.of(unit),
             x: NEW_X,
             y: NEW_Y,
-            top: NEW_TOP,
+            top: new_top(unit),
         },
         NewFixture::Model(model) => FixtureShape::Model {
             model: model.clone(),
@@ -76,28 +69,28 @@ pub fn new_fixture(new: &NewFixture, name: String) -> FixtureDef {
     FixtureDef {
         name,
         shape,
-        clearance: FIXTURE_CLEARANCE,
+        clearance: starting::FIXTURE_CLEARANCE.of(unit),
     }
 }
 
-/// What each of `f`'s settings shows as changed from, and goes back to: its
-/// angle none, its height above the stock's top a new one's, its clearance
-/// the default. Its size and where it stands are its own, which nothing
-/// defaults, as a job file must give them.
-pub fn fixture_default(f: &FixtureDef) -> FixtureDef {
+/// What each of `f`'s settings shows as changed from, and goes back to, in a
+/// job in `unit`: its angle none, its height above the stock's top and its
+/// clearance a new one's. Its size and where it stands are its own, which
+/// nothing defaults, as a job file must give them.
+pub fn fixture_default(f: &FixtureDef, unit: LengthUnit) -> FixtureDef {
     let shape = match &f.shape {
         FixtureShape::Box { size, x, y, .. } => FixtureShape::Box {
             size: *size,
             angle: 0.0,
             x: *x,
             y: *y,
-            top: NEW_TOP,
+            top: new_top(unit),
         },
         FixtureShape::Cylinder { diameter, x, y, .. } => FixtureShape::Cylinder {
             diameter: *diameter,
             x: *x,
             y: *y,
-            top: NEW_TOP,
+            top: new_top(unit),
         },
         FixtureShape::Model { model, transform } => FixtureShape::Model {
             model: model.clone(),
@@ -107,18 +100,15 @@ pub fn fixture_default(f: &FixtureDef) -> FixtureDef {
     FixtureDef {
         name: f.name.clone(),
         shape,
-        clearance: FIXTURE_CLEARANCE,
+        clearance: starting::FIXTURE_CLEARANCE.of(unit),
     }
 }
 
 /// The step a place picked on the stock is rounded to, in millimetres: a
 /// whole millimetre in a job in millimetres, a sixteenth of an inch in one in
-/// inches, as a clamp is set by a rule.
+/// inches, as a clamp is set by a rule ([`starting::ROUNDED_TO`]).
 fn pick_step(unit: LengthUnit) -> f64 {
-    match unit {
-        LengthUnit::Mm => 1.0,
-        LengthUnit::Inch => MM_PER_INCH / 16.0,
-    }
+    starting::ROUNDED_TO.of(unit)
 }
 
 /// Where `v` is along an axis of the stock, `lo..hi`, as a fixture's middle
@@ -172,13 +162,14 @@ impl Document {
             }),
             NewFixture::Box | NewFixture::Cylinder => None,
         };
+        let unit = self.job.unit;
         let s = self.setup_mut(setup)?;
         let base = match new {
             NewFixture::Box | NewFixture::Cylinder => "clamp",
             NewFixture::Model(model) => model.as_str(),
         };
         let name = free(base, s.fixtures.iter().map(|f| f.name.as_str()));
-        let mut fixture = new_fixture(new, name.clone());
+        let mut fixture = new_fixture(new, name.clone(), unit);
         if let (FixtureShape::Model { transform, .. }, Some(t)) = (&mut fixture.shape, placed) {
             *transform = t;
         }
@@ -251,7 +242,8 @@ impl Document {
                 let Some(s) = job.setups.get_mut(index) else {
                     return false;
                 };
-                s.fixtures = vec![new_fixture(&NewFixture::Model(model.clone()), "x".into())];
+                let model = NewFixture::Model(model.clone());
+                s.fixtures = vec![new_fixture(&model, "x".into(), LengthUnit::Mm)];
                 job.check_fixtures(index).is_ok()
             })
             .collect()
@@ -315,7 +307,7 @@ mod tests {
         assert_eq!(
             place_along(-10.0, stock, pick_step(LengthUnit::Inch)),
             FixturePlace::Min {
-                offset: 6.0 * MM_PER_INCH / 16.0
+                offset: 6.0 * camcraft_geom::MM_PER_INCH / 16.0
             }
         );
     }

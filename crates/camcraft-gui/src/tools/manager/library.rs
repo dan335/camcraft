@@ -470,7 +470,7 @@ impl ToolManager {
         let mut tool = ToolSpec {
             id: Some(new_id()),
             number,
-            ..ToolSpec::default()
+            ..crate::tools::editor::new_tool(self.measure)
         };
         // Made while a job in a metal is open, it turns as the metal wants
         // on its machine, not at a router's speed.
