@@ -1727,3 +1727,47 @@ fn two_sides_reading_timed() {
         }
     }
 }
+
+/// What a person is to look at in the example job, on its machine as the
+/// app runs it: no failure, and two warnings, a check's (CC258) and the
+/// finish's own, each after its place. The app's dock counts these, its
+/// tree's mark and hover say them and its Checks window lists them, so the
+/// three say the same.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_example_jobs_warnings_are_counted_once() {
+    use camcraft_core::threads::Threads;
+
+    use crate::fs::job_dir;
+    use crate::{load_models, models_of, read_job};
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");
+    let job = read_job(&path).unwrap();
+    let loaded = load_models(&job, &job_dir(&path), &[0]).unwrap();
+    let models = models_of(&loaded);
+    let control = Control::new(job.setups[0].operations.len());
+    let ran = run_setup_watched(
+        &job,
+        0,
+        Some("router"),
+        &models,
+        &[],
+        LaidOut::Nothing,
+        &control,
+        &Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap();
+    let look = ran.to_look_at();
+    assert!(look.failures.is_empty(), "{:?}", look.failures);
+    let lines: Vec<String> = look.warnings.iter().map(Warned::line).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(
+        matches!(look.warnings[0], Warned::Check(_, f) if f.code == "CC258"),
+        "{lines:?}"
+    );
+    assert!(
+        lines[1].starts_with("2. finish: The tool's shank or holder would hit the stock"),
+        "{lines:?}"
+    );
+}

@@ -4,6 +4,7 @@
 //! the notes and the passes folded away under one line. When nothing failed
 //! and nothing warns, one line says so.
 
+use camcraft_session::Warned;
 use camcraft_session::checks::{Finding, Group, Level};
 use eframe::egui;
 
@@ -19,7 +20,9 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
     let ran = state.ran.as_ref()?;
     let checks = &ran.ran.checks;
     let scene = &ran.scene;
-    let failed = checks.failures().count();
+    // The one count the dock and the tree take theirs from.
+    let look = ran.ran.to_look_at();
+    let failed = look.failures.len();
     if failed > 0 {
         // On `--err-subtle`, edged in `--err`, as the system's danger is.
         let err = theme::egui_color(theme::err());
@@ -52,21 +55,31 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             .filter(|(_, f)| f.level == level)
             .collect()
     };
-    let (warnings, notes, passed) = (of(Level::Warn), of(Level::Note), of(Level::Pass));
-    let warned = operation_warnings(&ran.ran);
-    if failed == 0 && warnings.is_empty() && warned.is_empty() {
+    let (notes, passed) = (of(Level::Note), of(Level::Pass));
+    if failed == 0 && look.warnings.is_empty() {
         ui.colored_label(widgets::Level::Ok.color(), "No problems found.");
     }
     let mut go = None;
-    for (group, f) in of(Level::Fail).into_iter().chain(warnings) {
+    for &(group, f) in &look.failures {
         let segment = finding_segment(scene, group.op, f);
         if finding(ui, Some(&group.title), f, segment.is_some()) {
             go = segment;
         }
     }
-    // What an operation warned of as it was made: no check's, so no code.
-    for said in &warned {
-        widgets::diagnostic(ui, widgets::Level::Warn, said, |_| {});
+    for warned in &look.warnings {
+        match warned {
+            Warned::Check(group, f) => {
+                let segment = finding_segment(scene, group.op, f);
+                if finding(ui, Some(&group.title), f, segment.is_some()) {
+                    go = segment;
+                }
+            }
+            // What an operation warned of as it was made: no check's, so no
+            // code.
+            Warned::Operation { .. } => {
+                widgets::diagnostic(ui, widgets::Level::Warn, &warned.line(), |_| {});
+            }
+        }
     }
     egui::CollapsingHeader::new(folded(notes.len(), passed.len()))
         .id_salt("passed")
@@ -85,26 +98,6 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
             }
         });
     go_to_move(state, go?)
-}
-
-/// What each operation of `ran` warned of as it was made, each after where
-/// it is, its operation as the checks title it ("1. rough"). These turn its
-/// setup's mark amber as a check's warning does, so they are shown with them.
-pub fn operation_warnings(ran: &camcraft_session::Ran) -> Vec<String> {
-    ran.result
-        .operations
-        .iter()
-        .enumerate()
-        .flat_map(|(i, op)| {
-            let title = ran
-                .checks
-                .groups
-                .iter()
-                .find(|g| g.op == Some(i))
-                .map_or_else(|| op.name.clone(), |g| g.title.clone());
-            op.warnings.iter().map(move |w| format!("{title}: {w}"))
-        })
-        .collect()
 }
 
 /// The line the notes and the passes are folded under: how many of each.

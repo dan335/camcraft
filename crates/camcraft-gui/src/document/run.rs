@@ -1379,7 +1379,7 @@ impl Document {
             Status::Stale
         } else if !ran.ran.passed() {
             Status::Refused
-        } else if ran.ran.warnings.is_empty() {
+        } else if ran.ran.to_look_at().warnings.is_empty() {
             Status::Verified
         } else {
             Status::Warnings

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use camcraft_core::setup::{Prepared, prepare_standing};
 use camcraft_geom::shadow::Shadow;
 
-use crate::checks::{self, Checks};
+use crate::checks::{self, Checks, Finding, Group, Level};
 use crate::chips::Worked;
 use crate::stage::{self, SetupKeys};
 use crate::{Models, SessionError, chips, scorecard, sheet_notes, timing};
@@ -850,6 +850,83 @@ impl Ran {
     /// fails.
     pub fn passed(&self) -> bool {
         self.finished && self.result.is_clean() && self.checks.passed()
+    }
+
+    /// What a person is to look at before running it, as the app counts it,
+    /// marks it and lists it: the checks' failures, then their warnings and
+    /// the operations' own, those each said after its operation as the
+    /// checks title it. The operations' own are no check's, but they are
+    /// warnings all the same.
+    pub fn to_look_at(&self) -> ToLookAt<'_> {
+        let of = |level: Level| -> Vec<(&Group, &Finding)> {
+            self.checks
+                .groups
+                .iter()
+                .flat_map(|g| g.findings.iter().map(move |f| (g, f)))
+                .filter(|(_, f)| f.level == level)
+                .collect()
+        };
+        let own = self
+            .result
+            .operations
+            .iter()
+            .enumerate()
+            .flat_map(|(i, op)| {
+                let title = self
+                    .checks
+                    .groups
+                    .iter()
+                    .find(|g| g.op == Some(i))
+                    .map_or_else(|| format!("{}. {}", i + 1, op.name), |g| g.title.clone());
+                op.warnings.iter().map(move |w| Warned::Operation {
+                    title: title.clone(),
+                    said: w,
+                })
+            });
+        ToLookAt {
+            failures: of(Level::Fail),
+            warnings: of(Level::Warn)
+                .into_iter()
+                .map(|(g, f)| Warned::Check(g, f))
+                .chain(own)
+                .collect(),
+        }
+    }
+}
+
+/// What a person is to look at in a setup's run ([`Ran::to_look_at`]): the
+/// one count of its failures and its warnings that the app's dock, its tree
+/// and its Checks window all take theirs from.
+#[derive(Debug, Clone)]
+pub struct ToLookAt<'a> {
+    /// The checks' failures, with the group each is in.
+    pub failures: Vec<(&'a Group, &'a Finding)>,
+    /// The checks' warnings, then the operations' own.
+    pub warnings: Vec<Warned<'a>>,
+}
+
+/// One warning of a setup's run.
+#[derive(Debug, Clone)]
+pub enum Warned<'a> {
+    /// A check's, with the group it is in.
+    Check(&'a Group, &'a Finding),
+    /// An operation's own, given as it was made: `said` after `title`, the
+    /// operation as the checks title it ("1. rough").
+    Operation {
+        /// The operation, as the checks title it.
+        title: String,
+        /// What it warned of.
+        said: &'a str,
+    },
+}
+
+impl Warned<'_> {
+    /// It in a line: where it is, and what.
+    pub fn line(&self) -> String {
+        match self {
+            Warned::Check(g, f) => format!("{}: {}", g.title, f.message),
+            Warned::Operation { title, said } => format!("{title}: {said}"),
+        }
     }
 }
 

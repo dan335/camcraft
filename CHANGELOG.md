@@ -67,6 +67,13 @@ warnings. A click on either selects the row and opens the Checks window. A
 hollow amber mark says the setup has changed since it was generated, and
 that generating it again brings it up to date.
 
+**The dock, the tree and the Checks window count the same warnings.** The
+dock's line ("1 warning to look at"), the setup's amber mark and what its
+hover says now all count the warnings an operation gives as it is made, as
+the Checks window lists them. Before, the dock counted only the checks'
+warnings: with the example job it said 1 while the window listed 2. No
+program changes.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare

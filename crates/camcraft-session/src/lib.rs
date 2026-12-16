@@ -92,8 +92,8 @@ pub use post::{
     setup_program, setup_program_name, tool_program_name, work_zero, work_zero_at, write_posting,
 };
 pub use run::{
-    LaidOut, Passed, Ran, SetupRun, Underway, check_runnable, gate, read_again, reads_alone,
-    run_setup, run_setup_from, run_setup_on, run_setup_planned, run_setup_watched, run_setups,
-    start_machine,
+    LaidOut, Passed, Ran, SetupRun, ToLookAt, Underway, Warned, check_runnable, gate, read_again,
+    reads_alone, run_setup, run_setup_from, run_setup_on, run_setup_planned, run_setup_watched,
+    run_setups, start_machine,
 };
 pub use store::{SetupStore, Store};

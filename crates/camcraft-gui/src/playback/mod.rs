@@ -31,7 +31,7 @@ use crate::ui::theme;
 use crate::view::scene::{Playhead, Scene, Steep};
 use crate::view::viewport::{Content, Marker, NO_MODEL, PointerEvent, StockRef, StockShow, View};
 
-pub use checks_window::{checks, operation_warnings};
+pub use checks_window::checks;
 pub use readout::info;
 
 /// `12345` as `12,345`, as counts are printed ([`camcraft_session::checks::thousands`]).

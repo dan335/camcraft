@@ -226,31 +226,23 @@ fn first_and_more(said: &[String]) -> String {
 /// the first of its run's failures where it was refused, or of its warnings,
 /// each with where it is; `None` for any other mark.
 fn found_hover(d: &Document, name: &str, status: Status) -> Option<String> {
-    use camcraft_session::checks::Level as Found;
-    let level = match status {
-        Status::Refused => Found::Fail,
-        Status::Warnings => Found::Warn,
-        _ => return None,
-    };
     let machine = d.shown_machine_of(name);
     let ran = d.setups.get(name)?.run_for(machine.as_deref()).ran?;
-    let mut said: Vec<String> = ran
-        .ran
-        .checks
-        .groups
-        .iter()
-        .flat_map(|g| {
-            g.findings
-                .iter()
-                .filter(move |f| f.level == level)
-                .map(move |f| format!("{}: {}", g.title, f.message))
-        })
-        .collect();
-    // Warned of as they were made, not by a check: the operations' own, as
-    // the Checks window lists them after the checks' warnings.
-    if level == Found::Warn {
-        said.extend(crate::playback::operation_warnings(&ran.ran));
-    }
+    // The one count the dock and the Checks window take theirs from.
+    let look = ran.ran.to_look_at();
+    let said: Vec<String> = match status {
+        Status::Refused => look
+            .failures
+            .iter()
+            .map(|(g, f)| format!("{}: {}", g.title, f.message))
+            .collect(),
+        Status::Warnings => look
+            .warnings
+            .iter()
+            .map(camcraft_session::Warned::line)
+            .collect(),
+        _ => return None,
+    };
     Some(first_and_more(&said))
 }
 

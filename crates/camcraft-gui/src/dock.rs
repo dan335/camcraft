@@ -428,18 +428,12 @@ fn failed_why(doc: &Document, name: &str) -> Option<String> {
 /// opens Checks, where each is said in full and can be gone to. Whether the
 /// button was pressed.
 fn run_result(ui: &mut egui::Ui, state: &SetupState) -> bool {
-    use camcraft_session::checks::Level;
     let Some(ran) = &state.ran else {
         return false;
     };
-    let checks = &ran.ran.checks;
-    let failed = checks.failures().count();
-    let warned = checks
-        .groups
-        .iter()
-        .flat_map(|g| &g.findings)
-        .filter(|f| f.level == Level::Warn)
-        .count();
+    // The one count the tree's mark and the Checks window take theirs from.
+    let look = ran.ran.to_look_at();
+    let (failed, warned) = (look.failures.len(), look.warnings.len());
     let count = |n: usize, one: &str| {
         if n == 1 {
             format!("1 {one}")
