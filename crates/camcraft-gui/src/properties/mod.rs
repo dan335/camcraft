@@ -154,9 +154,7 @@ pub fn show(
         Selection::Models => group(
             ui,
             "Models",
-            "A model is a shape from a design file, STEP or STL, that the job can cut. \
-             A layout arranges models on its stocks, and a setup cuts a layout. \
-             The + on this row in the tree adds models.",
+            "",
             doc.job
                 .models
                 .is_empty()
@@ -290,8 +288,8 @@ pub fn show(
     }
 }
 
-/// A group in the tree: what it holds, and, when it holds nothing, the way to
-/// start it.
+/// A group in the tree: what it holds, where `about` says anything, and,
+/// when it holds nothing, the way to start it.
 fn group(
     ui: &mut egui::Ui,
     title: &str,
@@ -301,7 +299,9 @@ fn group(
 ) {
     ui.label(widgets::section_label(title));
     ui.add_space(theme::SPACE_2);
-    hint(ui, about);
+    if !about.is_empty() {
+        hint(ui, about);
+    }
     if let Some((icon, what, button)) = empty {
         widgets::empty_state(ui, icon, what, "", |ui| {
             if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Plus), button).clicked()
@@ -563,13 +563,6 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
             ];
             typed::named("unit", || choice::segmented(ui, &mut unit, &units));
         });
-        // What it is about, under its choices.
-        ui.label("");
-        hint(
-            ui,
-            "What this job's lengths are shown and typed in. The file stays in millimetres, and nothing in the job changes.",
-        );
-        ui.end_row();
     });
     if unit != doc.job.unit {
         let refused = doc.change_unit(unit).err();
@@ -620,14 +613,7 @@ fn job(
     log_open: bool,
     actions: &mut Vec<PropAction>,
 ) {
-    ui.horizontal(|ui| {
-        ui.label(widgets::section_label("Job"));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if window_button(ui, log_open, "Log", "what happened in this job") {
-                actions.push(PropAction::ToggleLog);
-            }
-        });
-    });
+    ui.label(widgets::section_label("Job"));
     ui.add_space(theme::SPACE_2);
     // A job of metal starts at a metal's tolerance, and goes back to it.
     let new = camcraft_core::job::Job {
@@ -669,6 +655,13 @@ fn job(
         });
     });
     d.apply(&mut doc.job);
+
+    // The job's log, under its settings where it is seen, not at the end of
+    // the panel's heading.
+    ui.add_space(theme::SPACE_3);
+    if window_button(ui, log_open, "Log", "what happened in this job") {
+        actions.push(PropAction::ToggleLog);
+    }
 
     ui.add_space(theme::SPACE_4);
     let used = doc.used_tools();

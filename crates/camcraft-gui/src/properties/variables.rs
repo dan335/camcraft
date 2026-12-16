@@ -28,7 +28,7 @@ use crate::ui::field::{self, formula, formula::Live, formula::Reads};
 use crate::ui::formulas::{variable_amount_text, variable_reads};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant, hint};
+use crate::ui::widgets::{self, Icon, Size, Variant};
 
 /// The least and most a name's field is wide: as wide as the longest name,
 /// between these.
@@ -63,13 +63,6 @@ pub fn rename_next(ctx: &egui::Context, name: &str) {
 pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: Option<&str>) {
     ui.label(widgets::section_label("Variables"))
         .help(&topics::VARIABLES);
-    ui.add_space(theme::SPACE_2);
-    hint(
-        ui,
-        "A variable is a named number, for example stock_height, that any number field \
-         can use in a formula, for example (stock_height - 1.2) / 2. Right-click a field \
-         to make one from its value.",
-    );
     ui.add_space(theme::SPACE_3);
     let values = doc.job.variable_values();
     // How formulas read each: a plain number all read as a length is shown

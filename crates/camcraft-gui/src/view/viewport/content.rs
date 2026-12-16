@@ -261,8 +261,9 @@ pub struct PointerEvent {
     pub projector: Projector,
 }
 
-/// What the view says with nothing laid out to show.
-pub const NO_MODEL: &str = "Add a model, with the + on the Models row in the tree, to see it here";
+/// What the view says with no model to show: nothing. The tree and the
+/// Models panel are where one is added, and they say so.
+pub const NO_MODEL: &str = "";
 
 /// What the viewport is asked to draw, with numbers that change whenever the
 /// underlying data does, so each piece is uploaded once.

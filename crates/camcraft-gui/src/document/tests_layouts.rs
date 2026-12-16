@@ -77,11 +77,11 @@ fn places_are_added_copied_and_removed() {
     assert_eq!((count(&doc), moved(&doc)), (3, 50.0));
 }
 
-/// A new job has no model, so its setup cannot be laid out: the view asks
-/// for a model, as it does with nothing to show, and does not say that
-/// something is to be put right.
+/// A new job has no model, so its setup cannot be laid out: Models is
+/// selected, whose panel offers to add them, and the view says nothing,
+/// not that something is to be put right.
 #[test]
-fn a_new_job_asks_for_a_model() {
+fn a_new_job_opens_on_models() {
     let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
     assert_eq!(
         doc.selection,
@@ -94,7 +94,7 @@ fn a_new_job_asks_for_a_model() {
     assert!(ready.prepared.is_err());
     assert!(ready.no_model && !ready.overlap);
     let content = crate::playback::content(state, None, false);
-    assert_eq!(content.empty, crate::view::viewport::NO_MODEL);
+    assert_eq!(content.empty, "");
 }
 
 /// Two places whose blocks overlap from above are not laid out, and the
