@@ -9,9 +9,9 @@ use std::time::Instant;
 use camcraft_core::arrange::{Arrangement, Stand};
 use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError, Operation, Origin};
-use camcraft_core::run::{Made, Plan, Stage, machine_shapes, reaches_passes};
+use camcraft_core::run::{Made, Plan, Stage, machine_shapes, reaches_passes, standing_of};
 use camcraft_core::setup::frame::{Frame, Orientation};
-use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare};
+use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
 use camcraft_session::stage::{self, Key, SetupKeys};
@@ -1383,12 +1383,21 @@ impl Document {
         if !self.sheets_laid(index) {
             return None;
         }
+        // A setup that starts from another stands on what its shown run left
+        // (decision 0108); until there is one, on its blocks as bought.
+        let stands_on = self.stands_on_run(index);
+        let standing = stands_on.and_then(|ran| {
+            let left = ran.result.left()?;
+            standing_of(&self.job, index, &[left]).ok().flatten()
+        });
         let laid_from = (
             self.ready_key(index)?,
             self.ready_models().map(|(n, k)| (n, k.clone())).collect(),
+            stands_on.map(|ran| ran.keys.read()),
         );
         let meshes = self.bodies_of_setup(index);
-        let prepared = match prepare(&self.job, index, &meshes) {
+        let prepare = |job: &Job| prepare_standing(job, index, &meshes, standing.as_deref());
+        let prepared = match prepare(&self.job) {
             // A work zero picked on something no longer there: draw the part from
             // the model's own zero instead, without the axes, which would be a lie,
             // so it can be seen to pick again. The panel says what is wrong, and a
@@ -1401,7 +1410,7 @@ impl Document {
                         offset: s.origin.offset(),
                     };
                 }
-                prepare(&job, index, &meshes).map(|p| (p, false))
+                prepare(&job).map(|p| (p, false))
             }
             other => other.map(|p| (p, true)),
         };
@@ -1620,14 +1629,29 @@ impl Document {
     fn ready_now(&self, index: usize) -> Option<&Ready> {
         let setup = self.job.setups.get(index)?;
         self.setups.get(&setup.name)?.ready.as_ref().filter(|l| {
-            l.laid_from.as_ref().is_some_and(|(key, models)| {
-                self.ready_key(index) == Some(*key)
-                    && models
-                        .iter()
-                        .map(|(n, k)| (n.clone(), k))
-                        .eq(self.ready_models())
-            })
+            l.laid_from
+                .as_ref()
+                .is_some_and(|(key, models, stands_on)| {
+                    self.ready_key(index) == Some(*key)
+                        && *stands_on == self.stands_on_run(index).map(|ran| ran.keys.read())
+                        && models
+                            .iter()
+                            .map(|(n, k)| (n.clone(), k))
+                            .eq(self.ready_models())
+                })
         })
+    }
+
+    /// The run setup `index` is laid out standing on (decision 0108): that of
+    /// the setup it names to start from, for the machine [`start_machine`]
+    /// gives for the machine it is shown for. `None` for a setup that starts
+    /// from fresh blocks, or while the one it starts from has no run.
+    fn stands_on_run(&self, index: usize) -> Option<&Ran> {
+        let job = &self.job;
+        let earlier = *job.starts(index).ok()?.last()?;
+        let setup = &job.setups.get(earlier)?.name;
+        let machine = start_machine(job, earlier, self.shown_machine(index));
+        Some(&self.setups.get(setup)?.run_for(machine).ran?.ran)
     }
 
     /// What a run of setup `index` can take of it laid out already: the setup
@@ -1745,18 +1769,20 @@ fn grain_lines(b: &Aabb, dir: DVec2) -> Vec<(DVec3, DVec3)> {
     out
 }
 
-/// The stock's edges, its grain on its underside where `grain` says which way it
-/// runs in the setup's level, each fixture's clearance round it at its top
+/// The stock's edges as it stands when the setup starts, its grain on its
+/// underside where `grain` says which way it runs in the setup's level, each fixture's clearance round it at its top
 /// ([`crate::view::fixtures::clearance_lines`]), and the zero marked as
 /// `zero` says, sized to the stock.
 fn outline(p: &Prepared, zero: Zero, grain: Option<DVec2>) -> Vec<Outline> {
-    let edges = p.stocks.iter().flat_map(box_edges).map(|(a, b)| Outline {
+    // The stock as it stands when the setup starts (decision 0108).
+    let standing = p.standing_blocks();
+    let edges = standing.iter().flat_map(box_edges).map(|(a, b)| Outline {
         a,
         b,
         kind: OutlineKind::Stock,
     });
     let grained = grain.into_iter().flat_map(|g| {
-        p.stocks
+        standing
             .iter()
             .flat_map(move |s| grain_lines(s, g))
             .map(|(a, b)| Outline {

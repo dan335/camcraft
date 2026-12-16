@@ -2,7 +2,7 @@ use camcraft_core::job::{Along, BoxOf, Origin, PointRef, Snap};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec3, dvec3};
 
-use super::{StockAround, WorkZero, lines};
+use super::{Corner, Earlier, Face, StockAround, WorkZero, lines};
 use crate::op::{Op, ProgramSpec, lower, lower_all};
 use crate::profile::{Profile, ProgramUnits};
 use crate::render::render;
@@ -358,4 +358,90 @@ fn several_zeros_in_one_program_are_each_said() {
     s.work_zero = None;
     let ops = lower(&t, &s).unwrap();
     assert!(!ops.iter().any(|o| matches!(o, Op::WorkZero { .. })));
+}
+
+/// A program that starts after others of its setup cut the top its zero is
+/// on says where Z0 is against the stock as it now stands, and how to set
+/// it: on what is left of the top or on the bed, where all of it is gone;
+/// on a corner still uncut, where only some of it is (decision 0108).
+#[test]
+fn a_zero_on_a_top_cut_away_says_how_to_set_it() {
+    let zero = |top: f64, face: Face, inches: bool| {
+        let stock = StockAround::of(&[(dvec3(0.0, 0.0, -22.0), dvec3(100.0, 60.0, top))], 0.05)
+            .unwrap()
+            .after(Earlier { top: 0.0, face });
+        let zero = WorkZero {
+            origin: Origin::default(),
+            stock: Some(stock),
+        };
+        lines(54, &zero, inches)[1].clone()
+    };
+    assert_eq!(
+        zero(-2.0, Face::Gone, false),
+        "Z0 is 2 mm above the top of the stock as it now stands, and 22 mm above the bed. \
+         Earlier programs cut away the top that Z0 was on. Touch off Z on the top of the stock \
+         and set Z to -2, or touch off on the bed and set Z to -22."
+    );
+    assert_eq!(
+        zero(-2.0, Face::Gone, true),
+        "Z0 is 0.0787 in above the top of the stock as it now stands, and 0.8661 in above the \
+         bed. Earlier programs cut away the top that Z0 was on. Touch off Z on the top of the \
+         stock and set Z to -0.0787, or touch off on the bed and set Z to -0.8661."
+    );
+    assert_eq!(
+        zero(0.0, Face::Part(Some(Corner::BackRight)), false),
+        "Z0 is the top of the stock, 22 mm above the bed. Earlier programs cut away part of \
+         it. Touch off Z on the top of the stock at its back right corner, which is still \
+         uncut."
+    );
+    assert_eq!(
+        zero(0.0, Face::Part(None), false),
+        "Z0 is the top of the stock, 22 mm above the bed. Earlier programs cut away part of \
+         it. Touch off Z only where the top of the stock is still uncut."
+    );
+    // All of it still there: as the setup's first program says it.
+    assert_eq!(
+        zero(0.0, Face::Whole, false),
+        "Z0 is the top of the stock, 22 mm above the bed. Touch off Z on the top of the stock."
+    );
+}
+
+/// A zero on the bed, or between, is where it was whatever was cut above
+/// it: only the top it is measured against is the stock as it now stands.
+#[test]
+fn a_zero_off_the_top_is_measured_against_the_top_as_it_now_stands() {
+    let zero = |origin_top: f64| {
+        let stock = StockAround::of(&[(dvec3(0.0, 0.0, 0.0), dvec3(100.0, 60.0, 18.0))], 0.05)
+            .unwrap()
+            .after(Earlier {
+                top: origin_top,
+                face: Face::Gone,
+            });
+        let zero = WorkZero {
+            origin: Origin::default(),
+            stock: Some(stock),
+        };
+        lines(54, &zero, false)[1].clone()
+    };
+    assert_eq!(
+        zero(20.0),
+        "Z0 is on the bed, under the stock. Touch off Z on the bed."
+    );
+    let between = StockAround::of(&[(dvec3(0.0, 0.0, -10.0), dvec3(100.0, 60.0, 8.0))], 0.05)
+        .unwrap()
+        .after(Earlier {
+            top: 10.0,
+            face: Face::Gone,
+        });
+    assert_eq!(
+        lines(
+            54,
+            &WorkZero {
+                origin: Origin::default(),
+                stock: Some(between),
+            },
+            false
+        )[1],
+        "Z0 is 10 mm above the bed and 8 mm below the top of the stock as it now stands."
+    );
 }

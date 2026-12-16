@@ -57,8 +57,9 @@ fn grained(
         Grains::One(Some(g)) => vec![(None, *g)],
         Grains::One(None) => Vec::new(),
         Grains::ByBlock(blocks) => {
+            // On the stock as it stood when the setup started.
             let top = result
-                .stocks
+                .standing_blocks()
                 .iter()
                 .map(|b| b.max.z)
                 .fold(f64::NEG_INFINITY, f64::max);
@@ -222,6 +223,9 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         Some(m) => format!("{file} - setup {} on {m} - {after}", spec.name),
         None => format!("{file} - setup {} - {after}", spec.name),
     };
+    // The stock as it stood when the setup started, as its heights and its
+    // work zero are measured (decision 0108).
+    let standing = ran.result.standing_blocks();
     let scene = picture::Scene {
         material: Some(&material),
         part: &ran.prepared.part,
@@ -229,7 +233,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         budget: ran.result.verify_budget,
         leftover: ran.result.leftover_limit,
         paths: &paths,
-        stock_boxes: &ran.result.stocks,
+        stock_boxes: &standing,
         fixtures: &ran.prepared.fixtures,
         caption: &caption,
         grain: grained.as_ref(),

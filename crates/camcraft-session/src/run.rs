@@ -6,12 +6,12 @@ use camcraft_core::job::{Job, JobError};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::run::{
     Left, Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
-    leftover_limit, run_prepared_from,
+    leftover_limit, run_prepared_from, standing_of,
 };
 use camcraft_core::threads::Threads;
 use std::sync::Arc;
 
-use camcraft_core::setup::{Prepared, prepare};
+use camcraft_core::setup::{Prepared, prepare_standing};
 use camcraft_geom::shadow::Shadow;
 
 use crate::checks::{self, Checks};
@@ -285,19 +285,28 @@ pub fn run_setup_from(
     let notes = first_notes(job, (index, machine), models)?;
     let bodies = models.bodies(job, index);
     underway(Underway::Stage(Stage::Preparing));
-    let prepared = match laid_out {
-        LaidOut::Prepared(prepared) => prepared,
-        LaidOut::Shadow(turned) => {
-            let prepared = threads.install(|| prepare(job, index, &bodies))?;
-            prepared.adopt_shadow(&turned);
-            Arc::new(prepared)
+    // Laid out on its stock as what it starts from left it (decision 0108):
+    // a layout made before that was known, or of other material, is laid
+    // out again, its part's shadow kept.
+    let lefts: Vec<Left> = from.iter().filter_map(|r| r.result.left()).collect();
+    let standing = standing_of(job, index, &lefts)?;
+    let laid = |turned: Option<&Shadow>| -> Result<Arc<Prepared>, SessionError> {
+        let prepared =
+            threads.install(|| prepare_standing(job, index, &bodies, standing.as_deref()))?;
+        if let Some(turned) = turned {
+            prepared.adopt_shadow(turned);
         }
-        LaidOut::Nothing => Arc::new(threads.install(|| prepare(job, index, &bodies))?),
+        Ok(Arc::new(prepared))
+    };
+    let prepared = match laid_out {
+        LaidOut::Prepared(prepared) if prepared.stands_on(standing.as_deref()) => prepared,
+        LaidOut::Prepared(other) => laid(other.turned_shadow().as_ref())?,
+        LaidOut::Shadow(turned) => laid(Some(&turned))?,
+        LaidOut::Nothing => laid(None)?,
     };
     let model_warnings = model_warnings(job, index, models);
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
-    let lefts: Vec<Left> = from.iter().filter_map(|r| r.result.left()).collect();
     let result = run_prepared_from(
         job,
         index,
@@ -310,12 +319,15 @@ pub fn run_setup_from(
         &mut |p| match p {
             Progress::Stage(stage) => underway(Underway::Stage(stage)),
             Progress::Begun(begun) => so_far = Some(begun.clone()),
-            Progress::Made { op, after, .. } => {
+            Progress::Made {
+                op, after, stood, ..
+            } => {
                 let Some(result) = so_far.as_mut() else {
                     return;
                 };
                 result.operations.push(op.clone());
                 result.keyframes.push(std::sync::Arc::clone(after));
+                result.stood.push(stood.clone());
                 let mut warnings = result.warnings();
                 warnings.extend(model_warnings.iter().cloned());
                 underway(Underway::SoFar(Box::new(Ran {
@@ -489,6 +501,10 @@ fn read_off(
             .map(|r| r.result.setup.as_str())
             .collect();
         checks.add_to_setup(checks::started_from(&result.started_from, &failed));
+    }
+    // CC257: a later program zeroed on a top an earlier one cut away.
+    if let Some(cut) = crate::post::cut_zero(job, index, machine, &result) {
+        checks.add_to_setup(cut);
     }
     let mut warnings = result.warnings();
     warnings.extend(model_warnings);
@@ -854,3 +870,11 @@ mod tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests_sheets;
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::float_cmp
+)]
+mod tests_standing;

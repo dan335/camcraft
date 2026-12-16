@@ -23,6 +23,7 @@ mod pitch;
 pub mod replay;
 mod result;
 mod start;
+mod stood;
 
 #[cfg(test)]
 #[allow(
@@ -136,10 +137,11 @@ pub use operation::{
     Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
 };
 pub use result::{
-    Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult, Skipped,
-    Stage, StrategyDetail,
+    CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult,
+    Skipped, Stage, Stood, StrategyDetail, TopStands,
 };
 pub(crate) use start::StartKey;
+pub use start::{prepare_from, standing_of};
 
 use error::in_op;
 use operation::{
@@ -430,15 +432,28 @@ pub fn run_prepared_from(
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<SetupResult, RunError> {
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
-    let all = prepared.stock_bounds();
+    // Laid out on the stock as what it starts from left it, or it would be
+    // measured on stock that is not there.
+    if !prepared.stands_on(start::standing_of(job, index, from)?.as_deref()) {
+        return Err(RunError::StandsOtherwise(setup.name.clone()));
+    }
+    // The grid covers the blocks as bought, which the simulator lays and
+    // carries what was removed from.
+    let all = prepared.block_bounds();
     let lo = all.min.truncate();
     let hi = all.max.truncate();
+    // Heights are measured on the stock as it stands (decision 0108).
     let ctx = prepared.heights();
 
     let narrowest = narrowest_tool(job, setup);
     let own_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
     let blocks: Vec<(DVec2, DVec2, f64)> = prepared.stocks.iter().map(start::laid).collect();
-    let floor = ctx.stock_bottom - 1.0;
+    // What the operations read of each block: where it is, and its top as
+    // it stands.
+    let standing = prepared.blocks_read();
+    // A millimetre under every block as bought: where a column's top falls
+    // to when nothing is left in it.
+    let floor = all.min.z - 1.0;
     let carried = threads
         .install(|| start::carried(job, index, prepared, from, (&blocks, floor, own_pitch)))?;
     let started_from: Vec<String> = match carried {
@@ -473,7 +488,7 @@ pub fn run_prepared_from(
         prepared,
         bodies,
         bounds: (lo, hi),
-        blocks: &blocks,
+        blocks: &standing,
         heights: &ctx,
         machine,
         // The grain lies in the stock's XY, turned as each place turns its
@@ -543,7 +558,7 @@ pub fn run_prepared_from(
         }
         ran
     });
-    let (operations, keyframes, base) = match ran {
+    let (operations, (keyframes, stood), base) = match ran {
         Ok(ran) => ran,
         Err(e) if e.is_stopped() => return Err(RunError::Stopped),
         Err(e) => return Err(e),
@@ -578,6 +593,8 @@ pub fn run_prepared_from(
         verify_budget: budget,
         leftover_limit: limit,
         stocks: prepared.stocks.clone(),
+        standing: prepared.standing.clone(),
+        stood,
         stock_min: lo,
         stock_max: hi,
         heights: ctx,
@@ -637,8 +654,9 @@ struct Shared<'a> {
 /// is simulated on, and the budget it is verified to.
 type Material<'s> = (&'s mut Stock, DVec2, f64, f64);
 
-/// The material after each operation, the first the stock uncut.
-type Keyframes = Vec<Arc<PackedStock>>;
+/// The material after each operation, the first the stock uncut, and what
+/// stood of it at each.
+type Keyframes = (Vec<Arc<PackedStock>>, Vec<Stood>);
 
 impl<'a> Shared<'a> {
     /// Operation `op`'s work, with `tooled`, telling `watch`.
@@ -883,11 +901,13 @@ impl<'a> Shared<'a> {
         let (lo, hi) = self.bounds;
         // The part as the simulator sees it: worked out while the operations'
         // passes are, and what a result is drawn against from its first.
-        let (base, first) = self.threads.install(|| {
+        let (base, first, stood_first) = self.threads.install(|| {
             let base = (*self.prepared.part_surface_on(origin, sim_pitch)?).clone();
-            Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock))))
+            let stood = stood::stood_of(stock, self.prepared, job.tolerance);
+            Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock)), stood))
         })?;
         let mut keyframes = vec![first];
+        let mut stood = vec![stood_first];
         let begun = SetupResult {
             setup: setup.name.clone(),
             places: self.prepared.places.clone(),
@@ -898,6 +918,8 @@ impl<'a> Shared<'a> {
             verify_budget: budget,
             leftover_limit: leftover_limit(job, setup, sim_pitch),
             stocks: self.prepared.stocks.clone(),
+            standing: self.prepared.standing.clone(),
+            stood: stood.clone(),
             stock_min: lo,
             stock_max: hi,
             heights: *self.heights,
@@ -998,18 +1020,33 @@ impl<'a> Shared<'a> {
                     as_before = false;
                 }
             }
+            // What stands after it: as before it where it cut nothing.
+            let now = match plan {
+                Plan::Skip => stood.last().cloned(),
+                _ => None,
+            };
+            let now = match now {
+                Some(same) => same,
+                None => self
+                    .threads
+                    .install(|| stood::stood_of(stock, self.prepared, job.tolerance)),
+            };
+            stood.push(now);
             watch.report(1.0);
-            if let (Some(op), Some(after)) = (operations.last(), keyframes.last()) {
+            if let (Some(op), Some(after), Some(now)) =
+                (operations.last(), keyframes.last(), stood.last())
+            {
                 progress(Progress::Made {
                     index: i,
                     op,
                     after,
+                    stood: now,
                 });
             }
             // Made, it is drawn as made: what it showed while worked out goes.
             control.forget_shown(i);
         }
-        Ok((operations, keyframes, base))
+        Ok((operations, (keyframes, stood), base))
     }
 }
 

@@ -44,6 +44,59 @@ pub struct StockAround {
     /// How near the zero is to a face to be on it: the tolerance the job
     /// posts at.
     pub tolerance: f64,
+    /// For a program that starts after others of its setup have cut, what
+    /// they did to the top the setup started with (decision 0108): `None`
+    /// for one that starts with the setup.
+    pub earlier: Option<Earlier>,
+}
+
+/// What a setup's earlier programs did to the top it started with, for a
+/// program that starts after them and is zeroed on its own (decision 0108).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Earlier {
+    /// The top the setup started with, measured from the zero, in
+    /// millimetres.
+    pub top: f64,
+    /// How much of it still stands.
+    pub face: Face,
+}
+
+/// How much of the top a setup started with still stands when a program
+/// starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Face {
+    /// All of it.
+    Whole,
+    /// Some of it, with an uncut corner of the stock to touch off on, the
+    /// one nearest the zero, where one is.
+    Part(Option<Corner>),
+    /// None of it: it has been cut away.
+    Gone,
+}
+
+/// A corner of the stock, seen from above.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Corner {
+    /// Least X, least Y.
+    FrontLeft,
+    /// Greatest X, least Y.
+    FrontRight,
+    /// Least X, greatest Y.
+    BackLeft,
+    /// Greatest X, greatest Y.
+    BackRight,
+}
+
+impl Corner {
+    /// Its name, as a person at the machine says it.
+    fn said(self) -> &'static str {
+        match self {
+            Corner::FrontLeft => "front left",
+            Corner::FrontRight => "front right",
+            Corner::BackLeft => "back left",
+            Corner::BackRight => "back right",
+        }
+    }
 }
 
 impl StockAround {
@@ -66,7 +119,18 @@ impl StockAround {
             one_bottom: bottoms.1 - bottoms.0 <= tolerance,
             one_top: tops.1 - tops.0 <= tolerance,
             tolerance,
+            earlier: None,
         })
+    }
+
+    /// The same, for a program that starts after others of its setup have
+    /// cut, which did `earlier` to the top it started with.
+    #[must_use]
+    pub fn after(self, earlier: Earlier) -> Self {
+        Self {
+            earlier: Some(earlier),
+            ..self
+        }
     }
 }
 
@@ -121,8 +185,23 @@ pub fn lines(wcs: u8, zero: &WorkZero, inches: bool) -> Vec<String> {
 
 /// Where Z0 is against the bed and the stock's top, and where it is on
 /// either, what to touch Z off on.
+///
+/// For a program that starts after others of its setup have cut, it is
+/// said against the stock as it stands then (decision 0108). Where the zero
+/// was on the setup's top and that has been cut away, it says what to set Z
+/// to touched off on the top as it now stands, or on the bed; where only
+/// some of it has, to touch off where it is still uncut.
 fn z_line(s: &StockAround, inches: bool) -> String {
     let unit = if inches { "in" } else { "mm" };
+    let near = |mm: f64| mm.abs() <= s.tolerance;
+    if !near(s.min.z)
+        && let Some(e) = s.earlier
+        && near(e.top)
+    {
+        if let Some(line) = cut_top_line(s, e.face, inches) {
+            return line;
+        }
+    }
     let (bed, under) = if s.one_bottom {
         ("the bed", "on the bed, under the stock")
     } else {
@@ -131,10 +210,12 @@ fn z_line(s: &StockAround, inches: bool) -> String {
             "on the bottom of the lowest stock",
         )
     };
-    let top = if s.one_top {
-        "the top of the stock"
-    } else {
-        "the top of the highest stock"
+    let lowered = s.earlier.is_some_and(|e| e.top - s.max.z > s.tolerance);
+    let top = match (s.one_top, lowered) {
+        (true, false) => "the top of the stock",
+        (false, false) => "the top of the highest stock",
+        (true, true) => "the top of the stock as it now stands",
+        (false, true) => "the top of the highest stock as it now stands",
     };
     // The zero is at nought: how far above the bottom, how far below the top.
     let (up, down) = (-s.min.z, s.max.z);
@@ -161,6 +242,49 @@ fn z_line(s: &StockAround, inches: bool) -> String {
             far(up, "above", "below", bed),
             far(down, "below", "above", top)
         )
+    }
+}
+
+/// The line for a program zeroed on the top its setup started with, of
+/// which earlier programs have cut `face` away: `None` where all of it
+/// stands, and the line is as for the setup's first.
+fn cut_top_line(s: &StockAround, face: Face, inches: bool) -> Option<String> {
+    let unit = if inches { "in" } else { "mm" };
+    let bed = if s.one_bottom {
+        "the bed"
+    } else {
+        "the bottom of the lowest stock"
+    };
+    let top = if s.one_top {
+        "the top of the stock"
+    } else {
+        "the top of the highest stock"
+    };
+    let above_bed = amount(-s.min.z, inches);
+    match face {
+        Face::Whole => None,
+        Face::Part(corner) => {
+            let touch = match corner {
+                Some(c) => format!(
+                    "Touch off Z on {top} at its {} corner, which is still uncut.",
+                    c.said()
+                ),
+                None => format!("Touch off Z only where {top} is still uncut."),
+            };
+            Some(format!(
+                "Z0 is {top}, {above_bed} {unit} above {bed}. Earlier programs cut away part \
+                 of it. {touch}"
+            ))
+        }
+        Face::Gone => {
+            let (now, under) = (amount(s.max.z, inches), amount(s.min.z, inches));
+            let above_now = amount(-s.max.z, inches);
+            Some(format!(
+                "Z0 is {above_now} {unit} above {top} as it now stands, and {above_bed} {unit} \
+                 above {bed}. Earlier programs cut away the top that Z0 was on. Touch off Z on \
+                 {top} and set Z to {now}, or touch off on {bed} and set Z to {under}."
+            ))
+        }
     }
 }
 

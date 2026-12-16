@@ -658,13 +658,10 @@ pub(in crate::run) fn planar_areas(
             Ok(shape)
         }
     };
-    // Blocks apart are cut apart, each group from its own top: what of the
-    // outline lies at each, or without one the box round its blocks.
-    let blocks: Vec<(DVec2, DVec2, f64)> = prepared
-        .stocks
-        .iter()
-        .map(super::super::start::laid)
-        .collect();
+    // Blocks apart are cut apart, each group from its own top as it stands:
+    // what of the outline lies at each, or without one the box round its
+    // blocks.
+    let blocks = prepared.blocks_read();
     let room = apart_room(tool, r.margin, job.tolerance);
     let groups = block_groups(&blocks, room);
     let shapes: Vec<(Region, HeightContext)> = if groups.len() <= 1 {

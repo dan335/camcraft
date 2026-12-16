@@ -45,10 +45,12 @@ pub struct RanSetup {
 /// A setup laid out for drawing, before or without a run.
 #[derive(Debug, Clone)]
 pub struct Ready {
-    /// What it was laid out from ([`camcraft_session::stage::ready`]), and
-    /// which of its models had loaded, each as it was loaded; none for a
-    /// layout or a model laid out to be shown alone ([`Ready::alone`]).
-    pub(super) laid_from: Option<(Key, Vec<(SlotOf, ModelKey)>)>,
+    /// What it was laid out from ([`camcraft_session::stage::ready`]),
+    /// which of its models had loaded, each as it was loaded, and for a
+    /// setup that starts from another, what the run of that one it stands on
+    /// was read from (decision 0108); none for a layout or a model laid out
+    /// to be shown alone ([`Ready::alone`]).
+    pub(super) laid_from: Option<(Key, Vec<(SlotOf, ModelKey)>, Option<Key>)>,
     /// The part and stock in the setup's frame, or why not. Shared with the
     /// worker that casts its shadow ([`Document::shadows_wanted`]).
     ///

@@ -372,8 +372,19 @@ pub struct SetupResult {
     /// counted as left over ([`super::leftover_limit`]): what anything
     /// drawing the material classifies it by.
     pub leftover_limit: f64,
-    /// Each block of stock.
+    /// Each block of stock as it was bought, place by place: what the
+    /// simulator lays, and what a setup started from it carries.
     pub stocks: Vec<Aabb>,
+    /// Each block as it stands when the setup starts, in the order of
+    /// [`SetupResult::stocks`] ([`Prepared::standing`](crate::setup::Prepared::standing)):
+    /// in a setup that starts from others, the box round what they left of
+    /// it, `None` where they left nothing; else the block itself. What its
+    /// heights and work zero are measured on (decision 0108).
+    pub standing: Vec<Option<Aabb>>,
+    /// What stood of the stock at each keyframe, one for each
+    /// ([`SetupResult::keyframes`]): what a program starting there says of
+    /// its work zero.
+    pub stood: Vec<Stood>,
     /// Footprint of all the stock in XY, lower corner.
     pub stock_min: DVec2,
     /// Footprint of all the stock in XY, upper corner.
@@ -406,22 +417,96 @@ pub struct Left {
     pub places: Vec<Placed>,
     /// Each of its blocks of stock, fresh, in its frame, place by place.
     pub blocks: Vec<Aabb>,
+    /// Each of them as it was left, in the same order: the box round its
+    /// material, in its frame, `None` where nothing is left of it
+    /// ([`Stood::blocks`]).
+    pub stood: Vec<Option<Aabb>>,
     /// The material when its last operation was done: its last keyframe,
     /// shared, not copied.
     pub material: Arc<PackedStock>,
 }
 
+/// What stood of a setup's stock at one of its keyframes (decision 0108):
+/// each block's material, and how much of the top the setup started with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stood {
+    /// Each block's material, in the order of [`SetupResult::stocks`]: the
+    /// box round it in the setup's frame
+    /// ([`Stock::material_within`](camcraft_sim::stock::Stock::material_within)),
+    /// each of its faces where the block stood at the setup's start
+    /// ([`SetupResult::standing`]) while it is within the job's tolerance of
+    /// it; `None` for a block with nothing left.
+    pub blocks: Vec<Option<Aabb>>,
+    /// How many columns of the stock still reach the top it started with,
+    /// to within the job's tolerance.
+    pub top_columns: u64,
+    /// Which of the corners of the box round the stock as it started still
+    /// reach that top all over: front left, front right, back left, back
+    /// right ([`CORNER`]).
+    pub top_corners: [bool; 4],
+}
+
+/// How far into the stock from each corner, along each side, a corner of
+/// its top is looked at to say whether it is still uncut, in millimetres:
+/// room to touch a tool off on, or at most half the stock's width or depth.
+pub const CORNER: f64 = 10.0;
+
+/// How much of the top a setup started with still stands at a keyframe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopStands {
+    /// All of it: nothing has cut into it.
+    Whole,
+    /// Some of it, with which corners of the stock are still uncut
+    /// ([`Stood::top_corners`]).
+    Part([bool; 4]),
+    /// None of it: it has been cut away.
+    Gone,
+}
+
+impl Stood {
+    /// How much of the top the setup started with, whose columns
+    /// `start.top_columns` counts, still stands here.
+    pub fn top_against(&self, start: &Stood) -> TopStands {
+        if self.top_columns == 0 {
+            TopStands::Gone
+        } else if self.top_columns >= start.top_columns {
+            TopStands::Whole
+        } else {
+            TopStands::Part(self.top_corners)
+        }
+    }
+
+    /// The box round every block that has material, `None` where none has.
+    pub fn bounds(&self) -> Option<Aabb> {
+        self.blocks
+            .iter()
+            .flatten()
+            .copied()
+            .reduce(|a, b| a.union(&b))
+    }
+}
+
 impl SetupResult {
     /// What it left, for a setup that starts from it: its last keyframe,
-    /// its places and its blocks. `None` for a result with no keyframes,
-    /// which no run gives.
+    /// its places, its blocks and what stood of them. `None` for a result
+    /// with no keyframes, which no run gives.
     pub fn left(&self) -> Option<Left> {
         Some(Left {
             setup: self.setup.clone(),
             places: self.places.clone(),
             blocks: self.stocks.clone(),
+            stood: self
+                .stood
+                .last()
+                .map_or_else(|| self.standing.clone(), |s| s.blocks.clone()),
             material: Arc::clone(self.keyframes.last()?),
         })
+    }
+
+    /// Each block as it stands when the setup starts, leaving out any with
+    /// nothing left ([`SetupResult::standing`]).
+    pub fn standing_blocks(&self) -> Vec<Aabb> {
+        self.standing.iter().flatten().copied().collect()
     }
 
     /// Whether the whole setup verified.
@@ -483,5 +568,7 @@ pub enum Progress<'a> {
         op: &'a OperationResult,
         /// The material after it.
         after: &'a Arc<PackedStock>,
+        /// What stood of the stock after it.
+        stood: &'a Stood,
     },
 }

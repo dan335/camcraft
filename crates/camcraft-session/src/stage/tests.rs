@@ -546,53 +546,38 @@ fn an_edit_moves_exactly_the_keys_it_should() {
     }
 }
 
-/// A setup that comes to start from another moves what is laid out, the
-/// material it starts from and so what is read, and the passes of each
-/// operation that clears what was left before it; no operation's own paths,
-/// though every one's material after it.
+/// A setup that comes to start from another is laid out on what that one
+/// left (decision 0108): its work zero and its heights are measured on the
+/// stock as it stands, so every key of it moves but what it is laid out
+/// from alone, and every one's material after it. A change to the setup it
+/// starts from moves the same, a finish's passes as much as a clearing's.
 #[test]
-fn a_start_moves_what_reads_it() {
+fn a_start_moves_every_cut() {
     let before = keys_of(&job(), 1);
     let mut j = job();
     j.setups[1].starts_from = Some("top".into());
     let after = keys_of(&j, 1);
+    let every = [
+        "ground", "starts", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
+    ];
     assert_eq!(
         moved(&before, &after),
-        ["ready", "starts", "passes0", "passes2", "read"]
+        [
+            "ground", "ready", "starts", "grid", "op0", "op1", "op2", "passes0", "passes1",
+            "passes2", "read"
+        ]
     );
     assert!((0..3).all(|i| before.after(i) != after.after(i)));
-    // The setup it starts from changed: the same, but for what is laid out.
+    // The setup it starts from changed: the same, but for what it is laid
+    // out from alone.
     let mut changed = j.clone();
     changed.setups[0].operations[1].passes.feed += 1.0;
-    assert_eq!(
-        moved(&after, &keys_of(&changed, 1)),
-        ["starts", "passes0", "passes2", "read"]
-    );
-}
-
-/// The material a setup starts from moves the passes of an adaptive
-/// clearing, which clears only where that material stands, as it does those
-/// of a clearing of what was left; not those of a finish found from the part
-/// alone, which are linked again as they are.
-#[test]
-fn a_start_moves_an_adaptive_clearings_passes() {
-    let mut j = job();
-    j.setups[1].starts_from = Some("top".into());
-    j.setups[1].operations[1].strategy = StrategySpec::named("adaptive").unwrap();
-    let mut changed = j.clone();
-    changed.setups[0].operations[1].passes.feed += 1.0;
-    assert_eq!(
-        moved(&keys_of(&j, 1), &keys_of(&changed, 1)),
-        ["starts", "passes0", "passes1", "passes2", "read"]
-    );
-    // A finish there instead: its passes stand.
+    assert_eq!(moved(&after, &keys_of(&changed, 1)), every);
+    // A finish there instead: its passes move too.
     for job in [&mut j, &mut changed] {
         job.setups[1].operations[1].strategy = StrategySpec::named("parallel").unwrap();
     }
-    assert_eq!(
-        moved(&keys_of(&j, 1), &keys_of(&changed, 1)),
-        ["starts", "passes0", "passes2", "read"]
-    );
+    assert_eq!(moved(&keys_of(&j, 1), &keys_of(&changed, 1)), every);
 }
 
 /// A grain finish's paths and passes follow the grain, and so do the paths

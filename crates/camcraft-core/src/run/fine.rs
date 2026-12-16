@@ -86,7 +86,14 @@ pub fn read_finely(
         return Ok(None);
     };
     let pitch = pitch.max((span.x * span.y / FINE_CELLS).sqrt());
-    let mut stock = Stock::from_boxes(&blocks, result.heights.stock_bottom - 1.0, pitch)?;
+    // A millimetre under the blocks as bought, as the run lays them; a
+    // carried setup is never read again finer.
+    let bottom = result
+        .stocks
+        .iter()
+        .map(|b| b.min.z)
+        .fold(f64::INFINITY, f64::min);
+    let mut stock = Stock::from_boxes(&blocks, bottom - 1.0, pitch)?;
     // The operations before it, cut as they were.
     for (k, before) in result.operations.iter().enumerate().take(op) {
         let Some(spec) = setup.operations.get(k) else {

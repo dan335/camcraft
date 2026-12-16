@@ -43,10 +43,10 @@ pub fn thousands(n: usize) -> String {
 /// the part as drawn.
 pub fn paths_fit(state: &SetupState) -> bool {
     match (&state.ran, &state.ready) {
-        (Some(ran), Some(ready)) => ready
-            .prepared
-            .as_ref()
-            .is_ok_and(|p| p.places == ran.ran.result.places && p.stocks == ran.ran.result.stocks),
+        (Some(ran), Some(ready)) => ready.prepared.as_ref().is_ok_and(|p| {
+            let r = &ran.ran.result;
+            p.places == r.places && p.stocks == r.stocks && p.standing == r.standing
+        }),
         (Some(_), None) => true,
         _ => false,
     }
@@ -86,7 +86,7 @@ pub fn bounds(state: &SetupState) -> Option<Aabb> {
     };
     let stock = laid
         .map(|p| p.stock_bounds())
-        .or_else(|| Aabb::union_all(&state.ran.as_ref()?.ran.result.stocks));
+        .or_else(|| Aabb::union_all(&state.ran.as_ref()?.ran.result.standing_blocks()));
     Aabb::union_all(part.iter().chain(&stock))
 }
 
@@ -337,7 +337,7 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
         outline: laid.map(|(_, _, (key, o))| (key, o.as_slice())),
         stock_box: laid
             .map(|(_, p, _)| p.stock_bounds())
-            .or_else(|| Aabb::union_all(&state.ran.as_ref()?.ran.result.stocks)),
+            .or_else(|| Aabb::union_all(&state.ran.as_ref()?.ran.result.standing_blocks())),
         stock,
         view: View {
             part: show_part,

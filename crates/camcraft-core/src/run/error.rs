@@ -39,6 +39,14 @@ pub enum RunError {
         /// The setup it starts from.
         from: String,
     },
+    /// A setup laid out on its stock as other material stands than what it
+    /// is run from (decision 0108): its heights and work zero would be
+    /// measured on stock that is not there.
+    #[error(
+        "setup '{0}' was laid out on its stock standing otherwise than what it starts from \
+         left: lay it out again from what they left"
+    )]
+    StandsOtherwise(String),
     /// The setup's models and stock could not be laid out.
     #[error(transparent)]
     Prepare(#[from] PrepareError),

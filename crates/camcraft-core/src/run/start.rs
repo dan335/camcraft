@@ -38,7 +38,7 @@ use super::pitch::{FINEST_PITCH, MAX_SIM_CELLS};
 use super::{Left, RunError};
 use crate::job::{Job, JobError};
 use crate::setup::frame::between;
-use crate::setup::{Placed, Prepared};
+use crate::setup::{Bodies, Placed, Prepared};
 
 /// What a carried start was built from: each setup it starts from, by the
 /// very material it left (not a copy of it), its places and its blocks, and
@@ -73,18 +73,103 @@ pub(super) fn laid(b: &Aabb) -> (DVec2, DVec2, f64) {
 /// before it. A setup starts only from one that holds the same layouts as
 /// many times ([`Job::check_starts`]), so each place has one.
 pub(crate) fn matching(earlier: &[Placed], later: &[Placed], k: usize) -> Option<usize> {
-    let place = later.get(k)?;
-    let nth = later
-        .iter()
-        .take(k)
-        .filter(|p| p.layout == place.layout)
-        .count();
+    let layouts =
+        |places: &[Placed]| -> Vec<String> { places.iter().map(|p| p.layout.clone()).collect() };
+    matching_layouts(&layouts(earlier), &layouts(later), k)
+}
+
+/// As [`matching`], each setup's places by the layouts they hold, in order.
+fn matching_layouts(earlier: &[String], later: &[String], k: usize) -> Option<usize> {
+    let layout = later.get(k)?;
+    let nth = later.iter().take(k).filter(|l| *l == layout).count();
     earlier
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.layout == place.layout)
+        .filter(|(_, l)| *l == layout)
         .nth(nth)
         .map(|(i, _)| i)
+}
+
+/// How each block of setup `index` of `job` stands when it starts, from what
+/// the setups it starts from left, found among `from` by name (decision
+/// 0108): for each block, place by place and at each place in its layout's
+/// order, the box round its material in its layout's coordinates, `None`
+/// where nothing is left of it; as [`crate::setup::prepare_standing`] takes
+/// it. `None` for a setup that starts from fresh blocks, whatever `from`
+/// holds.
+///
+/// The setup it names, the last it starts from, left the material as every
+/// one before it did too, so its blocks are read: the place there that each
+/// place here continues ([`matching`]), each block of it taken from that
+/// setup's frame into its layout's coordinates.
+///
+/// A setup it starts from that is not among `from` is
+/// [`RunError::StartNotMade`].
+pub fn standing_of(
+    job: &Job,
+    index: usize,
+    from: &[Left],
+) -> Result<Option<Vec<Option<Aabb>>>, RunError> {
+    let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    let starts = job.starts(index)?;
+    let Some(named) = starts.last().and_then(|&i| job.setups.get(i)) else {
+        return Ok(None);
+    };
+    let left =
+        from.iter()
+            .find(|l| l.setup == named.name)
+            .ok_or_else(|| RunError::StartNotMade {
+                setup: setup.name.clone(),
+                from: named.name.clone(),
+            })?;
+    let theirs: Vec<String> = left.places.iter().map(|p| p.layout.clone()).collect();
+    let ours: Vec<String> = setup.places.iter().map(|p| p.layout.clone()).collect();
+    let mut out = Vec::new();
+    for (k, place) in setup.places.iter().enumerate() {
+        let blocks = job.layout(&place.layout).map_or(0, |l| l.stocks.len());
+        let there = matching_layouts(&theirs, &ours, k).and_then(|i| left.places.get(i));
+        for b in 0..blocks {
+            let stood = there.and_then(|p| {
+                let j = p.blocks.start + b;
+                // What it left of the block, or the block itself where it
+                // says nothing of it.
+                let stood = match left.stood.get(j) {
+                    Some(s) => *s,
+                    None => Some(*left.blocks.get(j)?),
+                };
+                Some(stood.map(|s| {
+                    let (a, c) = (p.frame.to_model(s.min), p.frame.to_model(s.max));
+                    Aabb {
+                        min: a.min(c),
+                        max: a.max(c),
+                    }
+                }))
+            });
+            // A place nothing there continues is refused before any run
+            // ([`Job::check_starts`]); its blocks are said to hold nothing.
+            out.push(stood.unwrap_or(None));
+        }
+    }
+    Ok(Some(out))
+}
+
+/// Setup `index` of `job` laid out ([`crate::setup::prepare_standing`]) on
+/// its stock as it stands when it starts, from what the setups it starts
+/// from left, found among `from` by name ([`standing_of`]); one that starts
+/// from fresh blocks as [`crate::setup::prepare`] lays it out.
+pub fn prepare_from(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    from: &[Left],
+) -> Result<Prepared, RunError> {
+    let standing = standing_of(job, index, from)?;
+    Ok(crate::setup::prepare_standing(
+        job,
+        index,
+        bodies,
+        standing.as_deref(),
+    )?)
 }
 
 /// The material setup `index` of `job` starts from, laid out as `prepared`,

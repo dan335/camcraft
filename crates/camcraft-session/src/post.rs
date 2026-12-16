@@ -19,16 +19,20 @@ use camcraft_core::job::{
     DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedOperation, Setup,
     file_safe,
 };
-use camcraft_core::run::{OperationResult, StrategyDetail};
+use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail, TopStands};
+use camcraft_geom::mesh::Aabb;
 use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
 use camcraft_post::profile::{Profile, ProfileError, ToolChangeStyle};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render, written_by_camcraft};
-use camcraft_post::work_zero::{StockAround, WorkZero};
+use camcraft_post::work_zero::{Corner, Earlier, Face, StockAround, WorkZero};
+use glam::{DVec2, DVec3};
 
+use crate::checks::{Finding, Level, finding};
 use crate::fingerprint::{
     Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
 };
+use crate::model::quoted;
 use crate::{Ran, SessionError, fs};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
@@ -146,18 +150,149 @@ pub fn operation_program_name(file: &str, index: usize, op_name: &str) -> String
     format!("{file}-{:02}-{}", index + 1, file_safe(op_name))
 }
 
-/// What a program of `setup` of `job`, as `ran` made it, says of its work
-/// zero ([decision 0101]): where the setup puts it, and the stock's blocks as
-/// they stand, measured from it, the tolerance the job posts at deciding
-/// whether it is on a face of them.
+/// What a program of `setup` of `job`, as `ran` made it, that starts with
+/// the setup says of its work zero ([decision 0101]): where the setup puts
+/// it, and the stock's blocks as they stand when the setup starts
+/// ([decision 0108]), measured from it, the tolerance the job posts at
+/// deciding whether it is on a face of them.
 ///
 /// [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
+/// [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
 pub fn work_zero(job: &Job, setup: &Setup, ran: &Ran) -> WorkZero {
-    let blocks: Vec<_> = ran.result.stocks.iter().map(|b| (b.min, b.max)).collect();
+    work_zero_at(job, setup, ran, 0)
+}
+
+/// What a program of `setup` of `job`, as `ran` made it, whose first
+/// operation is the setup's `first`, from nought, says of its work zero:
+/// as [`work_zero`], but each block's top and bottom as they stand when it
+/// starts, after the operations before it ([decision 0108]). Across, each
+/// block as the setup started with it: X and Y are zeroed once, before
+/// anything is cut. Where the setup's earlier operations have cut the top
+/// it started with, it says how much of it is left, so a program zeroed on
+/// its own says how to set Z0 against what stands.
+///
+/// [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
+pub fn work_zero_at(job: &Job, setup: &Setup, ran: &Ran, first: usize) -> WorkZero {
+    work_zero_of(job, setup, &ran.result, first)
+}
+
+/// As [`work_zero_at`], of the run's result `r`.
+fn work_zero_of(job: &Job, setup: &Setup, r: &SetupResult, first: usize) -> WorkZero {
+    let now = r.stood.get(first).filter(|_| first > 0);
+    let blocks: Vec<(DVec3, DVec3)> = r
+        .standing
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| {
+            let s = (*s)?;
+            match now {
+                None => Some((s.min, s.max)),
+                Some(now) => {
+                    let n = (*now.blocks.get(i)?)?;
+                    Some((
+                        s.min.truncate().extend(n.min.z),
+                        s.max.truncate().extend(n.max.z),
+                    ))
+                }
+            }
+        })
+        .collect();
+    let mut stock = StockAround::of(&blocks, job.tolerance);
+    if let (Some(now), Some(start), Some(around)) = (now, r.stood.first(), stock.as_mut()) {
+        let started = Aabb::union_all(&r.standing_blocks());
+        let face = match now.top_against(start) {
+            TopStands::Whole => Face::Whole,
+            TopStands::Gone => Face::Gone,
+            TopStands::Part(uncut) => Face::Part(started.and_then(|b| nearest_corner(&b, uncut))),
+        };
+        if let Some(b) = started {
+            *around = around.after(Earlier { top: b.max.z, face });
+        }
+    }
     WorkZero {
         origin: setup.origin.clone(),
-        stock: StockAround::of(&blocks, job.tolerance),
+        stock,
     }
+}
+
+/// CC257: a setup posted in several programs on `machine`, of which a later
+/// one is zeroed on the top the setup started with and an earlier one cut
+/// some or all of that top away (decision 0108). Its programs say where Z0
+/// is against the stock as it then stands and how to set it, but a person
+/// who sets Z as before on what is left cuts too deep. A setup posted as
+/// one program is zeroed once, before anything is cut, and has none.
+pub(crate) fn cut_zero(
+    job: &Job,
+    index: usize,
+    machine: Option<&str>,
+    result: &SetupResult,
+) -> Option<Finding> {
+    let setup = job.setups.get(index)?;
+    let machine = machine?;
+    let mut programs: Vec<String> = Vec::new();
+    for output in job.outputs.iter().filter(|o| o.machine == machine) {
+        if output.files == Files::PerSetup {
+            continue;
+        }
+        for entry in output.setups.iter().filter(|e| e.name == setup.name) {
+            let numbered = numbered_on(job, machine, setup, &result.operations);
+            for (name, _, _, first) in setup_programs(output.files, setup, entry, &numbered) {
+                let zero = work_zero_of(job, setup, result, first);
+                let Some(stock) = zero.stock else {
+                    continue;
+                };
+                let near = |mm: f64| mm.abs() <= stock.tolerance;
+                let cut = stock
+                    .earlier
+                    .is_some_and(|e| near(e.top) && !near(stock.min.z) && e.face != Face::Whole);
+                if cut && !programs.contains(&name) {
+                    programs.push(name);
+                }
+            }
+        }
+    }
+    if programs.is_empty() {
+        return None;
+    }
+    let (them, start, each) = if programs.len() == 1 {
+        ("program", "starts", "That program says")
+    } else {
+        ("programs", "start", "Each of those programs says")
+    };
+    Some(finding(
+        Level::Warn,
+        "CC257",
+        format!(
+            "an earlier program of this setup cuts away the top that Z0 is on, before {them} \
+             {} {start}",
+            quoted(programs.iter().map(String::as_str))
+        ),
+        format!(
+            "{each} how to set Z on the stock as it now stands. Do not touch off on what is \
+             left of the top as before. Post the setup as one program to set Z once, before \
+             anything is cut"
+        ),
+    ))
+}
+
+/// Of the corners of `stock`, measured from the zero, that `uncut` says are
+/// (front left, front right, back left, back right), the one nearest the
+/// zero seen from above, where the operator is: `None` where none is.
+fn nearest_corner(stock: &Aabb, uncut: [bool; 4]) -> Option<Corner> {
+    let (lo, hi) = (stock.min.truncate(), stock.max.truncate());
+    let corners = [
+        (Corner::FrontLeft, lo),
+        (Corner::FrontRight, DVec2::new(hi.x, lo.y)),
+        (Corner::BackLeft, DVec2::new(lo.x, hi.y)),
+        (Corner::BackRight, hi),
+    ];
+    corners
+        .into_iter()
+        .zip(uncut)
+        .filter(|(_, u)| *u)
+        .map(|(c, _)| c)
+        .min_by(|a, b| a.1.length().total_cmp(&b.1.length()))
+        .map(|(c, _)| c)
 }
 
 /// Everything one operation's program needs besides its path, for `profile`:
@@ -573,9 +708,11 @@ pub fn plan_posting_with<'r>(
                 }
                 out.refused.push((setup.name.clone(), why));
             }
-            let numbered = numbered_on(job, &output.machine, setup, ran);
-            let zero = work_zero(job, setup, ran);
-            for (name, whose, ops) in setup_programs(output.files, setup, entry, &numbered) {
+            let numbered = numbered_on(job, &output.machine, setup, &ran.result.operations);
+            for (name, whose, ops, first) in setup_programs(output.files, setup, entry, &numbered) {
+                // Where its zero is against the stock as it stands when it
+                // starts.
+                let zero = work_zero_at(job, setup, ran, first);
                 // A program of one operation is that operation's own, but for
                 // the one program of a whole setup, which is held to what one
                 // program of several is held to whatever it holds.
@@ -641,10 +778,9 @@ fn numbered_on<'r>(
     job: &Job,
     machine: &str,
     setup: &Setup,
-    ran: &'r Ran,
+    operations: &'r [OperationResult],
 ) -> Vec<Cow<'r, OperationResult>> {
-    ran.result
-        .operations
+    operations
         .iter()
         .enumerate()
         .map(|(k, op)| {
@@ -670,15 +806,16 @@ fn numbered_on<'r>(
 /// The programs `files` asks for of `setup`, as NC program entry `entry`
 /// writes it from `made`, the operations of its run as the NC program's
 /// machine numbers their tools ([`numbered_on`]): each one's name, whose it
-/// is, and its operations. Only the operations it takes; one turned off or
-/// left out of the run has no program, nor a place in its setup's one. Each
-/// operation's program is numbered by its place in the setup.
+/// is, its operations, and the place in the setup of its first. Only the
+/// operations it takes; one turned off or left out of the run has no
+/// program, nor a place in its setup's one. Each operation's program is
+/// numbered by its place in the setup.
 fn setup_programs<'r>(
     files: Files,
     setup: &Setup,
     entry: &OutputSetup,
     made: &'r [Cow<'r, OperationResult>],
-) -> Vec<(String, String, Vec<&'r OperationResult>)> {
+) -> Vec<(String, String, Vec<&'r OperationResult>, usize)> {
     let taken = entry.taken(setup);
     let made: Vec<(usize, &OperationResult)> = made
         .iter()
@@ -717,7 +854,8 @@ fn setup_programs<'r>(
                 ),
                 _ => format!("setup '{}'", setup.name),
             };
-            (name, whose, ops)
+            let first = places.first().copied().unwrap_or(0);
+            (name, whose, ops, first)
         })
         .collect()
 }

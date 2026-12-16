@@ -119,7 +119,7 @@ fn run_from(
 ) -> Result<SetupResult, RunError> {
     let body = plate();
     let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
-    let prepared = prepare(job, index, &bodies)?;
+    let prepared = prepare_from(job, index, &bodies, from)?;
     run_laid_out(job, index, (&prepared, from), &bodies, &[], threads)
 }
 
@@ -258,6 +258,40 @@ fn the_bottom_starts_from_what_the_top_cut() {
         &[(-2.0, 4.0)],
         1e-4,
     );
+}
+
+/// The bottom stands on what the top left (decision 0108). The top started
+/// on the block as bought and faced all of its top away. Turned over, that
+/// faced top is the bottom's underside: the block is 11 mm thick, not 12,
+/// its bottom 1 mm above the block's as bought and its top where it was,
+/// and the bottom's heights are measured on it. Run from fresh blocks, it
+/// stands on the block as bought.
+#[test]
+fn the_bottom_stands_on_what_the_top_left() {
+    let (top, bottom) = ran();
+    let bought: Vec<_> = top.stocks.iter().copied().map(Some).collect();
+    assert_eq!(top.standing, bought);
+    assert_eq!(top.stood.len(), top.keyframes.len());
+    let start = &top.stood[0];
+    assert_eq!(start.top_against(start), TopStands::Whole);
+    assert_eq!(top.stood[1].top_against(start), TopStands::Gone);
+
+    let (block, stands) = (bottom.stocks[0], bottom.standing[0].unwrap());
+    assert!((block.max.z - block.min.z - 12.0).abs() < 1e-9, "{block:?}");
+    assert!(
+        (stands.min.z - block.min.z - 1.0).abs() < 0.01,
+        "{stands:?} on {block:?}"
+    );
+    assert_eq!(stands.max.z, block.max.z);
+    // Nothing was cut off its sides.
+    assert_eq!(stands.min.truncate(), block.min.truncate());
+    assert_eq!(stands.max.truncate(), block.max.truncate());
+    assert_eq!(bottom.heights.stock_bottom, stands.min.z);
+    assert_eq!(bottom.heights.stock_top, stands.max.z);
+
+    let fresh = fresh_bottom();
+    assert_eq!(fresh.standing[0], Some(fresh.stocks[0]));
+    assert_eq!(fresh.heights.stock_bottom, fresh.stocks[0].min.z);
 }
 
 /// Played back, the bottom starts from what the top left and ends where its
@@ -423,15 +457,23 @@ fn a_start_is_from_one_block_and_none_is_refused() {
     );
     let bodies: Bodies<'_> = [("plate", &plate), ("pin", &pin)].into_iter().collect();
     let threads = Threads::all().unwrap();
-    let laid = |i: usize| prepare(&job, i, &bodies).unwrap();
-    let (first, second) = (laid(0), laid(1));
+    let first = prepare(&job, 0, &bodies).unwrap();
+    let other = run_laid_out(&job, 0, (&first, &[]), &bodies, &[], &threads).unwrap();
+    let from = [other.left().unwrap()];
+    let second = prepare_from(&job, 1, &bodies, &from).unwrap();
     assert!(first.machines("pin") && !second.machines("pin"));
     // The same block, turned over: as long, as wide and as thick.
     let extent = |p: &crate::setup::Prepared| p.stocks[0].max - p.stocks[0].min;
     assert!(extent(&first).distance(extent(&second)) < 1e-9);
-    let other = run_laid_out(&job, 0, (&first, &[]), &bodies, &[], &threads).unwrap();
-    let from = [other.left().unwrap()];
     run_laid_out(&job, 1, (&second, &from), &bodies, &[], &threads).unwrap();
+    // Laid out on the block as bought, it is refused: it would be measured
+    // on stock that is not there.
+    let bought = prepare(&job, 1, &bodies).unwrap();
+    let err = run_laid_out(&job, 1, (&bought, &from), &bodies, &[], &threads).unwrap_err();
+    assert!(
+        matches!(&err, RunError::StandsOtherwise(setup) if setup == "bottom"),
+        "{err}"
+    );
 
     let job = two_sides();
     let mut elsewhere = top.left().unwrap();
@@ -456,8 +498,8 @@ fn a_rerun_from_the_same_start_puts_back_what_it_keeps() {
     let body = plate();
     let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
     let threads = Threads::all().unwrap();
-    let prepared = prepare(&job, 1, &bodies).unwrap();
     let from = [top.left().unwrap()];
+    let prepared = prepare_from(&job, 1, &bodies, &from).unwrap();
     let first = run_laid_out(&job, 1, (&prepared, &from), &bodies, &[], &threads).unwrap();
     job.setups[1].operations[1].passes.feed = 1200.0;
     let plans = [
@@ -480,7 +522,7 @@ fn a_rerun_from_the_same_start_puts_back_what_it_keeps() {
     assert_eq!(at(&again.operations[1].path), at(&first.operations[1].path));
     assert_ne!(again.operations[1].path, first.operations[1].path);
 
-    let afresh = prepare(&job, 1, &bodies).unwrap();
+    let afresh = prepare_from(&job, 1, &bodies, &from).unwrap();
     let cut = run_laid_out(&job, 1, (&afresh, &from), &bodies, &plans, &threads).unwrap();
     assert_eq!(cut.operations[0].made, Made::Kept);
     assert!(!Arc::ptr_eq(&cut.keyframes[1], &first.keyframes[1]));

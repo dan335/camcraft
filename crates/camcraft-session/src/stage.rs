@@ -12,7 +12,10 @@
 //!   its work zero is and its fixtures; each layout it holds, its parts as
 //!   they are placed, laid and stand, and its stocks by name and shape; and
 //!   each model as the job defines it but for where its file is, with what
-//!   its file said when it was loaded.
+//!   its file said when it was loaded. In a setup that starts from others,
+//!   `starts` too, for every key below but `ready`: it is laid out on what
+//!   they left, its work zero and its heights measured on the stock as it
+//!   stands ([decision 0108]).
 //! - `ready`: the setup laid out: `ground`, its name and the setup it says
 //!   it starts from.
 //! - `starts`: the material it starts from: what each setup it starts from
@@ -37,7 +40,8 @@
 //!   `op[0]` to `op[i]`, chained.
 //! - `read`: what is read of the run: `ready`, `starts`, what its stocks are
 //!   made of, the machine by name and as it cuts ([`Machine::as_cut`]), its
-//!   post as the checks read it, and every operation with its tool.
+//!   post as the checks read it, how its NC programs split it into programs
+//!   (CC257), and every operation with its tool.
 //!
 //! A run is stamped with the keys of what it was given ([`crate::Ran::keys`],
 //! made by [`keys`] in [`crate::run_setup_from`]), and a front end asks of
@@ -49,12 +53,13 @@
 //!
 //! [decision 0017]: ../../../docs/decisions/0017-what-a-run-keeps.md
 //! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
+//! [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
 
 use std::fmt;
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
-    FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Machine, Material, ModelDef,
+    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Machine, Material, ModelDef,
     Operation, Origin, Rotation, Setup, StockSpec, ToolSpec, Transform,
 };
 use camcraft_core::run::{
@@ -286,6 +291,20 @@ struct MachineRead<'a> {
 struct PostRead<'a> {
     builtin: Option<&'a str>,
     file: bool,
+    /// How each NC program on the machine that writes the setup splits it
+    /// into programs, which CC257 reads: one for the setup, one for each
+    /// operation or one for each tool, its name and the operations it
+    /// writes.
+    programs: Vec<ProgramsRead<'a>>,
+}
+
+/// How an NC program splits a setup into programs, as CC257 reads it.
+#[derive(Debug, Serialize)]
+struct ProgramsRead<'a> {
+    output: &'a str,
+    files: Files,
+    file: Option<&'a str>,
+    operations: Option<&'a [String]>,
 }
 
 /// An operation and the tool it names, as it cuts.
@@ -365,6 +384,17 @@ pub fn keys(
             w.text(&s.machine).key(&s.read);
         }
         w.done()
+    };
+    // A setup that starts from others is laid out on what they left
+    // (decision 0108): its work zero and every height measured on the stock
+    // as it stands, so what they left shapes every cut of it.
+    let ground = if has_starts {
+        Writer::new(&format!("{WHAT} ground standing"))
+            .key(&ground)
+            .key(&starts)
+            .done()
+    } else {
+        ground
     };
     let material = Writer::new(&format!("{WHAT} material"))
         .text(&MadeOf {
@@ -574,6 +604,22 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
 /// The post `setup` of `job` is written with on machine `machine`, as the
 /// checks read it ([`PostRead`]).
 fn post_read<'a>(job: &'a Job, setup: &Setup, machine: Option<&str>) -> PostRead<'a> {
+    let programs = job
+        .outputs
+        .iter()
+        .filter(|o| Some(o.machine.as_str()) == machine)
+        .flat_map(|o| {
+            o.setups
+                .iter()
+                .filter(|e| e.name == setup.name)
+                .map(move |e| ProgramsRead {
+                    output: &o.name,
+                    files: o.files,
+                    file: e.file.as_deref(),
+                    operations: e.operations.as_deref(),
+                })
+        })
+        .collect();
     let post = job
         .outputs_of(&setup.name)
         .find(|o| Some(o.machine.as_str()) == machine)
@@ -582,14 +628,17 @@ fn post_read<'a>(job: &'a Job, setup: &Setup, machine: Option<&str>) -> PostRead
         Some(name) if Profile::builtin(name).is_some() => PostRead {
             builtin: Some(name),
             file: false,
+            programs,
         },
         Some(_) => PostRead {
             builtin: None,
             file: true,
+            programs,
         },
         None => PostRead {
             builtin: None,
             file: false,
+            programs,
         },
     }
 }

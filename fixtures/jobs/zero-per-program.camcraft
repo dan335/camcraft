@@ -1,0 +1,132 @@
+# One setup posted for two machines: the router writes it as one program,
+# its zero set once; the hand-zeroed mill writes one program for each
+# operation, each zeroed before it starts (decision 0108). ops_block
+# (fixtures/step/README.md), 100 x 70 x 20 mm, in a block 8 mm bigger each
+# way and 2 mm over it, zeroed on the stock's top: faced, its pockets
+# cleared and its two holes drilled. The face takes the whole top the zero
+# is on 2 mm down before the pockets' program starts, and each later
+# program says how to set Z on what stands; CC257 says so of the mill's.
+# crates/camcraft-session/src/run/tests_standing.rs measures it.
+
+version = 5
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flutes = 2
+flute_length = 25.0
+shank_diameter = 6.0
+stickout = 30.0
+
+[tools.drill-6]
+kind = "drill"
+diameter = 6.0
+angle = 118.0
+number = 2
+rpm = 3000
+flute_length = 30.0
+shank_diameter = 6.0
+stickout = 40.0
+
+[machines.router]
+post = "masso"
+
+[machines.mill]
+post = "grbl"
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+[[layout]]
+name = "board"
+
+[[layout.part]]
+model = "block"
+
+[[layout.stock]]
+name = "stock"
+kind = "around-models"
+margin = [8.0, 8.0, 2.0]
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "board"
+
+[setup.origin]
+kind = "box-point"
+of = "stock"
+x = "min"
+y = "min"
+z = "max"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+
+[setup.operation.passes]
+stepover = 4.0
+feed = 1500.0
+
+[[setup.operation]]
+name = "pockets"
+strategy = "pocket"
+tool = "flat-6"
+outline = "selection"
+
+[[setup.operation.selection.faces]]
+model = "block"
+index = 0
+at = [-20.0, 0.0, 14.0]
+
+[[setup.operation.selection.faces]]
+model = "block"
+index = 0
+at = [25.0, 10.0, 12.0]
+
+[setup.operation.passes]
+stepover = 3.0
+stepdown = 3.0
+feed = 1500.0
+
+[[setup.operation]]
+name = "drill"
+strategy = "drill"
+tool = "drill-6"
+
+[[setup.operation.selection.edges]]
+model = "block"
+index = 0
+at = [18.0, -22.0, 20.0]
+
+[[setup.operation.selection.edges]]
+model = "block"
+index = 0
+at = [38.0, -22.0, 20.0]
+
+[setup.operation.passes]
+feed = 300.0
+
+[[output]]
+name = "router"
+machine = "router"
+files = "per-setup"
+
+[[output.setup]]
+name = "top"
+file = "router-top"
+
+[[output]]
+name = "mill"
+machine = "mill"
+files = "per-operation"
+
+[[output.setup]]
+name = "top"
+file = "mill-top"

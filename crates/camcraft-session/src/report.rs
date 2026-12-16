@@ -101,7 +101,7 @@ pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupRep
         asked,
         passed: ran.passed(),
         started_from: r.started_from.clone(),
-        stock: camcraft_geom::mesh::Aabb::union_all(&r.stocks).map(|b| Bounds {
+        stock: camcraft_geom::mesh::Aabb::union_all(&r.standing_blocks()).map(|b| Bounds {
             min: b.min.into(),
             max: b.max.into(),
         }),

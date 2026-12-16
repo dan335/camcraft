@@ -505,8 +505,19 @@ pub struct Prepared {
     faces: PartFaces,
     /// Its bounds.
     pub model_bounds: Aabb,
-    /// Each stock block, place by place.
+    /// Each stock block, place by place, as it was bought: what the
+    /// simulator lays, and carries what earlier setups removed from.
     pub stocks: Vec<Aabb>,
+    /// Each block as it stands when the setup starts, in the order of
+    /// [`Prepared::stocks`] (decision 0108): in a setup that starts from
+    /// others, the box round what they left of it, `None` where they left
+    /// nothing of it ([`prepare_standing`]); otherwise the block itself. Its
+    /// heights, its work zero where that is on the stock, and its fixtures'
+    /// table are measured on it.
+    pub standing: Vec<Option<Aabb>>,
+    /// What it was laid out standing on, as [`prepare_standing`] was given
+    /// it: `None` for blocks as bought.
+    stood_on: Option<Vec<Option<Aabb>>>,
     /// Its places, in order: each the layout it holds and how that
     /// layout's coordinates became these.
     pub places: Vec<Placed>,
@@ -578,13 +589,53 @@ impl Prepared {
         self.places.iter().position(|p| p.blocks.contains(&block))
     }
 
-    /// The box around every stock block.
+    /// The box around the stock as it stands when the setup starts: every
+    /// block that has material ([`Prepared::standing`]). Where none has, or
+    /// there are none, the box round the blocks as bought, or the models'.
     pub fn stock_bounds(&self) -> Aabb {
+        self.standing
+            .iter()
+            .flatten()
+            .copied()
+            .reduce(|a, b| a.union(&b))
+            .unwrap_or_else(|| self.block_bounds())
+    }
+
+    /// The box around every stock block as it was bought
+    /// ([`Prepared::stocks`]): what the simulator's grid covers.
+    pub fn block_bounds(&self) -> Aabb {
         Aabb::union_all(&self.stocks).unwrap_or(self.model_bounds)
     }
 
+    /// Each block as it stands when the setup starts, leaving out any with
+    /// nothing left ([`Prepared::standing`]).
+    pub fn standing_blocks(&self) -> Vec<Aabb> {
+        self.standing.iter().flatten().copied().collect()
+    }
+
+    /// Each block as an operation reads it: its footprint as bought, its
+    /// least corner and its greatest, and its top as it stands when the
+    /// setup starts, or as bought where nothing of it is left.
+    pub fn blocks_read(&self) -> Vec<(DVec2, DVec2, f64)> {
+        self.stocks
+            .iter()
+            .zip(&self.standing)
+            .map(|(b, s)| {
+                let top = s.map_or(b.max.z, |s| s.max.z);
+                (b.min.truncate(), b.max.truncate(), top)
+            })
+            .collect()
+    }
+
+    /// Whether it was laid out standing on `standing`, as
+    /// [`prepare_standing`] takes it: `None` for blocks as bought.
+    pub fn stands_on(&self, standing: Option<&[Option<Aabb>]>) -> bool {
+        self.stood_on.as_deref() == standing
+    }
+
     /// What a height resolves against in this setup: its stock's top and
-    /// bottom, and its models'. No picks: an operation's are its own.
+    /// bottom as it stands when the setup starts ([`Prepared::stock_bounds`]),
+    /// and its models'. No picks: an operation's are its own.
     pub fn heights(&self) -> HeightContext {
         let all = self.stock_bounds();
         HeightContext {
@@ -620,7 +671,7 @@ impl Prepared {
     /// The part as the simulator sees it, over the stock's footprint on a grid
     /// of `pitch`: laid out the first time it is asked for at that pitch.
     pub fn part_surface(&self, pitch: f64) -> Result<Arc<PartSurface>, StockError> {
-        self.part_surface_on(self.stock_bounds().min.truncate(), pitch)
+        self.part_surface_on(self.block_bounds().min.truncate(), pitch)
     }
 
     /// As [`part_surface`](Self::part_surface), on the grid whose first cell
@@ -633,7 +684,7 @@ impl Prepared {
     ) -> Result<Arc<PartSurface>, StockError> {
         let key = (origin.x.to_bits(), origin.y.to_bits(), pitch.to_bits());
         self.surface.get_or_try(key, || {
-            let all = self.stock_bounds();
+            let all = self.block_bounds();
             PartSurface::from_mesh(&self.part, origin, all.max.truncate(), pitch)
         })
     }
@@ -873,6 +924,25 @@ fn turn(o: Orientation, b: &Aabb) -> Aabb {
     }
 }
 
+/// `stands`, a block's material, kept within `bought`, the block, and each
+/// of its faces within `tolerance` of the block's taken to be the block's,
+/// bit for bit: a face nothing cut is where the block has it, whatever
+/// rounding reading it from the simulator's grid and turning it brought.
+pub fn on_faces_of(stands: &Aabb, bought: &Aabb, tolerance: f64) -> Aabb {
+    let near = |a: f64, b: f64| if (a - b).abs() <= tolerance { b } else { a };
+    let face = |s: DVec3, b: DVec3, keep: fn(f64, f64) -> f64| {
+        DVec3::new(
+            near(keep(s.x, b.x), b.x),
+            near(keep(s.y, b.y), b.y),
+            near(keep(s.z, b.z), b.z),
+        )
+    };
+    Aabb {
+        min: face(stands.min, bought.min, f64::max),
+        max: face(stands.max, bought.max, f64::min),
+    }
+}
+
 /// `v` moved by `by`: left as it is, bit for bit and its zeros' signs too,
 /// where `by` is nought, as a place at no position moves nothing.
 fn moved(v: DVec3, by: DVec3) -> DVec3 {
@@ -942,7 +1012,34 @@ impl At<'_> {
 ///
 /// A setup with one place where it is lays out exactly as a setup did
 /// before places: the place's frame is the setup's.
+///
+/// Its blocks stand as bought. A setup that starts from others is laid out
+/// on what they left ([`prepare_standing`], [`crate::run::prepare_from`]).
 pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared, PrepareError> {
+    prepare_standing(job, index, bodies, None)
+}
+
+/// As [`prepare`], its blocks standing as `standing` has them, where it is
+/// given (decision 0108): for each block, place by place and at each place
+/// in its layout's order, the box round its material in its layout's
+/// coordinates, or `None` where nothing is left of it, as the setups it
+/// starts from left it ([`crate::run::standing_of`]). The block as it stands
+/// is the box round its material: its lowest rests on the bed and its
+/// highest is its top, in this setup's way up. Its heights, its work zero
+/// where that is a point of the stock's box, and its fixtures' table are
+/// measured on it; the simulator still lays the blocks as bought
+/// ([`Prepared::stocks`]) and carries what was removed from them.
+///
+/// A face of a block within the job's tolerance of where it was bought is
+/// taken to be there, so a block nothing cut is laid out exactly as
+/// [`prepare`] lays it. A list that does not give every block is taken as
+/// none.
+pub fn prepare_standing(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    standing: Option<&[Option<Aabb>]>,
+) -> Result<Prepared, PrepareError> {
     let setup: &Setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
     if setup.places.is_empty() {
         return Err(JobError::NoLayout(setup.name.clone()).into());
@@ -997,16 +1094,42 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
         }
     }
 
+    // Each block as it stands, turned its place's way: where it was bought
+    // wherever a face is within the tolerance of it.
+    let count: usize = at.iter().map(|a| a.blocks.len()).sum();
+    let given = standing.filter(|s| s.len() == count);
+    let mut given_each = given.map(|s| s.iter());
+    let mut stands_turned: Vec<Vec<Option<Aabb>>> = Vec::with_capacity(at.len());
+    for a in &at {
+        stands_turned.push(
+            a.blocks
+                .iter()
+                .map(|b| {
+                    let bought = turn(a.turned(), b);
+                    match given_each.as_mut().and_then(Iterator::next) {
+                        None => Some(bought),
+                        Some(None) => None,
+                        Some(Some(s)) => {
+                            Some(on_faces_of(&turn(a.turned(), s), &bought, job.tolerance))
+                        }
+                    }
+                })
+                .collect(),
+        );
+    }
+
     // On the bed: each place's blocks and parts turned its way and moved to
     // where it stands.
     let mut on_bed: Vec<Aabb> = Vec::new();
+    let mut standing_on_bed: Vec<Aabb> = Vec::new();
     let mut model_on_bed: Option<Aabb> = None;
-    for a in &at {
+    for (a, stands) in at.iter().zip(&stands_turned) {
         on_bed.extend(
             a.blocks
                 .iter()
                 .map(|b| moved_box(&turn(a.turned(), b), a.position())),
         );
+        standing_on_bed.extend(stands.iter().flatten().map(|s| moved_box(s, a.position())));
         if !a.machined.is_empty() {
             let b = moved_box(
                 &turn(a.turned(), &bounds_of(&a.layout.name, &a.machined, bodies)?),
@@ -1030,19 +1153,27 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
             )
         })
         .collect();
+    // The stock's box is the stock as it stands; where nothing at all is
+    // left of it, as bought.
+    let stock_on_bed = if standing_on_bed.is_empty() {
+        &on_bed
+    } else {
+        &standing_on_bed
+    };
     let origin = work_zero(
         job,
         setup,
         (&at, &on_bed_places),
         bodies,
-        &on_bed,
+        stock_on_bed,
         model_on_bed,
     )?;
 
     // Each place's frame: the work zero less where the place stands.
     let mut places: Vec<Placed> = Vec::with_capacity(at.len());
     let mut stocks: Vec<Aabb> = Vec::new();
-    for a in &at {
+    let mut standing: Vec<Option<Aabb>> = Vec::new();
+    for (a, stands) in at.iter().zip(&stands_turned) {
         let frame = Frame {
             orientation: a.turned(),
             origin: origin - a.position(),
@@ -1052,6 +1183,11 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
             a.blocks
                 .iter()
                 .map(|b| turn(a.turned(), b).translated(-frame.origin)),
+        );
+        standing.extend(
+            stands
+                .iter()
+                .map(|s| s.map(|s| s.translated(-frame.origin))),
         );
         places.push(a.placed(frame, first..stocks.len()));
     }
@@ -1089,6 +1225,8 @@ pub fn prepare(job: &Job, index: usize, bodies: &Bodies<'_>) -> Result<Prepared,
         faces,
         model_bounds,
         stocks,
+        standing,
+        stood_on: given.map(<[Option<Aabb>]>::to_vec),
         places,
         origin,
         fixtures: Vec::new(),
