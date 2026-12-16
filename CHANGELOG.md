@@ -74,6 +74,11 @@ the Checks window lists them. Before, the dock counted only the checks'
 warnings: with the example job it said 1 while the window listed 2. No
 program changes.
 
+**The Checks window opens large enough to read.** It opens 560 pixels wide,
+and as tall as what it lists, up to most of the view's height, scrolling
+only past that. It can still be moved and resized, and keeps the size it is
+given. No program changes.
+
 **A new fixed box sits the models on the bed.** A new fixed box stock was
 placed with its top level with the models' top, so the spare stock hung
 below them. Its bottom is now level with the models' bottom, and the spare

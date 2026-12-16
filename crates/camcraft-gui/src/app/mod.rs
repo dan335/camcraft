@@ -1007,7 +1007,9 @@ impl App {
     /// from the setup's menu in the tree, its Checks button or its dot where
     /// they warned or were refused. A finding at a move, clicked, selects its
     /// operation and brings the view to it. Kept inside `area`, under the line
-    /// of job tabs.
+    /// of job tabs. It opens wide enough to read a finding on a line or two,
+    /// and as tall as what it lists, up to most of `area`'s height, scrolling
+    /// past that; the size a person drags it to is kept.
     fn checks_window(&mut self, ctx: &egui::Context, area: egui::Rect) {
         let mut open = self.checks_open;
         let mut focus = None;
@@ -1015,7 +1017,10 @@ impl App {
         egui::Window::new("Checks")
             .constrain_to(area)
             .open(&mut open)
-            .default_size([420.0, 360.0])
+            // The window is as tall as what is in it, up to its height: it
+            // grows to what it lists, and a person dragging it sets the
+            // height past which it scrolls.
+            .default_size([560.0, 0.8 * area.height()])
             .resizable(true)
             .show(ctx, |ui| {
                 let Some(doc) = self.docs.get_mut(self.active) else {
@@ -1034,9 +1039,11 @@ impl App {
                     )));
                     return;
                 }
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    focus = playback::checks(ui, state);
-                });
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        focus = playback::checks(ui, state);
+                    });
             });
         self.checks_open = open;
         if let (Some(gone), Some((id, setup))) = (focus, of) {

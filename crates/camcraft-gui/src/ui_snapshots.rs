@@ -6385,6 +6385,9 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }} }}
             h.state_mut()
                 .focus_for_snapshot(glam::DVec3::new(-20.0, 0.0, 10.0), 70.0);
             h.run_steps(2);
+            // The notes, CC249 among them, are folded away: unfolded.
+            h.get_by_label_contains("checks passed").click();
+            h.run_steps(2);
             h.hover_at(egui::pos2(220.0, 250.0));
             h.input_mut().events.push(egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
@@ -6806,9 +6809,16 @@ fn what_is_shown() {
     h.state_mut().checks_for_snapshot(true);
     h.run_steps(4);
     shoot(&mut h, "go_there_from_layout_before");
+    // The findings at a move are among the notes, folded away: unfolded.
+    if h.query_all_by_label("Show me").next().is_none()
+        && let Some(folded) = h.query_by_label_contains("checks passed")
+    {
+        folded.click();
+        h.run_steps(4);
+    }
     // Scrolled to the first finding at a move, then clicked.
     let went = h
-        .get_all_by_label("Show me")
+        .query_all_by_label("Show me")
         .next()
         .map(|go| go.scroll_to_me());
     if went.is_some() {
