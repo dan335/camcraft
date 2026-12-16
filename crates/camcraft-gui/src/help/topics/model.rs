@@ -46,7 +46,7 @@ topics! {
         "Puts a model already in the job into this layout, where its file has it. Select it to move it. A model can be in several layouts, placed differently in each.";
     SIZE: "Size",
         "Its length along X, Y and Z, as the job reads its file. A layout that turns it changes how it lies there, not this.";
-    KIND: "Kind",
+    KIND: "Type",
         "What its file holds: an exact shape from a STEP file, cut to its true curves, or a mesh of flat triangles from an STL file.";
     READ_AS: "Read as",
         "The unit its file's numbers were read in, and why: the file records it, you chose it here, or millimetres because the file does not record one.";

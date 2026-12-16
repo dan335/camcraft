@@ -56,8 +56,8 @@ topics! {
         "Extra stock below the models' bottom, so cutting through leaves a clean edge.",
         Figure::Margin(Margin::Under);
     MATERIAL: "Material",
-        "What the stock is made of. The kind is enough, because a run checks the chips against a chart for it. If it is not set, hardwood is used, and the run tells you.";
-    KIND: "Kind",
+        "What the stock is made of. The type is enough, because a run checks the chips against a chart for it. If it is not set, hardwood is used, and the run tells you.";
+    KIND: "Type",
         "A wood, a board, a plastic or a metal. It picks the chart of the chips a tool wants. Soft plastics have no chart, so their chips are not measured.";
     GRADE: "Grade",
         "The steel as you bought it: mild, alloy annealed or pre-hardened, or tool steel annealed. It picks the steel's cutting data. If it is not set, mild is used.";

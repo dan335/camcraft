@@ -97,6 +97,22 @@ fn a_new_job_opens_on_models() {
     assert_eq!(content.empty, "");
 }
 
+/// A model given another file, by Browse on its panel or found elsewhere,
+/// is read again: what was loaded was of the old file, and everything laid
+/// out and worked out from it is held to what it was loaded from.
+#[test]
+fn a_model_given_another_file_is_read_again() {
+    let (mut doc, _) = plate();
+    assert!(doc.wanted_loads().is_empty(), "loaded as the job has it");
+    doc.locate_model("p", std::path::Path::new("other.stl"));
+    assert!(doc.job.models[0].path.ends_with("other.stl"));
+    let loads = doc.wanted_loads();
+    assert_eq!(loads.len(), 1);
+    assert!(matches!(&loads[0].what, SlotOf::Model(n) if n == "p"));
+    assert!(matches!(loads[0].how, Wanted::Read));
+    assert!(loads[0].key.path.ends_with("other.stl"));
+}
+
 /// Two places whose blocks overlap from above are not laid out, and the
 /// setup made ready says so, for its panel to say under its places: moved
 /// clear, as Add place puts them, it is laid out again.

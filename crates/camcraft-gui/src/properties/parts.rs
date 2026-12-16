@@ -301,6 +301,9 @@ pub(super) fn model(
         };
         let mut d = Form::of(&*def, &drawn).formulas(formulas);
         let turn_kept = def.expressions.keys().any(|k| k.starts_with("rotation"));
+        // Another file asked for in place of its own, by the button under
+        // its file's name.
+        let mut browse = false;
         form(ui, "model", |ui| {
             if let Some(size) = &mut def.box_size {
                 // A box made in the job: its size in place of a file.
@@ -327,7 +330,12 @@ pub(super) fn model(
                 }
             } else {
                 widgets::key_label(ui, "File");
-                ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
+                ui.vertical(|ui| {
+                    ui.add(egui::Label::new(widgets::mono(&def.path, theme::TEXT_SM)).wrap());
+                    browse = widgets::button(ui, Variant::Secondary, Size::Sm, None, "Browse…")
+                        .on_hover_text("Choose another file for this model")
+                        .clicked();
+                });
                 ui.end_row();
                 if let Some(part) = &part {
                     widgets::row(ui, &topics::PART, |ui| ui.label(part.as_str()));
@@ -351,6 +359,9 @@ pub(super) fn model(
             used.rows(ui);
         });
         d.apply(def);
+        if browse {
+            actions.push(PropAction::Locate(name.to_string()));
+        }
         hint(
             ui,
             "Rotation and scale set here apply in every layout that uses this model.",

@@ -25,6 +25,11 @@ job file that already gives a grain for one of those still reads and still uses
 it, and its panel shows the row so that it can be taken out. A steel with no
 grade chosen reads "not set, using mild". No program changes.
 
+**A model's file can be changed from its panel.** Under a model's file name
+is a Browse button that chooses another file for the model, as Find it
+elsewhere does for one that is missing. A model's and a material's "Kind" is
+now "Type". No program changes.
+
 **A job knows the files it wrote.** Two jobs saved in one folder both write
 `Setup-1.nc`, since every new job's first setup is `Setup 1`. Posting the
 second wrote over the first job's program without a word, and could remove
