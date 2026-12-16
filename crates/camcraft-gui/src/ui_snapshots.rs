@@ -5934,12 +5934,22 @@ fn material_beneath_two_sides() {
         .focus(glam::dvec3(middle.x, middle.y, middle.z), 30.0);
     h.run_steps(3);
     shoot(&mut h, "material_beneath_two_sides_end_close_above");
-    // The carried block stands on its own bottom: nothing of the simulator's
-    // floor, a millimetre under it, is material, so seen from beneath every
-    // cut the top made shows.
+    // The simulator lays the block as bought, its floor a millimetre under
+    // that. The carried block stands on the lowest of what the top left of
+    // it (decision 0108), at or over where it was bought, and nothing under
+    // that is material, so seen from beneath every cut the top made shows.
+    let bought = ran.prepared.block_bounds().min.z;
     let bottom = ran.prepared.heights().stock_bottom;
+    assert!(
+        bottom >= bought - 1e-4,
+        "stands on what is left: {bottom} over {bought}"
+    );
     for stock in [&start, &end] {
-        assert!((bottom - stock.floor() - 1.0).abs() < 1e-4, "a millimetre");
+        assert!(
+            (bought - stock.floor() - 1.0).abs() < 1e-4,
+            "a millimetre: {bought} over {}",
+            stock.floor()
+        );
         let f = stock.top();
         for iy in 0..f.ny() {
             for ix in 0..f.nx() {

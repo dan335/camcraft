@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use camcraft_core::job::{HolderMode, HolderSegment, Job, Machine, Material, MaterialKind};
-use camcraft_core::run::{Made, Plan, machine_shapes, reaches_passes, reaches_paths, start_shapes};
+use camcraft_core::run::{Made, Plan, machine_shapes, reaches_passes, reaches_paths};
 use camcraft_core::threads::Threads;
 use camcraft_post::profile::Profile;
 
@@ -351,9 +351,9 @@ fn read_alone_as_run(
 /// - Each machine's spindle more powerful, and each machine's post another:
 ///   read again alone where no operation's moves read the machine, as the
 ///   run that keeps every operation reads it.
-/// - The first operation of a setup another starts from changed: each
-///   operation of that other that clears what is left of its start worked
-///   out again, and the rest linked again.
+/// - The first operation of a setup another starts from changed: every
+///   operation of that other worked out again, since it is laid out on the
+///   stock as that setup left it (decision 0108).
 fn edits_hold(file: &str) {
     let path = repo(file);
     let job = read_job(&path).unwrap();
@@ -500,17 +500,11 @@ fn edits_hold(file: &str) {
             if !changed.starts(i).unwrap().contains(&top) {
                 continue;
             }
-            let ops = &changed.setups[i].operations;
-            let want: Vec<Made> = ops
-                .iter()
-                .map(|o| {
-                    if start_shapes(o) {
-                        Made::Generated
-                    } else {
-                        Made::Relinked
-                    }
-                })
-                .collect();
+            // A setup that starts from others is laid out on what they
+            // left, its heights and work zero measured on the stock as it
+            // stands (decision 0108): every one of its operations is made
+            // again, whether or not it reads the start.
+            let want = vec![Made::Generated; changed.setups[i].operations.len()];
             assert_eq!(made, want, "{file}, a start: setup {i} for {m:?}");
         }
     }
