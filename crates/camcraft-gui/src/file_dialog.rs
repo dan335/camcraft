@@ -320,6 +320,12 @@ impl AppFileDialog {
         }
     }
 
+    /// Whether a dialog is asked for and not yet shown: the window must be
+    /// drawn again to show it, and nothing else may ask for that.
+    pub fn wanted(&self) -> bool {
+        matches!(self.state, State::Wanted(_))
+    }
+
     /// Whether a dialog asking where to save job `id` is asked for or showing.
     pub fn saving(&self, id: DocId) -> bool {
         matches!(
@@ -779,7 +785,12 @@ mod tests {
     #[test]
     fn one_dialog_at_a_time() {
         let mut dialog = AppFileDialog::default();
+        assert!(!dialog.wanted());
         dialog.open(FileRequest::SaveJob(7));
+        assert!(
+            dialog.wanted(),
+            "the window is to be drawn again to show it"
+        );
         dialog.open(FileRequest::OpenJobs);
         assert!(dialog.saving(7));
         assert!(!dialog.saving(8));
@@ -797,6 +808,7 @@ mod tests {
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].title, "Save job as");
         assert!(dialog.saving(7), "showing");
+        assert!(!dialog.wanted(), "shown, so no longer waited for");
 
         // Asked for while it shows: dropped, and nothing more is shown.
         dialog.open(FileRequest::ImportTools);

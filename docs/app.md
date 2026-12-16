@@ -1525,12 +1525,12 @@ between, to find them by.
 The dock is one strip across the foot of the window, under the tree, the
 view and the properties panel, as wide as the window
 ([decision 0093](decisions/0093-what-is-shown.md)). Simulate off, it is one
-line: the switch; what the setup shown is, *Generated*, *Out of date*,
+line: the Simulate button, lit while it is on; what the setup shown is, *Generated*, *Out of date*,
 *Generating*, *Not generated* (and why, where it cannot be), *Stopped* or
 *Generating it failed* and why, each saying more on hover; beside *Generated*, what its run found,
-*Verified: no gouges.*, or in red *NOT verified* with how many columns it
-gouged and the deepest, and how many rapid moves went through the stock,
-by operation on hover; at the right *as run on*, where the setup is written
+*No problems found.*, or in red how many problems there are and *Do not run
+this program*, or in amber how many warnings, with a *Show* button that
+opens Checks, where each is said and can be gone to; at the right *as run on*, where the setup is written
 for more than one machine; and at the right end one place, the same width
 whatever it holds, for *Generate*, where the setup is not generated or out
 of date and no setup of the job is generating, and for *Stop* while

@@ -28,9 +28,11 @@ that nothing else moves?
   edges, no wider than 820 points, on a scrim that reads over any picture:
   - a thin bar for all runs, its percent and time, and a line saying what
     is being done;
-  - a row for each run, as before, where there are several, or while the
-    pointer is over it, or after its arrow is clicked; four at the most,
-    and no more than half the view holds; the rest counted under them;
+  - a row for each run, as before; four at the most, and no more than
+    half the view holds; the rest counted under them. (At first a single
+    run's row showed only while the pointer was over the overlay or after
+    its arrow was clicked. The owner found that odd and slow to answer, so
+    since 2026-12-16 the rows always show and there is no arrow.)
   - at most 212 points tall.
   - each row's Stop wholly in sight at its right end, at every window size
     the app allows, keeping its size. Where the row is short of room, its

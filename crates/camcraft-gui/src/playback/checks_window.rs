@@ -30,9 +30,11 @@ pub fn checks(ui: &mut egui::Ui, state: &mut SetupState) -> Option<super::GoneTo
                 ui.set_width(ui.available_width());
                 ui.colored_label(
                     err,
-                    egui::RichText::new(format!(
-                        "HALT: {failed} check(s) failed. Do not run this program."
-                    ))
+                    egui::RichText::new(if failed == 1 {
+                        "1 problem found. Do not run this program.".to_string()
+                    } else {
+                        format!("{failed} problems found. Do not run this program.")
+                    })
                     .strong(),
                 );
             });

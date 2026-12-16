@@ -1405,6 +1405,7 @@ impl App {
                 crate::dock::Asked::GoneTo(setup, gone) => app.gone_to(ctx, id, setup, gone),
                 crate::dock::Asked::Stop(setup) => app.stop_generating(&setup),
                 crate::dock::Asked::StopAll => app.stop_all(),
+                crate::dock::Asked::Checks => app.checks_open = true,
             });
         }
     }
@@ -1519,6 +1520,12 @@ impl App {
             // The libraries' too: what the jobs follow.
             self.tools.settle();
             self.machines.settle();
+        }
+        // A file dialog asked for by a panel, drawn after the dialogs' step,
+        // is shown by the next frame: asked for here, or it would wait for
+        // the pointer to move.
+        if self.dialog.wanted() {
+            ctx.request_repaint();
         }
         // Whatever the keyboard has, ringed alike: a field, a button, a box.
         crate::ui::field::paint_focus_ring(ctx);

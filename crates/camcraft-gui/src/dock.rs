@@ -93,6 +93,8 @@ pub enum Asked {
     Stop(String),
     /// Stop everything generating, and every run waiting its turn.
     StopAll,
+    /// Open Checks, for the setup shown.
+    Checks,
 }
 
 /// Whether the dock is opened, as last left on this computer.
@@ -142,7 +144,6 @@ pub fn show(
             doc,
             (setup.as_deref(), run_on, strip.as_ref()),
             back,
-            m,
             &mut asked,
         );
         let Some(name) = setup.as_deref() else {
@@ -196,29 +197,32 @@ fn line(
     doc: &mut Document,
     (setup, run_on, strip): (Option<&str>, Option<&RunOn>, Option<&progress::Strip>),
     back: bool,
-    m: Measure,
     asked: &mut Vec<Asked>,
 ) {
     let ctx = ui.ctx().clone();
     let stopping = strip.filter(|s| !s.lingering);
     let offer = setup.and_then(|name| generate_offer(doc, name));
-    let ((), (pressed, chose)) = egui::Sides::new().shrink_left().truncate().show(
+    let (checks, (pressed, chose)) = egui::Sides::new().shrink_left().truncate().show(
         ui,
         |ui| {
-            let mut on = doc.simulating();
-            if crate::ui::field::choice::toggle(ui, &mut on, "Simulate")
+            // A button that stays lit while it is on, as Display's is: it
+            // is what the view shows, not a setting of the job.
+            let on = doc.simulating();
+            let ground = theme::egui_color(theme::surface_1());
+            if widgets::lit_button(ui, on, "Simulate", theme::TEXT_BASE, Some(ground))
                 .help(&app::SIMULATE)
-                .changed()
+                .clicked()
             {
-                doc.simulate(on);
+                doc.simulate(!on);
             }
             ui.add_space(theme::SPACE_3);
             match (setup, doc.showing()) {
-                (Some(name), _) => state_said(ui, doc, name, m),
+                (Some(name), _) => return state_said(ui, doc, name),
                 (None, Some(Showing::Model(_))) => alone(ui, "A model"),
                 (None, Some(Showing::Layout(_))) => alone(ui, "A layout"),
                 _ => {}
             }
+            false
         },
         |ui| {
             let pressed = slot(ui, stopping, offer.as_ref());
@@ -238,6 +242,7 @@ fn line(
     );
     asked.extend(pressed);
     asked.extend(chose.map(Asked::RunOn));
+    asked.extend(checks.then_some(Asked::Checks));
 }
 
 /// Setup `name`'s Generate, where it is not generated, out of date, stopped
@@ -326,8 +331,8 @@ fn alone(ui: &mut egui::Ui, what: &str) {
 
 /// What setup `name` is, said: generated, out of date, generating, not
 /// generated, stopped, failed and why. Its Generate is at the line's right
-/// end ([`slot`]).
-fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) {
+/// end ([`slot`]). Whether Checks was asked for ([`run_result`]).
+fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str) -> bool {
     let status = doc.status(name);
     let state = doc.setups.get(name);
     let unfit = state.is_some_and(playback::out_of_date);
@@ -403,8 +408,9 @@ fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str, m: Measure) {
         Status::Verified | Status::Warnings | Status::Refused
     ) && let Some(state) = state
     {
-        run_result(ui, state, m);
+        return run_result(ui, state);
     }
+    false
 }
 
 /// Why setup `name`'s last run, for the machine it is shown for, failed.
@@ -417,45 +423,56 @@ fn failed_why(doc: &Document, name: &str) -> Option<String> {
     }
 }
 
-/// What the last run of `state` found, beside *Generated.*: verified, or
-/// what is wrong, and the rapid moves through the stock, by operation on
-/// hover. Each operation's time is in the tree, and every check in its
-/// window.
-fn run_result(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
+/// What the last run of `state` found, beside *Generated.*: that nothing
+/// is wrong, or how many problems or warnings there are, with a button that
+/// opens Checks, where each is said in full and can be gone to. Whether the
+/// button was pressed.
+fn run_result(ui: &mut egui::Ui, state: &SetupState) -> bool {
+    use camcraft_session::checks::Level;
     let Some(ran) = &state.ran else {
-        return;
+        return false;
     };
-    let result = &ran.ran.result;
-    let v = &result.verify;
-    if result.is_clean() {
-        ui.colored_label(widgets::Level::Ok.color(), "Verified: no gouges.");
-    } else {
-        ui.colored_label(
-            widgets::Level::Err.color(),
-            format!(
-                "NOT verified: {} gouged column(s), deepest {}.",
-                camcraft_session::checks::thousands(v.gouged),
-                m.length(v.deepest_gouge_mm, 3)
-            ),
-        );
-    }
-    let rapids: Vec<String> = result
-        .operations
+    let checks = &ran.ran.checks;
+    let failed = checks.failures().count();
+    let warned = checks
+        .groups
         .iter()
-        .filter(|o| o.sim.rapid_contacts > 0)
-        .map(|o| format!("{}: {}", o.name, o.sim.rapid_contacts))
-        .collect();
-    let n: u64 = result.operations.iter().map(|o| o.sim.rapid_contacts).sum();
-    if n > 0 {
-        ui.colored_label(
-            widgets::Level::Err.color(),
-            format!(
-                "{} rapid move(s) through the stock.",
-                camcraft_session::checks::thousands(n)
-            ),
-        )
-        .on_hover_text(rapids.join("\n"));
-    }
+        .flat_map(|g| &g.findings)
+        .filter(|f| f.level == Level::Warn)
+        .count();
+    let count = |n: usize, one: &str| {
+        if n == 1 {
+            format!("1 {one}")
+        } else {
+            format!("{n} {one}s")
+        }
+    };
+    let (level, said) = if failed > 0 {
+        let said = format!(
+            "{} found. Do not run this program.",
+            count(failed, "problem")
+        );
+        (widgets::Level::Err, said)
+    } else if !ran.ran.result.is_clean() {
+        let said = "It did not pass its checks. Do not run this program.".to_string();
+        (widgets::Level::Err, said)
+    } else if warned > 0 {
+        let said = format!("{} to look at.", count(warned, "warning"));
+        (widgets::Level::Warn, said)
+    } else {
+        ui.colored_label(widgets::Level::Ok.color(), "No problems found.");
+        return false;
+    };
+    ui.colored_label(level.color(), said);
+    widgets::button(
+        ui,
+        widgets::Variant::Secondary,
+        widgets::Size::Sm,
+        None,
+        "Show",
+    )
+    .on_hover_text("Opens Checks, which says what each one is and goes to where it is")
+    .clicked()
 }
 
 /// Opened, under the transport: the timeline along what the analysis

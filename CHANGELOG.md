@@ -73,6 +73,25 @@ spike across the whole drawing at every point where it turned back on
 itself. And each model's row on a sheet's panel has its own fields, where
 the rows shared one. No program changes.
 
+**Generating shows each run's row always.** One run's row, with a segment
+for each operation, showed only while the pointer was over the overlay or
+after its arrow was clicked; the arrow is gone and the row always shows. An
+operation's name in its segment is dark over the filled part and light over
+the rest, where it was light on the fill until the segment was half full. No
+program changes.
+
+**What a run found is said plainly, with one button to see it.** Beside
+*Generated* the dock said *NOT verified: 0 gouged column(s), deepest 0*
+whatever was wrong. It now says *No problems found*, or how many problems
+there are and *Do not run this program*, or how many warnings, with a Show
+button that opens Checks. Simulate is a button that stays lit while it is on,
+where it was a tick box. No program changes.
+
+**A file dialog opens at once.** A button in a panel or the tree that opens
+a file dialog, Add models above all, sometimes did nothing until the pointer
+moved: the dialog was shown by the next drawing of the window, and nothing
+asked for one. No program changes.
+
 **A job knows the files it wrote.** Two jobs saved in one folder both write
 `Setup-1.nc`, since every new job's first setup is `Setup 1`. Posting the
 second wrote over the first job's program without a word, and could remove

@@ -169,21 +169,17 @@ fn full(bar: &Bar) -> Bar {
 }
 
 /// What the overlay keeps from frame to frame, for one job: the strip last
-/// shown, so it can fade out after it has gone; where it was drawn, so the
-/// pointer over it shows each run's row; and whether its rows were opened by
-/// a click.
+/// shown, so it can fade out after it has gone.
 #[derive(Debug, Clone, Default)]
 struct Over {
     last: Option<Strip>,
-    rect: Option<egui::Rect>,
-    opened: bool,
 }
 
 /// Generating, laid over the foot of the 3D view `view` for job `job`
 /// ([decision 0103]): a thin bar for all, its percent and time, and words
-/// saying what is being done, on a scrim; under them a row for each run
-/// where there are several, or where the pointer is over it or its rows
-/// were opened, four at the most. It fades in once `strip` shows, stays
+/// saying what is being done, on a scrim; under them a row for each run,
+/// four at the most, always shown, so the overlay keeps its size. It fades
+/// in once `strip` shows, stays
 /// while it lingers at full, and fades out after; with animations off, it
 /// comes and goes at once. Only its own controls take the pointer: it is
 /// drawn in the view's own `ui`, after the view, its text not selectable,
@@ -220,21 +216,12 @@ pub fn overlay(
             return asked;
         }
     };
-    let several = shown.bars.len() > 1;
-    let hovered = over
-        .rect
-        .zip(ctx.pointer_hover_pos())
-        .is_some_and(|(r, p)| r.contains(p));
     // Four rows at the most, and no more than half the view holds.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let fit = ((view.height() / 2.0 - height(ui, 0, true)) / run_height(ui))
         .floor()
         .max(1.0) as usize;
-    let rows = if several || hovered || over.opened {
-        shown.bars.len().min(ROWS_MOST).min(fit)
-    } else {
-        0
-    };
+    let rows = shown.bars.len().min(ROWS_MOST).min(fit);
     let more = shown.bars.len().saturating_sub(rows);
     let rect = place(ui, view, rows, rows > 0 && more > 0);
     let mut child = ui.new_child(
@@ -257,15 +244,7 @@ pub fn overlay(
         egui::StrokeKind::Inside,
     );
     let cols = Cols::of(rect.width() - 2.0 * PAD);
-    if all_row(
-        &mut child,
-        &shown,
-        cols,
-        !several && !shown.lingering,
-        over.opened,
-    ) {
-        over.opened = !over.opened;
-    }
+    all_row(&mut child, &shown, cols);
     child.add(
         egui::Label::new(widgets::hint_text(now_doing(&shown)))
             .truncate()
@@ -282,7 +261,6 @@ pub fn overlay(
             );
         }
     }
-    over.rect = Some(rect);
     ctx.data_mut(|d| d.insert_temp(id, over));
     // Where it was drawn, for a picture and a test to find it.
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("progress-overlay-rect"), rect));
@@ -429,30 +407,17 @@ fn now_doing(strip: &Strip) -> String {
     }
 }
 
-/// The bar for all: how far every run has got together, and for how long;
-/// with a button opening each run's row at its right where `toggle`, the
-/// rows `opened` or not. Whether it was pressed.
-fn all_row(ui: &mut egui::Ui, strip: &Strip, cols: Cols, toggle: bool, opened: bool) -> bool {
+/// The bar for all: how far every run has got together, and for how long.
+fn all_row(ui: &mut egui::Ui, strip: &Strip, cols: Cols) {
     let share = if strip.lingering {
         Some(1.0)
     } else {
         overall(&strip.bars)
     };
-    let mut pressed = false;
-    // Right to left, as a run's row is: the button keeps its place at the
-    // end, and the rest shares what is left.
     ui.allocate_ui_with_layout(
         egui::vec2(ui.available_width(), HEAD),
         egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
-            if toggle {
-                let (icon, tip) = if opened {
-                    (widgets::Icon::ChevronDown, "Hide the run's operations.")
-                } else {
-                    (widgets::Icon::ChevronUp, "Show the run's operations.")
-                };
-                pressed = widgets::icon_button(ui, icon, tip).clicked();
-            }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let w = cols.share(ui.available_width(), ui.spacing().item_spacing.x);
                 let title = if strip.lingering {
@@ -487,7 +452,6 @@ fn all_row(ui: &mut egui::Ui, strip: &Strip, cols: Cols, toggle: bool, opened: b
             });
         },
     );
-    pressed
 }
 
 /// The first `rows` runs of `strip`, a row each, in columns `cols`. Each
@@ -607,14 +571,25 @@ fn segmented(ui: &mut egui::Ui, bar: &Bar, width: f32) {
         let galley = painter.layout_no_wrap(label.clone(), font.clone(), egui::Color32::WHITE);
         let fits = galley.size().x + 8.0 <= each;
         if fits {
-            // Dark on what is filled, light on the track.
-            let text = if fill >= 0.5 {
-                theme::egui_color(theme::bg())
-            } else {
-                theme::egui_color(theme::text_1())
-            };
+            // Dark on what is filled, light on the track: a name that lies
+            // across both is drawn in each over its own part, so that none
+            // of it is light on the fill.
+            #[allow(clippy::cast_possible_truncation)]
+            let edge = seg.left() + each * fill as f32;
             let at = egui::pos2(seg.left() + 4.0, seg.center().y - galley.size().y / 2.0);
-            painter.galley_with_override_text_color(at, galley, text);
+            let clip = painter.clip_rect();
+            let filled = egui::Rect::from_min_max(seg.min, egui::pos2(edge, seg.bottom()));
+            let track = egui::Rect::from_min_max(egui::pos2(edge, seg.top()), seg.max);
+            painter
+                .with_clip_rect(filled.intersect(clip))
+                .galley_with_override_text_color(
+                    at,
+                    galley.clone(),
+                    theme::egui_color(theme::bg()),
+                );
+            painter
+                .with_clip_rect(track.intersect(clip))
+                .galley_with_override_text_color(at, galley, theme::egui_color(theme::text_1()));
         }
         let r = ui.interact(
             seg,
