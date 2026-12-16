@@ -392,7 +392,7 @@ fn stood_box(mesh: &TriMesh, stand: &Stand) -> Aabb {
 fn a_model_collected_from_its_body_stands_once_where_it_is() {
     let body = Body::derived(brick());
     let collected: Bodies<'_> = [("m", &body)].into_iter().collect();
-    let copies = collected.get("l", "m").unwrap();
+    let copies = collected.part("l", 0, "m").unwrap();
     assert_eq!(copies.stands, [Stand::NONE]);
     let stood = Bodies::standing([("m", &body, &[Stand::NONE][..])]);
     let j = job(StockSpec::default());
@@ -420,7 +420,8 @@ fn every_copy_is_merged_into_the_part() {
         stand(30.0, dvec3(0.0, 100.0, 0.0)),
     ];
     let bodies = Bodies::standing([("m", &body, &stands[..])]);
-    let p = prepare(&job(StockSpec::default()), 0, &bodies).unwrap();
+    let j = job(StockSpec::default());
+    let p = prepare(&j, 0, &bodies).unwrap();
     assert_eq!(p.part.len(), 3);
     let copies: Vec<(usize, Stand)> = p.pieces.iter().map(|q| (q.copy, q.stand)).collect();
     assert_eq!(copies, [(0, stands[0]), (1, stands[1]), (2, stands[2])]);
@@ -441,8 +442,11 @@ fn every_copy_is_merged_into_the_part() {
         .reduce(|a, b| a.union(&b))
         .unwrap();
     assert_eq!(p.model_bounds, all);
-    assert_eq!(bodies.get("l", "m").unwrap().bounds(), Some(all));
-    assert_eq!(bounds_of("l", &["m".into()], &bodies).unwrap(), all);
+    assert_eq!(bodies.part("l", 0, "m").unwrap().bounds(), Some(all));
+    assert_eq!(
+        bounds_of(&j.layouts[0], &["m".into()], &bodies).unwrap(),
+        all
+    );
     // The stock, around the models, is around every copy.
     let s = p.stocks[0];
     assert!(
@@ -479,7 +483,8 @@ fn a_model_with_no_copy_adds_nothing() {
     assert!(p.machines("m") && !p.machines("n"));
     assert_eq!(p.model_bounds, brick().bounds().unwrap());
     assert!(p.stocks[0].max.x < 100.0, "{:?}", p.stocks[0]);
-    assert_eq!(bodies.get("l", "n").unwrap().bounds(), None);
+    let n = j.layouts[0].parts_of("n").next().unwrap().0;
+    assert_eq!(bodies.part("l", n, "n").unwrap().bounds(), None);
 
     j.setups[0].models = vec!["n".into()];
     let err = prepare(&j, 0, &bodies).unwrap_err();
@@ -620,7 +625,8 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     )
     .unwrap();
     assert_eq!(arrangement.stands("l", "big"), Some(&[][..]), "too large");
-    let bodies = Bodies::arranged(loaded, &arrangement, "l");
+    let at = |n: &str| j.layouts[0].parts_of(n).next().unwrap().0;
+    let bodies = Bodies::arranged(loaded.map(|(n, b)| (at(n), n, b)), &arrangement, "l");
     let p = prepare(&j, 0, &bodies).unwrap();
 
     assert_eq!(p.stocks[0].min, dvec3(100.0, 50.0, -18.0));
@@ -631,7 +637,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     assert_eq!(Some(&[stood.stand][..]), arrangement.stands("l", "m"));
     // The part is the sheet's part where it stands, and the loose model where
     // it is.
-    let on_sheet = bodies.get("l", "m").unwrap().bounds().unwrap();
+    let on_sheet = bodies.part("l", at("m"), "m").unwrap().bounds().unwrap();
     assert!(
         on_sheet.min.x >= 110.0 - 1e-6 && on_sheet.max.x <= 290.0 + 1e-6,
         "{on_sheet:?}"

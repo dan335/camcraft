@@ -70,9 +70,10 @@ pub enum SheetNow<'a> {
 }
 
 impl Document {
-    /// What part `p` of layout `layout` is loaded and placed as, where it is.
-    fn laid_key(&self, layout: &str, p: &LayoutPart) -> Option<&ModelKey> {
-        match self.part_slot(layout, p) {
+    /// What part `p` of layout `layout`, at `index` in its list, is loaded
+    /// and placed as, where it is.
+    fn laid_key(&self, layout: &str, index: usize, p: &LayoutPart) -> Option<&ModelKey> {
+        match self.part_slot(layout, index, p) {
             Some(slot @ ModelSlot::Ready(..)) => Some(slot.key()),
             _ => None,
         }
@@ -85,8 +86,8 @@ impl Document {
             return None;
         }
         let parts = layout
-            .sheet_parts(&def.name)
-            .map(|p| (p.clone(), self.laid_key(&layout.name, p).cloned()))
+            .sheet_parts_at(&def.name)
+            .map(|(i, p)| (p.clone(), self.laid_key(&layout.name, i, p).cloned()))
             .collect();
         Some(SheetKey {
             layout: layout.name.clone(),
@@ -118,8 +119,8 @@ impl Document {
         }
         key.parts
             .iter()
-            .zip(layout.sheet_parts(&def.name))
-            .all(|((kp, kk), p)| kp == p && kk.as_ref() == self.laid_key(&layout.name, p))
+            .zip(layout.sheet_parts_at(&def.name))
+            .all(|((kp, kk), (i, p))| kp == p && kk.as_ref() == self.laid_key(&layout.name, i, p))
     }
 
     /// Sheet `stock` of layout `layout` as it is now: laid in the latest
@@ -305,8 +306,8 @@ impl Document {
         // A part being placed, or placed again, is laid once it is, not as
         // it was.
         let placing = self.job.layouts.iter().any(|l| {
-            l.parts.iter().any(|p| {
-                let at = (l.name.clone(), p.model.clone());
+            l.parts.iter().enumerate().any(|(i, p)| {
+                let at = (l.name.clone(), i);
                 p.sheet.is_some()
                     && (self.placing.contains_key(&at)
                         || matches!(self.parts.get(&at), Some(ModelSlot::Loading(_))))
@@ -324,11 +325,14 @@ impl Document {
         self.arranging = Some((seq, key.clone(), control.clone()));
         let mut models = Given::default();
         for l in &self.job.layouts {
-            for p in l.parts.iter().filter(|p| p.sheet.is_some()) {
-                if let Some(m) = self.part_slot(&l.name, p).and_then(ModelSlot::model) {
-                    models
-                        .parts
-                        .insert((l.name.clone(), p.model.clone()), m.clone());
+            for (i, p) in l
+                .parts
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.sheet.is_some())
+            {
+                if let Some(m) = self.part_slot(&l.name, i, p).and_then(ModelSlot::model) {
+                    models.parts.insert((l.name.clone(), i), m.clone());
                 }
             }
         }

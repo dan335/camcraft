@@ -34,7 +34,7 @@ type Panel = Harness<'static, (Document, Option<Slot>)>;
 /// what it asked for, and the harness.
 fn panel() -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
     let (doc, _) = crate::document::with_plate();
-    panel_of(doc, Selection::Part("Layout 1".into(), "p".into()))
+    panel_of(doc, Selection::Part("Layout 1".into(), 0))
 }
 
 /// As [`panel`], of what `selection` names in `doc`.
@@ -86,6 +86,7 @@ fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
     h.run();
     let up = Slot::FaceUp {
         layout: "Layout 1".into(),
+        index: 0,
         model: "p".into(),
         down: false,
     };
@@ -101,6 +102,7 @@ fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
         h.state().1,
         Some(Slot::FaceUp {
             layout: "Layout 1".into(),
+            index: 0,
             model: "p".into(),
             down: true,
         })
@@ -141,7 +143,7 @@ fn face_up_is_started_and_stopped_from_the_keyboard() {
 #[test]
 fn tab_reaches_each_action_and_space_presses_it() {
     let doc = crate::document::with_pins("pins", None);
-    let (mut h, _) = panel_of(doc, Selection::Part("Layout 1".into(), "pins".into()));
+    let (mut h, _) = panel_of(doc, Selection::Part("Layout 1".into(), 0));
     h.run();
     h.run();
     let focused = |h: &Panel| {
@@ -160,6 +162,7 @@ fn tab_reaches_each_action_and_space_presses_it() {
         h.state().1,
         Some(Slot::FaceUp {
             layout: "Layout 1".into(),
+            index: 0,
             model: "pins".into(),
             down: true,
         })

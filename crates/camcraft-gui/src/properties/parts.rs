@@ -762,22 +762,22 @@ fn loaded_line(ui: &mut egui::Ui, m: Measure, slot: Option<&ModelSlot>) {
     }
 }
 
-/// Layout `layout`'s part of model `model`'s panel: where the layout places
-/// it, its copies and turns where a sheet lays it, turning a face of it up or
-/// down, and which setups machine it. Its name is its model's: renamed here,
-/// the model is.
+/// Layout `layout`'s part at `i` in its list's panel: where the layout
+/// places it, its copies and turns where a sheet lays it, turning a face of
+/// it up or down, another of it, and which setups machine it. Its name is
+/// its model's: renamed here, the model is.
 pub(super) fn part(
     ui: &mut egui::Ui,
     doc: &mut Document,
     m: Measure,
-    (layout, model): (&str, &str),
+    (layout, i): (&str, usize),
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
 ) {
-    let Some(i) = doc
+    let Some((model, label)) = doc
         .job
         .layout(layout)
-        .and_then(|l| l.parts.iter().position(|p| p.model == model))
+        .and_then(|l| Some((l.parts.get(i)?.model.clone(), doc.part_name(layout, i)?)))
     else {
         doc.select(match doc.job.layout(layout) {
             Some(_) => Selection::Layout(layout.to_string()),
@@ -785,11 +785,12 @@ pub(super) fn part(
         });
         return;
     };
-    let what = Selection::Part(layout.to_string(), model.to_string());
+    let model = model.as_str();
+    let what = Selection::Part(layout.to_string(), i);
     if header(
         ui,
         "Model",
-        ui.id().with(("part", layout, model)),
+        ui.id().with(("part", layout, i)),
         model,
         (doc, what),
     ) {
@@ -798,7 +799,7 @@ pub(super) fn part(
     hint(
         ui,
         &format!(
-            "Model '{model}' in layout '{layout}'. Moving, turning or scaling it here changes this layout only, not the model's file or other layouts."
+            "Model '{label}' in layout '{layout}'. Moving, turning or scaling it here changes this layout only, not the model's file or other layouts."
         ),
     );
     if let Some(already) = doc
@@ -819,6 +820,7 @@ pub(super) fn part(
     ui.add_space(theme::SPACE_3);
     let of = ExpressionOf::Part {
         layout: layout.to_string(),
+        index: i,
         model: model.to_string(),
     };
     let formulas = doc
@@ -847,7 +849,7 @@ pub(super) fn part(
         transform(
             ui,
             m,
-            ((layout, model), sheet.as_deref()),
+            ((layout, &label), sheet.as_deref()),
             (t, kept),
             formulas,
         );
@@ -857,10 +859,33 @@ pub(super) fn part(
         .job
         .layout(layout)
         .and_then(|l| l.parts.get(i))
-        .and_then(|p| doc.part_slot(layout, p));
+        .and_then(|p| doc.part_slot(layout, i, p));
     loaded_line(ui, m, slot);
     ui.add_space(theme::SPACE_2);
-    super::model_actions::faces(ui, doc, (layout, model), picks, actions);
+    super::model_actions::faces(ui, doc, (layout, i, model), picks, actions);
+    ui.add_space(theme::SPACE_2);
+    if widgets::button(
+        ui,
+        Variant::Secondary,
+        Size::Sm,
+        Some(Icon::Copy),
+        "Duplicate",
+    )
+    .on_hover_text("adds another of this model to the layout, beside the others")
+    .clicked()
+    {
+        let model = model.to_string();
+        if doc.duplicate_part(layout, i).is_none() {
+            doc.note(
+                crate::document::Level::Warn,
+                format!(
+                    "Model '{model}' was not duplicated: the layout's models are still being \
+                     placed, so there is nowhere known to put it clear of them yet."
+                ),
+            );
+        }
+        return;
+    }
     ui.add_space(theme::SPACE_2);
     if widgets::button(
         ui,
@@ -872,7 +897,7 @@ pub(super) fn part(
     .on_hover_text("the model stays in the job, and in any other layout that has it")
     .clicked()
     {
-        doc.remove_part(layout, model);
+        doc.remove_part(layout, i);
         return;
     }
     ui.add_space(theme::SPACE_2);
@@ -1121,8 +1146,14 @@ pub(super) fn model_sizes(doc: &Document, layout: &str) -> Vec<(String, glam::DV
     };
     l.parts
         .iter()
-        .filter_map(|p| {
-            let size = bodies.body(layout, &p.model)?.mesh().bounds()?.extent();
+        .enumerate()
+        .filter_map(|(i, p)| {
+            let size = bodies
+                .part(layout, i, &p.model)?
+                .body
+                .mesh()
+                .bounds()?
+                .extent();
             Some((p.model.clone(), size))
         })
         .collect()
@@ -1136,7 +1167,8 @@ pub(super) fn all_model_bounds(doc: &Document, layout: &str) -> Option<camcraft_
         .layout(layout)?
         .parts
         .iter()
-        .filter_map(|p| bodies.get(layout, &p.model)?.bounds())
+        .enumerate()
+        .filter_map(|(i, p)| bodies.part(layout, i, &p.model)?.bounds())
         .reduce(|a, b| a.union(&b))
 }
 

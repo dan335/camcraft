@@ -2315,7 +2315,7 @@ fn model_transform() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Part("block".into(), "b".into()));
+        doc.select(Selection::Part("block".into(), 1));
     }
     h.run_steps(4);
     shoot(&mut h, "models_at_file");
@@ -2337,8 +2337,8 @@ fn model_transform() {
     settle(&mut h);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     assert!(doc.wanted_loads().is_empty(), "placed where the job says");
-    for n in names {
-        println!("{n}: {:?}", doc.part_model("block", n).unwrap().bounds);
+    for (i, n) in names.iter().enumerate() {
+        println!("{n}: {:?}", doc.part_model("block", i).unwrap().bounds);
     }
     // All three in sight: the box round them.
     h.state_mut()
@@ -2382,8 +2382,13 @@ fn model_transform() {
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     assert!(doc.wanted_loads().is_empty(), "the copy is placed");
     let (b, c) = (
-        doc.part_model("block", "b").unwrap().bounds,
-        doc.part_model("block", &copy).unwrap().bounds,
+        doc.part_model("block", 1).unwrap().bounds,
+        doc.part_model(
+            "block",
+            doc.job.layouts[0].parts_of(&copy).next().unwrap().0,
+        )
+        .unwrap()
+        .bounds,
     );
     let gap = c.min.x - b.max.x;
     assert!((10.0..11.0).contains(&gap), "{b:?} {c:?}");
@@ -2396,6 +2401,18 @@ fn model_transform() {
         .focus_for_snapshot(glam::DVec3::new(60.0, 28.0, 5.0), 100.0);
     h.run_steps(4);
     shoot(&mut h, "models_duplicated");
+
+    // The same model laid twice (decision 0114): "b" duplicated in its
+    // layout, the new part chosen, its row "b (2)" in the tree.
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    let again = doc.duplicate_part("block", 1).unwrap();
+    settle(&mut h);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(doc.wanted_loads().is_empty(), "placed from the one loaded");
+    assert_eq!(doc.part_name("block", again).as_deref(), Some("b (2)"));
+    doc.select(Selection::Part("block".into(), again));
+    h.run_steps(4);
+    shoot(&mut h, "part_duplicated");
 }
 
 /// Layouts at several places, in a tall and narrow window and in a wide and
@@ -2596,7 +2613,8 @@ layout = "block"
     h.run_steps(4);
     shoot(&mut h, "model_panel_turned");
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.select(Selection::Part("block".into(), "board".into()));
+    let board = doc.job.layouts[0].parts_of("board").next().unwrap().0;
+    doc.select(Selection::Part("block".into(), board));
     settle(&mut h);
     h.run_steps(4);
     shoot(&mut h, "model_panel_turned_part");
@@ -2682,8 +2700,8 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
         // Its part chosen and Face up waiting: the face under the pointer
         // is lit, as in a setup.
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.select(Selection::Part("bricks".into(), "lego".into()));
-        let lego = doc.part_model("bricks", "lego").unwrap().bounds;
+        doc.select(Selection::Part("bricks".into(), 0));
+        let lego = doc.part_model("bricks", 0).unwrap().bounds;
         settle(&mut h);
         h.get_by_label("Face up…").click();
         h.run_steps(4);
@@ -2724,7 +2742,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
     shot(&mut h, "model_in_two_layouts");
     if tall {
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.select(Selection::Part("bricks".into(), "hinge".into()));
+        doc.select(Selection::Part("bricks".into(), 1));
         settle(&mut h);
         shot(&mut h, "part_in_second_layout");
     }
@@ -6539,11 +6557,12 @@ fn step_parts() {
     assert!(h.state_mut().face_up_for_snapshot("Body2", false));
     settle(&mut h);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    let t = doc.job.layouts[0].part("Body2").unwrap().transform;
+    let (body2, part) = doc.job.layouts[0].parts_of("Body2").next().unwrap();
+    let t = part.transform;
     println!("Body2 turned: {t:?}");
     println!(
         "Body2 now {:?}",
-        doc.part_model("Layout 1", "Body2").unwrap().bounds
+        doc.part_model("Layout 1", body2).unwrap().bounds
     );
     h.run_steps(4);
     shoot(&mut h, "part_face_up");

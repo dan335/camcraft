@@ -34,6 +34,20 @@ it. Every value, in both units, is listed in
 ([decision 0113](docs/decisions/0113-round-inch-starts.md)). No program
 changes.
 
+**A layout can hold the same model more than once.** Until now a model could
+be in a layout only once, so five bowls in one board meant five copies of
+the model. Now a layout's models are a list, and the same model may be in
+it any number of times, each where its own transform puts it. *Duplicate*,
+on a layout's model in the tree or in its panel, adds another of it 10 mm
+clear of the others, and adding a model the layout already holds does the
+same. The tree shows the first by the model's name and the others numbered:
+*bowl*, *bowl (2)*, *bowl (3)*. A face picked on the model is cut on every
+one of them, and a stock round the models is round all of them. Two that
+overlap seen from above are refused, naming both, since each would be cut
+where the other stands, and a work zero picked on a model laid twice is
+refused, since it is no one place. A model a sheet lays is still on it once:
+the sheet's copies repeat it. No program changes.
+
 **A new job opens on Models.** A new job opened with its setup selected and
 the view saying "It can't be arranged. Its panel shows why", which said
 nothing of what to do. It now opens with Models selected, whose panel says

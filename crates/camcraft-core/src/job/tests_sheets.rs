@@ -199,7 +199,7 @@ fn a_parts_copies_and_turns_read_back_as_written() {
     let layout = &j.layouts[0];
     assert_eq!(layout.copies("bracket"), (6, Some("sheet")));
     assert_eq!(layout.copies("side").0, 1);
-    assert_eq!(layout.copies("jig"), (1, None));
+    assert_eq!(layout.copies("jig"), (0, None), "no part of it");
 
     let written = toml::to_string(&j.layouts[0]).unwrap();
     assert!(written.contains("copies = 6"), "{written}");

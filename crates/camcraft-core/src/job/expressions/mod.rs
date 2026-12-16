@@ -44,6 +44,9 @@ pub enum ExpressionOf {
     Part {
         /// Its layout, by name.
         layout: String,
+        /// Its place in the layout's list, from zero: a model may be a part
+        /// of one layout more than once.
+        index: usize,
         /// Its model, by name.
         model: String,
     },
@@ -70,7 +73,9 @@ impl fmt::Display for ExpressionOf {
         match self {
             Self::Variable(n) => write!(f, "variable '{n}'"),
             Self::Model(n) => write!(f, "model '{n}'"),
-            Self::Part { layout, model } => write!(f, "model '{model}' of layout '{layout}'"),
+            Self::Part { layout, model, .. } => {
+                write!(f, "model '{model}' of layout '{layout}'")
+            }
             Self::Stock { layout, stock } => write!(f, "stock '{stock}' of layout '{layout}'"),
             Self::Setup(n) => write!(f, "setup '{n}'"),
             Self::Operation { setup, index } => {
@@ -667,11 +672,12 @@ impl Job {
         }
         for layout in &mut self.layouts {
             let name = &layout.name;
-            for part in &mut layout.parts {
+            for (index, part) in layout.parts.iter_mut().enumerate() {
                 let worked = work_out(part, &names);
                 say(
                     &|| ExpressionOf::Part {
                         layout: name.clone(),
+                        index,
                         model: part.model.clone(),
                     },
                     worked,
@@ -773,10 +779,16 @@ impl Job {
             }
         }
         for layout in setup.places.iter().filter_map(|p| self.layout(&p.layout)) {
-            for part in layout.parts.iter().filter(|p| !p.expressions.is_empty()) {
+            for (index, part) in layout
+                .parts
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| !p.expressions.is_empty())
+            {
                 say(
                     ExpressionOf::Part {
                         layout: layout.name.clone(),
+                        index,
                         model: part.model.clone(),
                     },
                     work_out(&mut part.clone(), &names),
@@ -861,9 +873,10 @@ impl Job {
             );
         }
         for layout in &self.layouts {
-            for part in &layout.parts {
+            for (index, part) in layout.parts.iter().enumerate() {
                 let of = ExpressionOf::Part {
                     layout: layout.name.clone(),
+                    index,
                     model: part.model.clone(),
                 };
                 each(&mut out, &of, &part.expressions);

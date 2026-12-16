@@ -21,8 +21,9 @@ use crate::ui::{theme, widgets};
 pub(super) enum Dragged {
     /// A stock, by its layout and its name.
     Stock(String, String),
-    /// A model laid in a layout, by the layout and the model.
-    Laid(String, String),
+    /// A model laid in a layout, by the layout and its place in the layout's
+    /// list.
+    Laid(String, usize),
     /// One of the job's models, from the Models group.
     Model(String),
     Layout(String),
@@ -325,22 +326,17 @@ pub(super) fn into_layout(
                 }),
             })
         }
-        Dragged::Laid(from, model) if from != layout => {
-            Some(match d.laid_move_refused(from, model, layout) {
+        Dragged::Laid(from, index) if from != layout => {
+            Some(match d.laid_move_refused(from, *index, layout) {
                 Some(why) => Drop::Refused(why),
                 None => Drop::Into(Edit::MoveLaid {
-                    from: (from.clone(), model.clone()),
+                    from: (from.clone(), *index),
                     to: layout.to_string(),
                     carry,
                 }),
             })
         }
-        Dragged::Model(m) => Some(match d.job.layout(layout) {
-            Some(l) if l.holds(m) => Drop::Refused(format!(
-                "layout '{layout}' has model '{m}' already: a layout has each model once"
-            )),
-            _ => Drop::Into(Edit::AddPart(layout.to_string(), m.clone())),
-        }),
+        Dragged::Model(m) => Some(Drop::Into(Edit::AddPart(layout.to_string(), m.clone()))),
         _ => None,
     }
 }
@@ -411,11 +407,11 @@ pub(super) fn onto_stock(
 pub const MODELS_KEEP_ORDER: &str =
     "a layout's models keep their order: a sheet arranges them in that order";
 
-/// What the row of model `model` laid in layout `layout` takes: another
-/// model of its own layout keeps its place, and says why.
-pub(super) fn onto_laid((layout, model): (&str, &str), what: &Dragged) -> Option<Drop> {
+/// What the row of the model laid in layout `layout` at `index` takes:
+/// another model of its own layout keeps its place, and says why.
+pub(super) fn onto_laid((layout, index): (&str, usize), what: &Dragged) -> Option<Drop> {
     match what {
-        Dragged::Laid(from, m) if from == layout && m != model => {
+        Dragged::Laid(from, i) if from == layout && *i != index => {
             Some(Drop::Refused(MODELS_KEEP_ORDER.into()))
         }
         _ => None,

@@ -169,7 +169,7 @@ pub use arrange::{ArrangeKey, SheetNow};
 pub use edit::{Load, Wanted, is_stl, made_in};
 pub use fixtures::{NewFixture, fixture_default};
 use history::Step;
-pub use layouts::{Given, put_on_sheet};
+pub use layouts::{Given, part_name, put_on_sheet};
 pub use measures::ModelMeasures;
 pub use moves::Carry;
 
@@ -271,6 +271,15 @@ impl ModelKey {
         }
     }
 
+    /// Whether `other` is of the same model as this, wherever either is
+    /// placed.
+    pub fn same_model(&self, other: &Self) -> bool {
+        Self {
+            transform: other.transform,
+            ..self.clone()
+        } == *other
+    }
+
     /// The key of the same file placed by `t`: a part's.
     #[must_use]
     pub fn placed(&self, t: &Transform) -> Self {
@@ -294,13 +303,14 @@ fn transform_bits(t: &Transform) -> [u64; 9] {
 }
 
 /// What a load fills: a model as its file has it, by name, or a part of a
-/// layout placed elsewhere than its file puts it, by layout and model.
+/// layout placed elsewhere than its file puts it, by layout and its place in
+/// the layout's list.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SlotOf {
     /// A model, by name.
     Model(String),
-    /// A part, by its layout's name and its model's.
-    Part(String, String),
+    /// A part, by its layout's name and its place in the layout's list.
+    Part(String, usize),
 }
 
 /// A model, as far as loading it has got.
@@ -364,8 +374,11 @@ pub enum Selection {
     Layout(String),
     /// One stock of a layout: the layout's name and the stock's.
     Stock(String, String),
-    /// One part of a layout: the layout's name and its model's.
-    Part(String, String),
+    /// One part of a layout: the layout's name and the part's place in its
+    /// list ([decision 0114]).
+    ///
+    /// [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
+    Part(String, usize),
     /// The setups group.
     Setups,
     /// One setup, by name.
@@ -404,14 +417,16 @@ pub struct Document {
     /// got.
     pub models: BTreeMap<String, ModelSlot>,
     /// Its layouts' parts placed elsewhere than their files put them, by
-    /// layout and model, as far as placing has got: one model may stand
-    /// otherwise in each layout ([decision 0091]).
+    /// layout and place in its list, as far as placing has got: one model
+    /// may stand otherwise at each part of it ([decision 0091], [decision
+    /// 0114]).
     ///
     /// [decision 0091]: ../../../../docs/decisions/0091-layouts.md
-    pub parts: BTreeMap<(String, String), ModelSlot>,
-    /// Parts being placed again, by layout and model, with where to: each
-    /// still shown where it was until it is.
-    placing: BTreeMap<(String, String), ModelKey>,
+    /// [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
+    pub parts: BTreeMap<(String, usize), ModelSlot>,
+    /// Parts being placed again, by layout and place in its list, with where
+    /// to: each still shown where it was until it is.
+    placing: BTreeMap<(String, usize), ModelKey>,
     /// Models whose measures were asked for, by name, with what each was
     /// loaded as and how far measuring it has got ([`measures`]).
     measuring: BTreeMap<String, (ModelKey, measures::Measuring)>,
@@ -489,26 +504,31 @@ pub struct Document {
 }
 
 impl Document {
-    /// Layout `layout`'s parts loaded, by model, as the engine takes them:
+    /// Layout `layout`'s parts loaded, by place, as the engine takes them:
     /// each its body, placed where the layout puts it, and where its copies
     /// stand, as its sheet is laid now, or was last while it is arranged
     /// again; and every model loaded as its file has it, for fixtures. A part
     /// on a sheet never laid stands nowhere yet, and is left out.
     pub fn bodies_of(&self, layout: &str) -> Bodies<'_> {
         let parts = self.job.layout(layout).map_or(&[][..], |l| &l.parts);
-        Bodies::standing(parts.iter().filter_map(|p| {
-            let m = self.part_slot(layout, p)?.model()?;
-            Some((
-                p.model.as_str(),
-                &m.body,
-                self.stands_shown(layout, &p.model)?,
-            ))
-        }))
-        .with_files(
-            self.models
-                .iter()
-                .filter_map(|(n, slot)| Some((n.as_str(), slot.model()?.file.as_ref()))),
-        )
+        Bodies::default()
+            .and_standing(
+                layout,
+                parts.iter().enumerate().filter_map(|(i, p)| {
+                    let m = self.part_slot(layout, i, p)?.model()?;
+                    Some((
+                        i,
+                        p.model.as_str(),
+                        &m.body,
+                        self.stands_shown(layout, &p.model)?,
+                    ))
+                }),
+            )
+            .with_files(
+                self.models
+                    .iter()
+                    .filter_map(|(n, slot)| Some((n.as_str(), slot.model()?.file.as_ref()))),
+            )
     }
 
     /// Setup `index`'s parts loaded, as [`Document::bodies_of`] has each
@@ -524,9 +544,10 @@ impl Document {
         for l in layouts {
             bodies = bodies.and_standing(
                 &l.name,
-                l.parts.iter().filter_map(|p| {
-                    let m = self.part_slot(&l.name, p)?.model()?;
+                l.parts.iter().enumerate().filter_map(|(i, p)| {
+                    let m = self.part_slot(&l.name, i, p)?.model()?;
                     Some((
+                        i,
                         p.model.as_str(),
                         &m.body,
                         self.stands_shown(&l.name, &p.model)?,
@@ -844,6 +865,7 @@ impl Document {
     /// redoing: what was run follows its setups through renames.
     fn moved(&mut self, was: &Job) {
         self.follow_renames(was);
+        self.follow_parts(was);
         self.checkpoint = self.job.clone();
     }
 
@@ -901,7 +923,7 @@ impl Document {
             Selection::Model(m) => self.job.model(m).is_some(),
             Selection::Layout(l) => self.job.layout(l).is_some(),
             Selection::Stock(l, s) => self.job.layout(l).is_some_and(|l| l.stock(s).is_some()),
-            Selection::Part(l, m) => self.job.layout(l).is_some_and(|l| l.holds(m)),
+            Selection::Part(l, i) => self.job.layout(l).is_some_and(|l| *i < l.parts.len()),
             Selection::Setup(s) => setups.contains(&s.as_str()),
             Selection::Operation(s, i) => self.operation(s, *i).is_some(),
             Selection::Fixture(s, f) => self

@@ -37,7 +37,7 @@ fn sheet(doc: &mut Document) -> &mut Arranged {
 /// back.
 fn arrange_now(doc: &mut Document) {
     let a = doc.arrange_wanted().unwrap();
-    let bodies: BTreeMap<(&str, &str), &Body> = a.models.bodies();
+    let bodies: BTreeMap<(&str, &str), &Body> = a.models.bodies(&a.job);
     let mut outlines = a.outlines;
     let arranged = arrange(&a.job, &bodies, &mut outlines, &a.control.watch(0));
     doc.arranged(a.seq, a.key, arranged, outlines);
@@ -69,7 +69,7 @@ fn an_arrangement_is_kept_by_what_it_is_laid_from() {
         .placed(&part.transform)
         .unwrap();
     let bvh = Arc::new(MeshBvh::new(model.mesh()));
-    let at = SlotOf::Part("Layout 1".into(), "p".into());
+    let at = SlotOf::Part("Layout 1".into(), 0);
     doc.loading(&at, key.clone());
     assert!(doc.arrange_wanted().is_none(), "not placed yet");
     doc.loaded(&at, &key, Ok((Arc::new(model), bvh)));
@@ -107,7 +107,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert_eq!(stands.len(), 1);
     let b = doc
         .bodies_of("Layout 1")
-        .get("Layout 1", "p")
+        .part("Layout 1", 0, "p")
         .unwrap()
         .bounds()
         .unwrap();
@@ -131,7 +131,7 @@ fn nothing_is_generated_while_a_sheet_is_arranged() {
     assert_eq!(doc.setups[&setup].ready.as_ref().unwrap().key, laid);
     assert!(!doc.read_stands(0, &kept));
     assert!(
-        doc.bodies_of("Layout 1").get("Layout 1", "p").is_some(),
+        doc.bodies_of("Layout 1").part("Layout 1", 0, "p").is_some(),
         "shown where it was"
     );
 
@@ -231,7 +231,7 @@ fn a_part_put_on_a_sheet_has_no_position() {
     doc.redo();
 
     let copy = doc.duplicate_model("p").unwrap();
-    let laid = doc.job.layouts[0].part(&copy).unwrap();
+    let laid = doc.job.layouts[0].parts_of(&copy).next().unwrap().1;
     assert_eq!(laid.sheet.as_deref(), Some("Stock 1"));
     assert_eq!(laid.transform.position, [0.0; 3]);
     doc.job.check_common().unwrap();
@@ -272,10 +272,11 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
         &prepared,
         [(
             "Layout 1".to_string(),
+            0,
             "p".to_string(),
             model.clone(),
             bvh.clone(),
-            bodies.get("Layout 1", "p").unwrap().stands.to_vec(),
+            bodies.part("Layout 1", 0, "p").unwrap().stands.to_vec(),
         )],
         Vec::new(),
     );

@@ -289,8 +289,9 @@ impl Document {
         let loaded: Vec<(usize, Vec<Stand>)> = layout
             .parts
             .iter()
-            .map(|p| {
-                let model = self.alone_body(&showing, p).map_or(0, |m| m.0);
+            .enumerate()
+            .map(|(i, p)| {
+                let model = self.alone_body(&showing, i, p).map_or(0, |m| m.0);
                 let stands = self.alone_stands(&showing, &p.model).to_vec();
                 (model, stands)
             })
@@ -309,9 +310,10 @@ impl Document {
             let name = job.layouts.first().map_or("", |l| l.name.as_str());
             Bodies::default().and_standing(
                 name,
-                parts.iter().filter_map(|p| {
-                    let (_, body) = self.alone_body(&showing, p)?;
+                parts.iter().enumerate().filter_map(|(i, p)| {
+                    let (_, body) = self.alone_body(&showing, i, p)?;
                     Some((
+                        i,
                         p.model.as_str(),
                         body,
                         self.alone_stands(&showing, &p.model),
@@ -405,10 +407,11 @@ impl Document {
     fn alone_body(
         &self,
         showing: &Showing,
+        index: usize,
         p: &LayoutPart,
     ) -> Option<(usize, &camcraft_geom::topology::Body)> {
         let model = match showing {
-            Showing::Layout(l) => self.part_slot(l, p)?.model()?,
+            Showing::Layout(l) => self.part_slot(l, index, p)?.model()?,
             _ => self.models.get(&p.model)?.model()?,
         };
         Some((Arc::as_ptr(model) as usize, &model.body))

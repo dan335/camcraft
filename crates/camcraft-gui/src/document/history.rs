@@ -74,12 +74,37 @@ pub fn change(before: &Job, after: &Job) -> Change {
     // board".
     let parts = || {
         same_layouts(before, after).find_map(|(b, a)| {
-            let mut c = named_list(
-                "model",
-                &names(&b.parts, |p| &p.model),
-                &names(&a.parts, |p| &p.model),
-                |name| Some(Selection::Part(a.name.clone(), name.to_string())),
-            )?;
+            let (was, now) = (names(&b.parts, |p| &p.model), names(&a.parts, |p| &p.model));
+            // One part added or taken out, which may be of a model the layout
+            // holds besides: said by its model.
+            let one = |long: &[&str], short: &[&str]| {
+                if long.len() != short.len() + 1 {
+                    return None;
+                }
+                let k = (0..short.len())
+                    .find(|&k| long[k] != short[k])
+                    .unwrap_or(short.len());
+                (long[k + 1..] == short[k..]).then_some(k)
+            };
+            if let Some(k) = one(&now, &was) {
+                return Some(Change {
+                    what: format!("add model {} to layout {}", now[k], a.name),
+                    at: Some(Place {
+                        selection: Selection::Part(a.name.clone(), k),
+                        setting: None,
+                    }),
+                });
+            }
+            if let Some(k) = one(&was, &now) {
+                return Some(Change {
+                    what: format!("delete model {} from layout {}", was[k], a.name),
+                    at: None,
+                });
+            }
+            let mut c = named_list("model", &was, &now, |name| {
+                let (i, _) = a.parts_of(name).last()?;
+                Some(Selection::Part(a.name.clone(), i))
+            })?;
             let to = match c.what.split(' ').next() {
                 Some("add") => "to",
                 Some("delete") => "from",
@@ -180,13 +205,14 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }
         }
         for (bl, al) in same_layouts(before, after) {
-            for a in &al.parts {
-                if let Some(b) = bl.part(&a.model) {
+            for (i, a) in al.parts.iter().enumerate() {
+                if let Some(b) = bl.parts.get(i).filter(|b| b.model == a.model) {
+                    let name = crate::document::part_name(al, i, &a.model);
                     found.extend(settings_change(
                         b,
                         a,
-                        &format!("model {} in layout {}", a.model, al.name),
-                        Some(Selection::Part(al.name.clone(), a.model.clone())),
+                        &format!("model {name} in layout {}", al.name),
+                        Some(Selection::Part(al.name.clone(), i)),
                         |p| a.expressions.contains_key(p),
                     ));
                 }
@@ -714,7 +740,7 @@ mod tests {
         );
         assert_eq!(
             c.at.map(|p| p.selection),
-            Some(Selection::Part("bed".into(), "part".into()))
+            Some(Selection::Part("bed".into(), 0))
         );
         // A model laid in a layout, or taken out of it, is said with the
         // layout: the same model may be laid in another.

@@ -223,17 +223,20 @@ impl Job {
         self.check_tool_numbers()
     }
 
-    /// Check layout `layout`: each part a model of the job's, once, at a
+    /// Check layout `layout`: each part a model of the job's, at a
     /// transform in range, on a sheet of the layout's where it names one,
-    /// and saying copies or turns only there; each stock named once, naming
+    /// and saying copies or turns only there, a model a sheet arranges a
+    /// part once; each stock named once, naming
     /// only parts of the layout, of a material that can be and a shape
     /// that can be built.
     fn check_layout(&self, layout: &Layout) -> Result<(), JobError> {
         let of = &layout.name;
-        let mut seen = BTreeSet::new();
         for part in &layout.parts {
             self.known_models(&format!("layout '{of}'"), [part.model.as_str()])?;
-            if !seen.insert(part.model.as_str()) {
+            let mut parts = layout.parts_of(&part.model);
+            if let (Some(_), Some(_)) = (parts.next(), parts.next())
+                && layout.parts_of(&part.model).any(|(_, p)| p.sheet.is_some())
+            {
                 return Err(JobError::RepeatedPart {
                     layout: of.clone(),
                     model: part.model.clone(),
@@ -512,15 +515,16 @@ impl Job {
         let standing = |model: &str| -> (u32, String) {
             let mut copies = 0u32;
             let mut sheets: Vec<&str> = Vec::new();
-            let mut at = 0;
+            let mut at = Vec::new();
             for l in layouts.iter().filter(|l| l.holds(model)) {
                 let (n, sheet) = l.copies(model);
                 copies = copies.saturating_add(n);
-                at += 1;
+                at.push(l.name.as_str());
                 sheets.extend(sheet);
             }
-            let how = match sheets.as_slice() {
-                [sheet] if at == 1 => format!("stock '{sheet}' lays {copies} copies of"),
+            let how = match (sheets.as_slice(), at.as_slice()) {
+                ([sheet], [_]) => format!("stock '{sheet}' lays {copies} copies of"),
+                ([], [layout]) => format!("layout '{layout}' holds {copies} copies of"),
                 _ => format!("the setup's places stand {copies} copies of"),
             };
             (copies, how)

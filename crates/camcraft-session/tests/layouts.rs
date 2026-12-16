@@ -99,11 +99,7 @@ fn a_model_in_two_layouts_is_cut_where_each_puts_it() {
     // that moves it.
     assert_eq!(loaded.models.len(), 1);
     assert_eq!(loaded.placed.len(), 1);
-    assert!(
-        loaded
-            .placed
-            .contains_key(&("turned".to_string(), "jig".to_string()))
-    );
+    assert!(loaded.placed.contains_key(&("turned".to_string(), 0)));
     let file = &loaded.models["jig"];
     let models = models_of(&loaded);
 

@@ -11,21 +11,22 @@ use crate::help::topics::model as topics;
 use crate::picking::slots::Slot;
 use crate::ui::widgets::{self, Size, Variant};
 
-/// The actions of layout `layout`'s part of model `model`'s panel, in a row:
+/// The actions of layout `layout`'s part at `index`, of model `model`, in its
+/// panel, in a row:
 /// Face up…, Face down…, each waiting for a click on a face of it while armed
 /// and stopping at a second click.
 pub(super) fn faces(
     ui: &mut egui::Ui,
     doc: &Document,
-    (layout, model): (&str, &str),
+    (layout, index, model): (&str, usize, &str),
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
 ) {
     let loaded = doc
         .job
         .layout(layout)
-        .and_then(|l| l.part(model))
-        .and_then(|p| doc.part_slot(layout, p))
+        .and_then(|l| l.parts.get(index))
+        .and_then(|p| doc.part_slot(layout, index, p))
         .is_some_and(|s| matches!(s, ModelSlot::Ready(..)));
     ui.horizontal_wrapped(|ui| {
         for (down, label, topic) in [
@@ -34,6 +35,7 @@ pub(super) fn faces(
         ] {
             let slot = Slot::FaceUp {
                 layout: layout.to_string(),
+                index,
                 model: model.to_string(),
                 down,
             };

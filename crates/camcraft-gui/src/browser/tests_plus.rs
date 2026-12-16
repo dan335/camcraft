@@ -130,10 +130,11 @@ fn a_model_of_the_job_is_laid_from_the_models_group() {
         .unwrap();
     item.click();
     h.run_steps(2);
-    assert!(h.state().0.job.layouts[0].holds(&added));
+    let parts = &h.state().0.job.layouts[0].parts;
+    assert_eq!(parts.last().map(|p| p.model.as_str()), Some(added.as_str()));
     assert_eq!(
         h.state().0.selection,
-        Selection::Part("block".into(), added)
+        Selection::Part("block".into(), parts.len() - 1)
     );
 }
 

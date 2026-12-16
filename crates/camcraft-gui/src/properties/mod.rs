@@ -193,8 +193,8 @@ pub fn show(
         }
         Selection::Layout(name) => layout(ui, doc, &name),
         Selection::Stock(layout, name) => lit = stock::stock(ui, doc, m, (&layout, &name)),
-        Selection::Part(layout, model) => {
-            parts::part(ui, doc, m, (&layout, &model), picks, &mut actions);
+        Selection::Part(layout, index) => {
+            parts::part(ui, doc, m, (&layout, index), picks, &mut actions);
         }
         Selection::Setups => {
             let mut add = false;
@@ -475,8 +475,19 @@ enum LayoutAsk {
 fn rename(doc: &mut Document, what: &Selection, to: &str) -> Result<(), String> {
     match what {
         Selection::Variable(name) => doc.rename_variable(name, to),
+        Selection::Model(name) => doc.rename_model(name, to),
         // A part is named by its model.
-        Selection::Model(name) | Selection::Part(_, name) => doc.rename_model(name, to),
+        Selection::Part(layout, index) => {
+            let Some(name) = doc
+                .job
+                .layout(layout)
+                .and_then(|l| l.parts.get(*index))
+                .map(|p| p.model.clone())
+            else {
+                return Err("there is no such model".into());
+            };
+            doc.rename_model(&name, to)
+        }
         Selection::Layout(name) => doc.rename_layout(name, to),
         Selection::Stock(layout, name) => doc.rename_stock(layout, name, to),
         Selection::Setup(name) => doc.rename_setup(name, to),
@@ -1209,7 +1220,7 @@ mod tests {
                 None,
             ),
             ("model", Selection::Model("p".into()), None),
-            ("part", Selection::Part("Layout 1".into(), "p".into()), None),
+            ("part", Selection::Part("Layout 1".into(), 0), None),
             ("job", Selection::Job, None),
         ] {
             h.state_mut().select(selection);
@@ -1294,7 +1305,7 @@ mod tests {
         }
         for selection in [
             Selection::Stock("Layout 1".into(), stock.clone()),
-            Selection::Part("Layout 1".into(), "p".into()),
+            Selection::Part("Layout 1".into(), 0),
         ] {
             h.state_mut().select(selection);
             ASKED.with(|a| a.borrow_mut().clear());

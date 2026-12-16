@@ -463,9 +463,10 @@ impl Job {
             map += 1;
         }
         for layout in &self.layouts {
-            for part in &layout.parts {
+            for (index, part) in layout.parts.iter().enumerate() {
                 let of = ExpressionOf::Part {
                     layout: layout.name.clone(),
+                    index,
                     model: part.model.clone(),
                 };
                 of_thing(part, &of, map, &names, writing, &mut out);

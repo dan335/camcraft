@@ -238,13 +238,13 @@ Enter or Space folds it. To a screen reader each is a heading that expands,
 saying whether it is open. A model laid on a sheet says beside it *on* and the sheet's
 name, with how many copies before it where there are more than one (*4 on
 plywood*), and turns while it is placed. Right-click Layouts for *New
-layout*; a layout for *New stock*, *Add model* (any of the job's models it
-does not hold, or model files, which go into it), *Duplicate*, *Place in*
+layout*; a layout for *New stock*, *Add model* (any of the job's models, or
+model files, which go into it), *Duplicate*, *Place in*
 a setup, *Move up*, *Move down* and *Remove*;
 its Stocks for *New stock* and its Models for what its + offers; a stock to
 duplicate it, move or copy it to another layout (*Move to*, *Copy to*) or
-remove it; a layout's model to move or copy it to another layout or for
-*Take out of layout*; one of the job's models for *Lay in* a layout, *Move
+remove it; a layout's model to move or copy it to another layout, for
+*Duplicate* or for *Take out of layout*; one of the job's models for *Lay in* a layout, *Move
 up* and *Move down*; a setup's Operations for what its + offers, its
 Fixtures for the same, and a fixture to duplicate or remove it, as its card
 does.
@@ -400,9 +400,18 @@ added is laid in it and machined.
 A model already in the job is laid in another layout with *Add model*
 in that layout's panel or menu: it is not read again, stands where its file
 puts it, and has its own transform there, so one model may stand one way in
-one layout and another way in the next. *Take out of layout*, in the panel
-or menu of a layout's model, takes it out of its layout and leaves the model in the
-job and in any other layout; a setup that holds the layout stops naming the
+one layout and another way in the next. A layout may lay one model more than
+once ([decision 0114](decisions/0114-a-model-in-a-layout-more-than-once.md)):
+*Duplicate*, in the menu or panel of a layout's model, and *Add model* of a
+model the layout lays already, add another, turned and scaled as the last
+one is and moved along X 10 mm clear of every model in the layout, at a
+whole millimetre. The tree shows the first by the model's name and the
+others numbered, *bowl*, *bowl (2)*, *bowl (3)*, each with its own panel
+and transform. A face picked on the model is cut on each. One a sheet lays
+is not laid again: Duplicate gives the sheet one more copy of it. *Take out
+of layout*, in the panel
+or menu of a layout's model, takes that one out of its layout and leaves the model in the
+job, in any other layout and wherever else this layout lays it; a setup that holds the layout stops naming the
 model, and its picks on it go, where none of its places holds it any more.
 *New layout* makes *Layout n* (the next number free) with one stock, *Stock
 1*. *Duplicate* copies a layout with its stocks and its models, each where it
@@ -549,7 +558,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   panel says *placed by sheet 'sheet'* in its place, its rotation and scale
   say which way up it stands, and its copies and the turns it may take (as
   the sheet, or its own) are on it, as they are on the sheet's panel. Under
-  them, *Take out of layout*, and which setups machine it. Where the model
+  them, *Duplicate*, *Take out of layout*, and which setups machine it. Where the model
   itself is turned or scaled, the panel says so under its heading, for
   example *This model is already turned 90° about X and scaled 2×. What you
   set here is added to that, in this layout only.*

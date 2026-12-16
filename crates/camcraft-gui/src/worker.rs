@@ -414,7 +414,7 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             mut outlines,
             control,
         } => {
-            let arranged = arrange(&job, &models.bodies(), &mut outlines, &control.watch(0));
+            let arranged = arrange(&job, &models.bodies(&job), &mut outlines, &control.watch(0));
             Reply::Arranged(Box::new((key, arranged, outlines)))
         }
         Request::Run {

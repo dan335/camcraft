@@ -57,10 +57,7 @@ fn parts_are_named_by_their_bodies_or_their_file() {
     );
     assert_eq!(doc.job.setups[0].models[1..], names);
     // The part it became is selected, shown in its layout (decision 0093).
-    assert_eq!(
-        doc.selection,
-        Selection::Part("Layout 1".into(), "Leg".into())
-    );
+    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), 1));
     // Asked again, "Leg" is taken: the file's name and the number instead,
     // and one taken too counted on.
     assert_eq!(
@@ -135,7 +132,7 @@ fn a_side_of_a_plate_turned_up_keeps_its_place() {
         (a + b + c) / 3.0
     };
     let west = side(DVec3::NEG_X);
-    assert!(doc.turn_face_up(("Layout 1", "p"), west, on(west), false));
+    assert!(doc.turn_face_up(("Layout 1", 0), west, on(west), false));
     let t = &doc.job.layouts[0].parts[0].transform;
     assert_eq!(t.rotation, [0.0, 90.0, 0.0]);
     // The plate is [-20, 20] across and [0, 5] high: turned, it is 5 across
@@ -145,13 +142,13 @@ fn a_side_of_a_plate_turned_up_keeps_its_place() {
 
     let east = side(DVec3::X);
     let (mut again, _) = with_plate();
-    assert!(again.turn_face_up(("Layout 1", "p"), east, on(east), true));
+    assert!(again.turn_face_up(("Layout 1", 0), east, on(east), true));
     assert_eq!(
         again.job.layouts[0].parts[0].transform,
         doc.job.layouts[0].parts[0].transform
     );
     // Turned so again, nothing changes: no step to undo.
-    assert!(!doc.turn_face_up(("Layout 1", "p"), west, on(west), false));
+    assert!(!doc.turn_face_up(("Layout 1", 0), west, on(west), false));
 }
 
 /// On a model its job reads turned, a face is turned up as the model stands
@@ -191,11 +188,11 @@ fn a_face_of_a_turned_model_is_turned_up_as_it_stands() {
     };
     // The file's +Y side is up already.
     let up = facing(DVec3::Y);
-    assert!(!doc.turn_face_up(("Layout 1", "p"), up, own.transform_point3(on(up)), false));
+    assert!(!doc.turn_face_up(("Layout 1", 0), up, own.transform_point3(on(up)), false));
     // The file's top faces -Y: turned up, the part's turn on top of the
     // model's own takes it to +Z.
     let top = facing(DVec3::Z);
-    assert!(doc.turn_face_up(("Layout 1", "p"), top, own.transform_point3(on(top)), false));
+    assert!(doc.turn_face_up(("Layout 1", 0), top, own.transform_point3(on(top)), false));
     let whole = doc.job.layouts[0].parts[0].transform.matrix() * own;
     let now = whole.transform_vector3(DVec3::Z);
     assert!(now.distance(DVec3::Z) < 1e-9, "the top faces {now}");
@@ -219,7 +216,7 @@ fn a_turn_replaces_the_formulas_it_sets() {
         .position(|f| matches!(f.kind, FaceKind::Plane { normal, .. } if normal.z > 0.999))
         .unwrap() as u32;
     // Its top is up already: no turn, but its formulas are numbers now.
-    assert!(doc.turn_face_up(("Layout 1", "p"), top, DVec3::new(10.0, 10.0, 5.0), false));
+    assert!(doc.turn_face_up(("Layout 1", 0), top, DVec3::new(10.0, 10.0, 5.0), false));
     let kept: Vec<&str> = doc.job.layouts[0].parts[0]
         .expressions
         .keys()
@@ -247,7 +244,7 @@ fn a_turn_is_one_step_after_what_was_taken_before() {
     // A value taken, not yet a step, then the turn.
     doc.job.tolerance = 0.05;
     let was = doc.job.layouts[0].parts[0].transform;
-    assert!(doc.turn_face_up(("Layout 1", "p"), west as u32, (a + b + c) / 3.0, false));
+    assert!(doc.turn_face_up(("Layout 1", 0), west as u32, (a + b + c) / 3.0, false));
     assert_ne!(doc.job.layouts[0].parts[0].transform, was);
     doc.undo();
     assert_eq!(
@@ -285,7 +282,7 @@ fn a_flat_face_of_a_step_part_turns_up_and_a_round_one_does_not() {
         .next()
         .unwrap();
     let before = doc.job.layouts[0].parts[0].clone();
-    assert!(!doc.turn_face_up(("Layout 1", "pin"), curved, DVec3::ZERO, false));
+    assert!(!doc.turn_face_up(("Layout 1", 0), curved, DVec3::ZERO, false));
     assert_eq!(doc.job.layouts[0].parts[0], before);
     assert!(
         doc.log
@@ -294,7 +291,7 @@ fn a_flat_face_of_a_step_part_turns_up_and_a_round_one_does_not() {
         "{:?}",
         doc.log
     );
-    assert!(doc.turn_face_up(("Layout 1", "pin"), flat, DVec3::ZERO, false));
+    assert!(doc.turn_face_up(("Layout 1", 0), flat, DVec3::ZERO, false));
     let t = &doc.job.layouts[0].parts[0].transform;
     for a in t.rotation {
         assert_eq!(a, a.round(), "a whole angle: {:?}", t.rotation);

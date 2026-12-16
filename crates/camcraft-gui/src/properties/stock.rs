@@ -79,10 +79,11 @@ pub(super) fn stock(
     let seatable = seatable(l, name);
     // Each of its parts' formulas, for a sheet's rows.
     let part_formulas: Vec<(String, crate::ui::formulas::Formulas)> = l
-        .sheet_parts(name)
-        .map(|p| {
+        .sheet_parts_at(name)
+        .map(|(index, p)| {
             let of = ExpressionOf::Part {
                 layout: layout.to_string(),
+                index,
                 model: p.model.clone(),
             };
             (
@@ -513,7 +514,7 @@ fn placement(
         .into_iter()
         .map(str::to_string)
         .collect();
-    let part = camcraft_core::setup::bounds_of(&l.name, &around, &bodies).ok();
+    let part = camcraft_core::setup::bounds_of(l, &around, &bodies).ok();
     Some(Placement { stock: block, part })
 }
 

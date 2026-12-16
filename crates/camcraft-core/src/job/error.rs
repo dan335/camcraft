@@ -201,10 +201,11 @@ pub enum JobError {
         /// The layout.
         layout: String,
     },
-    /// A layout has one model as a part twice.
+    /// A layout has one model as a part twice, and a sheet arranges one of
+    /// them: the sheet lays as many copies as its part asks for.
     #[error(
-        "layout '{layout}' has model '{model}' twice: a model is in a layout once; give it \
-         more copies on a sheet, or put the other in a layout of its own"
+        "layout '{layout}' has model '{model}' twice, and a sheet lays it: a model a sheet \
+         arranges is in its layout once; give its part on the sheet more copies"
     )]
     RepeatedPart {
         /// The layout.

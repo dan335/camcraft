@@ -139,43 +139,61 @@ impl Document {
 
     // ---- models laid in layouts -----------------------------------------------
 
-    /// Why the model `model` laid in layout `from` cannot be moved, or
-    /// copied, to layout `to`, if it cannot: `to` has it already, and a model
-    /// is laid in a layout once.
-    pub fn laid_move_refused(&self, from: &str, model: &str, to: &str) -> Option<String> {
+    /// Why the model laid in layout `from` at `index` in its list cannot be
+    /// moved, or copied, to layout `to`, if it cannot: a model a sheet
+    /// arranges is a part of its layout once, so `to` may not hold the model
+    /// already where either it or the model's part there is on a sheet.
+    pub fn laid_move_refused(&self, from: &str, index: usize, to: &str) -> Option<String> {
         let (Some(source), Some(target)) = (self.job.layout(from), self.job.layout(to)) else {
             return Some(format!("there is no layout '{from}' or '{to}'"));
         };
-        if !source.holds(model) {
-            return Some(format!("layout '{from}' has no model '{model}'"));
-        }
-        target.holds(model).then(|| {
-            format!("layout '{to}' has model '{model}' already: a layout has each model once")
+        let Some(part) = source.parts.get(index) else {
+            return Some(format!("layout '{from}' has no such model"));
+        };
+        let model = &part.model;
+        let stays_on_sheet = part.sheet.as_ref().is_some_and(|sheet| {
+            target
+                .stock(sheet)
+                .is_some_and(|s| matches!(s.spec, StockSpec::Arranged(_)))
+        });
+        let theirs_on_sheet = target.parts_of(model).any(|(_, p)| p.sheet.is_some());
+        (target.holds(model) && (stays_on_sheet || theirs_on_sheet)).then(|| {
+            format!(
+                "layout '{to}' has model '{model}' already, and a sheet lays it: a sheet lays a \
+                 model once, so give its part there more copies"
+            )
         })
     }
 
-    /// Move model `model` from layout `from` to layout `to`, or lay it there
-    /// too, where `carry` says, standing in `to` as it stood in `from`: its
-    /// position, rotation, scale and formulas go with it. On a sheet `to`
-    /// has not, it stands where its transform puts it, one copy, as when its
-    /// sheet is removed. Moved, it leaves `from` as *Take out of layout*
-    /// takes it: `from`'s stocks stop naming it, and a setup that holds
+    /// Move the model laid in layout `from` at `index` in its list to layout
+    /// `to`, or lay it there too, where `carry` says, standing in `to` as it
+    /// stood in `from`: its position, rotation, scale and formulas go with
+    /// it. On a sheet `to` has not, it stands where its transform puts it,
+    /// one copy, as when its sheet is removed. Moved, it leaves `from` as
+    /// *Take out of layout* takes it: where it was `from`'s last part of its
+    /// model, `from`'s stocks stop naming the model, and a setup that holds
     /// `from` and not `to` stops naming it, and says so in the log. Refused,
     /// and why, as [`Document::laid_move_refused`] says. One step to undo;
     /// the model as `to` lays it is chosen.
     pub fn move_laid(
         &mut self,
-        (from, model): (&str, &str),
+        (from, index): (&str, usize),
         to: &str,
         carry: Carry,
     ) -> Result<(), String> {
-        if let Some(why) = self.laid_move_refused(from, model, to) {
+        if let Some(why) = self.laid_move_refused(from, index, to) {
             return Err(why);
         }
         self.checkpoint();
-        let Some(mut laid) = self.job.layout(from).and_then(|l| l.part(model)).cloned() else {
-            return Err(format!("layout '{from}' has no model '{model}'"));
+        let Some(mut laid) = self
+            .job
+            .layout(from)
+            .and_then(|l| l.parts.get(index))
+            .cloned()
+        else {
+            return Err(format!("layout '{from}' has no such model"));
         };
+        let model = laid.model.clone();
         let mut said = Vec::new();
         if let Some(sheet) = laid.sheet.clone() {
             let kept = self
@@ -199,22 +217,24 @@ impl Document {
             return Err(format!("there is no layout '{to}'"));
         };
         target.parts.push(laid);
-        let from_key = (from.to_string(), model.to_string());
-        let to_key = (to.to_string(), model.to_string());
+        let added = target.parts.len() - 1;
+        let from_key = (from.to_string(), index);
+        let to_key = (to.to_string(), added);
         // As placed and being placed, it is the same model in the same place:
         // nothing is placed again.
         match carry {
             Carry::Move => {
+                if let Some(l) = self.job.layout_mut(from) {
+                    l.remove_part(index);
+                }
+                let left = self.job.layout(from).is_some_and(|l| l.holds(&model));
                 let losing: Vec<String> = self
                     .job
                     .setups
                     .iter()
-                    .filter(|s| s.holds(from) && !s.holds(to))
+                    .filter(|s| !left && s.holds(from) && !s.holds(to))
                     .map(|s| s.name.clone())
                     .collect();
-                if let Some(l) = self.job.layout_mut(from) {
-                    l.remove_model(model);
-                }
                 let holders: Vec<String> = self
                     .job
                     .setups
@@ -231,6 +251,12 @@ impl Document {
                 if let Some(key) = self.placing.remove(&from_key) {
                     self.placing.insert(to_key, key);
                 }
+                // The parts after it come one place nearer the front.
+                let later = |(l, i): &(String, usize)| {
+                    (l == from && *i > index).then(|| (l.clone(), i - 1))
+                };
+                super::layouts::rekey(&mut self.parts, later);
+                super::layouts::rekey(&mut self.placing, later);
                 if let Some(who) = edit::listed("Setup", &losing) {
                     let (holds, machines) = if losing.len() == 1 {
                         ("cuts", "cuts")
@@ -261,7 +287,7 @@ impl Document {
             log += &s;
         }
         self.note(Level::Info, log);
-        let at = Selection::Part(to.to_string(), model.to_string());
+        let at = Selection::Part(to.to_string(), added);
         self.select(at.clone());
         self.step_called(
             format!("{} model {model} to layout {to}", carry.verb()),
@@ -292,9 +318,9 @@ impl Document {
     /// it lays it, so that its blocks can be measured.
     fn layout_loaded(&self, layout: &str) -> bool {
         self.job.layout(layout).is_some_and(|l| {
-            l.parts.iter().all(|p| {
+            l.parts.iter().enumerate().all(|(i, p)| {
                 matches!(
-                    self.part_slot(&l.name, p),
+                    self.part_slot(&l.name, i, p),
                     Some(super::ModelSlot::Ready(..))
                 )
             })

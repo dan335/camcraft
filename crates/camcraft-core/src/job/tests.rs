@@ -1606,6 +1606,23 @@ fn a_setup_holds_its_layouts_at_places() {
     // At one place, it is one place.
     j.setups[0].places.pop();
     j.validate().unwrap();
+    // Laid twice in its layout (decision 0114), it stands twice.
+    let mut second = j.layouts[0].parts[0].clone();
+    second.transform.position[0] += 100.0;
+    j.layouts[0].parts.push(second);
+    let layout = j.layouts[0].name.clone();
+    assert_eq!(
+        j.validate().unwrap_err(),
+        JobError::ZeroOnCopies {
+            setup: "top".into(),
+            model: "part".into(),
+            copies: 2,
+            how: format!("layout '{layout}' holds 2 copies of")
+        }
+    );
+    // Without the pick, two of one model is a job.
+    j.setups[0].origin = Origin::default();
+    j.validate().unwrap();
 }
 
 /// A setup that holds two layouts machines the parts of either, and its

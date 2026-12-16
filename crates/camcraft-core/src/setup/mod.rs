@@ -115,10 +115,10 @@ fn stood_bounds(mesh: &TriMesh, stand: &Stand) -> Option<Aabb> {
 }
 
 /// A setup's parts as the engine takes them: for each layout it holds, each
-/// part by model, its body (its model placed where the layout puts it, in
-/// the layout's coordinates, with its topology) and where each copy of it
-/// stands; and the models its fixtures are, as their files have them, for
-/// each fixture to place where it says.
+/// part, by its place in the layout's list and its model, its body (its model
+/// placed where the part puts it, in the layout's coordinates, with its
+/// topology) and where each copy of it stands; and the models its fixtures
+/// are, as their files have them, for each fixture to place where it says.
 ///
 /// Parts given for no layout in particular ([`Bodies::standing`], or
 /// collected from name and body pairs) are the parts of every layout that
@@ -126,9 +126,18 @@ fn stood_bounds(mesh: &TriMesh, stand: &Stand) -> Option<Aabb> {
 /// body of a part of it placed where its file puts it.
 #[derive(Debug, Clone, Default)]
 pub struct Bodies<'a> {
-    layouts: BTreeMap<String, BTreeMap<&'a str, Copies<'a>>>,
+    layouts: BTreeMap<String, Vec<Given<'a>>>,
     everywhere: BTreeMap<&'a str, Copies<'a>>,
     files: BTreeMap<&'a str, &'a Body>,
+}
+
+/// One part of a layout as given: its place in the layout's list, its model,
+/// and its copies.
+#[derive(Debug, Clone, Copy)]
+struct Given<'a> {
+    part: usize,
+    model: &'a str,
+    copies: Copies<'a>,
 }
 
 impl<'a> Bodies<'a> {
@@ -145,12 +154,13 @@ impl<'a> Bodies<'a> {
         }
     }
 
-    /// The bodies `loaded` of layout `layout`'s parts, by model, each
-    /// standing where `arrangement` has it: as its sheet laid it, or once
-    /// where it is for a part no sheet arranges. A part on a sheet that was
-    /// not laid stands nowhere yet, and is left out, as a model not given is.
+    /// The bodies `loaded` of layout `layout`'s parts, each by its place in
+    /// the layout's list and its model, each standing where `arrangement`
+    /// has it: as its sheet laid it, or once where it is for a part no sheet
+    /// arranges. A part on a sheet that was not laid stands nowhere yet, and
+    /// is left out, as a part not given is.
     pub fn arranged(
-        loaded: impl IntoIterator<Item = (&'a str, &'a Body)>,
+        loaded: impl IntoIterator<Item = (usize, &'a str, &'a Body)>,
         arrangement: &'a Arrangement,
         layout: &str,
     ) -> Self {
@@ -161,36 +171,47 @@ impl<'a> Bodies<'a> {
     /// several layouts.
     #[must_use]
     pub fn and_arranged(
-        mut self,
-        loaded: impl IntoIterator<Item = (&'a str, &'a Body)>,
+        self,
+        loaded: impl IntoIterator<Item = (usize, &'a str, &'a Body)>,
         arrangement: &'a Arrangement,
         layout: &str,
     ) -> Self {
-        let parts = loaded.into_iter().filter_map(|(name, body)| {
+        let parts = loaded.into_iter().filter_map(|(part, name, body)| {
             let stands = arrangement.stands(layout, name)?;
-            Some((name, Copies { body, stands }))
+            Some((part, name, body, stands))
         });
-        self.layouts
-            .entry(layout.to_string())
-            .or_default()
-            .extend(parts);
-        self
+        self.and_standing(layout, parts)
     }
 
-    /// The same, with layout `layout`'s parts `models` added, each with its
-    /// body and where its copies stand: as [`Bodies::and_arranged`], where
-    /// what stands them is known already.
+    /// The same, with layout `layout`'s parts `parts` added, each by its
+    /// place in the layout's list and its model, with its body and where its
+    /// copies stand: as [`Bodies::and_arranged`], where what stands them is
+    /// known already.
     #[must_use]
     pub fn and_standing(
         mut self,
         layout: &str,
-        models: impl IntoIterator<Item = (&'a str, &'a Body, &'a [Stand])>,
+        parts: impl IntoIterator<Item = (usize, &'a str, &'a Body, &'a [Stand])>,
     ) -> Self {
-        self.layouts.entry(layout.to_string()).or_default().extend(
-            models
-                .into_iter()
-                .map(|(name, body, stands)| (name, Copies { body, stands })),
-        );
+        let given = self.layouts.entry(layout.to_string()).or_default();
+        for (part, model, body, stands) in parts {
+            let copies = Copies { body, stands };
+            match given.iter_mut().find(|g| g.part == part) {
+                Some(g) => {
+                    *g = Given {
+                        part,
+                        model,
+                        copies,
+                    }
+                }
+                None => given.push(Given {
+                    part,
+                    model,
+                    copies,
+                }),
+            }
+        }
+        given.sort_by_key(|g| g.part);
         self
     }
 
@@ -202,21 +223,27 @@ impl<'a> Bodies<'a> {
         self
     }
 
-    /// Layout `layout`'s part `name`: its body and where its copies stand,
-    /// if it is loaded.
-    pub fn get(&self, layout: &str, name: &str) -> Option<Copies<'a>> {
-        self.layouts
-            .get(layout)
-            .and_then(|parts| parts.get(name))
-            .or_else(|| self.everywhere.get(name))
-            .copied()
+    /// Layout `layout`'s parts of model `name` that are loaded, in its
+    /// order, each by its place in the layout's list, with its body and where
+    /// its copies stand: none where none is.
+    pub fn parts_of(&self, layout: &Layout, name: &str) -> Vec<(usize, Copies<'a>)> {
+        layout
+            .parts_of(name)
+            .filter_map(|(i, _)| Some((i, self.part(&layout.name, i, name)?)))
+            .collect()
     }
 
-    /// Layout `layout`'s part `name`'s body, if it is loaded: the one body
-    /// all its copies are of, in the layout's coordinates, where no copy
-    /// need stand.
-    pub fn body(&self, layout: &str, name: &str) -> Option<&'a Body> {
-        self.get(layout, name).map(|c| c.body)
+    /// Layout `layout`'s part at `part` in its list, of model `name`: its
+    /// body and where its copies stand, if it is loaded. Where the layout
+    /// was given no part of the model, every part of it is the model given
+    /// for no layout in particular, if it was.
+    pub fn part(&self, layout: &str, part: usize, name: &str) -> Option<Copies<'a>> {
+        let given = self.layouts.get(layout).into_iter().flatten();
+        let mine: Vec<&Given<'a>> = given.filter(|g| g.model == name).collect();
+        if mine.is_empty() {
+            return self.everywhere.get(name).copied();
+        }
+        mine.into_iter().find(|g| g.part == part).map(|g| g.copies)
     }
 
     /// A body of model `name`, as some layout given places it: for finding
@@ -225,8 +252,10 @@ impl<'a> Bodies<'a> {
     pub fn any(&self, name: &str) -> Option<&'a Body> {
         self.layouts
             .values()
-            .find_map(|parts| parts.get(name))
-            .or_else(|| self.everywhere.get(name))
+            .flatten()
+            .find(|g| g.model == name)
+            .map(|g| g.copies)
+            .or_else(|| self.everywhere.get(name).copied())
             .map(|c| c.body)
     }
 
@@ -239,27 +268,25 @@ impl<'a> Bodies<'a> {
     }
 
     /// Every copy of model `name` where the setup laid out at `places`
-    /// stands one: place by place, and at each in the order its sheet
-    /// stands them, each with its body and its place's frame. `None` where
-    /// no place's layout has the model as a loaded part; none where each
-    /// that has it stands no copy.
+    /// stands one: place by place, at each its layout's parts of the model
+    /// in its order, and of each the copies in the order its sheet stands
+    /// them, each with its body and its place's frame. `None` where no
+    /// place's layout has the model as a loaded part; none where each that
+    /// has it stands no copy.
     pub fn seats(&self, places: &[Placed], name: &str) -> Option<Vec<Seat<'a>>> {
         let mut held = false;
         let mut out = Vec::new();
         for (place, p) in places.iter().enumerate() {
-            if !p.parts.iter().any(|m| m == name) {
-                continue;
+            let at = p.parts.iter().enumerate().filter(|(_, m)| *m == name);
+            for c in at.filter_map(|(i, _)| self.part(&p.layout, i, name)) {
+                held = true;
+                out.extend(c.stands.iter().map(|&stand| Seat {
+                    place,
+                    body: c.body,
+                    stand,
+                    frame: p.frame,
+                }));
             }
-            let Some(c) = self.get(&p.layout, name) else {
-                continue;
-            };
-            held = true;
-            out.extend(c.stands.iter().map(|&stand| Seat {
-                place,
-                body: c.body,
-                stand,
-                frame: p.frame,
-            }));
         }
         held.then_some(out)
     }
@@ -322,8 +349,8 @@ impl Seat<'_> {
 pub struct Placed {
     /// The layout, by name.
     pub layout: String,
-    /// The models of the layout's parts, in its order: what may stand at
-    /// the place.
+    /// The model of each of the layout's parts, in its order, a model laid
+    /// twice twice: what may stand at the place.
     pub parts: Vec<String>,
     /// The layout's way up at the place, and the setup's work zero as the
     /// layout stands there ([`Frame::origin`] is the work zero less the
@@ -451,6 +478,27 @@ pub enum PrepareError {
         /// The second.
         second: String,
     },
+    /// Two parts of one model in a layout overlap seen from above, as a
+    /// place has the layout ([decision 0114]).
+    ///
+    /// [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
+    #[error(
+        "layout '{layout}' has model '{model}' {} and {} where they overlap, seen from above: \
+         move one of them clear of the other",
+        said_part(.model, *.first),
+        said_part(.model, *.second)
+    )]
+    PartsOverlap {
+        /// The layout.
+        layout: String,
+        /// The model.
+        model: String,
+        /// The first part, counted from 1 among the layout's parts of the
+        /// model.
+        first: usize,
+        /// The second.
+        second: usize,
+    },
     /// A box or cylinder fixture's top is not above the table it stands on.
     #[error(
         "fixture '{fixture}' stands no higher than the table, the stock's bottom: its top is \
@@ -463,6 +511,17 @@ pub enum PrepareError {
         /// stock: none or less.
         above: f64,
     },
+}
+
+/// The `k`-th part of model `model` in a layout, counted from 1, as the app
+/// names it: the first by the model's name, the others with their number,
+/// `'bowl'`, `'bowl (2)'`.
+fn said_part(model: &str, k: usize) -> String {
+    if k <= 1 {
+        format!("'{model}'")
+    } else {
+        format!("'{model} ({k})'")
+    }
 }
 
 /// How many copies of a model stand, as a sentence goes on.
@@ -478,6 +537,9 @@ fn standing(copies: &usize) -> String {
 pub struct Piece {
     /// The model, by name.
     pub model: String,
+    /// Which part of its place's layout it is a copy of, by its place in the
+    /// layout's list.
+    pub part: usize,
     /// Which copy of it, by its place among the model's copies in the
     /// setup, place by place ([`Bodies::seats`]).
     pub copy: usize,
@@ -571,7 +633,7 @@ impl Prepared {
         let place = self.places.get(piece.place)?;
         Some(Seat {
             place: piece.place,
-            body: bodies.body(&place.layout, &piece.model)?,
+            body: bodies.part(&place.layout, piece.part, &piece.model)?.body,
             stand: piece.stand,
             frame: place.frame,
         })
@@ -795,7 +857,7 @@ impl Prepared {
 /// coordinates. A part with no copy standing adds nothing, but some copy
 /// must stand.
 pub fn bounds_of(
-    layout: &str,
+    layout: &Layout,
     names: &[String],
     bodies: &Bodies<'_>,
 ) -> Result<Aabb, PrepareError> {
@@ -804,15 +866,18 @@ pub fn bounds_of(
     }
     let mut out: Option<Aabb> = None;
     for n in names {
-        let copies = bodies
-            .get(layout, n.as_str())
-            .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
-        // What has no box has no geometry, however many copies of it stand.
-        if copies.body.mesh().vertices().is_empty() {
-            return Err(PrepareError::EmptyModel(n.clone()));
+        let parts = bodies.parts_of(layout, n.as_str());
+        if parts.is_empty() {
+            return Err(PrepareError::NotLoaded(n.clone()));
         }
-        if let Some(b) = copies.bounds() {
-            out = Some(out.map_or(b, |o| o.union(&b)));
+        for (_, copies) in parts {
+            // What has no box has no geometry, however many copies of it stand.
+            if copies.body.mesh().vertices().is_empty() {
+                return Err(PrepareError::EmptyModel(n.clone()));
+            }
+            if let Some(b) = copies.bounds() {
+                out = Some(out.map_or(b, |o| o.union(&b)));
+            }
         }
     }
     out.ok_or_else(|| PrepareError::NoCopies(quoted(names)))
@@ -830,7 +895,7 @@ fn quoted(names: &[String]) -> String {
 /// A stock block in layout `layout`'s coordinates. One around no named
 /// parts is around what `all` gives, the box of every part of the layout.
 fn block(
-    layout: &str,
+    layout: &Layout,
     spec: &StockSpec,
     all: &dyn Fn() -> Result<Aabb, PrepareError>,
     bodies: &Bodies<'_>,
@@ -901,17 +966,23 @@ pub fn stock_block(
     match &stock.spec {
         StockSpec::Arranged(a) => Ok(sheet_block(a)),
         spec @ (StockSpec::AroundModels { .. } | StockSpec::FixedBox(_)) => block(
-            &layout.name,
+            layout,
             spec,
-            &|| bounds_of(&layout.name, &parts_of(layout), bodies),
+            &|| bounds_of(layout, &parts_of(layout), bodies),
             bodies,
         ),
     }
 }
 
-/// The models of `layout`'s parts, in its order.
+/// The models of `layout`'s parts, each once, in its order.
 fn parts_of(layout: &Layout) -> Vec<String> {
     layout.models().map(str::to_string).collect()
+}
+
+/// The model of each of `layout`'s parts, in its order, a model laid twice
+/// twice ([`Placed::parts`]).
+fn each_part(layout: &Layout) -> Vec<String> {
+    layout.parts.iter().map(|p| p.model.clone()).collect()
 }
 
 /// `b` turned the way the part sits. The turn only swaps and negates, so a box
@@ -996,7 +1067,7 @@ impl At<'_> {
     fn placed(&self, frame: Frame, blocks: Range<usize>) -> Placed {
         Placed {
             layout: self.layout.name.clone(),
-            parts: parts_of(self.layout),
+            parts: each_part(self.layout),
             frame,
             position: self.position(),
             blocks,
@@ -1071,26 +1142,32 @@ pub fn prepare_standing(
     }
 
     // Each copy of each part it machines, place by place, in the setup's
-    // order, each model's copies numbered across the places.
+    // order, each model's copies numbered across its parts, in its layout's
+    // order, and across the places.
     let mut pieces: Vec<(Piece, &Body)> = Vec::new();
     let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
     for (place, a) in at.iter().enumerate() {
+        apart_parts(a.layout, a.turned(), bodies)?;
         for n in &a.machined {
-            let copies = bodies
-                .get(&a.layout.name, n.as_str())
-                .ok_or_else(|| PrepareError::NotLoaded(n.clone()))?;
-            let first = counted.entry(n.as_str()).or_insert(0);
-            let from = *first;
-            *first += copies.stands.len();
-            pieces.extend(copies.stands.iter().enumerate().map(|(copy, &stand)| {
-                let piece = Piece {
-                    model: n.clone(),
-                    copy: from + copy,
-                    stand,
-                    place,
-                };
-                (piece, copies.body)
-            }));
+            let parts = bodies.parts_of(a.layout, n.as_str());
+            if parts.is_empty() {
+                return Err(PrepareError::NotLoaded(n.clone()));
+            }
+            for (part, copies) in parts {
+                let first = counted.entry(n.as_str()).or_insert(0);
+                let from = *first;
+                *first += copies.stands.len();
+                pieces.extend(copies.stands.iter().enumerate().map(|(copy, &stand)| {
+                    let piece = Piece {
+                        model: n.clone(),
+                        part,
+                        copy: from + copy,
+                        stand,
+                        place,
+                    };
+                    (piece, copies.body)
+                }));
+            }
         }
     }
 
@@ -1132,7 +1209,7 @@ pub fn prepare_standing(
         standing_on_bed.extend(stands.iter().flatten().map(|s| moved_box(s, a.position())));
         if !a.machined.is_empty() {
             let b = moved_box(
-                &turn(a.turned(), &bounds_of(&a.layout.name, &a.machined, bodies)?),
+                &turn(a.turned(), &bounds_of(a.layout, &a.machined, bodies)?),
                 a.position(),
             );
             model_on_bed = Some(model_on_bed.map_or(b, |m| m.union(&b)));
@@ -1276,6 +1353,57 @@ fn apart(setup: &Setup, places: &[Placed], stocks: &[Aabb]) -> Result<(), Prepar
     Ok(())
 }
 
+/// Refused where two parts of one model in `layout`, turned `turned` as a
+/// place has it, overlap seen from above: some copy of one with some copy
+/// of the other, by the boxes round them. A pick on the model is cut on
+/// every copy, so the faces of one copy inside another would be cut through
+/// the other; and a copy under another could not be reached. A model a
+/// sheet arranges is one part, whose copies the sheet keeps apart.
+fn apart_parts(
+    layout: &Layout,
+    turned: Orientation,
+    bodies: &Bodies<'_>,
+) -> Result<(), PrepareError> {
+    for model in layout.models() {
+        let parts = bodies.parts_of(layout, model);
+        if parts.len() < 2 {
+            continue;
+        }
+        let boxes: Vec<Vec<Aabb>> = parts
+            .iter()
+            .map(|(_, c)| {
+                let mesh = c.body.mesh();
+                c.stands
+                    .iter()
+                    .filter_map(|s| stood_bounds(mesh, s))
+                    .map(|b| turn(turned, &b))
+                    .collect()
+            })
+            .collect();
+        for (i, a) in boxes.iter().enumerate() {
+            for (j, b) in boxes.iter().enumerate().skip(i + 1) {
+                let meet = a.iter().any(|p| {
+                    b.iter().any(|q| {
+                        p.min.x < q.max.x - TOUCH
+                            && q.min.x < p.max.x - TOUCH
+                            && p.min.y < q.max.y - TOUCH
+                            && q.min.y < p.max.y - TOUCH
+                    })
+                });
+                if meet {
+                    return Err(PrepareError::PartsOverlap {
+                        layout: layout.name.clone(),
+                        model: model.to_string(),
+                        first: i + 1,
+                        second: j + 1,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Each of `layout`'s stock blocks, in its coordinates, for `setup`, which
 /// holds it. A block around no named models is around every part of it,
 /// whichever of them the setup machines.
@@ -1287,11 +1415,11 @@ fn blocks_of(
     if layout.stocks.is_empty() {
         return Err(JobError::NoStock(setup.name.clone()).into());
     }
-    let all = || bounds_of(&layout.name, &parts_of(layout), bodies);
+    let all = || bounds_of(layout, &parts_of(layout), bodies);
     layout
         .stocks
         .iter()
-        .map(|s| block(&layout.name, &s.spec, &all, bodies))
+        .map(|s| block(layout, &s.spec, &all, bodies))
         .collect()
 }
 

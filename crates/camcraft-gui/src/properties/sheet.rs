@@ -367,8 +367,10 @@ fn left_out(p: &PartLaid) -> Vec<(String, &'static str)> {
 }
 
 /// The parts of `layout` its sheets other than `stock` lay, which a part on
-/// one keeps off this one, and what the parts card's popup says when they are
-/// all it has left to offer; `None` where no other sheet lays any.
+/// one keeps off this one, and the models it lays more than once, which go
+/// on no sheet, a sheet laying copies of its parts itself; and what the
+/// parts card's popup says when they are all it has left to offer. `None`
+/// where there are none.
 pub(super) fn on_other_sheets(layout: &Layout, stock: &str) -> Option<(Vec<String>, String)> {
     let mut models: Vec<String> = Vec::new();
     let mut sheets: Vec<String> = Vec::new();
@@ -385,16 +387,31 @@ pub(super) fn on_other_sheets(layout: &Layout, stock: &str) -> Option<(Vec<Strin
             }
         }
     }
+    let many: Vec<String> = layout
+        .models()
+        .filter(|m| layout.parts_of(m).nth(1).is_some())
+        .map(str::to_string)
+        .collect();
     let named: Vec<String> = sheets.iter().map(|s| format!("'{s}'")).collect();
-    let why = match named.as_slice() {
-        [] => return None,
+    let mut why = match named.as_slice() {
+        [] => String::new(),
         [one] => format!("The others are on sheet {one}. A model goes on one sheet only."),
         _ => format!(
             "The others are on sheets {}. A model goes on one sheet only.",
             named.join(", ")
         ),
     };
-    Some((models, why))
+    if !many.is_empty() {
+        if !why.is_empty() {
+            why.push(' ');
+        }
+        why.push_str(
+            "A model that is in this layout more than once goes on no sheet. A sheet lays \
+             copies of a model itself.",
+        );
+        models.extend(many);
+    }
+    (!why.is_empty()).then_some((models, why))
 }
 
 /// The colour part `k`'s outlines are drawn in: the theme's text, and

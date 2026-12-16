@@ -161,16 +161,15 @@ impl App {
         let Some(doc) = self.docs.get_mut(self.active) else {
             return false;
         };
-        let Some(layout) = doc
+        let Some((layout, index)) = doc
             .job
             .layouts
             .iter()
-            .find(|l| l.holds(model))
-            .map(|l| l.name.clone())
+            .find_map(|l| Some((l.name.clone(), l.parts_of(model).next()?.0)))
         else {
             return false;
         };
-        let Some((loaded, _)) = doc.part_loaded(&layout, model) else {
+        let Some((loaded, _)) = doc.part_loaded(&layout, index) else {
             return false;
         };
         let face = loaded
@@ -188,10 +187,7 @@ impl App {
             return false;
         };
         // Chosen, the part's layout is shown alone, and the click is on it.
-        doc.select(crate::document::Selection::Part(
-            layout.clone(),
-            model.to_string(),
-        ));
+        doc.select(crate::document::Selection::Part(layout.clone(), index));
         doc.refresh_alone();
         let id = doc.id;
         let m = self.measure();
@@ -203,6 +199,7 @@ impl App {
             id,
             Slot::FaceUp {
                 layout,
+                index,
                 model: model.to_string(),
                 down,
             },

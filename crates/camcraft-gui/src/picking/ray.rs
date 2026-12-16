@@ -150,6 +150,9 @@ pub struct PickModel {
     name: String,
     /// The layout it is a part of: a model two layouts hold is two.
     layout: String,
+    /// Which part of its layout it is, by its place in the layout's list: a
+    /// model the layout holds twice is two.
+    part: usize,
     /// Whether the setup machines it. One that does not is picked only whole, so
     /// its edges and points are not worked out.
     pub in_setup: bool,
@@ -193,6 +196,11 @@ impl PickModel {
     /// The layout it is a part of.
     pub fn layout(&self) -> &str {
         &self.layout
+    }
+
+    /// Which part of its layout it is, by its place in the layout's list.
+    pub fn part(&self) -> usize {
+        self.part
     }
 
     /// The model's triangles and topology: the one body its copies are of.
@@ -255,7 +263,8 @@ pub struct PickScene {
 
 impl PickScene {
     /// Ready `prepared` for picking, with the parts of each layout it holds
-    /// as loaded and placed, by layout and model, their indexes and where
+    /// as loaded and placed, by layout, place in its list and model, their
+    /// indexes and where
     /// their copies stand in their layouts. Parts it does not machine come
     /// after its own, a copy of one at every place that holds its layout. A
     /// part it machines stands where `prepared` was laid out with it. Its
@@ -263,22 +272,26 @@ impl PickScene {
     /// click would stand one.
     pub fn new(
         prepared: &Prepared,
-        loaded: impl IntoIterator<Item = (String, String, Arc<Model>, Arc<MeshBvh>, Vec<Stand>)>,
+        loaded: impl IntoIterator<Item = (String, usize, String, Arc<Model>, Arc<MeshBvh>, Vec<Stand>)>,
         fixtures: Vec<(String, Vec<glam::DVec2>)>,
     ) -> Self {
         let places = prepared.places.clone();
         let frame = places.first().map(|p| p.frame).unwrap_or_default();
         let mut loaded: Vec<_> = loaded.into_iter().collect();
-        loaded.sort_by_key(|(l, n, ..)| {
+        loaded.sort_by_key(|(l, i, n, ..)| {
             prepared
                 .pieces
                 .iter()
-                .position(|p| &p.model == n && places.get(p.place).is_some_and(|q| &q.layout == l))
+                .position(|p| {
+                    &p.model == n
+                        && p.part == *i
+                        && places.get(p.place).is_some_and(|q| &q.layout == l)
+                })
                 .unwrap_or(usize::MAX)
         });
         let models = loaded
             .into_iter()
-            .map(|(layout, name, model, bvh, stands)| {
+            .map(|(layout, part, name, model, bvh, stands)| {
                 if !prepared.machines(&name) {
                     let copies = places
                         .iter()
@@ -297,6 +310,7 @@ impl PickScene {
                     return PickModel {
                         name,
                         layout,
+                        part,
                         in_setup: false,
                         model,
                         bvh,
@@ -310,7 +324,7 @@ impl PickScene {
                 let seats: Vec<(Stand, Frame)> = prepared
                     .pieces
                     .iter()
-                    .filter(|p| p.model == name)
+                    .filter(|p| p.model == name && p.part == part)
                     .filter_map(|p| {
                         let q = places.get(p.place).filter(|q| q.layout == layout)?;
                         Some((p.stand, q.frame))
@@ -345,6 +359,7 @@ impl PickScene {
                 PickModel {
                     name,
                     layout,
+                    part,
                     in_setup: true,
                     closed: t.edges().iter().map(|e| e.closed).collect(),
                     model,

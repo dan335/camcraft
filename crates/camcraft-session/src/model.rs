@@ -486,7 +486,7 @@ pub fn place_part(model: &Model, part: &LayoutPart) -> Result<Option<Model>, Ses
 }
 
 /// A job's models, loaded, by name, its parts placed elsewhere than their
-/// files put them, by layout and model, and where the job's sheets stand
+/// files put them, by layout and place in its list, and where the job's sheets stand
 /// them: what a run takes besides the job.
 ///
 /// Collected from name and model pairs, the job has no sheets, and each model
@@ -494,7 +494,7 @@ pub fn place_part(model: &Model, part: &LayoutPart) -> Result<Option<Model>, Ses
 #[derive(Debug, Clone)]
 pub struct Models<'a> {
     files: BTreeMap<&'a str, &'a Model>,
-    placed: BTreeMap<(&'a str, &'a str), &'a Model>,
+    placed: BTreeMap<(&'a str, usize), &'a Model>,
     arrangement: &'a Arrangement,
 }
 
@@ -513,11 +513,11 @@ impl<'a> Models<'a> {
     }
 
     /// The same, with `placed` the parts placed elsewhere than their files
-    /// put them, by layout and model.
+    /// put them, by layout and place in its list.
     #[must_use]
     pub fn with_placed(
         mut self,
-        placed: impl IntoIterator<Item = ((&'a str, &'a str), &'a Model)>,
+        placed: impl IntoIterator<Item = ((&'a str, usize), &'a Model)>,
     ) -> Self {
         self.placed.extend(placed);
         self
@@ -528,15 +528,15 @@ impl<'a> Models<'a> {
         self.files.get(name).copied()
     }
 
-    /// Layout `layout`'s part `part`, where it is placed: its model as its
-    /// file has it where the part is where its file puts it, else the part
-    /// placed, if it is given. `None` for a part placed elsewhere and not
-    /// given, which is never taken for its file's.
-    pub fn part(&self, layout: &str, part: &LayoutPart) -> Option<&'a Model> {
+    /// Layout `layout`'s part `part`, at `index` in its list, where it is
+    /// placed: its model as its file has it where the part is where its file
+    /// puts it, else the part placed, if it is given. `None` for a part
+    /// placed elsewhere and not given, which is never taken for its file's.
+    pub fn part(&self, layout: &str, index: usize, part: &LayoutPart) -> Option<&'a Model> {
         if part.transform == Transform::default() {
             return self.get(&part.model);
         }
-        self.placed.get(&(layout, part.model.as_str())).copied()
+        self.placed.get(&(layout, index)).copied()
     }
 
     /// Where the job's sheets stand their parts.
@@ -556,12 +556,13 @@ impl<'a> Models<'a> {
             .unwrap_or_default()
         {
             // Named by the files' own names, which live as long as the bodies.
-            let parts: Vec<(&'a str, &'a Body)> = l
+            let parts: Vec<(usize, &'a str, &'a Body)> = l
                 .parts
                 .iter()
-                .filter_map(|p| {
-                    let body = &self.part(&l.name, p)?.body;
-                    Some((*self.files.get_key_value(p.model.as_str())?.0, body))
+                .enumerate()
+                .filter_map(|(i, p)| {
+                    let body = &self.part(&l.name, i, p)?.body;
+                    Some((i, *self.files.get_key_value(p.model.as_str())?.0, body))
                 })
                 .collect();
             bodies = bodies.and_arranged(parts, self.arrangement, &l.name);
@@ -584,8 +585,8 @@ pub struct Loaded {
     /// Each model as its file has it, by name.
     pub models: BTreeMap<String, Model>,
     /// Each part of a layout placed elsewhere than its file puts it, by
-    /// layout and model.
-    pub placed: BTreeMap<(String, String), Model>,
+    /// layout and its place in the layout's list.
+    pub placed: BTreeMap<(String, usize), Model>,
     /// Where the job's sheets stand their parts.
     pub arrangement: Arrangement,
 }
@@ -615,8 +616,8 @@ pub fn load_models(job: &Job, job_dir: &Path, setups: &[usize]) -> Result<Loaded
         .iter()
         .filter(|l| layouts.contains(&l.name.as_str()))
     {
-        for part in &layout.parts {
-            let key = (layout.name.clone(), part.model.clone());
+        for (i, part) in layout.parts.iter().enumerate() {
+            let key = (layout.name.clone(), i);
             if let Some(model) = models.get(&part.model)
                 && !placed.contains_key(&key)
                 && let Some(p) = place_part(model, part)?
@@ -644,16 +645,23 @@ pub fn load_models(job: &Job, job_dir: &Path, setups: &[usize]) -> Result<Loaded
 }
 
 /// `job`'s sheets arranged with the parts loaded: `models` as their files
-/// have them, `placed` the parts placed elsewhere, by layout and model.
+/// have them, `placed` the parts placed elsewhere, by layout and place in
+/// its list. A sheet's parts are by layout and model, a model a sheet
+/// arranges being a part of its layout once.
 fn arrange_loaded(
     job: &Job,
     models: &BTreeMap<String, Model>,
-    placed: &BTreeMap<(String, String), Model>,
+    placed: &BTreeMap<(String, usize), Model>,
 ) -> Result<Arrangement, SessionError> {
     let mut bodies: BTreeMap<(&str, &str), &Body> = BTreeMap::new();
     for layout in &job.layouts {
-        for part in &layout.parts {
-            let key = (layout.name.clone(), part.model.clone());
+        for (i, part) in layout
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.sheet.is_some())
+        {
+            let key = (layout.name.clone(), i);
             let model = match placed.get(&key) {
                 Some(m) => Some(m),
                 None if part.transform == Transform::default() => models.get(&part.model),
@@ -694,7 +702,7 @@ pub fn models_of(loaded: &Loaded) -> Models<'_> {
         loaded
             .placed
             .iter()
-            .map(|((l, n), m)| ((l.as_str(), n.as_str()), m)),
+            .map(|((l, i), m)| ((l.as_str(), *i), m)),
     )
 }
 

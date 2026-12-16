@@ -83,7 +83,7 @@ pub fn shown(
     // Its layouts' parts, machined or not, one its sheet had no room for
     // among them: a pick on it is on nothing, and says so.
     let bodies = scene.models.iter().fold(Bodies::default(), |b, m| {
-        b.and_standing(m.layout(), [(m.name(), m.body(), m.stands())])
+        b.and_standing(m.layout(), [(m.part(), m.name(), m.body(), m.stands())])
     });
     let among = Among {
         bodies: &bodies,

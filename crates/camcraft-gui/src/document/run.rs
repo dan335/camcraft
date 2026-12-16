@@ -504,11 +504,11 @@ impl Document {
             .iter()
             .filter_map(|p| self.job.layout(&p.layout))
         {
-            for part in &layout.parts {
+            for (i, part) in layout.parts.iter().enumerate() {
                 let key = self.part_key(part)?;
-                match self.part_slot(&layout.name, part)? {
+                match self.part_slot(&layout.name, i, part)? {
                     ModelSlot::Ready(k, model, _) if *k == key => {
-                        let at = (layout.name.clone(), part.model.clone());
+                        let at = (layout.name.clone(), i);
                         given.parts.insert(at, model.clone());
                     }
                     _ => return None,
@@ -579,9 +579,9 @@ impl Document {
             .iter()
             .filter_map(|p| self.job.layout(&p.layout))
         {
-            for part in &layout.parts {
+            for (i, part) in layout.parts.iter().enumerate() {
                 let want = self.part_key(part);
-                match self.part_slot(&layout.name, part) {
+                match self.part_slot(&layout.name, i, part) {
                     Some(ModelSlot::Ready(k, ..)) if Some(k) == want.as_ref() => {}
                     Some(ModelSlot::Failed { why, .. }) => return Some(why.clone()),
                     _ => return Some(format!("'{}' is being placed", part.model)),
@@ -1578,12 +1578,12 @@ impl Document {
                 models: setup
                     .machined(layout)
                     .into_iter()
-                    .filter_map(|name| layout.part(name))
-                    .map(|part| {
+                    .flat_map(|name| layout.parts_of(name))
+                    .map(|(i, part)| {
                         let stands = self
                             .stands_now(&layout.name, &part.model)
                             .map(<[Stand]>::to_vec);
-                        let key = self.part_slot(&layout.name, part).map(ModelSlot::key);
+                        let key = self.part_slot(&layout.name, i, part).map(ModelSlot::key);
                         (key.cloned(), stands)
                     })
                     .collect(),
@@ -1613,7 +1613,7 @@ impl Document {
             .parts
             .iter()
             .filter(|(_, s)| s.model().is_some())
-            .map(|((l, n), s)| (SlotOf::Part(l.clone(), n.clone()), s.key()));
+            .map(|((l, i), s)| (SlotOf::Part(l.clone(), *i), s.key()));
         models.chain(parts)
     }
 

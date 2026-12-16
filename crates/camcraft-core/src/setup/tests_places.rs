@@ -256,8 +256,11 @@ fn two_layouts_in_one_setup_each_stand_their_own_parts() {
     });
     let one = [Stand::NONE];
     let bodies = Bodies::default()
-        .and_standing("l", [("m", &body, &one[..])])
-        .and_standing("other", [("w", &wide, &one[..]), ("m", &body, &one[..])]);
+        .and_standing("l", [(0, "m", &body, &one[..])])
+        .and_standing(
+            "other",
+            [(0, "w", &wide, &one[..]), (1, "m", &body, &one[..])],
+        );
     let p = prepare(&j, 0, &bodies).unwrap();
     let said: Vec<(&str, usize, usize)> = p
         .pieces
@@ -272,4 +275,86 @@ fn two_layouts_in_one_setup_each_stand_their_own_parts() {
     let p = prepare(&j, 0, &bodies).unwrap();
     assert_eq!(p.pieces.len(), 1);
     assert_eq!(p.pieces[0].place, 1);
+}
+
+/// One model laid twice in one layout (decision 0114): each part its own
+/// body where its transform puts it, the model's copies numbered across its
+/// parts in the layout's order, a block round both, and a pick on the model
+/// found on each. Two that overlap seen from above are refused, naming both
+/// as the app does; and a work zero picked on the model, which stands twice,
+/// is no one place.
+#[test]
+fn a_model_laid_twice_in_a_layout_stands_twice() {
+    let body = Body::derived(brick());
+    let moved = Body::derived(camcraft_geom::synthetic::cuboid(
+        dvec3(100.0, 0.0, 0.0),
+        dvec3(110.0, 20.0, 5.0),
+    ));
+    let mut j = job_at(&[([0.0; 3], UP)]);
+    let mut second = LayoutPart::of("m");
+    second.transform.position = [100.0, 0.0, 0.0];
+    j.layouts[0].parts.push(second);
+    assert_eq!(j.layouts[0].models().collect::<Vec<_>>(), ["m"]);
+    assert_eq!(j.layouts[0].copies("m"), (2, None));
+    let one = [Stand::NONE];
+    let bodies = Bodies::default()
+        .and_standing("l", [(0, "m", &body, &one[..]), (1, "m", &moved, &one[..])]);
+    let p = prepare(&j, 0, &bodies).unwrap();
+    let said: Vec<(usize, usize)> = p.pieces.iter().map(|q| (q.part, q.copy)).collect();
+    assert_eq!(said, [(0, 0), (1, 1)]);
+    assert_eq!(p.stocks[0].min, dvec3(-2.0, -2.0, 0.0));
+    assert_eq!(p.stocks[0].max, dvec3(112.0, 22.0, 6.0));
+    let seats = p.seats(&bodies, "m").unwrap();
+    assert_eq!(seats.len(), 2);
+    assert_eq!(
+        seats[1].to_setup(dvec3(110.0, 20.0, 5.0)),
+        dvec3(110.0, 20.0, 5.0)
+    );
+    assert_eq!(
+        p.seat_of(&bodies, &p.pieces[1])
+            .unwrap()
+            .body
+            .mesh()
+            .bounds(),
+        moved.mesh().bounds()
+    );
+
+    // Its second part over its first, seen from above.
+    let over = Body::derived(camcraft_geom::synthetic::cuboid(
+        dvec3(5.0, 0.0, 10.0),
+        dvec3(15.0, 20.0, 15.0),
+    ));
+    let bodies =
+        Bodies::default().and_standing("l", [(0, "m", &body, &one[..]), (1, "m", &over, &one[..])]);
+    let e = prepare(&j, 0, &bodies).unwrap_err();
+    assert!(
+        matches!(
+            &e,
+            PrepareError::PartsOverlap {
+                first: 1,
+                second: 2,
+                ..
+            }
+        ),
+        "{e}"
+    );
+    assert!(e.to_string().contains("'m' and 'm (2)'"), "{e}");
+
+    // A work zero on a point of it is no one place.
+    let bodies = Bodies::default()
+        .and_standing("l", [(0, "m", &body, &one[..]), (1, "m", &moved, &one[..])]);
+    j.setups[0].origin = Origin::Point {
+        point: PointRef {
+            model: "m".into(),
+            at: [0.0, 0.0, 5.0],
+            snap: Snap::Vertex,
+            index: 0,
+        },
+        offset: [0.0; 3],
+    };
+    let e = prepare(&j, 0, &bodies).unwrap_err();
+    assert!(
+        matches!(e, PrepareError::NotOnce { ref model, copies: 2 } if model == "m"),
+        "{e:?}"
+    );
 }

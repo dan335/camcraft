@@ -157,7 +157,7 @@ impl Document {
                 self.job
                     .layouts_of(s)
                     .into_iter()
-                    .find_map(|l| l.part(model))
+                    .find_map(|l| l.parts_of(model).next().map(|(_, p)| p))
                     .map(|p| p.transform)
             }),
             NewFixture::Box | NewFixture::Cylinder => None,

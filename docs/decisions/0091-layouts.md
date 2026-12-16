@@ -5,7 +5,11 @@ built in five stages, as the *As built* sections say. No program held
 before it moved. Its rule that a layout or a model shown again is framed
 afresh was overturned by [decision 0093](0093-what-is-shown.md), and its
 word for a model laid in a layout by
-[decision 0094](0094-tree-groups-and-drag-and-drop.md). ·
+[decision 0094](0094-tree-groups-and-drag-and-drop.md). Its rule that a
+model is a part of a layout at most once (`RepeatedPart`) is superseded by
+[decision 0114](0114-a-model-in-a-layout-more-than-once.md): a layout's
+parts are a list, and the same model may be in it any number of times,
+but on a sheet once. ·
 **Milestone:** 0.22.0
 
 **The word, since.** This record calls a model laid in a layout a *part*,

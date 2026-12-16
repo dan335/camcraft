@@ -412,7 +412,7 @@ fn twenty_copies_timed() {
     let sheet = arrangement.sheet("sheet", "sheet").unwrap();
     println!("    {:?} of the copies placed", sheet.placed());
 
-    let bodies = Bodies::arranged([("part", body)], &arrangement, "sheet");
+    let bodies = Bodies::arranged([(0, "part", body)], &arrangement, "sheet");
     let start = Instant::now();
     let prepared = prepare(&job, 0, &bodies).unwrap();
     time("(b) prepare, the copies merged", start);

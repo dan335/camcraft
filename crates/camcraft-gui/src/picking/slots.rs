@@ -86,12 +86,14 @@ pub enum Slot {
         /// How many groups the operation had.
         groups: usize,
     },
-    /// The face of layout `layout`'s part of model `model` to turn up, or
-    /// down where `down`: one click on a face of it sets the part's rotation
-    /// ([`Document::turn_face_up`]).
+    /// The face of layout `layout`'s part at `index`, of model `model`, to
+    /// turn up, or down where `down`: one click on a face of it sets the
+    /// part's rotation ([`Document::turn_face_up`]).
     FaceUp {
         /// The layout, by name.
         layout: String,
+        /// The part's place in the layout's list.
+        index: usize,
         /// The part's model, by name.
         model: String,
         /// Whether the face goes down rather than up.
@@ -190,9 +192,17 @@ impl Slot {
                         && group < groups
                 }) && doc.selection == Selection::Operation(setup.clone(), *op)
             }
-            Slot::FaceUp { layout, model, .. } => {
-                doc.job.layout(layout).is_some_and(|l| l.holds(model))
-                    && doc.selection == Selection::Part(layout.clone(), model.clone())
+            Slot::FaceUp {
+                layout,
+                index,
+                model,
+                ..
+            } => {
+                doc.job
+                    .layout(layout)
+                    .and_then(|l| l.parts.get(*index))
+                    .is_some_and(|p| p.model == *model)
+                    && doc.selection == Selection::Part(layout.clone(), *index)
             }
         }
     }
@@ -312,6 +322,7 @@ pub fn apply(
         (
             Slot::FaceUp {
                 layout,
+                index,
                 model,
                 down,
             },
@@ -325,9 +336,9 @@ pub fn apply(
                 // Where the layout places the face clicked, which its file
                 // has at `at`.
                 let placed = doc
-                    .part_model(layout, model)
+                    .part_model(layout, *index)
                     .map_or(*at, |m| m.body.placement().transform_point3(*at));
-                doc.turn_face_up((layout, model), *face, placed, *down)
+                doc.turn_face_up((layout, *index), *face, placed, *down)
             } else {
                 doc.note(
                     crate::document::Level::Info,

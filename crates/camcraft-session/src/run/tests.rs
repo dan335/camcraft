@@ -219,9 +219,10 @@ fn several_placed_models_are_cut_where_they_are() {
     // Each part as its layout places it: the first where its file has it.
     let parts: Vec<&crate::Model> = places
         .iter()
-        .map(|&(name, ..)| match name {
+        .enumerate()
+        .map(|(i, &(name, ..))| match name {
             "a" => &loaded.models[name],
-            _ => &loaded.placed[&(layout.clone(), name.to_string())],
+            _ => &loaded.placed[&(layout.clone(), i)],
         })
         .collect();
 
@@ -887,7 +888,14 @@ post = "masso"
     job.setups[0].operations = vec![fresh(&job, "face", "face", "flat6")];
     let job = read_back(&job);
     let loaded = load_models(&job, Path::new("."), &[0]).unwrap();
-    let board = &loaded.placed[&("blank".to_string(), "board".to_string())];
+    let at = job
+        .layout("blank")
+        .unwrap()
+        .parts_of("board")
+        .next()
+        .unwrap()
+        .0;
+    let board = &loaded.placed[&("blank".to_string(), at)];
     assert_eq!(board.body.topology().faces().len(), 6);
     let (lo, hi) = board
         .mesh()

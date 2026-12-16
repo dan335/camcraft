@@ -816,17 +816,14 @@ fn renames_carry_every_reference() {
         },
         clearance: 5.0,
     });
-    doc.select(Selection::Part("block".into(), "sled_base".into()));
+    doc.select(Selection::Part("block".into(), 0));
     doc.rename_model("sled_base", "sled").unwrap();
     assert_eq!(doc.job.layouts[0].parts[0].model, "sled");
     assert_eq!(doc.job.setups[0].models, ["sled"]);
     assert_eq!(doc.job.layouts[0].stocks[0].spec.models(), ["sled"]);
     assert!(matches!(&doc.job.setups[0].fixtures[0].shape,
         FixtureShape::Model { model, .. } if model == "sled"));
-    assert_eq!(
-        doc.selection,
-        Selection::Part("block".into(), "sled".into())
-    );
+    assert_eq!(doc.selection, Selection::Part("block".into(), 0));
     doc.job.setups[0].fixtures.clear();
 
     doc.select(Selection::Stock("block".into(), "block".into()));
@@ -947,7 +944,10 @@ fn a_model_is_duplicated_beside_itself() {
         ("p copy", &p.path, p.units)
     );
     for l in &doc.job.layouts {
-        let (p, c) = (l.part("p").unwrap(), l.part("p copy").unwrap());
+        let (p, c) = (
+            l.parts_of("p").next().unwrap().1,
+            l.parts_of("p copy").next().unwrap().1,
+        );
         assert_eq!(c.transform.rotation, p.transform.rotation);
     }
     // Where the plate stands as its file has it, the copy stands its width
@@ -955,8 +955,10 @@ fn a_model_is_duplicated_beside_itself() {
     // where the original is, to be moved.
     assert_eq!(
         doc.job.layouts[1]
-            .part("p copy")
+            .parts_of("p copy")
+            .next()
             .unwrap()
+            .1
             .transform
             .position,
         [50.0, 0.0, 0.0],
@@ -978,7 +980,7 @@ fn a_model_is_duplicated_beside_itself() {
     assert!(
         wanted
             .iter()
-            .any(|l| l.what == SlotOf::Part("Layout 1".into(), "p copy".into())),
+            .any(|l| l.what == SlotOf::Part("Layout 1".into(), 1)),
         "{wanted:?}"
     );
     assert_eq!(doc.duplicate_model("p").unwrap(), "p copy 2");
@@ -1002,7 +1004,7 @@ fn a_parts_transform_is_edited_and_undone() {
     let wanted = doc.wanted_loads();
     assert_eq!(wanted.len(), 1);
     let load = wanted[0].clone();
-    assert_eq!(load.what, SlotOf::Part("Layout 1".into(), "p".into()));
+    assert_eq!(load.what, SlotOf::Part("Layout 1".into(), 0));
     let Wanted::Place(file, t) = &load.how else {
         panic!("placed, not read: {load:?}");
     };
@@ -1013,17 +1015,14 @@ fn a_parts_transform_is_edited_and_undone() {
     doc.loaded(&load.what, &load.key, Ok((Arc::new(placed), bvh)));
     assert!(doc.wanted_loads().is_empty());
     let file = doc.models["p"].model().unwrap().bounds;
-    let moved = doc.part_model("Layout 1", "p").unwrap().bounds;
+    let moved = doc.part_model("Layout 1", 0).unwrap().bounds;
     assert!((moved.min.x - file.min.x - 5.0).abs() < 1e-9);
 
     doc.undo();
     assert_eq!(doc.job.layouts[0].parts[0].transform, Transform::default());
-    assert_eq!(
-        doc.selection,
-        Selection::Part("Layout 1".into(), "p".into())
-    );
+    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), 0));
     assert!(doc.wanted_loads().is_empty(), "its file serves it");
-    let back = doc.part_model("Layout 1", "p").unwrap().bounds;
+    let back = doc.part_model("Layout 1", 0).unwrap().bounds;
     assert!((back.min.x - file.min.x).abs() < 1e-9);
     doc.redo();
     assert_eq!(doc.job.layouts[0].parts[0].transform.position[0], 5.0);
@@ -2167,7 +2166,7 @@ fn a_moved_part_is_placed_again_not_read() {
     doc.job.setups[0].operations[op].tool = Some("t".into());
     assert_eq!(doc.cannot_generate(&setup, None), None);
     assert!(doc.wanted_loads().is_empty());
-    let at = SlotOf::Part("Layout 1".into(), "p".into());
+    let at = SlotOf::Part("Layout 1".into(), 0);
     // Placed once, where nothing of it stood before.
     let place = |doc: &mut Document, x: f64| {
         doc.job.layouts[0].parts[0].transform = Transform {
@@ -2181,7 +2180,7 @@ fn a_moved_part_is_placed_again_not_read() {
         let Wanted::Place(model, t) = &load.how else {
             panic!("expected a placement, got {load:?}");
         };
-        assert_eq!(load.what, SlotOf::Part("Layout 1".into(), "p".into()));
+        assert_eq!(load.what, SlotOf::Part("Layout 1".into(), 0));
         (load.key.clone(), model.placed(t).unwrap())
     };
     let (key, placed) = place(&mut doc, 20.0);
@@ -2194,7 +2193,7 @@ fn a_moved_part_is_placed_again_not_read() {
     let (key, placed) = place(&mut doc, 50.0);
     doc.loading(&at, key.clone());
     assert!(
-        doc.part_model("Layout 1", "p").is_some(),
+        doc.part_model("Layout 1", 0).is_some(),
         "still shown where it was"
     );
     assert!(
@@ -2209,7 +2208,7 @@ fn a_moved_part_is_placed_again_not_read() {
     let bvh = Arc::new(MeshBvh::new(placed.mesh()));
     let before = doc.log.len();
     doc.loaded(&at, &key, Ok((Arc::new(placed), bvh)));
-    let bounds = doc.part_model("Layout 1", "p").unwrap().bounds;
+    let bounds = doc.part_model("Layout 1", 0).unwrap().bounds;
     assert!((bounds.min.x - 30.0).abs() < 1e-9, "{bounds:?}");
     assert_eq!(doc.log.len(), before, "nothing new to say of its file");
     // The later move is placed next.

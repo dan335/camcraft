@@ -56,7 +56,7 @@ fn selecting_a_thing_with_a_shape_shows_it_and_anything_else_leaves_the_view() {
         assert_eq!(doc.shown_operation(&second), Some(1), "{other:?}");
     }
 
-    doc.select(Selection::Part("Layout 1".into(), "p".into()));
+    doc.select(Selection::Part("Layout 1".into(), 0));
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
     assert_eq!(doc.shown_setup(), None);
     assert_eq!(
@@ -200,10 +200,7 @@ fn a_model_added_selects_the_part_it_became() {
     doc.job.models.push(file("q"));
     let taken = doc.take_in(&["q".to_string()]);
     doc.select_taken_in(taken, "q");
-    assert_eq!(
-        doc.selection,
-        Selection::Part("Layout 1".into(), "q".into())
-    );
+    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), 1));
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
 
     let mut bare = Document::opened(2, None, camcraft_core::job::Job::default());

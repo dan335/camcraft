@@ -91,10 +91,15 @@ enum Edit {
     DuplicateLayout(String),
     RemoveLayout(String),
     /// Make a model of the job a part of a layout: the layout's name, the
-    /// model's.
+    /// model's. A model the layout holds already is added again, set clear
+    /// of the others.
     AddPart(String, String),
-    /// Take a part out of a layout, its model staying in the job.
-    RemovePart(String, String),
+    /// Another part of the model of a layout's part, set clear of the
+    /// others: the layout's name, the part's place in its list.
+    DuplicatePart(String, usize),
+    /// Take a part out of a layout, its model staying in the job: the
+    /// layout's name, the part's place in its list.
+    RemovePart(String, usize),
     AddBox,
     /// Add a model the job makes as a shape: a cylinder, a tube and so on.
     AddShape(Shape),
@@ -125,10 +130,10 @@ enum Edit {
         to: (String, Option<usize>),
         carry: Carry,
     },
-    /// A model laid in a layout, by layout and model, moved or copied to a
-    /// layout.
+    /// A model laid in a layout, by layout and its place in the layout's
+    /// list, moved or copied to a layout.
     MoveLaid {
-        from: (String, String),
+        from: (String, usize),
         to: String,
         carry: Carry,
     },
@@ -583,11 +588,7 @@ fn models(
                         "Lay in",
                         &layouts,
                         |l| {
-                            let edit = if d.job.layout(l).is_some_and(|x| x.holds(&m.name)) {
-                                Err(format!("layout '{l}' has it already"))
-                            } else {
-                                Ok(Edit::AddPart((*l).to_string(), m.name.clone()))
-                            };
+                            let edit = Ok(Edit::AddPart((*l).to_string(), m.name.clone()));
                             ((*l).to_string(), edit)
                         },
                         edits,
@@ -740,11 +741,11 @@ fn layout_groups(
         edits.borrow_mut().push(edit);
     }
     look::body(ui, id, drawn.line, |ui| {
-        for p in &l.parts {
-            let line = part_row(ui, d, name, p, edits);
-            if let Some(edit) = drag::drop_on(ui, line, |what, _, _| {
-                drag::onto_laid((name, &p.model), what)
-            }) {
+        for (i, p) in l.parts.iter().enumerate() {
+            let line = part_row(ui, d, (l, i), p, edits);
+            if let Some(edit) =
+                drag::drop_on(ui, line, |what, _, _| drag::onto_laid((name, i), what))
+            {
                 edits.borrow_mut().push(edit);
             }
         }
@@ -812,29 +813,24 @@ fn layout_adds(
 }
 
 /// What its Models group's + offers layout `l`, and its menu's *Add model*:
-/// each of the job's models it does not lay yet, laid where its file puts
-/// it, or model files, which go into the layout, chosen for them.
+/// each of the job's models, laid where its file puts it, or, where it lays
+/// it already, beside its others, or model files, which go into the layout,
+/// chosen for them.
 fn model_adds(
     ui: &mut egui::Ui,
     d: &Document,
     l: &camcraft_core::job::Layout,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
-    let others: Vec<&str> = d
-        .job
-        .models
-        .iter()
-        .map(|m| m.name.as_str())
-        .filter(|m| !l.holds(m))
-        .collect();
-    for m in &others {
+    let models: Vec<&str> = d.job.models.iter().map(|m| m.name.as_str()).collect();
+    for m in &models {
         item(ui, m, edits, || {
             Edit::AddPart(l.name.clone(), (*m).to_string())
         });
     }
-    if others.is_empty() {
-        ui.add_enabled(false, egui::Button::new("No other model"))
-            .on_disabled_hover_text("every model of the job is in it already");
+    if models.is_empty() {
+        ui.add_enabled(false, egui::Button::new("No model"))
+            .on_disabled_hover_text("the job has no model yet");
     }
     ui.separator();
     if ui
@@ -926,20 +922,25 @@ fn other_layouts<'d>(d: &'d Document, layout: &str) -> Vec<&'d str> {
         .collect()
 }
 
-/// The row of the model `p` laid in layout `layout`: its name, and the
-/// sheet that lays it, where one does. Carried to another layout; its menu
-/// moves or copies it there too. Where it is, across the tree.
+/// The row of the model `p` laid in layout `l` at `index` in its list:
+/// its name, numbered where it is not the layout's first part of its model
+/// (`bowl (2)`), and the sheet that lays it, where one does. Carried to
+/// another layout; its menu moves or copies it there too, adds another of
+/// it, or takes it out. Where it is, across the tree.
 fn part_row(
     ui: &mut egui::Ui,
     d: &Document,
-    layout: &str,
+    (l, index): (&camcraft_core::job::Layout, usize),
     p: &camcraft_core::job::LayoutPart,
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Rect {
     {
-        let slot = d.part_slot(layout, p);
+        let layout = l.name.as_str();
+        let label = crate::document::part_name(l, index, &p.model);
+        let slot = d.part_slot(layout, index, p);
         let of = ExpressionOf::Part {
             layout: layout.to_string(),
+            index,
             model: p.model.clone(),
         };
         let (look, fault) = marked(d, &of);
@@ -951,17 +952,14 @@ fn part_row(
             Some(ModelSlot::Failed { why, .. }) => why.clone(),
             _ => match fault {
                 Some(why) => why,
-                None => format!(
-                    "model '{}' in layout '{layout}'. Select it to move it there",
-                    p.model
-                ),
+                None => format!("model '{label}' in layout '{layout}'. Select it to move it there"),
             },
         };
-        let selection = Selection::Part(layout.to_string(), p.model.clone());
+        let selection = Selection::Part(layout.to_string(), index);
         let mut row = Row::new(
             Style::Item,
-            egui::Id::new(("tree laid", d.id, layout, &p.model)),
-            &p.model,
+            egui::Id::new(("tree laid", d.id, layout, index)),
+            &label,
         )
         .depth(2)
         .kind(Kind::Model)
@@ -986,8 +984,8 @@ fn part_row(
         }
         let drawn = look::row(ui, row);
         selects(&drawn.row, selection, edits);
-        let what = drag::Dragged::Laid(layout.to_string(), p.model.clone());
-        let r = drag::carry(drawn.row, what, p.model.clone());
+        let what = drag::Dragged::Laid(layout.to_string(), index);
+        let r = drag::carry(drawn.row, what, label.clone());
         row_menu(&r, |ui| {
             let others = other_layouts(d, layout);
             for (label, carry) in [("Move to", Carry::Move), ("Copy to", Carry::Copy)] {
@@ -996,10 +994,10 @@ fn part_row(
                     label,
                     &others,
                     |to| {
-                        let edit = match d.laid_move_refused(layout, &p.model, to) {
+                        let edit = match d.laid_move_refused(layout, index, to) {
                             Some(why) => Err(why),
                             None => Ok(Edit::MoveLaid {
-                                from: (layout.to_string(), p.model.clone()),
+                                from: (layout.to_string(), index),
                                 to: (*to).to_string(),
                                 carry,
                             }),
@@ -1009,8 +1007,11 @@ fn part_row(
                     edits,
                 );
             }
+            item(ui, "Duplicate", edits, || {
+                Edit::DuplicatePart(layout.to_string(), index)
+            });
             item(ui, "Take out of layout", edits, || {
-                Edit::RemovePart(layout.to_string(), p.model.clone())
+                Edit::RemovePart(layout.to_string(), index)
             });
         });
         drawn.line
@@ -1877,8 +1878,19 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::AddPart(l, m) => {
             doc.add_part(&l, &m);
         }
-        Edit::RemovePart(l, m) => {
-            doc.remove_part(&l, &m);
+        Edit::DuplicatePart(l, i) => {
+            if doc.duplicate_part(&l, i).is_none() {
+                doc.note(
+                    Level::Warn,
+                    format!(
+                        "The model was not duplicated in layout '{l}': its models are still \
+                         being placed, so there is nowhere known to put it clear of them yet."
+                    ),
+                );
+            }
+        }
+        Edit::RemovePart(l, i) => {
+            doc.remove_part(&l, i);
         }
         Edit::AddBox => {
             doc.add_box();
@@ -1939,8 +1951,9 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
             }
         }
         Edit::MoveLaid { from, to, carry } => {
-            if let Err(why) = doc.move_laid((&from.0, &from.1), &to, carry) {
-                doc.note(Level::Warn, format!("Model '{}' stayed: {why}.", from.1));
+            let name = doc.part_name(&from.0, from.1).unwrap_or_default();
+            if let Err(why) = doc.move_laid((&from.0, from.1), &to, carry) {
+                doc.note(Level::Warn, format!("Model '{name}' stayed: {why}."));
             }
         }
         Edit::PlaceLayout(setup, layout) => {
@@ -2273,10 +2286,7 @@ mod tests {
             .unwrap();
         part.click();
         h.run();
-        assert_eq!(
-            h.state().selection,
-            Selection::Part("block".into(), "sled_base".into())
-        );
+        assert_eq!(h.state().selection, Selection::Part("block".into(), 0));
         let layout = h
             .get_all_by_label("block")
             .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))

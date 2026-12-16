@@ -79,6 +79,7 @@ fn laid_out() -> (PickScene, Arc<Model>, Prepared) {
         &prepared,
         [(
             "bed".to_string(),
+            0,
             "p".to_string(),
             model.clone(),
             bvh,
@@ -270,6 +271,7 @@ fn others_are_picked_only_whole() {
         [
             (
                 "bed".to_string(),
+                1,
                 "q".to_string(),
                 q,
                 bvh.clone(),
@@ -277,6 +279,7 @@ fn others_are_picked_only_whole() {
             ),
             (
                 "bed".to_string(),
+                0,
                 "p".to_string(),
                 p,
                 bvh,
@@ -365,6 +368,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
         let bvh = Arc::new(MeshBvh::new(m.mesh()));
         loaded.push((
             "bed".to_string(),
+            loaded.len(),
             name.to_string(),
             m,
             bvh,
@@ -377,10 +381,10 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
     }
     let bodies: Bodies<'_> = loaded
         .iter()
-        .map(|(_, n, m, ..)| (n.as_str(), &m.body))
+        .map(|(_, _, n, m, ..)| (n.as_str(), &m.body))
         .collect();
     let prepared = prepare(&j, 0, &bodies).unwrap();
-    let (p, q) = (loaded[0].2.clone(), loaded[1].2.clone());
+    let (p, q) = (loaded[0].3.clone(), loaded[1].3.clone());
     let scene = PickScene::new(&prepared, loaded, Vec::new());
     let to_setup = |at: DVec3| prepared.places[0].frame.to_setup(at);
 
@@ -469,6 +473,7 @@ fn a_pick_on_a_copy_is_saved_on_the_body() {
         &prepared,
         [(
             "bed".to_string(),
+            0,
             "p".to_string(),
             two.clone(),
             bvh,

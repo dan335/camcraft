@@ -44,8 +44,9 @@ fn laid(doc: &Document, layout: &str) -> Vec<String> {
     doc.job
         .layout(layout)
         .unwrap()
-        .models()
-        .map(str::to_string)
+        .parts
+        .iter()
+        .map(|p| p.model.clone())
         .collect()
 }
 
@@ -151,11 +152,11 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
     doc.job.setups[0].models = vec!["p".into()];
     doc.checkpoint();
 
-    doc.move_laid(("Layout 1", "p"), "Layout 2", Carry::Move)
+    doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Move)
         .unwrap();
     assert!(laid(&doc, "Layout 1").is_empty());
     assert_eq!(laid(&doc, "Layout 2"), ["p"]);
-    let moved = doc.job.layout("Layout 2").unwrap().part("p").unwrap();
+    let moved = &doc.job.layout("Layout 2").unwrap().parts[0];
     assert_eq!(moved.transform.position, [12.0, 3.0, 0.0]);
     assert_eq!(
         doc.job.layouts[0].stocks[0].spec.models(),
@@ -166,10 +167,7 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
         doc.job.setups[0].models.is_empty(),
         "the setup holds Layout 1 alone"
     );
-    assert_eq!(
-        doc.selection,
-        Selection::Part("Layout 2".into(), "p".into())
-    );
+    assert_eq!(doc.selection, Selection::Part("Layout 2".into(), 0));
     let (_, said) = doc.log.last().unwrap();
     assert_eq!(
         said,
@@ -188,7 +186,7 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
     assert_eq!(laid(&doc, "Layout 2"), ["p"]);
     doc.undo();
 
-    doc.move_laid(("Layout 1", "p"), "Layout 2", Carry::Copy)
+    doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Copy)
         .unwrap();
     assert_eq!(laid(&doc, "Layout 1"), ["p"]);
     assert_eq!(laid(&doc, "Layout 2"), ["p"]);
@@ -197,10 +195,12 @@ fn a_laid_model_is_moved_or_copied_to_another_layout() {
         doc.undo_name().as_deref(),
         Some("copy model p to layout Layout 2")
     );
-    assert_eq!(
-        doc.move_laid(("Layout 1", "p"), "Layout 2", Carry::Copy),
-        Err("layout 'Layout 2' has model 'p' already: a layout has each model once".into())
-    );
+    // Copied again, the layout lays it twice, where its transform puts it
+    // (decision 0114).
+    doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Copy)
+        .unwrap();
+    assert_eq!(laid(&doc, "Layout 2"), ["p", "p"]);
+    assert_eq!(doc.selection, Selection::Part("Layout 2".into(), 1));
 }
 
 /// A model on a sheet the other layout has not stands there where its
@@ -213,9 +213,9 @@ fn a_model_off_its_sheet_stands_where_its_transform_puts_it() {
     put_on_sheet(&mut doc.job.layouts[0].parts[0], "Stock 1");
     doc.job.layouts[0].parts[0].copies = 4;
     doc.checkpoint();
-    doc.move_laid(("Layout 1", "p"), "Layout 2", Carry::Copy)
+    doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Copy)
         .unwrap();
-    let copy = doc.job.layout("Layout 2").unwrap().part("p").unwrap();
+    let copy = &doc.job.layout("Layout 2").unwrap().parts[0];
     assert_eq!((copy.sheet.as_deref(), copy.copies), (None, 1));
     assert!(doc.log.last().unwrap().1.ends_with(
         "Layout 'Layout 2' has no sheet 'Stock 1': it stands where its transform puts it, one copy."
@@ -230,7 +230,7 @@ fn a_model_off_its_sheet_stands_where_its_transform_puts_it() {
 #[test]
 fn a_layout_is_placed_in_a_setup() {
     let mut doc = two_layouts();
-    doc.move_laid(("Layout 1", "p"), "Layout 2", Carry::Copy)
+    doc.move_laid(("Layout 1", 0), "Layout 2", Carry::Copy)
         .unwrap();
     doc.job.setups[0].models = vec!["p".into()];
     doc.checkpoint();

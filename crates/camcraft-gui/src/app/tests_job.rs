@@ -149,9 +149,7 @@ fn from_a_setup_a_layout_a_part_and_a_model() {
     for (k, choose) in [
         |d: &crate::document::Document| Selection::Setup(d.job.setups[0].name.clone()),
         |d: &crate::document::Document| Selection::Layout(d.job.layouts[0].name.clone()),
-        |d: &crate::document::Document| {
-            Selection::Part(d.job.layouts[0].name.clone(), d.job.models[0].name.clone())
-        },
+        |d: &crate::document::Document| Selection::Part(d.job.layouts[0].name.clone(), 0),
         |d: &crate::document::Document| Selection::Model(d.job.models[0].name.clone()),
     ]
     .into_iter()

@@ -5,7 +5,7 @@
 //! position, rotation and scale. A part a sheet arranges has no position of
 //! its own: the sheet says where each of its copies stands. A model may be a
 //! part of any number of layouts, placed as each says, and of one layout
-//! once. A setup holds layouts on the machine, each at a place
+//! any number of times ([decision 0114]). A setup holds layouts on the machine, each at a place
 //! ([`LayoutPlace`]).
 //!
 //! Every stock is worked out from its layout's parts: a block around them,
@@ -14,6 +14,7 @@
 //! setup that holds its layout.
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+//! [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
 
 use std::collections::BTreeMap;
 
@@ -48,24 +49,30 @@ impl Layout {
         }
     }
 
-    /// Its part of model `model`, if the model is one.
-    pub fn part(&self, model: &str) -> Option<&LayoutPart> {
-        self.parts.iter().find(|p| p.model == model)
-    }
-
-    /// Its part of model `model`, to change, if the model is one.
-    pub fn part_mut(&mut self, model: &str) -> Option<&mut LayoutPart> {
-        self.parts.iter_mut().find(|p| p.model == model)
+    /// Its parts of model `model`, each with its place in its list, in its
+    /// order: none where the model is no part of it.
+    pub fn parts_of<'a>(
+        &'a self,
+        model: &'a str,
+    ) -> impl Iterator<Item = (usize, &'a LayoutPart)> + 'a {
+        self.parts
+            .iter()
+            .enumerate()
+            .filter(move |(_, p)| p.model == model)
     }
 
     /// Whether model `model` is one of its parts.
     pub fn holds(&self, model: &str) -> bool {
-        self.part(model).is_some()
+        self.parts.iter().any(|p| p.model == model)
     }
 
-    /// Its parts' models, in its order.
+    /// Its parts' models, each once, in the order each is first a part.
     pub fn models(&self) -> impl Iterator<Item = &str> {
-        self.parts.iter().map(|p| p.model.as_str())
+        self.parts
+            .iter()
+            .enumerate()
+            .filter(|&(i, p)| !self.parts[..i].iter().any(|q| q.model == p.model))
+            .map(|(_, p)| p.model.as_str())
     }
 
     /// Its stock called `name`.
@@ -85,17 +92,36 @@ impl Layout {
             .filter(move |p| p.sheet.as_deref() == Some(stock))
     }
 
-    /// How many copies of model `model` it asks for, and the sheet that lays
-    /// them: as many as its part says, or one, on no sheet, for a part no
-    /// sheet arranges or a model that is no part of it.
-    pub fn copies(&self, model: &str) -> (u32, Option<&str>) {
-        match self.part(model) {
-            Some(LayoutPart {
-                sheet: Some(sheet),
-                copies,
-                ..
-            }) if self.stock(sheet).is_some() => (*copies, Some(sheet.as_str())),
-            _ => (1, None),
+    /// The parts sheet `stock` arranges, each with its place in its list, in
+    /// its order.
+    pub fn sheet_parts_at<'a>(
+        &'a self,
+        stock: &'a str,
+    ) -> impl Iterator<Item = (usize, &'a LayoutPart)> {
+        self.parts
+            .iter()
+            .enumerate()
+            .filter(move |(_, p)| p.sheet.as_deref() == Some(stock))
+    }
+
+    /// How many copies of model `model` it asks for, across its parts of
+    /// it, and the sheet that lays them where one part of it is a part a
+    /// sheet of its arranges: none for a model that is no part of it.
+    pub fn copies<'a>(&'a self, model: &'a str) -> (u32, Option<&'a str>) {
+        let mut parts = self.parts_of(model).map(|(_, p)| p);
+        match (parts.next(), parts.next()) {
+            (Some(p), None) => match &p.sheet {
+                Some(sheet) if self.stock(sheet).is_some() => (p.copies, Some(sheet.as_str())),
+                _ => (p.count(), None),
+            },
+            (first, second) => (
+                first
+                    .into_iter()
+                    .chain(second)
+                    .chain(parts)
+                    .fold(0u32, |n, p| n.saturating_add(p.count())),
+                None,
+            ),
         }
     }
 
@@ -103,10 +129,15 @@ impl Layout {
     /// naming none, every part; for a sheet, its parts.
     pub fn block_models<'a>(&'a self, stock: &'a StockDef) -> Vec<&'a str> {
         match &stock.spec {
-            StockSpec::Arranged(_) => self
-                .sheet_parts(&stock.name)
-                .map(|p| p.model.as_str())
-                .collect(),
+            StockSpec::Arranged(_) => {
+                let mut models: Vec<&str> = Vec::new();
+                for p in self.sheet_parts(&stock.name) {
+                    if !models.contains(&p.model.as_str()) {
+                        models.push(&p.model);
+                    }
+                }
+                models
+            }
             spec => {
                 let named = spec.models();
                 if named.is_empty() {
@@ -118,8 +149,8 @@ impl Layout {
         }
     }
 
-    /// Stop holding model `model`: its part goes, and every stock stops
-    /// naming it. Whether it held it.
+    /// Stop holding model `model`: every part of it goes, and every stock
+    /// stops naming it. Whether it held it.
     pub fn remove_model(&mut self, model: &str) -> bool {
         let before = self.parts.len();
         self.parts.retain(|p| p.model != model);
@@ -139,6 +170,22 @@ impl Layout {
         }
     }
 
+    /// Take out its part at `index` in its list, and, where that was the
+    /// last part of its model, every stock stops naming the model. The part,
+    /// if there was one there.
+    pub fn remove_part(&mut self, index: usize) -> Option<LayoutPart> {
+        if index >= self.parts.len() {
+            return None;
+        }
+        let part = self.parts.remove(index);
+        if !self.holds(&part.model) {
+            for s in &mut self.stocks {
+                s.spec.remove_model(&part.model);
+            }
+        }
+        Some(part)
+    }
+
     /// Name sheet `to` wherever its parts name sheet `from`, for when the
     /// stock is renamed.
     pub fn rename_sheet(&mut self, from: &str, to: &str) {
@@ -155,7 +202,9 @@ impl Layout {
 /// One part of a layout: a model, and where it is.
 ///
 /// Left out of its file, a part is where its model's file puts it, on no
-/// sheet, one copy.
+/// sheet, one copy. The same model may be several parts of one layout, each
+/// where its own transform puts it; a model a sheet arranges is a part of
+/// its layout once, its copies being the sheet's to lay.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LayoutPart {
@@ -196,6 +245,12 @@ impl LayoutPart {
             copies: 1,
             turns: None,
         }
+    }
+
+    /// How many copies of it stand: as many as it asks its sheet for, or
+    /// one off a sheet.
+    pub fn count(&self) -> u32 {
+        if self.sheet.is_some() { self.copies } else { 1 }
     }
 
     /// Model `model` as a part sheet `sheet` arranges: one copy, turned as

@@ -145,20 +145,23 @@ fn carried<'a>(r: &FeatureRef, parts: &'a [Part]) -> Option<(&'a Part, u32)> {
 }
 
 impl Layout {
-    /// Hold models `parts` wherever it holds model `whole`, in its place:
-    /// for a model split into its parts. Each part is placed as the whole
-    /// was, with its formulas, and on a sheet laid as the whole was, as many
+    /// Hold models `parts` wherever it holds model `whole`, in its place,
+    /// at each part of it: for a model split into its parts. Each part is
+    /// placed as the whole was, with its formulas, and on a sheet laid as the whole was, as many
     /// copies with the same grain; each stock names the parts where it named
     /// the whole.
     pub fn split_model(&mut self, whole: &str, parts: &[String]) {
-        if let Some(at) = self.parts.iter().position(|p| p.model == whole)
-            && let Some(was) = self.parts.get(at).cloned()
-        {
-            let each = parts.iter().map(|name| super::LayoutPart {
-                model: name.clone(),
-                ..was.clone()
-            });
-            self.parts.splice(at..=at, each);
+        let was = std::mem::take(&mut self.parts);
+        for p in was {
+            if p.model == whole {
+                self.parts
+                    .extend(parts.iter().map(|name| super::LayoutPart {
+                        model: name.clone(),
+                        ..p.clone()
+                    }));
+            } else {
+                self.parts.push(p);
+            }
         }
         for s in &mut self.stocks {
             s.spec.split_model(whole, parts);

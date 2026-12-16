@@ -166,12 +166,13 @@ impl Document {
                 part
             })
             .collect();
+        let was = self.job.clone();
         if let Err(why) = self.job.split_model(name, &parts) {
             self.note(Level::Warn, format!("Model '{name}' was not split: {why}."));
             return None;
         }
         self.models.remove(name);
-        self.parts.retain(|(_, m), _| m != name);
+        self.follow_parts(&was);
         if let Some(n) = names.first() {
             self.select(Selection::Model(n.clone()));
         }
@@ -186,7 +187,7 @@ impl Document {
         Some(names)
     }
 
-    /// Turn layout `layout`'s part of model `model` so that face `face` of
+    /// Turn layout `layout`'s part at `index` in its list so that face `face` of
     /// it, clicked at `at` where the layout places it, points up, or down
     /// where `down`: its rotation set so ([`turned_up`]), and, where it has a
     /// position of its own, moved so that it stays where it was. Each setting
@@ -197,12 +198,15 @@ impl Document {
     /// and nothing changes. Whether it changed.
     pub fn turn_face_up(
         &mut self,
-        (layout, model): (&str, &str),
+        (layout, index): (&str, usize),
         face: u32,
         at: DVec3,
         down: bool,
     ) -> bool {
-        let Some(loaded) = self.part_model(layout, model).cloned() else {
+        let Some(loaded) = self.part_model(layout, index).cloned() else {
+            return false;
+        };
+        let Some(model) = self.part_name(layout, index) else {
             return false;
         };
         let file = &loaded.file;
@@ -221,10 +225,10 @@ impl Document {
         let Some(l) = self.job.layout(layout) else {
             return false;
         };
-        let placed = l.copies(model).1.is_none();
-        let Some(was) = l.part(model).cloned() else {
+        let Some(was) = l.parts.get(index).cloned() else {
             return false;
         };
+        let placed = was.sheet.is_none();
         // The part's transform turns the model as it reads its file, so the
         // face and the points are taken turned and scaled as the model says.
         let (normal, points) = match loaded.own {
@@ -256,7 +260,11 @@ impl Document {
         // What was taken before it, a field's value as the view was clicked,
         // is a step of its own; the turn is one.
         self.checkpoint();
-        if let Some(part) = self.job.layout_mut(layout).and_then(|l| l.part_mut(model)) {
+        if let Some(part) = self
+            .job
+            .layout_mut(layout)
+            .and_then(|l| l.parts.get_mut(index))
+        {
             *part = turned;
         }
         self.checkpoint();

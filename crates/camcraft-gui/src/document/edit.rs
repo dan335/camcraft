@@ -17,8 +17,7 @@ use crate::tools::editor::WorkFor;
 use camcraft_session::{Model, SessionError};
 
 use super::{
-    Document, Level, ModelKey, ModelSlot, Selection, SlotOf, checked_name, free, layouts,
-    moved_index, shift,
+    Document, Level, ModelKey, ModelSlot, Selection, SlotOf, checked_name, free, moved_index, shift,
 };
 
 /// Whether `path` names an STL, which says nothing of its units.
@@ -82,25 +81,24 @@ impl Document {
                 continue;
             };
             for layout in &self.job.layouts {
-                let Some(part) = layout.part(&def.name) else {
-                    continue;
-                };
-                if part.transform == Transform::default() {
-                    continue;
+                for (i, part) in layout.parts_of(&def.name) {
+                    if part.transform == Transform::default() {
+                        continue;
+                    }
+                    let at = (layout.name.clone(), i);
+                    let placed = key.placed(&part.transform);
+                    if self.placing.contains_key(&at)
+                        || self.parts.get(&at).map(ModelSlot::key) == Some(&placed)
+                    {
+                        continue;
+                    }
+                    out.push(Load {
+                        what: SlotOf::Part(at.0, at.1),
+                        def: def.clone(),
+                        key: placed,
+                        how: Wanted::Place(model.clone(), part.transform),
+                    });
                 }
-                let at = (layout.name.clone(), def.name.clone());
-                let placed = key.placed(&part.transform);
-                if self.placing.contains_key(&at)
-                    || self.parts.get(&at).map(ModelSlot::key) == Some(&placed)
-                {
-                    continue;
-                }
-                out.push(Load {
-                    what: SlotOf::Part(at.0, at.1),
-                    def: def.clone(),
-                    key: placed,
-                    how: Wanted::Place(model.clone(), part.transform),
-                });
             }
         }
         out
@@ -113,16 +111,14 @@ impl Document {
             SlotOf::Model(name) => {
                 self.models.insert(name.clone(), ModelSlot::Loading(key));
             }
-            SlotOf::Part(layout, model) => {
-                match self.parts.entry((layout.clone(), model.clone())) {
-                    std::collections::btree_map::Entry::Occupied(at) => {
-                        self.placing.insert(at.key().clone(), key);
-                    }
-                    std::collections::btree_map::Entry::Vacant(at) => {
-                        at.insert(ModelSlot::Loading(key));
-                    }
+            SlotOf::Part(layout, index) => match self.parts.entry((layout.clone(), *index)) {
+                std::collections::btree_map::Entry::Occupied(at) => {
+                    self.placing.insert(at.key().clone(), key);
                 }
-            }
+                std::collections::btree_map::Entry::Vacant(at) => {
+                    at.insert(ModelSlot::Loading(key));
+                }
+            },
         }
     }
 
@@ -141,8 +137,8 @@ impl Document {
                 }
                 (name.clone(), false)
             }
-            SlotOf::Part(layout, model) => {
-                let at = (layout.clone(), model.clone());
+            SlotOf::Part(layout, index) => {
+                let at = (layout.clone(), *index);
                 let again = self.placing.get(&at) == Some(key);
                 if again {
                     self.placing.remove(&at);
@@ -151,7 +147,8 @@ impl Document {
                 if !(again || first) {
                     return;
                 }
-                (model.clone(), true)
+                let model = self.job.layout(layout).and_then(|l| l.parts.get(*index));
+                (model.map(|p| p.model.clone()).unwrap_or_default(), true)
             }
         };
         let slot = match result {
@@ -180,7 +177,7 @@ impl Document {
         };
         match what {
             SlotOf::Model(name) => self.models.insert(name.clone(), slot),
-            SlotOf::Part(layout, model) => self.parts.insert((layout.clone(), model.clone()), slot),
+            SlotOf::Part(layout, index) => self.parts.insert((layout.clone(), *index), slot),
         };
     }
 
@@ -242,7 +239,16 @@ impl Document {
             Some(super::layouts::TakenIn {
                 setup: Some(setup), ..
             }) => Selection::Setup(setup),
-            Some(super::layouts::TakenIn { layout, .. }) => Selection::Part(layout, name.into()),
+            Some(super::layouts::TakenIn { layout, .. }) => {
+                match self
+                    .job
+                    .layout(&layout)
+                    .and_then(|l| l.parts_of(name).last())
+                {
+                    Some((at, _)) => Selection::Part(layout, at),
+                    None => Selection::Layout(layout),
+                }
+            }
             None => Selection::Model(name.into()),
         };
         self.select(selection);
@@ -338,12 +344,6 @@ impl Document {
         if let Some(slot) = self.models.remove(from) {
             self.models.insert(to.clone(), slot);
         }
-        layouts::rekey(&mut self.parts, |(l, m)| {
-            (m == from).then(|| (l.clone(), to.clone()))
-        });
-        layouts::rekey(&mut self.placing, |(l, m)| {
-            (m == from).then(|| (l.clone(), to.clone()))
-        });
         // A fixture that is it is renamed in its setup with it: said, as
         // removing it says which went with it.
         let fixtures: Vec<String> = self
@@ -365,7 +365,6 @@ impl Document {
         );
         self.selection = match &self.selection {
             Selection::Model(m) if m == from => Selection::Model(to),
-            Selection::Part(l, m) if m == from => Selection::Part(l.clone(), to),
             other => other.clone(),
         };
         Ok(())
@@ -390,16 +389,18 @@ impl Document {
             self.job.models.iter().map(|m| m.name.as_str()),
         );
         let new = copy.name.clone();
-        // How wide each part of it is, as its layout places it.
+        // How wide its first part in each layout is, as the layout places it.
         let widths: BTreeMap<String, f64> = self
             .job
             .layouts
             .iter()
             .filter_map(|l| {
-                let model = self.part_model(&l.name, name)?;
+                let (at, _) = l.parts_of(name).next()?;
+                let model = self.part_model(&l.name, at)?;
                 Some((l.name.clone(), model.bounds.extent().x))
             })
             .collect();
+        let was = self.job.clone();
         self.job.models.insert(i + 1, copy);
         for l in &mut self.job.layouts {
             let Some(at) = l.parts.iter().position(|p| p.model == name) else {
@@ -426,6 +427,7 @@ impl Document {
                 s.models.push(new.clone());
             }
         }
+        self.follow_parts(&was);
         // Its file is the original's: the copy is placed from it, not read.
         if let Some(slot @ ModelSlot::Ready(..)) = self.models.get(name).cloned() {
             self.models.insert(new.clone(), slot);
@@ -439,12 +441,12 @@ impl Document {
     /// ([`camcraft_core::job::Job::remove_model`]), in one edit that one undo
     /// puts back whole, and say so in the log.
     pub fn remove_model(&mut self, name: &str) {
+        let was = self.job.clone();
         let Some(out) = self.job.remove_model(name) else {
             return;
         };
         self.models.remove(name);
-        self.parts.retain(|(_, m), _| m != name);
-        self.placing.retain(|(_, m), _| m != name);
+        self.follow_parts(&was);
         self.select(Selection::Models);
         let from = [listed("layout", &out.layouts), listed("setup", &out.setups)];
         let mut said = removed("model", name, &from);

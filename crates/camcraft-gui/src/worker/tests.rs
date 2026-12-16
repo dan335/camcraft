@@ -72,10 +72,15 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let parts = job
         .layouts
         .iter()
-        .flat_map(|l| l.parts.iter().map(|p| (l.name.clone(), p)))
-        .map(|(l, p)| {
+        .flat_map(|l| {
+            l.parts
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (l.name.clone(), i, p))
+        })
+        .map(|(l, i, p)| {
             assert_eq!(p.transform, Transform::default());
-            (l, p.model.clone())
+            (l, i)
         })
         .map(|at| (at, model.clone()))
         .collect();
@@ -260,8 +265,8 @@ fn generate_times() {
         };
         // A part where its file puts it is its file's model.
         for l in &job.layouts {
-            for p in &l.parts {
-                let at = (l.name.clone(), p.model.clone());
+            for (i, p) in l.parts.iter().enumerate() {
+                let at = (l.name.clone(), i);
                 if !models.parts.contains_key(&at) {
                     let m = models.files[&p.model].clone();
                     models.parts.insert(at, m);

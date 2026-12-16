@@ -478,11 +478,12 @@ impl Picking {
             let mut loaded: Vec<_> = layouts
                 .iter()
                 .flat_map(|l| {
-                    l.parts.iter().filter_map(|p| {
-                        let (model, bvh) = doc.part_slot(&l.name, p)?.loaded()?;
+                    l.parts.iter().enumerate().filter_map(|(i, p)| {
+                        let (model, bvh) = doc.part_slot(&l.name, i, p)?.loaded()?;
                         let stands = doc.stands_shown(&l.name, &p.model)?.to_vec();
                         Some((
                             l.name.clone(),
+                            i,
                             p.model.clone(),
                             model.clone(),
                             bvh.clone(),
@@ -496,6 +497,7 @@ impl Picking {
             {
                 loaded.push((
                     name.clone(),
+                    0,
                     name.clone(),
                     model.clone(),
                     bvh.clone(),

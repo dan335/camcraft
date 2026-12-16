@@ -25,7 +25,7 @@ use crate::worker::{Reply, Request, execute};
 fn load(doc: &mut Document) {
     crate::document::load_all(doc);
     if let Some(a) = doc.arrange_wanted() {
-        let bodies: BTreeMap<(&str, &str), &Body> = a.models.bodies();
+        let bodies: BTreeMap<(&str, &str), &Body> = a.models.bodies(&a.job);
         let mut outlines = a.outlines;
         let arranged = arrange(&a.job, &bodies, &mut outlines, &a.control.watch(0));
         doc.arranged(a.seq, a.key, arranged, outlines);

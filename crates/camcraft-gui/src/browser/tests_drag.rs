@@ -197,10 +197,7 @@ fn a_laid_model_is_dragged_to_another_layouts_models() {
     drag(&mut h, from, onto);
     assert_eq!(laid(&h, "Layout 1"), Vec::<String>::new());
     assert_eq!(laid(&h, "Layout 2"), ["p"]);
-    assert_eq!(
-        h.state().selection,
-        Selection::Part("Layout 2".into(), "p".into())
-    );
+    assert_eq!(h.state().selection, Selection::Part("Layout 2".into(), 0));
     undo_redo(&mut h, "move model p to layout Layout 2");
 }
 

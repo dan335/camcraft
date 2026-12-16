@@ -342,8 +342,7 @@ pub(super) fn every_panel(
             .iter()
             .position(|p| p.model == name)
             .unwrap();
-        h.state_mut()
-            .select(Selection::Part("Layout 1".into(), name.into()));
+        h.state_mut().select(Selection::Part("Layout 1".into(), k));
         look(h, &format!("part {name}"), &format!("layout.0.part.{k}"));
     }
     // Stocks of each shape.
@@ -367,8 +366,7 @@ pub(super) fn every_panel(
         part.turns = Some(Rotation::Step(30.0));
     }
     look(h, "sheet", "layout.0.stock.0");
-    h.state_mut()
-        .select(Selection::Part("Layout 1".into(), "p".into()));
+    h.state_mut().select(Selection::Part("Layout 1".into(), 0));
     look(h, "part on a sheet", &format!("layout.0.part.{at}"));
     // A setup's tabs.
     h.state_mut().select(Selection::Setup(setup.into()));

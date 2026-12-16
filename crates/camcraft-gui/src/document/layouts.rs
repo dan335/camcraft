@@ -5,10 +5,11 @@
 //!
 //! A model is loaded once, as its file has it ([`Document::models`]); a part
 //! that stands elsewhere is that model placed again
-//! ([`Document::parts`]), by layout and model, since one model may stand
-//! otherwise in each layout it is a part of.
+//! ([`Document::parts`]), by layout and the part's place in its list, since
+//! one model may stand otherwise at each part of it ([decision 0114]).
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
+//! [decision 0114]: ../../../../docs/decisions/0114-a-model-in-a-layout-more-than-once.md
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,9 +44,10 @@ pub fn place_gap(unit: LengthUnit) -> f64 {
 pub struct Given {
     /// Each model as its file has it, by name.
     pub files: BTreeMap<String, Arc<Model>>,
-    /// Each part, by its layout and its model, placed where the layout puts
-    /// it: its file's model where that is where the file puts it.
-    pub parts: BTreeMap<(String, String), Arc<Model>>,
+    /// Each part, by its layout and its place in the layout's list, placed
+    /// where the layout puts it: its file's model where that is where the
+    /// file puts it.
+    pub parts: BTreeMap<(String, usize), Arc<Model>>,
 }
 
 impl Given {
@@ -59,16 +61,21 @@ impl Given {
         .with_placed(
             self.parts
                 .iter()
-                .map(|((l, n), m)| ((l.as_str(), n.as_str()), &**m)),
+                .map(|((l, i), m)| ((l.as_str(), *i), &**m)),
         )
     }
 
-    /// The parts' bodies, by layout and model, as the job's sheets are
-    /// arranged with them.
-    pub fn bodies(&self) -> BTreeMap<(&str, &str), &Body> {
+    /// The bodies of the parts sheets arrange in `job`, by layout and model,
+    /// as the job's sheets are arranged with them: a model a sheet arranges
+    /// is a part of its layout once.
+    pub fn bodies<'a>(&'a self, job: &'a Job) -> BTreeMap<(&'a str, &'a str), &'a Body> {
         self.parts
             .iter()
-            .map(|((l, n), m)| ((l.as_str(), n.as_str()), &m.body))
+            .filter_map(|((l, i), m)| {
+                let part = job.layout(l)?.parts.get(*i)?;
+                part.sheet.as_ref()?;
+                Some(((l.as_str(), part.model.as_str()), &m.body))
+            })
             .collect()
     }
 }
@@ -83,16 +90,21 @@ pub struct TakenIn {
 }
 
 impl Document {
-    /// Part `part` of layout `layout` as far as loading and placing it has
-    /// got: its model's slot where it stands where its file puts it; else,
-    /// once its model is loaded, its own, and its model's while it is not.
-    pub fn part_slot(&self, layout: &str, part: &LayoutPart) -> Option<&ModelSlot> {
+    /// Part `part` of layout `layout`, at `index` in its list, as far as
+    /// loading and placing it has got: its model's slot where it stands where
+    /// its file puts it; else, once its model is loaded, its own, and its
+    /// model's while it is not. A slot left at its place by a part of
+    /// another model, as an undo leaves one, is not its: it is placed anew.
+    pub fn part_slot(&self, layout: &str, index: usize, part: &LayoutPart) -> Option<&ModelSlot> {
         let file = self.models.get(&part.model);
         if part.transform == Transform::default() {
             return file;
         }
         match file {
-            Some(ModelSlot::Ready(..)) => self.parts.get(&(layout.to_string(), part.model.clone())),
+            Some(ModelSlot::Ready(key, ..)) => self
+                .parts
+                .get(&(layout.to_string(), index))
+                .filter(|slot| slot.key().same_model(key)),
             other => other,
         }
     }
@@ -105,17 +117,26 @@ impl Document {
         Some(ModelKey::of(&self.dir(), def, self.job.tolerance).placed(&part.transform))
     }
 
-    /// Model `model` as a part of layout `layout`, loaded and placed where
-    /// the layout puts it, with the index picking casts rays against.
-    pub fn part_loaded(&self, layout: &str, model: &str) -> Option<(&Arc<Model>, &Arc<MeshBvh>)> {
-        let part = self.job.layout(layout)?.part(model)?;
-        self.part_slot(layout, part)?.loaded()
+    /// Layout `layout`'s part at `index` in its list, loaded and placed
+    /// where the layout puts it, with the index picking casts rays against.
+    pub fn part_loaded(&self, layout: &str, index: usize) -> Option<(&Arc<Model>, &Arc<MeshBvh>)> {
+        let part = self.job.layout(layout)?.parts.get(index)?;
+        self.part_slot(layout, index, part)?.loaded()
     }
 
-    /// Model `model` as a part of layout `layout`, loaded and placed where
-    /// the layout puts it.
-    pub fn part_model(&self, layout: &str, model: &str) -> Option<&Arc<Model>> {
-        self.part_loaded(layout, model).map(|(m, _)| m)
+    /// Layout `layout`'s part at `index` in its list, loaded and placed
+    /// where the layout puts it.
+    pub fn part_model(&self, layout: &str, index: usize) -> Option<&Arc<Model>> {
+        self.part_loaded(layout, index).map(|(m, _)| m)
+    }
+
+    /// The name the tree gives layout `layout`'s part at `index`: its
+    /// model's, and for each part of the model after its first, its number
+    /// among them, as `bowl (2)`.
+    pub fn part_name(&self, layout: &str, index: usize) -> Option<String> {
+        let l = self.job.layout(layout)?;
+        let part = l.parts.get(index)?;
+        Some(part_name(l, index, &part.model))
     }
 
     /// The layout setup `setup` holds at its first place, by name, where the
@@ -199,9 +220,7 @@ impl Document {
         };
         let l = self.job.layout_mut(&layout)?;
         for n in names {
-            if !l.holds(n) {
-                l.parts.push(LayoutPart::of(n.clone()));
-            }
+            l.parts.push(LayoutPart::of(n.clone()));
         }
         if let Some(s) = holder.and_then(|h| self.setup_mut(&h))
             && !s.models.is_empty()
@@ -434,11 +453,11 @@ impl Document {
         );
         let new = copy.name.clone();
         self.job.layouts.insert(i + 1, copy);
-        let placed: Vec<(String, ModelSlot)> = self
+        let placed: Vec<(usize, ModelSlot)> = self
             .parts
             .iter()
             .filter(|((l, _), _)| l == name)
-            .map(|((_, m), slot)| (m.clone(), slot.clone()))
+            .map(|((_, i), slot)| (*i, slot.clone()))
             .collect();
         for (m, slot) in placed {
             self.parts.insert((new.clone(), m), slot);
@@ -505,35 +524,80 @@ impl Document {
     // ---- parts ----------------------------------------------------------------
 
     /// Add model `model`, already in the job, to layout `layout` as a part,
-    /// where its file puts it, and choose the part. Whether it was added:
-    /// not where the layout holds it already.
+    /// and choose the part: where its file puts it, or, where the layout
+    /// holds the model already, as its last part of it is, set clear of
+    /// every part ([`Document::duplicate_part`]). Whether it was added.
     pub fn add_part(&mut self, layout: &str, model: &str) -> bool {
         if self.job.model(model).is_none() {
             return false;
         }
+        let Some(l) = self.job.layout(layout) else {
+            return false;
+        };
+        if let Some((last, _)) = l.parts_of(model).last() {
+            return self.duplicate_part(layout, last).is_some();
+        }
         let Some(l) = self.job.layout_mut(layout) else {
             return false;
         };
-        if l.holds(model) {
-            return false;
-        }
         l.parts.push(LayoutPart::of(model));
-        self.select(Selection::Part(layout.to_string(), model.to_string()));
+        let added = l.parts.len() - 1;
+        self.select(Selection::Part(layout.to_string(), added));
         true
     }
 
-    /// Take model `model`'s part out of layout `layout`, the model staying
-    /// in the job: the layout's stocks stop naming it, and each setup that
-    /// holds the layout stops naming it where none of its places holds it
-    /// any more ([`Document::keep_to_places`]). One edit, said in the log.
-    /// Whether it was a part.
-    pub fn remove_part(&mut self, layout: &str, model: &str) -> bool {
+    /// Add another part of the model of layout `layout`'s part at `index`,
+    /// after the layout's last part: turned and scaled as that part is, with
+    /// its formulas but those of its position, and moved along X by as much
+    /// as sets it [`PLACE_GAP`] clear of every part, to a whole millimetre.
+    /// A part a sheet arranges gives its sheet another copy to lay instead,
+    /// a model a sheet arranges being a part of its layout once. The part
+    /// added, chosen, or `None` where there is no such part, or where the
+    /// parts are not yet loaded and cannot be measured.
+    pub fn duplicate_part(&mut self, layout: &str, index: usize) -> Option<usize> {
+        let l = self.job.layout(layout)?;
+        let part = l.parts.get(index)?.clone();
+        if part.sheet.is_some() {
+            let p = self.job.layout_mut(layout)?.parts.get_mut(index)?;
+            p.copies = (p.copies + 1).min(camcraft_core::job::MOST_COPIES);
+            p.expressions.remove("copies");
+            self.select(Selection::Part(layout.to_string(), index));
+            return Some(index);
+        }
+        let own = self.part_model(layout, index)?.bounds;
+        let right = (0..l.parts.len())
+            .filter(|&i| l.parts.get(i).is_some_and(|p| p.sheet.is_none()))
+            .map(|i| self.part_model(layout, i).map(|m| m.bounds.max.x))
+            .collect::<Option<Vec<f64>>>()?
+            .into_iter()
+            .fold(own.max.x, f64::max);
+        let mut copy = part;
+        copy.expressions
+            .retain(|k, _| !k.starts_with("transform.position."));
+        let x = copy.transform.position[0] + (right - own.min.x) + PLACE_GAP;
+        copy.transform.position[0] = x.ceil();
+        let l = self.job.layout_mut(layout)?;
+        l.parts.push(copy);
+        let added = l.parts.len() - 1;
+        self.select(Selection::Part(layout.to_string(), added));
+        Some(added)
+    }
+
+    /// Take layout `layout`'s part at `index` out of it, the model staying
+    /// in the job: where it was the layout's last part of its model, the
+    /// layout's stocks stop naming the model, and each setup that holds the
+    /// layout stops naming it where none of its places holds it any more
+    /// ([`Document::keep_to_places`]). One edit, said in the log. Whether
+    /// there was such a part.
+    pub fn remove_part(&mut self, layout: &str, index: usize) -> bool {
+        let said = self.part_name(layout, index);
         let Some(l) = self.job.layout_mut(layout) else {
             return false;
         };
-        if !l.remove_model(model) {
+        let Some(gone) = l.remove_part(index) else {
             return false;
-        }
+        };
+        let model = gone.model;
         let holders: Vec<String> = self
             .job
             .setups
@@ -544,15 +608,72 @@ impl Document {
         for setup in &holders {
             self.keep_to_places(setup);
         }
-        let key = (layout.to_string(), model.to_string());
+        // The parts after it come one place nearer the front.
+        let key = (layout.to_string(), index);
         self.parts.remove(&key);
         self.placing.remove(&key);
+        let later =
+            |(l, i): &(String, usize)| (l == layout && *i > index).then(|| (l.clone(), i - 1));
+        rekey(&mut self.parts, later);
+        rekey(&mut self.placing, later);
         self.select(Selection::Layout(layout.to_string()));
+        let what = said.unwrap_or(model);
+        let stays = if self.job.layout(layout).is_some_and(|l| l.holds(&what)) {
+            "Its other parts and the model stay."
+        } else {
+            "The model stays in the job."
+        };
         self.note(
             Level::Info,
-            format!("Took model '{model}' out of layout '{layout}'. The model stays in the job."),
+            format!("Took model '{what}' out of layout '{layout}'. {stays}"),
         );
         true
+    }
+
+    /// The job's layouts' parts have just changed from `was`'s, by whole
+    /// edits that add, take out or reorder parts, as an undo does: each
+    /// part's slot follows it to its new place in its layout's list. It is
+    /// found in `was`'s layout of the same name as a part of the same model
+    /// not yet followed: first one at the same transform, then, for those
+    /// left, any; at the same place before any other. A slot no part
+    /// follows goes.
+    pub(super) fn follow_parts(&mut self, was: &Job) {
+        let mut parts = BTreeMap::new();
+        let mut placing = BTreeMap::new();
+        for l in &self.job.layouts {
+            let before = was.layout(&l.name).map_or(&[][..], |b| &b.parts);
+            let mut used = vec![false; before.len()];
+            let mut from: Vec<Option<usize>> = vec![None; l.parts.len()];
+            for exact in [true, false] {
+                for (j, p) in l.parts.iter().enumerate() {
+                    if from[j].is_some() {
+                        continue;
+                    }
+                    let fits = |i: &usize| {
+                        !used[*i]
+                            && before[*i].model == p.model
+                            && (!exact || before[*i].transform == p.transform)
+                    };
+                    let here = Some(j).filter(|j| *j < before.len());
+                    if let Some(i) = here.filter(fits).or_else(|| (0..before.len()).find(fits)) {
+                        used[i] = true;
+                        from[j] = Some(i);
+                    }
+                }
+            }
+            for (j, i) in from.into_iter().enumerate() {
+                let Some(i) = i else { continue };
+                let at = (l.name.clone(), i);
+                if let Some(slot) = self.parts.get(&at) {
+                    parts.insert((l.name.clone(), j), slot.clone());
+                }
+                if let Some(key) = self.placing.get(&at) {
+                    placing.insert((l.name.clone(), j), key.clone());
+                }
+            }
+        }
+        self.parts = parts;
+        self.placing = placing;
     }
 
     // ---- a layout's name ------------------------------------------------------
@@ -578,11 +699,11 @@ impl Document {
             p.layout.clone_from(&to);
         }
         // Its parts as placed are the same parts.
-        rekey(&mut self.parts, |(l, m)| {
-            (l == from).then(|| (to.clone(), m.clone()))
+        rekey(&mut self.parts, |(l, i)| {
+            (l == from).then(|| (to.clone(), *i))
         });
-        rekey(&mut self.placing, |(l, m)| {
-            (l == from).then(|| (to.clone(), m.clone()))
+        rekey(&mut self.placing, |(l, i)| {
+            (l == from).then(|| (to.clone(), *i))
         });
         self.rename_shown(
             &super::Showing::Layout(from.to_string()),
@@ -591,7 +712,7 @@ impl Document {
         self.selection = match &self.selection {
             Selection::Layout(l) if l == from => Selection::Layout(to),
             Selection::Stock(l, s) if l == from => Selection::Stock(to, s.clone()),
-            Selection::Part(l, m) if l == from => Selection::Part(to, m.clone()),
+            Selection::Part(l, i) if l == from => Selection::Part(to, *i),
             other => other.clone(),
         };
         Ok(())
@@ -679,12 +800,24 @@ pub fn put_on_sheet(p: &mut LayoutPart, sheet: &str) {
         .retain(|k, _| !k.starts_with("transform.position."));
 }
 
+/// The name the tree gives `layout`'s part at `index`, of model `model`:
+/// the model's, and for each part of the model after its first, its number
+/// among them, as `bowl (2)`.
+pub fn part_name(layout: &camcraft_core::job::Layout, index: usize, model: &str) -> String {
+    let k = layout
+        .parts_of(model)
+        .take_while(|(i, _)| *i < index)
+        .count();
+    if k == 0 {
+        model.to_string()
+    } else {
+        format!("{model} ({})", k + 1)
+    }
+}
+
 /// Each entry of `map` whose key `to` gives another key moved to it.
-pub(super) fn rekey<V>(
-    map: &mut BTreeMap<(String, String), V>,
-    to: impl Fn(&(String, String)) -> Option<(String, String)>,
-) {
-    let moved: Vec<((String, String), (String, String))> = map
+pub(super) fn rekey<K: Ord + Clone, V>(map: &mut BTreeMap<K, V>, to: impl Fn(&K) -> Option<K>) {
+    let moved: Vec<(K, K)> = map
         .keys()
         .filter_map(|k| Some((k.clone(), to(k)?)))
         .collect();

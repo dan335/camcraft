@@ -136,7 +136,8 @@ pub(super) fn show(
     let measurable = held.iter().all(|l| {
         l.parts
             .iter()
-            .all(|p| matches!(doc.part_slot(&l.name, p), Some(ModelSlot::Ready(..))))
+            .enumerate()
+            .all(|(i, p)| matches!(doc.part_slot(&l.name, i, p), Some(ModelSlot::Ready(..))))
     });
     let start_refused = doc
         .setup_index(name)

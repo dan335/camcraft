@@ -87,9 +87,14 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
     }`. They are added to the model's own rotation and scale, where it has
     them, in this layout only. Everything past loading sees the model where
     it is placed; a pick's point stays where the file has it, so picks move
-    with their model. A model
-    is laid in a layout at most once, and may be laid in several
-    layouts, placed differently in each.
+    with their model. A model may be laid in a layout any number of times,
+    each its own `[[layout.part]]` with its own transform, and in several
+    layouts, placed differently in each
+    ([decision 0114](decisions/0114-a-model-in-a-layout-more-than-once.md)).
+    Whatever names the model (a stock's `models`, a setup's `models`, a
+    pick, a work zero picked on it) names every time it is laid, and a face
+    picked once is cut on each. A model a sheet arranges is laid in its
+    layout once: the sheet lays as many copies as its part asks for.
   - Its **stocks** (`[[layout.stock]]`) are blocks of stock in the
     layout's coordinates, each named, the name its own in the layout: around
     models (those its `models` names, or every model of the layout when none
@@ -173,7 +178,12 @@ A setup with no place, a place naming a layout the job does not have, or a
 position out of range is refused, and so is a setup's `models`, or a
 stock's, naming a model that is not in its layouts. Laid out, two
 places whose blocks overlap seen from above are refused, naming both: move
-one by its position until they are clear. Every stock of every layout a setup holds is one material.
+one by its position until they are clear. So are two of a layout's models
+laid from one model where the boxes round them overlap seen from above, as
+the place has the layout, named as the app names them (`'bowl'` and
+`'bowl (2)'`): each is cut where the other stands, so move one clear. A
+work zero picked on a model laid more than once is refused, as one on a
+model at several places is: the pick is no one place. Every stock of every layout a setup holds is one material.
 A setup machines every model of the layouts it holds, at every place, unless
 its `models` narrows it, `models = ["bracket"]`, naming models of its
 layouts: the narrowing holds at every place. The models it does not machine

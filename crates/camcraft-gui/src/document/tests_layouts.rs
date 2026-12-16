@@ -191,7 +191,7 @@ fn layouts_are_made_and_copied() {
     assert_eq!(a.stocks, b.stocks);
     assert!(
         matches!(
-            doc.part_slot(&copy, &b.parts[0]),
+            doc.part_slot(&copy, 0, &b.parts[0]),
             Some(ModelSlot::Ready(..))
         ),
         "placed as the original's is, not placed again"
@@ -255,16 +255,15 @@ fn a_model_is_a_part_of_two_layouts() {
     let (mut doc, _) = plate();
     let other = doc.add_layout();
     assert!(doc.add_part(&other, "p"));
-    assert!(!doc.add_part(&other, "p"), "a part of it already");
     assert!(!doc.add_part(&other, "nothing"), "no such model");
-    assert_eq!(doc.selection, Selection::Part(other.clone(), "p".into()));
+    assert_eq!(doc.selection, Selection::Part(other.clone(), 0));
     assert!(doc.wanted_loads().is_empty(), "nothing read again");
     doc.job.layout_mut(&other).unwrap().parts[0]
         .transform
         .position = [0.0, 30.0, 0.0];
     load_all(&mut doc);
-    let moved = doc.part_model(&other, "p").unwrap().bounds;
-    let as_drawn = doc.part_model("Layout 1", "p").unwrap().bounds;
+    let moved = doc.part_model(&other, 0).unwrap().bounds;
+    let as_drawn = doc.part_model("Layout 1", 0).unwrap().bounds;
     assert!(
         (moved.min.y - as_drawn.min.y - 30.0).abs() < 1e-6,
         "its own place"
@@ -279,11 +278,11 @@ fn a_model_is_a_part_of_two_layouts() {
     assert_eq!(holding, ["Layout 1", other.as_str()]);
 
     doc.checkpoint();
-    assert!(doc.remove_part(&other, "p"));
+    assert!(doc.remove_part(&other, 0));
     assert!(doc.job.model("p").is_some(), "the model stays");
     assert!(doc.job.layout("Layout 1").unwrap().holds("p"));
     assert!(!doc.job.layout(&other).unwrap().holds("p"));
-    assert!(!doc.parts.contains_key(&(other.clone(), "p".into())));
+    assert!(!doc.parts.contains_key(&(other.clone(), 0)));
     // Taking it out is one step to undo, and adding it one more.
     doc.checkpoint();
     doc.undo();
@@ -341,7 +340,7 @@ fn the_view_shows_a_setup_a_layout_or_a_model() {
     assert_eq!(laid.places.len(), 4);
     assert_eq!(laid.stocks.len(), 4, "a block at each place");
 
-    doc.select(Selection::Part("Layout 1".into(), "p".into()));
+    doc.select(Selection::Part("Layout 1".into(), 0));
     doc.refresh_alone();
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
     let ready = doc.shown_state().unwrap().ready.as_ref().unwrap();
@@ -375,4 +374,68 @@ fn the_view_shows_a_setup_a_layout_or_a_model() {
     doc.refresh_alone();
     assert_eq!(doc.showing(), Some(Showing::Setup(setup)));
     assert!(doc.alone.is_none());
+}
+
+/// One model laid twice in one layout (decision 0114): Duplicate, and Add
+/// model of a model the layout lays already, each add another, clear of
+/// every other by the gap at a whole millimetre, named in the tree by its
+/// number; taking out the first brings the others forward with what was
+/// placed for them, so nothing is placed again; each is a step to undo, and
+/// the setup lays out every one.
+#[test]
+fn a_model_is_laid_twice_in_one_layout() {
+    let (mut doc, _) = plate();
+    load_all(&mut doc);
+    doc.checkpoint();
+    assert_eq!(doc.duplicate_part("Layout 1", 0), Some(1));
+    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), 1));
+    assert_eq!(doc.part_name("Layout 1", 1).as_deref(), Some("p (2)"));
+    let parts = &doc.job.layouts[0].parts;
+    assert_eq!(parts.len(), 2);
+    assert_eq!(parts[1].model, "p");
+    assert_eq!(
+        parts[1].transform.position[0].fract(),
+        0.0,
+        "a whole millimetre"
+    );
+    doc.checkpoint();
+    assert_eq!(
+        doc.undo_name().as_deref(),
+        Some("add model p to layout Layout 1")
+    );
+    load_all(&mut doc);
+    let at = |doc: &Document, i| doc.part_model("Layout 1", i).unwrap().bounds;
+    let gap = at(&doc, 1).min.x - at(&doc, 0).max.x;
+    assert!((PLACE_GAP..PLACE_GAP + 1.0).contains(&gap), "{gap}");
+
+    // Added again, it goes clear of both.
+    assert!(doc.add_part("Layout 1", "p"));
+    doc.checkpoint();
+    assert_eq!(doc.selection, Selection::Part("Layout 1".into(), 2));
+    load_all(&mut doc);
+    assert!(at(&doc, 2).min.x - at(&doc, 1).max.x >= PLACE_GAP);
+    let bodies = doc.bodies_of_setup(0);
+    let p = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap();
+    assert_eq!(p.pieces.len(), 3);
+    let third = at(&doc, 2);
+
+    // The first taken out: the others come forward, placed as they were.
+    assert!(doc.remove_part("Layout 1", 0));
+    doc.checkpoint();
+    assert_eq!(doc.job.layouts[0].parts.len(), 2);
+    assert!(doc.wanted_loads().is_empty(), "nothing placed again");
+    assert_eq!(at(&doc, 1), third);
+    assert_eq!(doc.part_name("Layout 1", 1).as_deref(), Some("p (2)"));
+    doc.undo();
+    assert_eq!(doc.job.layouts[0].parts.len(), 3);
+    assert!(doc.wanted_loads().is_empty(), "nothing placed again");
+    assert_eq!(at(&doc, 2), third);
+
+    // Two over one another are refused, naming both.
+    doc.job.layouts[0].parts[2].transform.position = doc.job.layouts[0].parts[1].transform.position;
+    doc.checkpoint();
+    load_all(&mut doc);
+    let bodies = doc.bodies_of_setup(0);
+    let e = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap_err();
+    assert!(e.to_string().contains("'p (2)' and 'p (3)'"), "{e}");
 }
