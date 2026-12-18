@@ -201,10 +201,10 @@ build that has it already pays nothing more.
   planner's bounds stop `bowl_01`'s revolved face at 0.0153 mm when 0.0025 is
   asked, so the bowl reads at 0.0153 and coarser, a machining tolerance of
   0.07 mm. Refused as `KernelLimit` until the planner lifts its bounds.
-- **Triangles of no area.** On a user's part at 0.0127 the kernel gives
-  about 80,000 triangles with two corners at one point, 29 percent of them,
-  and none at 0.0025. The weld drops them and the part stays closed; the
-  report counts them.
+- **Triangles of no area.** On a user's part at 0.0127 mm, 22 percent of the
+  kernel's triangles, about 80,000, have two corners at one point; at 0.0025
+  none do. The weld drops them and the part stays closed; the report counts
+  them.
 
 ## Revisit
 
