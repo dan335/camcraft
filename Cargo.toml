@@ -53,6 +53,18 @@ ogeom-math         = "0.11.5"
 ogeom-mesh         = "0.11.5"
 ogeom-topo         = "0.11.5"
 parry3d-f64        = "0.31"
+# STEP backend, see docs/decisions/0001-step-backend.md and the record of the
+# move to it: SolidCraft's kernel, solidcore, pure Rust, Apache-2.0 (its SMLib
+# wrapper, solidcraft-smlib, MIT or Apache-2.0). Pinned to one commit; moving the
+# pin is a change like any other, and the held programs say whether it moves a
+# program. Its `backend-occt` feature, which builds an LGPL library, stays off.
+solidcore          = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
+solidcore-convert  = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
+solidcore-ops      = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
+solidcore-record   = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
+solidcore-step     = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
+solidcore-tess     = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
+solidcraft-smlib   = { git = "https://github.com/tangency-labs/solidcraft", rev = "c8afdbdb4bf7f02681f581d0ee7b00a534a70ec4" }
 # `camcraft picture` writes its pictures with it (crates/camcraft-cli/src/picture).
 png                = "0.18"
 proptest           = "1.11"
