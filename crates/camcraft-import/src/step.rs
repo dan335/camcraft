@@ -1,18 +1,30 @@
-//! STEP import, through ogeom.
+//! STEP import, through SolidCraft's kernel, solidcore.
 //!
-//! The kernel reads the B-rep, converts it to millimetres and tessellates it. None
-//! of that is taken on trust, because a STEP importer fails in ways that look fine:
-//! a face that did not transfer is a hole the cutter drops into, and a unit read
-//! wrongly is a part 25.4 times the wrong size. So the mesh is checked against the
-//! file it came from, using facts read from the file's text independently of the
-//! kernel (see [`step_check::part21`]):
+//! The kernel reads the B-rep, converts it to millimetres and meshes it. None of
+//! that is taken on trust, because a STEP importer fails in ways that look fine:
+//! a face that did not transfer is a hole the cutter drops into, a face filled
+//! straight across a notch is a cut where the part should stand, and a unit read
+//! wrongly is a part 25.4 times the wrong size. So the mesh is checked against
+//! the file it came from, in two ways.
 //!
-//! The checks are [`step_check`]'s, kept free of camcraft so any importer can use them:
+//! First, camcraft's own measures of each face, made whichever kernel meshed it
+//! ([`crate::measure`]), against the file's geometry as the kernel evaluates it:
+//!
+//! - **Every curved face lies on its surface.** Every triangle's middle and the
+//!   middle of every side must lie within the tolerance of the file's surface for
+//!   the face, whatever it is: a cylinder, a B-spline, a revolution.
+//! - **Every face meets its edges.** The face's rim must lie within the
+//!   tolerance of the file's edges round it, and every edge within the tolerance
+//!   of the rim: a face filled across a notch leaves an edge with no rim near it.
+//!
+//! Then the checks against facts read from the file's text independently of the
+//! kernel (see [`step_check::part21`]), which are [`step_check`]'s, kept free of
+//! camcraft so any importer can use them:
 //!
 //! - **Every face arrives, with triangles.** The file's face count against the
 //!   kernel's, and then every face the kernel gave must have at least one triangle.
-//!   [`ogeom`] refuses a face it cannot triangulate, but a kernel that hands one
-//!   back empty would pass the count.
+//!   The kernel refuses a face it cannot mesh, but a kernel that hands one back
+//!   empty would pass the count.
 //! - **Nothing lands outside the file's own geometry.** A NURBS surface lies within
 //!   the convex hull of its control points, and a circle within its radius of its
 //!   centre, so the mesh must fit inside the bounding box of every point in the file,
@@ -22,31 +34,29 @@
 //!   must extend at least as far as they do. This is the check that catches a unit
 //!   error which makes the part too *small*, which the hull check alone cannot: a
 //!   shrunken part still sits inside the hull.
-//! - **Every face lies on its surface.** A face on a plane, cylinder, cone, sphere or
-//!   torus must lie within the job's tolerance of it (four times the tessellation
-//!   tolerance, which is a quarter of the job's), and every such face of the file
-//!   must have some of the mesh on it. This sees surface wrong inside the part,
-//!   which the boxes cannot. A face on a B-spline is held to its box alone.
+//! - **Every face lies on a surface of the file.** A face on a plane, cylinder,
+//!   cone, sphere or torus, as the file's text states them, must lie within four
+//!   times the tolerance of it, and every such face of the file must have some of
+//!   the mesh on it. This sees a surface the kernel misread, which the measures
+//!   above, made on the kernel's reading, cannot.
 //!
-//! The two geometric checks are made where the file's assembly puts each component
-//! ([`step_check::part21`] follows its placements). Only geometry placed in a way that
-//! cannot be followed, such as a mapped item, leaves them reported as skipped rather
-//! than passed.
+//! The checks against the text are made where the file's assembly puts each
+//! component ([`step_check::part21`] follows its placements). Only geometry placed
+//! in a way that cannot be followed, such as a mapped item, leaves them reported as
+//! skipped rather than passed.
 //!
-//! Another kernel's mesh can be put through the same checks with
+//! Another kernel's mesh can be put through the text's checks with
 //! [`load_step_with`].
-//! A shape that is ogeom's already, and never was a file, is tessellated the same
-//! way by [`crate::native`].
 //!
 //! # Faces
 //!
-//! Every triangle keeps the B-rep face it was tessellated from, numbered in the
-//! order the kernel explores the shape's faces, so the result is a [`Body`] whose
-//! faces are the file's own. That order depends only on the file, not on the
-//! tessellation, so a face keeps its number when the tolerance changes.
+//! Every triangle keeps the B-rep face it was meshed from, numbered in the order
+//! the file lists each body's faces, so the result is a [`Body`] whose faces are
+//! the file's own. That order depends only on the file, not on the mesh, so a face
+//! keeps its number when the tolerance changes.
 //!
-//! Each face also keeps the surface ogeom says it lies on, and each edge the
-//! curves ogeom says it runs along ([`camcraft_geom::topology::exact`]), beside
+//! Each face also keeps the surface the kernel reads for it, and each edge the
+//! curves the kernel reads for it ([`camcraft_geom::topology::exact`]), beside
 //! the shapes fitted to the triangles. A mesh from another kernel, through
 //! [`load_step_with`], has the fit alone.
 //!
@@ -68,29 +78,26 @@ use std::path::Path;
 
 use camcraft_geom::mesh::MeshError;
 use camcraft_geom::topology::{Body, TopologyError};
-use glam::{DVec3, dvec3};
-use ogeom_core::Tolerances;
-use ogeom_geom::{Surface, SurfaceKind, project_on_surface, project_on_surface_from};
-use ogeom_math::Point;
-use ogeom_mesh::{Deflection, face_meshes_for};
-use ogeom_topo::{Filter, Model, NodeData, Shape, ShapeType, Triangulation, explore};
+use glam::DVec3;
+use rayon::prelude::*;
+use solidcore_record::brep::{self, Surface};
+use solidcore_step::assembly::Solid;
 use step_check::Problem;
 use step_check::part21::{self, LengthUnit, Part21Error};
 pub use step_check::{FileCheck, KernelMesh};
 
-use crate::exact::{Brep, Matching, attach};
+use crate::exact::{self, Brep, Matching, attach};
+use crate::face::FaceMesh;
+use crate::measure::{Measure, OnSurface, edge_deviation, stand_off};
+use crate::solid::{self, KERNEL, Meshed, Piece};
 use crate::weld::Welder;
 
-/// The kernel's tolerances for a model in millimetres, which is what ogeom builds
-/// whatever the file's unit.
-const MILLIMETRES: Tolerances = Tolerances::millimetres();
-
-/// ogeom's chord, as a part of the tolerance asked for. The chord bounds how far
-/// an edge's polyline strays from its curve, but a face's triangles can stand
-/// further off a doubly curved surface: step-conformance measured ogeom 0.10.0 up
-/// to 3.1 times its chord off the freeform panel's exact shape. Meshed at a third,
-/// every part there and the private sculpted panel landed within 1.04 times the
-/// tolerance, where OpenCascade reaches 1.3 times (3.4 on the bowl). See
+/// The kernel's chord, as a part of the tolerance asked for. The chord bounds
+/// how far the kernel aims to keep its triangles and edges from the surfaces and
+/// curves, but a face's triangles can stand further off a doubly curved surface
+/// than a mesher aims for: step-conformance measured a kernel up to 3.1 times its
+/// chord off the freeform panel's exact shape. Meshed at a third, every face is
+/// then measured against the tolerance itself ([`crate::measure`]). See
 /// `docs/decisions/0001-step-backend.md`.
 const CHORD_PER_TOLERANCE: f64 = 1.0 / 3.0;
 
@@ -165,12 +172,34 @@ pub enum StepError {
     FinerThanFile {
         /// Which file.
         path: String,
-        /// The face, in the kernel's order.
+        /// The face, in the file's order.
         face: usize,
         /// How far the file's edges round it lie off its surface, in millimetres.
         edges: f64,
         /// The accuracy the file states, in millimetres.
         accuracy: f64,
+        /// The tessellation tolerance asked for, in millimetres.
+        tolerance: f64,
+    },
+    /// The kernel stopped short of the tolerance asked for on a face, at a limit
+    /// of its own on how many points it gives one face, and the face lies
+    /// further off its surface than the tolerance: the file reads only at a
+    /// coarser one.
+    #[error(
+        "{path}: {kernel} could mesh face {face} only to {off:.4} mm of its surface, \
+         more than the {tolerance} mm asked for: it stops at its own limit on the \
+         points one face may have, so the file reads only at a coarser tolerance"
+    )]
+    KernelLimit {
+        /// Which file.
+        path: String,
+        /// Which kernel.
+        kernel: &'static str,
+        /// The face, in the file's order.
+        face: usize,
+        /// How far off its surface the face's triangles lie, as measured, in
+        /// millimetres.
+        off: f64,
         /// The tessellation tolerance asked for, in millimetres.
         tolerance: f64,
     },
@@ -289,25 +318,24 @@ pub fn step_bodies(path: impl AsRef<Path>) -> Result<Vec<StepBody>, StepError> {
 pub fn read_step_bodies(name: &str, bytes: &[u8]) -> Result<Vec<StepBody>, StepError> {
     let kernel = |detail: String| StepError::Kernel {
         path: name.to_string(),
-        kernel: "ogeom",
+        kernel: KERNEL,
         detail,
     };
     let text = String::from_utf8_lossy(bytes);
-    let read = read_file(&text).map_err(|r| kernel(r.to_string()))?;
-    let model = read.import.document.model();
+    let read = solid::read(&text).map_err(kernel)?;
     read.bodies
         .iter()
         .map(|piece| {
-            let bounds = ogeom_algo::tight_bounds(model, &piece.shape, MILLIMETRES)
-                .map_err(|e| kernel(e.to_string()))?;
-            let (Some(lo), Some(hi)) = (bounds.low(), bounds.high()) else {
-                return Err(kernel("a body has nothing to bound".into()));
-            };
+            let solid = read
+                .solids
+                .get(piece.solid)
+                .ok_or_else(|| kernel("a body was lost".into()))?;
+            let (min, max) = solid::bounds(solid, piece.place).map_err(kernel)?;
             Ok(StepBody {
                 name: piece.name.clone(),
                 faces: piece.faces.len(),
-                min: dvec3(lo.x, lo.y, lo.z),
-                max: dvec3(hi.x, hi.y, hi.z),
+                min,
+                max,
             })
         })
         .collect()
@@ -352,40 +380,28 @@ fn read_step_matched(
     tolerance: f64,
     body: Option<usize>,
 ) -> Result<(Body, StepReport, Matching), StepError> {
-    let mut finer = None;
+    let mut special = None;
     let mut meshed = None;
-    let result = checked(name, bytes, tolerance, "ogeom", |text, facts| {
+    let result = checked(name, bytes, tolerance, KERNEL, |text, facts| {
         mesh(text, tolerance)
             .map(|(soup, shapes, pieces)| {
                 meshed = Some((shapes, pieces));
                 soup
             })
             .map_err(|refusal| {
-                if let Refusal::OffSurface { face, edges, .. } = refusal
-                    && let Some(accuracy) = facts.accuracy
-                    && edges > tolerance
-                    && edges <= accuracy
-                {
-                    finer = Some((face, edges, accuracy));
-                }
+                special = Special::of(&refusal, facts.accuracy, tolerance);
                 refusal.to_string()
             })
     });
-    let (soup, mut report, brep, pieces) = match (result, finer, meshed) {
-        (Err(StepError::Kernel { path, .. }), Some((face, edges, accuracy)), _) => {
-            return Err(StepError::FinerThanFile {
-                path,
-                face,
-                edges,
-                accuracy,
-                tolerance,
-            });
+    let (soup, mut report, brep, pieces) = match (result, special, meshed) {
+        (Err(StepError::Kernel { path, .. }), Some(special), _) => {
+            return Err(special.error(path, tolerance));
         }
         (Ok((soup, report)), _, Some((brep, pieces))) => (soup, report, brep, pieces),
         (Ok(_), _, None) => {
             return Err(StepError::Faces {
                 path: name.to_string(),
-                detail: "ogeom gave triangles but no faces".into(),
+                detail: format!("{KERNEL} gave triangles but no faces"),
             });
         }
         (Err(e), _, _) => return Err(e),
@@ -411,6 +427,74 @@ fn read_step_matched(
         detail: e.to_string(),
     })?;
     Ok((body, report, matching))
+}
+
+/// Why a face lying off its surface is no failing of the kernel's reading of
+/// the file, but of asking for a finer mesh than can be had.
+#[derive(Debug, Clone, Copy)]
+enum Special {
+    /// The file's own edges round the face lie off its surface by more than
+    /// the tolerance, within the accuracy the file states: no mesh can do
+    /// better than the file. See [`StepError::FinerThanFile`].
+    FinerThanFile {
+        face: usize,
+        edges: f64,
+        accuracy: f64,
+    },
+    /// The kernel stopped short of the tolerance on the face at a limit of its
+    /// own. See [`StepError::KernelLimit`].
+    KernelLimit { face: usize, off: f64 },
+}
+
+impl Special {
+    /// What `refusal` is, for a file that states its geometry to `accuracy`
+    /// meshed to `tolerance`, if it is either.
+    fn of(refusal: &Refusal, accuracy: Option<f64>, tolerance: f64) -> Option<Self> {
+        let Refusal::OffSurface {
+            face,
+            off,
+            edges,
+            capped,
+            ..
+        } = *refusal
+        else {
+            return None;
+        };
+        match accuracy {
+            Some(accuracy) if edges > tolerance && edges <= accuracy => Some(Self::FinerThanFile {
+                face,
+                edges,
+                accuracy,
+            }),
+            // Where the file's own edges stand off, no mesh would do: the
+            // file is at fault, whatever the kernel stopped at.
+            _ => (capped && edges <= tolerance).then_some(Self::KernelLimit { face, off }),
+        }
+    }
+
+    /// The error it is, for the file at `path`.
+    fn error(self, path: String, tolerance: f64) -> StepError {
+        match self {
+            Self::FinerThanFile {
+                face,
+                edges,
+                accuracy,
+            } => StepError::FinerThanFile {
+                path,
+                face,
+                edges,
+                accuracy,
+                tolerance,
+            },
+            Self::KernelLimit { face, off } => StepError::KernelLimit {
+                path,
+                kernel: KERNEL,
+                face,
+                off,
+                tolerance,
+            },
+        }
+    }
 }
 
 /// `piece` as a body of the file, its box that of its triangles in `soup`.
@@ -473,12 +557,24 @@ fn only(soup: &KernelMesh, faces: &Range<usize>) -> KernelMesh {
 pub(crate) enum Refusal {
     /// A face lies further off its surface than the tolerance.
     OffSurface {
-        /// The face, in the kernel's order.
+        /// The face, in the file's order.
         face: usize,
         /// How far off it lies, in millimetres.
         off: f64,
         /// How far the file's own edges round it lie off it, in millimetres.
         edges: f64,
+        /// Whether the kernel says it stopped short of the tolerance on the
+        /// face at a limit of its own.
+        capped: bool,
+        /// The tolerance, in millimetres.
+        tolerance: f64,
+    },
+    /// A face's mesh strays further from its edges than the tolerance.
+    OffEdges {
+        /// The face, in the file's order.
+        face: usize,
+        /// How far it strays, in millimetres.
+        by: f64,
         /// The tolerance, in millimetres.
         tolerance: f64,
     },
@@ -500,6 +596,7 @@ impl std::fmt::Display for Refusal {
                 off,
                 edges,
                 tolerance,
+                ..
             } => {
                 write!(
                     f,
@@ -513,398 +610,297 @@ impl std::fmt::Display for Refusal {
                 }
                 Ok(())
             }
+            Self::OffEdges {
+                face,
+                by,
+                tolerance,
+            } => write!(
+                f,
+                "the mesh of face {face} strays {by:.4} mm from the face's own edges, \
+                 more than {tolerance} mm"
+            ),
             Self::Other(reason) => f.write_str(reason),
         }
     }
 }
 
-/// Read a STEP file's `text` with ogeom and tessellate it to within `tolerance`
-/// millimetres, face by face in ogeom's order of faces, for [`load_step_with`].
+/// Read a STEP file's `text` with SolidCraft's kernel and mesh it to within
+/// `tolerance` millimetres, face by face in the file's order, for
+/// [`load_step_with`].
 ///
-/// ogeom converts the file to millimetres as it reads it, and places every part of
-/// an assembly where the file's product tree puts it. The faces either side of a
-/// B-rep edge are drawn to the same points along it, which the weld relies on.
-/// A face ogeom will not mesh is refused with ogeom's reason, since a face missing
-/// is a hole. A curved face is measured against its surface (see [`stand_off`])
-/// and refused if any of it lies further than `tolerance` off, since that is error
-/// the simulator cannot see.
-pub fn ogeom(text: &str, tolerance: f64) -> Result<KernelMesh, String> {
+/// The kernel converts the file to millimetres as it reads it, and places every
+/// part of an assembly where the file's product tree puts it. The faces either
+/// side of a B-rep edge are drawn to the same points along it, which the weld
+/// relies on. A face the kernel will not mesh is refused with its reason, since
+/// a face missing is a hole; and every face is measured against the file's
+/// surface and edges for it ([`crate::measure`]) and refused if it strays
+/// further than `tolerance`, since that is error the simulator cannot see.
+pub fn solidcore(text: &str, tolerance: f64) -> Result<KernelMesh, String> {
     mesh(text, tolerance)
         .map(|(soup, ..)| soup)
         .map_err(|refusal| refusal.to_string())
 }
 
-/// [`ogeom()`], saying why it refused, with the exact shapes of the faces and
-/// the file's bodies.
+/// [`solidcore()`], saying why it refused, with the exact shapes of the faces
+/// and the file's bodies.
 fn mesh(text: &str, tolerance: f64) -> Result<(KernelMesh, Brep, Vec<Piece>), Refusal> {
-    let read = read_file(text)?;
-    let model = read.import.document.model();
-    let (soup, brep) = mesh_bodies(model, &read.units, tolerance)?;
-    Ok((soup, brep, read.bodies))
-}
-
-/// A STEP file as ogeom read it: what is meshed, and the bodies that is.
-struct Read {
-    /// What ogeom read.
-    import: ogeom_io::StepImport,
-    /// What is meshed, in order: each part where the product tree places it,
-    /// then each body the tree does not reach, as the file states it.
-    units: Vec<Shape>,
-    /// The bodies `units` hold, in the same order.
-    bodies: Vec<Piece>,
-}
-
-/// One body of a file as it is read: see [`StepBody`].
-struct Piece {
-    /// Its shape, where the file puts it.
-    shape: Shape,
-    /// Its name, as [`StepBody::name`].
-    name: Option<String>,
-    /// Its faces, by their numbers in the whole file.
-    faces: Range<usize>,
-}
-
-/// Read a STEP file's `text` with ogeom, and find its bodies.
-fn read_file(text: &str) -> Result<Read, Refusal> {
-    let import = ogeom_io::read_step(text, MILLIMETRES).map_err(|e| e.to_string())?;
-    let document = &import.document;
-    let model = document.model();
-
-    // Every part where the product tree places it, then any body the tree does not
-    // reach, as the file states it; each with the name of the product it places.
-    let mut units: Vec<(Shape, Option<String>)> = Vec::new();
-    for root in document.roots() {
-        for occurrence in document.occurrences_of(root).map_err(|e| e.to_string())? {
-            let product = occurrence.path.rsplit('/').next().map(str::to_string);
-            units.push((occurrence.shape, product));
-        }
-    }
-    let mut reached = std::collections::BTreeSet::new();
-    for (unit, _) in &units {
-        reached.extend(faces_of(model, unit)?.iter().map(Shape::node));
-    }
-    for body in import.solids.iter().chain(&import.shells) {
-        if faces_of(model, body)?
-            .iter()
-            .any(|f| !reached.contains(&f.node()))
-        {
-            units.push((body.clone(), None));
-        }
-    }
-
-    // A body's own name, from the file's text: the solids and the surface
-    // models are read in the order of their numbers, and so named. Where the
-    // count is not the kernel's, no name is given rather than a wrong one.
-    let names = part21::body_names(text).map_err(|e| e.to_string())?;
-    let own = |list: &[Shape], said: &[String]| -> Vec<(Shape, String)> {
-        if list.len() != said.len() {
-            return Vec::new();
-        }
-        list.iter().cloned().zip(said.iter().cloned()).collect()
-    };
-    let mut own_names = own(&import.solids, &names.solids);
-    own_names.extend(own(&import.shells, &names.shells));
-    let named = |shape: &Shape| {
-        own_names
-            .iter()
-            .find(|(s, _)| s.node() == shape.node())
-            .map(|(_, n)| n.trim().to_string())
-            .filter(|n| !n.is_empty())
-    };
-
-    let mut bodies = Vec::new();
-    let mut face = 0;
-    for (unit, product) in &units {
-        let whole = faces_of(model, unit)?.len();
-        let mut pieces = Vec::new();
-        for shape in leaves(model, unit)? {
-            let faces = faces_of(model, &shape)?.len();
-            if faces > 0 {
-                pieces.push((shape, faces));
-            }
-        }
-        if pieces.iter().map(|(_, n)| n).sum::<usize>() != whole {
-            return Err(Refusal::Other(
-                "the file's bodies do not hold all its faces".into(),
-            ));
-        }
-        // A product's name is the body's where it is all the product holds,
-        // and where the file has products to name: without them, ogeom names
-        // its own.
-        let alone = (pieces.len() == 1 && names.products)
-            .then(|| product.clone())
-            .flatten()
-            .map(|n| n.trim().to_string())
-            .filter(|n| !n.is_empty());
-        for (shape, n) in pieces {
-            bodies.push(Piece {
-                name: named(&shape).or_else(|| alone.clone()),
-                faces: face..face + n,
-                shape,
-            });
-            face += n;
-        }
-    }
-    Ok(Read {
-        import,
-        units: units.into_iter().map(|(u, _)| u).collect(),
-        bodies,
-    })
-}
-
-/// The bodies `shape` holds, in the order its faces are explored: itself, or
-/// for a compound, each thing in it that is not a compound itself.
-fn leaves(model: &Model, shape: &Shape) -> Result<Vec<Shape>, String> {
-    let mut out = Vec::new();
-    let mut stack = vec![shape.clone()];
-    while let Some(s) = stack.pop() {
-        if model.kind_of(&s).map_err(|e| e.to_string())? == ShapeType::Compound {
-            let children = model.children_of(&s).map_err(|e| e.to_string())?;
-            stack.extend(children.into_iter().rev());
-        } else {
-            out.push(s);
-        }
-    }
-    Ok(out)
-}
-
-/// Tessellate `bodies` of `model` to within `tolerance` millimetres, face by
-/// face in ogeom's order of faces, each face measured against its surface: what
-/// [`mesh`] does with a STEP file's bodies, and [`crate::native`] with shapes
-/// that never were a file. The faces' exact shapes come with it, in the same
-/// order.
-pub(crate) fn mesh_bodies(
-    model: &Model,
-    bodies: &[Shape],
-    tolerance: f64,
-) -> Result<(KernelMesh, Brep), Refusal> {
-    let deflection = Deflection {
-        chord: tolerance * CHORD_PER_TOLERANCE,
-        ..Deflection::default()
-    };
+    let read = solid::read(text)?;
     let mut out = KernelMesh::default();
     let mut brep = Brep::new(tolerance);
     let mut faces_from = Vec::new();
-    for body in bodies {
-        let (faces, _) = face_meshes_for(model, body, deflection, None, MILLIMETRES)
-            .map_err(|e| e.to_string())?;
-        for (shape, piece) in faces {
-            let face = out.face_triangles.len();
-            let mut mesh = piece.map_err(|e| format!("face {face} would not mesh: {e}"))?;
-            let measured = |mesh: &Triangulation| {
-                stand_off(model, &shape, mesh, tolerance, Measure::Triangles)
-                    .map_err(|e| format!("face {face} could not be measured: {e}"))
+    let mut planes = Vec::new();
+    // Each solid meshed and measured once, where the file states it, however
+    // many times the product tree places it.
+    let mut meshed: Vec<Option<Meshed>> = read.solids.iter().map(|_| None).collect();
+    for piece in &read.bodies {
+        let (Some(solid), Some(slot)) = (read.solids.get(piece.solid), meshed.get_mut(piece.solid))
+        else {
+            continue;
+        };
+        if slot.is_none() {
+            *slot = Some(measured(solid, tolerance, piece.faces.start)?);
+        }
+        let Some(m) = slot.as_ref() else {
+            continue;
+        };
+        let place = piece.place;
+        // A placement that mirrors the part turns its triangles inside out.
+        let mirrors = place.matrix3.determinant() < 0.0;
+        let edges: Vec<Option<usize>> = solid
+            .brep
+            .edges
+            .iter()
+            .zip(&m.edges)
+            .map(|(edge, drawn)| {
+                let drawn = drawn.as_ref()?;
+                brep.add_edge(
+                    exact::curve_of(edge, place),
+                    drawn.iter().map(|&p| place.transform_point3(p)).collect(),
+                )
+            })
+            .collect();
+        let forward = solid::forward(&solid.brep);
+        for (f, (face, mesh)) in solid.brep.faces.iter().zip(&m.faces).enumerate() {
+            let base = out.vertices.len();
+            out.vertices
+                .extend(mesh.positions.iter().map(|&p| place.transform_point3(p)));
+            out.indices
+                .extend(mesh.triangles.iter().flat_map(|&[a, b, c]| {
+                    let t = if mirrors { [a, c, b] } else { [a, b, c] };
+                    t.map(|i| base + i as usize)
+                }));
+            out.face_triangles.push(mesh.triangles.len());
+            faces_from.push(base);
+            planes.push(matches!(
+                face.surface,
+                Surface::Plane { .. } | Surface::PlaneThrough { .. }
+            ));
+            let forward = forward.get(f).copied().unwrap_or(true);
+            let bounding = solid::edges_of(face)
+                .into_iter()
+                .filter(|&(_, seam)| !seam)
+                .filter_map(|(e, _)| edges.get(e).copied().flatten())
+                .collect();
+            brep.add_face(exact::surface_of(face, forward, mesh, place), bounding);
+        }
+    }
+    snap_shared_points(&mut out.vertices, &faces_from, &planes);
+    Ok((out, brep, read.bodies))
+}
+
+/// `solid` meshed by the kernel to within `tolerance` millimetres, every face
+/// measured against the file's surface and edges for it, its faces numbered in
+/// the file from `first`; a face that strays further than `tolerance` is
+/// refused. A cylinder or cone is meshed again from its rim alone where that
+/// keeps to the tolerance ([`crate::ruled`]).
+fn measured(solid: &Solid, tolerance: f64, first: usize) -> Result<Meshed, Refusal> {
+    let Meshed {
+        faces,
+        edges,
+        capped,
+    } = solid::mesh(solid, tolerance * CHORD_PER_TOLERANCE, tolerance, first)?;
+    // Each face on its own, many at once; the first refusal in the file's
+    // order is the one given, whichever face was measured first.
+    let measured: Vec<Result<FaceMesh, Refusal>> = solid
+        .brep
+        .faces
+        .par_iter()
+        .zip(faces)
+        .enumerate()
+        .map(|(f, (face, mesh))| {
+            let on = Measuring {
+                number: first + f,
+                tolerance,
+                capped: capped.contains_key(&f),
+                edges: &edges,
+            };
+            on.face(face, mesh)
+        })
+        .collect();
+    Ok(Meshed {
+        faces: measured.into_iter().collect::<Result<_, _>>()?,
+        edges,
+        capped,
+    })
+}
+
+/// What [`measured`] measures one face with.
+struct Measuring<'a> {
+    /// The face's number in the file.
+    number: usize,
+    /// The tolerance, in millimetres.
+    tolerance: f64,
+    /// Whether the kernel says it stopped short of the tolerance on the face
+    /// at a limit of its own.
+    capped: bool,
+    /// The solid's edges, drawn.
+    edges: &'a [Option<Vec<DVec3>>],
+}
+
+impl Measuring<'_> {
+    /// `mesh` of `face`, measured: in fewer triangles where it is a cylinder
+    /// or cone and they hold to the tolerance, or refused.
+    fn face(&self, face: &brep::Face, mut mesh: FaceMesh) -> Result<FaceMesh, Refusal> {
+        let (number, tolerance) = (self.number, self.tolerance);
+        let unmeasured =
+            |e: String| Refusal::Other(format!("face {number} could not be measured: {e}"));
+        if !matches!(
+            face.surface,
+            Surface::Plane { .. } | Surface::PlaneThrough { .. }
+        ) {
+            // A surface with no parameters of its own is its NURBS form.
+            let own = match (&face.surface, &face.nurbs) {
+                (
+                    Surface::BallPatch { .. } | Surface::Blend { .. } | Surface::Sweep { .. },
+                    Some(n),
+                ) => n,
+                (s, _) => s,
+            };
+            let surface = OnSurface::new(own).map_err(unmeasured)?;
+            let off = |mesh: &FaceMesh| {
+                stand_off(&surface, mesh, tolerance, Measure::Triangles).map_err(unmeasured)
             };
             // A ruled face in fewer triangles, where they hold to the surface.
-            let fewer = is_ruled(model, &shape)
-                .then(|| crate::ruled::from_boundary(&mesh))
-                .flatten()
-                .map(|triangles| Triangulation {
-                    triangles,
-                    ..mesh.clone()
-                });
-            let off = match fewer {
-                Some(fewer) => match measured(&fewer)? {
-                    off if off <= tolerance => {
-                        mesh = fewer;
-                        off
-                    }
-                    _ => measured(&mesh)?,
-                },
-                None => measured(&mesh)?,
+            let fewer = match &face.surface {
+                Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => {
+                    let (origin, x, y) = (
+                        DVec3::from_array(frame.origin),
+                        DVec3::from_array(frame.x_axis),
+                        DVec3::from_array(frame.y_axis),
+                    );
+                    crate::ruled::unrolled(&mesh, origin, x.cross(y).normalize())
+                        .and_then(|flat| crate::ruled::from_boundary(&flat))
+                        .map(|triangles| FaceMesh {
+                            triangles,
+                            ..mesh.clone()
+                        })
+                }
+                _ => None,
             };
-            if off > tolerance {
+            let worst = match fewer {
+                Some(fewer) => match off(&fewer)? {
+                    within if within <= tolerance => {
+                        mesh = fewer;
+                        within
+                    }
+                    _ => off(&mesh)?,
+                },
+                None => off(&mesh)?,
+            };
+            if worst > tolerance {
                 // Whether the file's own edges stand off too, which no mesh can mend.
-                let edges = stand_off(model, &shape, &mesh, tolerance, Measure::Rim)
-                    .map_err(|e| format!("face {face} could not be measured: {e}"))?;
+                let edges =
+                    stand_off(&surface, &mesh, tolerance, Measure::Rim).map_err(unmeasured)?;
                 return Err(Refusal::OffSurface {
-                    face,
-                    off,
+                    face: number,
+                    off: worst,
                     edges,
+                    capped: self.capped,
                     tolerance,
                 });
             }
-            let base = out.vertices.len();
-            out.vertices
-                .extend(mesh.positions.iter().map(|p| dvec3(p.x, p.y, p.z)));
-            out.indices
-                .extend(mesh.triangles.iter().flatten().map(|&i| base + i as usize));
-            out.face_triangles.push(mesh.triangles.len());
-            faces_from.push(base);
-            brep.add_face(model, &shape, &mesh);
         }
+        let mut lines = Vec::new();
+        let mut seams = Vec::new();
+        for (e, seam) in solid::edges_of(face) {
+            let line = self
+                .edges
+                .get(e)
+                .and_then(Option::as_deref)
+                .ok_or_else(|| unmeasured(format!("its edge {e} could not be drawn")))?;
+            lines.push(line);
+            seams.push(seam);
+        }
+        let by = edge_deviation(&mesh, &lines, &seams, tolerance);
+        if by > tolerance {
+            return Err(Refusal::OffEdges {
+                face: number,
+                by,
+                tolerance,
+            });
+        }
+        Ok(mesh)
     }
-    snap_shared_points(&mut out.vertices, &faces_from);
-    Ok((out, brep))
 }
 
 /// How far apart two faces' copies of one point can be, in millimetres, and still
 /// be taken for the same point. See [`snap_shared_points`].
-const SAME_POINT: f64 = 1e-9;
+pub(crate) const SAME_POINT: f64 = 1e-9;
 
 /// Give the faces' copies of a point they share the very same coordinates.
 ///
-/// The weld joins faces only where their points are bit-for-bit equal, and ogeom
-/// sometimes works out a B-rep vertex once for each face it bounds: on `sled_base`
-/// one face's corners come out 1e-14 mm from its neighbours', which leaves the
-/// solid open along that face. So a point within [`SAME_POINT`] of a point of an
-/// earlier face takes that point's coordinates. The finest tolerance camcraft
-/// meshes to is millions of times that, so no two points of the part that are
-/// really distinct are joined; points within one face are left as ogeom gave them.
+/// The weld joins faces only where their points are bit-for-bit equal, and a
+/// kernel may work out a B-rep vertex once for each face it bounds: ogeom, the
+/// kernel camcraft read STEP with before, put one face's corners on `sled_base`
+/// 1e-14 mm from its neighbours', and SolidCraft's kernel works a point of an
+/// edge out on each face's surface, a rounding apart. So a point within
+/// [`SAME_POINT`] of a point of a face taken before it takes that point's
+/// coordinates. The finest tolerance camcraft meshes to is millions of times
+/// that, so no two points of the part that are really distinct are joined;
+/// points within one face are left as the kernel gave them.
+///
+/// The faces `first` says are taken first, in order, then the rest: a plane's
+/// points lie on it exactly (`solid::mesh`), and its neighbours' copies of its
+/// rim take them, so that a level face's points all have its very height.
 ///
 /// `faces_from` is the index of each face's first vertex, in order.
-fn snap_shared_points(vertices: &mut [DVec3], faces_from: &[usize]) {
+fn snap_shared_points(vertices: &mut [DVec3], faces_from: &[usize], first: &[bool]) {
     let cell = |p: DVec3| (p / SAME_POINT).floor().as_i64vec3().to_array();
     let mut seen: std::collections::BTreeMap<[i64; 3], Vec<(DVec3, usize)>> =
         std::collections::BTreeMap::new();
-    let mut face = 0;
-    for (i, v) in vertices.iter_mut().enumerate() {
-        while faces_from.get(face + 1).is_some_and(|&next| next <= i) {
-            face += 1;
-        }
-        let [x, y, z] = cell(*v);
-        let earlier = (-1..=1)
-            .flat_map(|dx| {
-                (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [x + dx, y + dy, z + dz]))
-            })
-            .filter_map(|key| seen.get(&key))
-            .flatten()
-            .find(|&&(p, f)| f != face && p.distance(*v) <= SAME_POINT);
-        match earlier {
-            Some(&(p, _)) => *v = p,
-            None => seen.entry([x, y, z]).or_default().push((*v, face)),
-        }
-    }
-}
-
-/// How far, at most, `mesh` lies off the surface of `face`, in millimetres: the
-/// distance to the surface from every triangle's middle and every side's
-/// midpoint, each projected onto the surface from the parameters ogeom gives the
-/// triangle's corners. A plane's triangles lie on it exactly. Distances up to
-/// `tolerance` are taken from the nearest foot to that guess; one beyond it is
-/// looked for over the whole surface before it counts.
-///
-/// ogeom says whether a face met the chord it was asked for, but measures only the
-/// middles, and holds them to that chord rather than to camcraft's tolerance, which
-/// is three times it (see [`CHORD_PER_TOLERANCE`]). The sides are measured too, so
-/// that a stretch ogeom drew coarser than asked, at a cap on its steps, is seen.
-///
-/// With [`Measure::Rim`], only the vertices round the mesh's rim are measured
-/// instead. They lie on the file's edges, so this is how far the file's own
-/// edges stand off the face's surface, which no mesh can do better than.
-fn stand_off(
-    model: &Model,
-    face: &Shape,
-    mesh: &Triangulation,
-    tolerance: f64,
-    measure: Measure,
-) -> Result<f64, String> {
-    let Some(NodeData::Face(data)) = model.node(face).map(|n| n.data()) else {
-        return Err("it is not a face of the model".into());
+    let count = vertices.len();
+    let span = |face: usize| {
+        let from = faces_from.get(face).copied().unwrap_or(count);
+        let to = faces_from.get(face + 1).copied().unwrap_or(count);
+        from..to.max(from)
     };
-    let Some(surface) = model.geometry().surface(data.surface) else {
-        return Err("its surface is not in the model".into());
-    };
-    if matches!(surface.kind(), SurfaceKind::Plane) {
-        return Ok(0.0);
-    }
-    if mesh.parameters.len() != mesh.positions.len() {
-        return Err("its vertices carry no surface parameters".into());
-    }
-    let placement = face.transform(model.datums()).map_err(|e| e.to_string())?;
-    let to_surface = placement.inverse().map_err(|e| e.to_string())?;
-    let at = |i: u32| -> Result<(DVec3, (f64, f64)), String> {
-        let i = i as usize;
-        match (mesh.positions.get(i), mesh.parameters.get(i)) {
-            (Some(p), Some(&uv)) => Ok((dvec3(p.x, p.y, p.z), uv)),
-            _ => Err(format!(
-                "a triangle names vertex {i}, which it does not have"
-            )),
-        }
-    };
-    // How far `p` is from the surface, starting from parameters near its foot.
-    // From a poor guess, such as beside a cone's apex, where a vertex's `u` is
-    // any at all, Newton can stop short of the nearest foot; so a distance over
-    // the tolerance is looked for again over the whole surface before it counts.
-    let off = |p: DVec3, guess: (f64, f64)| -> Result<f64, String> {
-        let target = to_surface.apply(Point::new(p.x, p.y, p.z));
-        let distance = |foot: Point| {
-            let foot = placement.apply(foot);
-            dvec3(foot.x, foot.y, foot.z).distance(p)
-        };
-        let near = project_on_surface_from(surface, target, guess, MILLIMETRES)
-            .map_err(|e| e.to_string())?;
-        let d = distance(near.point);
-        if d <= tolerance {
-            return Ok(d);
-        }
-        let anywhere =
-            project_on_surface(surface, target, 16, MILLIMETRES).map_err(|e| e.to_string())?;
-        Ok(d.min(distance(anywhere.point)))
-    };
-    let mid = |a: (f64, f64), b: (f64, f64)| ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
-
-    let mut worst: f64 = 0.0;
-    if measure == Measure::Rim {
-        // A side of one triangle alone runs along the rim.
-        let mut sides: std::collections::BTreeMap<(u32, u32), usize> =
-            std::collections::BTreeMap::new();
-        for t in &mesh.triangles {
-            for (p, q) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
-                *sides.entry((p.min(q), p.max(q))).or_default() += 1;
+    let early = |face: usize| first.get(face).copied().unwrap_or(false);
+    let order = (0..faces_from.len())
+        .filter(|&f| early(f))
+        .chain((0..faces_from.len()).filter(|&f| !early(f)));
+    for face in order {
+        for v in vertices.get_mut(span(face)).unwrap_or_default() {
+            let [x, y, z] = cell(*v);
+            let earlier = (-1..=1)
+                .flat_map(|dx| {
+                    (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [x + dx, y + dy, z + dz]))
+                })
+                .filter_map(|key| seen.get(&key))
+                .flatten()
+                .find(|&&(p, f)| f != face && p.distance(*v) <= SAME_POINT);
+            match earlier {
+                Some(&(p, _)) => *v = p,
+                None => seen.entry([x, y, z]).or_default().push((*v, face)),
             }
         }
-        let rim: std::collections::BTreeSet<u32> = sides
-            .into_iter()
-            .filter(|&(_, n)| n == 1)
-            .flat_map(|((p, q), _)| [p, q])
-            .collect();
-        for i in rim {
-            let (p, uv) = at(i)?;
-            worst = worst.max(off(p, uv)?);
-        }
-        return Ok(worst);
     }
-    for t in &mesh.triangles {
-        let [(a, ua), (b, ub), (c, uc)] = [at(t[0])?, at(t[1])?, at(t[2])?];
-        for ((p, up), (q, uq)) in [((a, ua), (b, ub)), ((b, ub), (c, uc)), ((c, uc), (a, ua))] {
-            worst = worst.max(off((p + q) / 2.0, mid(up, uq))?);
-        }
-        let middle = ((ua.0 + ub.0 + uc.0) / 3.0, (ua.1 + ub.1 + uc.1) / 3.0);
-        worst = worst.max(off((a + b + c) / 3.0, middle)?);
-    }
-    Ok(worst)
-}
-
-/// What [`stand_off`] measures.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Measure {
-    /// The middles of the triangles and of their sides.
-    Triangles,
-    /// The vertices round the mesh's rim, on the file's edges.
-    Rim,
-}
-
-/// Whether `face` lies on a cylinder or a cone, ruled by straight lines: see
-/// [`crate::ruled`].
-fn is_ruled(model: &Model, face: &Shape) -> bool {
-    let Some(NodeData::Face(data)) = model.node(face).map(|n| n.data()) else {
-        return false;
-    };
-    model
-        .geometry()
-        .surface(data.surface)
-        .is_some_and(|s| matches!(s.kind(), SurfaceKind::Cylinder | SurfaceKind::Cone))
-}
-
-fn faces_of(model: &Model, shape: &Shape) -> Result<Vec<Shape>, String> {
-    explore(model, shape, Filter::OfType(ShapeType::Face)).map_err(|e| e.to_string())
 }
 
 /// [`load_step`] with the kernel's half supplied: `kernel` reads the file's
 /// text and tessellates it to within `tolerance` millimetres, given what the
 /// file says independently (its unit, for a kernel that ignores units). The result
-/// faces the same checks ogeom's does, and comes back as camcraft uses it.
+/// faces the same checks against the file's text as SolidCraft's kernel's does, and
+/// comes back as camcraft uses it.
 pub fn load_step_with(
     path: impl AsRef<Path>,
     tolerance: f64,
@@ -1008,20 +1004,20 @@ fn welded(
 
 /// A kernel's triangles as one body, and what the weld counted. See
 /// [`weld_faces`].
-pub(crate) struct Welded {
+struct Welded {
     /// The body, its faces the kernel's.
-    pub(crate) body: Body,
+    body: Body,
     /// Triangles the kernel produced.
-    pub(crate) triangles: u64,
+    triangles: u64,
     /// Triangles dropped because corners coincided.
-    pub(crate) degenerate: u64,
+    degenerate: u64,
     /// Vertices after welding.
-    pub(crate) vertices: u64,
+    vertices: u64,
 }
 
 /// Why [`weld_faces`] made no body.
 #[derive(Debug)]
-pub(crate) enum WeldError {
+enum WeldError {
     /// The triangles could not be matched to their faces.
     Faces(String),
     /// No triangle was left.
@@ -1032,8 +1028,8 @@ pub(crate) enum WeldError {
 
 /// Weld a kernel's triangles into one [`Body`] whose faces are the kernel's, in
 /// its order: what [`load_step_with`] does once the mesh has passed its file's
-/// checks, and [`crate::native`] with a shape that has no file.
-pub(crate) fn weld_faces(soup: &KernelMesh) -> Result<Welded, WeldError> {
+/// checks.
+fn weld_faces(soup: &KernelMesh) -> Result<Welded, WeldError> {
     let face_count = u32::try_from(soup.face_triangles.len()).map_err(|_| {
         WeldError::Faces(format!("{} faces is too many", soup.face_triangles.len()))
     })?;
@@ -1085,13 +1081,14 @@ pub(crate) fn weld_faces(soup: &KernelMesh) -> Result<Welded, WeldError> {
 )]
 mod tests {
     use super::*;
+    use glam::dvec3;
 
     const HINGE: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../fixtures/step/hinge_jig.step"
     );
 
-    /// ogeom's mesh of the hinge jig, handed back as another kernel would.
+    /// SolidCraft's kernel's mesh of the hinge jig, handed back as another kernel would.
     fn hinge_from_another_kernel() -> KernelMesh {
         let (body, _) = load_step(HINGE, 0.01).unwrap();
         let mesh = body.mesh();
@@ -1183,8 +1180,42 @@ mod tests {
         );
     }
 
-    /// One face's copy of a point a hair from another face's takes its coordinates;
-    /// points of one face, and points of two faces further apart, stay as they are.
+    /// A face off its surface is the file's fault where the file's own edges
+    /// stand off it within the accuracy it states, the kernel's limit where the
+    /// kernel says it stopped short and the edges do not stand off, and
+    /// neither otherwise.
+    #[test]
+    fn a_refusal_says_whose_it_is() {
+        let off = |edges: f64, capped: bool| Refusal::OffSurface {
+            face: 3,
+            off: 0.015,
+            edges,
+            capped,
+            tolerance: 0.0025,
+        };
+        let of = |r: &Refusal, accuracy| Special::of(r, accuracy, 0.0025);
+        assert!(matches!(
+            of(&off(0.006, true), Some(0.01)),
+            Some(Special::FinerThanFile { face: 3, .. })
+        ));
+        assert!(matches!(
+            of(&off(0.001, true), Some(0.01)),
+            Some(Special::KernelLimit { face: 3, .. })
+        ));
+        assert!(matches!(
+            of(&off(0.001, true), None),
+            Some(Special::KernelLimit { face: 3, .. })
+        ));
+        assert!(of(&off(0.001, false), Some(0.01)).is_none());
+        // Edges off further than the file claims: the file is at fault, and
+        // nothing excuses it.
+        assert!(of(&off(0.02, true), Some(0.01)).is_none());
+        assert!(of(&Refusal::Other("no".into()), Some(0.01)).is_none());
+    }
+
+    /// One face's copy of a point a hair from another face's takes its coordinates,
+    /// the coordinates of the face taken first; points of one face, and points of
+    /// two faces further apart, stay as they are.
     #[test]
     fn faces_copies_of_a_point_are_joined() {
         let p = dvec3(1.016, 220.65, 50.8);
@@ -1192,11 +1223,15 @@ mod tests {
         let apart = p + DVec3::X * 1e-6;
         // Face 0 is vertices 0 and 1, face 1 is 2 and 3.
         let mut v = vec![p, p + DVec3::Z, hair, apart];
-        snap_shared_points(&mut v, &[0, 2]);
+        snap_shared_points(&mut v, &[0, 2], &[]);
         assert_eq!(v, [p, p + DVec3::Z, p, apart]);
+        // A face taken first gives its coordinates to the faces before it.
+        let mut v = vec![p, p + DVec3::Z, hair, apart];
+        snap_shared_points(&mut v, &[0, 2], &[false, true]);
+        assert_eq!(v, [hair, p + DVec3::Z, hair, apart]);
         // One face's own points are its own.
         let mut v = vec![p, hair];
-        snap_shared_points(&mut v, &[0]);
+        snap_shared_points(&mut v, &[0], &[]);
         assert_eq!(v, [p, hair]);
     }
 

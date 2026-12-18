@@ -327,7 +327,9 @@ mod tests {
 
     /// A bowl's curved side rises from its floor without reaching a wall: it
     /// is said as a hollow curve, the largest round end that fits it, not as
-    /// where a wall meets the floor.
+    /// where a wall meets the floor. The profile its side is revolved from is
+    /// tightest at a radius of 28.04 mm, measured along the file's own curve;
+    /// ogeom's mesh of it gave about 55.7.
     #[test]
     #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
     fn a_bowls_side_is_a_hollow_curve() {
@@ -340,7 +342,7 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|l| l.starts_with("Tightest hollow curve: radius about 55.7")),
+                .any(|l| l.starts_with("Tightest hollow curve: radius about 28.0")),
             "{lines:#?}"
         );
     }

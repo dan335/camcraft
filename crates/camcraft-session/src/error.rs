@@ -46,9 +46,10 @@ pub enum SessionError {
     /// The STEP file could not be read or did not check out.
     #[error(transparent)]
     Step(#[from] StepError),
-    /// The job's tolerance is finer than the STEP file's own geometry holds.
+    /// The job's tolerance is finer than the STEP file can be read to: finer
+    /// than its own geometry holds, or than the kernel meshes one of its faces.
     #[error("{source}. It reads at a machining tolerance of {least} mm or coarser")]
-    FinerThanFile {
+    TooFine {
         /// What the import said.
         source: StepError,
         /// The finest machining tolerance that reads it, rounded up, in millimetres.

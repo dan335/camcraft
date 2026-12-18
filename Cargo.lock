@@ -780,6 +780,7 @@ dependencies = [
  "ogeom-math",
  "ogeom-mesh",
  "ogeom-topo",
+ "rayon",
  "solidcore",
  "solidcore-convert",
  "solidcore-ops",

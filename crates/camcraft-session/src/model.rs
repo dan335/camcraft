@@ -285,8 +285,12 @@ pub fn load_model(
             let tessellation = tessellation_tolerance(tolerance);
             let (body, report) =
                 read_step_body(&name, &bytes, tessellation, index).map_err(|e| match e {
-                    StepError::FinerThanFile { edges, .. } => SessionError::FinerThanFile {
+                    StepError::FinerThanFile { edges, .. } => SessionError::TooFine {
                         least: round_up(machining_tolerance(edges)),
+                        source: e,
+                    },
+                    StepError::KernelLimit { off, .. } => SessionError::TooFine {
+                        least: round_up(machining_tolerance(off)),
                         source: e,
                     },
                     e => e.into(),
@@ -846,7 +850,7 @@ mod tests {
     #[test]
     fn a_tolerance_finer_than_the_file_names_one_that_reads_it() {
         let err = load_model(&fixture("round_edge_loose_fit.step"), None, None, 0.01);
-        let Err(SessionError::FinerThanFile { least, .. }) = &err else {
+        let Err(SessionError::TooFine { least, .. }) = &err else {
             panic!("expected the file to be too coarse, got {:?}", err.err());
         };
         assert!((least - 0.03).abs() < 1e-12, "{least}");

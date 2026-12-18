@@ -1,4 +1,4 @@
-//! Model import for camcraft: STL, STEP and ogeom's own shapes to triangle meshes.
+//! Model import for camcraft: STL and STEP to triangle meshes.
 //!
 //! Position in the dependency DAG: **leaf consumer**. Depends on `camcraft-geom`, and
 //! on `step-check`, which holds the checks of a STEP import against its file;
@@ -11,8 +11,10 @@
 //! are drawn in.
 
 mod exact;
-pub mod native;
+mod face;
+mod measure;
 mod ruled;
+mod solid;
 pub mod step;
 pub mod stl;
 mod weld;

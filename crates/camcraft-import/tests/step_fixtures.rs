@@ -17,8 +17,8 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_geom::topology::{Body, EdgeKind, FaceKind, FaceSource};
-use camcraft_import::step::{FileCheck, StepError, load_step, load_step_with, ogeom};
+use camcraft_geom::topology::{Body, EdgeKind, FaceKind, FaceSource, FaceSurface};
+use camcraft_import::step::{FileCheck, StepError, load_step, load_step_with, solidcore};
 use glam::DVec2;
 use step_check::Problem;
 
@@ -35,19 +35,10 @@ fn check(name: &str, unit: &str, faces: u64, size: [f64; 3], open: usize) {
     check_at(TOLERANCE, name, unit, faces, size, open);
 }
 
+/// The fixture `name` read at `tolerance`: in `unit`, with `faces` faces, its
+/// box `size`, every check against its file passed, no triangle dropped for
+/// want of area, and closed but for `open` edges.
 fn check_at(tolerance: f64, name: &str, unit: &str, faces: u64, size: [f64; 3], open: usize) {
-    check_dropping(tolerance, (name, unit), faces, size, (open, 0));
-}
-
-/// As [`check_at`], with `degenerate` triangles the kernel gives whose
-/// corners coincide, dropped in the weld.
-fn check_dropping(
-    tolerance: f64,
-    (name, unit): (&str, &str),
-    faces: u64,
-    size: [f64; 3],
-    (open, degenerate): (usize, u64),
-) {
     let (body, report) =
         load_step(fixture(name), tolerance).unwrap_or_else(|e| panic!("{name}: {e}"));
     let mesh = body.mesh();
@@ -58,10 +49,7 @@ fn check_dropping(
         FileCheck::Passed,
         "{name}: checks against the file"
     );
-    assert_eq!(
-        report.degenerate, degenerate,
-        "{name}: degenerate triangles"
-    );
+    assert_eq!(report.degenerate, 0, "{name}: degenerate triangles");
     let got = mesh.bounds().unwrap().extent();
     for (axis, (g, want)) in ["X", "Y", "Z"].iter().zip(got.to_array().iter().zip(size)) {
         assert!(
@@ -125,24 +113,21 @@ fn sled_base_mixed_analytic_and_nurbs() {
 ///
 /// The file leaves one hole: its inner floor (`#209`) is bounded inside by a circle
 /// 4.7e-6 mm across on the axis, which no other face closes, where the profile was
-/// revolved to the axis.
-///
-/// Its rim, 188 mm from its axis, needs more than 512 grid steps round at this
-/// tolerance, where ogeom 0.10 stopped and left it 0.0124 mm off
-/// (gilbertorconde/ogeom-rs#216, fixed in 0.11).
+/// revolved to the axis. The kernel draws that circle as a square, and the
+/// topology ends an edge at each of its corners, so the hole is four open edges.
 #[test]
 fn bowl_revolved_millimetre() {
-    check("bowl_01.step", "millimetre", 5, [380.0, 380.0, 20.0], 1);
+    check("bowl_01.step", "millimetre", 5, [380.0, 380.0, 20.0], 4);
 }
 
 /// A disc 200 mm across and 19 thick, its top edge one round of 19 mm: a torus
 /// face wrapping all the way round, with no seam edge, as a STEP file may have.
 /// Generated, so exact.
 ///
-/// The bowl's trouble on a part a third smaller: ogeom 0.10's 512 steps round the
-/// torus ran out before 2π, and the last of the turn stood 0.0153 mm off. A private
-/// part 340 mm across, rounded the same way on a B-spline, stood 0.052 mm off and
-/// could not be opened.
+/// A kernel that bounds the steps it takes round a face stops short on a big
+/// round at a fine tolerance: ogeom, which camcraft read STEP with before,
+/// left the last of this torus's turn 0.0153 mm off, and a user's part 340 mm
+/// across, rounded the same way on a B-spline, 0.052 mm off.
 #[test]
 fn a_round_edge() {
     check("round_edge.step", "millimetre", 3, [200.0, 200.0, 19.0], 0);
@@ -159,20 +144,9 @@ fn ops_block_centimetre() {
 /// Made for camcraft's 2D operations: holes, a round
 /// pocket, slots, V grooves, a pocket with an island and chamfered rims.
 /// Written in centimetres.
-///
-/// ogeom gives it four triangles whose corners coincide, one at the point of
-/// each V groove's end, where a cone's two rulings meet
-/// (gilbertorconde/ogeom-rs#982), which the weld drops; the part still passes
-/// every check against its file. When ogeom stops, this fails: hold it to none.
 #[test]
 fn ops_2d_centimetre() {
-    check_dropping(
-        TOLERANCE,
-        ("ops_2d.step", "centimetre"),
-        51,
-        [140.0, 100.0, 20.0],
-        (0, 4),
-    );
+    check("ops_2d.step", "centimetre", 51, [140.0, 100.0, 20.0], 0);
 }
 
 /// Made for camcraft's Engrave, in centimetres too: a
@@ -186,19 +160,9 @@ fn ops_engrave_centimetre() {
 /// Made for camcraft's 3D finishing, in centimetres: a block with a pocket
 /// whose one wall is drafted, one corner and its floor filleted, a dome on its
 /// floor and a rounded top edge: planes, cylinders, a sphere and a torus.
-///
-/// ogeom gives it one triangle whose corners coincide, which the weld drops,
-/// as it does ops_2d's four; the part still passes every check against its
-/// file. When ogeom stops, this fails: hold it to none.
 #[test]
 fn ops_3d_centimetre() {
-    check_dropping(
-        TOLERANCE,
-        ("ops_3d.step", "centimetre"),
-        19,
-        [60.0, 40.0, 20.0],
-        (0, 1),
-    );
+    check("ops_3d.step", "centimetre", 19, [60.0, 40.0, 20.0], 0);
 }
 
 /// The round edge with its top edge raised 0.006 mm off the torus it bounds, in a
@@ -206,9 +170,7 @@ fn ops_3d_centimetre() {
 /// separately, and a private part's band and the round below it disagreed by
 /// 0.0073 mm along their edge.
 ///
-/// Its edges lie within the tolerance of the torus, so it reads at it. ogeom 0.11.0
-/// drew the seam it adds down the torus in 8 steps whatever the chord, 0.0915 mm
-/// off, and it was refused (gilbertorconde/ogeom-rs#261, fixed in 0.11.2).
+/// Its edges lie within the tolerance of the torus, so it reads at it.
 #[test]
 fn a_loose_fit_reads_within_the_tolerance() {
     check(
@@ -263,6 +225,26 @@ fn a_loose_fit_beyond_the_files_claim_is_not_excused() {
     );
 }
 
+/// Where the kernel stops short of the tolerance at a limit of its own, the
+/// refusal says so, and how close it got: the bowl's revolved face, 380 mm
+/// across, at 0.0025 mm (tangency-labs/solidcraft#34645). At a tolerance
+/// coarser than that it reads.
+#[test]
+fn the_kernels_limit_is_said() {
+    let err = load_step(fixture("bowl_01.step"), 0.0025).unwrap_err();
+    let StepError::KernelLimit { face, off, .. } = &err else {
+        panic!("{err}");
+    };
+    assert_eq!(*face, 1, "{err}");
+    assert!(*off > 0.0025 && *off < 0.0175, "{err}");
+    assert!(
+        err.to_string()
+            .ends_with("so the file reads only at a coarser tolerance"),
+        "{err}"
+    );
+    load_step(fixture("bowl_01.step"), 0.0175).unwrap();
+}
+
 /// Private parts, when this machine has them. Each must load, with its checks
 /// passed or their skipping explained; none may fail.
 /// A cone that comes to a point with no vertex there, as a STEP file may have it. The
@@ -286,8 +268,8 @@ fn a_cone_to_a_point() {
 #[test]
 fn a_face_wrong_inside_the_part_is_refused() {
     let result = load_step_with(fixture("lego_4x2_01.step"), TOLERANCE, "test", |text, _| {
-        let mut k = ogeom(text, TOLERANCE)?;
-        // ogeom gives every face its own vertices, so a face moves alone.
+        let mut k = solidcore(text, TOLERANCE)?;
+        // The kernel gives every face its own vertices, so a face moves alone.
         let (lo, hi) = step_check::part21::bounds(&k.vertices).unwrap();
         let mut first = 0;
         for &n in &k.face_triangles.clone() {
@@ -391,6 +373,37 @@ fn a_planar_part_has_only_planes() {
             "hinge_jig face {i} is not a plane"
         );
     }
+}
+
+/// Every point of a level plane's mesh lies exactly at the plane's height, not
+/// a rounding above or below it: an operation that slices the part at a flat's
+/// height finds crossings wherever a point does not. The block's pockets have
+/// floors meshed with points inside them.
+#[test]
+fn a_level_plane_is_meshed_at_its_height() {
+    let (body, _) = load_step(fixture("ops_block.step"), TOLERANCE).unwrap();
+    let t = body.topology();
+    let mesh = body.mesh();
+    let mut inside = 0;
+    for (i, f) in t.faces().iter().enumerate() {
+        let Some(FaceSurface::Plane { origin, normal }) = &f.surface else {
+            continue;
+        };
+        if normal.z.abs() != 1.0 {
+            continue;
+        }
+        let points: std::collections::BTreeSet<u32> = f
+            .triangles
+            .iter()
+            .flat_map(|&k| mesh.triangles()[k as usize])
+            .collect();
+        inside += points.len();
+        for p in points {
+            let z = mesh.vertices()[p as usize].z;
+            assert_eq!(z, origin.z, "ops_block face {i}: a point at {z}");
+        }
+    }
+    assert!(inside > 1000, "{inside} points on level planes");
 }
 
 /// The rail guide's holes have round rims, and a rim's circle is what a work zero

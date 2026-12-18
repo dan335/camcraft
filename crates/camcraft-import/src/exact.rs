@@ -1,11 +1,11 @@
 //! What the kernel says each face and edge exactly is, carried beside the
 //! triangles ([`camcraft_geom::topology::exact`]).
 //!
-//! Each face's surface is read as ogeom holds it, unwrapped from a trimmed or
-//! offset surface where that leaves a plane, cylinder, cone, sphere or torus,
-//! and placed where the face's shape puts it. Which way is out is the surface's
-//! normal, turned round where the face runs against its surface, as ogeom's own
-//! measuring takes it.
+//! Each face's surface is read from the kernel's record of the file: a plane,
+//! cylinder, cone, sphere or torus as such, anything else by its kind alone,
+//! placed where the product tree puts its body. Which way is out of it is the
+//! natural normal of the surface the face is parameterised on, turned round where
+//! the face's shell uses it the other way, as the record states.
 //!
 //! An edge of the topology is a chain of mesh sides between two faces, and the
 //! mesher does not say which of the file's edges a mesh point lies on, so each
@@ -16,32 +16,17 @@
 //! where several do, as where two of them meet, the one nearest the side's
 //! middle. A chain with a side on none has no exact shape, and its fit stands.
 
-use std::collections::BTreeMap;
-
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::topology::exact::canonical;
 use camcraft_geom::topology::{
     Body, ExactCurve, ExactShapes, FaceSurface, Facing, OtherCurve, OtherSurface, TopologyError,
 };
-use glam::{DVec3, dvec3};
-use ogeom_core::Tolerances;
-use ogeom_geom::{Curve, Surface, SurfaceGeometry, Transformable};
-use ogeom_math::{Point, Transform, Vector};
-use ogeom_mesh::{Deflection, polyline_of_edge};
-use ogeom_topo::{
-    EdgeRepr, Filter, Model, NodeData, Orientation, Shape, ShapeType, Triangulation, explore,
-};
+use glam::{DAffine3, DVec3, dvec3};
+use solidcore::eval::SurfaceEval;
+use solidcore_record::brep::{self, Curve, Frame, Surface};
 
-/// The kernel's tolerances, as [`crate::step`] meshes with.
-const MILLIMETRES: Tolerances = Tolerances::millimetres();
-
-/// How much finer than the tolerance an edge is drawn to measure mesh points
-/// against it: a point on the edge is then never more than a quarter of the
-/// tolerance from the drawing.
-const DRAWN_PER_TOLERANCE: f64 = 0.25;
-
-/// How deeply surfaces wrapped in trimmed and offset surfaces are unwrapped.
-const MOST_WRAPPINGS: usize = 16;
+use crate::face::FaceMesh;
+use crate::measure::at;
 
 /// The faces and edges of the bodies being meshed, as camcraft's shapes, in the
 /// order the faces are meshed.
@@ -51,8 +36,6 @@ pub(crate) struct Brep {
     on: f64,
     faces: Vec<BrepFace>,
     edges: Vec<BrepEdge>,
-    /// Each edge's shape, by its node, to find an edge again from another face.
-    by_node: BTreeMap<u32, Vec<(Shape, usize)>>,
 }
 
 #[derive(Debug)]
@@ -78,28 +61,35 @@ impl Brep {
             on: tolerance,
             faces: Vec::new(),
             edges: Vec::new(),
-            by_node: BTreeMap::new(),
         }
     }
 
-    /// Add `face`, meshed as `mesh`, as the next face. What the kernel cannot
-    /// say about it is left out, never refused: the fit stands for it.
-    pub(crate) fn add_face(&mut self, model: &Model, face: &Shape, mesh: &Triangulation) {
-        let surface = surface(model, face, mesh);
-        let mut edges = Vec::new();
-        let shapes = explore(model, face, Filter::OfType(ShapeType::Edge)).unwrap_or_default();
-        for edge in &shapes {
-            // A seam bounds its face twice, once each way, and never two faces.
-            if shapes.iter().filter(|e| e.is_same(edge)).count() != 1 {
-                continue;
-            }
-            if let Some(e) = self.edge(model, edge)
-                && !edges.contains(&e)
-            {
-                edges.push(e);
-                if let Some(found) = self.edges.get_mut(e) {
-                    found.faces += 1;
-                }
+    /// Add an edge that is `curve`, drawn as `drawn` to well within the
+    /// tolerance of it; its index, or `None` for an edge of no length.
+    pub(crate) fn add_edge(&mut self, curve: ExactCurve, drawn: Vec<DVec3>) -> Option<usize> {
+        let first = *drawn.first()?;
+        if drawn
+            .iter()
+            .all(|p| p.distance(first) <= f64::EPSILON * first.length().max(1.0))
+        {
+            return None;
+        }
+        let drawn = Drawn::new(drawn)?;
+        self.edges.push(BrepEdge {
+            curve,
+            drawn,
+            faces: 0,
+        });
+        Some(self.edges.len() - 1)
+    }
+
+    /// Add the next face: on `surface` where the kernel says what it is, and
+    /// bounded by `edges`, each an index [`Brep::add_edge`] gave, once, and
+    /// no seam.
+    pub(crate) fn add_face(&mut self, surface: Option<FaceSurface>, edges: Vec<usize>) {
+        for &e in &edges {
+            if let Some(edge) = self.edges.get_mut(e) {
+                edge.faces += 1;
             }
         }
         self.faces.push(BrepFace { surface, edges });
@@ -118,52 +108,6 @@ impl Brep {
                 .collect(),
             ..self
         }
-    }
-
-    /// The index of `edge`, added if it is new; `None` for an edge of no
-    /// length or one the kernel cannot draw.
-    fn edge(&mut self, model: &Model, edge: &Shape) -> Option<usize> {
-        let node = edge.node().index();
-        if let Some(&(_, i)) = self
-            .by_node
-            .get(&node)
-            .and_then(|list| list.iter().find(|(s, _)| s.is_same(edge)))
-        {
-            return Some(i);
-        }
-        let NodeData::Edge(data) = model.node(edge)?.data() else {
-            return None;
-        };
-        if data.degenerate {
-            return None;
-        }
-        let Some(EdgeRepr::Curve3d { curve, .. }) = data.curve3d() else {
-            return None;
-        };
-        let geometry = model.geometry().curve(*curve)?;
-        let placement = edge.transform(model.datums()).ok()?;
-        let placed = geometry.transformed(&placement, MILLIMETRES).ok()?;
-        let deflection = Deflection {
-            chord: self.on * DRAWN_PER_TOLERANCE,
-            ..Deflection::default()
-        };
-        let points: Vec<DVec3> = polyline_of_edge(model, edge, deflection, MILLIMETRES)
-            .ok()?
-            .into_iter()
-            .map(at)
-            .collect();
-        let drawn = Drawn::new(points)?;
-        let i = self.edges.len();
-        self.edges.push(BrepEdge {
-            curve: curve_of(&placed),
-            drawn,
-            faces: 0,
-        });
-        self.by_node
-            .entry(node)
-            .or_default()
-            .push((edge.clone(), i));
-        Some(i)
     }
 }
 
@@ -355,214 +299,189 @@ impl Drawn {
     }
 }
 
-/// The surface `face` lies on, placed, with which way is out of it.
-fn surface(model: &Model, face: &Shape, mesh: &Triangulation) -> Option<FaceSurface> {
-    let NodeData::Face(data) = model.node(face)?.data() else {
-        return None;
-    };
-    let own = model.geometry().surface(data.surface)?;
-    let bare = match unwrapped(own) {
-        Ok(bare) => bare,
-        Err(other) => return Some(FaceSurface::Other(other)),
-    };
-    let placement = face.transform(model.datums()).ok()?;
-    let placed = bare.transformed(&placement, MILLIMETRES).ok()?;
-    // How far out of what the surface curves round a point is.
-    let out_of = |p: DVec3| -> DVec3 {
-        match &placed {
-            SurfaceGeometry::Cylinder(c) => {
-                let axis = c.cylinder().axis();
-                (p - at(axis.location)).reject_from(vector(axis.direction.vector()))
-            }
-            SurfaceGeometry::Cone(c) => {
-                let axis = c.cone().axis();
-                (p - at(axis.location)).reject_from(vector(axis.direction.vector()))
-            }
-            SurfaceGeometry::Sphere(s) => p - at(s.sphere().centre()),
-            SurfaceGeometry::Torus(t) => {
-                let torus = t.torus();
-                let centre = at(torus.centre());
-                let axis = vector(torus.axis().direction.vector());
-                let round = (p - centre).reject_from(axis).normalize_or_zero();
-                p - (centre + round * torus.major_radius())
-            }
-            _ => DVec3::ZERO,
+/// A frame of the record placed by `place`: its origin, and its x, y and z.
+fn placed_frame(frame: &Frame, place: DAffine3) -> (DVec3, DVec3, DVec3, DVec3) {
+    let v = |a: [f64; 3]| dvec3(a[0], a[1], a[2]);
+    let (x, y) = (
+        place.transform_vector3(v(frame.x_axis)),
+        place.transform_vector3(v(frame.y_axis)),
+    );
+    (place.transform_point3(v(frame.origin)), x, y, x.cross(y))
+}
+
+/// The surface of `face`, placed by `place`, with which way is out of it: the
+/// natural normal of the surface it is parameterised on, turned round unless
+/// `forward`, read at the middle of the largest of its triangles in `mesh`.
+/// `None` where that cannot be read.
+pub(crate) fn surface_of(
+    face: &brep::Face,
+    forward: bool,
+    mesh: &FaceMesh,
+    place: DAffine3,
+) -> Option<FaceSurface> {
+    let kind = match &face.surface {
+        Surface::Spline { .. } | Surface::RationalSpline { .. } => {
+            return Some(FaceSurface::Other(OtherSurface::BSpline));
         }
+        Surface::PlacedRevolution { .. } => {
+            return Some(FaceSurface::Other(OtherSurface::Revolution));
+        }
+        Surface::Blend { .. } | Surface::Sweep { .. } => {
+            return Some(FaceSurface::Other(OtherSurface::Unknown));
+        }
+        kind => kind,
     };
-    // The mesh point furthest out of it, where which way is out is surest. A
-    // plane is the same way out everywhere.
+    // The middle of the largest triangle, on the surface the face's parameters
+    // are on, and the face's outward normal there.
+    let parametric = face.nurbs.as_ref().unwrap_or(&face.surface);
+    let eval = SurfaceEval::new(&solidcore_convert::surface(parametric).ok()?).ok()?;
     let (_, uv) = mesh
-        .positions
+        .triangles
         .iter()
-        .zip(&mesh.parameters)
-        .map(|(p, uv)| (out_of(at(*p)).length(), *uv))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .or_else(|| matches!(placed, SurfaceGeometry::Plane(_)).then_some((0.0, (0.0, 0.0))))?;
-    let (p, normal) = outward(own, &placement, face, uv)?;
-    let facing = if normal.dot(out_of(p)) >= 0.0 {
-        Facing::Away
-    } else {
-        Facing::Toward
+        .filter_map(|t| {
+            let [(a, ua), (b, ub), (c, uc)] = [mesh.at(t[0])?, mesh.at(t[1])?, mesh.at(t[2])?];
+            let area = (b - a).cross(c - a).length();
+            let uv = [(ua[0] + ub[0] + uc[0]) / 3.0, (ua[1] + ub[1] + uc[1]) / 3.0];
+            (area.is_finite() && uv.iter().all(|x| x.is_finite())).then_some((area, uv))
+        })
+        .max_by(|x, y| x.0.total_cmp(&y.0))?;
+    let (point, du, dv) = eval.derivs(uv[0], uv[1])?;
+    let natural = at(du.cross(dv));
+    let normal = place
+        .transform_vector3(if forward { natural } else { -natural })
+        .try_normalize()?;
+    let p = place.transform_point3(at(point));
+    let facing = |out_of: DVec3| {
+        if normal.dot(out_of) >= 0.0 {
+            Facing::Away
+        } else {
+            Facing::Toward
+        }
     };
-    let up = |d: ogeom_math::Direction| canonical(vector(d.vector()));
-    Some(match &placed {
-        SurfaceGeometry::Plane(s) => FaceSurface::Plane {
-            origin: at(s.plane().origin()),
-            normal,
-        },
-        SurfaceGeometry::Cylinder(s) => {
-            let c = s.cylinder();
-            FaceSurface::Cylinder {
-                origin: at(c.axis().location),
-                axis: up(c.axis().direction),
-                radius: c.radius(),
-                facing,
+    let v = |a: [f64; 3]| dvec3(a[0], a[1], a[2]);
+    Some(match kind {
+        Surface::Plane { origin, .. } | Surface::PlaneThrough { origin, .. } => {
+            FaceSurface::Plane {
+                origin: place.transform_point3(v(*origin)),
+                normal,
             }
         }
-        SurfaceGeometry::Cone(s) => {
-            let c = s.cone();
-            let axis = vector(c.axis().direction.vector());
-            // The kernel's half angle is negative where the cone narrows along
+        Surface::Cylinder { frame, radius } => {
+            let (origin, _, _, z) = placed_frame(frame, place);
+            FaceSurface::Cylinder {
+                origin,
+                axis: canonical(z.normalize()),
+                radius: *radius,
+                facing: facing((p - origin).reject_from(z)),
+            }
+        }
+        Surface::Cone {
+            frame,
+            radius_at_origin,
+            half_angle,
+        } => {
+            let (origin, _, _, z) = placed_frame(frame, place);
+            let z = z.normalize();
+            // The record's half angle is negative where the cone narrows along
             // its axis.
-            let (axis, half_angle) = if c.half_angle() < 0.0 {
-                (-axis, -c.half_angle())
+            let (axis, half_angle) = if *half_angle < 0.0 {
+                (-z, -half_angle)
             } else {
-                (axis, c.half_angle())
+                (z, *half_angle)
             };
             FaceSurface::Cone {
-                origin: at(c.axis().location),
+                origin,
                 axis,
-                radius: c.reference_radius(),
+                radius: *radius_at_origin,
                 half_angle,
-                facing,
+                facing: facing((p - origin).reject_from(z)),
             }
         }
-        SurfaceGeometry::Sphere(s) => FaceSurface::Sphere {
-            center: at(s.sphere().centre()),
-            radius: s.sphere().radius(),
-            facing,
-        },
-        SurfaceGeometry::Torus(s) => {
-            let t = s.torus();
+        Surface::Sphere { frame, radius } => {
+            let (center, ..) = placed_frame(frame, place);
+            FaceSurface::Sphere {
+                center,
+                radius: *radius,
+                facing: facing(p - center),
+            }
+        }
+        Surface::BallPatch { center, radius } => {
+            let center = place.transform_point3(v(*center));
+            FaceSurface::Sphere {
+                center,
+                radius: *radius,
+                facing: facing(p - center),
+            }
+        }
+        Surface::Torus {
+            frame,
+            major_radius,
+            minor_radius,
+            ..
+        } => {
+            let (center, _, _, z) = placed_frame(frame, place);
+            let z = z.normalize();
+            let round = (p - center).reject_from(z).normalize_or_zero();
             FaceSurface::Torus {
-                center: at(t.centre()),
-                axis: up(t.axis().direction),
-                major: t.major_radius(),
-                minor: t.minor_radius(),
-                facing,
+                center,
+                axis: canonical(z),
+                major: *major_radius,
+                minor: *minor_radius,
+                facing: facing(p - (center + round * *major_radius)),
             }
         }
         _ => return None,
     })
 }
 
-/// The plane, cylinder, cone, sphere or torus `surface` is, unwrapped from any
-/// trimmed or offset surface round it, or what else it is.
-fn unwrapped(surface: &SurfaceGeometry) -> Result<SurfaceGeometry, OtherSurface> {
-    let mut bare = surface.clone();
-    for _ in 0..MOST_WRAPPINGS {
-        let inner = match &bare {
-            SurfaceGeometry::Trimmed(t) => Some(t.basis().clone()),
-            SurfaceGeometry::Offset(o) => Some(
-                o.analytic(MILLIMETRES)
-                    .ok()
-                    .flatten()
-                    .ok_or(OtherSurface::Offset)?,
-            ),
-            SurfaceGeometry::BSpline(_) => return Err(OtherSurface::BSpline),
-            SurfaceGeometry::Revolution(_) => return Err(OtherSurface::Revolution),
-            SurfaceGeometry::Extrusion(_) => return Err(OtherSurface::Extrusion),
-            SurfaceGeometry::Plane(_)
-            | SurfaceGeometry::Cylinder(_)
-            | SurfaceGeometry::Cone(_)
-            | SurfaceGeometry::Sphere(_)
-            | SurfaceGeometry::Torus(_) => None,
-        };
-        match inner {
-            Some(inner) => bare = inner,
-            None => return Ok(bare),
-        }
-    }
-    Err(OtherSurface::Unknown)
-}
-
-/// The point of `surface`, the face's own, at parameters `uv`, and the face's
-/// outward normal there, both placed: the surface's normal, turned round where
-/// the face runs against its surface.
-fn outward(
-    surface: &SurfaceGeometry,
-    placement: &Transform,
-    face: &Shape,
-    (u, v): (f64, f64),
-) -> Option<(DVec3, DVec3)> {
-    let point = surface.point_at(u, v, MILLIMETRES).ok()?;
-    let normal = surface.normal_at(u, v, MILLIMETRES).ok()?;
-    let placed = vector(placement.apply_vector(normal.vector())).try_normalize()?;
-    let normal = if face.orientation() == Orientation::Reversed {
-        -placed
-    } else {
-        placed
-    };
-    Some((at(placement.apply(point)), normal))
-}
-
-/// `curve`, placed, as camcraft's.
-fn curve_of(curve: &Curve) -> ExactCurve {
-    let mut bare = curve;
-    for _ in 0..MOST_WRAPPINGS {
-        match bare {
-            Curve::Trimmed(t) => bare = t.basis(),
-            _ => break,
-        }
-    }
-    match bare {
-        Curve::Line(l) => {
-            let axis = l.axis();
+/// The curve `edge` runs along, placed by `place`, as camcraft's.
+pub(crate) fn curve_of(edge: &brep::Edge, place: DAffine3) -> ExactCurve {
+    let v = |a: [f64; 3]| dvec3(a[0], a[1], a[2]);
+    match &edge.curve {
+        Curve::Line { start, end } => {
+            let start = place.transform_point3(v(*start));
+            let end = place.transform_point3(v(*end));
             ExactCurve::Line {
-                origin: at(axis.location),
-                direction: vector(axis.direction.vector()),
+                origin: start,
+                direction: (end - start).normalize_or_zero(),
             }
         }
-        Curve::Circle(c) => {
-            let circle = c.circle();
+        Curve::Circle { frame, radius } => {
+            let (center, _, _, z) = placed_frame(frame, place);
             ExactCurve::Circle {
-                center: at(circle.centre()),
-                axis: canonical(vector(circle.frame().z().vector())),
-                radius: circle.radius(),
+                center,
+                axis: canonical(z.normalize_or_zero()),
+                radius: *radius,
             }
         }
-        Curve::Ellipse(e) => {
-            let ellipse = e.ellipse();
-            let frame = ellipse.frame();
+        Curve::Ellipse { frame, radii } => {
+            let (center, x, y, z) = placed_frame(frame, place);
+            let (major_direction, major, minor) = if radii[0] >= radii[1] {
+                (x, radii[0], radii[1])
+            } else {
+                (y, radii[1], radii[0])
+            };
             ExactCurve::Ellipse {
-                center: at(ellipse.centre()),
-                axis: canonical(vector(frame.z().vector())),
-                major_direction: vector(frame.x().vector()),
-                major: ellipse.major_radius(),
-                minor: ellipse.minor_radius(),
+                center,
+                axis: canonical(z.normalize_or_zero()),
+                major_direction: major_direction.normalize_or_zero(),
+                major,
+                minor,
             }
         }
-        Curve::Hyperbola(_) => ExactCurve::Other(OtherCurve::Hyperbola),
-        Curve::Parabola(_) => ExactCurve::Other(OtherCurve::Parabola),
-        Curve::BSpline(_) => ExactCurve::Other(OtherCurve::BSpline),
-        Curve::Helix(_) => ExactCurve::Other(OtherCurve::Helix),
-        Curve::Offset(_) => ExactCurve::Other(OtherCurve::Offset),
-        Curve::OnSurface(_) => ExactCurve::Other(OtherCurve::OnSurface),
-        Curve::Trimmed(_) => ExactCurve::Other(OtherCurve::Unknown),
+        // A polyline is a B-spline of degree one.
+        Curve::Polyline { .. } | Curve::Spline { .. } | Curve::RationalSpline { .. } => {
+            ExactCurve::Other(OtherCurve::BSpline)
+        }
+        Curve::SurfaceIntersection { .. } => ExactCurve::Other(OtherCurve::Unknown),
     }
-}
-
-fn at(p: Point) -> DVec3 {
-    dvec3(p.x, p.y, p.z)
-}
-
-fn vector(v: Vector) -> DVec3 {
-    dvec3(v.x, v.y, v.z)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use camcraft_geom::topology::{EdgeCurve, EdgeKind, FaceKind};
 

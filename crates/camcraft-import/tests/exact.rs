@@ -1,4 +1,4 @@
-//! The exact shapes ogeom gives each face and edge, held to the fit, to the
+//! The exact shapes SolidCraft's kernel gives each face and edge, held to the fit, to the
 //! file's own text and to themselves.
 //!
 //! Every committed STEP fixture: each face on a plane lies on the plane fitted to
@@ -18,10 +18,8 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_geom::topology::{Body, EdgeCurve, EdgeKind, FaceKind, FaceSurface, Facing};
-use camcraft_import::native::load_shapes;
 use camcraft_import::step::load_step;
 use glam::{DAffine3, DQuat, DVec3, dvec3};
-use ogeom_core::Tolerances;
 use step_check::Surface;
 use step_check::part21;
 
@@ -73,8 +71,9 @@ struct Agreement {
 /// Every face on an exact plane is fitted as a plane, facing the same way and
 /// lying on it but for the ones that come back in `planes_off`, and every edge
 /// fitted as a circle runs along an exact one, its centre and radius within
-/// `within` of the fit's, but for the ones that are exactly arcs of ellipses.
-fn agrees_with_the_fit(name: &str, body: &Body, within: f64) -> Agreement {
+/// `within` of the fit's, but for the ones that are exactly arcs of ellipses,
+/// and but for the faces `dished`, whose triangles are fitted to no plane.
+fn agrees_with_the_fit(name: &str, body: &Body, within: f64, dished: &[usize]) -> Agreement {
     let mut found = Agreement::default();
     let t = body.topology();
     for (i, f) in t.faces().iter().enumerate() {
@@ -82,8 +81,16 @@ fn agrees_with_the_fit(name: &str, body: &Body, within: f64) -> Agreement {
             continue;
         };
         let FaceKind::Plane { normal: n, offset } = f.kind else {
-            panic!("{name}: face {i} lies on a plane its triangles are not fitted to");
+            assert!(
+                dished.contains(&i),
+                "{name}: face {i} lies on a plane its triangles are not fitted to"
+            );
+            continue;
         };
+        assert!(
+            !dished.contains(&i),
+            "{name}: face {i} is fitted to a plane"
+        );
         assert!(
             (normal - n).length() <= 1e-9,
             "{name}: face {i} faces {normal}, its triangles {n}"
@@ -258,20 +265,14 @@ fn every_fixture_agrees_with_the_fit_and_its_file() {
     let mut worst = (0.0_f64, 0.0_f64);
     for name in fixtures() {
         let (body, _) = load_step(fixture(&name), TOLERANCE).unwrap();
-        let found = agrees_with_the_fit(&name, &body, 1e-6);
-        worst = (worst.0.max(found.plane), worst.1.max(found.circle));
         // The loose fit's top circle is raised 0.006 mm off the torus, so off
-        // the top plane too, and the top face's triangles, drawn to the
-        // circle, lie that far above the plane: within the 0.01 mm the file
-        // states for its geometry.
-        if name == "round_edge_loose_fit.step" {
-            let [(2, off)] = found.planes_off.as_slice() else {
-                panic!("{name}: {:?}", found.planes_off);
-            };
-            assert!((off - 0.006).abs() < 1e-6, "{off}");
-        } else {
-            assert_eq!(found.planes_off, [], "{name}: planes off their fit");
-        }
+        // the top plane too: the top face's rim follows the circle and its
+        // inside lies on the plane, a dish 0.006 mm deep, within the 0.01 mm
+        // the file states for its geometry, and no plane to the fit.
+        let loose = name == "round_edge_loose_fit.step";
+        let found = agrees_with_the_fit(&name, &body, 1e-6, if loose { &[2] } else { &[] });
+        worst = (worst.0.max(found.plane), worst.1.max(found.circle));
+        assert_eq!(found.planes_off, [], "{name}: planes off their fit");
         // The drafted wall of ops_3d meets its floor's round in arcs of an
         // ellipse 4.14 by 4 mm, turning 15 degrees, whose five points at this
         // tolerance fit a circle 4.28 mm in radius within the fit's tolerance.
@@ -364,7 +365,7 @@ fn a_placed_part_moves_its_exact_shapes() {
     );
     for placement in [turn, DAffine3::from_scale(dvec3(1.0, -1.0, 1.0)) * turn] {
         let placed = body.placed(placement).unwrap();
-        let found = agrees_with_the_fit(name, &placed, 1e-6);
+        let found = agrees_with_the_fit(name, &placed, 1e-6, &[]);
         assert!(found.ellipses.is_empty() && found.planes_off.is_empty());
         for (f, g) in body
             .topology()
@@ -410,22 +411,4 @@ fn a_placed_part_moves_its_exact_shapes() {
             .any(|f| matches!(f.kind, FaceKind::Plane { .. })),
         "the fit still stands"
     );
-}
-
-/// A solid that never was a file has the exact shapes its STEP file gives.
-#[test]
-fn a_solid_in_memory_has_its_files_exact_shapes() {
-    let path = fixture("ops_2d.step");
-    let (from_file, _) = load_step(&path, TOLERANCE).unwrap();
-    let text = std::fs::read_to_string(&path).unwrap();
-    let import = ogeom_io::read_step(&text, Tolerances::millimetres()).unwrap();
-    let (held, _) = load_shapes(import.document.model(), &import.solids, TOLERANCE).unwrap();
-    assert!(held.exact().is_some());
-    let (a, b) = (from_file.topology(), held.topology());
-    for (x, y) in a.faces().iter().zip(b.faces()) {
-        assert_eq!(x.surface, y.surface);
-    }
-    for (x, y) in a.edges().iter().zip(b.edges()) {
-        assert_eq!(x.curves, y.curves);
-    }
 }
