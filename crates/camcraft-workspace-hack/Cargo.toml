@@ -1,0 +1,83 @@
+# Kept by `cargo hakari` (../../.config/hakari.toml, decision 0119): run
+# `cargo hakari generate` after changing any crate's dependencies, and do not
+# edit between the BEGIN and END lines by hand.
+
+[package]
+name        = "camcraft-workspace-hack"
+description = "Asks for each dependency camcraft's crates share with every feature any of them asks of it, so each is built one way whichever crates are built."
+version     = "0.1.0"
+publish     = false
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+### BEGIN HAKARI SECTION
+[dependencies]
+approx = { version = "0.5" }
+bitflags = { version = "2", default-features = false, features = ["serde"] }
+bytemuck = { version = "1", default-features = false, features = ["derive", "extern_crate_alloc", "min_const_generics"] }
+either = { version = "1", default-features = false, features = ["use_std"] }
+glam = { version = "0.33", features = ["approx", "nostd-libm", "serde"] }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
+libm = { version = "0.2" }
+log = { version = "0.4", default-features = false, features = ["std"] }
+naga-types = { version = "30", default-features = false, features = ["std"] }
+num-traits = { version = "0.2", features = ["i128", "libm"] }
+once_cell = { version = "1" }
+raw-window-handle = { version = "0.6", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["alloc", "derive", "rc"] }
+serde_core = { version = "1", features = ["alloc", "rc"] }
+smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
+spade = { version = "2" }
+thiserror = { version = "2" }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
+
+[build-dependencies]
+proc-macro2 = { version = "1" }
+quote = { version = "1" }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit-mut"] }
+syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+
+[target.x86_64-pc-windows-msvc.dependencies]
+tracing = { version = "0.1" }
+tracing-core = { version = "0.1" }
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+
+[target.x86_64-pc-windows-msvc.build-dependencies]
+log = { version = "0.4", default-features = false, features = ["std"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", default-features = false, features = ["visit"] }
+
+[target.x86_64-unknown-linux-gnu.dependencies]
+bitflags = { version = "2", default-features = false, features = ["std"] }
+bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
+fastrand = { version = "2" }
+getrandom = { version = "0.3", default-features = false, features = ["std"] }
+indexmap = { version = "2" }
+libc = { version = "0.2" }
+linux-raw-sys = { version = "0.12", default-features = false, features = ["auxvec", "elf", "errno", "general", "if_ether", "ioctl", "net", "netlink", "no_std", "prctl", "system", "xdp"] }
+phf_shared = { version = "0.13", default-features = false, features = ["std"] }
+proc-macro2 = { version = "1" }
+quote = { version = "1" }
+rustix = { version = "1", features = ["event", "net", "pipe", "process", "shm", "system", "time"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
+toml_datetime = { version = "1", features = ["serde"] }
+toml_parser = { version = "1" }
+tracing = { version = "0.1", features = ["log"] }
+tracing-core = { version = "0.1" }
+winnow = { version = "1" }
+
+[target.x86_64-unknown-linux-gnu.build-dependencies]
+fastrand = { version = "2" }
+hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
+indexmap = { version = "2" }
+phf_shared = { version = "0.13", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["alloc", "derive", "rc"] }
+serde_core = { version = "1", features = ["alloc", "rc"] }
+syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", default-features = false, features = ["visit"] }
+toml_datetime = { version = "1", features = ["serde"] }
+toml_parser = { version = "1" }
+winnow = { version = "1" }
+
+### END HAKARI SECTION

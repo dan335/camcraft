@@ -84,9 +84,10 @@ an agent's time is spent waiting on them.
 
 - While working, run `cargo check` and the tests of the module you changed.
   Run every gate once, at the end.
-- `cargo test -p <crate>` builds what that crate uses with the features it
-  alone asks for: a second build of it and of what it uses, beside the
-  scripts' one, each kept up as you change things.
+- `cargo test -p <crate>` builds what the scripts' runs build, as the
+  workspace-hack crate keeps every crate's dependencies one build
+  (decision 0119). After changing a crate's dependencies, run
+  `cargo hakari generate`, or the gates fail.
 - Send a long command's output to a file and read its last lines. Do not put
   a build log or a test run into the conversation.
 - Start a long command in the background and wait to be told it has
@@ -95,7 +96,7 @@ an agent's time is spent waiting on them.
   machine has `.claude/heavy.ps1`, run them through it:
   `.claude\heavy.ps1 { <command> } -Owner <who>`. In WSL use `nice -n 19`.
 - Each worktree builds into its own `target`. Delete it when the branch has
-  landed: one is 20 GB or more.
+  landed: one is 10 GB or more.
 - Read the part of a file you need, not the whole of a long one.
 
 ## Commits and documents

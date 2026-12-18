@@ -122,6 +122,26 @@ Invoke-Gate 'markers' {
     }
 }
 Invoke-Gate 'fmt'    { cargo fmt --all --check }
+# crates/camcraft-workspace-hack must be what `cargo hakari generate` makes of
+# the crates' dependencies now, and every crate must depend on it; else a
+# selection of crates builds a shared dependency, SolidCraft's kernel among
+# them, a second way (decision 0119). The same check as scripts/check.sh's.
+Invoke-Gate 'hakari' {
+    cargo hakari --version *> $null
+    if ($LASTEXITCODE) {
+        Write-Host 'cargo-hakari is not installed: cargo install cargo-hakari --locked' -ForegroundColor Red
+        return
+    }
+    cargo hakari generate --diff
+    if ($LASTEXITCODE) {
+        Write-Host 'the workspace-hack crate is out of date: run cargo hakari generate' -ForegroundColor Red
+        return
+    }
+    cargo hakari manage-deps --dry-run
+    if ($LASTEXITCODE) {
+        Write-Host 'a crate does not depend on the workspace-hack crate: run cargo hakari manage-deps' -ForegroundColor Red
+    }
+}
 Invoke-Gate 'clippy' { cargo clippy --workspace --all-targets -- -D warnings }
 # Every test, the ignored ones too, but those scripts/by-hand.txt names, each
 # skipped by its whole path. `--no-fail-fast`, so that a test failing in one

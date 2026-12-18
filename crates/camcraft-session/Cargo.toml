@@ -25,6 +25,7 @@ csv.workspace             = true
 # An NC program's fingerprint (src/fingerprint.rs), and the golden tests'
 # hashes (src/golden.rs).
 sha2 = "0.10"
+camcraft-workspace-hack.workspace = true
 
 [lints]
 workspace = true

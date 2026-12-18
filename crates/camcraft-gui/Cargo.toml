@@ -33,6 +33,7 @@ serde.workspace            = true
 toml.workspace = true
 egui_kittest = { workspace = true, optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
 # wgpu's own shader compiler, the version wgpu builds with: the shaders are

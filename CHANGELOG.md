@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+**Building camcraft takes minutes.** A build from nothing took over half an
+hour, most of it SolidCraft's kernel, and a build folder passed 20 GB. With
+debug info left out of the dependencies, and the kernel's largest crates
+less optimised in development builds, it takes about ten minutes and 11 GB.
+Building one crate, or the gates building the crates a change touches, no
+longer builds the kernel again: a new crate, `camcraft-workspace-hack`, kept
+by `cargo hakari`, has every crate ask for the same features of what they
+share. The gates need `cargo install cargo-hakari --locked`. Release builds
+and programs do not change.
+
 **STEP files are read by SolidCraft's kernel.** camcraft read STEP files
 with ogeom, which could take no more fixes under a licence camcraft can
 ship, and which refused some real parts outright. They are now read and

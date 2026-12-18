@@ -7,7 +7,8 @@ keeps to the rules on this page.
 ## Build it and run the gates
 
 You need [rustup](https://rustup.rs). The repository pins the Rust version in
-`rust-toolchain.toml`, and rustup fetches it on the first build.
+`rust-toolchain.toml`, and rustup fetches it on the first build. The gates also
+need `cargo install cargo-hakari --locked`.
 
 ```sh
 cargo run --release -- examples/rail-jig.camcraft   # the app, with the example job
@@ -73,6 +74,13 @@ The gates are:
   below say.
 - **markers**: no tracked text file holds a line a merge left, seven `<`,
   `=` or `>` at its start.
+- **hakari**: `crates/camcraft-workspace-hack` is current and every crate
+  depends on it. That crate asks for each dependency the crates share with
+  every feature any of them asks of it, so building one crate or a few builds
+  each dependency as the whole workspace does, and SolidCraft's kernel, which
+  takes minutes, is built once ([decision 0119](docs/decisions/0119-build-time.md)).
+  After adding, removing or changing a dependency, run `cargo hakari generate`;
+  a new crate gets its line with `cargo hakari manage-deps`.
 - **bench**: the benchmarks, with `--full` only.
 
 Each gate is reported on its own exit status in a summary at the end, with the

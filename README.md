@@ -124,6 +124,10 @@ camcraft-cli      post, job, compare, picture: the command line     -> session, 
 camcraft-gui      desktop app (egui, wgpu)                         -> session
 ```
 
+Every crate also depends on `camcraft-workspace-hack`, which holds no code:
+kept by `cargo hakari`, it makes each shared dependency build one way whichever
+crates are built ([decision 0119](docs/decisions/0119-build-time.md)).
+
 `core` does not depend on `post`, so it *cannot* reference a G-code concept.
 That is what enforces the pipeline:
 

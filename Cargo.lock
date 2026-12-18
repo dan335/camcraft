@@ -710,6 +710,7 @@ dependencies = [
  "camcraft-geom",
  "camcraft-session",
  "camcraft-sim",
+ "camcraft-workspace-hack",
  "clap",
  "glam",
  "png",
@@ -725,6 +726,7 @@ dependencies = [
  "approx",
  "camcraft-geom",
  "camcraft-sim",
+ "camcraft-workspace-hack",
  "glam",
  "proptest",
  "rayon",
@@ -737,6 +739,7 @@ dependencies = [
 name = "camcraft-geom"
 version = "0.25.0"
 dependencies = [
+ "camcraft-workspace-hack",
  "clipper2-rust",
  "glam",
  "parry3d-f64",
@@ -753,6 +756,7 @@ dependencies = [
  "camcraft-geom",
  "camcraft-session",
  "camcraft-sim",
+ "camcraft-workspace-hack",
  "directories",
  "eframe",
  "egui_extras",
@@ -772,6 +776,7 @@ name = "camcraft-import"
 version = "0.25.0"
 dependencies = [
  "camcraft-geom",
+ "camcraft-workspace-hack",
  "glam",
  "rayon",
  "solidcore",
@@ -793,6 +798,7 @@ version = "0.25.0"
 dependencies = [
  "camcraft-core",
  "camcraft-geom",
+ "camcraft-workspace-hack",
  "glam",
  "serde",
  "sha2",
@@ -809,6 +815,7 @@ dependencies = [
  "camcraft-import",
  "camcraft-post",
  "camcraft-sim",
+ "camcraft-workspace-hack",
  "csv",
  "directories",
  "glam",
@@ -825,9 +832,51 @@ name = "camcraft-sim"
 version = "0.25.0"
 dependencies = [
  "camcraft-geom",
+ "camcraft-workspace-hack",
  "glam",
  "rayon",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "camcraft-workspace-hack"
+version = "0.1.0"
+dependencies = [
+ "approx",
+ "bitflags 2.13.2",
+ "bytemuck",
+ "either",
+ "fastrand",
+ "getrandom 0.3.4",
+ "glam",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "libc",
+ "libm",
+ "linux-raw-sys 0.12.1",
+ "log",
+ "naga-types",
+ "num-traits",
+ "once_cell",
+ "phf_shared 0.13.1",
+ "proc-macro2",
+ "quote",
+ "raw-window-handle",
+ "rustix 1.1.5",
+ "serde",
+ "serde_core",
+ "smallvec",
+ "spade",
+ "syn 2.0.119",
+ "syn 3.0.6",
+ "thiserror 2.0.20",
+ "toml_datetime",
+ "toml_parser",
+ "tracing",
+ "tracing-core",
+ "windows-sys 0.61.2",
+ "winnow",
+ "zerocopy",
 ]
 
 [[package]]
@@ -4277,6 +4326,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "step-check"
 version = "0.25.0"
 dependencies = [
+ "camcraft-workspace-hack",
  "glam",
  "thiserror 2.0.20",
 ]

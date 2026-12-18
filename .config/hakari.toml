@@ -1,0 +1,24 @@
+# Settings for `cargo hakari`, which keeps crates/camcraft-workspace-hack: one
+# crate that every crate of the workspace depends on, asking for each shared
+# dependency with every feature any crate asks of it, so that `cargo test -p`
+# of any crate, and the everyday gate's choice of crates, build each dependency
+# the way a build of the whole workspace does and use the same compiled copy
+# (docs/decisions/0119-build-time.md). After a change to any crate's
+# dependencies, run `cargo hakari generate`; the gates check it is current.
+
+hakari-package = "camcraft-workspace-hack"
+
+# Format version for hakari's output. Version 4 needs cargo-hakari 0.9.22 or later.
+dep-format-version = "4"
+
+resolver = "2"
+
+# The platforms camcraft is built for: its releases are for these two.
+platforms = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+
+# Each crate names it as the workspace's other dependencies are named:
+# `camcraft-workspace-hack.workspace = true`.
+workspace-hack-line-style = "workspace-dotted"

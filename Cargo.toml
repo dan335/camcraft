@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*","crates/camcraft-workspace-hack"]
 # A bare `cargo run` opens the app. This also narrows a bare `cargo build` or `cargo
 # test` to the app; scripts/check.sh names its crates, so it is unaffected.
 default-members = ["crates/camcraft-gui"]
@@ -19,6 +19,9 @@ camcraft-geom   = { path = "crates/camcraft-geom",   version = "0.25.0" }
 camcraft-import = { path = "crates/camcraft-import", version = "0.25.0" }
 # Kept free of camcraft, for any STEP importer to use; see its crate docs.
 step-check      = { path = "crates/step-check",      version = "0.25.0" }
+# Every crate depends on it so that each shared dependency is built one way
+# whichever crates are built (.config/hakari.toml, decision 0119).
+camcraft-workspace-hack = { path = "crates/camcraft-workspace-hack", version = "0.1.0" }
 camcraft-sim    = { path = "crates/camcraft-sim",    version = "0.25.0" }
 camcraft-core   = { path = "crates/camcraft-core",   version = "0.25.0" }
 camcraft-post   = { path = "crates/camcraft-post",   version = "0.25.0" }
@@ -88,8 +91,14 @@ lto           = "thin"
 codegen-units = 1
 
 # Geometry work is unusably slow in an unoptimised debug build; tests included.
+# Dependencies are built without debug info: with it, SolidCraft's kernel alone
+# took 35 minutes to compile and a worktree's target folder passed 20 GB;
+# without it, 11.6 minutes and 10.8 GB, the tests running as fast
+# (docs/decisions/0119-build-time.md). A backtrace through a dependency then
+# names no file or line in it; our own crates keep theirs.
 [profile.dev.package."*"]
 opt-level = 2
+debug = false
 
 # The same holds for our own geometry crates: their tests spend their time in
 # drop-cutting, simulation and roughing, and ran about twice as fast optimised
@@ -110,3 +119,14 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.camcraft-post]
 opt-level = 2
+# SolidCraft's four largest crates at opt-level 1, as SolidCraft builds them
+# itself: the kernel compiles in 7.8 minutes instead of 11.6, and STEP import's
+# tests take 34 s instead of 23 (decision 0119). Release builds are unaffected.
+[profile.dev.package.solidcore-kernel]
+opt-level = 1
+[profile.dev.package.solidcore-ops]
+opt-level = 1
+[profile.dev.package.solidcore-blend]
+opt-level = 1
+[profile.dev.package.solidcore-offset]
+opt-level = 1

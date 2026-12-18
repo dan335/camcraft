@@ -234,6 +234,20 @@ run "markers" markers
 # Formatting is checked everywhere: it takes a second.
 run "fmt" cargo fmt --all --check
 
+# crates/camcraft-workspace-hack must be what `cargo hakari generate` makes of
+# the crates' dependencies now, and every crate must depend on it; else a
+# selection of crates builds a shared dependency, SolidCraft's kernel among
+# them, a second way (decision 0119). Checked everywhere: it takes seconds.
+hakari() {
+  if ! cargo hakari --version >/dev/null 2>&1; then
+    echo "cargo-hakari is not installed: cargo install cargo-hakari --locked" >&2
+    return 1
+  fi
+  cargo hakari generate --diff || { echo "the workspace-hack crate is out of date: run cargo hakari generate" >&2; return 1; }
+  cargo hakari manage-deps --dry-run || { echo "a crate does not depend on the workspace-hack crate: run cargo hakari manage-deps" >&2; return 1; }
+}
+run "hakari" hakari
+
 if [ ${#SELECT[@]} -gt 0 ]; then
   run "clippy" cargo clippy "${SELECT[@]}" --all-targets -- -D warnings
 
