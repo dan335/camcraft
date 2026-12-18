@@ -596,12 +596,15 @@ fn a_parallel_avoiding_the_dome() {
         // the link across and down went no lower than either end (decision
         // 0065): it lifts 8 times where it lifted 10 before, and feeds 0.2% more,
         // and leaves the same within 0.2%.
+        // Recorded anew when SolidCraft's kernel came to mesh the part (decision
+        // 0118): it lifts 7 times where it lifted 8, round the dome it keeps
+        // clear of, feeds 0.3% less and leaves 0.2% less.
         &Recorded {
-            lifts: 8,
-            fed: 10033.5,
+            lifts: 7,
+            fed: 10000.1,
             lowest: 10.0,
-            most_left: 8.1792,
-            left: 635.6,
+            most_left: 8.1789,
+            left: 634.2,
         },
     );
 }
@@ -619,12 +622,15 @@ fn a_parallel_avoiding_the_dome_without_clearance() {
         // the link across and down went no lower than either end (decision
         // 0065): it lifts 5 times where it lifted 9 before, and feeds 0.3% less,
         // and leaves the same within 0.2%.
+        // Recorded anew when SolidCraft's kernel came to mesh the part (decision
+        // 0118): it lifts 4 times where it lifted 5, round the dome it
+        // keeps clear of, feeds 0.1% less and leaves the same.
         &Recorded {
-            lifts: 5,
-            fed: 10090.8,
+            lifts: 4,
+            fed: 10077.8,
             lowest: 10.0,
-            most_left: 8.1792,
-            left: 350.7,
+            most_left: 8.1789,
+            left: 350.8,
         },
     );
 }
@@ -829,12 +835,15 @@ fn a_spiral_avoiding_the_dome() {
         // the link across and down went no lower than either end (decision
         // 0065): it lifts 6 times where it lifted 9 before, and feeds 0.3% less,
         // and leaves the same within 0.2%.
+        // Recorded anew when SolidCraft's kernel came to mesh the part (decision
+        // 0118): it lifts 7 times where it lifted 6, round the dome it keeps
+        // clear of, feeds 0.1% more and leaves 0.5% less.
         &Recorded {
-            lifts: 6,
-            fed: 9753.1,
+            lifts: 7,
+            fed: 9759.0,
             lowest: 10.0,
-            most_left: 8.1792,
-            left: 638.4,
+            most_left: 8.1789,
+            left: 635.0,
         },
     );
 }
@@ -861,12 +870,14 @@ fn a_contour_avoiding_the_dome() {
     let avoid = avoiding(DOME, (1.0, 1.0));
     holds(
         &job("contour", "ball6", avoid),
+        // Recorded anew when SolidCraft's kernel came to mesh the part (decision
+        // 0118): it feeds 0.4% less and leaves 0.8% less.
         &Recorded {
             lifts: 13,
-            fed: 5991.7,
+            fed: 5968.7,
             lowest: 0.0,
-            most_left: 8.1911,
-            left: 756.4,
+            most_left: 8.1908,
+            left: 750.4,
         },
     );
 }

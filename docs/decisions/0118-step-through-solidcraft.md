@@ -178,18 +178,24 @@ of the fourteen STEP jobs move; STL jobs do not. What moves, and why:
   1.5 mm higher over it. The finishing passes after them leave the same
   part.
 
-The slow regression tests on `ops_3d` found a fault in ramp that the new
-mesh brought out. Ramp pulls a lap's points onto the part, adds points where
-a chord strays, works each point's height out again along the longer lap,
-and pulls each again across the lap at its new height. Where the two fillets
-of `ops_3d`'s pocket floor meet in a mitre, the lap goes into the corner, and
-the corner's two points, lowered about 0.017 mm, could not be cleared by any
-move across the lap: the part lay ahead of them too. They were left where
-they were, 0.005 mm past the 0.010 mm tolerance into the part (CC112). The
-mesh is right there: the tool dropped on its triangles stands where it does
-on the two cylinders, to 0.0003 mm. A point that cannot be pulled again is
-now raised to where the tool clears the part, never higher than where it was
-first pulled. No held program moves by it.
+The slow regression tests on the example parts move the same way, and are
+recorded anew: the 2D adaptive and the finishes that keep clear of
+`ops_3d`'s dome lift once or twice more or fewer round the dome and along the
+pocket's edge, the lifts short and in the same places, and feed and leave
+within 0.8 percent.
+
+They also found a fault in ramp that the new mesh brought out. Ramp pulls a
+lap's points onto the part, adds points where a chord strays, works each
+point's height out again along the longer lap, and pulls each again across
+the lap at its new height. Where the two fillets of `ops_3d`'s pocket floor
+meet in a mitre, the lap goes into the corner, and the corner's two points,
+lowered about 0.017 mm, could not be cleared by any move across the lap: the
+part lay ahead of them too. They were left where they were, 0.005 mm past
+the 0.010 mm tolerance into the part (CC112). The mesh is right there: the
+tool dropped on its triangles stands where it does on the two cylinders, to
+0.0003 mm. A point that cannot be pulled again is now raised to where the
+tool clears the part, never higher than where it was first pulled. No held
+program moves by it.
 
 ## The pin, and how it moves
 

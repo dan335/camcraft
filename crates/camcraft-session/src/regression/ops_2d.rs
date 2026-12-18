@@ -740,12 +740,15 @@ fn new_2d_adaptive() {
         &job,
         &[(
             "adaptive",
+            // Recorded anew when SolidCraft's kernel came to mesh the part (decision
+            // 0118): it lifts 5 times where it lifted 7, along the pocket's edge, feeds
+            // 0.4% more and leaves the same.
             Recorded {
-                lifts: 7,
-                fed: 1545.1,
+                lifts: 5,
+                fed: 1551.3,
                 lowest: 12.5,
                 most_left: 10.0,
-                left: 15713.0,
+                left: 15712.3,
             },
         )],
     );
