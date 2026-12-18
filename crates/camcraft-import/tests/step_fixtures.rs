@@ -245,6 +245,46 @@ fn the_kernels_limit_is_said() {
     load_step(fixture("bowl_01.step"), 0.0175).unwrap();
 }
 
+/// A body the file states as closed must close. `ops_block` with a face left
+/// out of its closed shell has a hole: as the solid it is, the kernel refuses
+/// it; as a closed shell of a surface model, the kernel takes it for a sheet,
+/// finding the shell open, and the weld refuses it, with a face beside the
+/// hole named. The bowl's file states it as an open shell, a sheet, whose
+/// floor leaves a hole 1e-5 mm across on its axis: it reads.
+#[test]
+fn a_closed_body_with_a_hole_is_refused() {
+    let text = std::fs::read_to_string(fixture("ops_block.step")).unwrap();
+    let shell = "CLOSED_SHELL('',(#327,";
+    let solid = "#14=MANIFOLD_SOLID_BREP('part',#348);";
+    assert!(text.contains(shell) && text.contains(solid));
+    let gap = text.replace(shell, "CLOSED_SHELL('',(");
+    let read = |text: &str| camcraft_import::step::read_step("gap", text.as_bytes(), TOLERANCE);
+
+    let err = read(&gap).unwrap_err();
+    assert!(
+        matches!(&err, StepError::Kernel { detail, .. } if detail.contains("not closed")),
+        "{err}"
+    );
+
+    // Its face's record taken out too, so the file defines the faces its
+    // shell holds.
+    let face = gap
+        .lines()
+        .find(|l| l.starts_with("#327="))
+        .unwrap()
+        .to_string();
+    let surfaces = gap
+        .replace(&face, "")
+        .replace(solid, "#14=SHELL_BASED_SURFACE_MODEL('part',(#348));");
+    let err = read(&surfaces).unwrap_err();
+    let StepError::Open { detail, .. } = &err else {
+        panic!("{err}");
+    };
+    assert!(detail.contains("the edge of a hole"), "{err}");
+
+    load_step(fixture("bowl_01.step"), 0.0127).unwrap();
+}
+
 /// Private parts, when this machine has them. Each must load, with its checks
 /// passed or their skipping explained; none may fail.
 /// A cone that comes to a point with no vertex there, as a STEP file may have it. The

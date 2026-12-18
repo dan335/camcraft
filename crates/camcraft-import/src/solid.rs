@@ -14,14 +14,13 @@ use glam::{DAffine3, DMat3, DVec3, dvec3};
 use rayon::prelude::*;
 use solidcore::eval::CurveEval;
 use solidcore_record::brep::{self, Loop, Shell};
-use solidcore_record::step::p21::Exchange;
+use solidcore_record::step::p21::{Exchange, Param};
 use solidcore_record::step::product::{self, ItemKind, ProductStructure};
 use solidcore_step::assembly::Solid;
 use solidcore_tess::MeshTolerance;
 
 use crate::face::FaceMesh;
 use crate::measure::{at, drawn};
-use crate::step::SAME_POINT;
 
 /// The kernel, as a message names it.
 pub(crate) const KERNEL: &str = "SolidCraft's kernel (solidcore)";
@@ -56,6 +55,11 @@ pub(crate) struct Piece {
     pub(crate) name: Option<String>,
     /// Its faces, by their numbers in the whole file.
     pub(crate) faces: Range<usize>,
+    /// Whether it is a sheet, whose mesh may have a rim: an open shell as the
+    /// file states it and as the kernel finds it. Anything else is a solid,
+    /// whose mesh must close (`step::close`), the kernel finding no shell of
+    /// it closed included: a solid with a gap in it is no sheet.
+    pub(crate) sheet: bool,
 }
 
 /// Read a STEP file's `text`, and find its bodies. A solid the kernel cannot
@@ -130,10 +134,42 @@ pub(crate) fn read(text: &str) -> Result<Read, String> {
             place,
             name: own_name(&exchange, s.item).or(product),
             faces: face..face + n,
+            sheet: s.sheet && !stated_closed(&exchange, s.item),
         });
         face += n;
     }
     Ok(Read { solids, bodies })
+}
+
+/// The kinds of entity a file states a closed body with, whose mesh must close
+/// whatever the kernel makes of it.
+const CLOSED: [&str; 5] = [
+    "MANIFOLD_SOLID_BREP",
+    "BREP_WITH_VOIDS",
+    "FACETED_BREP",
+    "CLOSED_SHELL",
+    "ORIENTED_CLOSED_SHELL",
+];
+
+/// Whether the file states entity `item` as a closed body: a solid, a closed
+/// shell, or a surface model whose shells are all closed (the kernel names a
+/// surface model's body by the model).
+fn stated_closed(exchange: &Exchange, item: u64) -> bool {
+    let closed = |id: u64| {
+        exchange
+            .get(id)
+            .is_some_and(|e| CLOSED.iter().any(|&kind| e.has(kind)))
+    };
+    if closed(item) {
+        return true;
+    }
+    let shells: Option<Vec<u64>> = exchange
+        .get(item)
+        .and_then(|e| e.record("SHELL_BASED_SURFACE_MODEL"))
+        .and_then(|params| params.get(1))
+        .and_then(Param::as_list)
+        .map(|list| list.iter().filter_map(Param::as_ref_id).collect());
+    shells.is_some_and(|shells| !shells.is_empty() && shells.into_iter().all(closed))
 }
 
 /// The name the file gives entity `item`, where it gives one.
@@ -317,24 +353,18 @@ pub(crate) fn mesh(
             faces.push(FaceMesh::default());
             continue;
         };
-        let on_plane = brep
-            .faces
-            .get(f as usize)
-            .and_then(|face| plane_of(&face.surface));
         let positions: Vec<DVec3> = mesh
             .positions
             .get(lo as usize..=hi as usize)
             .unwrap_or_default()
             .iter()
-            .map(|p| {
-                let p = dvec3(p.x, p.y, p.z);
-                on_plane.as_ref().map_or(p, |onto| onto(p))
-            })
+            .map(|p| dvec3(p.x, p.y, p.z))
             .collect();
         let triangles: Vec<[u32; 3]> = triangles.iter().map(|t| t.map(|i| i - lo)).collect();
         // Each point's parameters, from the plan's triangles, which the mesh's
         // are in order, one for one: a point the kernel copied for each
-        // triangle round a pole takes its node's.
+        // triangle round a pole takes its node's. A point no planned triangle
+        // names keeps NaN, which [`FaceMesh::at`] gives as no parameters.
         let mut parameters = Vec::new();
         if let Some(p) = plans.get(&f)
             && p.triangles.len() == triangles.len()
@@ -365,16 +395,10 @@ pub(crate) fn mesh(
     })
 }
 
-/// For a plane, what puts a point within [`SAME_POINT`] of it onto it: the
-/// point less its distance off the plane along the normal. The planner works a
-/// plane's points out to rounding, a few 1e-15 mm off it, where a point of a
-/// level plane put back onto it has exactly the plane's height. That matters
-/// beyond tidiness: an operation that slices the part at a flat's height, as
-/// contour does at a pocket's floor, finds crossings wherever the floor's
-/// points lie a rounding above or below it, and drew a ring wandering over a
-/// pocket's floor of `ops_block` before this. A point further off, on a rim
-/// the file draws off its plane, stays where the kernel put it, on the rim.
-fn plane_of(surface: &brep::Surface) -> Option<impl Fn(DVec3) -> DVec3 + use<>> {
+/// A plane's point and unit normal, for a face on a plane: what its points
+/// are measured against, and put onto, in [`crate::step`]'s measuring of a
+/// face.
+pub(crate) fn plane(surface: &brep::Surface) -> Option<(DVec3, DVec3)> {
     let v = |a: &[f64; 3]| dvec3(a[0], a[1], a[2]);
     let (origin, normal) = match surface {
         brep::Surface::Plane {
@@ -392,15 +416,7 @@ fn plane_of(surface: &brep::Surface) -> Option<impl Fn(DVec3) -> DVec3 + use<>> 
         }
         _ => return None,
     };
-    let normal = normal.try_normalize()?;
-    Some(move |p: DVec3| {
-        let off = (p - origin).dot(normal);
-        if off.abs() <= SAME_POINT {
-            p - normal * off
-        } else {
-            p
-        }
-    })
+    Some((origin, normal.try_normalize()?))
 }
 
 /// `edge` drawn as a polyline whose chords lie within `sag` of it, or `None`
@@ -421,12 +437,14 @@ fn draw(edge: &brep::Edge, sag: f64) -> Option<Vec<DVec3>> {
 }
 
 /// The edges of `face`, each once, with whether it is a seam: an edge the face
-/// runs twice, once each way.
+/// runs twice, once each way. A loop of one vertex, a pole or a boundary drawn
+/// to a point, has no edge and no curve, and adds none.
 pub(crate) fn edges_of(face: &brep::Face) -> Vec<(usize, bool)> {
     let mut uses: Vec<(usize, usize)> = Vec::new();
     for l in &face.loops {
-        let Loop::Edges { edges } = l else {
-            continue;
+        let edges = match l {
+            Loop::Edges { edges } => edges,
+            Loop::Vertex { .. } => continue,
         };
         for e in edges {
             let e = e.edge as usize;

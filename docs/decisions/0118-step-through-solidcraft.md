@@ -84,8 +84,7 @@ Kept, as on ogeom:
   reaching every vertex, every face on a plane, cylinder, cone, sphere or
   torus on the surface the text states.
 - **Faces' copies of a point within 1e-9 mm are one**, and triangles of no area
-  are dropped in the weld; the weld still leaves no edge open that the file
-  does not leave open.
+  are dropped in the weld.
 
 Added:
 
@@ -97,15 +96,34 @@ Added:
   out of the second way, since no rim runs along it.
 - **A face the kernel will not mesh, or only fills for a picture** (its
   `unmeshed` and `lenient`), is refused with its reason.
+- **A solid's mesh closes.** After the weld, every side of a solid's triangles
+  must be shared by exactly two of them, or the import is refused as
+  `StepError::Open`, naming the face: a side one triangle has is the edge of
+  a hole a tool drops through, however small. A solid is anything the file
+  states as closed (a solid, a closed shell, a surface model of closed shells)
+  or the kernel finds closed; only an open shell as the file states it may
+  have a rim. This is what makes the edge check's one allowance safe: a rim
+  side that leaves the face's edges is taken there for a cut along a seam,
+  and a cut left open anywhere else is a hole, refused here. Every fixture,
+  corpus file and the two parts of users' measured close as they come;
+  `bowl_01`, whose file states an open shell, is the one mesh with a rim, its
+  hole 1e-5 mm across on its axis.
+- **Nothing passes unmeasured.** A face with edges that are no seams but no
+  rim along them, an edge drawn as no line, a face edge whose curve does not
+  draw, and a point or distance that is no number are each refused, where a
+  maximum would have passed over a NaN or an empty list measured nothing.
+  A face with no edges, as a whole sphere, or only seams, has none to meet.
 - **The kernel's limit is said plainly.** Where the planner stopped short of
   the tolerance on a face at a bound of its own (`over_tolerance` with `caps`)
   and camcraft measures the face past the tolerance, the import is refused as
   `StepError::KernelLimit`: which face, how close the kernel got, and that a
   coarser tolerance reads it. A session names the machining tolerance that
   does, as it does for a file finer than its accuracy.
-- **A plane's points lie on it exactly.** The planner works a plane's points
-  out to rounding, a few 1e-15 mm above and below it, where ogeom's lay on
-  it. Contour slices the part at a flat's height, and on `grain-walls` drew a
+- **Every plane's points are measured, then lie on it exactly.** Each point
+  of a face on a plane is measured against the plane, and the face refused
+  past the tolerance; only then is it put onto the plane as below. The
+  planner works a plane's points out to rounding, a few 1e-15 mm above and
+  below it, where ogeom's lay on it. Contour slices the part at a flat's height, and on `grain-walls` drew a
   ring wandering over a pocket's floor, crossing it wherever a point lay a
   rounding above, and left stock on the pocket's wall. So a point within
   1e-9 mm of its face's plane is put onto it, and where faces share a point
@@ -141,7 +159,11 @@ where its shell uses it the other way, as the record states.
   dish 0.006 mm deep, which the topology does not fit as a plane. The mesh is
   within the tolerance either way.
 - **The bowl's hole.** The circle 4.7e-6 mm across that `bowl_01` leaves open
-  is drawn as a square, so its hole is four open edges where it was one.
+  is drawn as a square, so its hole is four open edges where it was one. The
+  file states the bowl as an open shell, so it may be open.
+- **A part the file places mirrored** keeps its outside out: its triangles are
+  wound out of it and each exact shape's normal and side are the mirror of the
+  part's, as a test of `ops_2d` placed by a mirroring operator shows.
 - **No triangles of no area** on `ops_2d` and `ops_3d`, where ogeom gave five.
 - **The bowl's hollow curve.** A model's measures estimate a round with no
   exact shape from its triangles' folds. The bowl's side is tightest at a

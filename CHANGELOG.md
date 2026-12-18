@@ -13,9 +13,11 @@ meshed by SolidCraft's kernel, solidcore. Parts that ogeom refused now
 read, and every part that read before still reads with the same faces, so
 saved picks still find what they picked. camcraft still measures every
 face against the file for itself, and now also holds each face to its
-edges: a face filled straight across a notch is refused. Where the
-kernel cannot mesh a face as finely as the tolerance asks, the message
-says so and names the machining tolerance that reads it. `bowl_01` is
+edges: a face filled straight across a notch is refused. A solid whose
+triangles do not close, with a hole a tool could drop through however small,
+is refused, naming the face. Where the kernel cannot mesh a face as finely
+as the tolerance asks, the message says so and names the machining
+tolerance that reads it. `bowl_01` is
 refused at a tessellation tolerance of 0.0025 mm for now, and reads at
 0.07 mm machining tolerance or coarser. Programs made from STEP parts move,
 most by a few thousandths of a millimetre; programs made from STL files do

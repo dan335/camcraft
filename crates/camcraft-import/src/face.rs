@@ -17,9 +17,14 @@ pub(crate) struct FaceMesh {
 }
 
 impl FaceMesh {
-    /// The point `i` and its parameters, where it has both.
+    /// The point `i` and its parameters, where it has both and they are
+    /// numbers: a point the mesher gave no parameters is given NaN for them.
     pub(crate) fn at(&self, i: u32) -> Option<(DVec3, [f64; 2])> {
         let i = i as usize;
-        Some((*self.positions.get(i)?, *self.parameters.get(i)?))
+        let uv = *self.parameters.get(i)?;
+        uv.iter()
+            .all(|x| x.is_finite())
+            .then(|| Some((*self.positions.get(i)?, uv)))
+            .flatten()
     }
 }

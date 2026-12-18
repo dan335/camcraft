@@ -354,6 +354,124 @@ fn exact_shapes_are_the_same_at_two_tolerances() {
 /// Placed by a turn, a scale the same every way and a mirror, a part's exact
 /// shapes move with it, agreeing with its fit where it is; stretched, it has
 /// none, and the fit alone stands.
+/// `body`'s volume, from its triangles: positive where they are wound out of
+/// the part.
+fn signed_volume(body: &Body) -> f64 {
+    let m = body.mesh();
+    (0..m.triangles().len())
+        .map(|i| {
+            let [a, b, c] = m.triangle(i).unwrap();
+            a.dot(b.cross(c)) / 6.0
+        })
+        .sum()
+}
+
+/// A part the file itself places mirrored, through z = 0 by a transformation
+/// operator whose third axis is -z, keeps its outside out: its triangles are
+/// wound out of it, each plane's normal and each cylinder's side are the
+/// mirror of the part's as the file states it, and its triangles face the way
+/// its exact shapes say.
+#[test]
+fn a_part_the_file_mirrors_keeps_its_outside_out() {
+    let name = "ops_2d.step";
+    let text = std::fs::read_to_string(fixture(name)).unwrap();
+    let relationship = "#11=SHAPE_REPRESENTATION_RELATIONSHIP('SRR','None',#1458,#12);";
+    let shape = "#1458=SHAPE_REPRESENTATION('',(#866),#1450);";
+    assert!(text.contains(relationship) && text.contains(shape));
+    let mirrored = text.replace(relationship, "").replace(
+        shape,
+        "#1458=SHAPE_REPRESENTATION('',(#9001),#1450);\n\
+         #9001=MAPPED_ITEM('',#9002,#9003);\n\
+         #9002=REPRESENTATION_MAP(#866,#12);\n\
+         #9003=CARTESIAN_TRANSFORMATION_OPERATOR_3D('','',$,$,#9004,$,#9005);\n\
+         #9004=CARTESIAN_POINT('',(0.,0.,0.));\n\
+         #9005=DIRECTION('',(0.,0.,-1.));",
+    );
+    let (body, _) = load_step(fixture(name), TOLERANCE).unwrap();
+    let (flipped, _) =
+        camcraft_import::step::read_step("mirrored", mirrored.as_bytes(), TOLERANCE).unwrap();
+    let mirror = |p: DVec3| dvec3(p.x, p.y, -p.z);
+
+    let (volume, mirrored_volume) = (signed_volume(&body), signed_volume(&flipped));
+    assert!(volume > 0.0, "{volume}");
+    assert!(
+        (mirrored_volume - volume).abs() < 1e-6 * volume,
+        "{mirrored_volume} {volume}"
+    );
+    let (was, now) = (
+        body.mesh().bounds().unwrap(),
+        flipped.mesh().bounds().unwrap(),
+    );
+    let corners = |b: camcraft_geom::mesh::Aabb| {
+        let (p, q) = (mirror(b.min), mirror(b.max));
+        (p.min(q), p.max(q))
+    };
+    let (lo, hi) = corners(was);
+    assert!(
+        (lo - now.min).length() < 1e-9 && (hi - now.max).length() < 1e-9,
+        "{now:?}"
+    );
+
+    let (faces, flipped_faces) = (body.topology().faces(), flipped.topology().faces());
+    assert_eq!(faces.len(), flipped_faces.len());
+    let mut cylinders = 0;
+    for (f, (a, b)) in faces.iter().zip(flipped_faces).enumerate() {
+        match (a.surface.unwrap(), b.surface.unwrap()) {
+            (
+                FaceSurface::Plane { origin, normal },
+                FaceSurface::Plane {
+                    origin: o,
+                    normal: n,
+                },
+            ) => {
+                assert!(
+                    (mirror(normal) - n).length() < 1e-9,
+                    "face {f}: {normal} {n}"
+                );
+                assert!((mirror(origin) - o).dot(n).abs() < 1e-9, "face {f}");
+                // Its largest triangle faces the way its normal does.
+                let [p, q, r] = b
+                    .triangles
+                    .iter()
+                    .map(|&k| flipped.mesh().triangle(k as usize).unwrap())
+                    .max_by(|x, y| {
+                        let area = |[a, b, c]: [DVec3; 3]| (b - a).cross(c - a).length();
+                        area(*x).total_cmp(&area(*y))
+                    })
+                    .unwrap();
+                assert!((q - p).cross(r - p).dot(n) > 0.0, "face {f}");
+            }
+            (
+                FaceSurface::Cylinder {
+                    origin,
+                    radius,
+                    facing,
+                    ..
+                },
+                surface @ FaceSurface::Cylinder {
+                    origin: o,
+                    axis,
+                    radius: r,
+                    facing: g,
+                },
+            ) => {
+                cylinders += 1;
+                assert_eq!(facing, g, "face {f}");
+                assert!((radius - r).abs() < 1e-12);
+                assert!((mirror(origin) - o).reject_from(axis).length() < 1e-9);
+                assert_eq!(triangles_face(&flipped, f, surface), Some(g), "face {f}");
+            }
+            (x, y) => assert_eq!(
+                std::mem::discriminant(&x),
+                std::mem::discriminant(&y),
+                "face {f}"
+            ),
+        }
+    }
+    // Holes and bosses both: cylinders facing each way.
+    assert!(cylinders >= 4, "{cylinders}");
+}
+
 #[test]
 fn a_placed_part_moves_its_exact_shapes() {
     let name = "rail_guide.step";

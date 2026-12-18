@@ -73,6 +73,7 @@
 //! the checks hold the mesh to the whole file, and the body's faces are kept,
 //! where the file puts them, numbered from nought in the file's order.
 
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::Path;
 
@@ -152,6 +153,18 @@ pub enum StepError {
         /// Which file.
         path: String,
         /// What did not match.
+        detail: String,
+    },
+    /// A solid's mesh does not close: a side of a triangle no other triangle
+    /// shares, or one that more than two share, where a tool could drop
+    /// through the part or the part has no one inside.
+    #[error("{path}: the mesh of face {face} does not close: {detail}")]
+    Open {
+        /// Which file.
+        path: String,
+        /// The face, in the file's order.
+        face: usize,
+        /// Where, and how.
         detail: String,
     },
     /// Nothing was left to machine.
@@ -407,6 +420,15 @@ fn read_step_matched(
         (Err(e), _, _) => return Err(e),
     };
     report.bodies = pieces.iter().map(|p| listed(&soup, p)).collect();
+    // Each face's body where it is a solid, which must close.
+    let mut closing = Closing {
+        body: pieces
+            .iter()
+            .enumerate()
+            .flat_map(|(b, p)| std::iter::repeat_n((!p.sheet).then_some(b), p.faces.len()))
+            .collect(),
+        first: 0,
+    };
     let (soup, brep) = match body {
         None => (soup, brep),
         Some(index) => {
@@ -418,10 +440,12 @@ fn read_step_matched(
                 });
             };
             report.faces = piece.faces.len() as u64;
+            closing.body = vec![(!piece.sheet).then_some(0); piece.faces.len()];
+            closing.first = piece.faces.start;
             (only(&soup, &piece.faces), brep.only(&piece.faces))
         }
     };
-    let (body, report) = welded(name, &soup, report)?;
+    let (body, report) = welded(name, &soup, report, Some(&closing))?;
     let (body, matching) = attach(body, &brep).map_err(|e| StepError::Faces {
         path: name.to_string(),
         detail: e.to_string(),
@@ -764,10 +788,9 @@ impl Measuring<'_> {
         let (number, tolerance) = (self.number, self.tolerance);
         let unmeasured =
             |e: String| Refusal::Other(format!("face {number} could not be measured: {e}"));
-        if !matches!(
-            face.surface,
-            Surface::Plane { .. } | Surface::PlaneThrough { .. }
-        ) {
+        if let Some((origin, normal)) = solid::plane(&face.surface) {
+            mesh = self.on_plane(mesh, origin, normal)?;
+        } else {
             // A surface with no parameters of its own is its NURBS form.
             let own = match (&face.surface, &face.nurbs) {
                 (
@@ -831,13 +854,72 @@ impl Measuring<'_> {
             lines.push(line);
             seams.push(seam);
         }
-        let by = edge_deviation(&mesh, &lines, &seams, tolerance);
+        let by = edge_deviation(&mesh, &lines, &seams, tolerance).map_err(unmeasured)?;
         if by > tolerance {
             return Err(Refusal::OffEdges {
                 face: number,
                 by,
                 tolerance,
             });
+        }
+        Ok(mesh)
+    }
+
+    /// `mesh` of a face on the plane through `origin` square to `normal` (a
+    /// unit vector), every point measured against the plane, refused if any
+    /// lies further off than the tolerance, and then each point within
+    /// [`SAME_POINT`] of the plane put onto it. A plane's triangles are flat,
+    /// so its points are as far off as any part of them.
+    ///
+    /// The planner works a plane's points out to rounding, a few 1e-15 mm off
+    /// it, and a point of a level plane put back onto it has exactly the
+    /// plane's height. That matters beyond tidiness: an operation that slices
+    /// the part at a flat's height, as contour does at a pocket's floor, finds
+    /// crossings wherever the floor's points lie a rounding above or below it,
+    /// and drew a ring wandering over a pocket's floor of `ops_block` before
+    /// this. A point further off, on a rim the file draws off its plane, stays
+    /// where the kernel put it, on the rim.
+    fn on_plane(
+        &self,
+        mut mesh: FaceMesh,
+        origin: DVec3,
+        normal: DVec3,
+    ) -> Result<FaceMesh, Refusal> {
+        let (number, tolerance) = (self.number, self.tolerance);
+        let off = |p: DVec3| (p - origin).dot(normal);
+        let mut worst: f64 = 0.0;
+        for &p in &mesh.positions {
+            let d = off(p).abs();
+            if !d.is_finite() {
+                return Err(Refusal::Other(format!(
+                    "face {number} could not be measured: its point ({:.4}, {:.4}, {:.4}) \
+                     measures as no number",
+                    p.x, p.y, p.z
+                )));
+            }
+            worst = worst.max(d);
+        }
+        if worst > tolerance {
+            // How far the rim's points, which lie on the file's edges, stand off.
+            let edges = crate::measure::rim_sides(&mesh)
+                .into_iter()
+                .flat_map(|(a, b)| [a, b])
+                .filter_map(|i| mesh.positions.get(i as usize))
+                .map(|&p| off(p).abs())
+                .fold(0.0, f64::max);
+            return Err(Refusal::OffSurface {
+                face: number,
+                off: worst,
+                edges,
+                capped: self.capped,
+                tolerance,
+            });
+        }
+        for p in &mut mesh.positions {
+            let d = off(*p);
+            if d.abs() <= SAME_POINT {
+                *p -= normal * d;
+            }
         }
         Ok(mesh)
     }
@@ -860,14 +942,14 @@ pub(crate) const SAME_POINT: f64 = 1e-9;
 /// points within one face are left as the kernel gave them.
 ///
 /// The faces `first` says are taken first, in order, then the rest: a plane's
-/// points lie on it exactly (`solid::mesh`), and its neighbours' copies of its
-/// rim take them, so that a level face's points all have its very height.
+/// points lie on it exactly (`Measuring::on_plane`), and its neighbours'
+/// copies of its rim take them, so that a level face's points all have its
+/// very height.
 ///
 /// `faces_from` is the index of each face's first vertex, in order.
 fn snap_shared_points(vertices: &mut [DVec3], faces_from: &[usize], first: &[bool]) {
     let cell = |p: DVec3| (p / SAME_POINT).floor().as_i64vec3().to_array();
-    let mut seen: std::collections::BTreeMap<[i64; 3], Vec<(DVec3, usize)>> =
-        std::collections::BTreeMap::new();
+    let mut seen: BTreeMap<[i64; 3], Vec<(DVec3, usize)>> = BTreeMap::new();
     let count = vertices.len();
     let span = |face: usize| {
         let from = faces_from.get(face).copied().unwrap_or(count);
@@ -920,7 +1002,8 @@ fn read_step_with(
     kernel: impl FnOnce(&str, &part21::StepFacts) -> Result<KernelMesh, String>,
 ) -> Result<(Body, StepReport), StepError> {
     let (soup, report) = checked(name, bytes, tolerance, kernel_name, kernel)?;
-    welded(name, &soup, report)
+    // Another kernel says nothing of which faces are a solid's.
+    welded(name, &soup, report, None)
 }
 
 /// The kernel's mesh of a file already read, checked against the file's own
@@ -973,6 +1056,7 @@ fn welded(
     name: &str,
     soup: &KernelMesh,
     report: StepReport,
+    closing: Option<&Closing>,
 ) -> Result<(Body, StepReport), StepError> {
     let name = name.to_string();
     let Welded {
@@ -980,12 +1064,17 @@ fn welded(
         triangles,
         degenerate,
         vertices,
-    } = weld_faces(soup).map_err(|e| match e {
+    } = weld_faces(soup, closing).map_err(|e| match e {
         WeldError::Faces(detail) => StepError::Faces {
             path: name.clone(),
             detail,
         },
         WeldError::Empty => StepError::Empty { path: name.clone() },
+        WeldError::Open { face, detail } => StepError::Open {
+            path: name.clone(),
+            face,
+            detail,
+        },
         WeldError::Mesh(source) => StepError::Mesh {
             path: name.clone(),
             source,
@@ -1024,12 +1113,30 @@ enum WeldError {
     Empty,
     /// The welded mesh was not usable.
     Mesh(MeshError),
+    /// A solid's mesh does not close.
+    Open {
+        /// The face, in the file's order.
+        face: usize,
+        /// Where, and how.
+        detail: String,
+    },
+}
+
+/// Which of a kernel's faces are a solid's, whose mesh must close, and how
+/// they are numbered. See [`weld_faces`].
+struct Closing {
+    /// For each face of the kernel's mesh, in order, the body it is of where
+    /// that is a solid; none for a sheet's.
+    body: Vec<Option<usize>>,
+    /// The file's number of the mesh's first face.
+    first: usize,
 }
 
 /// Weld a kernel's triangles into one [`Body`] whose faces are the kernel's, in
 /// its order: what [`load_step_with`] does once the mesh has passed its file's
-/// checks.
-fn weld_faces(soup: &KernelMesh) -> Result<Welded, WeldError> {
+/// checks. With `closing`, each solid's mesh is then held to close
+/// ([`close`]).
+fn weld_faces(soup: &KernelMesh, closing: Option<&Closing>) -> Result<Welded, WeldError> {
     let face_count = u32::try_from(soup.face_triangles.len()).map_err(|_| {
         WeldError::Faces(format!("{} faces is too many", soup.face_triangles.len()))
     })?;
@@ -1061,6 +1168,9 @@ fn weld_faces(soup: &KernelMesh) -> Result<Welded, WeldError> {
     if weld.triangle_count() == 0 {
         return Err(WeldError::Empty);
     }
+    if let Some(closing) = closing {
+        close(&weld, &labels, closing)?;
+    }
     let mesh = weld.finish().map_err(WeldError::Mesh)?;
     let body = Body::with_faces(mesh, labels, face_count)
         .map_err(|e: TopologyError| WeldError::Faces(e.to_string()))?;
@@ -1069,6 +1179,58 @@ fn weld_faces(soup: &KernelMesh) -> Result<Welded, WeldError> {
         triangles,
         degenerate,
         vertices,
+    })
+}
+
+/// Hold each solid's welded mesh to close: every side of its triangles shared
+/// by exactly two of them, as the weld joins points, so that no tool drops
+/// through a gap and the part has an inside. `labels` is each triangle's face.
+/// A side only one triangle has, the rim of a hole, or one more than two
+/// share, is refused, with its face.
+///
+/// The faces' meshes are each measured against their edges, and a rim side
+/// that leaves the edges is taken there for a mesher's cut along a seam
+/// (`measure::edge_deviation`): this is what makes that safe, as such a cut
+/// closes in the weld or is refused here.
+fn close(weld: &Welder, labels: &[u32], closing: &Closing) -> Result<(), WeldError> {
+    // Each side, by body and its two points: how many triangles have it, and
+    // the first's face.
+    let mut sides: HashMap<(usize, u32, u32), (u32, u32)> = HashMap::new();
+    for (tri, &face) in weld.triangles().iter().zip(labels) {
+        let Some(&Some(body)) = closing.body.get(face as usize) else {
+            continue;
+        };
+        for (a, b) in [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])] {
+            sides
+                .entry((body, a.min(b), a.max(b)))
+                .or_insert((0, face))
+                .0 += 1;
+        }
+    }
+    // The first in the file's order, so the same face is named every time.
+    let Some((&(_, a, b), &(n, face))) = sides
+        .iter()
+        .filter(|(_, side)| side.0 != 2)
+        .min_by_key(|(key, side)| (side.1, key.0, key.1, key.2))
+    else {
+        return Ok(());
+    };
+    let at = |i: u32| {
+        let p = weld
+            .vertices()
+            .get(i as usize)
+            .copied()
+            .unwrap_or(DVec3::NAN);
+        format!("({:.4}, {:.4}, {:.4})", p.x, p.y, p.z)
+    };
+    let side = format!("the side from {} to {}", at(a), at(b));
+    Err(WeldError::Open {
+        face: closing.first + face as usize,
+        detail: if n == 1 {
+            format!("only one triangle has {side}, the edge of a hole")
+        } else {
+            format!("{n} triangles share {side}")
+        },
     })
 }
 
@@ -1344,5 +1506,258 @@ mod tests {
             load_step("does-not-matter.step", f64::NAN),
             Err(StepError::BadTolerance(_))
         ));
+    }
+
+    /// A frustum's six faces as a kernel's mesh, two triangles each, wound
+    /// out: its foot a square 20 mm across at z = 0, its top a square `top` mm
+    /// across at z = 10, face 5, left out unless `topped`.
+    fn frustum(top: f64, topped: bool) -> KernelMesh {
+        let h = top / 2.0;
+        let b = [
+            dvec3(-10.0, -10.0, 0.0),
+            dvec3(10.0, -10.0, 0.0),
+            dvec3(10.0, 10.0, 0.0),
+            dvec3(-10.0, 10.0, 0.0),
+        ];
+        let t = [
+            dvec3(-h, -h, 10.0),
+            dvec3(h, -h, 10.0),
+            dvec3(h, h, 10.0),
+            dvec3(-h, h, 10.0),
+        ];
+        let mut faces: Vec<Vec<[DVec3; 3]>> = vec![vec![[b[0], b[2], b[1]], [b[0], b[3], b[2]]]];
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            faces.push(vec![[b[i], b[j], t[j]], [b[i], t[j], t[i]]]);
+        }
+        if topped {
+            faces.push(vec![[t[0], t[1], t[2]], [t[0], t[2], t[3]]]);
+        }
+        let mut soup = KernelMesh::default();
+        for face in &faces {
+            for tri in face {
+                for &p in tri {
+                    soup.indices.push(soup.vertices.len());
+                    soup.vertices.push(p);
+                }
+            }
+            soup.face_triangles.push(face.len());
+        }
+        soup
+    }
+
+    /// Every face of `soup` a solid's, numbered in the file from 0.
+    fn solid(soup: &KernelMesh) -> Closing {
+        Closing {
+            body: vec![Some(0); soup.face_triangles.len()],
+            first: 0,
+        }
+    }
+
+    /// How many sides of `body`'s triangles are not shared by exactly two.
+    fn open_sides(body: &Body) -> usize {
+        let mut sides: HashMap<(u32, u32), usize> = HashMap::new();
+        for t in body.mesh().triangles() {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                *sides.entry((a.min(b), a.max(b))).or_default() += 1;
+            }
+        }
+        sides.values().filter(|&&n| n != 2).count()
+    }
+
+    /// A solid's mesh must close. Closed, it is taken as it is. With its top
+    /// left out, the hole there is refused, with a face round it, however
+    /// small. A sheet may be open. A side three triangles share is refused.
+    #[test]
+    fn a_solids_mesh_must_close() {
+        let closed = frustum(10.0, true);
+        let welded = weld_faces(&closed, Some(&solid(&closed))).unwrap();
+        assert_eq!(open_sides(&welded.body), 0);
+
+        for top in [10.0, 0.002] {
+            let open = frustum(top, false);
+            let Err(WeldError::Open { face, detail }) = weld_faces(&open, Some(&solid(&open)))
+            else {
+                panic!("an open solid was taken");
+            };
+            assert!((1..=4).contains(&face), "{face}");
+            assert!(detail.contains("only one triangle has"), "{detail}");
+        }
+
+        let open = frustum(10.0, false);
+        let sheet = Closing {
+            body: vec![None; 5],
+            first: 0,
+        };
+        let welded = weld_faces(&open, Some(&sheet)).unwrap();
+        assert_eq!(open_sides(&welded.body), 4);
+
+        let mut fin = frustum(10.0, true);
+        for p in [
+            dvec3(-10.0, -10.0, 0.0),
+            dvec3(10.0, -10.0, 0.0),
+            dvec3(0.0, -20.0, 5.0),
+        ] {
+            fin.indices.push(fin.vertices.len());
+            fin.vertices.push(p);
+        }
+        fin.face_triangles[1] += 1;
+        let Err(WeldError::Open { face, detail }) = weld_faces(&fin, Some(&solid(&fin))) else {
+            panic!("a side three triangles share was taken");
+        };
+        // The side three share is first met on the foot, face 0, which is
+        // named before the fin's own open sides, on face 1.
+        assert_eq!(face, 0, "{detail}");
+        assert!(detail.contains("3 triangles share"), "{detail}");
+    }
+
+    /// What [`Measuring::face`] measures with, for face 7 at 0.01 mm.
+    fn measuring(edges: &[Option<Vec<DVec3>>]) -> Measuring<'_> {
+        Measuring {
+            number: 7,
+            tolerance: 0.01,
+            capped: false,
+            edges,
+        }
+    }
+
+    /// Every point of a plane's face is measured against it: one 0.05 mm off
+    /// is refused, one that is no number is refused, and only then is each
+    /// point within [`SAME_POINT`] put onto the plane, one further off but
+    /// within the tolerance left where it is.
+    #[test]
+    fn a_planes_points_are_measured_before_they_are_put_on_it() {
+        let flat = |z: [f64; 3]| FaceMesh {
+            positions: vec![
+                dvec3(0.0, 0.0, z[0]),
+                dvec3(10.0, 0.0, z[1]),
+                dvec3(0.0, 10.0, z[2]),
+            ],
+            parameters: Vec::new(),
+            triangles: vec![[0, 1, 2]],
+        };
+        let on = measuring(&[]);
+        let (origin, up) = (dvec3(0.0, 0.0, 5.0), DVec3::Z);
+        let got = on
+            .on_plane(flat([5.0 + 1e-15, 5.0 - 1e-12, 5.004]), origin, up)
+            .unwrap();
+        let heights: Vec<f64> = got.positions.iter().map(|p| p.z).collect();
+        assert_eq!(heights, [5.0, 5.0, 5.004]);
+
+        let Err(Refusal::OffSurface {
+            face, off, edges, ..
+        }) = on.on_plane(flat([5.0, 5.05, 5.0]), origin, up)
+        else {
+            panic!("a point 0.05 mm off its plane was taken");
+        };
+        assert_eq!(face, 7);
+        assert!(
+            (off - 0.05).abs() < 1e-12 && (edges - 0.05).abs() < 1e-12,
+            "{off} {edges}"
+        );
+
+        let Err(Refusal::Other(why)) = on.on_plane(flat([5.0, f64::NAN, 5.0]), origin, up) else {
+            panic!("a point that is no number was taken");
+        };
+        assert!(why.contains("no number"), "{why}");
+    }
+
+    /// `ops_2d`'s single solid, read and meshed by the kernel at 0.01 mm, as
+    /// [`measured`] meshes it, its faces not yet measured.
+    fn ops_2d() -> (Solid, Meshed) {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/step/ops_2d.step"
+        ))
+        .unwrap();
+        let mut read = solid::read(&text).unwrap();
+        let solid = read.solids.remove(0);
+        let meshed = solid::mesh(&solid, 0.01 * CHORD_PER_TOLERANCE, 0.01, 0).unwrap();
+        (solid, meshed)
+    }
+
+    /// A face edge that cannot be drawn refuses the face rather than drop out
+    /// of the measuring.
+    #[test]
+    fn a_face_whose_edge_cannot_be_drawn_is_refused() {
+        let (solid, meshed) = ops_2d();
+        let (f, face) = solid
+            .brep
+            .faces
+            .iter()
+            .enumerate()
+            .find(|(_, face)| !solid::edges_of(face).is_empty())
+            .unwrap();
+        let mut edges = meshed.edges.clone();
+        let (e, _) = solid::edges_of(face)[0];
+        edges[e] = None;
+        let Err(Refusal::Other(why)) = measuring(&edges).face(face, meshed.faces[f].clone()) else {
+            panic!("a face with an edge not drawn was taken");
+        };
+        assert!(
+            why.contains(&format!("its edge {e} could not be drawn")),
+            "{why}"
+        );
+    }
+
+    /// A cylinder laid again in fewer triangles, on its rim alone, is still
+    /// held to its edges: kept in fewer triangles, it passes; given an edge
+    /// with a notch its rim does not follow, as a fill straight across a notch
+    /// would leave, it is refused, though its triangles lie on the cylinder.
+    #[test]
+    fn a_ruled_face_in_fewer_triangles_is_held_to_its_edges() {
+        let (solid, meshed) = ops_2d();
+        let (f, face, fewer) = solid
+            .brep
+            .faces
+            .iter()
+            .enumerate()
+            .find_map(|(f, face)| {
+                let Surface::Cylinder { frame, .. } = &face.surface else {
+                    return None;
+                };
+                let mesh = &meshed.faces[f];
+                let axis = DVec3::from_array(frame.x_axis)
+                    .cross(DVec3::from_array(frame.y_axis))
+                    .normalize();
+                let fewer = crate::ruled::unrolled(mesh, DVec3::from_array(frame.origin), axis)
+                    .and_then(|flat| crate::ruled::from_boundary(&flat))?;
+                (fewer.len() < mesh.triangles.len()).then_some((f, face, fewer.len()))
+            })
+            .unwrap();
+        let kept = measuring(&meshed.edges)
+            .face(face, meshed.faces[f].clone())
+            .unwrap();
+        assert_eq!(kept.triangles.len(), fewer);
+
+        // One of its edges given a detour to the middle of its largest
+        // triangle, which no side of its rim comes near.
+        let middle = kept
+            .triangles
+            .iter()
+            .map(|t| t.map(|i| kept.positions[i as usize]))
+            .max_by(|a, b| {
+                let area = |t: &[DVec3; 3]| (t[1] - t[0]).cross(t[2] - t[0]).length();
+                area(a).total_cmp(&area(b))
+            })
+            .map(|t| (t[0] + t[1] + t[2]) / 3.0)
+            .unwrap();
+        let (e, _) = solid::edges_of(face)
+            .into_iter()
+            .find(|&(_, seam)| !seam)
+            .unwrap();
+        let mut edges = meshed.edges.clone();
+        let line = edges[e].as_mut().unwrap();
+        let half = line.len() / 2;
+        let back = line[half];
+        line.splice(half..half, [middle, back]);
+        let Err(Refusal::OffEdges {
+            face: number, by, ..
+        }) = measuring(&edges).face(face, meshed.faces[f].clone())
+        else {
+            panic!("a face whose rim misses a notch in its edge was taken");
+        };
+        assert_eq!(number, 7);
+        assert!(by > 0.01, "{by}");
     }
 }

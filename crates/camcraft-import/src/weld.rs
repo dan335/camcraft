@@ -70,6 +70,16 @@ impl Welder {
         true
     }
 
+    /// The vertices so far.
+    pub fn vertices(&self) -> &[DVec3] {
+        &self.vertices
+    }
+
+    /// The triangles kept so far, by vertex, in the order they were pushed.
+    pub fn triangles(&self) -> &[[u32; 3]] {
+        &self.triangles
+    }
+
     /// Distinct vertices so far.
     pub fn vertex_count(&self) -> usize {
         self.vertices.len()

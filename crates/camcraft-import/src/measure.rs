@@ -125,7 +125,13 @@ pub(crate) fn stand_off(
     // over the whole surface: (how far, the point).
     let mut far: Vec<(f64, DVec3)> = Vec::new();
     for (p, guess) in points {
+        // A point or a distance that is no number is refused, not left out:
+        // no comparison with NaN holds, and a maximum passes over it.
+        if !p.is_finite() {
+            return Err(not_a_number(p));
+        }
         match surface.foot(p, guess, f64::INFINITY) {
+            Some((_, d)) if d.is_nan() => return Err(not_a_number(p)),
             Some((_, d)) if d <= tolerance => worst = worst.max(d),
             Some((_, d)) => far.push((d, p)),
             None => far.push((f64::INFINITY, p)),
@@ -136,6 +142,7 @@ pub(crate) fn stand_off(
     far.sort_by(|a, b| b.0.total_cmp(&a.0));
     for (d, p) in far {
         match surface.foot(p, None, tolerance) {
+            Some((_, near)) if !near.is_finite() => return Err(not_a_number(p)),
             Some((_, near)) => worst = worst.max(near),
             None if d.is_finite() => return Ok(d),
             None => {
@@ -147,6 +154,15 @@ pub(crate) fn stand_off(
         }
     }
     Ok(worst)
+}
+
+/// What a measure says of a point whose place, or distance from what it is
+/// measured against, is no number.
+fn not_a_number(p: DVec3) -> String {
+    format!(
+        "its point ({:.4}, {:.4}, {:.4}) measures as no number",
+        p.x, p.y, p.z
+    )
 }
 
 /// Parameters near each point's foot on `surface`, or none where where a
@@ -313,15 +329,32 @@ const ALONG_SIDE: [f64; 3] = [0.25, 0.5, 0.75];
 /// out of that way.
 ///
 /// A side of the rim counts as drawing an edge only where both its ends lie
-/// within `tolerance` of the edges: a mesher's points on an edge lie on it, and
-/// a side that leaves them is where a mesher cut a face open that closes on
-/// itself, which is no edge of the file.
+/// within `tolerance` of the edges. A mesher's points on an edge lie on it,
+/// and a side that leaves them is where a mesher cut a face that closes on
+/// itself open along a seam, which is no edge of the file. That is safe only
+/// because a cut left open anywhere else is a hole, and the weld refuses a
+/// solid whose mesh does not close (`step::weld_faces`).
+///
+/// Refused, with why: a face with an edge that is no seam but no rim drawing
+/// any of its edges, which would otherwise measure nothing; an edge drawn as
+/// no line; and a distance that is no number. A face with no edges at all, or
+/// only seams, as a whole sphere or torus, has no rim to measure.
 pub(crate) fn edge_deviation(
     mesh: &FaceMesh,
     edges: &[&[DVec3]],
     seam: &[bool],
     tolerance: f64,
-) -> f64 {
+) -> Result<f64, String> {
+    let bounding: Vec<&[DVec3]> = edges
+        .iter()
+        .zip(seam.iter().copied().chain(std::iter::repeat(false)))
+        .filter(|(_, seam)| !seam)
+        .map(|(line, _)| *line)
+        .collect();
+    if bounding.is_empty() {
+        return Ok(0.0);
+    }
+    let no_rim = || "its mesh has no rim along its edges".to_string();
     let rim: Vec<(DVec3, DVec3)> = rim_sides(mesh)
         .into_iter()
         .filter_map(|(a, b)| {
@@ -331,8 +364,15 @@ pub(crate) fn edge_deviation(
             ))
         })
         .collect();
-    if rim.is_empty() || edges.is_empty() {
-        return 0.0;
+    if rim.is_empty() {
+        return Err(no_rim());
+    }
+    if let Some(line) = edges.iter().find(|line| line.len() < 2) {
+        return Err(format!(
+            "an edge of it is drawn as {} point{}, no line",
+            line.len(),
+            if line.len() == 1 { "" } else { "s" }
+        ));
     }
     let exact = Segments::new(
         edges
@@ -343,34 +383,37 @@ pub(crate) fn edge_deviation(
             })
             .collect(),
     );
-    if exact.is_empty() {
-        return 0.0;
-    }
+    let measured = |d: f64, p: DVec3| {
+        if d.is_nan() || d.is_infinite() {
+            Err(not_a_number(p))
+        } else {
+            Ok(d)
+        }
+    };
     let mut worst: f64 = 0.0;
     let mut drawing = Vec::with_capacity(rim.len());
     for &(a, b) in &rim {
-        if exact.distance(a) > tolerance || exact.distance(b) > tolerance {
+        if measured(exact.distance(a), a)? > tolerance
+            || measured(exact.distance(b), b)? > tolerance
+        {
             continue;
         }
         drawing.push((a, b));
         for f in ALONG_SIDE {
-            worst = worst.max(exact.distance(a.lerp(b, f)));
+            let p = a.lerp(b, f);
+            worst = worst.max(measured(exact.distance(p), p)?);
         }
     }
     if drawing.is_empty() {
-        return worst;
+        return Err(no_rim());
     }
     let drawn = Segments::new(drawing);
-    for (line, _) in edges
-        .iter()
-        .zip(seam.iter().copied().chain(std::iter::repeat(false)))
-        .filter(|(_, seam)| !seam)
-    {
-        for &p in *line {
-            worst = worst.max(drawn.distance(p));
+    for line in bounding {
+        for &p in line {
+            worst = worst.max(measured(drawn.distance(p), p)?);
         }
     }
-    worst
+    Ok(worst)
 }
 
 /// A curve drawn finely enough to measure against: `at(t)` over `[t0, t1]`, in
@@ -487,10 +530,6 @@ impl Segments {
         }
     }
 
-    fn is_empty(&self) -> bool {
-        self.segments.is_empty()
-    }
-
     /// How far `p` is from the nearest segment.
     fn distance(&self, p: DVec3) -> f64 {
         let measure = |i: &u32| {
@@ -590,7 +629,7 @@ mod tests {
         );
         let straight = [side(a, b), side(b, c), side(c, d), side(d, a)];
         let lines: Vec<&[DVec3]> = straight.iter().map(Vec::as_slice).collect();
-        assert!(edge_deviation(&mesh, &lines, &[false; 4], 0.01) < 1e-12);
+        assert!(edge_deviation(&mesh, &lines, &[false; 4], 0.01).unwrap() < 1e-12);
 
         let bowed: Vec<DVec3> = (0..=100)
             .map(|i| {
@@ -599,7 +638,7 @@ mod tests {
             })
             .collect();
         let lines = [&bowed[..], &straight[1], &straight[2], &straight[3]];
-        let off = edge_deviation(&mesh, &lines, &[false; 4], 0.01);
+        let off = edge_deviation(&mesh, &lines, &[false; 4], 0.01).unwrap();
         assert!((off - 2.0).abs() < 1e-9, "{off}");
 
         // A notch 3 mm deep from x = 4 to 6: its ends lie on the rim, the rest
@@ -613,12 +652,82 @@ mod tests {
             b,
         ];
         let lines = [&notched[..], &straight[1], &straight[2], &straight[3]];
-        let off = edge_deviation(&mesh, &lines, &[false; 4], 0.01);
+        let off = edge_deviation(&mesh, &lines, &[false; 4], 0.01).unwrap();
         assert!((off - 3.0).abs() < 1e-9, "{off}");
         // A seam is left out of that way: the rim's side along it is still
         // measured against it, its middle 1 mm from the notch's walls.
-        let off = edge_deviation(&mesh, &lines, &[true, false, false, false], 0.01);
+        let off = edge_deviation(&mesh, &lines, &[true, false, false, false], 0.01).unwrap();
         assert!((off - 1.0).abs() < 1e-9, "{off}");
+    }
+
+    /// What would measure nothing is refused, not passed: a face whose rim lies
+    /// nowhere along its edges, a face with edges but no rim, an edge drawn as
+    /// one point, and a point that is no number. A face with only a seam has
+    /// no rim to hold to it, and one with no edges none either.
+    #[test]
+    fn a_rim_that_cannot_be_measured_is_refused() {
+        let mesh = square();
+        let far: Vec<DVec3> = (0..=10)
+            .map(|i| DVec3::new(f64::from(i), 50.0, 0.0))
+            .collect();
+        let err = edge_deviation(&mesh, &[&far[..]], &[false], 0.01).unwrap_err();
+        assert!(err.contains("no rim along its edges"), "{err}");
+
+        let closed = FaceMesh {
+            triangles: vec![[0, 1, 2], [0, 2, 1]],
+            ..square()
+        };
+        assert!(rim_sides(&closed).is_empty());
+        let side: Vec<DVec3> = (0..=10).map(|i| DVec3::X * f64::from(i)).collect();
+        let err = edge_deviation(&closed, &[&side[..]], &[false], 0.01).unwrap_err();
+        assert!(err.contains("no rim along its edges"), "{err}");
+        assert_eq!(
+            edge_deviation(&closed, &[&side[..]], &[true], 0.01),
+            Ok(0.0)
+        );
+        assert_eq!(edge_deviation(&closed, &[], &[], 0.01), Ok(0.0));
+
+        let point = [DVec3::ZERO];
+        let err = edge_deviation(&mesh, &[&side[..], &point[..]], &[false; 2], 0.01).unwrap_err();
+        assert!(err.contains("no line"), "{err}");
+
+        let mut lost = square();
+        lost.positions[2] = DVec3::new(f64::NAN, 10.0, 0.0);
+        let err = edge_deviation(&lost, &[&side[..]], &[false], 0.01).unwrap_err();
+        assert!(err.contains("no number"), "{err}");
+    }
+
+    /// A point of a face that is no number is refused by the measure against
+    /// its surface, not passed over: a maximum skips NaN.
+    #[test]
+    fn a_point_that_is_no_number_is_refused() {
+        use solidcore_record::brep::{Frame, Surface};
+        let surface = OnSurface::new(&Surface::Cylinder {
+            frame: Frame {
+                origin: [0.0; 3],
+                x_axis: [1.0, 0.0, 0.0],
+                y_axis: [0.0, 1.0, 0.0],
+            },
+            radius: 5.0,
+        })
+        .unwrap();
+        let round = |z: f64| -> FaceMesh {
+            FaceMesh {
+                positions: vec![
+                    DVec3::new(5.0, 0.0, 0.0),
+                    DVec3::new(0.0, 5.0, 0.0),
+                    DVec3::new(5.0, 0.0, z),
+                ],
+                parameters: Vec::new(),
+                triangles: vec![[0, 1, 2]],
+            }
+        };
+        let off = stand_off(&surface, &round(1.0), 2.0, Measure::Triangles).unwrap();
+        assert!(off.is_finite() && off > 0.0, "{off}");
+        for measure in [Measure::Triangles, Measure::Rim] {
+            let err = stand_off(&surface, &round(f64::NAN), 2.0, measure).unwrap_err();
+            assert!(err.contains("no number"), "{err}");
+        }
     }
 
     /// A quarter circle drawn to a sag: its points lie on it, and no chord
