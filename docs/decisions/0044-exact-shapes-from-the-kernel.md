@@ -1,6 +1,9 @@
 # 0044 — The kernel's exact shapes, carried into the topology in three stages
 
-**Status:** decided, 2026-11-21; stages 1, 2 and 3 done · **Milestone:** 0.12
+**Status:** decided, 2026-11-21; stages 1, 2 and 3 done. Since 2026-12-17 the
+shapes are SolidCraft's kernel's, read from its record of the file, where they
+were ogeom's ([decision 0118](0118-step-through-solidcraft.md)); what follows
+says ogeom where it was built on it. · **Milestone:** 0.12
 
 ## Question
 

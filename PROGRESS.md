@@ -440,13 +440,13 @@ operations.
 
 | Feature                               | Status      | Notes |
 |---------------------------------------|-------------|-------|
-| STEP                                  | done        | Pure Rust (ogeom 0.11.5, its last release under MIT or Apache-2.0), in the file's units, each import checked against the file ([0001](docs/decisions/0001-step-backend.md)). Each face keeps the surface the file puts it on and each edge the curves it runs along, beside the shapes fitted to the triangles, read by the measures and the Round operation ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage 1 of 3). |
+| STEP                                  | done        | Pure Rust (SolidCraft's kernel, solidcore, Apache-2.0), in the file's units, each face measured against its surface and its edges and each import checked against the file ([0118](docs/decisions/0118-step-through-solidcraft.md)). Each face keeps the surface the file puts it on and each edge the curves it runs along, beside the shapes fitted to the triangles, read by the measures and the Round operation ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md), stage 1 of 3). |
 | STL                                   | done        | |
 | Shapes made in the job                | done        | *Add box*, *Add cylinder*, *Add tube*, *Add cone*, *Add sphere*, *Add dome* and *Add wedge* in the app; `box = [x, y, z]` or `shape = { kind = ..., ... }` in the job file, with no file to read; a shape's round faces exact, as a STEP file's ([0102](docs/decisions/0102-shapes-a-job-makes.md)). |
 | Position, rotation and scale          | done        | A layout's model's, so a model stands as each layout places it ([0091](docs/decisions/0091-layouts.md)). Face up… and Face down… turn a layout's model by a flat face clicked, where it stands ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). A model's own rotation and scale, for a file drawn the wrong way up or at the wrong size, apply in every layout that uses it, a layout's added on top, set on the model's panel with quarter-turn buttons, or in the job file ([0099](docs/decisions/0099-how-a-model-reads-its-file.md)). A model's own origin, a point of its box or a corner picked on it, is the point a layout places and turns about; the model's panel sets it and turns the model by a face clicked, picks stay on the model, and a turn, move or scale shows in the view in the frame it is typed; held by `fixtures/jobs/model-origin-corner.camcraft` ([0117](docs/decisions/0117-a-models-origin.md)). |
 | A STEP file of several parts          | done        | A model may be one body of its file (`body = n`), its piece of the whole file face for face; the app asks, as such a file is added, for one model or one for each part, and splits a whole-file model into its parts, carrying its face picks ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
 | Arcs from the model's round edges     | partial     | A STEP model's own circles and arcs, however few points they are drawn in, and an ellipse followed as itself within half the tolerance; an STL model's fitted to its points ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
-| Fine tolerances on large curved parts | partial     | Held to 0.01 mm since ogeom 0.11 ([ogeom-rs#216](https://github.com/gilbertorconde/ogeom-rs/issues/216)), and a round whose edge stands a file's slop off it since 0.11.2 ([ogeom-rs#261](https://github.com/gilbertorconde/ogeom-rs/issues/261)). |
+| Fine tolerances on large curved parts | partial     | A face the kernel's planner stops short of the tolerance on is refused, saying the machining tolerance that reads it: `bowl_01` at 0.0025 mm, until [solidcraft#34645](https://github.com/tangency-labs/solidcraft/issues/34645) ([0118](docs/decisions/0118-step-through-solidcraft.md)). A round whose edge stands a file's slop off it reads at the tolerance its edges allow. |
 | A model's measures                    | done        | Its smallest inside corners between walls and at a wall's foot, round and sharp, its smallest hole and its deepest pocket, with their places, seen from above as its job turns it; read from a STEP model's exact faces, estimated from an STL's triangles; worked out when first asked for, logged by `job` and `post` and in the JSON report's `models` ([0100](docs/decisions/0100-a-models-measures.md)); shown on the app's model panel as the same lines, worked out off the window's thread the first time the panel shows and kept until the model, its rotation or its scale changes. |
 
 ## Setups and stock
@@ -561,30 +561,31 @@ actually break cutters on the day:
 
 ## Open questions
 
-- **Fine tolerances on large curved parts.** ogeom 0.11 meshes `bowl_01`, 380
-  mm across, and `round_edge` to 0.01 mm (gilbertorconde/ogeom-rs#216, fixed),
-  where 0.10 stopped a face at 512 steps a direction. A private part 340 mm
-  across is still refused at 0.005 mm and finer, where a thin B-spline strip
-  along its edge stands 0.0075 mm off at 0.0025
-  ([decision 0001](docs/decisions/0001-step-backend.md)).
+- **Fine tolerances on large curved parts.** SolidCraft's kernel bounds the
+  points its planner gives a face, and stops `bowl_01`'s revolved face, 380 mm
+  across, 0.0153 mm off when 0.0025 is asked
+  (tangency-labs/solidcraft#34645); the import refuses it and names the
+  machining tolerance that reads it
+  ([decision 0118](docs/decisions/0118-step-through-solidcraft.md)).
 - **Pocket clearing's time grows with the part's triangles.** Profiling the
   example job, its roughing took 5.7 s on 33,824 triangles and 41.3 s on 206,058,
   where finishing, which drop-cuts through a BVH, went from 0.67 s to 0.83 s.
   Something in clearing visits every triangle where an index would visit few. Not
   yet found; the ruled-face rebuild (decision 0001) hides most of it for now.
-- **ogeom's corners.** ogeom can place a B-rep vertex up to 1e-14 mm apart on the
-  faces meeting there, which would leave the welded solid open, so the importer
-  joins faces' points within 1e-9 mm (gilbertorconde/ogeom-rs#217).
+- **Triangles of no area.** SolidCraft's kernel gives a user's part about
+  80,000 triangles with two corners at one point at 0.0127 mm, and none at
+  0.0025; the weld drops them and the part stays closed
+  ([decision 0118](docs/decisions/0118-step-through-solidcraft.md)).
 
 ## Standing cautions
 
 - **`fixtures/step/` holds real shop jigs,** published with the repository by choice.
   Parts that cannot be published belong in `CAMCRAFT_FIXTURES`, never in a commit.
-- **B-spline and revolved faces are held to their surfaces only as ogeom read
-  them.** `step-check` holds faces on planes, cylinders, cones, spheres and tori to
+- **B-spline and revolved faces are held to their surfaces only as the kernel
+  read them.** `step-check` holds faces on planes, cylinders, cones, spheres and tori to
   the surfaces in the file's text, but a B-spline, a surface of revolution or an
   extrusion only to its box. The importer measures every curved face's mesh against
-  ogeom's surface for it, which sees a mesh too coarse but not a surface misread.
+  the kernel's surface for it, which sees a mesh too coarse but not a surface misread.
   `scripts/kernel-trial.sh` measures that against the true shape.
 - **The public fixture set cannot reproduce the bug that disqualified
   `truck-stepio`.** The part that exposed it is private. A synthetic

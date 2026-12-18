@@ -134,8 +134,8 @@ Strategy -> Toolpath -> transforms -> Linker -> IR -> Post
 Trimming to heights, ordering, tabs, arc fitting and feed optimisation are
 each a `Toolpath -> Toolpath` transform, so no strategy ever emits
 instructions directly. STEP import is
-[ogeom](https://github.com/gilbertorconde/ogeom-rs), pure Rust, and only the
-two binaries reach it.
+[SolidCraft](https://github.com/tangency-labs/solidcraft)'s kernel, solidcore,
+pure Rust, and only the two binaries reach it.
 
 Millimetres, Z-up, right-handed. The controlled point is the **tool tip**.
 `tolerance` is a job parameter, never a constant: it drives sampling density,

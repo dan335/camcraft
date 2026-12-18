@@ -5,7 +5,16 @@ Licensed under the MIT License or the Apache License, Version 2.0, at your optio
 
 Third-party material
 
-STEP import is ogeom (https://github.com/gilbertorconde/ogeom-rs), MIT or Apache-2.0.
+STEP import is SolidCraft's kernel, solidcore (https://github.com/tangency-labs/solidcraft):
+solidcore is Copyright (c) 2026 The solidcore contributors, under the Apache License, Version
+2.0, and the SolidCraft crates it is used through are Copyright (c) 2026 SolidCraft
+contributors, under the MIT License or the Apache License, Version 2.0. solidcore is a Rust
+port of the SMLib and SM_API components of USD BRep
+(https://github.com/NVIDIA-Omniverse/usd-brep), whose notice it carries:
+
+  USD BRep is Copyright (c) 2020-2026, NVIDIA CORPORATION & AFFILIATES. All
+  rights reserved. NVIDIA-authored portions of this product are licensed under
+  the Apache License, Version 2.0, except where otherwise noted.
 
 The app's fonts are IBM Plex Sans and Fira Code, under the SIL Open Font License 1.1, and a
 subset of Lucide's icons, under the ISC licence. crates/camcraft-gui/assets/fonts/ holds each

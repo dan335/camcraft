@@ -147,9 +147,10 @@ millimetres reads what it always did.
 **No copyleft code.** Do not copy, port or read GPL, LGPL or AGPL code for this
 project, and do not add a dependency under any of them. Every dependency must be
 under a licence that `scripts/release/about.toml` accepts, and each release ships
-the `cargo about` list of them (`scripts/release/README.md`). STEP import is held
-on ogeom 0.11 because later versions are LGPL
-([decision 0001](docs/decisions/0001-step-backend.md)). An asset (a font, an icon,
+the `cargo about` list of them (`scripts/release/README.md`). STEP import is
+SolidCraft's kernel with its `backend-occt` feature off, since that feature
+builds an LGPL library
+([decision 0118](docs/decisions/0118-step-through-solidcraft.md)). An asset (a font, an icon,
 a theme, a test part) is original or openly licensed, and [NOTICE](NOTICE) says
 where it came from.
 

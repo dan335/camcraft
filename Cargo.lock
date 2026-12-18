@@ -711,7 +711,7 @@ dependencies = [
  "camcraft-session",
  "camcraft-sim",
  "clap",
- "glam 0.33.9",
+ "glam",
  "png",
  "serde_json",
  "tracing",
@@ -725,7 +725,7 @@ dependencies = [
  "approx",
  "camcraft-geom",
  "camcraft-sim",
- "glam 0.33.9",
+ "glam",
  "proptest",
  "rayon",
  "serde",
@@ -738,7 +738,7 @@ name = "camcraft-geom"
 version = "0.25.0"
 dependencies = [
  "clipper2-rust",
- "glam 0.33.9",
+ "glam",
  "parry3d-f64",
  "rayon",
  "thiserror 2.0.20",
@@ -757,7 +757,7 @@ dependencies = [
  "eframe",
  "egui_extras",
  "egui_kittest",
- "glam 0.33.9",
+ "glam",
  "image",
  "naga",
  "pollster",
@@ -772,14 +772,7 @@ name = "camcraft-import"
 version = "0.25.0"
 dependencies = [
  "camcraft-geom",
- "glam 0.33.9",
- "ogeom-algo",
- "ogeom-core",
- "ogeom-geom",
- "ogeom-io",
- "ogeom-math",
- "ogeom-mesh",
- "ogeom-topo",
+ "glam",
  "rayon",
  "solidcore",
  "solidcore-convert",
@@ -800,7 +793,7 @@ version = "0.25.0"
 dependencies = [
  "camcraft-core",
  "camcraft-geom",
- "glam 0.33.9",
+ "glam",
  "serde",
  "sha2",
  "thiserror 2.0.20",
@@ -818,7 +811,7 @@ dependencies = [
  "camcraft-sim",
  "csv",
  "directories",
- "glam 0.33.9",
+ "glam",
  "rayon",
  "serde",
  "serde_json",
@@ -832,7 +825,7 @@ name = "camcraft-sim"
 version = "0.25.0"
 dependencies = [
  "camcraft-geom",
- "glam 0.33.9",
+ "glam",
  "rayon",
  "thiserror 2.0.20",
 ]
@@ -1769,24 +1762,6 @@ dependencies = [
 
 [[package]]
 name = "glam"
-version = "0.30.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19fc433e8437a212d1b6f1e68c7824af3aed907da60afa994e7f542d18d12aa9"
-
-[[package]]
-name = "glam"
-version = "0.31.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "556f6b2ea90b8d15a74e0e7bb41671c9bdf38cd9f78c284d750b9ce58a2b5be7"
-
-[[package]]
-name = "glam"
-version = "0.32.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f70749695b063ecbf6b62949ccccde2e733ec3ecbbd71d467dca4e5c6c97cca0"
-
-[[package]]
-name = "glam"
 version = "0.33.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35accb17301a4874ea893c685ca86bc1e25f92499382adc17eec9a91f7803cfb"
@@ -1803,7 +1778,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d74079318e3a077bd3d15faa90fde24fa37bb9f157f92f853e6019a15fd413"
 dependencies = [
  "approx",
- "glam 0.33.9",
+ "glam",
  "num-traits",
  "simba",
 ]
@@ -2378,16 +2353,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
-name = "matrixmultiply"
-version = "0.3.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f607c237553f086e7043417a51df26b2eb899d3caff94e6a67592ff992fedc7"
-dependencies = [
- "autocfg",
- "rawpointer",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2498,37 +2463,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nalgebra"
-version = "0.35.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "adc43a60c217b0c6ff46e47f26911015ad8d2e5a8be1af668c67e370d99a4346"
-dependencies = [
- "approx",
- "glam 0.30.10",
- "glam 0.31.1",
- "glam 0.32.1",
- "glam 0.33.9",
- "matrixmultiply",
- "nalgebra-macros",
- "num-complex",
- "num-rational",
- "num-traits",
- "simba",
- "typenum",
-]
-
-[[package]]
-name = "nalgebra-macros"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "973e7178a678cfd059ccec50887658d482ce16b0aa9da3888ddeab5cd5eb4889"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "ndk"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2574,16 +2508,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "num-bigint"
-version = "0.4.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
-dependencies = [
- "num-integer",
- "num-traits",
-]
-
-[[package]]
 name = "num-complex"
 version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2601,26 +2525,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
-]
-
-[[package]]
-name = "num-integer"
-version = "0.1.47"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
-name = "num-rational"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824"
-dependencies = [
- "num-bigint",
- "num-integer",
- "num-traits",
 ]
 
 [[package]]
@@ -2975,144 +2879,6 @@ dependencies = [
  "objc2 0.5.2",
  "objc2-core-location",
  "objc2-foundation 0.2.2",
-]
-
-[[package]]
-name = "ogeom-algo"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae2080588bafa2a8367ef69a664db9d5955c8dc4a43ece0c35f63bed4478f295"
-dependencies = [
- "nalgebra",
- "ogeom-core",
- "ogeom-geom",
- "ogeom-intersect",
- "ogeom-math",
- "ogeom-mesh",
- "ogeom-topo",
- "smallvec",
- "spade",
-]
-
-[[package]]
-name = "ogeom-bool"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e68515aeb578820383cea6c66fb1adf5d75919d717c9fdfb17c8136c654e0618"
-dependencies = [
- "indexmap",
- "ogeom-algo",
- "ogeom-core",
- "ogeom-geom",
- "ogeom-intersect",
- "ogeom-math",
- "ogeom-mesh",
- "ogeom-topo",
- "smallvec",
-]
-
-[[package]]
-name = "ogeom-core"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cead98901bf2b85b572cad715363906b9ded70f64d120808a4711bfe1949b821"
-dependencies = [
- "foldhash",
- "hashbrown 0.16.1",
- "robust",
- "smallvec",
- "thiserror 2.0.20",
-]
-
-[[package]]
-name = "ogeom-doc"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc3ca1d4c562392299ddbe67d298cf83ca68da7927e82dc2c4a84f23f96af519"
-dependencies = [
- "ogeom-core",
- "ogeom-geom",
- "ogeom-math",
- "ogeom-topo",
-]
-
-[[package]]
-name = "ogeom-geom"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1121cd19be338571194fd47462019a8eee72287feac0a1493c2e4121d51f1c7"
-dependencies = [
- "nalgebra",
- "ogeom-core",
- "ogeom-math",
- "smallvec",
-]
-
-[[package]]
-name = "ogeom-intersect"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9adface7bcb8184278ec964e999758c3874bf4c12d6930a82c5bca0b882953c"
-dependencies = [
- "nalgebra",
- "ogeom-core",
- "ogeom-geom",
- "ogeom-math",
- "smallvec",
-]
-
-[[package]]
-name = "ogeom-io"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61df40868215ae5624cf1134eda6dc4cd3f73c521b450cf6f58b98903a59aa12"
-dependencies = [
- "ogeom-algo",
- "ogeom-bool",
- "ogeom-core",
- "ogeom-doc",
- "ogeom-geom",
- "ogeom-intersect",
- "ogeom-math",
- "ogeom-mesh",
- "ogeom-topo",
-]
-
-[[package]]
-name = "ogeom-math"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f5c88df73616d8190ae19ecf4fa4e0ed9c21622997671f82e1eacd812232d10"
-dependencies = [
- "nalgebra",
- "ogeom-core",
- "smallvec",
-]
-
-[[package]]
-name = "ogeom-mesh"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f48f9f0b584cbeddbe247389f51ff8ead5d36ce7e7323cd8a6caa79b026481e"
-dependencies = [
- "ogeom-core",
- "ogeom-geom",
- "ogeom-math",
- "ogeom-topo",
- "spade",
-]
-
-[[package]]
-name = "ogeom-topo"
-version = "0.11.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "254ed3cf686d432b6c9f4775cfd33e882f3dd223118d60860b7171a879f53a58"
-dependencies = [
- "indexmap",
- "ogeom-core",
- "ogeom-geom",
- "ogeom-math",
- "smallvec",
 ]
 
 [[package]]
@@ -3640,12 +3406,6 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
 ]
-
-[[package]]
-name = "rawpointer"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60a357793950651c4ed0f3f52338f53b2f809f32d83a07f72909fa13e4c6c1e3"
 
 [[package]]
 name = "rayon"
@@ -4517,7 +4277,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "step-check"
 version = "0.25.0"
 dependencies = [
- "glam 0.33.9",
+ "glam",
  "thiserror 2.0.20",
 ]
 

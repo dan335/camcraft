@@ -1,6 +1,9 @@
-# 0001 — STEP backend: OpenCascade, not truck; since 2026-10-12, ogeom
+# 0001 — STEP backend: OpenCascade, not truck; since 2026-10-12, ogeom; since 2026-12-17, SolidCraft's kernel
 
-**Status:** decided, 2026-09-22; superseded by ogeom 2026-10-12 (see Since) · **Milestone:** 0.1-a spike
+**Status:** decided, 2026-09-22; superseded by ogeom 2026-10-12 (see Since), and
+ogeom by SolidCraft's kernel 2026-12-17
+([decision 0118](0118-step-through-solidcraft.md)). The rule that no camcraft
+binary links LGPL code stands. · **Milestone:** 0.1-a spike
 
 ## Question
 
@@ -265,6 +268,12 @@ Accepted costs, all of which were actually hit and resolved during the spike:
   MIT or Apache-2.0 they were published under.
 - **Revisit** whether to take ogeom 0.12 or later under the LGPL, as a choice
   about what a `camcraft` binary is licensed under, not as an update.
+- **2026-12-17: SolidCraft's kernel.** ogeom 0.11.5 failed real parts and could
+  take no fix, so the owner chose SolidCraft's kernel, `solidcore`, Apache-2.0,
+  with its LGPL `backend-occt` feature off. `load_step` reads and meshes with it;
+  ogeom, `native` and its shapes are gone. What camcraft measures and checks is
+  kept, and each face is now also held to its edges.
+  [Decision 0118](0118-step-through-solidcraft.md) says why and what moved.
 
 ## Implemented (0.1-d, 2026-09-22)
 

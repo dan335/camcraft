@@ -465,6 +465,10 @@ is reasoned from the code and wants a test or a measurement first.
      State, 2026-12-03: stages 1, 2 and 3 are done (decision 0044, on main);
      next is rolling over a sharp edge in the drop, surveyed (PROGRESS.md,
      What is next, item 14).
+     State, 2026-12-17: the open point now shows. SolidCraft's kernel draws
+     `ops_3d`'s dome with no triangle level at its crown, so roughing on
+     `passes`' pocket leaves 1.5 mm over the crown that it took off with
+     ogeom's mesh (decision 0118, Programs).
 
 4. **A toolpath made of passes that know what they are.**
    - Today: `Toolpath` is a flat list of moves (`path/toolpath.rs`). A pass is
@@ -758,11 +762,12 @@ is reasoned from the code and wants a test or a measurement first.
     after meshing; it refuses some parts below 0.04 mm. Evaluate a
     permissively licensed kernel, and keep the kernel's model with the part
     (item 3 needs it). Sure: medium.
-    State, 2026-12-03: STEP import is ogeom 0.11.5, pure Rust, its last
-    release under MIT or Apache-2.0 (decision 0001); each face keeps its
-    surface and each edge its curves (decision 0044). Fine tolerances hold to
-    0.01 mm since ogeom 0.11; a user's part is still refused at 0.005 mm and
-    finer (PROGRESS.md, Open questions).
+    State, 2026-12-17: STEP import is SolidCraft's kernel, solidcore,
+    Apache-2.0, pure Rust (decision 0118); each face keeps its surface and each
+    edge its curves (decision 0044), and the user's parts ogeom refused read.
+    `bowl_01` is refused at 0.0025 mm until the kernel's planner lifts its
+    bounds (tangency-labs/solidcraft#34645). Keeping the kernel's model with
+    the part (item 3) is still to do.
 
 ### Sound: leave alone
 

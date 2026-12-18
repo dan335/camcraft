@@ -4,6 +4,31 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**STEP files are read by SolidCraft's kernel.** camcraft read STEP files
+with ogeom, which could take no more fixes under a licence camcraft can
+ship, and which refused some real parts outright. They are now read and
+meshed by SolidCraft's kernel, solidcore. Parts that ogeom refused now
+read, and every part that read before still reads with the same faces, so
+saved picks still find what they picked. camcraft still measures every
+face against the file for itself, and now also holds each face to its
+edges: a face filled straight across a notch is refused. Where the
+kernel cannot mesh a face as finely as the tolerance asks, the message
+says so and names the machining tolerance that reads it. `bowl_01` is
+refused at a tessellation tolerance of 0.0025 mm for now, and reads at
+0.07 mm machining tolerance or coarser. Programs made from STEP parts move,
+most by a few thousandths of a millimetre; programs made from STL files do
+not change. A profile may start, and put its tabs, elsewhere along the same
+outline. Roughing may leave a slab up to a stepdown thick over the crown of a
+dome, where before it took a level at the crown: it finds a crown only where
+the mesh happens to have a triangle lying level there, and the new mesh of a
+dome may have none.
+
+**Shapes held in ogeom's own form no longer load.** `camcraft_import::native`
+(`load_shapes`, `load_native`), for programs that held their solids as
+ogeom shapes, is deleted with ogeom.
+
 ## 0.25.0 — 2026-12-16
 
 **Fields in two fixture cards no longer act as one.** In a setup's Fixtures
