@@ -892,7 +892,11 @@ impl Down<'_, '_> {
 
     /// `points`, but the first, each moved across the way it goes onto the
     /// part at its own height, from near it: looked for as far as
-    /// [`REPULL_REACH`] either way. One not found there is left where it was.
+    /// [`REPULL_REACH`] either way. One not found there stays where it is,
+    /// raised to where the tool clears the part if its new height puts it in
+    /// it: at a corner the part may lie ahead of it as well as beside it, so
+    /// that no move across clears it. It was clear at the height it was pulled
+    /// at, so it rises no higher than that.
     fn onto_at_heights(&self, points: &[DVec3]) -> Vec<DVec3> {
         let side = self.side;
         let n = points.len();
@@ -914,7 +918,7 @@ impl Down<'_, '_> {
                         .try_normalize()
                         .map(|d| d.perp() * side)
                         .and_then(|inward| onto_either(on, p.truncate(), inward, p.z, REPULL_REACH))
-                        .map_or(p, |q| q.extend(p.z))
+                        .map_or_else(|| clear_of_part(on, p), |q| q.extend(p.z))
                 },
             )
             .collect()
@@ -947,6 +951,13 @@ impl Down<'_, '_> {
         }
         out
     }
+}
+
+/// `p`, raised to where the tool's tip clears the part over it where it is in
+/// the part.
+fn clear_of_part(on: &mut Puller<'_, '_>, p: DVec3) -> DVec3 {
+    let top = on.seat.drop_at_in(p.x, p.y, &mut on.scratch);
+    top.map_or(p, |h| p.with_z(p.z.max(h)))
 }
 
 /// `p` moved along `inward`, towards the part, onto it at height `z`, looking

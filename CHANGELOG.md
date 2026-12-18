@@ -25,6 +25,12 @@ dome, where before it took a level at the crown: it finds a crown only where
 the mesh happens to have a triangle lying level there, and the new mesh of a
 dome may have none.
 
+**Ramp no longer cuts into an inside corner.** Where two rounded edges
+of a pocket's floor met in a mitre, ramp could leave a point or two of a
+lap a few thousandths of a millimetre too deep in the corner, and the check
+failed the job. A point ramp cannot put back on the part is now raised
+until the tool clears it.
+
 **Shapes held in ogeom's own form no longer load.** `camcraft_import::native`
 (`load_shapes`, `load_native`), for programs that held their solids as
 ogeom shapes, is deleted with ogeom.
