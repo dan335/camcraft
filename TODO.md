@@ -171,6 +171,25 @@ The one thing decision 0075 (NC programs) left unsolved that is still so.
   job whose folders differ need one relative to the job; nothing helps where
   that cannot be.
 
+## Found 2026-12-18 with the move to SolidCraft's kernel, for later
+
+Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
+
+- **A dome's crown with no level.** Roughing finds a crown only where the
+  mesh has a level triangle there (decision 0044's open point). On
+  `fixtures/jobs/passes.camcraft` pocket clearing now leaves 1.5 mm over the
+  dome. Find crowns from the true highest places instead.
+- **A cone to a point in many triangles.** `camcraft_import::ruled` cannot
+  lay a cone again past its tip, so `cone_point.step` has 4,218 triangles
+  where ogeom gave 255.
+- **`bowl_01` at 0.0025 mm.** Refused until the kernel's planner lifts its
+  bounds (tangency-labs/solidcraft#34645); it reads at 0.0153 mm and coarser.
+- **The kernel's build time.** Building it adds about 28 minutes to a clean
+  debug build of the app.
+- **Ramp steps down at a lap's start.** A lap can start up to 0.025 mm lower
+  than the last one ended, a short steep step, as on `ops_3d`'s ramp
+  regression tests near X-20.2 Y-9.3. Safe, but not smooth; main has it too.
+
 ## Foundational changes
 
 From an audit of the whole code on 2026-11-21, asked for after Scallop's
