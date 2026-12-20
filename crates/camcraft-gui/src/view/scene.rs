@@ -298,6 +298,9 @@ impl Scene {
         machine: Option<&str>,
         (result, fixtures): (&SetupResult, &[PlacedFixture]),
     ) -> Self {
+        // Its operations in the order cut, as its results are (decision 0122).
+        let cut = result.cut_setup(setup);
+        let setup: &Setup = &cut;
         let fixtures = Fixtures::of(fixtures);
         let timed = camcraft_session::timing::motion_of(job, machine);
         let machine = job.machine(machine);

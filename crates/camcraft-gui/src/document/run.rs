@@ -692,6 +692,11 @@ impl Document {
                     Some(now) => now.against(&ran.keys).first_gone(len),
                     None => (len > 0).then_some(0),
                 };
+                // Cut tool by tool, its operations are not in the order
+                // listed, and the order came from all of them: all go
+                // (decision 0122).
+                let grouped = !ran.ran.result.order.is_empty();
+                let first = first.map(|f| if grouped { 0 } else { f });
                 if let Some(first) = first {
                     cuts.push((setup.name.clone(), machine, first));
                 }
@@ -756,6 +761,7 @@ impl Document {
             ops: vec![None; count],
             kept,
             made: 0,
+            order: Vec::new(),
             shown: vec![(Vec::new(), 0); count],
             preview: Highlight::default(),
             preview_key: next_key(),
@@ -815,6 +821,7 @@ impl Document {
                 return;
             };
             running.made = ran.result.operations.len();
+            running.order.clone_from(&ran.result.order);
             // What is made is drawn as made: its preview goes.
             running.preview_again();
             let (keys, job) = (Arc::clone(&running.keys), running.job.clone());
@@ -880,6 +887,31 @@ impl Document {
             .unwrap_or(OpStatus::NotRun)
     }
 
+    /// Setup `name`'s operations, each by its place as listed, in the order
+    /// they are cut: tool by tool where it groups them by tool and its last
+    /// run for the machine it is shown for found an order for the
+    /// operations it has now (decision 0122); otherwise as listed. Turned
+    /// off, or with an operation added or taken away since, as listed until
+    /// it is generated again.
+    pub fn cut_order(&self, name: &str) -> Vec<usize> {
+        let Some(setup) = self.setup(name) else {
+            return Vec::new();
+        };
+        let count = setup.operations.len();
+        let machine = self.shown_machine_of(name);
+        let order = self
+            .setups
+            .get(name)
+            .and_then(|s| s.run_for(machine.as_deref()).ran)
+            .map(|r| &r.ran.result.order)
+            .filter(|o| setup.group_by_tool && o.len() == count)
+            .filter(|o| (0..count).all(|i| o.contains(&i)));
+        match order {
+            Some(order) => order.clone(),
+            None => (0..count).collect(),
+        }
+    }
+
     /// Where each operation of setup `name` stands: the tree asks for every
     /// one every frame, so what they share is found once.
     pub fn op_statuses(&self, name: &str) -> Vec<OpStatus> {
@@ -903,6 +935,14 @@ impl Document {
                 Halt::Failed { at, .. } if self.read_stands(i, keys) => Some(*at),
                 _ => None,
             });
+        // Where each operation, by its place as listed, was cut, made
+        // or being made: cut tool by tool, its place in the order cut.
+        let place = |index: usize| ran.map_or(index, |r| r.ran.result.place_of(index));
+        let made_place = |index: usize, r: &Running| match r.order.iter().position(|&i| i == index)
+        {
+            Some(p) => p,
+            None => index,
+        };
         let status = |(index, op): (usize, &Operation)| {
             if !op.enabled {
                 return OpStatus::Disabled;
@@ -910,7 +950,7 @@ impl Document {
             // In flight: what it has made is as it stands, below; what it keeps
             // stands as it was; the rest is under way or waiting its turn.
             if let Some(r) = running
-                && index >= r.made
+                && made_place(index, r) >= r.made
                 && !r.kept.get(index).copied().unwrap_or(false)
             {
                 return match r.ops.get(index).copied().flatten() {
@@ -925,7 +965,7 @@ impl Document {
             if failed_at == Some(index) {
                 return OpStatus::Failed;
             }
-            match ran.and_then(|r| r.ran.result.operations.get(index)) {
+            match ran.and_then(|r| r.ran.result.operations.get(place(index))) {
                 None => OpStatus::NotRun,
                 Some(op) if !op.made.has_paths() => OpStatus::NotRun,
                 Some(_) if unchanged.get(index) != Some(&true) => OpStatus::Stale,

@@ -13,6 +13,7 @@
 //! stock's footprint. Picks nothing of the operation reads are kept, and never
 //! found.
 
+mod by_tool;
 mod error;
 mod fine;
 mod gouge;
@@ -148,6 +149,7 @@ pub(crate) use start::StartKey;
 pub use start::{prepare_from, standing_of};
 pub use tabs::SetupTabs;
 
+pub use by_tool::moved_up;
 use error::in_op;
 use operation::{
     Named, Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes,
@@ -518,6 +520,31 @@ pub fn run_prepared_from(
         tabs: &tabs,
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
+    // Cut tool by tool where the setup asks (decision 0122): every
+    // operation worked out from the part alone is worked out first, to
+    // find where each cuts, and cut as worked out.
+    if setup.group_by_tool {
+        for (i, op) in setup.operations.iter().enumerate() {
+            if op.enabled && matches!(plan_of(i), Plan::Generate) && !op.strategy.uses().rest {
+                progress(Progress::Stage(Stage::Operation(i)));
+            }
+        }
+    }
+    let grouped = setup
+        .group_by_tool
+        .then(|| by_tool::group(&shared, setup, &plan_of, &uncut, control));
+    let order: Vec<usize> = grouped
+        .as_ref()
+        .map(|g| g.order.clone())
+        .filter(|o| o.iter().enumerate().any(|(p, &i)| p != i))
+        .unwrap_or_default();
+    let mut ready = grouped.map(|g| g.ready).unwrap_or_default();
+    let in_order = (!order.is_empty()).then(|| setup.in_order(&order));
+    let cut: &Setup = in_order.as_ref().unwrap_or(setup);
+    // Each operation as cut by its place as listed, which what the run is
+    // told and tells is by.
+    let listed = |p: usize| order.get(p).copied().unwrap_or(p);
+    let plan_cut = |p: usize| plan_of(listed(p));
     // Smoothing strays from the passes by up to its tolerance, on top of the
     // job's: the total tolerance is the two together.
     let smoothing = setup
@@ -533,14 +560,24 @@ pub fn run_prepared_from(
     let ran = threads.scope(|scope| {
         // Every operation worked out from the part alone, at once.
         let mut early: Vec<Option<Receiver<Planning<'_>>>> =
-            setup.operations.iter().map(|_| None).collect();
-        for (i, op) in setup.operations.iter().enumerate() {
-            let made_here = op.enabled && matches!(plan_of(i), Plan::Generate);
+            cut.operations.iter().map(|_| None).collect();
+        for (p, op) in cut.operations.iter().enumerate() {
+            let i = listed(p);
+            // Worked out already, to group them by tool.
+            if let Some(planning) = ready.get_mut(i).and_then(Option::take) {
+                let (tx, rx) = channel();
+                let _ = tx.send(planning);
+                if let Some(slot) = early.get_mut(p) {
+                    *slot = Some(rx);
+                }
+                continue;
+            }
+            let made_here = op.enabled && matches!(plan_cut(p), Plan::Generate);
             if !at_once || !made_here || op.strategy.uses().rest {
                 continue;
             }
             let (tx, rx) = channel();
-            if let Some(slot) = early.get_mut(i) {
+            if let Some(slot) = early.get_mut(p) {
                 *slot = Some(rx);
             }
             let (shared, uncut) = (&shared, &uncut);
@@ -553,8 +590,8 @@ pub fn run_prepared_from(
             progress(Progress::Stage(Stage::Operation(i)));
         }
         let ran = shared.run(
-            setup,
-            (plan_of, &mut early),
+            (cut, &order),
+            (plan_cut, &mut early),
             (&mut stock, origin, sim_pitch, budget),
             control,
             progress,
@@ -576,7 +613,20 @@ pub fn run_prepared_from(
     // across as well as down, or every vertical wall is a gouge beside it.
     progress(Progress::Stage(Stage::Verifying));
     let limit = leftover_limit(job, setup, sim_pitch);
-    let meant = declared(job, index, prepared, bodies, &operations)?;
+    let job_cut = in_order.as_ref().map(|cut| {
+        let mut job = job.clone();
+        if let Some(s) = job.setups.get_mut(index) {
+            s.clone_from(cut);
+        }
+        job
+    });
+    let meant = declared(
+        job_cut.as_ref().unwrap_or(job),
+        index,
+        prepared,
+        bodies,
+        &operations,
+    )?;
     let (part, verify, leftover, openings, opened) = threads.install(|| {
         // The part's openings, as it is drawn, not as an operation that cuts
         // past it means to leave it.
@@ -584,7 +634,7 @@ pub fn run_prepared_from(
         let opened = openings
             .as_deref()
             .map_or_else(Vec::new, |o| stock.left_in(o, limit));
-        let part = cut_past(setup, &meant, base, &keyframes)?;
+        let part = cut_past(cut, &meant, base, &keyframes)?;
         let part = Arc::new(part.reaching(budget));
         let verify = stock.verify(&part, budget, limit);
         // Where, only where there is any.
@@ -618,6 +668,7 @@ pub fn run_prepared_from(
         started_from,
         tabs: tabs.held(&stock),
         workholding,
+        order,
     })
 }
 
@@ -905,11 +956,13 @@ impl<'a> Shared<'a> {
 
     /// Cut each of `setup`'s operations into the material in order, each as
     /// `plan_of` says, those worked out already (`early`) waited for, telling
-    /// `progress` each as it is made. Each operation's result, the material
+    /// `progress` each as it is made. Where its operations are in an
+    /// order other than listed, `order` gives each one's place as listed,
+    /// which `control` and `progress` are told by. Each operation's result, the material
     /// after each, and the part as the simulator sees it.
     fn run<'p>(
         &self,
-        setup: &'a Setup,
+        (setup, order): (&'a Setup, &[usize]),
         (plan_of, early): (
             impl Fn(usize) -> &'p Plan,
             &mut [Option<Receiver<Planning<'a>>>],
@@ -954,6 +1007,7 @@ impl<'a> Shared<'a> {
             started_from: self.started_from.to_vec(),
             tabs: None,
             workholding: Workholding::default(),
+            order: order.to_vec(),
         };
         progress(Progress::Begun(&begun));
 
@@ -961,12 +1015,14 @@ impl<'a> Shared<'a> {
         // Whether the material is as the run the kept operations came from
         // left it here: so long as every operation so far was kept, it is.
         let mut as_before = true;
-        for (i, op) in setup.operations.iter().enumerate() {
+        for (p, op) in setup.operations.iter().enumerate() {
+            // Told by its place as listed.
+            let i = order.get(p).copied().unwrap_or(p);
             let watch = control.watch(i);
             if watch.stopped() {
                 return Err(RunError::Stopped);
             }
-            let plan = if op.enabled { plan_of(i) } else { &Plan::Skip };
+            let plan = if op.enabled { plan_of(p) } else { &Plan::Skip };
             match plan {
                 Plan::Skip => {
                     let made = if op.enabled {
@@ -1014,7 +1070,7 @@ impl<'a> Shared<'a> {
                     as_before = false;
                 }
                 Plan::Generate => {
-                    let planned = match early.get_mut(i).and_then(Option::take) {
+                    let planned = match early.get_mut(p).and_then(Option::take) {
                         Some(rx) => rx.recv().unwrap_or_else(|_| {
                             Err(RunError::Lost {
                                 op: op.name.clone(),
@@ -1056,8 +1112,10 @@ impl<'a> Shared<'a> {
             let now = match now {
                 Some(same) => same,
                 None => self.threads.install(|| {
-                    // And what it cut loose, and what the fixtures stand on.
-                    holding.after(i, stock);
+                    // And what it cut loose, and what the fixtures stand on,
+                    // by its place in the order cut, as the result's
+                    // operations are (decision 0122).
+                    holding.after(p, stock);
                     stood::stood_of(stock, self.prepared, job.tolerance)
                 }),
             };

@@ -280,6 +280,10 @@ pub struct Running {
     pub kept: Vec<bool>,
     /// How many operations it has made so far, from the first.
     pub made: usize,
+    /// The order it cuts its operations in, each by its place as listed,
+    /// where it groups them by tool and that moves any
+    /// ([`camcraft_core::run::SetupResult::order`]): empty, as listed.
+    pub order: Vec<usize>,
     /// Each operation's passes shown while being worked out
     /// ([`camcraft_core::control::Watch::show`]), as lines to draw, by its
     /// place; and how many passes of each have been taken.
@@ -296,11 +300,17 @@ impl Running {
     /// Draw again what the operations not yet made have shown.
     pub(super) fn preview_again(&mut self) {
         let made = self.made;
+        // Made, by its place as listed: those cut first.
+        let order = &self.order;
+        let made_already = |op: usize| match order.iter().position(|&i| i == op) {
+            Some(place) => place < made,
+            None => op < made,
+        };
         self.preview.lines = self
             .shown
             .iter()
             .enumerate()
-            .filter(|(op, _)| *op >= made)
+            .filter(|(op, _)| !made_already(*op))
             .flat_map(|(_, (lines, _))| lines.iter().copied())
             .collect();
         self.preview_key = next_key();
@@ -401,6 +411,23 @@ pub struct SetupState {
 }
 
 impl SetupState {
+    /// The place among its shown run's operations, and its scene's, of
+    /// its operation `index`, by its place as listed: where the run cut
+    /// them tool by tool, the place it was cut at (decision 0122).
+    pub fn place_of(&self, index: usize) -> usize {
+        self.ran
+            .as_ref()
+            .map_or(index, |r| r.ran.result.place_of(index))
+    }
+
+    /// Its operation, by its place as listed, that its shown run's, and its
+    /// scene's, operation at `place` is of ([`SetupState::place_of`]).
+    pub fn listed_at(&self, place: usize) -> usize {
+        self.ran
+            .as_ref()
+            .map_or(place, |r| r.ran.result.listed_at(place))
+    }
+
     /// Its runs for the machine its fields keep, taken out of them.
     fn take_run(&mut self) -> MachineRun {
         MachineRun {

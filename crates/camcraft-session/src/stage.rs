@@ -146,6 +146,11 @@ const WHAT: &str = "camcraft stage 2";
 #[derive(Debug, Serialize)]
 struct Ground<'a> {
     tolerance: f64,
+    /// Whether its operations are cut tool by tool, which may cut each in
+    /// other stock (decision 0122): left out where they are not, so the
+    /// keys of every setup that does not are as they were.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    group_by_tool: bool,
     places: Vec<PlaceGiven<'a>>,
     models: &'a [String],
     origin: &'a Origin,
@@ -576,6 +581,7 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
         models: model_names,
         // What it starts from is the material's, not the ground's.
         starts_from: _,
+        group_by_tool,
         origin,
         // What they come to is in the settings they work out, compared.
         expressions: _,
@@ -589,6 +595,7 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
     Writer::new(&format!("{WHAT} ground"))
         .text(&Ground {
             tolerance: job.tolerance,
+            group_by_tool: *group_by_tool,
             places: places
                 .iter()
                 .map(|p: &LayoutPlace| PlaceGiven {

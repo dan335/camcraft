@@ -538,6 +538,8 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
     let on = doc.simulating();
     let tree = playback::selected_operation(&doc.selection, name);
     let state = doc.setups.get_mut(name)?;
+    // Its place in the run, where it was cut tool by tool.
+    let tree = tree.map(|i| state.place_of(i));
     let kept = &mut doc.kept;
     let width = ui.available_width();
     let beside = side_width(width);

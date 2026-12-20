@@ -344,8 +344,11 @@ pub fn run_setup_from(
             }
         },
     )?;
+    // Cut tool by tool, its operations are read off in the order cut
+    // (decision 0122).
+    let cut = result.as_cut(job);
     read_off(
-        job,
+        &cut,
         (index, machine),
         models,
         (result, prepared),
@@ -526,6 +529,11 @@ fn read_off(
             .collect();
         checks.add_to_setup(checks::started_from(&result.started_from, &failed));
     }
+    // CC262: the operations cut tool by tool, and which moved.
+    if let Some(found) = crate::by_tool::grouped(job, index, &result) {
+        notes.push(crate::by_tool::note(&found));
+        checks.add_to_setup(found);
+    }
     // CC257: a later program zeroed on a top an earlier one cut away.
     if let Some(cut) = crate::post::cut_zero(job, index, machine, &result) {
         checks.add_to_setup(cut);
@@ -557,6 +565,8 @@ fn read_off(
 /// motion or spindle, or the post changed, and nothing else, is such a
 /// change, where no operation's moves read the machine.
 pub fn reads_alone(job: &Job, index: usize, now: &SetupKeys, kept: &Ran) -> bool {
+    let cut = kept.result.as_cut(job);
+    let job: &Job = &cut;
     let Some(setup) = job.setups.get(index) else {
         return false;
     };
@@ -601,6 +611,11 @@ pub fn read_again(
 ) -> Option<Result<Ran, SessionError>> {
     if let Err(e) = check_runnable(job, index, machine, &|_| true) {
         return Some(Err(e.into()));
+    }
+    // Cut tool by tool, the order was found from the passes, which a run
+    // finds again (decision 0122).
+    if !kept.result.order.is_empty() {
+        return None;
     }
     let keys = match keys_from(job, (index, machine), models, from) {
         Ok(keys) => keys,

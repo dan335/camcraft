@@ -1023,6 +1023,9 @@ pub fn plan_posting_with<'r>(
                 }
                 out.refused.push((setup.name.clone(), why));
             }
+            // Its operations in the order cut (decision 0122).
+            let cut = ran.result.cut_setup(setup);
+            let setup: &Setup = &cut;
             let numbered = numbered_on(job, &output.machine, setup, &ran.result.operations);
             let mut files: Vec<PostedFile> = Vec::new();
             for (name, whose, ops, places) in setup_programs(output.files, setup, entry, &numbered)
@@ -1246,6 +1249,9 @@ pub fn listing(
     ran: &Ran,
     job_dir: &Path,
 ) -> Result<Listing, SessionError> {
+    // Its operations in the order cut (decision 0122).
+    let cut = ran.result.cut_setup(setup);
+    let setup: &Setup = &cut;
     let shown = shown(job, setup, ran, job_dir, None)?;
     let mut programs = Vec::new();
     for (name, _, ops, places) in setup_programs(shown.files, setup, &shown.entry, &shown.made) {

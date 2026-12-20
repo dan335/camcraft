@@ -68,6 +68,9 @@ pub fn post_of<'a>(job: &'a Job, output: &'a NcProgram) -> &'a str {
 /// Setup `index` of `job`'s run `ran`, `asked` for or run only for another
 /// to start from.
 pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupReport {
+    // Its operations in the order cut (decision 0122).
+    let cut = ran.result.as_cut(job);
+    let job: &Job = &cut;
     let machine = ran.machine.as_deref();
     let fixtures = Fixtures::of(&ran.prepared.fixtures);
     // What the setup's stocks are, once for all its operations.

@@ -37,6 +37,17 @@ line, `camcraft job --post --setup <name> --from-operation <n or name>
 [--from-move <n>]` writes it, and the JSON report has a new `resumed` key.
 No program changes.
 
+**Group operations by tool.** A setup has a new switch, *Group by tool*,
+off by default (`group_by_tool` in the job file). On, its operations are
+cut tool by tool where the order does not matter, so a tool that comes
+back later in the list is changed to once. Each tool's operations keep the
+order they are listed in, and an operation stays after any whose stock it
+reads (rest machining) or that may cut in the same place, so a finish never
+runs before the roughing of its ground, a drilling never moves past a
+clearing over its holes, and nothing is cut after the cut that frees its
+part. The run says what it moved in a note (CC262), and the tree lists the
+operations in the order they are cut. Off, no program changes.
+
 **The program, in the app and linked to the path.** The dock opened has a
 *Program* tab beside *Over time*: the setup's program exactly as posting
 writes it for the machine shown, read only. Click a line and the playhead

@@ -23,6 +23,7 @@
 mod below_stock;
 #[cfg(test)]
 mod build_name;
+mod by_tool;
 pub mod checks;
 pub mod chips;
 pub mod compare;

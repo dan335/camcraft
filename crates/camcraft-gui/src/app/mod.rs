@@ -1339,7 +1339,10 @@ impl App {
         let shown = self.doc().and_then(|d| {
             let showing = d.showing()?;
             let only = match &showing {
-                Showing::Setup(name) => d.shown_operation(name),
+                // Its place in the run, where it was cut tool by tool.
+                Showing::Setup(name) => d
+                    .shown_operation(name)
+                    .map(|i| d.setups.get(name).map_or(i, |s| s.place_of(i))),
                 _ => None,
             };
             Some((d.shown_state()?, showing, only, d.simulating()))

@@ -35,13 +35,13 @@ of work are [not planned](#not-planned).
 | [Shared settings](#shared-settings)           |   12 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    6 |       2 |
-| [Setups and stock](#setups-and-stock)         |    7 |       3 |
+| [Setups and stock](#setups-and-stock)         |    7 |       4 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    8 |       2 |
 | [App](#app)                                   |    9 |       2 |
 | [Project](#project)                           |    5 |       1 |
-| **All**                                       |   73 |      42 |
+| **All**                                       |   73 |      43 |
 
 ## What is next
 
@@ -463,6 +463,7 @@ operations.
 | Metal stock                            | partial     | Steel of four grades, wrought aluminium and brass as a stock's kind; their chips held to a window from published figures for the grade and the tool's material ([0083](docs/decisions/0083-metals.md), stage 1 of its stages 0 to 8). The machine's spindle and its checks (stage 2) and one file a tool (stage 6). Each move's power, torque and the bend of its tool from the metal's cutting force (stage 3), in the log, the JSON report, the readout and the analysis: torque over the spindle's (CC251), a bend past camcraft's limit, 0.025 mm roughing or the tolerance finishing, which waits on the owner (CC252), and a surface speed outside the metal's band, a drill's for a drill (CC253), noted. Paths and defaults for metal (stage 5): new operations entering by helix or ramp at the metal's angle, roughing leaving 0.2 mm and conventional where the machine asks, a 0.01 mm tolerance, stock left counted from 0.1 mm, a tool that cannot plunge failing a plunge into the stock (CC120), coolant the metal does not want noted (CC254), and finishing and spring passes on 2D profile and contour. Speeds and feeds from the material (stage 4): a preset says its material, a new operation takes its tool's for the stock's, and where there is none one is worked out, held to the spindle's range, half its torque, the tool's bend and the machine's fastest feed, checked against the MR-1's chart; the System library's tools for metal. Holes (stage 7): a drill's preset worked out by the revolution from the metal's drill figures and held to half the spindle's torque, pecks by depth, holes through drilled through, spotting and spot drills, a dwell posted as a pause in the control's unit. A held steel job (stage 8) is not started. Nothing camcraft writes has cut metal yet. |
 | Orientation                            | partial     | The 24 square ways a part sits. |
 | Layouts at places                      | done        | A layout holds its models and stocks; a setup holds layouts at places on the bed, each its own way up and position, the same one more than once; a setup turned over starts each place from what was cut at it; blocks apart are each cut whole, nearest next, a rapid at the clearance height between them, a 2D operation from each block's own top; held by `fixtures/jobs/two-layouts.camcraft` and `fixtures/jobs/four-places.camcraft` ([0091](docs/decisions/0091-layouts.md)). In the app a setup's Position tab lists its places (layout, way up, position, Add place, Duplicate, Remove), layouts are made, duplicated and removed, a model is put into several, and a model or a layout chosen is shown alone. A place's position takes no formula. A layout lays one model any number of times, each with its own transform, a pick on the model cut on each; Duplicate on a layout's model adds another clear of the rest, shown as *bowl (2)*; two that overlap seen from above are refused; a model off a sheet repeats in a row or a grid (`repeat`, *Copies across*, *Copies down*, *Gap*), held by `fixtures/jobs/repeated.camcraft` ([0114](docs/decisions/0114-a-model-in-a-layout-more-than-once.md)). |
+| Group operations by tool               | partial     | A setup's switch, off by default (`group_by_tool`): its operations cut tool by tool where the order does not matter, each tool's in the order listed, an operation kept after any whose stock it reads or that may cut where it cuts, seen from above, and the order taken only where it changes tools fewer times; said in CC262, the tree listing them in the order cut ([0122](docs/decisions/0122-group-operations-by-tool.md)). Tested on `ops_2d` and `ops_3d`: the stock left is the order listed's. A grouped setup is run whole after any change in the app; the check for files in the way before posting names per-tool files in the order listed. |
 
 ## Tools
 

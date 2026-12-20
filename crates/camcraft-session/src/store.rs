@@ -190,8 +190,17 @@ impl SetupStore {
     /// one before; and the passes of each of its operations that has them,
     /// in place of any kept worked out from the same. What a run has made so
     /// far is kept so too.
+    ///
+    /// A run cut tool by tool in an order other than listed
+    /// ([`SetupResult::order`]) is not kept, and the last one kept goes: the
+    /// order was found from every operation's passes, so a run after any
+    /// change works them all out again (decision 0122).
     pub fn keep(&mut self, keys: &Arc<SetupKeys>, result: &SetupResult) {
         let held = self.held_mut(keys.machine());
+        if !result.order.is_empty() {
+            held.last = None;
+            return;
+        }
         for (index, made) in result.operations.iter().enumerate() {
             let (Some(planned), Some(from)) = (&made.planned, keys.passes(index)) else {
                 continue;

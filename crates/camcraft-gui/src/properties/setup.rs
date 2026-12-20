@@ -266,6 +266,21 @@ pub(super) fn show(
                     ),
                 );
             }
+            ui.add_space(theme::SPACE_4);
+            form(ui, "group-by-tool", |ui| {
+                d.row(ui, &topics::GROUP_BY_TOOL, "group_by_tool", |ui| {
+                    choice::toggle(ui, &mut s.group_by_tool, "where the order does not matter");
+                });
+            });
+            if s.group_by_tool {
+                ui.add_space(theme::SPACE_2);
+                hint(
+                    ui,
+                    "The tree lists the operations in the order they are cut once the setup is \
+                     generated. An operation keeps its place after one whose stock it reads or \
+                     that cuts where it cuts.",
+                );
+            }
         }
         FIXTURES => {
             fixtures_shown = true;

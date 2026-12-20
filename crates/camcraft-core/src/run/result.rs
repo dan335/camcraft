@@ -1,6 +1,7 @@
 //! What a run produced: each operation's paths and reports, and the setup's
 //! material, verified.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use camcraft_geom::mesh::Aabb;
@@ -12,7 +13,7 @@ use crate::cutter::assembly::{Assembly, PieceKind};
 use glam::DVec2;
 
 use super::Planned;
-use crate::job::{Coolant, HeightContext, Resolved, SpindleDirection};
+use crate::job::{Coolant, HeightContext, Job, Resolved, Setup, SpindleDirection};
 use crate::load::Engagement;
 use crate::load::plunges::Plunges;
 use crate::path::linker::LinkReport;
@@ -459,6 +460,15 @@ pub struct SetupResult {
     ///
     /// [decision 0123]: ../../../../docs/decisions/0123-workholding-checks.md
     pub workholding: super::Workholding,
+    /// The order its operations were cut in, each by its place in the
+    /// setup, where the setup groups them by tool and that moved any
+    /// ([`Setup::group_by_tool`], [decision 0122]); empty where they were
+    /// cut as listed. Where it is not empty, [`SetupResult::operations`],
+    /// its keyframes and what stood are in the order cut, as
+    /// [`SetupResult::as_cut`] lists the setup's operations.
+    ///
+    /// [decision 0122]: ../../../../docs/decisions/0122-group-operations-by-tool.md
+    pub order: Vec<usize>,
 }
 
 /// What a setup left: its material when it was done, with what a later
@@ -542,6 +552,51 @@ impl Stood {
 }
 
 impl SetupResult {
+    /// `setup`, the setup it is a result of, with its operations in the
+    /// order they were cut ([`SetupResult::order`]): itself, where they were
+    /// cut as listed. Its operations line up with
+    /// [`SetupResult::operations`] place by place.
+    pub fn cut_setup<'s>(&self, setup: &'s Setup) -> Cow<'s, Setup> {
+        if self.order.is_empty() {
+            Cow::Borrowed(setup)
+        } else {
+            Cow::Owned(setup.in_order(&self.order))
+        }
+    }
+
+    /// `job` with the setup it is a result of, found by its name, as
+    /// [`SetupResult::cut_setup`] gives it: `job` itself, where its
+    /// operations were cut as listed or it has no such setup.
+    pub fn as_cut<'j>(&self, job: &'j Job) -> Cow<'j, Job> {
+        let found = job.setups.iter().position(|s| s.name == self.setup);
+        match found {
+            Some(i) if !self.order.is_empty() => {
+                let mut cut = job.clone();
+                if let Some(s) = cut.setups.get_mut(i) {
+                    *s = s.in_order(&self.order);
+                }
+                Cow::Owned(cut)
+            }
+            _ => Cow::Borrowed(job),
+        }
+    }
+
+    /// The place among [`SetupResult::operations`] of the setup's operation
+    /// `index`, by its place in the setup as listed.
+    pub fn place_of(&self, index: usize) -> usize {
+        if self.order.is_empty() {
+            index
+        } else {
+            self.order.iter().position(|&i| i == index).unwrap_or(index)
+        }
+    }
+
+    /// The setup's operation, by its place as listed, that
+    /// [`SetupResult::operations`]' `place` is of.
+    pub fn listed_at(&self, place: usize) -> usize {
+        self.order.get(place).copied().unwrap_or(place)
+    }
+
     /// What it left, for a setup that starts from it: its last keyframe,
     /// its places, its blocks and what stood of them. `None` for a result
     /// with no keyframes, which no run gives.

@@ -291,6 +291,16 @@ up or down, deletes, and turns an operation off or on; a model not found can
 be found elsewhere. A + selects nothing. The row chosen is lit across the whole tree, with the
 accent down its left edge; a row under the pointer is shaded, more quietly.
 
+With **Group by tool** on in a setup's panel, its Operations are listed
+in the order they are cut once it has been generated: tool by tool where
+the order does not matter, each numbered by its place in that order
+([decision 0122](decisions/0122-group-operations-by-tool.md)). A row is
+still the operation it names: selecting, editing, turning off, moving up or
+down and dragging it change the order the operations are listed in, which
+each tool's operations keep and which the next run groups again. Until the
+setup is generated, or with an operation added or taken away since, they
+are listed as listed. The group's hover says which order it shows.
+
 Several rows are selected at once with Ctrl+click (Cmd on a Mac), which adds
 a row or takes it out, and Shift+click, which selects every row from the one
 last clicked to this one
@@ -745,6 +755,14 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     a place is added to one of the two, the reason is said there instead. A copy of a setup starts
     where its original does; a new setup, and the setting put back, starts
     from a fresh block.
+    Then **Group by tool**, off by default: on, the operations are cut tool
+    by tool where the order does not matter, so a tool that comes back
+    later in the list is changed to once
+    ([decision 0122](decisions/0122-group-operations-by-tool.md)). Each
+    tool's operations keep their order, and an operation stays after any
+    whose stock it reads or that cuts where it cuts. On, a line under it
+    says the tree lists the operations in the order they are cut once the
+    setup is generated; the run's note CC262 names what moved.
   - *Fixtures*, its count the number of fixtures
     ([decision 0080](decisions/0080-fixtures.md)). Its first line says what
     they are: *Fixtures are the clamps, screws, vises and jigs on the table

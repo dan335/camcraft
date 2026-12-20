@@ -122,7 +122,7 @@ setup's.
 | `warnings` | What the run said is worth a person's attention, as the log says it. |
 | `notes` | What the run said happened, line by line, as the log says it: for people, not for a program to read. |
 | `threads` | How many threads the run worked on: the one figure of the computer, not the job. |
-| `operations` | Each operation, in order (below). |
+| `operations` | Each operation, in the order cut (below): as listed, or tool by tool where the setup groups them by tool and that moves any (`group_by_tool`, [decision 0122](decisions/0122-group-operations-by-tool.md)), as its check CC262 then says. |
 
 ### A check's finding: `setups[].checks[]`
 
@@ -200,7 +200,7 @@ What the app's analysis and the checks CC238 to CC246 read
 --from-move 418` writes one program that starts the setup partway, in place
 of the NC programs ([decision 0124](decisions/0124-resuming-a-program.md)).
 `--from-operation` takes the operation's name, or its number in the setup
-from 1. `--from-move` is a move of its path, counted from 0 as the app's
+from 1, as listed in the job file. `--from-move` is a move of its path, counted from 0 as the app's
 Program tab and its playhead count them, where 0 is the move to the
 operation's start; without it the program starts at the operation's start.
 Inside a hole, a plunge, a ramp or a helix, it starts where that began. It
@@ -219,7 +219,7 @@ alike, unless `--replace` is given.
 | `setup` | The setup. |
 | `output` | The NC program whose program it resumes; `null` where none writes the setup on the machine of its run, and it resumes the one program the default post writes. |
 | `operation` | The operation it starts in, by name. |
-| `operation_number` | Its place in its setup, from 1. |
+| `operation_number` | Its place in the order its setup cuts, from 1: its place in the setup, but where the setup groups its operations by tool (`group_by_tool`, [decision 0122](decisions/0122-group-operations-by-tool.md)). |
 | `asked_move` | The move it was asked to start at. |
 | `from_move` | The move it starts at: `asked_move`, or an earlier one where that was inside a hole, a plunge, a ramp or a helix. |
 | `path` | The file written, as `files` gives one. |
@@ -1002,7 +1002,9 @@ writes nothing else.
   have is refused, naming those it has.
 - `--operation NAME`: the stock as that operation leaves it, and the paths
   up to it and its own; the whole setup when not given. A name two of the
-  setup's operations share is refused, naming their places.
+  setup's operations share is refused, naming their places. "Up to it" is
+  in the order cut, which grouping by tool may change (`group_by_tool`,
+  [decision 0122](decisions/0122-group-operations-by-tool.md)).
 - `--machine NAME`: the machine the setup is generated for, where the job has
   more than one; the first NC program's that writes it when not given.
 - `--view top|front|back|left|right|iso`: from above, +X right and +Y up; from

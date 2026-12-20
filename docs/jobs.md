@@ -1978,6 +1978,37 @@ How the stock is carried:
   load, and the skin left on the part, count only the stock that stands,
   not the air beneath a top.
 
+### Cutting tool by tool
+
+A setup's operations are cut in the order they are listed. `group_by_tool =
+true` cuts them tool by tool where the order does not matter, so a tool
+that comes back later in the list is changed to once
+([decision 0122](decisions/0122-group-operations-by-tool.md)).
+
+```toml
+[[setup]]
+name = "top"
+group_by_tool = true
+```
+
+- Left out, or `false`, the operations are cut as listed, as every setup's
+  were before the key existed.
+- Each tool's operations keep the order they are listed in, and nothing
+  moves to another setup.
+- An operation stays after another where it reads the stock the other
+  leaves, or where the two may cut in the same place seen from above: the
+  cells its passes cross, grown by twice the tool's radius and a millimetre
+  for what linking adds, and every place they close round, as a part cut
+  free is. Rest machining (pocket clearing, adaptive clearing with
+  `rest_machining`) and an operation whose passes cannot be worked out
+  stay among every operation that cuts. One turned off moves freely.
+- Of the operations that may come next, the first listed of the tool in
+  the spindle comes next; where none may, the first listed of any. The order
+  is kept only where it changes tools fewer times than the order listed.
+- Where it moves any, the run notes CC262, and its results, the checks, the
+  report and the programs list the operations in the order cut. The stock
+  it leaves is the stock the order listed leaves.
+
 ### Fixtures
 
 A setup may list its fixtures: the clamps, screws, fences, vises and jigs
@@ -3436,6 +3467,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC259 | warn | A layout's tabs hold less than half the height asked of them in the stock the setup leaves: how many, how much they hold, and where the first is |
 | CC260 | warn | An outline is too short for a tab, so no tab holds it: how many |
 | CC261 | warn | A fixture stands where the stock under it was cut away, by an earlier setup this one starts from or by an operation: how much of it presses on nothing, and how much on stock thinner than half the stock's thickness |
+| CC262 | note | The setup's operations are cut tool by tool in an order other than listed: each moved up, the one it now comes after, how many fewer tool changes, and the whole order |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3496,6 +3528,13 @@ starts is a thin web. It says, the first time either is found, how much of
 the foot is over each and the thinnest web. As every operation keeps clear
 of the setup's fixtures, the stock under one is cut only by an earlier
 setup this one starts from, so it is said of the setup as it starts.
+
+**CC262** notes a setup cut tool by tool (`group_by_tool`, [Cutting tool by
+tool](#cutting-tool-by-tool)) in an order other than listed. It names each
+operation cut before one listed before it, with the one it now comes after,
+and says how many fewer times the tool is changed; its detail gives every
+operation in the order cut. A setup cut as listed, with the key or without,
+gets no CC262.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
 a 3D spiral cuts more than one, one for each separate piece of ground, each

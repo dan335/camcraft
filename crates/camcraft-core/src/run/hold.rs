@@ -61,7 +61,8 @@ pub struct Workholding {
 /// A piece of the part an operation cut loose.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Loose {
-    /// The operation it was loose after, by its place in the setup.
+    /// The operation it was loose after, by its place in the order the
+    /// operations were cut, as in [`SetupResult::operations`](super::SetupResult::operations).
     pub after: usize,
     /// The models in it, each by name and which copy, in the setup's order.
     pub models: Vec<LooseModel>,
@@ -93,7 +94,7 @@ pub struct Foot {
     /// Its name.
     pub name: String,
     /// When it was found: `None` as the setup starts, else after which
-    /// operation, by its place in the setup.
+    /// operation, by its place in the order the operations were cut.
     pub after: Option<usize>,
     /// How much of the stock as bought it stands over, read a cell in from
     /// its edge, in square millimetres.

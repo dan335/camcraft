@@ -841,6 +841,13 @@ pub struct Planned {
     fixtures: Vec<LeftBy>,
 }
 
+impl Planned {
+    /// The passes, with the links between them still to make.
+    pub(super) fn passes(&self) -> &Toolpath {
+        &self.ordered
+    }
+}
+
 /// `ordered`, an operation's passes, kept clear of the part and of `stock`,
 /// the material as it stands before it, by the rest of the tool as the
 /// operation's Shaft and Holder says, and how many passes it is then: `None`

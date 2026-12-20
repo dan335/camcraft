@@ -79,7 +79,8 @@ pub enum BrowserAction {
     /// Show NC program `name`'s folder in the system's file manager.
     ShowFolder(String),
     /// Write a program that resumes setup `name` at the start of its
-    /// operation at this place, from 0 ([`camcraft_session::resume`]).
+    /// operation at this place in the order cut, from 0
+    /// ([`camcraft_session::resume`]).
     Resume(String, usize),
 }
 
@@ -258,7 +259,7 @@ fn op_found_hover(d: &Document, name: &str, i: usize, status: OpStatus) -> Optio
     }
     let machine = d.shown_machine_of(name);
     let ran = d.setups.get(name)?.run_for(machine.as_deref()).ran?;
-    let op = ran.ran.result.operations.get(i)?;
+    let op = ran.ran.result.operations.get(ran.ran.result.place_of(i))?;
     Some(first_and_more(&op.warnings))
 }
 
@@ -1345,8 +1346,17 @@ fn setup_groups(
     let keyed = ui
         .data_mut(|m| m.remove_temp::<bool>(row.id.with("keyed")))
         .unwrap_or(false);
+    // Cut tool by tool, listed in the order they are cut (decision 0122);
+    // dragging one still changes the order they are listed in.
+    let order = d.cut_order(name);
+    let grouped = order.iter().enumerate().any(|(p, &i)| p != i);
     let row = row
-        .hover("what is cut in this setup, in order. Drag one to reorder it")
+        .hover(if grouped {
+            "what is cut in this setup, tool by tool, in the order it is cut. Drag one to \
+             change the order they are listed in, which each tool's operations keep"
+        } else {
+            "what is cut in this setup, in order. Drag one to reorder it"
+        })
         .adds(Adds::Menu("add an operation", Box::new(add_operation)))
         .keyed(keyed);
     let id = row.id;
@@ -1361,7 +1371,10 @@ fn setup_groups(
     }
     look::body(ui, id, drawn.line, |ui| {
         let statuses = d.op_statuses(name);
-        for (i, op) in s.operations.iter().enumerate() {
+        for (i, op) in order
+            .iter()
+            .filter_map(|&i| Some((i, s.operations.get(i)?)))
+        {
             let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
             let time = op_time(d, name, i, status);
             let (line, checks) =
@@ -1659,7 +1672,9 @@ fn op_time(d: &Document, name: &str, i: usize, status: OpStatus) -> Option<(f64,
     if !matches!(status, OpStatus::Done | OpStatus::Warnings) {
         return None;
     }
-    let scene = &d.setups.get(name)?.ran.as_ref()?.scene;
+    let state = d.setups.get(name)?;
+    let scene = &state.ran.as_ref()?.scene;
+    let i = state.place_of(i);
     let asked = scene.ops.get(i).and_then(|o| o.asked);
     Some((scene.op_time(i)?, scene.time_hover(asked)))
 }
@@ -1679,7 +1694,10 @@ fn operation_row(
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) -> (egui::Rect, bool) {
     let tool = op.tool.as_deref().unwrap_or("no tool");
-    let text = format!("{}. {}", i + 1, op.name);
+    // Numbered in the order it is cut, which grouping by tool may change
+    // (decision 0122).
+    let number = d.cut_order(name).iter().position(|&k| k == i).unwrap_or(i);
+    let text = format!("{}. {}", number + 1, op.name);
     // Turned off: quiet and struck through. A formula of its that cannot be
     // worked out: red, and why on hovering.
     let of = ExpressionOf::Operation {
@@ -1699,7 +1717,7 @@ fn operation_row(
         &op.name,
     )
     .depth(2)
-    .number(i + 1)
+    .number(number + 1)
     .kind(Kind::of(&op.strategy))
     .look(look)
     .hover(hover)
@@ -1839,7 +1857,7 @@ fn resume_item(
         .setups
         .get(name)
         .and_then(|s| s.ran.as_ref())
-        .and_then(|r| r.ran.result.operations.get(i))
+        .and_then(|r| r.ran.result.operations.get(r.ran.result.place_of(i)))
         .is_some_and(|op| op.made.has_paths());
     let hover = if made {
         "Write a program that starts at this operation and does the rest of the setup's \
@@ -1853,9 +1871,12 @@ fn resume_item(
         .on_disabled_hover_text(hover)
         .clicked();
     if pressed {
+        // Counted in the order cut, which grouping by tool may change
+        // (decision 0122).
+        let place = d.setups.get(name).map_or(i, |s| s.place_of(i));
         actions
             .borrow_mut()
-            .push(BrowserAction::Resume(name.to_string(), i));
+            .push(BrowserAction::Resume(name.to_string(), place));
         ui.close();
     }
 }

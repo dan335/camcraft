@@ -12,6 +12,8 @@ topics! {
         "Turn this on when a vacuum table, tape, glue or screws hold the stock down from below. A part cut loose is then noted (CC121), not failed.";
     STARTS_FROM: "Starts from",
         "A fresh block, or what another setup left of it. Simulation, checks and playback start from there, and this setup is generated after that one.";
+    GROUP_BY_TOOL: "Group by tool",
+        "Cut tool by tool where the order does not matter, to change tools fewer times. An operation stays after any whose stock it reads or that cuts where it cuts.";
     UP_Z: "Up (Z)",
         "Which face of the layout is on top, towards the spindle: Z+ as drawn, Z- upside down, or a side.";
     ALONG_X: "Along X",

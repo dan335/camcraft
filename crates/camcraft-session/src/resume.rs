@@ -40,11 +40,15 @@ use crate::post::{
 use crate::{Ran, SessionError, fs};
 
 /// Where a program is asked to resume, or does: an operation, by its place
-/// in its setup from 0, and a move of its path, from 0, the move that
-/// brings the tool to the operation's start being 0.
+/// in the order its setup's operations are cut from 0, and a move of its
+/// path, from 0, the move that brings the tool to the operation's start
+/// being 0. The order cut is the order listed but where the setup groups
+/// them by tool ([`SetupResult::place_of`](camcraft_core::run::SetupResult::place_of),
+/// decision 0122): as the run's operations, its programs and their lines
+/// number them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResumeAt {
-    /// The operation, by its place in the setup, from 0.
+    /// The operation, by its place in the order cut, from 0.
     pub op: usize,
     /// The move of its path, from 0.
     pub at: usize,
@@ -133,6 +137,10 @@ pub fn resume(
     (output, into): (Option<&str>, Option<&Path>),
     asked: ResumeAt,
 ) -> Result<ResumedProgram, SessionError> {
+    // Its operations in the order cut, as `asked` counts them (decision
+    // 0122).
+    let cut = ran.result.cut_setup(setup);
+    let setup: &Setup = &cut;
     let op_name = setup
         .operations
         .get(asked.op)

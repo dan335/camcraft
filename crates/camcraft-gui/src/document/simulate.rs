@@ -43,7 +43,8 @@ impl Document {
         } else {
             at.shown.saturating_sub(1)
         };
-        Some(scene.segments.get(index)?.op as usize)
+        // By its place as listed, where it was cut tool by tool.
+        Some(state.listed_at(scene.segments.get(index)?.op as usize))
     }
 
     /// Simulating, operation `op` of setup `name` selected: the playhead
@@ -60,10 +61,11 @@ impl Document {
         let Some(state) = self.setups.get_mut(name) else {
             return;
         };
+        let place = state.place_of(*op);
         let Some(end) = state
             .ran
             .as_ref()
-            .and_then(|r| r.scene.ops.get(*op))
+            .and_then(|r| r.scene.ops.get(place))
             .map(|o| o.first + o.count)
         else {
             return;

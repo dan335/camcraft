@@ -176,6 +176,12 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         .map(|(_, ran)| ran)
         .ok_or("the setup did not run")?;
     report_checks(&format!("setup {}", spec.name), &ran.checks);
+    // Cut tool by tool, the operation asked for is at its place in the
+    // order cut, and the setup's operations are read in that order
+    // (decision 0122).
+    let upto = upto.map(|i| ran.result.place_of(i));
+    let cut = ran.result.cut_setup(spec);
+    let spec: &Setup = &cut;
 
     // The material after the operation asked for, or the last, and the
     // paths up to it.

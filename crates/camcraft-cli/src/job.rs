@@ -318,7 +318,12 @@ fn resume_setup(
         (job, setup, ran),
         job_dir,
         (args.output.as_deref(), args.out.as_deref()),
-        ResumeAt { op, at },
+        // Counted in the order cut, which grouping by tool may change
+        // (decision 0122).
+        ResumeAt {
+            op: ran.result.place_of(op),
+            at,
+        },
     )?;
     write_resumed(&r, args.replace)?;
     tracing::info!(

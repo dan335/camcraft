@@ -7624,3 +7624,80 @@ fn the_program_tab() {
     assert!(h.query_by_label("Figures").is_some(), "four tabs");
     crate::dock::set_tab(&ctx, 0);
 }
+
+/// A setup cut tool by tool ([decision 0122]): the held `passes` job's plate,
+/// its round pocket traced and engraved with the V-bit and a hole beside it
+/// drilled between them as listed. Its panel with *Group by tool* on, before
+/// it is generated, the tree listing the operations as listed; generated,
+/// the tree listing and numbering them in the order cut, the engraving moved
+/// up beside the trace; and its checks, the notes unfolded, the note naming
+/// what moved.
+///
+/// [decision 0122]: ../../../docs/decisions/0122-group-operations-by-tool.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn group_by_tool() {
+    use crate::document::Selection;
+
+    let dir = output_dir().join("group-by-tool");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("fixtures/jobs/passes.camcraft")).unwrap();
+    for m in &mut job.models {
+        let file = std::path::Path::new(&m.path)
+            .file_name()
+            .unwrap()
+            .to_owned();
+        m.path = repo("fixtures/step").join(file).display().to_string();
+    }
+    job.setups.retain(|s| s.name == "plate");
+    let setup = &mut job.setups[0];
+    let all = std::mem::take(&mut setup.operations);
+    for name in ["trace-twice", "drill-held", "engrave"] {
+        let mut op = all.iter().find(|o| o.name == name).unwrap().clone();
+        if name == "drill-held" {
+            op.selection.edges.remove(0);
+        }
+        setup.operations.push(op);
+    }
+    setup.group_by_tool = true;
+    job.outputs
+        .retain(|o| o.setups.iter().any(|e| e.name == "plate"));
+    for o in &mut job.outputs {
+        o.setups.retain(|e| e.name == "plate");
+    }
+    let path = dir.join("group-by-tool.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Setup("plate".into()));
+        doc.active = Some("plate".into());
+    }
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 0_usize));
+    h.run_steps(3);
+    shoot(&mut h, "group_by_tool_listed");
+
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    h.run_steps(3);
+    let order = h.state_mut().doc_for_snapshot().unwrap().cut_order("plate");
+    assert_eq!(order, [0, 2, 1]);
+    shoot(&mut h, "group_by_tool_cut");
+
+    h.state_mut().checks_for_snapshot(true);
+    h.run_steps(4);
+    // The notes, CC262 among them, are folded away: unfolded.
+    h.get_by_label_contains("checks passed").click();
+    h.run_steps(3);
+    assert!(
+        h.query_by_label_contains("cut tool by tool").is_some()
+            || h.query_by_label_contains("fewer tool change").is_some(),
+        "the note says what moved"
+    );
+    shoot(&mut h, "group_by_tool_checks");
+    h.state_mut().checks_for_snapshot(false);
+}

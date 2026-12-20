@@ -37,6 +37,15 @@ pub struct Setup {
     /// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_from: Option<String>,
+    /// Whether its operations are cut tool by tool where they do not depend
+    /// on each other, each tool's in the order they are listed: so a tool
+    /// that comes back later in the list is changed to once, where nothing
+    /// between needs its cut first ([decision 0122]). Off, the default, they
+    /// are cut in the order they are listed.
+    ///
+    /// [decision 0122]: ../../../../docs/decisions/0122-group-operations-by-tool.md
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub group_by_tool: bool,
     /// Where the work zero is.
     #[serde(default, skip_serializing_if = "is_default")]
     pub origin: Origin,
@@ -76,6 +85,7 @@ impl Setup {
             places: Vec::new(),
             models: Vec::new(),
             starts_from: None,
+            group_by_tool: false,
             origin: Origin::default(),
             expressions: BTreeMap::new(),
             fixtures: Vec::new(),
@@ -90,6 +100,28 @@ impl Setup {
         Self {
             places: vec![LayoutPlace::of(layout)],
             ..Self::new(name)
+        }
+    }
+
+    /// It with its operations in `order`, each by its place as listed
+    /// ([`Setup::group_by_tool`]): any it leaves out are put after, as
+    /// listed, so none is lost.
+    #[must_use]
+    pub fn in_order(&self, order: &[usize]) -> Setup {
+        let mut operations: Vec<Operation> = order
+            .iter()
+            .filter_map(|&i| self.operations.get(i).cloned())
+            .collect();
+        operations.extend(
+            self.operations
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !order.contains(i))
+                .map(|(_, op)| op.clone()),
+        );
+        Setup {
+            operations,
+            ..self.clone()
         }
     }
 

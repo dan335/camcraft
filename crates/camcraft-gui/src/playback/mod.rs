@@ -199,7 +199,8 @@ pub(crate) fn go_to_move(state: &mut SetupState, segment: usize) -> Option<GoneT
     let scene = &state.ran.as_ref()?.scene;
     let s = scene.segments.get(segment)?;
     let gone = GoneTo {
-        op: s.op as usize,
+        // By its place as listed, where it was cut tool by tool.
+        op: state.listed_at(s.op as usize),
         at: s.b,
         around: around(scene, segment),
     };
