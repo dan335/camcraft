@@ -636,6 +636,11 @@ impl App {
             (Task::Post { outputs, auto }, Reply::Planned(planned)) => {
                 self.planned(ctx, id, (outputs, auto), *planned);
             }
+            (Task::List { setup, key }, Reply::Listed(rows)) => {
+                if let Some(state) = self.find(id).and_then(|d| d.setups.get_mut(&setup)) {
+                    crate::playback::program::Program::posted(state, key, *rows);
+                }
+            }
             (Task::ReadProfile { path }, Reply::ProfileRead(read)) => {
                 if let Some(doc) = self.find(id) {
                     doc.profile_read(&path, read);
@@ -676,6 +681,15 @@ impl App {
                         }
                         if let Task::Arrange { seq } = &task {
                             doc.arrangement_lost(*seq, "the engine stopped".into());
+                        }
+                        if let Task::List { setup, key } = &task
+                            && let Some(state) = doc.setups.get_mut(setup)
+                        {
+                            crate::playback::program::Program::posted(
+                                state,
+                                *key,
+                                Err("the engine stopped".into()),
+                            );
                         }
                         if let Task::Post { outputs, .. } | Task::Write { outputs, .. } = &task {
                             for name in outputs {
@@ -1333,6 +1347,20 @@ impl App {
         if let Some(doc) = self.doc() {
             let geometry = self.operation_tab == Some(properties::OperationTab::Geometry);
             self.picking.decorate(doc.id, geometry, &mut content);
+            // The move the Program tab's lit line does, lit in the view
+            // where nothing else is.
+            let lit = doc
+                .shown_setup()
+                .and_then(|name| doc.setups.get(name))
+                .filter(|s| playback::playing_back(s, doc.simulating()))
+                .and_then(crate::playback::program::Program::lit_move);
+            if let Some(lit) = lit {
+                if content.selection.is_none() {
+                    content.selection = Some(lit);
+                } else if content.hover.is_none() {
+                    content.hover = Some(lit);
+                }
+            }
         }
         content.planes = self.planes.planes();
         content
@@ -1438,6 +1466,7 @@ impl App {
                 crate::dock::Asked::Stop(setup) => app.stop_generating(&setup),
                 crate::dock::Asked::StopAll => app.stop_all(),
                 crate::dock::Asked::Checks => app.checks_open = true,
+                crate::dock::Asked::Program(setup) => app.post_program(ctx, id, &setup),
             });
         }
     }

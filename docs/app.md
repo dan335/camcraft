@@ -1660,8 +1660,10 @@ to the end of an operation, or of the program, is immediate: the stock
 there is kept from the run.
 
 **Opened**, by the arrow at the line's right or a double click on the
-timeline, the dock holds also what the tool does at the playhead and the
-analysis ([The analysis](#the-analysis)). Its height is dragged at its top
+timeline, the dock holds also what the tool does at the playhead, the
+analysis ([The analysis](#the-analysis)) and the program as posted
+([The program](#the-program)), the last two by the tabs *Over time* and
+*Program* over the timeline. Its height is dragged at its top
 edge, at most two thirds of the window; that height, and whether the dock
 is opened, are kept on this computer. A double click on the timeline, or the
 arrow, closes it again.
@@ -1756,8 +1758,8 @@ Beside the graphs a column scrolls of its own, a third of the dock's width
 (340 to 460 points), so what is at the playhead is whole at the window's
 size: *At the playhead*, the operations read, the figures, the time by chip
 and the flags. Where the window is too narrow to leave the graphs 480
-points beside it, three tabs over the timeline, *Over time*, *At the
-playhead* and *Figures*, show one at a time.
+points beside it, four tabs over the timeline, *Over time*, *At the
+playhead*, *Figures* and *Program*, show one at a time.
 
 A button for each operation reads it too or leaves it out, and *all* reads
 the setup again; what the buttons pick stands until the tree's selection
@@ -1842,6 +1844,36 @@ the view shows its setup cut to the move and the panel that operation (the
 analysis reading it alone), and frames the move
 the same way: some of its tool's diameters round it, so the place is seen
 with what is round it.
+
+### The program
+
+The dock opened, its *Program* tab shows the setup's program as posting
+writes it for the machine the dock shows the run of (*as run on*), read
+only ([decision 0121](decisions/0121-the-program-in-the-app.md)): the
+first NC program that writes the setup on that machine, every file it
+writes of it, each under its name where there are several, with the same
+text as the files posted; or, where no NC program writes the setup there,
+one program for the default post at `G54`. A line over the text says
+which. It is posted again whenever the setup is generated, and never
+edited here. Posting it takes a moment for a long program, and the tab
+says *Posting the program* meanwhile; where it cannot be posted, it says
+why. It is posted from the job as it stands, or, while the setup is out of
+date, from the job its run shown was made from.
+
+Each line knows the move it does. **Clicking a line** stops the playhead at
+the end of that move (a drilling cycle's line, at the end of its hole; the
+line that brings the tool to an operation's start, at that start), lights
+the line, and lights the move in the view with a dot at its end. Lines
+that move nothing (a tool change, the spindle, a comment) are only lit.
+The other way, **the move under the playhead** lights the line the machine
+is on, and while the cut plays, or the playhead is moved any other way,
+that line is kept scrolled into sight. **Selecting an operation** in the
+tree scrolls the tab to its first line.
+
+The **search box** over the text finds the lines holding what is typed,
+capitals or not, marks them, says how many (*3 of 12*), and goes to the
+next with the down arrow or Enter, and to the one before with the up
+arrow. A program of millions of lines scrolls as quickly as a short one.
 
 ## Tool library
 

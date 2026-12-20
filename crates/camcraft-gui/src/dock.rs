@@ -15,7 +15,9 @@
 //! - On and opened (stage 3): the timeline along what the analysis reads,
 //!   the graphs directly under it on its time axis, and beside them what the
 //!   tool does at the playhead, what is read, the figures, the time by chip
-//!   and the flags; or tabs where the dock is too narrow for both. Opened by
+//!   and the flags; or tabs where the dock is too narrow for both. Over the
+//!   timeline, a tab for the graphs and one for the setup's program as
+//!   posted ([`crate::playback::program`], [decision 0121]). Opened by
 //!   a control on the line or a double click on the timeline; as tall as its
 //!   top edge is dragged, at most two thirds of the window, which is kept,
 //!   as whether it is opened, per computer.
@@ -24,6 +26,7 @@
 //!
 //! [decision 0093]: ../../../docs/decisions/0093-what-is-shown.md
 //! [decision 0103]: ../../../docs/decisions/0103-generating-over-the-view.md
+//! [decision 0121]: ../../../docs/decisions/0121-the-program-in-the-app.md
 
 use eframe::egui;
 
@@ -31,6 +34,7 @@ use crate::analyze;
 use crate::document::{Document, Halt, SetupState, Showing, Status};
 use crate::help::Help;
 use crate::help::topics::app;
+use crate::playback::program::{self, Program};
 use crate::playback::transport::{self, Along, RunOn};
 use crate::playback::{self, GoneTo, playing_back};
 use crate::progress;
@@ -75,9 +79,27 @@ fn opened_id() -> egui::Id {
     egui::Id::new("dock-opened")
 }
 
-/// Where which tab of a narrow dock is shown is kept.
+/// Where which tab of the dock is shown is kept: in a narrow dock, any of
+/// the four; in a wide one, the graphs for any but the program, whose
+/// column beside them holds the other two.
 fn tab_id() -> egui::Id {
     egui::Id::new("dock-tab")
+}
+
+/// The tabs, by what is kept: the graphs over time, what is at the
+/// playhead, the figures, the program.
+const OVER_TIME: usize = 0;
+pub const PROGRAM: usize = 3;
+
+/// Which tab of the dock is shown, as last left on this computer.
+fn tab(ctx: &egui::Context) -> usize {
+    ctx.data_mut(|d| d.get_persisted::<usize>(tab_id()))
+        .unwrap_or(OVER_TIME)
+}
+
+/// Show tab `tab` of the dock from now on.
+pub fn set_tab(ctx: &egui::Context, tab: usize) {
+    ctx.data_mut(|d| d.insert_persisted(tab_id(), tab));
 }
 
 /// What the dock asks of the app.
@@ -95,6 +117,9 @@ pub enum Asked {
     StopAll,
     /// Open Checks, for the setup shown.
     Checks,
+    /// Post the named setup's run to show its program, from the job its
+    /// Program tab asked it posted from ([`Program::asked`]).
+    Program(String),
 }
 
 /// Whether the dock is opened, as last left on this computer.
@@ -130,10 +155,31 @@ pub fn show(
         .and_then(|s| doc.setups.get(s))
         .is_some_and(|s| playing_back(s, on));
     let open = back && opened(&ctx);
+    let mut asked = Vec::new();
+    if let Some(name) = setup.as_deref() {
+        let shown = open && tab(&ctx) == PROGRAM;
+        // Posted from the job as it is, unless the run shown is out of date:
+        // then as it stood when it ran, which is what is shown.
+        let stale = doc.status(name) == Status::Stale;
+        let job = doc.setups.get(name).and_then(|state| {
+            let job = if stale {
+                &state.ran.as_ref()?.job
+            } else {
+                &doc.job
+            };
+            (shown && Program::wanted(state, job)).then(|| job.clone())
+        });
+        if let Some(state) = doc.setups.get_mut(name) {
+            state.program.set_shown(shown);
+            if let Some(job) = job {
+                Program::ask(state, job);
+                asked.push(Asked::Program(name.to_string()));
+            }
+        }
+    }
     let frame = egui::Frame::new()
         .fill(theme::egui_color(theme::surface_1()))
         .inner_margin(egui::Margin::symmetric(8, 6));
-    let mut asked = Vec::new();
     let body = |ui: &mut egui::Ui| {
         // What is drawn in it, for a picture to tell it from what is
         // clipped beside it.
@@ -473,8 +519,10 @@ fn run_result(ui: &mut egui::Ui, state: &SetupState) -> bool {
 /// reads, inset by the graphs' gutter, and the graphs directly under it on
 /// its time axis, so the playhead is one line through them all; beside
 /// them, what is at the playhead, what is read, the figures, the time by
-/// chip and the flags. Too narrow for both, tabs over the timeline. Where a
-/// "go there" in them went.
+/// chip and the flags. Over the timeline, tabs: the graphs or the program,
+/// under the timeline in their place; too narrow for both columns, also
+/// what is at the playhead and the figures. Where a "go there" in them
+/// went.
 fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) -> Option<GoneTo> {
     let on = doc.simulating();
     let tree = playback::selected_operation(&doc.selection, name);
@@ -496,6 +544,7 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
             set_opened(&ctx, false);
         }
     };
+    let mut tab = tab(&ctx);
     if wide {
         let height = ui.available_height();
         let spacing = ui.spacing().item_spacing;
@@ -510,8 +559,19 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
                     |ui| {
                         ui.spacing_mut().item_spacing = spacing;
                         ui.set_min_size(egui::vec2(main, height));
+                        let mut two = usize::from(tab == PROGRAM);
+                        let tabs = [widgets::Tab::new("Over time"), widgets::Tab::new("Program")];
+                        if widgets::tabs(ui, &mut two, &tabs) {
+                            tab = if two == 1 { PROGRAM } else { OVER_TIME };
+                            set_tab(ui.ctx(), tab);
+                        }
+                        ui.add_space(theme::SPACE_2);
                         timeline(ui, state);
-                        graphs(ui, state, m);
+                        if tab == PROGRAM {
+                            program::show(ui, state, tree);
+                        } else {
+                            graphs(ui, state, m);
+                        }
                     },
                 );
                 let (gap, _) =
@@ -534,16 +594,14 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
             })
             .inner;
     }
-    let mut tab = ui
-        .data_mut(|d| d.get_persisted::<usize>(tab_id()))
-        .unwrap_or(0);
     let tabs = [
         widgets::Tab::new("Over time"),
         widgets::Tab::new("At the playhead"),
         widgets::Tab::new("Figures"),
+        widgets::Tab::new("Program"),
     ];
     if widgets::tabs(ui, &mut tab, &tabs) {
-        ui.data_mut(|d| d.insert_persisted(tab_id(), tab));
+        set_tab(ui.ctx(), tab);
     }
     ui.add_space(theme::SPACE_2);
     timeline(ui, state);
@@ -553,6 +611,10 @@ fn opened_dock(ui: &mut egui::Ui, doc: &mut Document, name: &str, m: Measure) ->
             None
         }
         2 => side(ui, state, (kept, name), m, on, false),
+        PROGRAM => {
+            program::show(ui, state, tree);
+            None
+        }
         _ => {
             graphs(ui, state, m);
             None

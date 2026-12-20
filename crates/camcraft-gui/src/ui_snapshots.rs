@@ -7355,8 +7355,8 @@ fn the_dock() {
             h.run_steps(3);
         } else {
             assert!(
-                h.query_by_label("Over time").is_none(),
-                "{name}: side by side, no tabs"
+                h.query_by_label("Figures").is_none(),
+                "{name}: side by side, only the graphs' and the program's tabs"
             );
         }
         h.get_by_label(crate::dock::CLOSE).click();
@@ -7410,4 +7410,175 @@ fn the_dock() {
     h.set_size(egui::vec2(820.0, 520.0));
     h.run_steps(4);
     dock_text_apart(&mut h, "a model, narrow");
+}
+
+/// The dock's Program tab ([decision 0121]) on the example job: posted for
+/// the machine shown, the line the machine is on lit while it plays and
+/// kept in sight; a line clicked, the playhead at the end of its move and
+/// the move lit in the view; finishing selected in the tree, its first line
+/// in sight; a search; and the app's least width, where it is a fourth tab.
+/// Dark and light, no text in the dock over another.
+///
+/// [decision 0121]: ../../../docs/decisions/0121-the-program-in-the-app.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn the_program_tab() {
+    use crate::document::Selection;
+    use crate::playback::program::{Program, target};
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
+    settle(&mut h);
+    h.state_mut().start_run(&ctx);
+    settle(&mut h);
+    let (_, colors) = crate::ui::themes::BUNDLED
+        .iter()
+        .find(|(n, _)| *n == "white")
+        .unwrap();
+    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let both = |h: &mut Harness<'_, App>, name: &str| {
+        h.run_steps(3);
+        shoot(h, name);
+        crate::ui::theme::set_palette(&ctx, light);
+        h.run_steps(3);
+        shoot(h, &format!("{name}_light"));
+        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        h.run_steps(3);
+    };
+    fn top<R>(
+        h: &mut Harness<'_, App>,
+        f: impl FnOnce(&mut crate::document::SetupState) -> R,
+    ) -> R {
+        f(h.state_mut()
+            .doc_for_snapshot()
+            .unwrap()
+            .setups
+            .get_mut("top")
+            .unwrap())
+    }
+    // The rows in sight and where each is drawn.
+    let drawn = |h: &Harness<'_, App>| {
+        h.ctx
+            .data(|d| {
+                d.get_temp::<(egui::Rect, std::ops::Range<usize>, Vec<(usize, egui::Rect)>)>(
+                    egui::Id::new("program-rows"),
+                )
+            })
+            .expect("the program's rows are drawn")
+    };
+
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    h.state_mut().playback_for_snapshot(true);
+    h.state_mut().set_view_for_snapshot(0, 0.4, u32::MAX);
+    h.run_steps(3);
+    h.get_by_label(crate::dock::OPEN).click();
+    h.run_steps(3);
+    h.get_by_label("Program").click();
+    h.run_steps(3);
+    // Posted by the worker.
+    settle(&mut h);
+    catch_up(&mut h, 60);
+
+    // Playing: the line the machine is on lit, and in sight.
+    top(&mut h, |s| {
+        assert!(s.program.rows().is_some_and(|r| r.len() > 100), "posted");
+        s.view.transport.playing = true;
+    });
+    h.run_steps(20);
+    top(&mut h, |s| s.view.transport.playing = false);
+    h.run_steps(3);
+    catch_up(&mut h, 60);
+    let lit = top(&mut h, |s| Program::lit_row(s).expect("a line lit"));
+    let (_, seen, _) = drawn(&h);
+    assert!(seen.contains(&lit), "line {lit} lit, {seen:?} in sight");
+    both(&mut h, "program_playing");
+    dock_text_apart(&mut h, "the program, playing");
+
+    // A line clicked: the playhead at the end of its move, the move lit in
+    // the view.
+    let (_, _, rows) = drawn(&h);
+    let (row, rect, source) = top(&mut h, |s| {
+        let r = s.program.rows().unwrap();
+        rows.iter()
+            .rev()
+            .find_map(|&(row, rect)| Some((row, rect, r.source(row)?)))
+            .expect("a line of a move in sight")
+    });
+    let at = rect.center();
+    h.input_mut().events.push(egui::Event::PointerMoved(at));
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+    catch_up(&mut h, 60);
+    top(&mut h, |s| {
+        let scene = &s.ran.as_ref().unwrap().scene;
+        assert_eq!(Some(s.view.at), target(scene, source), "row {row}: {source}");
+        assert_eq!(Program::lit_row(s), Some(row));
+        assert!(Program::lit_move(s).is_some(), "its move lit in the view");
+    });
+    both(&mut h, "program_clicked");
+
+    // Finishing selected in the tree: its first line in sight.
+    h.state_mut()
+        .select_for_snapshot(Selection::Operation("top".into(), 1));
+    h.run_steps(4);
+    catch_up(&mut h, 60);
+    let first = top(&mut h, |s| s.program.rows().unwrap().first_of(1).unwrap());
+    let (_, seen, _) = drawn(&h);
+    assert!(seen.contains(&first), "line {first}, {seen:?} in sight");
+    shoot(&mut h, "program_operation");
+
+    // A search: a tool change's lines found.
+    let dock = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("dock-rect")))
+        .unwrap();
+    let field = h
+        .get_all_by_role(egui::accesskit::Role::TextInput)
+        .map(|n| n.rect())
+        .find(|r| dock.contains_rect(*r))
+        .expect("the search box");
+    h.input_mut()
+        .events
+        .push(egui::Event::PointerMoved(field.center()));
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.input_mut().events.push(egui::Event::PointerButton {
+            pos: field.center(),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+    }
+    for c in "g0 x".chars() {
+        h.input_mut().events.push(egui::Event::Text(c.to_string()));
+        h.run_steps(1);
+    }
+    h.run_steps(4);
+    assert!(
+        h.query_by_label_contains(" of ").is_some(),
+        "how many found is said"
+    );
+    shoot(&mut h, "program_search");
+    dock_text_apart(&mut h, "the program, searched");
+
+    // The app's least width: a fourth tab.
+    h.set_size(egui::vec2(820.0, 520.0));
+    h.run_steps(4);
+    catch_up(&mut h, 60);
+    shoot(&mut h, "program_least");
+    dock_text_apart(&mut h, "the program, least");
+    assert!(h.query_by_label("Figures").is_some(), "four tabs");
+    crate::dock::set_tab(&ctx, 0);
 }

@@ -16,6 +16,7 @@
 //! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 mod checks_window;
+pub(crate) mod program;
 pub(crate) mod readout;
 pub(crate) mod transport;
 

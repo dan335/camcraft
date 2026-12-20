@@ -101,6 +101,14 @@ pub enum Task {
         /// Whether they post by themselves, never asking.
         auto: bool,
     },
+    /// Posting a setup's run, to show its program in the dock, writing
+    /// nothing.
+    List {
+        /// The setup, by name.
+        setup: String,
+        /// The run's scene's key, to tell a reply from one since superseded.
+        key: u64,
+    },
     /// Writing NC programs' files rendered.
     Write {
         /// The NC programs, by name.
@@ -235,6 +243,20 @@ pub enum Request {
         /// Each file, what was written, and how it was when last looked at.
         files: Vec<crate::document::FileToLook>,
     },
+    /// Post a setup's run as its programs, each line with the move it does,
+    /// as [`camcraft_session::listing`] does, writing nothing: what the
+    /// dock's Program tab shows, in rows.
+    List {
+        /// The job, as it is posted from.
+        job: Box<Job>,
+        /// Which setup.
+        setup: usize,
+        /// Its run.
+        ran: Box<Ran>,
+        /// The job's folder: where a machine profile that is a file is
+        /// found from.
+        job_dir: PathBuf,
+    },
     /// Write programs rendered, all or none.
     Write {
         /// What to write, and where.
@@ -268,6 +290,9 @@ pub enum Reply {
     Arranged(Box<(ArrangeKey, Result<Arrangement, Stopped>, Outlines)>),
     /// Programs rendered, and not written yet.
     Planned(Box<Result<Posting, SessionError>>),
+    /// A setup's run posted, in rows for the dock's Program tab, or why it
+    /// could not be.
+    Listed(Box<Result<crate::playback::program::Rows, String>>),
     /// Programs written: how many.
     Written(Result<Written, SessionError>),
     /// A model file's bodies, listed, or why they could not be.
@@ -328,6 +353,7 @@ impl Worker {
             Request::Run { .. } => "running setup",
             Request::Shadow { .. } => "working out the part's silhouette",
             Request::Post { .. } => "rendering programs",
+            Request::List { .. } => "posting a program to show",
             Request::Bodies { .. } => "reading a model file's parts",
             Request::ReadProfile { .. } => "reading a machine profile",
             Request::LookAtFiles { .. } => "checking posted programs",
@@ -532,6 +558,20 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                 &mut known(&models),
             )))
         }
+        Request::List {
+            job,
+            setup,
+            ran,
+            job_dir,
+        } => Reply::Listed(Box::new(
+            job.setups
+                .get(setup)
+                .ok_or_else(|| "the setup is no longer in the job".to_string())
+                .and_then(|s| {
+                    camcraft_session::listing(&job, s, &ran, &job_dir).map_err(|e| e.to_string())
+                })
+                .map(crate::playback::program::Rows::of),
+        )),
         Request::Bodies { path } => Reply::Bodies(file_bodies(&path)),
         Request::ReadProfile { path } => Reply::ProfileRead(file_content(&path)),
         Request::LookAtFiles { files } => Reply::FilesLooked(

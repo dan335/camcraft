@@ -73,6 +73,8 @@ mod test_support;
 pub mod timing;
 
 pub use camcraft_import::step::StepBody;
+/// Which moves of which operation a line of a posted program does ([`listing`]).
+pub use camcraft_post::op::Source;
 pub use error::SessionError;
 pub use finish::{FinishSpec, single_operation};
 pub use job_file::{

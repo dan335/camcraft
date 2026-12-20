@@ -160,6 +160,36 @@ impl App {
         }
     }
 
+    /// Post setup `setup` of job `id` from the job its Program tab asked it
+    /// posted from, to show in the dock: off this thread, as every posting
+    /// is ([`crate::playback::program`]).
+    pub(super) fn post_program(&mut self, ctx: &egui::Context, id: DocId, setup: &str) {
+        let Some(doc) = self.find(id) else {
+            return;
+        };
+        let job_dir = doc.dir();
+        let Some(state) = doc.setups.get(setup) else {
+            return;
+        };
+        let (Some(ran), Some(job)) = (&state.ran, state.program.asked()) else {
+            return;
+        };
+        let Some(index) = job.setups.iter().position(|s| s.name == setup) else {
+            return;
+        };
+        let request = Request::List {
+            job: Box::new(job.clone()),
+            setup: index,
+            ran: Box::new(ran.ran.clone()),
+            job_dir,
+        };
+        let task = Task::List {
+            setup: setup.to_string(),
+            key: ran.scene_key,
+        };
+        self.worker.start(ctx, id, task, request);
+    }
+
     /// Job `id`'s NC programs `names` were not written after all, as asked:
     /// no longer being written.
     pub(super) fn post_dropped(&mut self, id: DocId, names: &[String]) {

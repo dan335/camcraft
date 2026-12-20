@@ -395,6 +395,9 @@ pub struct SetupState {
     pub(super) store: SetupStore,
     /// What the Analyze tab shows of its last run, once it has been shown.
     pub analysis: Option<crate::analyze::Analysis>,
+    /// Its program as posted for the machine shown, and how the dock's
+    /// Program tab looks at it, once the tab has been shown.
+    pub program: crate::playback::program::Program,
 }
 
 impl SetupState {

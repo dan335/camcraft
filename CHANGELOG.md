@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+**The program, in the app and linked to the path.** The dock opened has a
+*Program* tab beside *Over time*: the setup's program exactly as posting
+writes it for the machine shown, read only. Click a line and the playhead
+goes to the move it does, which lights in the view; as the cut plays, the
+line being run lights and stays in sight; select an operation in the tree
+and the tab goes to its first line; a search box finds text in it. Every
+posted line now records which move of which operation it comes from, and
+reading the program back checks that record, so what the tab links is
+what the machine does. No program changes.
+
 **Tabs are drawn in the view.** A layout's tabs were set and cut but not
 drawn, so nothing showed where they would stand. The view now draws each
 tab's edges in the stock's grey, with the stock, in every setup holding
