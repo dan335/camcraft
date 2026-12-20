@@ -388,7 +388,7 @@ pub fn program_traced(
 /// `parts` lowered as one program named `name` and rendered for `profile`,
 /// with each line's source, and read back as a controller would, each line
 /// held to the move its source says.
-fn posted(
+pub(crate) fn posted(
     parts: &[(&camcraft_core::path::toolpath::Toolpath, &ProgramSpec)],
     profile: &Profile,
     name: &str,
@@ -445,6 +445,24 @@ pub fn setup_program_traced(
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
+    one_program_of(ops, profile, name)?;
+    let specs: Vec<ProgramSpec> = ops
+        .iter()
+        .map(|op| program_spec(op, wcs, zero, profile))
+        .collect();
+    let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
+    posted(&parts, profile, name)
+}
+
+/// Whether `ops` can be one program named `name` for `profile`, as
+/// [`setup_program`] holds them: refused where they cut with more than one
+/// tool and the profile cannot change tools inside a program, or where the
+/// profile has no safe retract.
+pub(crate) fn one_program_of(
+    ops: &[&OperationResult],
+    profile: &Profile,
+    name: &str,
+) -> Result<(), SessionError> {
     if !profile.changes_tools_in_program() {
         let mut tools: Vec<u32> = Vec::new();
         for op in ops {
@@ -469,12 +487,7 @@ pub fn setup_program_traced(
             profile: profile.name.clone(),
         });
     }
-    let specs: Vec<ProgramSpec> = ops
-        .iter()
-        .map(|op| program_spec(op, wcs, zero, profile))
-        .collect();
-    let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
-    posted(&parts, profile, name)
+    Ok(())
 }
 
 /// One program, rendered.
@@ -1080,7 +1093,7 @@ pub fn plan_posting_with<'r>(
 /// tool the machine numbers otherwise than the job is renumbered: the others
 /// keep the run's number, so a job whose machines number nothing posts
 /// exactly what its run says. One not renumbered is not copied.
-fn numbered_on<'r>(
+pub(crate) fn numbered_on<'r>(
     job: &Job,
     machine: &str,
     setup: &Setup,
@@ -1116,7 +1129,7 @@ fn numbered_on<'r>(
 /// operations it takes; one turned off or left out of the run has no
 /// program, nor a place in its setup's one. Each operation's program is
 /// numbered by its place in the setup.
-fn setup_programs<'r>(
+pub(crate) fn setup_programs<'r>(
     files: Files,
     setup: &Setup,
     entry: &OutputSetup,
@@ -1233,47 +1246,101 @@ pub fn listing(
     ran: &Ran,
     job_dir: &Path,
 ) -> Result<Listing, SessionError> {
-    let machine = ran.machine.as_deref();
-    let first = job
-        .outputs_of(&setup.name)
-        .filter(|o| Some(o.machine.as_str()) == machine)
-        .find_map(|o| Some((o, o.setup(&setup.name)?)));
-    let (output, profile, entry, files, made) = match first {
-        Some((o, entry)) => (
-            Some(o.name.clone()),
-            output_profile(job, o, job_dir, None)?,
-            entry.clone(),
-            o.files,
-            numbered_on(job, &o.machine, setup, &ran.result.operations),
-        ),
-        None => (
-            None,
-            load_profile(DEFAULT_POST, Some(job_dir))?,
-            OutputSetup {
-                wcs: DEFAULT_WCS,
-                ..OutputSetup::new(setup.name.clone())
-            },
-            Files::PerSetup,
-            ran.result.operations.iter().map(Cow::Borrowed).collect(),
-        ),
-    };
+    let shown = shown(job, setup, ran, job_dir, None)?;
     let mut programs = Vec::new();
-    for (name, _, ops, places) in setup_programs(files, setup, &entry, &made) {
+    for (name, _, ops, places) in setup_programs(shown.files, setup, &shown.entry, &shown.made) {
         let (text, _, lines) = one_of_setup(
             (job, setup, ran),
-            (files, entry.wcs, &profile),
+            (shown.files, shown.entry.wcs, &shown.profile),
             (&name, &ops, &places),
         )?;
         programs.push(Listed {
-            file: format!("{name}.{}", profile.extension),
+            file: format!("{name}.{}", shown.profile.extension),
             text,
             lines,
         });
     }
     Ok(Listing {
-        output,
-        profile: profile.name.clone(),
+        output: shown.output.map(|o| o.name.clone()),
+        profile: shown.profile.name.clone(),
         programs,
+    })
+}
+
+/// How a setup's programs are posted where one way of posting them is
+/// shown ([`shown`]).
+pub(crate) struct Shown<'j, 'r> {
+    /// The NC program they are posted as: none where none writes the setup
+    /// on the run's machine.
+    pub output: Option<&'j NcProgram>,
+    /// The machine profile they are rendered for.
+    pub profile: Profile,
+    /// The NC program's entry for the setup, or the default's.
+    pub entry: OutputSetup,
+    /// How it writes the setup's files.
+    pub files: Files,
+    /// The run's operations, each tool numbered as the machine numbers it
+    /// ([`numbered_on`]).
+    pub made: Vec<Cow<'r, OperationResult>>,
+}
+
+/// How the programs of `ran`, a run of `setup` of `job`, are posted where
+/// one way is shown: as NC program `output` posts them, when named, which
+/// must write the setup on the run's machine; else as the first NC program
+/// that writes the setup on the run's machine; or, where none does, as one
+/// program for [`DEFAULT_POST`] at [`DEFAULT_WCS`]. A profile that is a file
+/// is found from `job_dir`.
+pub(crate) fn shown<'j, 'r>(
+    job: &'j Job,
+    setup: &'j Setup,
+    ran: &'r Ran,
+    job_dir: &Path,
+    output: Option<&str>,
+) -> Result<Shown<'j, 'r>, SessionError> {
+    let machine = ran.machine.as_deref();
+    let first = match output {
+        Some(name) => {
+            let o = job
+                .output(name)
+                .ok_or_else(|| SessionError::NoOutput(name.to_string()))?;
+            let entry = o
+                .setup(&setup.name)
+                .ok_or_else(|| SessionError::NotWritten {
+                    output: name.to_string(),
+                    setup: setup.name.clone(),
+                })?;
+            if Some(o.machine.as_str()) != machine {
+                return Err(SessionError::NotGenerated {
+                    output: name.to_string(),
+                    setup: setup.name.clone(),
+                    machine: format!("for machine '{}'", o.machine),
+                });
+            }
+            Some((o, entry))
+        }
+        None => job
+            .outputs_of(&setup.name)
+            .filter(|o| Some(o.machine.as_str()) == machine)
+            .find_map(|o| Some((o, o.setup(&setup.name)?))),
+    };
+    Ok(match first {
+        Some((o, entry)) => Shown {
+            output: Some(o),
+            profile: output_profile(job, o, job_dir, None)?,
+            entry: entry.clone(),
+            files: o.files,
+            made: numbered_on(job, &o.machine, setup, &ran.result.operations),
+        },
+        None => Shown {
+            output: None,
+            profile: load_profile(DEFAULT_POST, Some(job_dir))?,
+            entry: OutputSetup {
+                wcs: DEFAULT_WCS,
+                ..OutputSetup::new(setup.name.clone())
+            },
+            files: Files::PerSetup,
+            made: ran.result.operations.iter().map(Cow::Borrowed).collect(),
+        },
     })
 }
 
@@ -1619,7 +1686,7 @@ fn write_programs(posting: &Posting) -> Result<usize, SessionError> {
 pub(crate) mod frames;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests_files;

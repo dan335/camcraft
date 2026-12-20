@@ -212,6 +212,24 @@ pub enum SessionError {
     /// There is no NC program of that name.
     #[error("the job has no NC program called '{0}'")]
     NoOutput(String),
+    /// An NC program named for a setup it does not write.
+    #[error("NC program '{output}' does not write setup '{setup}'")]
+    NotWritten {
+        /// The NC program.
+        output: String,
+        /// The setup.
+        setup: String,
+    },
+    /// A program cannot be resumed where it was asked to
+    /// ([`crate::resume`]).
+    #[error("cannot resume {what}: {why}")]
+    CannotResume {
+        /// What was asked, as it is said: "operation 'rough' of setup
+        /// 'top' at move 12".
+        what: String,
+        /// Why, in a sentence.
+        why: String,
+    },
     /// The job did not verify, and nobody insisted.
     #[error("verification failed")]
     Refused,

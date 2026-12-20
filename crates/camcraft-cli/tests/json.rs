@@ -262,6 +262,144 @@ fn a_program_written_with_another_profile_names_it() {
     assert_eq!(program["post"], "grbl", "{program}");
 }
 
+/// `job --from-operation` writes one program that resumes the setup, named
+/// for where it starts, in place of the NC programs, and says so under
+/// `resumed`; by its name or its number, the operation is the same.
+#[test]
+fn a_resumed_program_is_written_and_said() {
+    let dir = scratch("json_resume");
+    let job = face_job(&dir);
+    let into = dir.join("out");
+    let into = into.to_str().unwrap();
+    let resumed = |op: &str| {
+        let out = camcraft(&[
+            "job",
+            &job,
+            "--out",
+            into,
+            "--setup",
+            "top",
+            "--from-operation",
+            op,
+            "--from-move",
+            "5",
+            "--json",
+        ]);
+        assert!(
+            matches!(out.status.code(), Some(0 | 2)),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        document(&out)
+    };
+    let doc = resumed("face");
+    let r = &doc["resumed"];
+    assert_eq!(r["setup"], "top", "{r}");
+    assert_eq!(r["operation"], "face");
+    assert_eq!(r["operation_number"], 1);
+    assert_eq!(r["asked_move"], 5);
+    let from = r["from_move"].as_u64().unwrap();
+    assert!(from <= 5, "{r}");
+    // Named for the program it resumes and where it starts.
+    let of = r["resumes"].as_str().unwrap();
+    let file = format!("{}-from-01-{from}.nc", of.trim_end_matches(".nc"));
+    assert!(r["path"].as_str().unwrap().ends_with(&file), "{r}");
+    assert!(r["then"].as_array().unwrap().is_empty());
+    assert!(r["lines"].as_u64().unwrap() > 10);
+    let written = Path::new(into).join(&file);
+    assert!(written.is_file());
+    // Only it: no NC program's file is written.
+    let files: Vec<_> = std::fs::read_dir(into).unwrap().collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(
+        doc["programs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["written"] == false)
+    );
+    assert_eq!(resumed("1")["resumed"], *r);
+}
+
+/// A file camcraft did not write where the resumed program goes stops it
+/// with `--out` as with `--post`, and `--replace` writes over it.
+#[test]
+fn a_resumed_program_replaces_a_file_only_when_told() {
+    let dir = scratch("json_resume_replace");
+    let job = face_job(&dir);
+    let into = dir.join("out");
+    let into = into.to_str().unwrap();
+    let run = |extra: &[&str]| {
+        let mut args = vec![
+            "job",
+            job.as_str(),
+            "--out",
+            into,
+            "--setup",
+            "top",
+            "--from-operation",
+            "face",
+            "--json",
+        ];
+        args.extend_from_slice(extra);
+        camcraft(&args)
+    };
+    let first = run(&[]);
+    assert!(matches!(first.status.code(), Some(0 | 2)));
+    let doc = document(&first);
+    let written = Path::new(into).join(
+        Path::new(doc["resumed"]["path"].as_str().unwrap())
+            .file_name()
+            .unwrap(),
+    );
+    let text = std::fs::read_to_string(&written).unwrap();
+    // Its own is written over without asking.
+    assert!(matches!(run(&[]).status.code(), Some(0 | 2)));
+    // Another file is not.
+    std::fs::write(&written, "G0 X0\n").unwrap();
+    let refused = run(&[]);
+    assert_eq!(refused.status.code(), Some(1));
+    let said = document(&refused);
+    assert!(
+        said["error"]
+            .as_str()
+            .unwrap()
+            .contains("camcraft did not write it"),
+        "{said}"
+    );
+    assert_eq!(std::fs::read_to_string(&written).unwrap(), "G0 X0\n");
+    let replaced = run(&["--replace"]);
+    assert!(
+        matches!(replaced.status.code(), Some(0 | 2)),
+        "{}",
+        String::from_utf8_lossy(&replaced.stderr)
+    );
+    assert_eq!(std::fs::read_to_string(&written).unwrap(), text);
+}
+
+/// A setup that did not pass its checks is not resumed without `--force`.
+#[test]
+fn a_failing_setup_is_not_resumed() {
+    let dir = scratch("json_resume_failing");
+    let job = failing_job(&dir);
+    let into = dir.join("out");
+    let out = camcraft(&[
+        "job",
+        &job,
+        "--out",
+        into.to_str().unwrap(),
+        "--setup",
+        "top",
+        "--from-operation",
+        "finish",
+        "--json",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    let doc = document(&out);
+    assert_eq!(doc["resumed"], Value::Null);
+    assert!(!into.join("top-from-01-0.nc").exists());
+}
+
 /// `post --json` is one document: the one setup it ran and the one program it
 /// wrote, under the profile it was written with.
 #[test]

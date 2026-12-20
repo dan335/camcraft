@@ -120,6 +120,9 @@ pub enum Asked {
     /// Post the named setup's run to show its program, from the job its
     /// Program tab asked it posted from ([`Program::asked`]).
     Program(String),
+    /// Write a program that resumes the named setup here
+    /// ([`Program::take_resume`]).
+    Resume(String, camcraft_session::ResumeAt),
 }
 
 /// Whether the dock is opened, as last left on this computer.
@@ -230,6 +233,14 @@ pub fn show(
     // Where it is, for a picture to find what is drawn in it.
     #[cfg(all(test, feature = "ui-snapshots"))]
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("dock-rect"), _drawn.response.rect));
+    if let Some(name) = setup.as_deref()
+        && let Some(at) = doc
+            .setups
+            .get_mut(name)
+            .and_then(|s| s.program.take_resume())
+    {
+        asked.push(Asked::Resume(name.to_string(), at));
+    }
     (asked, strip)
 }
 

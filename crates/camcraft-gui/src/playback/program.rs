@@ -255,6 +255,9 @@ pub struct Program {
     /// Whether the tab is shown in the dock: only then is its line's move
     /// lit in the view.
     shown: bool,
+    /// Where *Resume from here…* asked a program to resume, until the dock
+    /// takes it ([`Program::take_resume`]).
+    resume: Option<camcraft_session::ResumeAt>,
 }
 
 impl Program {
@@ -306,6 +309,14 @@ impl Program {
     /// Say whether the tab is shown in the dock.
     pub fn set_shown(&mut self, shown: bool) {
         self.shown = shown;
+    }
+
+    /// Where *Resume from here…* asked a program to resume, once: the move
+    /// under the playhead when it was pressed ([decision 0124]).
+    ///
+    /// [decision 0124]: ../../../../docs/decisions/0124-resuming-a-program.md
+    pub fn take_resume(&mut self) -> Option<camcraft_session::ResumeAt> {
+        self.resume.take()
     }
 
     /// Its rows, once posted.
@@ -408,6 +419,13 @@ fn drawn(scene: &Scene, source: Source) -> Option<Highlight> {
 pub fn show(ui: &mut egui::Ui, state: &mut SetupState, tree: Option<usize>) {
     let lit = Program::lit_row(state);
     Program::light(state, lit);
+    // The move the playhead is on, or has just made: where a program
+    // resumed from here starts, so nothing of that move is left uncut.
+    let here = state
+        .ran
+        .as_ref()
+        .and_then(|r| playhead_move(&r.scene, state.view.at))
+        .map(|(op, at, _)| camcraft_session::ResumeAt { op, at });
     let p = &mut state.program;
     // The lit row changed, by playing or anything else that moves the
     // playhead: kept in sight.
@@ -427,7 +445,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut SetupState, tree: Option<usize>) {
             p.scroll_to = Some(row);
         }
     }
-    search_bar(ui, p);
+    search_bar(ui, p, here);
     ui.add_space(theme::SPACE_2);
     let said = match &p.posted {
         None => {
@@ -459,9 +477,13 @@ pub fn show(ui: &mut egui::Ui, state: &mut SetupState, tree: Option<usize>) {
     }
 }
 
-/// The search box, how many rows it finds, and going from one to the next.
-fn search_bar(ui: &mut egui::Ui, p: &mut Program) {
+/// The search box, how many rows it finds, and going from one to the next;
+/// at its right, *Resume from here…*, at `here`, the move under the
+/// playhead, once the program is posted.
+fn search_bar(ui: &mut egui::Ui, p: &mut Program, here: Option<camcraft_session::ResumeAt>) {
+    let posted = p.rows().is_some_and(|r| !r.is_empty());
     ui.horizontal(|ui| {
+        resume_button(ui, p, here.filter(|_| posted));
         ui.label(
             Icon::Search
                 .text(16.0)
@@ -510,6 +532,35 @@ fn search_bar(ui: &mut egui::Ui, p: &mut Program) {
         });
         if widgets::icon_button(ui, Icon::X, "clear the search").clicked() {
             p.search.clear();
+        }
+    });
+}
+
+/// *Resume from here…*, at the right of the line it is drawn in: asks a
+/// program that resumes the setup at `here`, the move under the playhead,
+/// where there is one.
+fn resume_button(ui: &mut egui::Ui, p: &mut Program, here: Option<camcraft_session::ResumeAt>) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let hover = match here {
+            Some(at) => format!(
+                "Write a program that starts at move {} of operation {}, the move under the \
+                 playhead, and does the rest of this program. Where that move is partway into \
+                 a hole, a plunge, a ramp or a helix, it starts where that began.",
+                at.at,
+                at.op + 1
+            ),
+            None => "Generate the setup and post its program first.".to_string(),
+        };
+        let pressed = ui
+            .add_enabled(
+                here.is_some(),
+                egui::Button::new(egui::RichText::new("Resume from here…").size(theme::TEXT_SM)),
+            )
+            .on_hover_text(&hover)
+            .on_disabled_hover_text(&hover)
+            .clicked();
+        if pressed {
+            p.resume = here;
         }
     });
 }

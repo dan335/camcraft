@@ -81,6 +81,7 @@ was given it. No other path of the computer it ran on is in it.
 | `setups` | Each setup run, once for each machine it was generated for, in the order they ran (below). |
 | `programs` | Each NC program the command kept to (below). `post` gives one, named `post`. |
 | `compared` | Each comparison `compare` made (below); empty for the others. |
+| `resumed` | The program `job --from-operation` wrote, resuming a setup partway (below); `null` where none was asked for, or none was written. Added after 0.25.0. |
 
 ### A model: `models[]`
 
@@ -192,6 +193,39 @@ What the app's analysis and the checks CC238 to CC246 read
 | `removed` | Each file an earlier posting of it wrote that this one did not, removed, by its path as `files` gives one ([A posting removes its own programs it no longer writes](jobs.md#one-program-per-setup-per-operation-or-per-tool)); empty where none was, or nothing was written. Added after 0.19.1. |
 | `standing` | Where it stands once the command is done ([Whose a file is](jobs.md#whose-a-file-is)): `"not-posted"`, no setup it writes has been posted by it; `"current"`, every setup is as it was posted and each file the job recorded writing is still as written; `"out-of-date"`, a setup has changed since, or was not posted; `"not-as-posted"`, the job is as posted but a file it wrote is not (see `not_as_posted`): what is in its folder is not this job's program; `"not-known"`, a file it is made from could not be read. `null` for `post`'s, which is no job's. Added after 0.24.0. |
 | `not_as_posted` | Each file the job records it writing that is not as it wrote it: its `path`, as `files` gives one, and its `state`, `"missing"`, `"changed"` (it holds something else: another job's program, this job's from changes that were not saved, or the file edited) or `"unreadable"`. Empty where each is as written, or none is recorded, as for a job posted by 0.24.0 or earlier. Added after 0.24.0. |
+
+### A program that resumes a setup: `resumed`
+
+`camcraft job job.camcraft --post --setup top --from-operation 2
+--from-move 418` writes one program that starts the setup partway, in place
+of the NC programs ([decision 0124](decisions/0124-resuming-a-program.md)).
+`--from-operation` takes the operation's name, or its number in the setup
+from 1. `--from-move` is a move of its path, counted from 0 as the app's
+Program tab and its playhead count them, where 0 is the move to the
+operation's start; without it the program starts at the operation's start.
+Inside a hole, a plunge, a ramp or a helix, it starts where that began. It
+needs `--post` (into the NC program's folder) or `--out` (into that
+folder), and one setup named with `--setup`. `--output` names the NC
+program to resume where more than one writes the setup; without it, the
+first that writes it on the machine of its run. A setup that did not pass
+its checks is refused unless `--force` is given, as posting refuses it. The
+file is named for where it starts, `top-from-02-418.nc`; nothing is
+recorded in the job file and no other program is written. A file of that
+name there that camcraft did not write stops it, with `--post` or `--out`
+alike, unless `--replace` is given.
+
+| Key | What it is |
+|-----|------------|
+| `setup` | The setup. |
+| `output` | The NC program whose program it resumes; `null` where none writes the setup on the machine of its run, and it resumes the one program the default post writes. |
+| `operation` | The operation it starts in, by name. |
+| `operation_number` | Its place in its setup, from 1. |
+| `asked_move` | The move it was asked to start at. |
+| `from_move` | The move it starts at: `asked_move`, or an earlier one where that was inside a hole, a plunge, a ramp or a helix. |
+| `path` | The file written, as `files` gives one. |
+| `resumes` | The file it resumes, as posting names it. |
+| `then` | The files to run after it, as posting names them, where the NC program writes the setup in more than one file; empty where it writes one. |
+| `lines` | How many lines it has. |
 
 ### A comparison: `compared[]`
 

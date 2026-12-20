@@ -18,7 +18,7 @@ fn program_names_are_numbered_and_file_safe() {
 /// The example job on the small fixture, run: once, by whichever test asks
 /// first, and each given its own copy. The run is the same whoever asks, and
 /// what each test does with it, posting or tampering, it does to its copy.
-pub(super) fn example() -> (Job, PathBuf, Ran) {
+pub(crate) fn example() -> (Job, PathBuf, Ran) {
     static EXAMPLE: LazyLock<(Job, PathBuf, Ran)> = LazyLock::new(|| {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
@@ -32,7 +32,7 @@ pub(super) fn example() -> (Job, PathBuf, Ran) {
     EXAMPLE.clone()
 }
 
-pub(super) fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-posting-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
@@ -1376,7 +1376,7 @@ fn a_program_renders_from_a_run() {
 /// hole, 14 across at (-30, 35) and 10 deep, drilled with a 6 mm drill held
 /// 18 mm out of `holder`, the operation's own settings `drilling` and its
 /// `passes` added, and run.
-fn drilled_holes(holder: &str, drilling: &str, passes: &str) -> Ran {
+pub(crate) fn drilled_holes(holder: &str, drilling: &str, passes: &str) -> Ran {
     let text = format!(
         r#"
 version = 1

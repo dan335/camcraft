@@ -18,6 +18,25 @@ warning, CC261, says when a clamp stands where an earlier setup cut the
 stock away, so that it presses on nothing or on a thin web. No program
 changes.
 
+**Resume a program partway.** When a job stops partway (a broken cutter,
+a power cut, a stop to clear chips), camcraft can now write a program that
+starts where it stopped. Choose *Resume from here…* in an operation's menu
+in the tree to start at that operation, or on the Program tab to start at
+the move under the playhead. The program starts as every program does,
+with the units, the work offset, the tool and its length offset, the
+spindle and the coolant. It then raises the tool to the top of its travel,
+goes across to above where the cut resumes, and feeds down to the cut at
+the plunge feed. Started inside a hole, a plunge, a ramp or a helix, it
+goes back to where that began, so the tool never plunges where the path
+ramped. After that it is the full program, line for line. It is read
+back, and checked against the stock as the setup leaves it at that point
+and against the setup's fixtures. It is named for where it starts
+(`top-from-02-418.nc`). Where a program is written for each tool, it says
+which files to run after it. On the command
+line, `camcraft job --post --setup <name> --from-operation <n or name>
+[--from-move <n>]` writes it, and the JSON report has a new `resumed` key.
+No program changes.
+
 **The program, in the app and linked to the path.** The dock opened has a
 *Program* tab beside *Over time*: the setup's program exactly as posting
 writes it for the machine shown, read only. Click a line and the playhead

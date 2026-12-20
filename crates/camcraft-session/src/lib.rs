@@ -58,6 +58,7 @@ mod proof;
 #[cfg(test)]
 mod regression;
 pub mod report;
+mod resume;
 mod run;
 #[cfg(test)]
 mod saved_picks;
@@ -95,6 +96,7 @@ pub use post::{
     program_traced, setup_post, setup_program, setup_program_name, setup_program_traced,
     tool_program_name, work_zero, work_zero_at, write_posting,
 };
+pub use resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
 pub use run::{
     LaidOut, Passed, Ran, SetupRun, ToLookAt, Underway, Warned, check_runnable, gate, read_again,
     reads_alone, run_setup, run_setup_from, run_setup_on, run_setup_planned, run_setup_watched,

@@ -7416,10 +7416,12 @@ fn the_dock() {
 /// the machine shown, the line the machine is on lit while it plays and
 /// kept in sight; a line clicked, the playhead at the end of its move and
 /// the move lit in the view; finishing selected in the tree, its first line
-/// in sight; a search; and the app's least width, where it is a fourth tab.
+/// in sight; a search; *Resume from here…* and what it asks
+/// ([decision 0124]); and the app's least width, where it is a fourth tab.
 /// Dark and light, no text in the dock over another.
 ///
 /// [decision 0121]: ../../../docs/decisions/0121-the-program-in-the-app.md
+/// [decision 0124]: ../../../docs/decisions/0124-resuming-a-program.md
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn the_program_tab() {
@@ -7590,6 +7592,21 @@ fn the_program_tab() {
         );
     }
     dock_text_apart(&mut h, "the program, searched");
+
+    // Resume from here: the program from the move under the playhead,
+    // posted off the window's thread, then what it will write asked about
+    // (decision 0124).
+    h.get_by_label("Resume from here…").click();
+    settle(&mut h);
+    h.run_steps(4);
+    both(&mut h, "program_resume");
+    assert!(
+        h.query_by_label_contains("does the rest of").is_some(),
+        "the prompt says where it starts"
+    );
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Write the program").is_none());
 
     // The app's least width: a fourth tab.
     h.set_size(egui::vec2(820.0, 520.0));

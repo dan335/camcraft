@@ -188,9 +188,33 @@ pub struct JobArgs {
     /// Write over a file where a program goes that this job did not write,
     /// or that has changed since it wrote it: another job's program in the
     /// same folder, or one edited by hand. Without it such a file stops
-    /// `--post` and nothing is written.
-    #[arg(long, requires = "post")]
+    /// `--post` and nothing is written. With `--out`, which writes over what
+    /// is there anyway, it lets a program resuming a setup
+    /// (`--from-operation`) write over a file camcraft did not write.
+    #[arg(long, requires = "writing")]
     pub replace: bool,
+
+    /// Write, in place of the NC programs, one program that resumes the
+    /// setup at this operation: its number in the setup, from 1, or its
+    /// name. It is the program the app's Program tab shows, as the NC program
+    /// (`--output`, or the first that writes the setup) posts it, from the
+    /// operation's start, or the move `--from-move` names, and named for
+    /// where it starts: `top-from-03-1520.nc`. Written into the NC program's
+    /// folder with `--post`, or the folder `--out` names; nothing is recorded
+    /// in the job file. With `--post` or `--out`, and one setup.
+    #[arg(
+        long,
+        requires = "writing",
+        conflicts_with = "profile",
+        value_name = "OPERATION"
+    )]
+    pub from_operation: Option<String>,
+
+    /// The move of `--from-operation` to resume at, as camcraft counts them:
+    /// 0 is the move to the operation's start. In a hole, a plunge, a ramp or
+    /// a helix, the program starts where that began.
+    #[arg(long, requires = "from_operation", value_name = "MOVE")]
+    pub from_move: Option<usize>,
 
     /// Read, as each operation is cut, the chip each tooth takes on every
     /// move, and report it: the share below, inside and above the window its

@@ -40,10 +40,12 @@ pub(super) enum Prompt {
     /// A job could not be opened while others are open, where the start
     /// screen is not there to say so: see `opening`.
     Opening,
+    /// Write a program that resumes a setup partway? See `resume_plan`.
+    Resume,
 }
 
 /// A dialog's button, at the size its footer has them.
-fn answer(ui: &mut egui::Ui, variant: Variant, label: &str) -> egui::Response {
+pub(super) fn answer(ui: &mut egui::Ui, variant: Variant, label: &str) -> egui::Response {
     widgets::button(ui, variant, Size::Md, None, label)
 }
 
@@ -61,6 +63,8 @@ impl App {
                 self.prompt = Some(Prompt::Parts);
             } else if self.opening.is_some() && !self.docs.is_empty() {
                 self.prompt = Some(Prompt::Opening);
+            } else if self.resume_plan.is_some() {
+                self.prompt = Some(Prompt::Resume);
             }
         }
         let Some(prompt) = self.prompt.clone() else {
@@ -78,6 +82,7 @@ impl App {
                 Prompt::Replace => self.replace_prompt(ui, &mut then, &mut done),
                 Prompt::Parts => self.parts_prompt(ui, &mut then, &mut done),
                 Prompt::Opening => self.opening_prompt(ui, ctx, &mut then, &mut done),
+                Prompt::Resume => self.resume_prompt(ui, ctx, &mut then, &mut done),
             }
         });
         if let Some(f) = then {
@@ -97,6 +102,7 @@ impl App {
                 Prompt::Replace => self.replace = None,
                 Prompt::Parts => self.parts_cancelled(),
                 Prompt::Opening => self.opening = None,
+                Prompt::Resume => self.resume_plan = None,
                 Prompt::Close(_) | Prompt::Quit | Prompt::Missing(_) => {}
             }
         }

@@ -1875,6 +1875,38 @@ capitals or not, marks them, says how many (*3 of 12*), and goes to the
 next with the down arrow or Enter, and to the one before with the up
 arrow. A program of millions of lines scrolls as quickly as a short one.
 
+### Resuming a program partway
+
+When a job stops partway, a program that starts where it stopped saves
+cutting the rest of it in the air
+([decision 0124](decisions/0124-resuming-a-program.md)). **Resume from
+here…** is in two places: in an operation's menu in the tree, to start at
+that operation, and on the Program tab, beside its search box, to start
+at the move under the playhead (the move the machine is on, or has just
+finished). Either is for the program the Program tab shows: the one for the
+machine the dock shows the run of. The setup must have been generated and
+must have passed its checks.
+
+The program starts as every program does: the units, the work offset, the
+tool and its length offset, the spindle and the coolant, the tool raised
+to the top of its travel. It goes across to above where the cut resumes,
+comes down to the operation's clearance height, and feeds down at the
+plunge feed to the cut. Started inside a hole, a plunge, a ramp or a
+helix, it goes back to where that began, so the tool never plunges where
+the path ramped. After that it is the full program, line for line. Before
+anything is written it is read back as every program is, and the way down
+is checked against the stock as the setup leaves it at that point and
+against the setup's fixtures; a way down that would cut, or come within a
+fixture's clearance, is refused, saying so.
+
+The app then says what it will write and where, where it starts, and,
+where the NC program writes a file for each tool or each operation, which
+of the files to run after it. **Write the program** writes it into the NC
+program's folder, named for where it starts: `top-from-02-418.nc` is setup
+`top`'s program from move 418 of its second operation. It is not recorded
+in the job, and posting leaves it alone. A file of that name that camcraft
+did not write is not written over.
+
 ## Tool library
 
 **Tools**, at the right end of the line of job tabs, opens the per-user library, which is saved automatically. It is

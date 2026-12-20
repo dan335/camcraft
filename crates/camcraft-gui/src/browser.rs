@@ -78,6 +78,9 @@ pub enum BrowserAction {
     PostAll,
     /// Show NC program `name`'s folder in the system's file manager.
     ShowFolder(String),
+    /// Write a program that resumes setup `name` at the start of its
+    /// operation at this place, from 0 ([`camcraft_session::resume`]).
+    Resume(String, usize),
 }
 
 /// A change to the job, applied once the tree is drawn.
@@ -1361,7 +1364,8 @@ fn setup_groups(
         for (i, op) in s.operations.iter().enumerate() {
             let status = statuses.get(i).copied().unwrap_or(OpStatus::NotRun);
             let time = op_time(d, name, i, status);
-            let (line, checks) = operation_row(ui, d, (name, i, status, time), op, edits);
+            let (line, checks) =
+                operation_row(ui, d, (name, i, status, time), op, (edits, actions));
             if checks {
                 actions
                     .borrow_mut()
@@ -1672,7 +1676,7 @@ fn operation_row(
     d: &Document,
     (name, i, status, time): (&str, usize, OpStatus, Option<(f64, String)>),
     op: &Operation,
-    edits: &RefCell<Vec<Edit>>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) -> (egui::Rect, bool) {
     let tool = op.tool.as_deref().unwrap_or("no tool");
     let text = format!("{}. {}", i + 1, op.name);
@@ -1722,7 +1726,9 @@ fn operation_row(
         drag::Dragged::Operation(name.to_string(), i),
         text,
     );
-    row_menu(&r, |ui| operation_menu(ui, d, (name, i), op, edits));
+    row_menu(&r, |ui| {
+        operation_menu(ui, d, (name, i), op, (edits, actions))
+    });
     (drawn.line, drawn.status)
 }
 
@@ -1739,14 +1745,15 @@ fn playhead_in(d: &Document, name: &str) -> Option<usize> {
     simulated.then(|| d.playhead_operation(name)).flatten()
 }
 
-/// An operation's menu: turn it off or on, duplicate, move or delete it, and
-/// move or copy it to another setup, as dragging it there does.
+/// An operation's menu: turn it off or on, duplicate, move or delete it,
+/// move or copy it to another setup, as dragging it there does, and write a
+/// program that resumes its setup at it ([`resume_item`]).
 fn operation_menu(
     ui: &mut egui::Ui,
     d: &Document,
     (name, i): (&str, usize),
     op: &Operation,
-    edits: &RefCell<Vec<Edit>>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let row = Selection::Operation(name.to_string(), i);
     let label = if op.enabled { "Turn off" } else { "Turn on" };
@@ -1812,6 +1819,45 @@ fn operation_menu(
             Edit::DeleteSelected,
         )
     });
+    ui.separator();
+    resume_item(ui, d, (name, i), actions);
+}
+
+/// *Resume from here…* on operation `i` of setup `name`: a program that
+/// starts at the operation and does the rest of its setup's program, for
+/// the machine the dock shows the run of ([decision 0124]). Only where the
+/// setup has been generated and the operation made a path in it.
+///
+/// [decision 0124]: ../../../docs/decisions/0124-resuming-a-program.md
+fn resume_item(
+    ui: &mut egui::Ui,
+    d: &Document,
+    (name, i): (&str, usize),
+    actions: &RefCell<Vec<BrowserAction>>,
+) {
+    let made = d
+        .setups
+        .get(name)
+        .and_then(|s| s.ran.as_ref())
+        .and_then(|r| r.ran.result.operations.get(i))
+        .is_some_and(|op| op.made.has_paths());
+    let hover = if made {
+        "Write a program that starts at this operation and does the rest of the setup's \
+         program, for the machine the dock shows. Use it to finish a job that was stopped."
+    } else {
+        "Generate the setup first: this operation has no path to resume at yet."
+    };
+    let pressed = ui
+        .add_enabled(made, egui::Button::new("Resume from here…"))
+        .on_hover_text(hover)
+        .on_disabled_hover_text(hover)
+        .clicked();
+    if pressed {
+        actions
+            .borrow_mut()
+            .push(BrowserAction::Resume(name.to_string(), i));
+        ui.close();
+    }
 }
 
 /// Stop generating setup `name`, from its menu, while it is generated; or

@@ -29,8 +29,9 @@ use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
 use camcraft_session::fingerprint::{file_content, known};
 use camcraft_session::{
-    JobFile, LaidOut, Model, Posting, Ran, SessionError, StepBody, Underway, Written, file_bodies,
-    load_job_model, open_job, plan_posting_with, read_again, run_setup_from, write_posting,
+    JobFile, LaidOut, Model, Posting, Ran, ResumeAt, ResumedProgram, SessionError, StepBody,
+    Underway, Written, file_bodies, load_job_model, open_job, plan_posting_with, read_again,
+    resume, run_setup_from, write_posting, write_resumed,
 };
 use eframe::egui;
 
@@ -109,6 +110,11 @@ pub enum Task {
         /// The run's scene's key, to tell a reply from one since superseded.
         key: u64,
     },
+    /// Posting a program that resumes a setup partway, to ask before
+    /// writing it.
+    Resume,
+    /// Writing a program that resumes a setup partway.
+    WriteResumed,
     /// Writing NC programs' files rendered.
     Write {
         /// The NC programs, by name.
@@ -257,6 +263,27 @@ pub enum Request {
         /// found from.
         job_dir: PathBuf,
     },
+    /// Post a program that resumes a setup partway, as
+    /// [`camcraft_session::resume`] does, for the machine its run is for,
+    /// writing nothing.
+    Resume {
+        /// The job, as it is posted from.
+        job: Box<Job>,
+        /// Which setup.
+        setup: usize,
+        /// Its run.
+        ran: Box<Ran>,
+        /// The job's folder: where a machine profile that is a file, and a
+        /// folder that is not absolute, are found from.
+        job_dir: PathBuf,
+        /// Where it resumes.
+        at: ResumeAt,
+    },
+    /// Write a program that resumes a setup partway, as posted.
+    WriteResumed {
+        /// The program.
+        resumed: Box<ResumedProgram>,
+    },
     /// Write programs rendered, all or none.
     Write {
         /// What to write, and where.
@@ -293,6 +320,12 @@ pub enum Reply {
     /// A setup's run posted, in rows for the dock's Program tab, or why it
     /// could not be.
     Listed(Box<Result<crate::playback::program::Rows, String>>),
+    /// A program that resumes a setup partway, posted and checked, or why
+    /// it could not be.
+    Resumed(Box<Result<ResumedProgram, SessionError>>),
+    /// A program that resumes a setup partway, written, or why it could not
+    /// be: the program either way.
+    ResumeWritten(Box<(ResumedProgram, Result<(), SessionError>)>),
     /// Programs written: how many.
     Written(Result<Written, SessionError>),
     /// A model file's bodies, listed, or why they could not be.
@@ -357,6 +390,8 @@ impl Worker {
             Request::Bodies { .. } => "reading a model file's parts",
             Request::ReadProfile { .. } => "reading a machine profile",
             Request::LookAtFiles { .. } => "checking posted programs",
+            Request::Resume { .. } => "posting a program that resumes the setup",
+            Request::WriteResumed { .. } => "writing a program that resumes the setup",
             Request::Write { .. } => "writing programs",
         };
         let (tx, rx) = channel();
@@ -583,6 +618,25 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                 })
                 .collect(),
         ),
+        Request::Resume {
+            job,
+            setup,
+            ran,
+            job_dir,
+            at,
+        } => Reply::Resumed(Box::new(match job.setups.get(setup) {
+            Some(s) => resume((&job, s, &ran), &job_dir, (None, None), at),
+            None => Err(SessionError::CannotResume {
+                what: "the setup".into(),
+                why: "it is no longer in the job".into(),
+            }),
+        })),
+        Request::WriteResumed { resumed } => {
+            // Written over only a program camcraft wrote under its name:
+            // another file there is said, and left.
+            let written = write_resumed(&resumed, false);
+            Reply::ResumeWritten(Box::new((*resumed, written)))
+        }
         Request::Write { posting, replace } => Reply::Written(write_posting(&posting, replace)),
     }
 }

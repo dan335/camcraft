@@ -345,6 +345,18 @@ fn full() -> Document {
             difference_mm: [0.0; 4],
             map: vec![" . ".into()],
         }],
+        resumed: Some(ResumedReport {
+            setup: "top".into(),
+            output: Some("masso".into()),
+            operation: "rough".into(),
+            operation_number: 1,
+            asked_move: 12,
+            from_move: 10,
+            path: "top-from-01-10.nc".into(),
+            resumes: "top.nc".into(),
+            then: vec!["top-02-T2.nc".into()],
+            lines: 1,
+        }),
     }
 }
 

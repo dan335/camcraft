@@ -20,6 +20,7 @@ mod opening;
 mod parts;
 mod post;
 mod prompts;
+mod resume;
 mod shown;
 #[cfg(all(test, feature = "ui-snapshots"))]
 mod snapshot;
@@ -177,6 +178,9 @@ pub struct App {
     /// NC programs' files rendered and waiting on [`Prompt::Post`], for job
     /// `doc`: the NC programs, by name, and what would be written.
     post_plan: Option<(DocId, Vec<String>, Posting)>,
+    /// A program that resumes a setup of job `doc` partway, posted and
+    /// waiting on [`Prompt::Resume`] to be written ([`resume`]).
+    resume_plan: Option<(DocId, camcraft_session::ResumedProgram)>,
     /// Job `doc`, to be saved at a path the file dialog never asked about,
     /// waiting on [`Prompt::Replace`]: see [`file_dialog::SaveTo::AskFirst`].
     replace: Option<(DocId, PathBuf)>,
@@ -244,6 +248,7 @@ impl App {
             log: said,
             opening: None,
             post_plan: None,
+            resume_plan: None,
             replace: None,
             post_anyway: false,
             focused: true,
@@ -636,6 +641,10 @@ impl App {
             (Task::Post { outputs, auto }, Reply::Planned(planned)) => {
                 self.planned(ctx, id, (outputs, auto), *planned);
             }
+            (Task::Resume, Reply::Resumed(resumed)) => self.resumed(id, *resumed),
+            (Task::WriteResumed, Reply::ResumeWritten(written)) => {
+                self.resume_written(id, *written);
+            }
             (Task::List { setup, key }, Reply::Listed(rows)) => {
                 if let Some(state) = self.find(id).and_then(|d| d.setups.get_mut(&setup)) {
                     crate::playback::program::Program::posted(state, key, *rows);
@@ -933,6 +942,9 @@ impl App {
             BrowserAction::Post(name) => self.post_outputs(ctx, id, &[name], false),
             BrowserAction::PostAll => self.post_all(ctx, id),
             BrowserAction::ShowFolder(name) => self.show_output_folder(id, &name),
+            BrowserAction::Resume(setup, op) => {
+                self.resume_from(ctx, id, &setup, camcraft_session::ResumeAt { op, at: 0 });
+            }
         }
     }
 
@@ -1467,6 +1479,7 @@ impl App {
                 crate::dock::Asked::StopAll => app.stop_all(),
                 crate::dock::Asked::Checks => app.checks_open = true,
                 crate::dock::Asked::Program(setup) => app.post_program(ctx, id, &setup),
+                crate::dock::Asked::Resume(setup, at) => app.resume_from(ctx, id, &setup, at),
             });
         }
     }

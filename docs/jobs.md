@@ -3748,13 +3748,23 @@ it, and once for no machine where none does, and checks each run. Options:
   stops it: nothing is written, and each file is named with what it is. The
   names are checked before the run where they can be told, so a file in the
   way does not cost a run.
-- `--replace` writes over those files. Only with `--post`.
+- `--replace` writes over those files. Only with `--post` or `--out`; with
+  `--out`, which writes over what is there anyway, it matters only to a
+  resumed program (`--from-operation`).
 - `-o, --out DIR` writes every NC program's files into `DIR` instead of each
   one's own folder, and records nothing. It writes over what is there and
   removes nothing, since nothing says which files there are this job's. Not
   with `--post`.
 - `--force` writes even though a check failed, and says loudly that it did.
   Only with `--post` or `--out`, as `--profile`.
+- `--from-operation OP`, with `--setup` and `--post` or `--out`, writes in
+  place of the NC programs one program that resumes the setup at operation
+  `OP` (its name, or its number from 1), at the move `--from-move N` gives
+  (from 0; its start when not given), named for where it starts
+  ([decision 0124](decisions/0124-resuming-a-program.md),
+  [the command line's report](command-line.md#a-program-that-resumes-a-setup-resumed)).
+  It writes over a file of that name only where camcraft wrote it, or with
+  `--replace`, with `--post` or `--out` alike.
 - `--chips` reads the chip each tooth takes on every move and reports it, with
   CC238, CC239 and, where the stock gives its grain, CC240
   ([The chip each tooth takes](#the-chip-each-tooth-takes)), and in a metal

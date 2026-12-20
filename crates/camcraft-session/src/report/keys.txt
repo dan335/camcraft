@@ -120,6 +120,17 @@ programs[].removed
 programs[].setups
 programs[].standing
 programs[].written
+resumed
+resumed.asked_move
+resumed.from_move
+resumed.lines
+resumed.operation
+resumed.operation_number
+resumed.output
+resumed.path
+resumed.resumes
+resumed.setup
+resumed.then
 setups
 setups[].asked
 setups[].checks

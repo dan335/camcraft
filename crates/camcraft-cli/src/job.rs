@@ -7,16 +7,17 @@ use camcraft_core::threads::Threads;
 use camcraft_session::fingerprint::{known, standing_with};
 use camcraft_session::fs::job_dir;
 use camcraft_session::on_disk::{self, not_as_written};
-use camcraft_session::report::{self, Document};
+use camcraft_session::report::{self, Document, ResumedReport};
 use camcraft_session::{
-    InTheWay, Program, SessionError, SetupRun, Store, expected_in_the_way, load_models, models_of,
-    output_profile, plan_posting_with, run_setups, write_job, write_posting,
+    InTheWay, Program, ResumeAt, SessionError, SetupRun, Store, expected_in_the_way, load_models,
+    models_of, output_profile, plan_posting_with, resume, run_setups, write_job, write_posting,
+    write_resumed,
 };
 
 use crate::args::JobArgs;
 use crate::{
-    Fallible, check_gate, explain, log_measures, log_notes, log_run, read_job_saying,
-    report_checks, report_program, setup_named,
+    Fallible, check_gate, explain, log_measures, log_notes, log_run, operation_named,
+    read_job_saying, report_checks, report_program, setup_named,
 };
 
 /// Run the setups of the job `args` name, check each, and write its NC
@@ -53,6 +54,22 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     if chosen.is_empty() {
         return Err("the job has no setups to run".into());
     }
+    // Where a program resuming a setup starts, when one is asked for: its
+    // setup, its operation and the move, found before the run.
+    let resuming = match &args.from_operation {
+        None => None,
+        Some(said) => {
+            let [index] = chosen.as_slice() else {
+                return Err("--from-operation resumes one setup: name it with --setup".into());
+            };
+            let setup = job.setups.get(*index).ok_or("the job has no such setup")?;
+            Some((
+                *index,
+                operation_said(setup, said)?,
+                args.from_move.unwrap_or(0),
+            ))
+        }
+    };
     // Where a program this job recorded writing is not the file on disk,
     // said before anything else: what is there is not this job's program.
     for o in &outputs {
@@ -93,7 +110,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
             o
         })
         .collect();
-    if writing && written.is_empty() {
+    if writing && written.is_empty() && resuming.is_none() {
         return Err("no NC program writes the setups chosen: nothing to write".into());
     }
 
@@ -106,7 +123,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     }
     // Nor should a file in the way of a program: one this job did not write,
     // found before the run where its name can be told.
-    if args.post && !args.replace {
+    if args.post && !args.replace && resuming.is_none() {
         let refs: Vec<&NcProgram> = written.iter().collect();
         let found = expected_in_the_way(&job, &refs, &job_dir, args.profile.as_deref())?;
         if !found.is_empty() {
@@ -172,7 +189,9 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
 
     let mut programs: Vec<Program> = Vec::new();
     let mut removed: Vec<(String, PathBuf)> = Vec::new();
-    let posted = if writing {
+    let posted = if let Some(at) = resuming {
+        resume_setup(&args, (&job, &job_dir), &runs, at, doc)
+    } else if writing {
         write_programs(
             &args,
             (&mut job, &job_dir),
@@ -187,6 +206,11 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         let reason = |names: &[String]| match &posted {
             _ if names.is_empty() => Some("it writes none of the setups run".to_string()),
             Err(e) => Some(e.to_string()),
+            Ok(()) if resuming.is_some() => Some(
+                "--from-operation was given: one program resuming the setup is written in \
+                 place of the NC programs"
+                    .to_string(),
+            ),
             Ok(()) if !writing => {
                 Some("neither --post nor --out was given: nothing is written".to_string())
             }
@@ -234,6 +258,106 @@ fn in_the_way_said(found: &[InTheWay]) -> String {
         "nothing was written. {these} in the way of this job's programs:{files}\nGive the NC \
          program another folder or file name, or pass --replace to write over {them}"
     )
+}
+
+/// The operation of `setup` that `said` names: by its name, or by its
+/// number in the setup, from 1.
+fn operation_said(setup: &camcraft_core::job::Setup, said: &str) -> Fallible<usize> {
+    if setup.operations.iter().any(|o| o.name == said) {
+        return operation_named(setup, said);
+    }
+    match said.parse::<usize>() {
+        Ok(n) if (1..=setup.operations.len()).contains(&n) => Ok(n - 1),
+        Ok(n) => Err(format!(
+            "setup '{}' has {} operations, numbered from 1: there is no operation {n}",
+            setup.name,
+            setup.operations.len()
+        )
+        .into()),
+        Err(_) => operation_named(setup, said),
+    }
+}
+
+/// Write the program that resumes setup `index` of `job`, read from
+/// `job_dir`, at move `at` of its operation at place `op`, from its run among
+/// `runs` for the machine of the NC program it is of: `--output`, or the
+/// first that writes the setup; none where none does. Refused where the
+/// setup did not pass its checks, unless `--force`. Said, and put in the
+/// document where one is asked for.
+fn resume_setup(
+    args: &JobArgs,
+    (job, job_dir): (&JobSpec, &Path),
+    runs: &[SetupRun],
+    (index, op, at): (usize, usize, usize),
+    doc: &mut Option<Document>,
+) -> Fallible<()> {
+    let setup = job.setups.get(index).ok_or("the job has no such setup")?;
+    let machine = match &args.output {
+        Some(name) => job.output(name).map(|o| o.machine.clone()),
+        None => job
+            .outputs_of(&setup.name)
+            .next()
+            .map(|o| o.machine.clone()),
+    };
+    let ran = runs
+        .iter()
+        .find(|((i, m), _)| *i == index && *m == machine)
+        .map(|(_, ran)| ran)
+        .ok_or_else(|| {
+            format!(
+                "setup '{}' was not run for its NC program's machine",
+                setup.name
+            )
+        })?;
+    check_gate(
+        ran,
+        args.force,
+        "open the job in the app, or draw it: camcraft picture JOB -o JOB.png",
+    )?;
+    let r = resume(
+        (job, setup, ran),
+        job_dir,
+        (args.output.as_deref(), args.out.as_deref()),
+        ResumeAt { op, at },
+    )?;
+    write_resumed(&r, args.replace)?;
+    tracing::info!(
+        "resumes setup '{}' at operation {} '{}', move {}: {} lines, {} motion blocks for {} -> {}",
+        r.setup,
+        r.from.op + 1,
+        r.op_name,
+        r.from.at,
+        r.report.lines,
+        r.report.motion_blocks,
+        r.profile.name,
+        r.path.display()
+    );
+    if r.moved_back() {
+        tracing::info!(
+            "move {} is in a hole, a plunge, a ramp or a helix: the program starts at move {}, \
+             where that began",
+            r.asked.at,
+            r.from.at
+        );
+    }
+    if !r.then.is_empty() {
+        tracing::info!("then run {}, as posting writes them", r.then.join(", "));
+    }
+    if let Some(doc) = doc.as_mut() {
+        doc.resumed = Some(ResumedReport {
+            setup: r.setup.clone(),
+            output: r.output.clone(),
+            operation: r.op_name.clone(),
+            operation_number: r.from.op + 1,
+            asked_move: r.asked.at,
+            from_move: r.from.at,
+            path: report::shown(&r.path, job_dir),
+            resumes: r.of.clone(),
+            then: r.then.clone(),
+            lines: r.report.lines,
+        });
+    }
+    Ok(())
 }
 
 /// Write the NC programs `written` of `job`, read from `job_dir`, from the

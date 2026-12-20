@@ -44,6 +44,9 @@ pub struct Document {
     pub programs: Vec<ProgramReport>,
     /// Each comparison `compare` made, in the order asked.
     pub compared: Vec<ComparedReport>,
+    /// The program `job --from-operation` wrote, resuming a setup partway:
+    /// `null` where none was asked for or none was written.
+    pub resumed: Option<ResumedReport>,
 }
 
 impl Document {
@@ -61,6 +64,7 @@ impl Document {
             setups: Vec::new(),
             programs: Vec::new(),
             compared: Vec::new(),
+            resumed: None,
         }
     }
 
@@ -793,6 +797,36 @@ pub struct Sides {
     pub conventional: f64,
     /// On both, as in a slot, or straight ahead.
     pub both: f64,
+}
+
+/// A program that resumes a setup partway, as `job --from-operation`
+/// wrote it ([decision 0124](../../../docs/decisions/0124-resuming-a-program.md)).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ResumedReport {
+    /// The setup.
+    pub setup: String,
+    /// The NC program it is of: `null` where none writes the setup on the
+    /// machine, and it is of the one program the default post writes.
+    pub output: Option<String>,
+    /// The operation it resumes, by name.
+    pub operation: String,
+    /// The operation's place in its setup, from 1.
+    pub operation_number: usize,
+    /// The move it was asked to resume at, as camcraft counts them: 0 is
+    /// the move to the operation's start.
+    pub asked_move: usize,
+    /// The move it resumes at: the one asked, or before it where that is
+    /// in a hole, a plunge, a ramp or a helix, at the start of it.
+    pub from_move: usize,
+    /// The file written, as [`FileReport::path`] gives one.
+    pub path: String,
+    /// The file it resumes, as posting names it.
+    pub resumes: String,
+    /// The files to run after it, as posting names them: those of the
+    /// setup after the one it resumes, where there is more than one.
+    pub then: Vec<String>,
+    /// Its lines.
+    pub lines: u64,
 }
 
 /// One NC program and what it wrote.
