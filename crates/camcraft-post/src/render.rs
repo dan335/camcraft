@@ -284,8 +284,7 @@ impl<'a> Writer<'a> {
         // One for each line of the text, should what is passed through hold
         // more than one.
         let lines = 1 + text.bytes().filter(|b| *b == b'\n').count();
-        self.sources
-            .extend(std::iter::repeat_n(self.source, lines));
+        self.sources.extend(std::iter::repeat_n(self.source, lines));
     }
 
     fn comment(&mut self, text: &str) {

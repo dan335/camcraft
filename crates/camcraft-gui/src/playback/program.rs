@@ -138,9 +138,7 @@ impl Rows {
     /// The first row of operation `op`, by its place in the setup: where
     /// selecting it in the tree scrolls to.
     pub fn first_of(&self, op: usize) -> Option<usize> {
-        let i = self
-            .moving
-            .partition_point(|(s, _)| (s.op as usize) < op);
+        let i = self.moving.partition_point(|(s, _)| (s.op as usize) < op);
         self.moving
             .get(i)
             .filter(|(s, _)| s.op as usize == op)
@@ -481,9 +479,12 @@ fn search_bar(ui: &mut egui::Ui, p: &mut Program) {
             p.at_found = None;
             // The first found at or after what is in sight.
             let from = p.seen.start;
-            let next = p.found.1.iter().position(|&r| r >= from).or(
-                (!p.found.1.is_empty()).then_some(0),
-            );
+            let next = p
+                .found
+                .1
+                .iter()
+                .position(|&r| r >= from)
+                .or((!p.found.1.is_empty()).then_some(0));
             go_found(p, next);
         }
         if p.search.is_empty() {
@@ -501,8 +502,7 @@ fn search_bar(ui: &mut egui::Ui, p: &mut Program) {
                 let i = p.at_found.map_or(n - 1, |i| (i + n - 1) % n);
                 go_found(p, Some(i));
             }
-            if widgets::icon_button(ui, Icon::ChevronDown, "the next line found").clicked()
-                || enter
+            if widgets::icon_button(ui, Icon::ChevronDown, "the next line found").clicked() || enter
             {
                 let i = p.at_found.map_or(0, |i| (i + 1) % n);
                 go_found(p, Some(i));

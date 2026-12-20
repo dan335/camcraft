@@ -933,7 +933,10 @@ pub fn check_traced(
             let what = read.map_or_else(|| "nothing of a path".to_string(), |r| r.to_string());
             return Err(Problem::at(
                 line,
-                format!("the post says it does {}, where it does {what}", said(given)),
+                format!(
+                    "the post says it does {}, where it does {what}",
+                    said(given)
+                ),
             ));
         }
     }

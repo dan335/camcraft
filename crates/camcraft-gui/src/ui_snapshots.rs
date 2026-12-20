@@ -7510,7 +7510,10 @@ fn the_program_tab() {
             })
             .filter_map(|&(row, rect)| Some((row, rect, r.source(row)?)))
             .collect();
-        whole.get(whole.len() / 2).copied().expect("a line of a move in sight")
+        whole
+            .get(whole.len() / 2)
+            .copied()
+            .expect("a line of a move in sight")
     });
     let at = rect.center();
     h.input_mut().events.push(egui::Event::PointerMoved(at));
@@ -7528,7 +7531,11 @@ fn the_program_tab() {
     catch_up(&mut h, 60);
     top(&mut h, |s| {
         let scene = &s.ran.as_ref().unwrap().scene;
-        assert_eq!(Some(s.view.at), target(scene, source), "row {row}: {source}");
+        assert_eq!(
+            Some(s.view.at),
+            target(scene, source),
+            "row {row}: {source}"
+        );
         assert_eq!(Program::lit_row(s), Some(row));
         assert!(Program::lit_move(s).is_some(), "its move lit in the view");
     });
@@ -7592,7 +7599,10 @@ fn the_program_tab() {
     // Drawn elsewhere, still where it was scrolled to.
     let found = top(&mut h, |s| s.program.rows().unwrap().find("g0 x"));
     let (_, seen, _) = drawn(&h);
-    assert!(found.iter().any(|r| seen.contains(r)), "{found:?}, {seen:?} in sight");
+    assert!(
+        found.iter().any(|r| seen.contains(r)),
+        "{found:?}, {seen:?} in sight"
+    );
     dock_text_apart(&mut h, "the program, least");
     assert!(h.query_by_label("Figures").is_some(), "four tabs");
     crate::dock::set_tab(&ctx, 0);

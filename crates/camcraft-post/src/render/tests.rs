@@ -215,11 +215,19 @@ fn each_line_has_its_instructions_source() {
         assert_eq!(u64::try_from(lines.len()).unwrap(), report.lines);
         let header = p.header.len();
         assert!(lines[..header].iter().all(Option::is_none), "{text}");
-        assert!(lines[lines.len() - p.footer.len()..].iter().all(Option::is_none));
+        assert!(
+            lines[lines.len() - p.footer.len()..]
+                .iter()
+                .all(Option::is_none)
+        );
         for (line, source) in text.lines().zip(&lines) {
-            let bare = line.split_once(' ').map_or(line, |(w, rest)| {
-                if w.starts_with('N') { rest } else { line }
-            });
+            let bare =
+                line.split_once(' ').map_or(
+                    line,
+                    |(w, rest)| {
+                        if w.starts_with('N') { rest } else { line }
+                    },
+                );
             if bare.contains("M6") || bare.starts_with("S") || bare == "M5" {
                 assert_eq!(*source, None, "{line}");
             }

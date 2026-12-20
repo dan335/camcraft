@@ -1012,7 +1012,8 @@ pub fn plan_posting_with<'r>(
             }
             let numbered = numbered_on(job, &output.machine, setup, &ran.result.operations);
             let mut files: Vec<PostedFile> = Vec::new();
-            for (name, whose, ops, places) in setup_programs(output.files, setup, entry, &numbered) {
+            for (name, whose, ops, places) in setup_programs(output.files, setup, entry, &numbered)
+            {
                 let (text, report, _) = one_of_setup(
                     (job, setup, ran),
                     (output.files, entry.wcs, &loaded),
@@ -1183,7 +1184,10 @@ fn one_of_setup(
         _ => setup_program_traced(ops, wcs, &zero, profile, name),
     }?;
     for source in lines.iter_mut().flatten() {
-        let place = places.get(source.op as usize).copied().unwrap_or(usize::MAX);
+        let place = places
+            .get(source.op as usize)
+            .copied()
+            .unwrap_or(usize::MAX);
         source.op = u32::try_from(place).unwrap_or(u32::MAX);
     }
     Ok((text, report, lines))

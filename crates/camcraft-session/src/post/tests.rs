@@ -1115,7 +1115,10 @@ fn a_listing_is_what_posting_writes_with_each_lines_move() {
     let p = plan(&job, &ran, &job_dir).unwrap();
     let listed = listing(&job, &job.setups[0], &ran, &job_dir).unwrap();
     assert_eq!(listed.output.as_deref(), Some(job.outputs[0].name.as_str()));
-    assert_eq!(listed.profile, load_profile("cutcontrol", None).unwrap().name);
+    assert_eq!(
+        listed.profile,
+        load_profile("cutcontrol", None).unwrap().name
+    );
     let files: Vec<&str> = listed.programs.iter().map(|g| g.file.as_str()).collect();
     assert_eq!(files, names(&p));
     let held: [&[u32]; 4] = [&[0, 1], &[2], &[3], &[4]];
@@ -1144,7 +1147,10 @@ fn a_listing_is_what_posting_writes_with_each_lines_move() {
     alone.machine = None;
     let listed = listing(&job, &job.setups[0], &alone, &job_dir).unwrap();
     assert_eq!(listed.output, None);
-    assert_eq!(listed.profile, load_profile(DEFAULT_POST, None).unwrap().name);
+    assert_eq!(
+        listed.profile,
+        load_profile(DEFAULT_POST, None).unwrap().name
+    );
     let [one] = listed.programs.as_slice() else {
         panic!("{} programs", listed.programs.len());
     };

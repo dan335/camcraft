@@ -35,7 +35,10 @@ fn reads_back(path: &Toolpath, spec: &ProgramSpec, profile: &Profile, what: &str
         panic!("{what} does not read back: {p}\n{text}");
     }
     let (traced, from) = traced(&[(path, spec)], profile, "readback");
-    assert_eq!(traced, text, "{what}: posted with its sources, another text");
+    assert_eq!(
+        traced, text,
+        "{what}: posted with its sources, another text"
+    );
     if let Err(p) = check_traced(&text, &[(path, spec)], profile, &from) {
         panic!("{what}: a line's source is not what it does: {p}\n{text}");
     }

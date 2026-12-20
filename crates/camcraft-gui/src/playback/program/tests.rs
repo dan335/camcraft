@@ -41,7 +41,10 @@ fn posted(doc: &mut Document, dir: &Path) {
     Program::posted(state, key, Ok(Rows::of(listing)));
     let mut edited = job;
     edited.tolerance *= 2.0;
-    assert!(Program::wanted(state, &edited), "asked again of another job");
+    assert!(
+        Program::wanted(state, &edited),
+        "asked again of another job"
+    );
 }
 
 /// Every row whose line does a move.
@@ -123,10 +126,16 @@ fn the_playhead_lights_the_line_its_move_is_on() {
                     (source.op as usize, source.first as usize) < (op, k),
                     "{shown}: {source} for move {k} of {op}"
                 );
-                assert!(moving(&rows).iter().all(|(r, s)| *r <= lit
-                    || (s.op as usize, s.first as usize) > (op, k)));
+                assert!(
+                    moving(&rows)
+                        .iter()
+                        .all(|(r, s)| *r <= lit || (s.op as usize, s.first as usize) > (op, k))
+                );
             } else {
-                assert!(all.contains(&lit), "{shown} {fraction}: row {lit}, not {all:?}");
+                assert!(
+                    all.contains(&lit),
+                    "{shown} {fraction}: row {lit}, not {all:?}"
+                );
                 if along.is_none() {
                     assert_eq!(Some(&lit), all.last(), "at its end, its last line");
                 }
@@ -171,21 +180,32 @@ fn selecting_an_operation_scrolls_to_its_first_line() {
     let first = rows.first_of(1).unwrap();
     assert_eq!(rows.source(first).unwrap().op, 1);
     assert!(moving(&rows).iter().all(|(r, s)| s.op != 1 || *r >= first));
-    assert!(!state.program.seen.contains(&first), "not in sight at first");
+    assert!(
+        !state.program.seen.contains(&first),
+        "not in sight at first"
+    );
     // Selected as the tree selects it, the playhead moved to its end in the
     // same frame: its first line, not its last.
     let scene = state.ran.as_ref().unwrap().scene.clone();
     let op = &scene.ops[1];
     state.view.at = Playhead::at(op.first + op.count);
     draw(&ctx, state, Some(1));
-    assert!(state.program.seen.contains(&first), "{:?}", state.program.seen);
+    assert!(
+        state.program.seen.contains(&first),
+        "{:?}",
+        state.program.seen
+    );
 
     // The playhead moved elsewhere, half way through roughing: its line in
     // sight.
     state.view.at = Playhead::at(scene.ops[0].first + scene.ops[0].count / 2);
     draw(&ctx, state, Some(1));
     let lit = Program::lit_row(state).unwrap();
-    assert!(state.program.seen.contains(&lit), "{lit} {:?}", state.program.seen);
+    assert!(
+        state.program.seen.contains(&lit),
+        "{lit} {:?}",
+        state.program.seen
+    );
 
     // Lit in the view only while the tab is shown.
     assert!(Program::lit_move(state).is_none());
