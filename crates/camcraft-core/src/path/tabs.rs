@@ -137,10 +137,10 @@ impl TabBar {
         [a - side, b - side, b + side, a + side]
     }
 
-    /// Its solid as a closed mesh, for a clearing to plan round: a box, or,
-    /// triangular, a bar whose long sides lean out at 45° to the stock's
-    /// bottom.
-    pub fn mesh(&self) -> Result<TriMesh, MeshError> {
+    /// Its solid's corners: the four at its bottom, then the four at its
+    /// top, each round as [`Self::corners`] goes. Triangular, the bottom's
+    /// are wider by its height either side, its long sides leaning at 45°.
+    fn solid_corners(&self) -> ([DVec3; 4], [DVec3; 4]) {
         let foot_half = match self.shape {
             TabShape::Rectangular => self.half_width,
             TabShape::Triangular => self.half_width + self.height(),
@@ -151,6 +151,34 @@ impl TabBar {
         let high = self
             .corners(self.half_width)
             .map(|c| dvec3(c.x, c.y, self.top));
+        (low, high)
+    }
+
+    /// Its solid's twelve edges, for the view to draw: round its bottom,
+    /// round its top, and up each corner.
+    pub fn edges(&self) -> [(DVec3, DVec3); 12] {
+        let ([a, b, c, d], [e, f, g, h]) = self.solid_corners();
+        [
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, a),
+            (e, f),
+            (f, g),
+            (g, h),
+            (h, e),
+            (a, e),
+            (b, f),
+            (c, g),
+            (d, h),
+        ]
+    }
+
+    /// Its solid as a closed mesh, for a clearing to plan round: a box, or,
+    /// triangular, a bar whose long sides lean out at 45° to the stock's
+    /// bottom.
+    pub fn mesh(&self) -> Result<TriMesh, MeshError> {
+        let (low, high) = self.solid_corners();
         let vertices = low.into_iter().chain(high).collect();
         // Bottom, top, then the four sides, each wound outward.
         let triangles = vec![

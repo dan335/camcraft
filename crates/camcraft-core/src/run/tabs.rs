@@ -47,6 +47,16 @@ impl SetupTabs {
         prepared: &Prepared,
         stock: &Stock,
     ) -> Result<Self, RunError> {
+        Self::placed(job, index, prepared)?.on(stock, job, index)
+    }
+
+    /// The same tabs before the setup's starting stock is known, as the view
+    /// draws them while nothing is generated: each standing on the block
+    /// under it as the setup starts, as it stands ([`Prepared::standing`]).
+    /// Where an earlier setup cut round the part part way from the other
+    /// side, the run stands it higher, on the web that cut left
+    /// ([`Self::of`]). Without the solids a clearing plans round.
+    pub fn placed(job: &Job, index: usize, prepared: &Prepared) -> Result<Self, RunError> {
         let setup_name = || {
             job.setups
                 .get(index)
@@ -108,26 +118,38 @@ impl SetupTabs {
                 out.too_short += 1;
                 continue;
             };
-            // Each on the lowest stock where it holds, never under the
-            // block as it stands: the grid's columns reach a millimetre
-            // under it.
-            for mut bar in bars {
-                let lowest = column(stock, bar.middle())
-                    .and_then(|(ix, iy)| stock.intervals(ix, iy).next())
-                    .map(|(bottom, _)| bottom);
-                let bottom = lowest.map_or(block.min.z, |z| z.max(block.min.z));
-                bar.top = bottom + bar.height();
-                bar.bottom = bottom;
-                out.bars.push(bar);
-            }
+            out.bars.extend(bars);
         }
-        out.meshes = out
+        Ok(out)
+    }
+
+    /// These tabs standing on `stock`, the stock as setup `index` of `job`
+    /// starts, with the solid a clearing plans round. Each stands on the
+    /// lowest stock left at its middle, never under the block it was placed
+    /// on: the grid's columns reach a millimetre under it.
+    fn on(mut self, stock: &Stock, job: &Job, index: usize) -> Result<Self, RunError> {
+        for bar in &mut self.bars {
+            let lowest = column(stock, bar.middle())
+                .and_then(|(ix, iy)| stock.intervals(ix, iy).next())
+                .map(|(bottom, _)| bottom);
+            let bottom = lowest.map_or(bar.bottom, |z| z.max(bar.bottom));
+            bar.top = bottom + bar.height();
+            bar.bottom = bottom;
+        }
+        self.meshes = self
             .bars
             .iter()
             .map(TabBar::mesh)
             .collect::<Result<_, _>>()
-            .map_err(|e| fail(e.to_string()))?;
-        Ok(out)
+            .map_err(|e| RunError::Tabs {
+                setup: job
+                    .setups
+                    .get(index)
+                    .map(|s| s.name.clone())
+                    .unwrap_or_default(),
+                why: e.to_string(),
+            })?;
+        Ok(self)
     }
 
     /// Each tab.

@@ -9,7 +9,10 @@ use std::time::Instant;
 use camcraft_core::arrange::{Arrangement, Stand};
 use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError, Operation, Origin};
-use camcraft_core::run::{Made, Plan, Stage, machine_shapes, reaches_passes, standing_of};
+use camcraft_core::path::tabs::TabBar;
+use camcraft_core::run::{
+    Made, Plan, SetupTabs, Stage, machine_shapes, reaches_passes, standing_of,
+};
 use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
 use camcraft_geom::mesh::Aabb;
@@ -1448,7 +1451,7 @@ impl Document {
             }
             other => other.map(|p| (p, true)),
         };
-        let outline = prepared
+        let mut outline = prepared
             .as_ref()
             .map(|(p, found)| outline(p, Zero::work(*found), grain))
             .unwrap_or_default();
@@ -1469,6 +1472,9 @@ impl Document {
             && !stood_in
         {
             p.adopt_shadow(&kept);
+        }
+        if let Ok(p) = &prepared {
+            outline.extend(tab_lines(&self.job, index, p));
         }
         let state = self.setups.entry(name.to_string()).or_default();
         // Its places' ways up and positions, and its work zero on the bed.
@@ -1514,9 +1520,18 @@ impl Document {
     /// casting it while a frame is drawn, which for a large part takes a
     /// while. A setup with one being cast waits for it to finish before it
     /// asks for another.
+    ///
+    /// A layout shown alone wants its part's shadow only for its tabs, which
+    /// are placed round it: nothing else drawn of it needs one.
     pub fn shadows_wanted(&self) -> Vec<(u64, Arc<Prepared>)> {
+        let alone = self
+            .alone
+            .as_ref()
+            .filter(|a| a.job().layouts.iter().any(|l| l.tabs.is_some()))
+            .map(|a| &a.state);
         self.setups
             .values()
+            .chain(alone)
             .filter(|s| s.casting.is_none())
             .filter_map(|s| {
                 let ready = s.ready.as_ref()?;
@@ -1534,6 +1549,7 @@ impl Document {
         if let Some(state) = self
             .setups
             .values_mut()
+            .chain(self.alone.as_mut().map(|a| &mut a.state))
             .find(|s| s.ready.as_ref().is_some_and(|l| l.key == key))
             && let Some(ready) = &state.ready
         {
@@ -1546,25 +1562,47 @@ impl Document {
     /// setup made ready or run of the same models turned the same way; the setup as made ready
     /// now, made again since it was asked for, takes it if it is one of those.
     /// Its setup may ask for another.
+    ///
+    /// Its tabs, placed round the part's outline, are drawn once it is cast.
+    /// A layout shown alone takes its shadow, which is kept for no setup.
     pub fn cast(&mut self, key: u64, result: Result<Arc<Shadow>, String>) {
-        let Some(state) = self
-            .setups
-            .values_mut()
-            .find(|s| s.casting.as_ref().is_some_and(|(k, _)| *k == key))
-        else {
-            return;
+        let is_ours = |s: &SetupState| s.casting.as_ref().is_some_and(|(k, _)| *k == key);
+        // The state casting it, with the job and setup its tabs are of, and
+        // whether it is the layout shown alone.
+        let (state, job, index, alone) = match self.setups.iter_mut().find(|(_, s)| is_ours(s)) {
+            Some((name, state)) => {
+                let index = self.job.setups.iter().position(|s| s.name == *name);
+                (state, &self.job, index, false)
+            }
+            None => match self.alone.as_mut().filter(|a| is_ours(&a.state)) {
+                Some(a) => {
+                    let (job, state) = a.job_and_state();
+                    (state, job, Some(0), true)
+                }
+                None => return,
+            },
         };
         let Some((_, shadow_key)) = state.casting.take() else {
             return;
         };
         match result {
             Ok(turned) => {
-                if let Some(ready) = &state.ready
+                if let Some(ready) = state.ready.as_mut()
                     && ready.shadow_key == shadow_key
                     && !ready.stood_in
                     && let Ok(p) = &ready.prepared
                 {
                     p.adopt_shadow(&turned);
+                    let p = Arc::clone(p);
+                    let lines = index.map(|i| tab_lines(job, i, &p)).unwrap_or_default();
+                    if !lines.is_empty() {
+                        ready.outline.retain(|o| o.kind != OutlineKind::Tab);
+                        ready.outline.extend(lines);
+                        ready.outline_key = next_key();
+                    }
+                }
+                if alone {
+                    return;
                 }
                 self.turned_shadows.retain(|(k, _)| *k != shadow_key);
                 self.turned_shadows.push((shadow_key, turned));
@@ -1664,11 +1702,15 @@ impl Document {
     /// Setup `name` as made ready, drawn again with its grain along `grain`, all
     /// else as it was laid out.
     fn regrain(&mut self, name: &str, grain: Option<DVec2>) {
+        let Some(index) = self.setup_index(name) else {
+            return;
+        };
         let Some(ready) = self.setups.get_mut(name).and_then(|s| s.ready.as_mut()) else {
             return;
         };
         if let Ok(p) = &ready.prepared {
             ready.outline = outline(p, Zero::work(ready.exact), grain);
+            ready.outline.extend(tab_lines(&self.job, index, p));
             ready.outline_key = next_key();
         }
         ready.grain = grain;
@@ -1816,6 +1858,30 @@ fn grain_lines(b: &Aabb, dir: DVec2) -> Vec<(DVec3, DVec3)> {
         }
     }
     out
+}
+
+/// The tabs the layouts setup `index` of `job` holds ask for, as `p` lays
+/// them out, each drawn by its solid's edges, standing on the block under it
+/// as the setup starts ([`SetupTabs::placed`]). None until the part's shadow
+/// is cast, as they are placed round its outline, nor where they cannot be
+/// placed.
+fn tab_lines(job: &Job, index: usize, p: &Prepared) -> Vec<Outline> {
+    if p.cast_shadow().is_none() {
+        return Vec::new();
+    }
+    SetupTabs::placed(job, index, p)
+        .map(|tabs| {
+            tabs.bars()
+                .iter()
+                .flat_map(TabBar::edges)
+                .map(|(a, b)| Outline {
+                    a,
+                    b,
+                    kind: OutlineKind::Tab,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The stock's edges as it stands when the setup starts, its grain on its

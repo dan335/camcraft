@@ -51,6 +51,9 @@ pub enum OutlineKind {
     /// How near a fixture any move may come: its footprint grown by its
     /// clearance, at its top.
     Fixture,
+    /// An edge of one of the layout's tabs, the bars of stock left holding
+    /// each model to the stock (decision 0120).
+    Tab,
     /// A stock that could be picked into the setup.
     Ghost,
     /// A pass being worked out, before it is linked and cut.

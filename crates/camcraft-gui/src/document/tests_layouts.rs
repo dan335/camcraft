@@ -10,7 +10,7 @@ use camcraft_core::job::starting;
 const PLACE_GAP: f64 = starting::GAP.mm;
 use super::*;
 use crate::document::with_plate;
-use crate::view::viewport::OutlineKind;
+use crate::view::viewport::{Outline, OutlineKind};
 
 /// A plate job whose one layout is "Layout 1", whose setup is returned.
 fn plate() -> (Document, String) {
@@ -477,4 +477,75 @@ fn a_model_repeated_in_a_row() {
     crate::document::put_on_sheet(p, "Stock 1");
     assert_eq!(p.repeat, camcraft_core::job::Repeat::default());
     assert!(p.expressions.is_empty());
+}
+
+/// A layout's tabs are drawn with its setup's stock once the part's shadow
+/// they are placed round is cast, standing on the block's bottom, their
+/// height tall; and with the layout shown alone, whose shadow is then cast
+/// for them alone, and kept for no setup. Without tabs, the layout alone
+/// asks for no shadow.
+#[test]
+fn a_layouts_tabs_are_drawn_once_its_parts_shadow_is_cast() {
+    let (mut doc, setup) = plate();
+    load_all(&mut doc);
+    let tabs = camcraft_core::job::Tabs::starting(doc.job.unit);
+    doc.job.layouts[0].tabs = Some(tabs);
+    let tab_lines = |ready: &crate::document::Ready| -> Vec<Outline> {
+        ready
+            .outline
+            .iter()
+            .filter(|o| o.kind == OutlineKind::Tab)
+            .cloned()
+            .collect()
+    };
+    let cast_wanted = |doc: &mut Document| {
+        let wanted = doc.shadows_wanted();
+        assert_eq!(wanted.len(), 1, "one shadow to cast");
+        let (key, prepared) = wanted.into_iter().next().unwrap();
+        doc.casting(key);
+        prepared.shadow().unwrap();
+        doc.cast(key, Ok(Arc::new(prepared.turned_shadow().unwrap())));
+    };
+    // The bottom of the stock drawn, and each tab standing on it.
+    let stands = |ready: &crate::document::Ready, lines: &[Outline]| {
+        let bottom = ready
+            .outline
+            .iter()
+            .filter(|o| o.kind == OutlineKind::Stock)
+            .map(|o| o.a.z.min(o.b.z))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            lines.len() >= 24 && lines.len().is_multiple_of(12),
+            "{}",
+            lines.len()
+        );
+        for o in lines {
+            for z in [o.a.z, o.b.z] {
+                let up = z - bottom;
+                assert!(up.abs() < 1e-9 || (up - tabs.height).abs() < 1e-9, "{z}");
+            }
+        }
+    };
+
+    doc.refresh_ready(&setup);
+    let ready = |doc: &Document| doc.setups[&setup].ready.clone().unwrap();
+    assert!(tab_lines(&ready(&doc)).is_empty(), "waits for the shadow");
+    cast_wanted(&mut doc);
+    let laid = ready(&doc);
+    stands(&laid, &tab_lines(&laid));
+    let kept = doc.turned_shadows.len();
+
+    doc.select(Selection::Part("Layout 1".into(), 0));
+    doc.refresh_alone();
+    let alone = |doc: &Document| doc.shown_state().unwrap().ready.clone().unwrap();
+    assert!(tab_lines(&alone(&doc)).is_empty());
+    cast_wanted(&mut doc);
+    let shown = alone(&doc);
+    stands(&shown, &tab_lines(&shown));
+    assert_eq!(doc.turned_shadows.len(), kept, "kept for no setup");
+
+    doc.job.layouts[0].tabs = None;
+    doc.refresh_alone();
+    assert!(doc.shadows_wanted().is_empty());
+    assert!(tab_lines(&alone(&doc)).is_empty());
 }

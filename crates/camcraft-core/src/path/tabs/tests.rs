@@ -432,3 +432,29 @@ fn a_tab_is_a_solid_for_a_clearing() {
         "{volume}"
     );
 }
+
+/// A tab's edges, as the view draws it, are its solid's: four round its
+/// bottom, four round its top, four up its corners, each joining two of the
+/// solid's corners, and every corner met by three.
+#[test]
+fn a_tab_is_drawn_by_its_solids_edges() {
+    let bar = bars_round(100.0, &tabs(TabShape::Triangular, 150.0), -6.0)[0];
+    let mesh = bar.mesh().unwrap();
+    let edges = bar.edges();
+    let corner = |p: DVec3| {
+        mesh.vertices()
+            .iter()
+            .position(|v| v.distance(p) < 1e-12)
+            .unwrap()
+    };
+    let mut met = [0_u32; 8];
+    for (a, b) in edges {
+        assert!(a.distance(b) > 1.0, "{a} {b}");
+        met[corner(a)] += 1;
+        met[corner(b)] += 1;
+    }
+    assert_eq!(met, [3; 8]);
+    // Round the bottom at the bottom, round the top at the top.
+    assert!(edges[..4].iter().all(|(a, b)| a.z == -6.0 && b.z == -6.0));
+    assert!(edges[4..8].iter().all(|(a, b)| a.z == -4.0 && b.z == -4.0));
+}

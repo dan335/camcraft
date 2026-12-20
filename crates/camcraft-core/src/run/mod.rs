@@ -144,6 +144,7 @@ pub use result::{
 };
 pub(crate) use start::StartKey;
 pub use start::{prepare_from, standing_of};
+pub use tabs::SetupTabs;
 
 use error::in_op;
 use operation::{

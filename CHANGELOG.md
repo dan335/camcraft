@@ -6,6 +6,16 @@ the same notes at more length.
 
 ## Unreleased
 
+**Tabs are drawn in the view.** A layout's tabs were set and cut but not
+drawn, so nothing showed where they would stand. The view now draws each
+tab's edges in the stock's grey, with the stock, in every setup holding
+the layout and with the layout shown alone. No program changes.
+
+**A selected model is tinted, not outlined.** A model selected in the tree
+or in a layout had every edge drawn in orange, which read as a fault in
+the model. Its faces are now tinted in the selection's amber instead, as
+a model under the pointer already was in the hover's.
+
 **Tabs are the layout's, and every operation leaves them.** Tabs were a
 profile's setting, and an adaptive clearing or a pocket cut before the
 profile could cut away the stock they were to stand in, leaving nothing to

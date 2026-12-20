@@ -639,9 +639,16 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   it and no other layout), and which setups hold it. Under *Tabs*, ticking
   *Leave tabs to hold the models* gives the layout tabs, which every
   operation of every setup holding it leaves
-  ([jobs](jobs.md#a-job-file)): shape, width, height (above the stock's
-  bottom), spacing round each outline, and whether holes and windows get
-  them too. **Layouts**, the group, has *New layout*.
+  ([jobs](jobs.md#a-job-file)): shape, width, height (from the lowest
+  stock left where each stands), spacing round each outline, and whether
+  holes and windows get them too. The view draws each tab's edges, wide
+  and in the stock's grey, with the stock, in every setup holding the
+  layout and with the layout shown alone. They appear once the model's
+  outline seen from above is worked out, off the window, as they are placed
+  round it. Each is drawn standing on the block as the setup starts; where
+  an earlier setup cut round the model part way from the other side, the
+  run stands it on the web that cut left, and the stock simulated shows
+  it there. **Layouts**, the group, has *New layout*.
 - **Stock**: one of its layout's, laid out as the tool library lays out a
   tool. Its shape is around models, a fixed box or an arranged sheet, and it
   is around, or placed against, its layout's models, or those of them it
@@ -1507,7 +1514,7 @@ its panel, which give its size as drawn and what was measured of it before
 until it is measured again as it now stands; so the panel keeps its width
 and the view its shape. Picking waits while a model is drawn moved, and the
 view says so, as what a click would pick is still where the model was. The model
-selected, under Models or in a layout, has every edge drawn wide in the
+selected, under Models or in a layout, has its faces tinted in the
 selection's amber on every copy shown (each a repeat or a sheet stands); a
 model under Models also has a dot at its origin. A model fixture selected
 is drawn in the same amber, as the fixture whose card is in hand always

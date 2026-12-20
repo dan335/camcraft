@@ -131,7 +131,7 @@ const fn ticked(outline: OutlineKind, color: [u8; 3], shown: ShownWith) -> LineK
 
 /// Every kind of line that is not a move. The kind the shader knows one by is
 /// its place here, after the move roles ([`theme::ROLES`]).
-const LINE_KINDS: [LineKind; 21] = [
+const LINE_KINDS: [LineKind; 22] = [
     ticked(OutlineKind::Stock, theme::MATERIAL, ShownWith::Stock),
     // The grain on the stock's underside: the outline's colour, faint, a hint
     // about the block rather than its geometry, and on that face.
@@ -155,6 +155,13 @@ const LINE_KINDS: [LineKind; 21] = [
     // what it cuts outside the part.
     thin(OutlineKind::Limit, theme::BOUNDARY_LIMIT),
     thin(OutlineKind::Channel, theme::CHANNEL),
+    // The layout's tabs: stock left standing, so drawn with the stock in its
+    // colour, but wide, as they stand inside the block among the part's
+    // edges and would be lost in its thin lines.
+    LineKind {
+        width: WIDE,
+        ..ticked(OutlineKind::Tab, theme::MATERIAL, ShownWith::Stock)
+    },
     // How near a fixture any move may come, with the fixtures.
     ticked(OutlineKind::Fixture, theme::FIXTURE, ShownWith::Fixtures),
     // Only uploaded while a stock is being picked.

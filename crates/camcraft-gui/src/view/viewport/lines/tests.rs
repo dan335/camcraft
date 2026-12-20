@@ -133,6 +133,7 @@ fn every_line_has_a_kind_and_a_colour_of_its_own() {
         OutlineKind::Limit,
         OutlineKind::Channel,
         OutlineKind::Fixture,
+        OutlineKind::Tab,
         OutlineKind::Ghost,
         OutlineKind::Preview,
     ];
@@ -171,6 +172,7 @@ fn what_shows_is_what_is_ticked() {
     assert_eq!(shown & 0xff, 0b101);
     assert_eq!(shown & bit(OutlineKind::Stock), 0);
     assert_eq!(shown & bit(OutlineKind::Fixture), 0);
+    assert_eq!(shown & bit(OutlineKind::Tab), 0, "with the stock");
     assert_ne!(shown & bit(OutlineKind::AxisY), 0);
     for o in [
         OutlineKind::Selected,
@@ -185,12 +187,13 @@ fn what_shows_is_what_is_ticked() {
         ..view
     });
     assert_ne!(all & bit(OutlineKind::Stock), 0);
+    assert_ne!(all & bit(OutlineKind::Tab), 0);
     assert_ne!(all & bit(OutlineKind::Fixture), 0);
 
     let constants = wgsl_constants();
     // A move's width once; the stock's outline and its grain the same; the
     // zero's axes three times and its square eight, what lies under each
-    // twice more; picks and the boundary twice; the rest once.
+    // twice more; picks, the boundary and the tabs twice; the rest once.
     let mut widths = [1.0_f32; KINDS];
     for (o, w) in [
         (OutlineKind::AxisX, 3.0),
@@ -202,6 +205,7 @@ fn what_shows_is_what_is_ticked() {
         (OutlineKind::Selected, 2.0),
         (OutlineKind::Hover, 2.0),
         (OutlineKind::Boundary, 2.0),
+        (OutlineKind::Tab, 2.0),
     ] {
         widths[kind_of(o) as usize] = w;
     }

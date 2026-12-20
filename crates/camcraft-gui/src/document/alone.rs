@@ -66,6 +66,18 @@ pub struct Alone {
     pub state: SetupState,
 }
 
+impl Alone {
+    /// The job made to lay it out: one setup holding it at one place.
+    pub(super) fn job(&self) -> &Job {
+        &self.from.0
+    }
+
+    /// That job, and its state to change.
+    pub(super) fn job_and_state(&mut self) -> (&Job, &mut SetupState) {
+        (&self.from.0, &mut self.state)
+    }
+}
+
 impl Showing {
     /// What `selection` shows, where it has a shape: a setup (an operation
     /// or a fixture its setup), a layout (a stock or a part its layout) or a model; with
