@@ -155,7 +155,7 @@ impl Rows {
     pub fn row_at(&self, op: usize, k: usize, along: Option<f64>) -> Option<usize> {
         let key = |s: &Source| (s.op as usize, s.first as usize);
         let i = self.moving.partition_point(|(s, _)| key(s) <= (op, k));
-        let &(source, _) = &self.moving.get(i.checked_sub(1)?)?;
+        let (source, _) = *self.moving.get(i.checked_sub(1)?)?;
         // Every row doing that same move, one after another.
         let first = self.moving.partition_point(|(s, _)| key(s) < key(&source));
         let same = self.moving.get(first..i)?;
