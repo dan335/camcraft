@@ -13,7 +13,7 @@ use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::Arc;
 use glam::{DVec2, DVec3};
 
-use crate::op::{CycleKind, Op};
+use crate::op::{CycleKind, Op, Source};
 use crate::profile::{ArcStyle, Profile, ProgramUnits, ToolChangeStyle};
 
 /// Arcs shorter than this across their chord, in millimetres, are written as
@@ -61,6 +61,21 @@ pub fn render(
     program_name: &str,
     build: &str,
 ) -> Result<(String, RenderReport), RenderError> {
+    render_traced(ops, &[], profile, program_name, build).map(|(text, report, _)| (text, report))
+}
+
+/// [`render`], and each line's source: `from`, beside each of `ops`, says
+/// which moves it comes from ([`crate::op::lower_traced`]), and every line
+/// written for an instruction has its source, the header's and footer's
+/// none. One for each line of the text, in order. The text is [`render`]'s,
+/// the same whichever is called.
+pub fn render_traced(
+    ops: &[Op],
+    from: &[Option<Source>],
+    profile: &Profile,
+    program_name: &str,
+    build: &str,
+) -> Result<(String, RenderReport, Vec<Option<Source>>), RenderError> {
     if let Some(feed) = zero_feed(ops, profile) {
         return Err(RenderError::ZeroFeed { feed });
     }
@@ -69,13 +84,15 @@ pub fn render(
     for line in &profile.header {
         w.raw(&fill.line(line));
     }
-    for op in ops {
+    for (i, op) in ops.iter().enumerate() {
+        w.source = from.get(i).copied().flatten();
         w.op(op);
     }
+    w.source = None;
     for line in &profile.footer {
         w.raw(&fill.line(line));
     }
-    Ok((w.out, w.report))
+    Ok((w.out, w.report, w.sources))
 }
 
 /// The first cutting feed of `ops`, in mm/min, whose word `profile` writes
@@ -189,6 +206,9 @@ struct Writer<'a> {
     // The tool whose length offset the next Z word takes up, after a tool
     // change, where the profile says to.
     offset: Option<u32>,
+    // Where the instruction being written comes from, and each line's so far.
+    source: Option<Source>,
+    sources: Vec<Option<Source>>,
 }
 
 impl<'a> Writer<'a> {
@@ -205,6 +225,8 @@ impl<'a> Writer<'a> {
             plane: None,
             inches: false,
             offset: None,
+            source: None,
+            sources: Vec::new(),
         }
     }
 
@@ -259,6 +281,11 @@ impl<'a> Writer<'a> {
         self.out.push_str(text);
         self.out.push('\n');
         self.report.lines += 1;
+        // One for each line of the text, should what is passed through hold
+        // more than one.
+        let lines = 1 + text.bytes().filter(|b| *b == b'\n').count();
+        self.sources
+            .extend(std::iter::repeat_n(self.source, lines));
     }
 
     fn comment(&mut self, text: &str) {

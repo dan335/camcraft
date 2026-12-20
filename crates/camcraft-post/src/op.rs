@@ -27,6 +27,49 @@ use glam::{DVec2, DVec3, dvec3};
 use crate::profile::ProgramUnits;
 use crate::work_zero::WorkZero;
 
+/// Which moves of which operation a line of a program does: of the program's
+/// operations, the one at `op`, counted from 0 in the order they are cut,
+/// and of its path's moves, `first` to `last`, both included. One move,
+/// mostly; a canned cycle drills a hole of several in one line, and its
+/// source is the whole pass of that hole, the moves that come to it
+/// included ([`Drilled::first`]).
+///
+/// A program is posted with one for each line ([`lower_traced`],
+/// [`crate::render::render_traced`]), and reading it back checks each
+/// ([`crate::readback::check_traced`]); so the app can say which line a move
+/// is on, and which move a line does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Source {
+    /// The operation, by its place among the program's, from 0.
+    pub op: u32,
+    /// The first move of its path the line does, from 0.
+    pub first: u32,
+    /// The last, `first` for a line of one move.
+    pub last: u32,
+}
+
+impl Source {
+    /// Move `k` of operation `op` alone.
+    pub fn of(op: usize, k: usize) -> Self {
+        Self::span(op, k, k)
+    }
+
+    /// Moves `first` to `last` of operation `op`.
+    pub fn span(op: usize, first: usize, last: usize) -> Self {
+        let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        Self {
+            op: n(op),
+            first: n(first),
+            last: n(last),
+        }
+    }
+
+    /// Whether it does move `k` of operation `op`.
+    pub fn has(&self, op: usize, k: usize) -> bool {
+        self.op as usize == op && (self.first as usize..=self.last as usize).contains(&k)
+    }
+}
+
 /// A canned drilling cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CycleKind {
@@ -275,6 +318,17 @@ pub fn lower(path: &Toolpath, spec: &ProgramSpec) -> Result<Vec<Op>, LowerError>
 ///
 /// [decision 0074]: ../../../docs/decisions/0074-one-program-for-a-setup.md
 pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerError> {
+    lower_traced(parts).map(|(ops, _)| ops)
+}
+
+/// [`lower_all`], and beside each instruction where it comes from: the
+/// moves of the path, by the path's place in `parts`, that a motion
+/// does ([`Source`]), and nothing for what no move asks for: a tool change,
+/// the spindle, a retract between operations, a pause, the cycles' modes.
+/// The instructions are [`lower_all`]'s, the same whichever is called.
+pub fn lower_traced(
+    parts: &[(&Toolpath, &ProgramSpec)],
+) -> Result<(Vec<Op>, Vec<Option<Source>>), LowerError> {
     let Some((_, first)) = parts.first() else {
         return Err(LowerError::Nothing);
     };
@@ -289,9 +343,10 @@ pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerEr
     // would print it twice in every file.
     let len: usize = parts.iter().map(|(p, _)| p.len() + 16).sum();
     let mut out = Vec::with_capacity(len);
+    let mut from = Vec::with_capacity(len);
     out.push(Op::Units(first.units));
     let mut before: Option<&ProgramSpec> = None;
-    for (path, spec) in parts {
+    for (n, (path, spec)) in parts.iter().enumerate() {
         if let Some(zero) = &spec.work_zero
             && before.is_none_or(|b| (b.wcs, &b.work_zero) != (spec.wcs, &spec.work_zero))
         {
@@ -343,13 +398,15 @@ pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerEr
             out.push(Op::CoolantOn(spec.coolant));
         }
 
+        // Everything so far asked for by no move.
+        from.resize(out.len(), None);
         match spec
             .drill
             .as_ref()
             .and_then(|d| Some((d, drilled(path, d)?)))
         {
-            Some((d, holes)) => cycles(d, &holes, &mut out),
-            None => moves(path, spec.hole_dwell, &mut out)?,
+            Some((d, holes)) => cycles(d, &holes, (n, &mut out, &mut from)),
+            None => moves(path, spec.hole_dwell, (n, &mut out, &mut from))?,
         }
 
         if coolant {
@@ -362,7 +419,8 @@ pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerEr
     out.push(Op::SafeRetract);
     out.push(Op::Home);
     out.push(Op::ProgramEnd);
-    Ok(out)
+    from.resize(out.len(), None);
+    Ok((out, from))
 }
 
 /// Whether `path` can be posted with `spec` at all.
@@ -391,6 +449,11 @@ fn fit(path: &Toolpath, spec: &ProgramSpec) -> Result<(), LowerError> {
 /// One hole of a drilling's path, as a canned cycle drills it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drilled {
+    /// The first move of the path's pass that drills it, the moves that come
+    /// to it included: what its cycle's line does, with `last`.
+    pub first: usize,
+    /// The last move of that pass.
+    pub last: usize,
     /// Where its axis is.
     pub at: DVec2,
     /// How low the tool's tip goes in it.
@@ -432,7 +495,7 @@ pub fn drilled(path: &Toolpath, d: &DrillCycles) -> Option<Vec<Drilled>> {
         return None;
     }
     let mut holes = Vec::new();
-    for pass in path.pass_list() {
+    for (pass, span) in path.pass_list().zip(path.spans()) {
         let told = pass.facts.target.is_some() && pass.facts.lay == Some(Lay::Other);
         if !told {
             // Only travel, at or below where the cycles travel.
@@ -446,7 +509,12 @@ pub fn drilled(path: &Toolpath, d: &DrillCycles) -> Option<Vec<Drilled>> {
             }
             continue;
         }
-        holes.push(as_cycle(pass.join_moves, pass.body, d)?);
+        let hole = as_cycle(pass.join_moves, pass.body, d)?;
+        holes.push(Drilled {
+            first: span.join.start,
+            last: span.body.end.checked_sub(1)?,
+            ..hole
+        });
     }
     (!holes.is_empty()).then_some(holes)
 }
@@ -529,6 +597,8 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
         .map(|m| m.to.z)
         .fold(f64::NEG_INFINITY, f64::max);
     Some(Drilled {
+        first: 0,
+        last: 0,
         at,
         bottom,
         retract: rapid.to.z.max(retract),
@@ -537,15 +607,24 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
 }
 
 /// Each hole as one canned cycle: across at the clearance height to the first,
-/// then each cycle returning there (`G98`) before the next, and `G80` after.
-fn cycles(d: &DrillCycles, holes: &[Drilled], out: &mut Vec<Op>) {
+/// then each cycle returning there (`G98`) before the next, and `G80` after;
+/// the path's `n`th. Each cycle's source is its hole's pass, and the way
+/// across to the first is the first's.
+fn cycles(
+    d: &DrillCycles,
+    holes: &[Drilled],
+    (n, out, from): (usize, &mut Vec<Op>, &mut Vec<Option<Source>>),
+) {
     let Some(first) = holes.first() else {
         return;
     };
+    let pass = |h: &Drilled| Some(Source::span(n, h.first, h.last));
     out.push(Op::Rapid {
         to: dvec3(first.at.x, first.at.y, d.clearance),
     });
+    from.push(pass(first));
     out.push(Op::CycleStart);
+    from.push(None);
     let kind = match (d.peck, d.dwell) {
         (Some(_), _) => CycleKind::Peck,
         (None, Some(_)) => CycleKind::DrillDwell,
@@ -565,13 +644,20 @@ fn cycles(d: &DrillCycles, holes: &[Drilled], out: &mut Vec<Op>) {
             },
             feed: d.feed,
         });
+        from.push(pass(h));
     }
     out.push(Op::CycleEnd);
+    from.push(None);
 }
 
-/// `path` as its moves, a pause of `dwell` seconds, where given, at the
-/// bottom of each hole it drills.
-fn moves(path: &Toolpath, dwell: Option<f64>, out: &mut Vec<Op>) -> Result<(), LowerError> {
+/// `path`, the `n`th, as its moves, a pause of `dwell` seconds, where given,
+/// at the bottom of each hole it drills. Each move's source is itself; a
+/// pause's is none, as it moves nothing.
+fn moves(
+    path: &Toolpath,
+    dwell: Option<f64>,
+    (n, out, from): (usize, &mut Vec<Op>, &mut Vec<Option<Source>>),
+) -> Result<(), LowerError> {
     // In order, so the next is the only one the move can be.
     let mut bottoms = dwell
         .map(|_| hole_bottoms(path))
@@ -596,10 +682,12 @@ fn moves(path: &Toolpath, dwell: Option<f64>, out: &mut Vec<Op>) -> Result<(), L
             // to, a rapid in its place would be the dangerous guess.
             (_, _, None) => return Err(LowerError::NoFeed(m.to)),
         }
+        from.push(Some(Source::of(n, i)));
         if let Some(s) = dwell
             && bottoms.next_if_eq(&i).is_some()
         {
             out.push(Op::Dwell(s));
+            from.push(None);
         }
     }
     Ok(())
@@ -681,6 +769,42 @@ mod tests {
             ops.iter().filter(|o| matches!(o, Op::Rapid { .. })).count(),
             1
         );
+    }
+
+    /// Each instruction knows the move it comes from: every move of each
+    /// path its own, by the path's place in the program; a pause at a hole's
+    /// bottom, a tool change and everything between two paths none. The
+    /// instructions are those of the program posted without them.
+    #[test]
+    fn each_instruction_knows_its_move() {
+        let path = linked_path();
+        let spec = ProgramSpec {
+            hole_dwell: Some(0.5),
+            ..Default::default()
+        };
+        let other = ProgramSpec {
+            tool: 2,
+            ..Default::default()
+        };
+        let parts = [(&path, &spec), (&path, &other)];
+        let (ops, from) = lower_traced(&parts).unwrap();
+        assert_eq!(ops, lower_all(&parts).unwrap());
+        assert_eq!(ops.len(), from.len());
+        let moved: Vec<Source> = ops
+            .iter()
+            .zip(&from)
+            .filter(|(o, _)| matches!(o, Op::Rapid { .. } | Op::Feed { .. } | Op::Arc { .. }))
+            .map(|(_, s)| s.unwrap())
+            .collect();
+        let want: Vec<Source> = (0..2)
+            .flat_map(|n| (0..path.len()).map(move |k| Source::of(n, k)))
+            .collect();
+        assert_eq!(moved, want);
+        for (o, s) in ops.iter().zip(&from) {
+            if !matches!(o, Op::Rapid { .. } | Op::Feed { .. } | Op::Arc { .. }) {
+                assert_eq!(*s, None, "{o:?}");
+            }
+        }
     }
 
     #[test]

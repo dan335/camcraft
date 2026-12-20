@@ -13,10 +13,10 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Entry, Linked, Move, MoveKind, MoveRole, Toolpath};
 use camcraft_core::strategy::drilling::DrillParams;
-use camcraft_post::op::{ProgramSpec, lower, lower_all};
+use camcraft_post::op::{ProgramSpec, Source, lower, lower_all, lower_traced};
 use camcraft_post::profile::{ArcStyle, Profile, ProgramUnits, ToolChangeStyle};
-use camcraft_post::readback::{check, check_all};
-use camcraft_post::render::render;
+use camcraft_post::readback::{check, check_all, check_traced};
+use camcraft_post::render::{render, render_traced};
 use common::{BUILD, drilled, drilled_as, drilling, fixture, spec};
 use glam::{DVec3, dvec3};
 
@@ -26,11 +26,30 @@ fn post(path: &Toolpath, spec: &ProgramSpec, profile: &Profile) -> String {
         .0
 }
 
+/// `path` posted with `spec` for `profile`, read back against it, and each
+/// line's source, as the post records it, checked against what the line
+/// does read back: the same text whether posted with its sources or not.
 fn reads_back(path: &Toolpath, spec: &ProgramSpec, profile: &Profile, what: &str) {
     let text = post(path, spec, profile);
     if let Err(p) = check(&text, path, spec, profile) {
         panic!("{what} does not read back: {p}\n{text}");
     }
+    let (traced, from) = traced(&[(path, spec)], profile, "readback");
+    assert_eq!(traced, text, "{what}: posted with its sources, another text");
+    if let Err(p) = check_traced(&text, &[(path, spec)], profile, &from) {
+        panic!("{what}: a line's source is not what it does: {p}\n{text}");
+    }
+}
+
+/// `parts` posted as one program named `name`, with each line's source.
+fn traced(
+    parts: &[(&Toolpath, &ProgramSpec)],
+    profile: &Profile,
+    name: &str,
+) -> (String, Vec<Option<Source>>) {
+    let (ops, from) = lower_traced(parts).unwrap();
+    let (text, _, lines) = render_traced(&ops, &from, profile, name, BUILD).unwrap();
+    (text, lines)
 }
 
 /// Each built-in profile, and each way a profile can be set to write.
@@ -817,6 +836,14 @@ fn one_program_of_several_reads_back_to_each() {
                 assert!(p.contains("between two operations"), "{name}: {p}\n{text}");
             } else if let Err(p) = read {
                 panic!("one program for {name} in {units:?} does not read back: {p}\n{text}");
+            } else {
+                let parts: Vec<(&Toolpath, &ProgramSpec)> =
+                    ops.iter().map(|(p, s)| (p, s)).collect();
+                let (traced, from) = traced(&parts, &profile, "one");
+                assert_eq!(traced, text, "{name} in {units:?}: another text");
+                if let Err(p) = check_traced(&text, &parts, &profile, &from) {
+                    panic!("one program for {name} in {units:?}: a line's source is wrong: {p}");
+                }
             }
         }
     }

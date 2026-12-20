@@ -1,4 +1,5 @@
 use super::*;
+use camcraft_core::path::toolpath::MoveRole;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 fn moves(text: &str) -> Vec<Motion> {
@@ -181,4 +182,87 @@ fn a_peck_cycle_drills_as_the_standard_says() {
 fn a_dwell_cycle_pauses_at_the_bottom() {
     let steps = read("G21 G90\nG0 X0 Y0 Z20\nG82 X1 Y1 Z-1 R2 P0.5 F100\nG80").unwrap();
     assert!(steps.iter().any(|s| s.action == Action::Dwell(0.5)));
+}
+
+/// A path of a rapid, a plunge, a cut and an arc, posted for Masso with each
+/// line's source.
+fn traced_program() -> (Toolpath, ProgramSpec, Profile, String, Vec<Option<Source>>) {
+    let mut t = Toolpath::new();
+    t.rapid_to(dvec3(0.0, 0.0, 10.0)).unwrap();
+    t.feed_to(dvec3(0.0, 0.0, 0.0), MoveRole::Plunge, 300.0)
+        .unwrap();
+    t.feed_to(dvec3(10.0, 0.0, 0.0), MoveRole::Cut, 1200.0)
+        .unwrap();
+    let arc = camcraft_core::path::toolpath::Arc {
+        centre: dvec3(10.0, 5.0, 0.0),
+        axis: DVec3::Z,
+        sweep: PI,
+    };
+    t.arc_to(dvec3(10.0, 10.0, 0.0), arc, MoveRole::Cut, 1200.0)
+        .unwrap();
+    t.feed_to(dvec3(10.0, 10.0, 10.0), MoveRole::Retract, 900.0)
+        .unwrap();
+    let spec = ProgramSpec::default();
+    let profile = Profile::builtin("masso").unwrap().unwrap();
+    let (ops, from) = crate::op::lower_traced(&[(&t, &spec)]).unwrap();
+    let (text, _, lines) =
+        crate::render::render_traced(&ops, &from, &profile, "traced", "1.2.3").unwrap();
+    (t, spec, profile, text, lines)
+}
+
+/// Each line's source, as the post records it, is what the line does read
+/// back: the program as posted passes; a line said to do the move after its
+/// own, a line that moves said to do nothing, and a line that does nothing
+/// of the path said to do a move are each caught, on that line.
+#[test]
+fn a_lines_source_is_what_it_does() {
+    let (path, spec, profile, text, from) = traced_program();
+    let parts = [(&path, &spec)];
+    check_traced(&text, &parts, &profile, &from).unwrap();
+
+    let cut = from
+        .iter()
+        .position(|s| *s == Some(Source::of(0, 2)))
+        .unwrap();
+    let caught = |from: &[Option<Source>], line: usize| {
+        let p = check_traced(&text, &parts, &profile, from).unwrap_err();
+        assert_eq!(p.line, Some(line), "{p}");
+        assert!(p.what.contains("the post says"), "{p}");
+    };
+    let mut wrong = from.clone();
+    wrong[cut] = Some(Source::of(0, 3));
+    caught(&wrong, cut + 1);
+    let mut wrong = from.clone();
+    wrong[cut] = None;
+    caught(&wrong, cut + 1);
+    let mut wrong = from.clone();
+    wrong[0] = Some(Source::of(0, 0));
+    caught(&wrong, 1);
+    let mut wrong = from.clone();
+    wrong.pop();
+    assert!(check_traced(&text, &parts, &profile, &wrong).is_err());
+}
+
+/// The lines coming to a path's start may say its first move or nothing,
+/// as a retract before it says nothing; the line that reaches it says its
+/// first move.
+#[test]
+fn the_way_to_the_start_is_its_first_move() {
+    let (path, spec, profile, text, from) = traced_program();
+    let parts = [(&path, &spec)];
+    let first: Vec<usize> = from
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| **s == Some(Source::of(0, 0)))
+        .map(|(i, _)| i)
+        .collect();
+    // From nowhere known, down to its height and then across: two lines.
+    assert_eq!(first.len(), 2, "{text}");
+    let mut either = from.clone();
+    either[first[0]] = None;
+    check_traced(&text, &parts, &profile, &either).unwrap();
+    let mut neither = from.clone();
+    neither[first[1]] = None;
+    let p = check_traced(&text, &parts, &profile, &neither).unwrap_err();
+    assert_eq!(p.line, Some(first[1] + 1), "{p}");
 }

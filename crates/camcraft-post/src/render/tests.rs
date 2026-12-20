@@ -198,6 +198,42 @@ fn program(p: &Profile) -> String {
     render(&ops, p, "test", BUILD).unwrap().0
 }
 
+/// Posted with each instruction's source, the text is the same, and each of
+/// its lines has the source of the instruction it was written for: the
+/// header's, the footer's and the tool change's none, and every block that
+/// moves along the path its move.
+#[test]
+fn each_line_has_its_instructions_source() {
+    for p in [masso(), Profile::builtin("masso").unwrap().unwrap()] {
+        let path = path();
+        let spec = ProgramSpec::default();
+        let (ops, from) = crate::op::lower_traced(&[(&path, &spec)]).unwrap();
+        let (plain, _) = render(&ops, &p, "test", BUILD).unwrap();
+        let (text, report, lines) = render_traced(&ops, &from, &p, "test", BUILD).unwrap();
+        assert_eq!(text, plain);
+        assert_eq!(lines.len(), text.lines().count());
+        assert_eq!(u64::try_from(lines.len()).unwrap(), report.lines);
+        let header = p.header.len();
+        assert!(lines[..header].iter().all(Option::is_none), "{text}");
+        assert!(lines[lines.len() - p.footer.len()..].iter().all(Option::is_none));
+        for (line, source) in text.lines().zip(&lines) {
+            let bare = line.split_once(' ').map_or(line, |(w, rest)| {
+                if w.starts_with('N') { rest } else { line }
+            });
+            if bare.contains("M6") || bare.starts_with("S") || bare == "M5" {
+                assert_eq!(*source, None, "{line}");
+            }
+            if bare.starts_with("G1") || bare.starts_with('X') || bare.starts_with('Y') {
+                assert!(source.is_some(), "{line}");
+            }
+        }
+        // Every move that is written, written in order.
+        let moved: Vec<u32> = lines.iter().flatten().map(|s| s.first).collect();
+        assert!(moved.windows(2).all(|w| w[0] <= w[1]), "{moved:?}");
+        assert_eq!(moved.last(), Some(&u32::try_from(path.len() - 1).unwrap()));
+    }
+}
+
 #[test]
 fn writes_a_recognisable_program() {
     let g = program(&masso());

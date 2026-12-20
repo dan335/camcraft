@@ -33,7 +33,7 @@ use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::op::{DrillCycles, Drilled, ProgramSpec, drilled};
+use crate::op::{DrillCycles, Drilled, ProgramSpec, Source, drilled};
 use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
 use camcraft_core::strategy::drilling::hole_bottoms;
 
@@ -888,6 +888,116 @@ pub fn check_all(
     parts: &[(&Toolpath, &ProgramSpec)],
     profile: &Profile,
 ) -> Result<(), Problem> {
+    followed(text, parts, profile).map(|_| ())
+}
+
+/// [`check_all`], and then that each line's source in `from`, as the post
+/// recorded it beside the text ([`crate::render::render_traced`]), is what
+/// the line does as read back: a line the reading holds to a move of a path
+/// says that move; the lines that come to a path's start may say its first
+/// move or nothing; a canned cycle's line says its hole's pass; and every
+/// other line, which moves no part of a path, says nothing. A line that is
+/// read back as reaching a move no line before it reached, too short to
+/// tell from the moves round it, may say any of those. `from` has one for
+/// each line of `text`.
+///
+/// So what the app shows of a line, the move it lights and the operation it
+/// is in, is what the line does on the machine.
+pub fn check_traced(
+    text: &str,
+    parts: &[(&Toolpath, &ProgramSpec)],
+    profile: &Profile,
+    from: &[Option<Source>],
+) -> Result<(), Problem> {
+    let does = followed(text, parts, profile)?;
+    let lines = text.lines().count();
+    if from.len() != lines {
+        return Err(Problem::whole(format!(
+            "the post says where {} line(s) come from, and the program has {lines}",
+            from.len()
+        )));
+    }
+    let said = |s: &Option<Source>| match s {
+        Some(s) => s.to_string(),
+        None => "nothing of a path".to_string(),
+    };
+    for (i, given) in from.iter().enumerate() {
+        let line = i + 1;
+        let read = does.get(line).copied().flatten();
+        let fits = match (read, given) {
+            (None, None) => true,
+            (None, Some(_)) => false,
+            (Some(r), g) => r.fits(*g),
+        };
+        if !fits {
+            let what = read.map_or_else(|| "nothing of a path".to_string(), |r| r.to_string());
+            return Err(Problem::at(
+                line,
+                format!("the post says it does {}, where it does {what}", said(given)),
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl fmt::Display for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let op = u64::from(self.op) + 1;
+        if self.first == self.last {
+            write!(f, "move {} of operation {op}", self.first)
+        } else {
+            write!(f, "moves {} to {} of operation {op}", self.first, self.last)
+        }
+    }
+}
+
+/// What the reading back holds a line to, of the paths ([`check_traced`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Does {
+    /// These moves, and nothing else.
+    Exactly(Source),
+    /// One of these moves: a line to a place several moves too short to
+    /// tell apart all reach.
+    OneOf(Source),
+    /// On the way to a path's start, this its first move: that, or nothing
+    /// of the path, as the retract before it.
+    Arriving(Source),
+    /// Two things at once, which no source can say.
+    Both,
+}
+
+impl Does {
+    /// Whether a line held to this may say `given`.
+    fn fits(self, given: Option<Source>) -> bool {
+        match (self, given) {
+            (Does::Exactly(want) | Does::Arriving(want), Some(g)) => g == want,
+            (Does::OneOf(want), Some(g)) => {
+                g.op == want.op && g.first == g.last && (want.first..=want.last).contains(&g.first)
+            }
+            (Does::Arriving(_), None) => true,
+            (Does::Exactly(_) | Does::OneOf(_) | Does::Both, _) => false,
+        }
+    }
+}
+
+impl fmt::Display for Does {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Does::Exactly(s) => write!(f, "{s}"),
+            Does::OneOf(s) => write!(f, "one of {s}"),
+            Does::Arriving(s) => write!(f, "the way to {s}, or nothing of a path"),
+            Does::Both => f.write_str("moves of two places in the paths at once"),
+        }
+    }
+}
+
+/// [`check_all`]'s reading, and what it held each line to, by line number
+/// from one: none where the line moves no part of a path.
+fn followed(
+    text: &str,
+    parts: &[(&Toolpath, &ProgramSpec)],
+    profile: &Profile,
+) -> Result<Vec<Option<Does>>, Problem> {
     let Some((_, first)) = parts.first() else {
         return Err(Problem::whole("a program of no paths"));
     };
@@ -911,10 +1021,12 @@ pub fn check_all(
         if n > 0 {
             c.next_path(spec);
         }
+        c.part = n;
         c.path(path)?;
     }
     c.phase = Phase::After;
-    c.leave()
+    c.leave()?;
+    Ok(c.does)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -953,7 +1065,13 @@ struct Checker<'a> {
     /// Where the path has gone since the last move was read, to places the
     /// tool was already at: the lines for them, if the program has them, are
     /// still to come.
-    owed: Vec<DVec3>,
+    /// Each with the move that went there.
+    owed: Vec<(DVec3, usize)>,
+    /// Which of the program's paths is being followed, from 0.
+    part: usize,
+    /// What each line was held to of the paths, by line from one
+    /// ([`check_traced`]).
+    does: Vec<Option<Does>>,
     /// Whether the tool is between one path of a program and the next: from
     /// the end of the one until it comes to the start of the other.
     between: bool,
@@ -984,9 +1102,27 @@ impl<'a> Checker<'a> {
             dwells: Vec::new(),
             ended: false,
             owed: Vec::new(),
+            part: 0,
+            does: Vec::new(),
             between: false,
             end_word: true,
             dwell_per_second: 1.0,
+        }
+    }
+
+    /// Line `line` does `does`, of the paths: as well as what it was found
+    /// to do before, which for a canned cycle's line, read as several moves,
+    /// is the same.
+    fn mark(&mut self, line: usize, does: Does) {
+        if self.does.len() <= line {
+            self.does.resize(line + 1, None);
+        }
+        if let Some(at) = self.does.get_mut(line) {
+            *at = match *at {
+                None => Some(does),
+                Some(was) if was == does => Some(was),
+                Some(_) => Some(Does::Both),
+            };
         }
     }
 
@@ -998,7 +1134,8 @@ impl<'a> Checker<'a> {
         {
             self.holes(d, &holes)?;
         } else if let Some(first) = path.moves().first() {
-            self.arrive(first.to, first.feed.is_none())?;
+            let start = Source::of(self.part, 0);
+            self.arrive(first.to, first.feed.is_none(), start)?;
             self.phase = Phase::Cutting;
             // A drilling's holes, posted as their moves, pause at their
             // bottoms where asked, and nothing else pauses.
@@ -1287,14 +1424,17 @@ impl<'a> Checker<'a> {
     }
 
     /// From wherever the tool is to where the path starts, one way at a time
-    /// while the tool's place is not known, and across only once it is clear.
-    fn arrive(&mut self, to: DVec3, rapid: bool) -> Result<(), Problem> {
+    /// while the tool's place is not known, and across only once it is clear:
+    /// the lines on the way doing `start`, the path's first move, or none of
+    /// it, and the one that reaches it doing it.
+    fn arrive(&mut self, to: DVec3, rapid: bool, start: Source) -> Result<(), Problem> {
         loop {
             let (line, m) = self.next_move()?.ok_or_else(|| {
                 Problem::whole(format!(
                     "the program ends before reaching the path's start, {to}"
                 ))
             })?;
+            self.mark(line, Does::Arriving(start));
             if m.feed.is_none() != rapid {
                 return Err(Problem::at(
                     line,
@@ -1341,6 +1481,9 @@ impl<'a> Checker<'a> {
                 }
                 self.high = self.high.max(to.z);
                 self.between = false;
+                if let Some(at) = self.does.get_mut(line) {
+                    *at = Some(Does::Exactly(start));
+                }
                 return Ok(());
             }
         }
@@ -1418,20 +1561,35 @@ impl<'a> Checker<'a> {
             // is reached before its line is read, and its line comes after, to
             // those places in the path's order.
             if group.is_empty() && g.arc.is_none() {
-                if let Some(i) = self.owed.iter().position(|p| end.distance(*p) <= tol) {
+                // A line to a place moves too short to tell apart all went,
+                // this one among them where it ends there too: it does one
+                // of them.
+                let near = |places: &mut dyn Iterator<Item = (DVec3, usize)>| {
+                    places
+                        .filter(|(p, _)| end.distance(*p) <= tol)
+                        .chain((end.distance(m.to) <= tol).then_some((m.to, k)))
+                        .fold((usize::MAX, 0), |(lo, hi), (_, j)| (lo.min(j), hi.max(j)))
+                };
+                if let Some(i) = self.owed.iter().position(|(p, _)| end.distance(*p) <= tol) {
+                    let (lo, hi) = near(&mut self.owed.iter().copied());
+                    self.mark(line, Does::OneOf(Source::span(self.part, lo, hi)));
                     self.owed.drain(..=i);
                     continue;
                 }
                 if end.distance(from) <= tol {
+                    // Back where the move before ended.
+                    let (lo, hi) = near(&mut std::iter::once((from, k - 1)));
+                    self.mark(line, Does::OneOf(Source::span(self.part, lo, hi)));
                     self.owed.clear();
                     continue;
                 }
             }
             self.owed.clear();
+            self.mark(line, Does::Exactly(Source::of(self.part, k)));
             group.push((line, g));
         }
         if group.is_empty() {
-            self.owed.push(m.to);
+            self.owed.push((m.to, k));
         }
         let mut length = 0.0;
         for &(line, g) in &group {
@@ -1512,7 +1670,13 @@ impl<'a> Checker<'a> {
             return Ok(());
         };
         let tol = self.tol.at;
-        self.arrive(dvec3(first.at.x, first.at.y, d.clearance), true)?;
+        let part = self.part;
+        let pass = move |h: &Drilled| Source::span(part, h.first, h.last);
+        self.arrive(
+            dvec3(first.at.x, first.at.y, d.clearance),
+            true,
+            pass(first),
+        )?;
         self.phase = Phase::Cutting;
         self.high = self.high.max(d.clearance);
         for (n, hole) in holes.iter().enumerate() {
@@ -1522,6 +1686,7 @@ impl<'a> Checker<'a> {
                 let (line, m) = self
                     .next_move()?
                     .ok_or_else(|| Problem::whole(format!("the program ends before hole {n}")))?;
+                self.mark(line, Does::Exactly(pass(hole)));
                 let Some((a, b)) = m.ends() else {
                     return Err(Problem::at(line, "loses its place between holes"));
                 };
@@ -1560,6 +1725,7 @@ impl<'a> Checker<'a> {
                 let (line, m) = self
                     .next_move()?
                     .ok_or_else(|| Problem::whole(format!("the program ends in hole {n}")))?;
+                self.mark(line, Does::Exactly(pass(hole)));
                 let Some((_, b)) = m.ends() else {
                     return Err(Problem::at(line, format!("loses its place in hole {n}")));
                 };
