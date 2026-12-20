@@ -1098,6 +1098,62 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A setup's listing is what posting writes for the first NC program that
+/// writes it on its run's machine, file by file, the same names and the same
+/// text; each line that moves along a path says which move of which of the
+/// setup's operations it does, numbered as the run numbers them, every
+/// operation's every line in its own file, in the order they are cut. Run
+/// for no machine, it is one program for the default post.
+#[test]
+fn a_listing_is_what_posting_writes_with_each_lines_move() {
+    let (job, job_dir, ran) = copies(&[('r', 1), ('r', 1), ('f', 2), ('r', 3), ('f', 1)]);
+    let dir = scratch("listing");
+    let mut job = into(job, &dir);
+    let m = job.outputs[0].machine.clone();
+    job.machines.get_mut(&m).unwrap().post = "cutcontrol".into();
+    job.outputs[0].files = Files::PerTool;
+    let p = plan(&job, &ran, &job_dir).unwrap();
+    let listed = listing(&job, &job.setups[0], &ran, &job_dir).unwrap();
+    assert_eq!(listed.output.as_deref(), Some(job.outputs[0].name.as_str()));
+    assert_eq!(listed.profile, load_profile("cutcontrol", None).unwrap().name);
+    let files: Vec<&str> = listed.programs.iter().map(|g| g.file.as_str()).collect();
+    assert_eq!(files, names(&p));
+    let held: [&[u32]; 4] = [&[0, 1], &[2], &[3], &[4]];
+    for ((g, posted), ops) in listed.programs.iter().zip(&p.programs).zip(held) {
+        assert_eq!(g.text, posted.text, "{}", g.file);
+        assert_eq!(g.lines.len(), g.text.lines().count());
+        let mut said: Vec<u32> = g.lines.iter().flatten().map(|s| s.op).collect();
+        said.dedup();
+        assert_eq!(said, ops, "{}", g.file);
+        // Each operation's moves, in order, up to its last.
+        for &op in ops {
+            let moves: Vec<u32> = g
+                .lines
+                .iter()
+                .flatten()
+                .filter(|s| s.op == op)
+                .map(|s| s.first)
+                .collect();
+            assert!(moves.windows(2).all(|w| w[0] <= w[1]), "{}", g.file);
+            let len = ran.result.operations[op as usize].path.len();
+            assert_eq!(moves.last().map(|&k| k as usize), Some(len - 1));
+        }
+    }
+
+    let mut alone = ran.clone();
+    alone.machine = None;
+    let listed = listing(&job, &job.setups[0], &alone, &job_dir).unwrap();
+    assert_eq!(listed.output, None);
+    assert_eq!(listed.profile, load_profile(DEFAULT_POST, None).unwrap().name);
+    let [one] = listed.programs.as_slice() else {
+        panic!("{} programs", listed.programs.len());
+    };
+    let mut said: Vec<u32> = one.lines.iter().flatten().map(|s| s.op).collect();
+    said.dedup();
+    assert_eq!(said, [0, 1, 2, 3, 4]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A program's work zero is measured against the stock as it stands in the
 /// setup, the zero at nought: zeroed 1.5 mm under the stock's top at its
 /// front left corner, the stock's corner is at nought across and 1.5 mm

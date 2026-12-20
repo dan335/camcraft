@@ -36,10 +36,10 @@ use camcraft_core::job::{
 };
 use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail, TopStands};
 use camcraft_geom::mesh::Aabb;
-use camcraft_post::op::{DrillCycles, ProgramSpec, lower, lower_all};
+use camcraft_post::op::{DrillCycles, ProgramSpec, Source, lower_traced};
 use camcraft_post::profile::{Profile, ProfileError};
 use camcraft_post::readback;
-use camcraft_post::render::{RenderReport, render, written_by_camcraft};
+use camcraft_post::render::{RenderReport, render_traced, written_by_camcraft};
 use camcraft_post::work_zero::{Corner, Earlier, Face, StockAround, WorkZero};
 use glam::{DVec2, DVec3};
 
@@ -252,7 +252,8 @@ pub(crate) fn cut_zero(
         }
         for entry in output.setups.iter().filter(|e| e.name == setup.name) {
             let numbered = numbered_on(job, machine, setup, &result.operations);
-            for (name, _, _, first) in setup_programs(output.files, setup, entry, &numbered) {
+            for (name, _, _, places) in setup_programs(output.files, setup, entry, &numbered) {
+                let first = places.first().copied().unwrap_or(0);
                 let zero = work_zero_of(job, setup, result, first);
                 let Some(stock) = zero.stock else {
                     continue;
@@ -366,16 +367,41 @@ pub fn program(
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport), SessionError> {
+    program_traced(op, wcs, zero, profile, name).map(|(text, report, _)| (text, report))
+}
+
+/// [`program`], and which move of the operation's path each line of it
+/// does, as the post records it beside the text and reading it back checks
+/// it ([`readback::check_traced`]): one for each line, none where a line
+/// moves no part of the path. The text is [`program`]'s.
+pub fn program_traced(
+    op: &OperationResult,
+    wcs: u8,
+    zero: &WorkZero,
+    profile: &Profile,
+    name: &str,
+) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
     let spec = program_spec(op, wcs, zero, profile);
-    let ops = lower(&op.path, &spec)?;
-    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
-    readback::check(&text, &op.path, &spec, profile).map_err(|problem| {
+    posted(&[(&*op.path, &spec)], profile, name)
+}
+
+/// `parts` lowered as one program named `name` and rendered for `profile`,
+/// with each line's source, and read back as a controller would, each line
+/// held to the move its source says.
+fn posted(
+    parts: &[(&camcraft_core::path::toolpath::Toolpath, &ProgramSpec)],
+    profile: &Profile,
+    name: &str,
+) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
+    let (ops, from) = lower_traced(parts)?;
+    let (text, report, lines) = render_traced(&ops, &from, profile, name, crate::BUILD_NAME)?;
+    readback::check_traced(&text, parts, profile, &lines).map_err(|problem| {
         SessionError::ReadsBackWrong {
             name: name.to_string(),
             problem,
         }
     })?;
-    Ok((text, report))
+    Ok((text, report, lines))
 }
 
 /// The program name of a setup's one program, its files named after `setup`:
@@ -406,6 +432,19 @@ pub fn setup_program(
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport), SessionError> {
+    setup_program_traced(ops, wcs, zero, profile, name).map(|(text, report, _)| (text, report))
+}
+
+/// [`setup_program`], and which move of which of `ops` each line of it
+/// does ([`Source::op`] the operation's place in `ops`), as
+/// [`program_traced`] says of one. The text is [`setup_program`]'s.
+pub fn setup_program_traced(
+    ops: &[&OperationResult],
+    wcs: u8,
+    zero: &WorkZero,
+    profile: &Profile,
+    name: &str,
+) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
     if !profile.changes_tools_in_program() {
         let mut tools: Vec<u32> = Vec::new();
         for op in ops {
@@ -435,15 +474,7 @@ pub fn setup_program(
         .map(|op| program_spec(op, wcs, zero, profile))
         .collect();
     let parts: Vec<_> = ops.iter().map(|op| &*op.path).zip(&specs).collect();
-    let ops = lower_all(&parts)?;
-    let (text, report) = render(&ops, profile, name, crate::BUILD_NAME)?;
-    readback::check_all(&text, &parts, profile).map_err(|problem| {
-        SessionError::ReadsBackWrong {
-            name: name.to_string(),
-            problem,
-        }
-    })?;
-    Ok((text, report))
+    posted(&parts, profile, name)
 }
 
 /// One program, rendered.
@@ -981,19 +1012,12 @@ pub fn plan_posting_with<'r>(
             }
             let numbered = numbered_on(job, &output.machine, setup, &ran.result.operations);
             let mut files: Vec<PostedFile> = Vec::new();
-            for (name, whose, ops, first) in setup_programs(output.files, setup, entry, &numbered) {
-                // Where its zero is against the stock as it stands when it
-                // starts.
-                let zero = work_zero_at(job, setup, ran, first);
-                // A program of one operation is that operation's own, but for
-                // the one program of a whole setup, which is held to what one
-                // program of several is held to whatever it holds.
-                let (text, report) = match ops.as_slice() {
-                    [op] if output.files != Files::PerSetup => {
-                        program(op, entry.wcs, &zero, &loaded, &name)
-                    }
-                    _ => setup_program(&ops, entry.wcs, &zero, &loaded, &name),
-                }
+            for (name, whose, ops, places) in setup_programs(output.files, setup, entry, &numbered) {
+                let (text, report, _) = one_of_setup(
+                    (job, setup, ran),
+                    (output.files, entry.wcs, &loaded),
+                    (&name, &ops, &places),
+                )
                 .map_err(in_setup)?;
                 let file = format!("{name}.{}", loaded.extension);
                 let path = dir.join(&file);
@@ -1096,7 +1120,7 @@ fn setup_programs<'r>(
     setup: &Setup,
     entry: &OutputSetup,
     made: &'r [Cow<'r, OperationResult>],
-) -> Vec<(String, String, Vec<&'r OperationResult>, usize)> {
+) -> Vec<(String, String, Vec<&'r OperationResult>, Vec<usize>)> {
     let taken = entry.taken(setup);
     let made: Vec<(usize, &OperationResult)> = made
         .iter()
@@ -1135,10 +1159,118 @@ fn setup_programs<'r>(
                 ),
                 _ => format!("setup '{}'", setup.name),
             };
-            let first = places.first().copied().unwrap_or(0);
-            (name, whose, ops, first)
+            (name, whose, ops, places)
         })
         .collect()
+}
+
+/// One program of setup `setup` as `ran` made it, named `name`, of its
+/// operations `ops` at their `places` in the setup, posted for `profile` at
+/// work offset `wcs` as an NC program writing `files` posts it, with each
+/// line's source, its operation by its place in the setup: zeroed against
+/// the stock as it stands when its first starts. A program of one operation
+/// is that operation's own, but for the one program of a whole setup, which
+/// is held to what one program of several is held to whatever it holds.
+fn one_of_setup(
+    (job, setup, ran): (&Job, &Setup, &Ran),
+    (files, wcs, profile): (Files, u8, &Profile),
+    (name, ops, places): (&str, &[&OperationResult], &[usize]),
+) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
+    let first = places.first().copied().unwrap_or(0);
+    let zero = work_zero_at(job, setup, ran, first);
+    let (text, report, mut lines) = match ops {
+        [op] if files != Files::PerSetup => program_traced(op, wcs, &zero, profile, name),
+        _ => setup_program_traced(ops, wcs, &zero, profile, name),
+    }?;
+    for source in lines.iter_mut().flatten() {
+        let place = places.get(source.op as usize).copied().unwrap_or(usize::MAX);
+        source.op = u32::try_from(place).unwrap_or(u32::MAX);
+    }
+    Ok((text, report, lines))
+}
+
+/// One program of a setup as posted ([`listing`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listed {
+    /// Its file's name, as posting writes it.
+    pub file: String,
+    /// What it says, as posting writes it.
+    pub text: String,
+    /// Which moves each of its lines does, one for each line in order: of
+    /// the operation at [`Source::op`] in the setup, counted as its run
+    /// counts them, from 0; none for a line that moves along no path.
+    pub lines: Vec<Option<Source>>,
+}
+
+/// A setup's programs as they are posted for the machine a run of it is
+/// for ([`listing`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Listing {
+    /// The NC program they are posted as: none where none writes the setup
+    /// on that machine, and they are posted as one program with
+    /// [`DEFAULT_POST`] at [`DEFAULT_WCS`], as [`setup_post`] has it.
+    pub output: Option<String>,
+    /// The machine profile they are rendered for, by its name.
+    pub profile: String,
+    /// Each file, in the order they are cut: none where nothing is made.
+    pub programs: Vec<Listed>,
+}
+
+/// The programs `ran`, a run of `setup` of `job`, is posted as, each line
+/// with the move it does: as the first NC program that writes the setup on
+/// the run's machine posts them, every file of the setup it writes, named,
+/// numbered and zeroed as [`plan_posting`] posts them, the same text; or,
+/// where none writes it there, as one program for [`DEFAULT_POST`] at
+/// [`DEFAULT_WCS`]. A profile that is a file is found from `job_dir`. What
+/// the app shows of a setup's program; nothing is written.
+pub fn listing(
+    job: &Job,
+    setup: &Setup,
+    ran: &Ran,
+    job_dir: &Path,
+) -> Result<Listing, SessionError> {
+    let machine = ran.machine.as_deref();
+    let first = job
+        .outputs_of(&setup.name)
+        .filter(|o| Some(o.machine.as_str()) == machine)
+        .find_map(|o| Some((o, o.setup(&setup.name)?)));
+    let (output, profile, entry, files, made) = match first {
+        Some((o, entry)) => (
+            Some(o.name.clone()),
+            output_profile(job, o, job_dir, None)?,
+            entry.clone(),
+            o.files,
+            numbered_on(job, &o.machine, setup, &ran.result.operations),
+        ),
+        None => (
+            None,
+            load_profile(DEFAULT_POST, Some(job_dir))?,
+            OutputSetup {
+                wcs: DEFAULT_WCS,
+                ..OutputSetup::new(setup.name.clone())
+            },
+            Files::PerSetup,
+            ran.result.operations.iter().map(Cow::Borrowed).collect(),
+        ),
+    };
+    let mut programs = Vec::new();
+    for (name, _, ops, places) in setup_programs(files, setup, &entry, &made) {
+        let (text, _, lines) = one_of_setup(
+            (job, setup, ran),
+            (files, entry.wcs, &profile),
+            (&name, &ops, &places),
+        )?;
+        programs.push(Listed {
+            file: format!("{name}.{}", profile.extension),
+            text,
+            lines,
+        });
+    }
+    Ok(Listing {
+        output,
+        profile: profile.name.clone(),
+        programs,
+    })
 }
 
 /// An operation of a setup that is written and makes paths, as its programs

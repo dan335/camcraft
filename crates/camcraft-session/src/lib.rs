@@ -85,11 +85,12 @@ pub use model::{
     units_of,
 };
 pub use post::{
-    InTheWay, Made, Naming, NotOurs, Posted, Posting, ProfileRead, Program, Written, Wrote,
-    builtin_posts, changes_tools, expected_in_the_way, is_builtin_post, load_profile,
-    operation_program_name, output_folder, output_profile, plan_posting, plan_posting_with,
-    program, program_extension, program_name, program_names, program_spec, setup_post,
-    setup_program, setup_program_name, tool_program_name, work_zero, work_zero_at, write_posting,
+    InTheWay, Listed, Listing, Made, Naming, NotOurs, Posted, Posting, ProfileRead, Program,
+    Written, Wrote, builtin_posts, changes_tools, expected_in_the_way, is_builtin_post, listing,
+    load_profile, operation_program_name, output_folder, output_profile, plan_posting,
+    plan_posting_with, program, program_extension, program_name, program_names, program_spec,
+    program_traced, setup_post, setup_program, setup_program_name, setup_program_traced,
+    tool_program_name, work_zero, work_zero_at, write_posting,
 };
 pub use run::{
     LaidOut, Passed, Ran, SetupRun, ToLookAt, Underway, Warned, check_runnable, gate, read_again,
