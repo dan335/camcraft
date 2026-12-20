@@ -161,7 +161,11 @@ impl Rows {
         let same = self.moving.get(first..i)?;
         let pick = match along {
             Some(t) if source.has(op, k) => {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    clippy::cast_precision_loss
+                )]
                 let n = (t.clamp(0.0, 1.0) * same.len() as f64) as usize;
                 n.min(same.len() - 1)
             }
@@ -243,6 +247,11 @@ pub struct Program {
     scroll_to: Option<usize>,
     /// The rows in sight last frame.
     seen: std::ops::Range<usize>,
+    /// Where the scroll area was drawn last frame, by the id of the ui
+    /// holding it, and how far down it was scrolled:
+    /// the narrow dock draws the tab elsewhere, in an area of its own,
+    /// which takes it up where the other left it.
+    area: Option<(egui::Id, f32)>,
     /// The move the lit row does, drawn lit in the view, by its row.
     lit: Option<(usize, u64, Highlight)>,
     /// Whether the tab is shown in the dock: only then is its line's move
@@ -402,13 +411,6 @@ pub fn show(ui: &mut egui::Ui, state: &mut SetupState, tree: Option<usize>) {
     let lit = Program::lit_row(state);
     Program::light(state, lit);
     let p = &mut state.program;
-    // The tree's selection changed to an operation: its first line.
-    if tree != p.tree_was {
-        p.tree_was = tree;
-        if let Some(row) = tree.and_then(|op| p.rows()?.first_of(op)) {
-            p.scroll_to = Some(row);
-        }
-    }
     // The lit row changed, by playing or anything else that moves the
     // playhead: kept in sight.
     if lit != p.lit_was {
@@ -416,6 +418,14 @@ pub fn show(ui: &mut egui::Ui, state: &mut SetupState, tree: Option<usize>) {
         if let Some(row) = lit
             && !p.seen.contains(&row)
         {
+            p.scroll_to = Some(row);
+        }
+    }
+    // The tree's selection changed to an operation: its first line, though
+    // selecting it moved the playhead to its end in the same frame.
+    if tree != p.tree_was {
+        p.tree_was = tree;
+        if let Some(row) = tree.and_then(|op| p.rows()?.first_of(op)) {
             p.scroll_to = Some(row);
         }
     }
@@ -522,16 +532,24 @@ fn lines(ui: &mut egui::Ui, p: &mut Program, lit: Option<usize>) -> Option<usize
     let count = rows.len();
     // The line numbers' column, as wide as the longest.
     let digits = count.to_string().len();
+    #[allow(clippy::cast_precision_loss)]
     let gutter = ui.fonts_mut(|f| f.glyph_width(&font, '0')) * digits as f32 + theme::SPACE_4;
     #[allow(unused_mut)]
     let mut area = egui::ScrollArea::vertical()
         .id_salt("dock-program")
         .auto_shrink([false, false]);
+    let id = ui.id();
+    if let Some((was, offset)) = p.area
+        && was != id
+    {
+        area = area.vertical_scroll_offset(offset);
+    }
     if let Some(row) = scroll
         && !p.seen.contains(&row)
     {
         // A few rows above it in sight, so it is not at the very edge.
-        let above = (row.saturating_sub(3)) as f32;
+        #[allow(clippy::cast_precision_loss)]
+        let above = row.saturating_sub(3) as f32;
         area = area.vertical_scroll_offset(above * height);
     }
     let found = &p.found.1;
@@ -545,7 +563,7 @@ fn lines(ui: &mut egui::Ui, p: &mut Program, lit: Option<usize>) -> Option<usize
     let spacing = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = 0.0;
     let output = area.show_rows(ui, height, count, |ui, range| {
-        let width = ui.available_width().max(ui.clip_rect().width());
+        let width = ui.available_width();
         for row in range.clone() {
             let (rect, response) =
                 ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
@@ -615,6 +633,7 @@ fn lines(ui: &mut egui::Ui, p: &mut Program, lit: Option<usize>) -> Option<usize
         );
     });
     p.seen = output.inner;
+    p.area = Some((id, output.state.offset.y));
     clicked
 }
 

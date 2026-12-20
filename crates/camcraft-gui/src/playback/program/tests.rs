@@ -172,12 +172,17 @@ fn selecting_an_operation_scrolls_to_its_first_line() {
     assert_eq!(rows.source(first).unwrap().op, 1);
     assert!(moving(&rows).iter().all(|(r, s)| s.op != 1 || *r >= first));
     assert!(!state.program.seen.contains(&first), "not in sight at first");
+    // Selected as the tree selects it, the playhead moved to its end in the
+    // same frame: its first line, not its last.
+    let scene = state.ran.as_ref().unwrap().scene.clone();
+    let op = &scene.ops[1];
+    state.view.at = Playhead::at(op.first + op.count);
     draw(&ctx, state, Some(1));
     assert!(state.program.seen.contains(&first), "{:?}", state.program.seen);
 
-    // The playhead at the end of the setup: its last line in sight.
-    let scene = state.ran.as_ref().unwrap().scene.clone();
-    state.view.at = Playhead::at(scene.segments.len());
+    // The playhead moved elsewhere, half way through roughing: its line in
+    // sight.
+    state.view.at = Playhead::at(scene.ops[0].first + scene.ops[0].count / 2);
     draw(&ctx, state, Some(1));
     let lit = Program::lit_row(state).unwrap();
     assert!(state.program.seen.contains(&lit), "{lit} {:?}", state.program.seen);

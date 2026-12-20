@@ -7498,13 +7498,19 @@ fn the_program_tab() {
 
     // A line clicked: the playhead at the end of its move, the move lit in
     // the view.
-    let (_, _, rows) = drawn(&h);
+    // A line wholly in sight, half way down, that does a move other than
+    // the one under the playhead.
+    let (inner, _, rows) = drawn(&h);
     let (row, rect, source) = top(&mut h, |s| {
         let r = s.program.rows().unwrap();
-        rows.iter()
-            .rev()
-            .find_map(|&(row, rect)| Some((row, rect, r.source(row)?)))
-            .expect("a line of a move in sight")
+        let whole: Vec<_> = rows
+            .iter()
+            .filter(|(row, rect)| {
+                inner.top() <= rect.top() && rect.bottom() <= inner.bottom() && *row != lit
+            })
+            .filter_map(|&(row, rect)| Some((row, rect, r.source(row)?)))
+            .collect();
+        whole.get(whole.len() / 2).copied().expect("a line of a move in sight")
     });
     let at = rect.center();
     h.input_mut().events.push(egui::Event::PointerMoved(at));
@@ -7527,6 +7533,11 @@ fn the_program_tab() {
         assert!(Program::lit_move(s).is_some(), "its move lit in the view");
     });
     both(&mut h, "program_clicked");
+    // Close, the move lit: the line it does, and where it ends.
+    let end = top(&mut h, |s| Program::lit_move(s).expect("lit").1.markers[0]);
+    h.state_mut().focus_for_snapshot(end, 12.0);
+    h.run_steps(4);
+    shoot(&mut h, "program_clicked_near");
 
     // Finishing selected in the tree: its first line in sight.
     h.state_mut()
@@ -7538,39 +7549,39 @@ fn the_program_tab() {
     assert!(seen.contains(&first), "line {first}, {seen:?} in sight");
     shoot(&mut h, "program_operation");
 
-    // A search: a tool change's lines found.
+    // A search: the rapids found.
     let dock = h
         .ctx
         .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("dock-rect")))
         .unwrap();
-    let field = h
-        .get_all_by_role(egui::accesskit::Role::TextInput)
-        .map(|n| n.rect())
-        .find(|r| dock.contains_rect(*r))
-        .expect("the search box");
-    h.input_mut()
-        .events
-        .push(egui::Event::PointerMoved(field.center()));
-    h.run_steps(1);
-    for pressed in [true, false] {
-        h.input_mut().events.push(egui::Event::PointerButton {
-            pos: field.center(),
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        h.run_steps(1);
-    }
-    for c in "g0 x".chars() {
-        h.input_mut().events.push(egui::Event::Text(c.to_string()));
-        h.run_steps(1);
-    }
-    h.run_steps(4);
-    assert!(
-        h.query_by_label_contains(" of ").is_some(),
-        "how many found is said"
-    );
+    let in_dock = |n: &egui_kittest::Node<'_>| dock.contains_rect(n.rect());
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .find(in_dock)
+        .expect("the search box")
+        .click();
+    h.run_steps(2);
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .find(|n| in_dock(n) && n.is_focused())
+        .expect("the search box has the keyboard")
+        .type_text("g0 x");
+    h.run_steps(2);
     shoot(&mut h, "program_search");
+    h.run_steps(4);
+    {
+        use egui_kittest::kittest::NodeT as _;
+        let counted = |l: &str| {
+            l.split_once(" of ")
+                .is_some_and(|(a, b)| a.parse::<usize>().is_ok() && b.parse::<usize>().is_ok())
+        };
+        let labels: Vec<String> = h
+            .query_all_by_label_contains(" of ")
+            .filter_map(|n| n.accesskit_node().label().or_else(|| n.value()))
+            .collect();
+        assert!(
+            labels.iter().any(|l| counted(l)),
+            "how many found is said: {labels:?}"
+        );
+    }
     dock_text_apart(&mut h, "the program, searched");
 
     // The app's least width: a fourth tab.
@@ -7578,6 +7589,10 @@ fn the_program_tab() {
     h.run_steps(4);
     catch_up(&mut h, 60);
     shoot(&mut h, "program_least");
+    // Drawn elsewhere, still where it was scrolled to.
+    let found = top(&mut h, |s| s.program.rows().unwrap().find("g0 x"));
+    let (_, seen, _) = drawn(&h);
+    assert!(found.iter().any(|r| seen.contains(r)), "{found:?}, {seen:?} in sight");
     dock_text_apart(&mut h, "the program, least");
     assert!(h.query_by_label("Figures").is_some(), "four tabs");
     crate::dock::set_tab(&ctx, 0);

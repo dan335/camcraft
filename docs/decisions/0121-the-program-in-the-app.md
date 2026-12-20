@@ -59,14 +59,18 @@ app show the program, and tie its lines to the path?
    and the move: the move drawn in the view as what is selected is, with a
    dot at its end, while the tab is shown. Clicking does not select the
    operation, so reading lines does not change the panel or scroll the
-   tab. The other way, the move under the playhead lights the line the
-   machine is on: in the middle of a move, the line of it the playhead is
-   along; at its end, its last line; for a move no line writes (one too
-   short to change a written place), the line before. While it plays, and
+   tab. One move can take several lines, a whole circle being written as
+   two half circles: either line stops the playhead at the end of the
+   move, the whole circle. The other way, the move under the playhead
+   lights the line the machine is on: in the middle of a move, the line
+   of it the playhead is along; at its end, its last line; for a move no
+   line writes (one too short to change a written place), the line
+   before. While it plays, and
    whenever the playhead moves elsewhere, the lit line is scrolled into
    sight if it is not.
 6. **The tree.** Selecting an operation in the tree scrolls the tab to its
-   first line.
+   first line, though selecting it also stands the playhead at its end
+   where it was elsewhere: the selection wins that frame.
 7. **Search.** A box over the text finds lines holding what is typed,
    letters of either case alike, marks them, says *3 of 12*, and goes from
    one to the next with the arrows or Enter.
