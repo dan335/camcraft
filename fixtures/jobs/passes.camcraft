@@ -5,8 +5,11 @@
 # byte (crates/camcraft-session/src/golden.rs), so a change to how passes are
 # recorded, trimmed, ordered, tabbed or slowed shows here first.
 #
-# block: a facing cut both ways, and a profile with tabs round two pockets
-#   picked, whose floors are 6 and 8 mm down.
+# block: a facing cut both ways, and a profile round two pockets picked,
+#   whose floors are 6 and 8 mm down. The tabs it asks for, read as format 6,
+#   are the block's layout's (docs/decisions/0120-tabs-on-the-layout.md):
+#   round the block's outline at the stock's bottom, where no cut here goes,
+#   and none in the pockets, which do not go through.
 # plate: a trace twice round a closed edge, an engraving, and a drilling whose
 #   tool's holder cannot reach the bottom of one of its two holes, so skips it.
 # pocket: pocket clearing; a parallel and a scallop on a tool whose shank meets

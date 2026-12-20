@@ -6,14 +6,12 @@ use std::sync::Arc;
 use crate::say::{Lengths, many};
 
 use camcraft_geom::contour::Region;
-use camcraft_geom::heightmap::cell_index;
 use camcraft_sim::stock::{Guard, SimReport, Stock};
 use glam::{DVec2, DVec3, dvec2};
 
 use super::error::in_op;
 use super::{
     Contact, LeftBy, Made, OperationResult, PLUNGE_RATIO, RunError, Skipped, StrategyDetail,
-    TabsHeld,
 };
 use crate::control::Watch;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
@@ -23,7 +21,7 @@ use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
-    HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
+    HolderMode, Job, KeepsClear, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
     ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
@@ -42,7 +40,7 @@ use crate::path::linker::{
 };
 use crate::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
-use crate::path::tabs::{TabParams, TabPlaces, add_tabs};
+use crate::path::tabs::{LiftParams, lift_over};
 use crate::path::tangent::fit_tangent_arcs;
 use crate::path::toolpath::{Lay, Move, MoveRole, Toolpath};
 use crate::path::trim::within_heights;
@@ -180,6 +178,11 @@ pub(super) struct Work<'a> {
     ///
     /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
     pub(super) fixtures: &'a Fixtures,
+    /// The setup's tabs, which it leaves standing ([decision 0120]): none
+    /// where its layouts ask for none.
+    ///
+    /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+    pub(super) tabs: &'a super::tabs::SetupTabs,
     /// A flag for each of the setup's fixtures, by its place, set where its
     /// region at a level took something out of where a clearing would have
     /// gone: the operation went round it.
@@ -442,12 +445,38 @@ impl<'a> Work<'a> {
     /// where it has none.
     ///
     /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+    ///
+    /// A clearing plans round the setup's tabs too ([`Work::rounds_tabs`]),
+    /// each its cutter kept off it: its solids follow the fixtures', which
+    /// alone keep count of what they took.
     fn fixtures_reach(&self) -> Result<Option<PieceReach<'a>>, RunError> {
+        let tabs = if self.rounds_tabs() {
+            self.tabs.meshes()
+        } else {
+            &[]
+        };
         Ok(self
             .fixtures
-            .reach(self.tool.base(), &self.fixture_body(), self.job.tolerance)
+            .reach_with(
+                self.tool.base(),
+                &self.fixture_body(),
+                self.job.tolerance,
+                tabs,
+            )
             .map_err(in_op(self.name))?
             .map(|r| r.logging_to(Arc::clone(&self.went_round))))
+    }
+
+    /// Whether it plans its levels round the setup's tabs, as a clearing
+    /// plans round its fixtures, rather than having its moves lifted over
+    /// them: what clears by levels, so that its load is as it planned it and
+    /// it never cuts across a tab with the whole of the tool
+    /// ([decision 0120]).
+    ///
+    /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+    fn rounds_tabs(&self) -> bool {
+        let uses = self.resolved.uses;
+        uses.clears && uses.fixtures == KeepsClear::Planned
     }
 
     /// Its tool held over the setup's fixtures as its moves keep clear of
@@ -786,7 +815,8 @@ impl Target {
     }
 }
 
-/// An operation's passes, worked out and put in order, its tabs on them: ready
+/// An operation's passes, worked out and put in order, lifted over the
+/// setup's tabs where they do not plan round them: ready
 /// to be linked over the material and cut into it, and kept with its result,
 /// for a later run to link again over other material
 /// ([`Plan::Relink`](super::Plan::Relink)).
@@ -809,15 +839,6 @@ pub struct Planned {
     /// What the setup's fixtures made it leave, for each that made it leave
     /// anything.
     fixtures: Vec<LeftBy>,
-    /// Where its tabs are, where it has any.
-    tabs: Option<TabPlaces>,
-}
-
-impl Planned {
-    /// Where its tabs are, where it has any.
-    pub(super) fn tab_places(&self) -> Option<&TabPlaces> {
-        self.tabs.as_ref()
-    }
 }
 
 /// `ordered`, an operation's passes, kept clear of the part and of `stock`,
@@ -949,7 +970,7 @@ pub(super) fn plan_operation(
     }
     left.retain(LeftBy::left_anything);
     let (ordered, order) = in_order(work, raw)?;
-    let (ordered, tabs) = tabbed(work, ordered, &mut warnings)?;
+    let ordered = over_the_tabs(work, ordered)?;
     let (ordered, smoothing) = smoothed(work, ordered)?;
     let (ordered, corners) = corners_slowed(work, ordered)?;
     indexed(name, &ordered)?;
@@ -962,7 +983,6 @@ pub(super) fn plan_operation(
         smoothing,
         corners,
         fixtures: left,
-        tabs,
     })
 }
 
@@ -1117,65 +1137,24 @@ fn over_an_area(own: &Own) -> bool {
     )
 }
 
-/// `ordered` with the operation's tabs on it, where it asks for them, and
-/// where they are. Tabs are another Toolpath -> Toolpath transform, on the
-/// order used, before linking: the linker cuts the passes into the material
-/// as it links them, so it plans round the tabs left standing. Only a
-/// strategy that cuts loops has them.
-fn tabbed(
-    work: &Work<'_>,
-    ordered: Toolpath,
-    warnings: &mut Vec<String>,
-) -> Result<(Toolpath, Option<TabPlaces>), RunError> {
-    let (name, r) = (work.name, work.resolved);
-    let Some(tabs) = r.passes.tabs else {
-        return Ok((ordered, None));
-    };
-    let params = TabParams {
-        tabs,
+/// `ordered` with every move that would cut into one of the setup's tabs
+/// lifted over it, where the operation does not plan round them already
+/// ([`Work::rounds_tabs`]): another `Toolpath -> Toolpath` transform, on the
+/// order used, before linking, so that the linker, which cuts the passes into
+/// the material as it links them, plans round the tabs left standing. A
+/// drill's holes are not lifted: a hole is drilled whole or not at all.
+fn over_the_tabs(work: &Work<'_>, ordered: Toolpath) -> Result<Toolpath, RunError> {
+    let r = work.resolved;
+    if work.tabs.is_empty() || work.rounds_tabs() || matches!(r.own, Own::Drill { .. }) {
+        return Ok(ordered);
+    }
+    let params = LiftParams {
+        bars: work.tabs.bars(),
         tool_radius: work.tool.cutter_radius(),
         plunge_feed: r.feeds.plunge,
     };
-    let (tabbed, report, places) = add_tabs(&ordered, &params).map_err(in_op(name))?;
-    if report.tabs == 0 {
-        warnings.push(
-            "No tabs are made, as no closed loop at the deepest level has room for one.".into(),
-        );
-    } else if report.too_short > 0 {
-        warnings.push(format!(
-            "{} at the deepest level too short for a tab.",
-            many(report.too_short, "loop is", "loops are")
-        ));
-    }
-    Ok((tabbed, places))
-}
-
-/// What tabs at `places` hold in `stock`, the stock as it stands before the
-/// operation that leaves them cuts: under each one's top, the stock standing
-/// above `bottom`, the stock's bottom, in the column at its middle. Less
-/// than asked where the cut goes below the stock's bottom, or where the
-/// stock is thinner than its block there, an earlier setup having cut it
-/// from the other side or an earlier operation down past the tab's top.
-pub(super) fn tabs_held(places: &TabPlaces, stock: &Stock, bottom: f64) -> TabsHeld {
-    let field = stock.top();
-    let (origin, pitch) = (field.origin(), field.pitch());
-    let cell = |v: f64, o: f64, n: u32| {
-        let i = ((v - o) / pitch).round();
-        (i >= 0.0 && i < f64::from(n)).then(|| cell_index(i, n))
-    };
-    let held = places
-        .centres
-        .iter()
-        .map(|c| {
-            let at = cell(c.x, origin.x, field.nx()).zip(cell(c.y, origin.y, field.ny()));
-            let held = at.map_or(0.0, |(ix, iy)| stock.standing(ix, iy, bottom, places.top));
-            ([c.x, c.y], held)
-        })
-        .collect();
-    TabsHeld {
-        asked: places.height,
-        held,
-    }
+    let (lifted, _) = lift_over(&ordered, &params).map_err(in_op(work.name))?;
+    Ok(lifted)
 }
 
 /// `ordered` smoothed, where the operation asks it, and what smoothing did.
@@ -1843,15 +1822,10 @@ pub(super) fn cut_operation(
         smoothing,
         corners,
         fixtures,
-        tabs: _,
     } = &**planned;
     let (passes, travel_saved, smoothing, corners) = (*passes, *travel_saved, *smoothing, *corners);
     let mut detail = detail.clone();
     let mut warnings = warnings.clone();
-    // What its tabs hold in the stock as it stands now.
-    let tabs = planned
-        .tab_places()
-        .map(|places| tabs_held(places, stock, work.heights.stock_bottom));
 
     // The rest of the tool kept clear of the part and the material as the
     // operation asks, before the passes are linked.
@@ -1989,7 +1963,6 @@ pub(super) fn cut_operation(
         engagement,
         plunges,
         fixtures: fixtures.clone(),
-        tabs,
         // The rest is the operation's own: its name, strategy, tool and what
         // it resolved to.
         ..result_of(
@@ -2349,7 +2322,6 @@ fn result_of(
         engagement: None,
         plunges: None,
         fixtures: Vec::new(),
-        tabs: None,
         resolved: r.cloned(),
     }
 }

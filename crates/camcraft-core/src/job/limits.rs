@@ -99,6 +99,18 @@ pub mod part {
     pub const GAP: Range = Range::AT_LEAST_ZERO;
 }
 
+/// A layout's tabs' ([`Tabs`](super::Tabs)).
+pub mod tabs {
+    use super::*;
+
+    /// How wide each is along a part's outline, mm.
+    pub const WIDTH: Range = Range::POSITIVE;
+    /// How far above the stock's bottom its top is, mm.
+    pub const HEIGHT: Range = Range::POSITIVE;
+    /// About how far apart they are round an outline, mm.
+    pub const SPACING: Range = Range::POSITIVE;
+}
+
 /// A stock's material's.
 pub mod material {
     use super::*;

@@ -45,6 +45,7 @@ fn on_a_sheet(size: [f64; 3]) -> Job {
             material: None,
             spec: StockSpec::Arranged(Arranged::new(size)),
         }],
+        tabs: None,
     }];
     let setup = &mut job.setups[0];
     setup.places[0].layout = "sheet".into();

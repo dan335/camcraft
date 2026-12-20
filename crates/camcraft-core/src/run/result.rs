@@ -268,10 +268,6 @@ pub struct OperationResult {
     ///
     /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
     pub fixtures: Vec<LeftBy>,
-    /// What its tabs hold, where it has any: read in the stock as it stood
-    /// before it cut, so a block cut thinner from the other side, or a cut
-    /// that goes below the stock's bottom, is seen.
-    pub tabs: Option<TabsHeld>,
     /// Every value its run used, as it resolved them for its tool on the
     /// machine it was generated for ([`Operation::resolve`]): what a check or
     /// a figure of it reads, rather than the operation's settings and its own
@@ -281,16 +277,30 @@ pub struct OperationResult {
     pub resolved: Option<Resolved>,
 }
 
-/// What an operation's tabs hold ([`crate::path::tabs`]).
+/// What a setup's tabs hold when it is cut ([`crate::path::tabs`],
+/// [decision 0120]).
+///
+/// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
 #[derive(Debug, Clone, PartialEq)]
 pub struct TabsHeld {
-    /// The height asked of them, from the cut's floor, in millimetres.
+    /// Each tab, outline by outline round the part.
+    pub tabs: Vec<TabHeld>,
+    /// How many of the outlines that were to have tabs were too short for
+    /// any.
+    pub too_short: u64,
+}
+
+/// What one tab holds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TabHeld {
+    /// Where it is read, seen from above: out from the part's outline, where
+    /// the cut that frees the part goes.
+    pub at: [f64; 2],
+    /// The height asked of it, from the stock's bottom, in millimetres.
     pub asked: f64,
-    /// Each tab, in the order they were put on: where it is centred, seen
-    /// from above, and how much stock stands under its top there, above the
-    /// stock's bottom, in the stock as it stood before the operation cut, in
-    /// millimetres.
-    pub held: Vec<([f64; 2], f64)>,
+    /// How much stock stands there above the stock's bottom and under its
+    /// top, in the stock as the setup leaves it, in millimetres.
+    pub held: f64,
 }
 
 /// What one of a setup's fixtures made an operation leave
@@ -438,6 +448,11 @@ pub struct SetupResult {
     /// the first of its keyframes is carried from what they left. Empty for
     /// one that started from fresh blocks.
     pub started_from: Vec<String>,
+    /// What the tabs its layouts ask for hold, in the stock as it leaves it
+    /// ([decision 0120]): `None` where none ask for any.
+    ///
+    /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+    pub tabs: Option<TabsHeld>,
 }
 
 /// What a setup left: its material when it was done, with what a later

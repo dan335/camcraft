@@ -8,7 +8,7 @@
 # Its stock's own bottom is the part's, so its facing has nothing to cut.
 # crates/camcraft-session/src/run/tests_standing.rs measures it.
 
-version = 5
+version = 6
 tolerance = 0.05
 
 [tools.flat-6]
@@ -30,6 +30,13 @@ path = "../step/ops_block.step"
 
 [[layout]]
 name = "board"
+
+# Tabs on the faced side the bottom setup rests on, which its cut-out
+# leaves (docs/decisions/0120-tabs-on-the-layout.md).
+[layout.tabs]
+width = 5.0
+height = 2.0
+spacing = 80.0
 
 [[layout.part]]
 model = "block"
@@ -95,11 +102,6 @@ offset = -0.2
 [setup.operation.passes]
 stepdown = 4.0
 feed = 1200.0
-
-[setup.operation.passes.tabs]
-width = 5.0
-height = 2.0
-spacing = 80.0
 
 [[output]]
 name = "router"

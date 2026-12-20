@@ -3,7 +3,7 @@ use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::setup::frame::{Axis, Orientation};
 
 const SAMPLE: &str = r#"
-version = 5
+version = 6
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -83,7 +83,7 @@ fn parses_a_complete_job() {
 #[test]
 fn defaults_fill_in_what_is_omitted() {
     let minimal = r#"
-version = 5
+version = 6
 [tools.t]
 kind = "ball"
 diameter = 6.0
@@ -468,7 +468,7 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 5\n", "version = 5\nunits = \"mm\"\n");
+    refused("version = 6\n", "version = 6\nunits = \"mm\"\n");
     // A model is a shape: where it stands is a part's.
     refused(
         "path = \"part.step\"\n",
@@ -1370,18 +1370,18 @@ fn every_strategy_says_how_it_keeps_clear_of_fixtures() {
 fn each_strategy_says_what_it_uses() {
     let parallel = StrategySpec::Parallel { angle: 0.0 }.uses();
     // Into material over a pass start, finishing plunges: it has no ramp.
-    assert!(parallel.lead_radius && !parallel.tabs && !parallel.ramp && !parallel.leads);
+    assert!(parallel.lead_radius && !parallel.ramp && !parallel.leads);
     let pocket = StrategySpec::Pocket {
         conventional: false,
     }
     .uses();
-    assert!(pocket.stepover && !pocket.tabs && pocket.ramp && !pocket.leads);
+    assert!(pocket.stepover && pocket.ramp && !pocket.leads);
     let profile = StrategySpec::Profile {
         side: ProfileSide::Outside,
         conventional: false,
     }
     .uses();
-    assert!(!profile.stepover && profile.tabs && profile.leads);
+    assert!(!profile.stepover && profile.leads);
     assert_eq!(profile.entries, [Entry::Helix, Entry::Plunge, Entry::Ramp]);
     // A pocket, 2D or 3D, goes down a helix by default.
     assert_eq!(pocket.entries, [Entry::Helix, Entry::Ramp, Entry::Plunge]);
@@ -1397,7 +1397,7 @@ fn each_strategy_says_what_it_uses() {
     assert_eq!(profile.stock_to_leave, Leave::Both);
     let drill = crate::testing::drilling(None).uses();
     assert_eq!(drill.stock_to_leave, Leave::None);
-    assert!(!drill.stepover && !drill.tabs && !drill.stay_down && !drill.ramp);
+    assert!(!drill.stepover && !drill.stay_down && !drill.ramp);
 }
 
 /// A V-bit finishes, but neither roughs in Z levels nor leaves stock.

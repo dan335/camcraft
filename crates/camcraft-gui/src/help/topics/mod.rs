@@ -40,6 +40,7 @@ pub mod feeds;
 pub mod fixtures;
 pub mod geometry;
 pub mod heights;
+pub mod layout;
 pub mod library;
 pub mod linking;
 pub mod machine;
@@ -61,6 +62,7 @@ pub fn named(id: &str) -> Option<&'static crate::help::Topic> {
         "fixtures" => fixtures::NAMED,
         "geometry" => geometry::NAMED,
         "heights" => heights::NAMED,
+        "layout" => layout::NAMED,
         "library" => library::NAMED,
         "linking" => linking::NAMED,
         "machine" => machine::NAMED,
@@ -86,6 +88,7 @@ mod tests {
             fixtures::ALL,
             geometry::ALL,
             heights::ALL,
+            layout::ALL,
             library::ALL,
             linking::ALL,
             machine::ALL,

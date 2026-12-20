@@ -333,6 +333,7 @@ pub fn table() -> Vec<Row> {
         size("Stock", "Sheet, X by Y by Z", SHEET),
         one("Stock", "Sheet spacing between parts", SHEET_SPACING),
         one("Stock", "Sheet border", SHEET_BORDER),
+        size("Layout", "Tabs, width by height by spacing", TABS),
         one("Clamp", "Clearance", FIXTURE_CLEARANCE),
         size("Clamp", "Box clamp, X by Y", CLAMP_BOX),
         one("Clamp", "Round clamp, diameter", CLAMP_ROUND),
@@ -363,7 +364,6 @@ pub fn table() -> Vec<Row> {
         one("Operation", "Shank clearance", SHANK_CLEARANCE),
         one("Operation", "Holder clearance", HOLDER_CLEARANCE),
         one("Operation", "Safe distance", SAFE_DISTANCE),
-        size("Operation", "Tabs, width by height by spacing", TABS),
         one("Operation", "Adaptive lift height", LIFT_HEIGHT),
         one(
             "Operation",

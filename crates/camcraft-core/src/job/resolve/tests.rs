@@ -618,7 +618,6 @@ fn the_record_writes_every_setting() {
             .map(|(_, v)| v.as_str())
             .unwrap_or_else(|| panic!("no row {key} in {rows:?}"))
     };
-    assert_eq!(get("passes.tabs"), "none");
     assert_eq!(get("own"), "Spiral");
     assert_eq!(get("own.centre"), "AreasMiddle");
     assert_eq!(get("own.outer_radius"), "WholeArea");

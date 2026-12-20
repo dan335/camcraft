@@ -190,6 +190,17 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
   than the last one ended, a short steep step, as on `ops_3d`'s ramp
   regression tests near X-20.2 Y-9.3. Safe, but not smooth; main has it too.
 
+## Found 2026-12-19 with tabs on the layout, for later
+
+Decision 0120 has the design.
+
+- **Formulas in a layout's tabs.** Tab width, height and spacing were
+  an operation's settings and took formulas; a layout has no formulas of
+  its own yet, so they take plain numbers.
+- **Tabs placed by hand**, beside the evenly spaced ones.
+- **A margin round a tab for the finish.** The clearings cut right up to a
+  tab; a finish then rides over it, so nothing is left on its sides.
+
 ## Foundational changes
 
 From an audit of the whole code on 2026-11-21, asked for after Scallop's

@@ -1,197 +1,352 @@
-//! Tabs: bridges of material left standing across a cut, so what the cut frees
-//! stays held.
+//! Tabs: bridges of stock left standing between a layout's parts and the
+//! stock round them, so a part cut free stays held ([decision 0120]).
 //!
-//! # Any operation's
+//! # A layout's, for every operation
 //!
-//! Tabs are a `Toolpath -> Toolpath` transform, applied to a strategy's passes
-//! after they are ordered and before they are linked, and they know nothing of
-//! the strategy. They go on the closed loops cut at the operation's deepest level,
-//! which for a profile is each ring that cuts through. Every cutting move that
-//! passes over a tab below its top, at any level, is lifted over it. Linking then
-//! plans around the tabs as it plans around anything else left standing, because
+//! A layout asks for tabs ([`Tabs`]); every setup that holds it places them
+//! on the outline of its parts, seen from above, in its own frame
+//! ([`place_on_ring`]), and every operation of the setup leaves them: a
+//! clearing plans its levels round each tab's solid ([`TabBar::mesh`]), as it
+//! plans round a fixture, and any other operation's cutting moves are lifted
+//! over them ([`lift_over`]), a `Toolpath -> Toolpath` transform applied after
+//! its passes are ordered and before they are linked. Linking then plans
+//! around the tabs as it plans around anything else left standing, because
 //! it cuts the passes into the material as it links them.
+//!
+//! # What a tab is
+//!
+//! A bar of stock `width` wide, square to the outline at its foot, running
+//! out from the part until it meets another part or leaves its block, so that
+//! it always reaches stock that is still held; it starts half its width
+//! inside the part, so that it meets a wall that leans away from it. It
+//! stands on the lowest stock left where it is, up to its `height`. Rectangular, its sides
+//! are upright, and a tool lifted over it steps straight up onto it and
+//! straight down off it at the plunge feed; triangular, its long sides lean
+//! at 45°, so the tool climbs onto it and ramps off.
 //!
 //! # Where they go
 //!
-//! Evenly round each loop, about `spacing` apart and at least two to a loop,
-//! starting half a gap from where the loop starts, so a pass never starts on one.
-//! A loop too short for two tabs clear of its start gets one; too short for that,
-//! none.
+//! Evenly round each outline, about `spacing` apart and at least two to an
+//! outline, the first half a gap from where the outline starts. An outline
+//! too short for one tab twice its width long gets none.
 //!
-//! # What they are
-//!
-//! A tab is centred on a point of the loop the tool's centre follows, `width` of
-//! material wide along the cut and `height` above its floor. The tool's centre is
-//! kept its radius clear of the material on either side, so it rides over a disc
-//! `width` plus the tool's diameter across. Rectangular, it steps straight up
-//! onto the tab and straight down off it at the plunge feed; triangular, it
-//! climbs and descends at 45°, so the tab is `width` wide at its top and wider
-//! below.
+//! [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
 
-use camcraft_geom::arc::{Arc, turn};
-use glam::{DVec2, DVec3, dvec3};
+use camcraft_geom::arc::Arc;
+use camcraft_geom::mesh::{MeshError, TriMesh};
+use glam::{DVec2, DVec3, dvec2, dvec3};
 
-use crate::cutter::dropcutter::segment_in_disc;
 use crate::job::{TabShape, Tabs};
 use crate::path::toolpath::{
-    Join, Lay, Move, MoveKind, MoveRole, PLUNGE_RATIO, Toolpath, ToolpathError, steep,
-    turns_about_z,
+    Move, MoveKind, MoveRole, PLUNGE_RATIO, Toolpath, ToolpathError, steep, turns_about_z,
 };
 
-/// How closely a loop's arcs are followed when measuring along it, and an arc
-/// that does not turn about Z is followed when lifted over a tab, in millimetres.
+/// How closely an arc that does not turn about Z is followed when lifted over
+/// a tab, in millimetres.
 const FOLLOW: f64 = 1.0e-3;
 
-/// Tabs to put on a path, and the tool that cuts round them.
+/// How close to its foot along its way out a part met again is taken for
+/// the outline it starts on, in millimetres.
+const OWN_WALL: f64 = 1.0e-3;
+
+/// One tab, in a setup's frame: a bar of stock square to a part's outline.
+///
+/// Seen from above it is the rectangle from `back` behind its foot to
+/// `length` past it along `out`, and `half_width` either side; it stands
+/// from `bottom` to `top`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TabParams {
-    /// The tabs asked for.
-    pub tabs: Tabs,
+pub struct TabBar {
+    /// Where its middle meets the part's outline, seen from above.
+    pub foot: DVec2,
+    /// The way it runs out from the part: a unit vector.
+    pub out: DVec2,
+    /// How far into the part it starts, behind its foot.
+    pub back: f64,
+    /// How far out from the part it runs, past its foot.
+    pub length: f64,
+    /// Half its width, across `out`.
+    pub half_width: f64,
+    /// Where it stands from: the lowest stock where it is.
+    pub bottom: f64,
+    /// Where its top is.
+    pub top: f64,
+    /// Upright or leaning sides.
+    pub shape: TabShape,
+}
+
+impl TabBar {
+    /// How far `q` is from it, seen from above: nought within it.
+    pub fn distance(&self, q: DVec2) -> f64 {
+        let d = q - self.foot;
+        let u = d.dot(self.out);
+        let v = d.dot(self.out.perp());
+        let du = (-self.back - u).max(u - self.length).max(0.0);
+        let dv = (v.abs() - self.half_width).max(0.0);
+        du.hypot(dv)
+    }
+
+    /// The height asked of it, from where it stands.
+    pub fn height(&self) -> f64 {
+        self.top - self.bottom
+    }
+
+    /// Where the stock it holds is read, seen from above: out from the part
+    /// by its width, or half its length where it is shorter, where the cut
+    /// that frees the part goes.
+    pub fn middle(&self) -> DVec2 {
+        self.foot + self.out * (2.0 * self.half_width).min(0.5 * self.length)
+    }
+
+    /// How high it holds up the centre of a tool `radius` round at `q`,
+    /// kept that far from its stock, where it holds it up at all: its top
+    /// within `radius` of it, and down its flank at 45° past that where it is
+    /// triangular. The tool is taken as flat whatever its shape, which a
+    /// round end can only ride higher than.
+    fn lifts(&self, q: DVec2, radius: f64) -> Option<f64> {
+        let d = self.distance(q);
+        match self.shape {
+            TabShape::Rectangular => (d <= radius + 1e-9).then_some(self.top),
+            TabShape::Triangular => Some(self.top - (d - radius).max(0.0)),
+        }
+    }
+
+    /// Its least corner and its greatest, seen from above.
+    fn bounds(&self) -> (DVec2, DVec2) {
+        let corners = self.corners(self.half_width);
+        let lo = corners
+            .iter()
+            .copied()
+            .reduce(DVec2::min)
+            .unwrap_or(self.foot);
+        let hi = corners
+            .iter()
+            .copied()
+            .reduce(DVec2::max)
+            .unwrap_or(self.foot);
+        (lo, hi)
+    }
+
+    /// Its four corners seen from above, `half` either side of its middle
+    /// line: behind its foot on the right, then round anticlockwise.
+    fn corners(&self, half: f64) -> [DVec2; 4] {
+        let (a, b) = (
+            self.foot - self.out * self.back,
+            self.foot + self.out * self.length,
+        );
+        let side = self.out.perp() * half;
+        [a - side, b - side, b + side, a + side]
+    }
+
+    /// Its solid as a closed mesh, for a clearing to plan round: a box, or,
+    /// triangular, a bar whose long sides lean out at 45° to the stock's
+    /// bottom.
+    pub fn mesh(&self) -> Result<TriMesh, MeshError> {
+        let foot_half = match self.shape {
+            TabShape::Rectangular => self.half_width,
+            TabShape::Triangular => self.half_width + self.height(),
+        };
+        let low = self
+            .corners(foot_half)
+            .map(|c| dvec3(c.x, c.y, self.bottom));
+        let high = self
+            .corners(self.half_width)
+            .map(|c| dvec3(c.x, c.y, self.top));
+        let vertices = low.into_iter().chain(high).collect();
+        // Bottom, top, then the four sides, each wound outward.
+        let triangles = vec![
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+        ];
+        TriMesh::new(vertices, triangles)
+    }
+}
+
+/// The tabs `tabs` asks for on `ring`, a closed outline of a part seen from
+/// above with the part on its left, standing from `bottom`; `None` where it
+/// is too short for any. Each runs out, square to the outline at its foot,
+/// as far as `reach` says for a bar from that foot that way.
+///
+/// Square is taken across its width: the way from the outline a width before
+/// its foot to the outline a width after, or a quarter of the way round a
+/// short outline, turned to the right. So a corner or a ragged edge leans it
+/// no further than its neighbours do.
+pub fn place_on_ring(
+    ring: &[DVec2],
+    tabs: &Tabs,
+    bottom: f64,
+    reach: impl Fn(DVec2, DVec2) -> f64,
+) -> Option<Vec<TabBar>> {
+    let closed: Vec<DVec2> = ring.iter().chain(ring.first()).copied().collect();
+    let length: f64 = closed
+        .iter()
+        .zip(closed.iter().skip(1))
+        .map(|(a, b)| a.distance(*b))
+        .sum();
+    // Each tab clear of the next, and of the outline's start.
+    let fit = (length / (2.0 * tabs.width)).floor();
+    let wanted = (length / tabs.spacing).ceil().max(2.0);
+    let n = wanted.min(fit);
+    if n < 1.0 || !length.is_finite() {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = n as u32;
+    let at = |s: f64| along(&closed, s.rem_euclid(length));
+    let across = tabs.width.min(length / 4.0);
+    let bars = (0..count)
+        .filter_map(|k| {
+            let s = (f64::from(k) + 0.5) * length / n;
+            let foot = at(s)?;
+            let across = at(s + across)? - at(s - across)?;
+            // The part is on the left: out is to the right.
+            let out = dvec2(across.y, -across.x).try_normalize()?;
+            Some(TabBar {
+                foot,
+                out,
+                back: tabs.width / 2.0,
+                length: reach(foot, out).max(0.0),
+                half_width: tabs.width / 2.0,
+                bottom,
+                top: bottom + tabs.height,
+                shape: tabs.shape,
+            })
+        })
+        .collect();
+    Some(bars)
+}
+
+/// How far a ray from `from` along `way` goes before it meets any of
+/// `rings`' edges, past a micron from its start: `f64::INFINITY` where it
+/// meets none.
+pub fn ray_to_rings<'r>(
+    from: DVec2,
+    way: DVec2,
+    rings: impl IntoIterator<Item = &'r [DVec2]>,
+) -> f64 {
+    let mut nearest = f64::INFINITY;
+    for ring in rings {
+        let next = ring.iter().cycle().skip(1);
+        for (&a, &b) in ring.iter().zip(next) {
+            let e = b - a;
+            let denom = way.perp_dot(e);
+            if denom.abs() < 1e-15 {
+                continue;
+            }
+            let w = a - from;
+            let t = w.perp_dot(e) / denom;
+            let s = w.perp_dot(way) / denom;
+            if t > OWN_WALL && (-1e-12..=1.0 + 1e-12).contains(&s) {
+                nearest = nearest.min(t);
+            }
+        }
+    }
+    nearest
+}
+
+/// How far a ray from `from` along `way` goes inside the box from `lo` to
+/// `hi` before it leaves it: nought where it starts outside it.
+pub fn ray_out_of_box(from: DVec2, way: DVec2, (lo, hi): (DVec2, DVec2)) -> f64 {
+    if from.cmplt(lo).any() || from.cmpgt(hi).any() {
+        return 0.0;
+    }
+    let exit = |p: f64, d: f64, lo: f64, hi: f64| {
+        if d > 1e-15 {
+            (hi - p) / d
+        } else if d < -1e-15 {
+            (lo - p) / d
+        } else {
+            f64::INFINITY
+        }
+    };
+    exit(from.x, way.x, lo.x, hi.x).min(exit(from.y, way.y, lo.y, hi.y))
+}
+
+/// The point `s` millimetres along the closed polyline `closed`, whose first
+/// point is repeated at its end.
+fn along(closed: &[DVec2], s: f64) -> Option<DVec2> {
+    let mut left = s;
+    for (&a, &b) in closed.iter().zip(closed.iter().skip(1)) {
+        let l = a.distance(b);
+        if l >= left && l > 0.0 {
+            return Some(a + (b - a) * (left / l));
+        }
+        left -= l;
+    }
+    closed.last().copied()
+}
+
+/// Tabs to lift a path over, and the tool that rides over them.
+#[derive(Debug, Clone, Copy)]
+pub struct LiftParams<'b> {
+    /// The tabs.
+    pub bars: &'b [TabBar],
     /// The radius of the tool, in millimetres.
     pub tool_radius: f64,
     /// Feed for stepping down off a rectangular tab, in mm/min.
     pub plunge_feed: f64,
 }
 
-/// What putting tabs on a path did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct TabReport {
-    /// Loops given tabs.
-    pub loops: u64,
-    /// Tabs in all.
-    pub tabs: u64,
-    /// Loops too short for any.
-    pub too_short: u64,
-}
-
-/// Where a path's tabs are: each centred on a point of the loop the tool's
-/// centre follows, and how high their tops are. The stock standing under a
-/// top is what the tab holds.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TabPlaces {
-    /// Where each is centred, seen from above, in the order they were put on.
-    pub centres: Vec<DVec2>,
-    /// How high their tops are: the deepest cut, and the height asked.
-    pub top: f64,
-    /// The height asked of them, from the deepest cut.
-    pub height: f64,
-}
-
-/// The tabs on a path: where each is, and the shape and height they share.
-#[derive(Debug, Clone, PartialEq)]
-struct TabField {
-    /// Where each is centred, on the loop the tool's centre follows, in the
-    /// order they were put on.
-    centres: Vec<DVec2>,
-    /// How high their tops are.
-    top: f64,
-    /// Their shape.
-    shape: TabShape,
-    /// How far either side of a tab's middle its top holds the tool's centre
-    /// up: half its width, and the tool's radius.
-    half: f64,
-}
-
-/// `path` with tabs on the closed loops of its deepest cut, and every cutting
-/// move over one lifted onto it; what was done, and where the tabs are,
-/// where there are any.
-pub fn add_tabs(
-    path: &Toolpath,
-    p: &TabParams,
-) -> Result<(Toolpath, TabReport, Option<TabPlaces>), ToolpathError> {
-    let mut report = TabReport::default();
-    let Some(deepest) = path
-        .moves()
-        .iter()
-        .filter(|m| m.role == MoveRole::Cut)
-        .map(|m| m.to.z)
-        .reduce(f64::min)
-    else {
-        return Ok((path.clone(), report, None));
-    };
-    let half = p.tabs.width / 2.0 + p.tool_radius;
-    // How far from its centre a tab lifts the tool: its flank runs out a height
-    // further when triangular.
-    let reach = match p.tabs.shape {
-        TabShape::Rectangular => half,
-        TabShape::Triangular => half + p.tabs.height,
-    };
-    let top = deepest + p.tabs.height;
-    let mut centres = Vec::new();
-    for ring in loops(path, deepest) {
-        let length: f64 = ring
-            .iter()
-            .zip(ring.iter().skip(1))
-            .map(|(a, b)| a.distance(*b))
-            .sum();
-        // Each tab clear of the loop's start, and of the next tab.
-        let fit = (length / (2.0 * reach)).floor();
-        let wanted = (length / p.tabs.spacing).ceil().max(2.0);
-        let n = wanted.min(fit);
-        if n < 1.0 {
-            report.too_short += 1;
-            continue;
-        }
-        report.loops += 1;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let count = n as u32;
-        for k in 0..count {
-            let s = (f64::from(k) + 0.5) * length / n;
-            if let Some(centre) = along(&ring, s) {
-                centres.push(centre);
-                report.tabs += 1;
-            }
-        }
+/// `path` with every move that would cut into a tab lifted over it, and how
+/// many of its cutting moves were: what an operation that does not plan
+/// round them does ([`TabBar`]).
+pub fn lift_over(path: &Toolpath, p: &LiftParams<'_>) -> Result<(Toolpath, u64), ToolpathError> {
+    if p.bars.is_empty() {
+        return Ok((path.clone(), 0));
     }
-    if centres.is_empty() {
-        return Ok((path.clone(), report, None));
-    }
-    let places = TabPlaces {
-        centres: centres.clone(),
-        top,
-        height: p.tabs.height,
-    };
-
-    let field = TabField {
-        centres,
-        top,
-        shape: p.tabs.shape,
-        half,
+    let field = Field {
+        bars: p.bars,
+        radius: p.tool_radius,
     };
     let mut out = Toolpath::new();
+    let mut lifted = 0;
     for (at, m) in path.steps() {
         match (m.role, at) {
             (MoveRole::Link, _) => {
-                let to = raised(m.to, field.height_at(m.to.truncate()));
+                let to = raised(m.to, field.height_at(m.to.truncate(), m.to.z));
                 out.push(Move { to, ..*m })?;
             }
-            // A lead runs on from the ring, towards the first tab or from the
-            // last, at the ring's depth: it rides over them as the cut does.
-            // A spiral's ramp onto the deepest level rides over them too.
-            (role, Some(from)) if role.along_the_work() => match m.kind {
-                MoveKind::Arc(a) if !turns_about_z(&a) => {
-                    // Not turning about Z, it is followed by its chords.
-                    let mut at = from;
-                    for q in m.chords(from, FOLLOW) {
-                        let piece = Move {
-                            to: q,
-                            kind: MoveKind::Linear,
-                            ..*m
-                        };
-                        field.over(&mut out, at, &piece, p.plunge_feed)?;
-                        at = q;
+            // A lead, a ramp or a plunge rides over them as the cut does.
+            (role, Some(from)) if role.along_the_work() => {
+                let before = out.moves().len();
+                match m.kind {
+                    MoveKind::Arc(a) if !turns_about_z(&a) => {
+                        // Not turning about Z, it is followed by its chords.
+                        let mut at = from;
+                        for q in m.chords(from, FOLLOW) {
+                            let piece = Move {
+                                to: q,
+                                kind: MoveKind::Linear,
+                                ..*m
+                            };
+                            field.over(&mut out, at, &piece, p.plunge_feed)?;
+                            at = q;
+                        }
                     }
+                    _ => field.over(&mut out, from, m, p.plunge_feed)?,
                 }
-                _ => field.over(&mut out, from, m, p.plunge_feed)?,
-            },
+                let made = out.moves().get(before..).unwrap_or_default();
+                if made.len() != 1 || made.first().map(|n| n.to) != Some(m.to) {
+                    lifted += 1;
+                }
+            }
             _ => out.push(*m)?,
         }
     }
     // Every pass is the one it was, lifted over the tabs: it closes where it
-    // did, a pass never starting on a tab, and is still cut at its level, the
-    // tabs being what is left standing on it.
+    // did, and is still cut at its level, the tabs being what is left
+    // standing on it.
     out.tell_as(path)?;
-    Ok((out, report, Some(places)))
+    Ok((out, lifted))
 }
 
 /// `p` lifted to `height`, if that is higher.
@@ -202,40 +357,39 @@ fn raised(p: DVec3, height: Option<f64>) -> DVec3 {
     }
 }
 
-impl TabField {
-    /// How high the tabs stand at `q`, where any does.
-    fn height_at(&self, q: DVec2) -> Option<f64> {
-        self.height_among(&self.centres, q)
+/// The tabs a tool of `radius` rides over.
+struct Field<'b> {
+    bars: &'b [TabBar],
+    radius: f64,
+}
+
+impl Field<'_> {
+    /// How high the tabs whose tops are above `z` hold the tool up at `q`,
+    /// where any does.
+    fn height_at(&self, q: DVec2, z: f64) -> Option<f64> {
+        let near: Vec<&TabBar> = self.bars.iter().filter(|b| b.top > z).collect();
+        self.height_among(&near, q)
     }
 
-    /// How high the tabs centred at `centres` stand at `q`, where any does.
-    fn height_among(&self, centres: &[DVec2], q: DVec2) -> Option<f64> {
-        centres
-            .iter()
-            .filter_map(|c| {
-                let d = c.distance(q);
-                match self.shape {
-                    TabShape::Rectangular => (d <= self.half + 1e-9).then_some(self.top),
-                    TabShape::Triangular => Some(self.top - (d - self.half).max(0.0)),
-                }
-            })
+    /// How high `near` hold the tool up at `q`, where any does.
+    fn height_among(&self, near: &[&TabBar], q: DVec2) -> Option<f64> {
+        near.iter()
+            .filter_map(|b| b.lifts(q, self.radius))
             .reduce(f64::max)
     }
 
-    /// The tabs' centres near enough the box from `lo` to `hi`, seen from above,
-    /// to reach into it from `reach` away, in the order they were put on.
-    fn near(&self, lo: DVec2, hi: DVec2, reach: f64) -> Vec<DVec2> {
-        let (lo, hi) = (lo - DVec2::splat(reach), hi + DVec2::splat(reach));
-        self.centres
-            .iter()
-            .copied()
-            .filter(|c| c.cmpge(lo).all() && c.cmple(hi).all())
-            .collect()
+    /// How far from a tab, seen from above, it lifts the tool when the tool
+    /// is as low as `lowest`: its flank runs out further when triangular.
+    fn foot(&self, bar: &TabBar, lowest: f64) -> f64 {
+        match bar.shape {
+            TabShape::Rectangular => self.radius,
+            TabShape::Triangular => self.radius + (bar.top - lowest).max(0.0),
+        }
     }
 
     /// Move `m`, from `from`, lifted over any tab it crosses below its top.
-    /// Where it steps down off a rectangular tab, that step is a plunge. An arc,
-    /// which turns about Z, is cut into arcs between the tabs' edges.
+    /// Where it steps down off a rectangular tab, that step is a plunge. An
+    /// arc, which turns about Z, is cut into arcs between the tabs' edges.
     fn over(
         &self,
         out: &mut Toolpath,
@@ -244,40 +398,44 @@ impl TabField {
         plunge_feed: f64,
     ) -> Result<(), ToolpathError> {
         let lowest = from.z.min(m.to.z);
-        // Nowhere below the tabs' tops, it passes over them as it is.
-        if lowest >= self.top {
-            return out.push(*m);
-        }
-        // How far from its middle a tab lifts the tool this low: its flank runs
-        // out further when triangular.
-        let foot = match self.shape {
-            TabShape::Rectangular => self.half,
-            TabShape::Triangular => self.half + (self.top - lowest),
-        };
-        // Only a tab that far from the move reaches it: the rest are passed
-        // by, lower than it everywhere along it.
-        let reach = foot + 1e-6;
-        let near = match m.kind {
+        // The tabs whose tops are above it somewhere, and near enough it, seen
+        // from above, to reach it: the rest are passed by.
+        let (lo, hi) = match m.kind {
             MoveKind::Linear => {
                 let (a, b) = (from.truncate(), m.to.truncate());
-                self.near(a.min(b), a.max(b), reach)
+                (a.min(b), a.max(b))
             }
             MoveKind::Arc(a) if turns_about_z(&a) => {
                 let (c, r) = (a.centre.truncate(), DVec2::splat(a.radius(from)));
-                self.near(c - r, c + r, reach)
+                (c - r, c + r)
             }
-            MoveKind::Arc(_) => self.centres.clone(),
+            MoveKind::Arc(_) => (DVec2::splat(f64::NEG_INFINITY), DVec2::splat(f64::INFINITY)),
         };
+        let near: Vec<&TabBar> = self
+            .bars
+            .iter()
+            .filter(|b| b.top > lowest)
+            .filter(|b| {
+                let reach = DVec2::splat(self.foot(b, lowest) + 1e-6);
+                let (blo, bhi) = b.bounds();
+                (blo - reach).cmple(hi).all() && (bhi + reach).cmpge(lo).all()
+            })
+            .collect();
+        if near.is_empty() {
+            return out.push(*m);
+        }
         let lift = |q: DVec2| self.height_among(&near, q);
-        // Where along the move a tab's foot, the edge of its top, or its middle
-        // is: the only places the height over it bends. A triangular tab's
-        // flank crossed off its middle bends smoothly, so it is sampled too.
+        let span = m.length(from);
+        let point = |t: f64| m.point_at(from, t);
+        // Where along the move a tab's foot, the edge of its top, or the
+        // nearest point to it is: the only places the height over it bends,
+        // but down a triangular tab's flank, which is sampled.
         let mut ts: Vec<f64> = Vec::new();
-        for &centre in &near {
-            let feet = crossings(from, m, centre, foot);
-            // Where the move is within the tab's foot, from the first crossing (or
-            // its start, if it starts within) to the last (or its end).
-            let within = |f: f64| m.point_at(from, f).truncate().distance(centre) < foot;
+        for bar in &near {
+            let distance = |t: f64| bar.distance(point(t).truncate());
+            let foot = self.foot(bar, lowest);
+            let feet = crossings(&distance, foot, span, self.radius.min(bar.half_width));
+            let within = |t: f64| distance(t) < foot;
             let t0 = if within(0.0) {
                 Some(0.0)
             } else {
@@ -291,25 +449,31 @@ impl TabField {
             let (Some(t0), Some(t1)) = (t0, t1) else {
                 continue;
             };
-            ts.extend(feet);
-            ts.extend(nearest(from, m, centre));
-            ts.extend(crossings(from, m, centre, self.half));
-            if self.shape == TabShape::Triangular {
+            ts.extend(&feet);
+            ts.extend(crossings(
+                &distance,
+                self.radius,
+                span,
+                self.radius.min(bar.half_width),
+            ));
+            ts.push(nearest(&distance, t0, t1));
+            if bar.shape == TabShape::Triangular {
                 for k in 1..8 {
                     ts.push(t0 + (t1 - t0) * f64::from(k) / 8.0);
                 }
             }
         }
         ts.retain(|t| *t > 1e-9 && *t < 1.0 - 1e-9);
-        if ts.is_empty() && lift(m.to.truncate()).is_none_or(|h| h <= m.to.z) {
+        if ts.is_empty()
+            && lift(from.truncate()).is_none_or(|h| h <= from.z)
+            && lift(m.to.truncate()).is_none_or(|h| h <= m.to.z)
+        {
             return out.push(*m);
         }
         ts.sort_by(f64::total_cmp);
         ts.dedup_by(|x, y| (*x - *y).abs() < 1e-9);
         ts.push(1.0);
 
-        let span = m.length(from);
-        let point = |t: f64| m.point_at(from, t);
         let mut at = from;
         let mut done = 0.0;
         for t in ts {
@@ -359,154 +523,55 @@ impl TabField {
     }
 }
 
-/// Where along move `m`, from `from`, as fractions of it, it is exactly `r`
-/// from `c` seen from above: its crossings of that circle, in order.
-fn crossings(from: DVec3, m: &Move, c: DVec2, r: f64) -> Vec<f64> {
-    match m.kind {
-        MoveKind::Linear if r <= 0.0 => Vec::new(),
-        MoveKind::Linear => segment_in_disc(from.truncate(), m.to.truncate(), c, r, 1e-18)
-            .map(|(t0, t1)| vec![t0, t1])
-            .unwrap_or_default(),
-        MoveKind::Arc(a) => arc_crossings(from, &a, c, r),
-    }
-}
-
-/// Where along a level arc from `from`, as fractions of it, it is `r` from `c`.
-fn arc_crossings(from: DVec3, a: &Arc, c: DVec2, r: f64) -> Vec<f64> {
-    let centre = a.centre.truncate();
-    let radius = a.radius(from);
-    let d = c.distance(centre);
-    if r <= 0.0 || d < 1e-12 || d > radius + r || d < (radius - r).abs() {
-        return Vec::new();
-    }
-    let along = (radius * radius - r * r + d * d) / (2.0 * d);
-    let h = (radius * radius - along * along).max(0.0).sqrt();
-    let u = (c - centre) / d;
-    let mid = centre + u * along;
-    let mut ts: Vec<f64> = [mid + u.perp() * h, mid - u.perp() * h]
-        .into_iter()
-        .filter_map(|p| fraction_at(from, a, p))
-        .collect();
-    ts.sort_by(f64::total_cmp);
-    ts
-}
-
-/// How far round a level arc from `from` it passes over `p`, seen from above,
-/// as a fraction of it, if it does.
-fn fraction_at(from: DVec3, a: &Arc, p: DVec2) -> Option<f64> {
-    let centre = a.centre.truncate();
-    let (r0, v) = (from.truncate() - centre, p - centre);
-    // Counter-clockwise seen from above, whichever way up the axis is.
-    let mut angle = turn(r0, v) * a.axis.z.signum();
-    let tau = std::f64::consts::TAU;
-    if a.sweep > 0.0 {
-        angle = angle.rem_euclid(tau);
-    } else {
-        angle = -(-angle).rem_euclid(tau);
-    }
-    let t = angle / a.sweep;
-    (0.0..=1.0).contains(&t).then_some(t)
-}
-
-/// The fraction along move `m`, from `from`, nearest `c` seen from above.
-fn nearest(from: DVec3, m: &Move, c: DVec2) -> Option<f64> {
-    match m.kind {
-        MoveKind::Linear => Some(closest(from.truncate(), m.to.truncate(), c)),
-        MoveKind::Arc(a) => {
-            let centre = a.centre.truncate();
-            (c.distance(centre) > 1e-12)
-                .then(|| fraction_at(from, &a, centre + (c - centre).normalize() * a.radius(from)))
-                .flatten()
-        }
-    }
-}
-
-/// The fraction along the segment from `a` to `b` nearest `c`.
-fn closest(a: DVec2, b: DVec2, c: DVec2) -> f64 {
-    let d = b - a;
-    let l = d.dot(d);
-    if l < 1e-18 {
-        0.0
-    } else {
-        ((c - a).dot(d) / l).clamp(0.0, 1.0)
-    }
-}
-
-/// The closed loops cut at `deepest`, each as its points seen from above, the
-/// first repeated at the end. Leads on and off a loop are not part of it.
-///
-/// A pass told it is a closed ring at a level is one loop, its cuts, where
-/// that level is the deepest; told it is at a level and open, or at another
-/// level, it has none. Of any other pass, as one told nothing or a profile's
-/// spiral, which is at no one level though its last lap is at the deepest,
-/// each unbroken run of cuts all at the deepest that ends where it starts is
-/// a loop ([decision 0046]).
-///
-/// [decision 0046]: ../../../../docs/decisions/0046-passes-that-know-what-they-are.md
-fn loops(path: &Toolpath, deepest: f64) -> Vec<Vec<DVec2>> {
-    let at_level = |z: f64| (z - deepest).abs() < 1e-6;
+/// Where along a move `span` long, as fractions of it, `distance` crosses
+/// `level`, in order: found among samples no further apart than a fifth of
+/// `size`, the least width that can lie between two crossings, and each
+/// narrowed to a ten-millionth of a millimetre.
+fn crossings(distance: &dyn Fn(f64) -> f64, level: f64, span: f64, size: f64) -> Vec<f64> {
+    let step = (0.2 * size).max(1e-3);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = ((span / step).ceil() as usize).clamp(8, 1 << 16);
+    #[allow(clippy::cast_precision_loss)]
+    let t_at = |i: usize| i as f64 / n as f64;
     let mut out = Vec::new();
-    // Each pass from its link: whatever comes before the first link is no pass.
-    for pass in path.pass_list().filter(|p| p.way_in == Join::Open) {
-        let moves = [pass.join_moves, pass.body].concat();
-        match (pass.facts.closed, pass.facts.lay) {
-            (Some(true), Some(Lay::AtLevel(z))) => {
-                if at_level(z)
-                    && let Some((start, cuts)) = cut_runs(&moves).next()
-                {
-                    out.push(ring(start, cuts));
+    let mut prev = (0.0, distance(0.0) - level);
+    for i in 1..=n {
+        let t = t_at(i);
+        let g = distance(t) - level;
+        if (prev.1 < 0.0) != (g < 0.0) {
+            let (mut a, mut b) = (prev.0, t);
+            let below = prev.1 < 0.0;
+            while (b - a) * span > 1e-7 {
+                let mid = 0.5 * (a + b);
+                if (distance(mid) - level < 0.0) == below {
+                    a = mid;
+                } else {
+                    b = mid;
                 }
             }
-            (Some(false), Some(Lay::AtLevel(_))) => {}
-            _ => out.extend(cut_runs(&moves).filter_map(|(start, cuts)| {
-                let closes = cuts
-                    .last()
-                    .is_some_and(|c| c.to.truncate().distance(start.truncate()) < 1e-6);
-                let flat = at_level(start.z) && cuts.iter().all(|n| at_level(n.to.z));
-                (closes && flat).then(|| ring(start, cuts))
-            })),
+            out.push(0.5 * (a + b));
         }
+        prev = (t, g);
     }
     out
 }
 
-/// Each unbroken run of cuts in `pass`, from its link, and where the tool is
-/// when it starts: one lap of a ring, or each of a spiral's laps, one level
-/// to a lap.
-fn cut_runs(pass: &[Move]) -> impl Iterator<Item = (DVec3, &[Move])> {
-    pass.chunk_by(|a, b| (a.role == MoveRole::Cut) == (b.role == MoveRole::Cut))
-        .scan(None::<DVec3>, |at, run| {
-            let start = *at;
-            *at = run.last().map(|m| m.to);
-            Some((start, run))
-        })
-        .filter(|(_, run)| run.first().is_some_and(|m| m.role == MoveRole::Cut))
-        .filter_map(|(start, run)| Some((start?, run)))
-}
-
-/// The loop from `start` round `cuts`, seen from above: arcs by points close
-/// along them, so lengths along the loop are its own.
-fn ring(start: DVec3, cuts: &[Move]) -> Vec<DVec2> {
-    let mut ring = vec![start.truncate()];
-    let mut at = start;
-    for n in cuts {
-        ring.extend(n.chords(at, FOLLOW).iter().map(|p| p.truncate()));
-        at = n.to;
-    }
-    ring
-}
-
-/// The point `s` millimetres along `ring`.
-fn along(ring: &[DVec2], s: f64) -> Option<DVec2> {
-    let mut left = s;
-    for (&a, &b) in ring.iter().zip(ring.iter().skip(1)) {
-        let l = a.distance(b);
-        if l >= left && l > 0.0 {
-            return Some(a + (b - a) * (left / l));
+/// Where between `t0` and `t1` `distance` is least, as a fraction of the
+/// move: found by narrowing on the golden section, the distance along a
+/// straight move being convex.
+fn nearest(distance: &dyn Fn(f64) -> f64, t0: f64, t1: f64) -> f64 {
+    let g = 0.5 * (5.0_f64.sqrt() - 1.0);
+    let (mut a, mut b) = (t0, t1);
+    for _ in 0..80 {
+        let c = b - g * (b - a);
+        let d = a + g * (b - a);
+        if distance(c) < distance(d) {
+            b = d;
+        } else {
+            a = c;
         }
-        left -= l;
     }
-    ring.last().copied()
+    0.5 * (a + b)
 }
 
 #[cfg(test)]

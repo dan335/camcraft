@@ -41,11 +41,6 @@ pub struct Passes {
     /// Spindle speed; the tool's own when not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rpm: Option<u32>,
-    /// Tabs left across the deepest cut, to hold what it frees; none when not
-    /// given. Only a profile has them ([`Uses::tabs`](super::Uses::tabs),
-    /// [`crate::path::tabs`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tabs: Option<Tabs>,
     /// Passes along a pocket's walls with the side of the tool after each
     /// level is cleared, the clearing leaving them their stepovers; none when
     /// not given ([`Uses::finishing`](super::Uses::finishing)).
@@ -156,7 +151,6 @@ impl Default for Passes {
             stock_to_leave: StockToLeave::default(),
             max_cut_step: default_max_cut_step(),
             rpm: None,
-            tabs: None,
             finishing: None,
             smoothing: false,
             smoothing_tolerance: None,
@@ -293,62 +287,6 @@ default_number!(
     default_max_directional_change,
     is_default_max_directional_change = 25.0
 );
-
-/// Tabs: bridges of material left standing across the deepest cut, so a part cut
-/// free of its sheet stays held in it, placed by distance.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Tabs {
-    /// Square-sided, or with sides at 45°.
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub shape: TabShape,
-    /// Material left along the cut, at the tab's top, in millimetres.
-    pub width: f64,
-    /// How far above the cut's floor the tab's top is, in millimetres.
-    pub height: f64,
-    /// About how far apart they are round each loop, in millimetres: at least
-    /// two to a loop.
-    pub spacing: f64,
-}
-
-impl Default for Tabs {
-    /// Two sheet-sized tabs a foot apart, or so: 6 mm wide, 3 mm tall, every
-    /// 150 mm.
-    fn default() -> Self {
-        Self {
-            shape: TabShape::default(),
-            width: 6.0,
-            height: 3.0,
-            spacing: 150.0,
-        }
-    }
-}
-
-impl Tabs {
-    /// Tabs as the app starts them in a job in `unit`: as
-    /// [`Tabs::default`] in millimetres, round inch values in inches
-    /// ([`super::starting::TABS`]).
-    pub fn starting(unit: super::LengthUnit) -> Self {
-        let [width, height, spacing] = super::starting::TABS.of(unit);
-        Self {
-            shape: TabShape::default(),
-            width,
-            height,
-            spacing,
-        }
-    }
-}
-
-/// A tab's shape.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum TabShape {
-    /// Square-sided: the tool steps straight up onto it and straight down off it.
-    #[default]
-    Rectangular,
-    /// Sides at 45°: the tool climbs onto it and ramps off, never plunging.
-    Triangular,
-}
 
 fn default_stepover() -> f64 {
     1.0

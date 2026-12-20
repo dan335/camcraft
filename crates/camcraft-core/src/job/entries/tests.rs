@@ -66,7 +66,6 @@ fn probe_of(prefix: &str) -> &'static str {
         "passes." => "Its passes, given empty",
         "passes.stock_to_leave." => "Its stock to leave, given empty",
         "passes.holder." => "Its shank and holder clearance, given empty",
-        "passes.tabs." => "Its tabs",
         "passes.finishing." => "Its finishing passes, given empty",
         "passes.feed_optimization." => "Its feed optimisation, given empty",
         "linking." => "Its linking, given empty",
@@ -509,8 +508,9 @@ fn code_words(text: &str) -> BTreeSet<String> {
 
 /// docs/jobs.md's prose, its reference table left out, names every setting
 /// declared, so none goes undescribed: in code, by its place in the
-/// operation (`passes.tabs.width`), or by its own key where what it is part
-/// of is named in the same paragraph or block (`width` beside `tabs`).
+/// operation (`passes.finishing.passes`), or by its own key where what it is
+/// part of is named in the same paragraph or block (`passes` beside
+/// `finishing`).
 #[test]
 fn the_docs_name_every_setting() {
     let (_, text, begins, ends) = docs();

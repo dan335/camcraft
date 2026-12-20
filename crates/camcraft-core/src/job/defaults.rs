@@ -247,6 +247,10 @@ fn record() -> Record {
     );
     r.probe::<super::Layout>("A layout", "name = \"l\"");
     r.probe::<super::LayoutPart>("A layout's part", "model = \"m\"");
+    r.probe::<Tabs>(
+        "A layout's tabs",
+        "width = 6.0\nheight = 3.0\nspacing = 150.0",
+    );
     r.probe::<Transform>("A part's transform, given empty", "");
     r.probe::<super::Repeat>("A part's repeat, given empty", "");
     r.probe::<super::StockDef>("A stock", "name = \"s\"\nkind = \"around-models\"");
@@ -364,7 +368,6 @@ fn record() -> Record {
     r.probe::<Passes>("Its passes, given empty", "");
     r.probe::<StockToLeave>("Its stock to leave, given empty", "");
     r.probe::<HolderClearance>("Its shank and holder clearance, given empty", "");
-    r.probe::<Tabs>("Its tabs", "width = 6.0\nheight = 3.0\nspacing = 150.0");
     r.probe::<Finishing>("Its finishing passes, given empty", "");
     r.probe::<FeedOptimization>("Its feed optimisation, given empty", "");
     r.probe::<Linking>("Its linking, given empty", "");

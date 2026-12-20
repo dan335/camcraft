@@ -22,7 +22,7 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Option<&'a Finding> {
         .find(|f| f.code == code)
 }
 
-const TOOLS: &str = r#"version = 5
+const TOOLS: &str = r#"version = 6
 tolerance = 0.05
 
 [tools.flat-12]
@@ -203,6 +203,11 @@ passes = {{ stepover = 3.0, stepdown = 8.0, feed = 1500.0 }}
 /// A plate 60 by 40 by 12 mm cut out with tabs 2 mm high, its Bottom
 /// `bottom` from the stock's bottom, after `before`, the setups before it.
 fn plate(bottom: f64, before: &str, after: &str) -> String {
+    plate_tabbed(bottom, (6.0, 2.0), (before, after))
+}
+
+/// [`plate`], its tabs `width` wide and `height` high.
+fn plate_tabbed(bottom: f64, (width, height): (f64, f64), (before, after): (&str, &str)) -> String {
     format!(
         r#"{TOOLS}
 [[model]]
@@ -211,6 +216,11 @@ box = [60.0, 40.0, 12.0]
 
 [[layout]]
 name = "board"
+
+[layout.tabs]
+width = {width:?}
+height = {height:?}
+spacing = 60.0
 
 [[layout.part]]
 model = "plate"
@@ -238,11 +248,6 @@ offset = {bottom:?}
 [setup.operation.passes]
 stepdown = 6.0
 feed = 1200.0
-
-[setup.operation.passes.tabs]
-width = 6.0
-height = 2.0
-spacing = 60.0
 "#,
         orientation = if after.is_empty() {
             ""
@@ -252,39 +257,47 @@ spacing = 60.0
     )
 }
 
-/// Tabs 2 mm high on a cut-out that goes 2 mm under the stock's bottom
-/// stand wholly under it and hold nothing: CC259 says how many and how
-/// much. Through by 0.2 mm, they hold 1.8 mm, and it says nothing.
+/// Tabs stand from the stock's bottom, not the cut's floor (decision 0120):
+/// a cut-out that goes 2 mm under the stock's bottom leaves tabs 2 mm high
+/// all their height in the stock, and CC259 says nothing.
 #[test]
-fn tabs_under_the_stock_are_warned() {
+fn tabs_stand_from_the_stock_bottom() {
     let under = ran(&plate(-2.0, "", ""), 0);
-    let f = found(&under, "CC259").unwrap_or_else(|| panic!("{:?}", under.checks));
-    assert_eq!(f.level, Level::Warn);
-    let tabs = under.result.operations[0].tabs.as_ref().unwrap();
-    let n = tabs.held.len();
-    assert!(n >= 2, "{tabs:?}");
-    assert_eq!(
-        f.message,
-        format!(
-            "{n} of the {n} tabs hold only 0.0 mm of stock, less than half the 2 mm asked for."
-        )
-    );
-    let through = ran(&plate(-0.2, "", ""), 0);
-    assert!(found(&through, "CC259").is_none(), "{:?}", through.checks);
-    let tabs = through.result.operations[0].tabs.as_ref().unwrap();
+    assert!(found(&under, "CC259").is_none(), "{:?}", under.checks);
+    let tabs = under.result.tabs.as_ref().unwrap();
+    // Round 76 by 56 mm, about 60 apart: four, one to a side.
+    assert_eq!(tabs.tabs.len(), 4, "{tabs:?}");
     assert!(
-        tabs.held.iter().all(|(_, h)| (h - 1.8).abs() < 0.01),
+        tabs.tabs.iter().all(|t| (t.held - 2.0).abs() < 0.01),
         "{tabs:?}"
     );
 }
 
-/// A plate cut half way round from above, then turned over and cut out
-/// from below with tabs: the tabs stand where the first side cut the stock
-/// away, and hold nothing, which CC259 sees in the stock as the first side
-/// left it.
+/// An outline too short for a tab twice its width long gets none, and CC260
+/// says so.
 #[test]
-fn tabs_where_the_other_side_cut_are_warned() {
-    let first = r#"
+fn an_outline_with_no_tab_is_warned() {
+    let wide = ran(&plate_tabbed(-0.2, (120.0, 2.0), ("", "")), 0);
+    let f = found(&wide, "CC260").unwrap_or_else(|| panic!("{:?}", wide.checks));
+    assert_eq!(f.level, Level::Warn);
+    assert_eq!(
+        f.message,
+        "1 outline is too short for a tab, so no tab holds it."
+    );
+    assert!(found(&ran(&plate(-0.2, "", ""), 0), "CC260").is_none());
+}
+
+/// A plate cut part way round from above, then turned over and cut out
+/// from below with tabs: the tabs stand on the web the first side left, not
+/// on the stock's bottom, where the first side cut the stock away. A web 4
+/// mm thick holds the 2 mm tabs whole. Cut 11.5 of its 12 mm, the first
+/// side leaves the same tabs, as it holds the same layout, and the second
+/// stands its tabs on them: they hold 2 mm still.
+#[test]
+fn tabs_stand_on_the_web_the_other_side_left() {
+    let first = |depth: f64| {
+        format!(
+            r#"
 [[setup]]
 name = "first"
 
@@ -298,19 +311,42 @@ tool = "flat-6"
 
 [setup.operation.heights.bottom]
 ref = "model-top"
-offset = -8.0
+offset = {depth:?}
 
 [setup.operation.passes]
 stepdown = 4.0
 feed = 1200.0
-"#;
-    let two = plate(-0.2, first, "starts_from = \"first\"\n");
-    let cut = ran(&two, 1);
-    let f = found(&cut, "CC259").unwrap_or_else(|| panic!("{:?}", cut.checks));
+"#
+        )
+    };
+    let after = "starts_from = \"first\"\n";
+    let web = ran(&plate(-0.2, &first(-8.0), after), 1);
+    assert!(found(&web, "CC259").is_none(), "{:?}", web.checks);
+    let tabs = web.result.tabs.as_ref().unwrap();
+    assert!(!tabs.tabs.is_empty());
     assert!(
-        f.message
-            .contains("hold only 0.0 mm of stock, less than half the 2 mm asked for."),
-        "{}",
-        f.message
+        tabs.tabs.iter().all(|t| (t.held - 2.0).abs() < 0.05),
+        "{tabs:?}"
+    );
+
+    let thin = ran(&plate(-0.2, &first(-11.5), after), 1);
+    assert!(found(&thin, "CC259").is_none(), "{:?}", thin.checks);
+    let tabs = thin.result.tabs.as_ref().unwrap();
+    assert!(
+        tabs.tabs.iter().all(|t| (t.held - 2.0).abs() < 0.05),
+        "{tabs:?}"
+    );
+}
+
+/// Tabs taller than the stock is thick hold only the stock there is, and
+/// CC259 says how much.
+#[test]
+fn tabs_taller_than_the_stock_are_warned() {
+    let tall = ran(&plate_tabbed(-0.2, (6.0, 30.0), ("", "")), 0);
+    let f = found(&tall, "CC259").unwrap_or_else(|| panic!("{:?}", tall.checks));
+    assert_eq!(f.level, Level::Warn);
+    assert_eq!(
+        f.message,
+        "4 of the 4 tabs hold only 12.0 mm of stock, less than half the 30 mm asked for."
     );
 }

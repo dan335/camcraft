@@ -9,7 +9,7 @@
 # level one after another. Whole programs posted from this job are held byte for byte
 # (crates/camcraft-session/src/golden.rs).
 
-version = 5
+version = 6
 tolerance = 0.05
 
 [tools.flat-6]
@@ -31,6 +31,13 @@ path = "../step/ops_block.step"
 # its grain along X.
 [[layout]]
 name = "block"
+
+# Tabs every operation leaves, the cut-out the one that frees the block
+# (docs/decisions/0120-tabs-on-the-layout.md).
+[layout.tabs]
+width = 4.0
+height = 2.0
+spacing = 90.0
 
 [[layout.part]]
 model = "block"
@@ -68,7 +75,7 @@ heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "m
 name = "cut-out"
 strategy = "profile"
 tool = "flat-6"
-passes = { stepdown = 3.0, feed = 1200.0, use_grain = true, tabs = { width = 4.0, height = 2.0, spacing = 90.0 } }
+passes = { stepdown = 3.0, feed = 1200.0, use_grain = true }
 heights = { clearance = { ref = "stock-top", offset = 6.0 }, top = { ref = "model-bottom", offset = 2.0 }, bottom = { ref = "model-bottom", offset = -1.0 } }
 
 # Posted for the router, at work offset G54.

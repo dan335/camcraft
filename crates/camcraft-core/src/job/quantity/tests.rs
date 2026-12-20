@@ -108,6 +108,9 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         "A model" => Some((Scope::Model, vec![""], MODEL.into())),
         // A layout is its name and what it holds, each its own.
         "A layout" => None,
+        // A layout's tabs take no formulas yet: a layout has none of its
+        // own to work them out with (decision 0120).
+        "A layout's tabs" => None,
         "A layout's part" => Some((Scope::Part, vec![""], PART.into())),
         "A part's transform, given empty" => Some((Scope::Part, vec!["transform."], PART.into())),
         "A part's repeat, given empty" => Some((Scope::Part, vec!["repeat."], PART.into())),
@@ -184,12 +187,6 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         "Its passes, given empty" => return op(vec!["passes."], ""),
         "Its stock to leave, given empty" => return op(vec!["passes.stock_to_leave."], ""),
         "Its shank and holder clearance, given empty" => return op(vec!["passes.holder."], ""),
-        "Its tabs" => {
-            return op(
-                vec!["passes.tabs."],
-                "passes = { tabs = { width = 6.0, height = 3.0, spacing = 150.0 } }",
-            );
-        }
         "Its finishing passes, given empty" => return op(vec!["passes.finishing."], ""),
         "Its feed optimisation, given empty" => {
             return op(vec!["passes.feed_optimization."], "");

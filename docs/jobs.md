@@ -427,7 +427,7 @@ file leaves out means what it always did, whatever its stock:
   way, unless its tool's preset says otherwise; on a machine with
   `rough_conventional = true` an operation that clears cuts conventional
   (adaptive and 2D adaptive, pocket clearing, a 2D pocket, facing); a finish is
-  made as in wood; tabs are off, as they are for any new operation;
+  made as in wood;
 - a new job made with a metal stock, or a job with no operations whose stock
   is made a metal, takes a tolerance of 0.01 mm, unless it is finer already.
 
@@ -874,7 +874,7 @@ name = "cut out"
 strategy = "profile"          # side = "outside" | "inside" | "on"
 tool = "quarter-upcut"
 heights = { bottom = { ref = "stock-bottom", offset = -0.3 } }
-passes = { stepdown = 3.0, tabs = { width = 6.0, height = 3.0, spacing = 150.0 } }
+passes = { stepdown = 3.0 }
 ```
 
 **Facing** (`"face"`) cuts the stock's top flat: straight passes across its
@@ -1318,23 +1318,49 @@ selection = { edges = [
 linking = { retraction = "full" }
 ```
 
-**Tabs** (`passes.tabs`) hold what a cut frees: bridges of stock left
-standing across it. They go on profiles only: every ring a profile cuts is beside what it keeps,
-where a pocket's or a roughing level's clearing rings are in the waste, and
-tabs on them would leave pillars standing there (`camcraft_core::path::tabs` works on
-any path's closed loops; `StrategySpec::uses` says which strategy has them). A
-pocket or roughing operation given them keeps them, unused. They go evenly
-round each loop cut at the operation's deepest level, about `spacing` apart and at
-least two to a loop, clear of where the loop starts; a loop too short for one
-gets none, with a warning. Each is `width` of stock wide along the cut at its
-top and `height` above the floor, and every cutting move over one, at any level,
-rides over it: `shape = "rectangular"` (the default) steps straight up and
-plunges down off it at the plunge feed, `"triangular"` climbs and ramps off at
-45°. They are put on before linking, so links and ramps plan round them.
-A tab's height is measured from the cut's floor, so a cut whose Bottom is
-under the stock's bottom leaves less of each tab in the stock, and a tab
-there may hold nothing. CC259 warns where a tab holds less than half its
-height of stock, read in the stock as it stands when the operation cuts.
+**Tabs** hold what a cut frees: bars of stock left standing between the
+models and the waste round them, so a part cut out through the stock stays
+put. They are the layout's, not an operation's (`[layout.tabs]`,
+[decision 0120](decisions/0120-tabs-on-the-layout.md)), and every operation
+of every setup that holds the layout leaves them, so a clearing does not cut
+away what the cut-out is to leave.
+
+```toml
+[[layout]]
+name = "board"
+
+[layout.tabs]
+width = 6.0        # across the bar, along the outline
+height = 3.0       # above the stock's bottom
+spacing = 150.0    # about this far apart round each outline
+# shape = "triangular"   # sloped sides at 45°, for a cut that rides over
+# openings = true        # tabs round holes and windows through a model too
+```
+
+They go round each outline of the models seen from above, as the setup
+holds them: evenly, about `spacing` apart and at least two to an outline.
+An outline shorter than two tabs' width gets none, and CC260 says so. Each
+tab is a bar `width` wide, square to the outline, from half its width
+inside the model out until it meets another model or leaves the stock, and
+it stands on the lowest stock left where it is when the setup starts, up
+to `height` above that: the block's bottom; the faced side a block turned
+over rests on; or, where an earlier setup cut round the part part way from
+the other side, the web of stock it left, which the cut-out goes through;
+`shape = "triangular"` gives its sides a 45° slope, `height` across its
+top. Only the models' outer outlines get them unless `openings = true`,
+which gives tabs to the holes and windows through a model too, to hold the
+slug a cut-out frees.
+
+What an operation does with them depends on how it plans. One that clears
+the waste by planning round fixtures (adaptive and 2D adaptive, pocket
+clearing, a 2D pocket) goes round them, as it goes round a clamp, and
+leaves them standing. Every other operation but a drilling rides over
+them: a cutting move over one is lifted to clear it by the tool's radius
+round it, stepping up and plunging down at the plunge feed over a
+rectangular one, climbing and ramping at 45° over a triangular one; a link
+crossing one is raised over it. A drilling's hole through a tab is the
+user's to move. CC259 warns where a tab holds less than half its height of
+stock in the stock the setup leaves.
 
 **Adaptive clearing** (`strategy = "adaptive"`,
 [decision 0007](decisions/0007-adaptive-clearing.md)) cuts Z levels
@@ -1616,7 +1642,7 @@ diameter, and a millimetre off the wall, before going round as before. A
 contour with no finishing passes cuts each such corner at every level one
 after another before its rings. Where there is no room past a corner
 (another model, the area's edge, the part) the corner is cut as the pass
-goes round. Tabs stay where they were. A pass cut conventional already
+goes round. A pass cut conventional already
 comes to those corners in that order and cuts nothing first. It costs time:
 in the trials a contour of six levels took 11% to 29% longer and a profile
 of two levels 15% to 36%.
@@ -2292,6 +2318,7 @@ them:
 | Stock | Sheet, X by Y by Z | 2440 x 1220 x 18 mm | 96 x 48 x 0.75 in |
 | Stock | Sheet spacing between parts | 10 mm | 0.5 in |
 | Stock | Sheet border | 10 mm | 0.5 in |
+| Layout | Tabs, width by height by spacing | 6 x 3 x 150 mm | 0.25 x 0.125 x 6 in |
 | Clamp | Clearance | 5 mm | 0.2 in |
 | Clamp | Box clamp, X by Y | 50 x 25 mm | 2 x 1 in |
 | Clamp | Round clamp, diameter | 25 mm | 1 in |
@@ -2310,7 +2337,6 @@ them:
 | Operation | Shank clearance | 1 mm | 0.04 in |
 | Operation | Holder clearance | 5 mm | 0.2 in |
 | Operation | Safe distance | 2 mm | 0.08 in |
-| Operation | Tabs, width by height by spacing | 6 x 3 x 150 mm | 0.25 x 0.125 x 6 in |
 | Operation | Adaptive lift height | 0.2 mm | 0.01 in |
 | Operation | Adaptive minimum shallow stepdown | 0.5 mm | 0.02 in |
 | Operation | Adaptive maximum shallow stepover | 2 mm | 0.08 in |
@@ -2328,7 +2354,7 @@ them:
 
 ### Format
 
-A job file says which format it is written in, `version = 5`. What a file of a
+A job file says which format it is written in, `version = 6`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -2336,9 +2362,9 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 5's are recorded in
-`crates/camcraft-core/job-defaults/version-5.txt`, and format 4's, 3's, 2's
-and 1's are kept in `version-4.txt` to `version-1.txt`: what
+So the defaults are part of the format. Format 6's are recorded in
+`crates/camcraft-core/job-defaults/version-6.txt`, and format 5's, 4's, 3's,
+2's and 1's are kept in `version-5.txt` to `version-1.txt`: what
 the least a file may say of each thing reads as, every setting of it, each
 strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
@@ -2426,10 +2452,22 @@ again writes the same program for the first, and for a scallop asked to
 climb, the program climbing now means (each ring with its wall on the
 tool's right). A build that writes format 4 does not read format 5.
 
+Format 6 moved tabs from an operation's `passes` to the layout
+(`[layout.tabs]`, [decision 0120](decisions/0120-tabs-on-the-layout.md)),
+so that every operation leaves them. Read as format 6, a profile's tabs go
+to every layout its setup holds, the first profile's where two ask, and
+come off the operation, an inside profile's with `openings = true` so the
+slug it cuts out of a window is still held; another operation's, which did
+nothing, are dropped. Each is said in a note when the job is opened. The programs
+change: a tab is now a bar from the lowest stock out to the waste's edge,
+square to the outline, where it was a stretch of the cut lifted at the
+cut's floor, and the clearings and finishes that cut before the profile
+leave it too. A build that writes format 5 does not read format 6.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 5
+version = 6
 written_by = "camcraft 0.24.0"
 ```
 
@@ -2513,11 +2551,6 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `passes.stock_to_leave.axial` | every strategy | a length, mm; finite | 0 | Floors (Passes) |
 | `passes.max_cut_step` | every strategy | a length, mm; finite and greater than zero | 0.5 | Largest drop while cutting (Passes) |
 | `passes.rpm` | every strategy | a speed, rev/min; greater than zero | the tool's | Spindle or Surface speed (Tool) |
-| `passes.tabs` | every strategy | a table | none | Tabs (Passes) |
-| `passes.tabs.shape` | every strategy | `"rectangular"`, `"triangular"` | `"rectangular"` | Shape (Passes) |
-| `passes.tabs.width` | every strategy | a length, mm; finite and greater than zero | must be given | Width (Passes) |
-| `passes.tabs.height` | every strategy | a length, mm; finite and greater than zero | must be given | Height (Passes) |
-| `passes.tabs.spacing` | every strategy | a length, mm; finite and greater than zero | must be given | Spacing (Passes) |
 | `passes.finishing` | every strategy | a table | none | Finishing passes (Passes) |
 | `passes.finishing.passes` | every strategy | a count; at least one | one | Passes (Passes) |
 | `passes.finishing.stepover` | every strategy | a length, mm; finite and greater than zero | a tenth of the tool | Stepover (Passes) |
@@ -3382,7 +3415,8 @@ ft/min. An operation's own warnings are said the same way.
 | CC256 | warn | The tool goes below the bottom of the stock, into what the stock stands on, where nothing in the job asks it to: how deep, how much and where |
 | CC257 | warn | A setup posted in several programs on its machine, a later one zeroed on the top an earlier one cut some or all of away: which programs |
 | CC258 | warn | Stock is left where the model has a hole, slot or gap narrower than every tool of the setup: how much, and the largest places, each where and how tall |
-| CC259 | warn | An operation's tabs hold less than half the height asked of them in the stock as it stands: how many, how much they hold, and where the first is |
+| CC259 | warn | A layout's tabs hold less than half the height asked of them in the stock the setup leaves: how many, how much they hold, and where the first is |
+| CC260 | warn | An outline is too short for a tab, so no tab holds it: how many |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3424,14 +3458,13 @@ four largest places each one's area, where it is and how tall. The picture
 (`camcraft picture`) colours that stock as it colours stock left on the
 part.
 
-**CC259** warns of an operation whose tabs hold less than half the height
-asked of them. For each tab it reads the stock standing under the tab's
-top, at the tab's middle, in the stock as it stands before the operation
-cuts: above the stock's bottom, and only where stock is left. A tab's
-height is measured from the cut's floor, so a cut whose Bottom is under the
-stock's bottom, or a block cut thinner from the other side by an earlier
-setup, leaves the tab standing in less stock or in none, and nothing holds
-the part. It says how many tabs hold too little, the most any of them
+**CC259** warns of a setup whose layouts' tabs hold less than half the
+height asked of them. For each tab it reads the stock standing between the
+tab's bottom and its top, at the tab's middle, in the stock as the setup
+leaves it. A drilling through a tab, or stock thinner than the tab is
+high, leaves it standing in less stock or in none, and the part may come
+loose. Every setup that holds the layout leaves the same tabs, so a block
+cut from both sides keeps them through both. It says how many tabs hold too little, the most any of them
 holds, the height asked, and where the first is.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where

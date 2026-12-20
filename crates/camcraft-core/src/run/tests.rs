@@ -1787,11 +1787,12 @@ fn a_profiled_part_is_held_by_tabs() {
     let (mut job, without) = in_a_sheet(profile, &plate);
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     for shape in [TabShape::Rectangular, TabShape::Triangular] {
-        job.setups[0].operations[0].passes.tabs = Some(Tabs {
+        job.layouts[0].tabs = Some(Tabs {
             shape,
             width: 4.0,
             height: 2.0,
             spacing: 60.0,
+            openings: false,
         });
         let with = run_setup(&job, 0, &bodies).unwrap();
         let op = &with.operations[0];
@@ -1820,6 +1821,51 @@ fn a_profiled_part_is_held_by_tabs() {
     }
 }
 
+/// A layout's tabs hold its part for every operation, not a profile's alone
+/// (decision 0120): a clearing goes round them, a profile and a contour
+/// finish are lifted over them, and each leaves every tab standing its whole
+/// height above the stock's bottom while cutting less than it does without.
+#[test]
+fn every_operation_leaves_the_layouts_tabs() {
+    use crate::job::{ProfileSide, Tabs};
+    let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
+    let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
+    let strategies = [
+        StrategySpec::Profile {
+            side: ProfileSide::Outside,
+            conventional: false,
+        },
+        StrategySpec::named("adaptive").unwrap(),
+        StrategySpec::named("pocket-clearing").unwrap(),
+        StrategySpec::named("contour").unwrap(),
+    ];
+    for strategy in strategies {
+        let (mut job, without) = in_a_sheet(strategy, &plate);
+        assert!(without.tabs.is_none());
+        job.layouts[0].tabs = Some(Tabs {
+            width: 4.0,
+            height: 2.0,
+            spacing: 40.0,
+            ..Default::default()
+        });
+        let with = run_setup(&job, 0, &bodies).unwrap();
+        let name = strategy.name();
+        assert_eq!(with.verify.gouged, 0, "{name}");
+        let held = with.tabs.as_ref().unwrap();
+        assert_eq!(held.too_short, 0, "{name}");
+        // Round a 40 mm square, about 40 apart: four; none in its hole.
+        assert_eq!(held.tabs.len(), 4, "{name}: {held:?}");
+        for t in &held.tabs {
+            assert!(t.held > 0.9 * t.asked, "{name}: {t:?}");
+        }
+        let (a, b) = (
+            with.operations[0].sim.removed_mm3,
+            without.operations[0].sim.removed_mm3,
+        );
+        assert!(a < b - 10.0, "{name}: removed {a} against {b} without tabs");
+    }
+}
+
 /// A profile with leads enters each ring along an arc and leaves along another,
 /// with tabs on it still, and the result verifies: the arcs stay in the waste.
 #[test]
@@ -1832,14 +1878,14 @@ fn a_profile_leads_on_and_off_each_ring() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(profile, &plate);
-    let op = &mut job.setups[0].operations[0];
-    op.linking.leads = Some(Leads::default());
-    op.passes.tabs = Some(Tabs {
+    job.layouts[0].tabs = Some(Tabs {
         width: 4.0,
         height: 2.0,
         spacing: 60.0,
         ..Default::default()
     });
+    let op = &mut job.setups[0].operations[0];
+    op.linking.leads = Some(Leads::default());
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
@@ -2696,14 +2742,14 @@ fn a_smoothed_profile_is_arcs_and_still_verifies() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(profile, &plate);
-    let op = &mut job.setups[0].operations[0];
-    op.linking.leads = Some(Leads::default());
-    op.passes.tabs = Some(Tabs {
+    job.layouts[0].tabs = Some(Tabs {
         width: 4.0,
         height: 2.0,
         spacing: 60.0,
         ..Default::default()
     });
+    let op = &mut job.setups[0].operations[0];
+    op.linking.leads = Some(Leads::default());
     op.passes.smoothing = true;
     job.validate().unwrap();
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();

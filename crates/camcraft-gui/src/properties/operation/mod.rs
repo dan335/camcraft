@@ -15,7 +15,7 @@ pub use heights::HeightPlanes;
 
 use camcraft_core::job::entries;
 use camcraft_core::job::{
-    Finishing, Leads, LengthUnit, Operation, Resolved, StockToLeave, StrategySpec, Tabs, ToolKind,
+    Finishing, Leads, LengthUnit, Operation, Resolved, StockToLeave, StrategySpec, ToolKind,
     ToolSpec, named, starting,
 };
 use camcraft_core::load::metal::Metal;
@@ -133,7 +133,7 @@ pub fn show_tab_of(ctx: &egui::Context, setting: &str) {
 }
 
 /// `def`, an operation's default, with each optional group `op` has given as
-/// ticking it starts it in a job in `unit`: tabs, a pocket's finishing
+/// ticking it starts it in a job in `unit`: a pocket's finishing
 /// passes, leads and levels, each as its box makes it; and each of its
 /// surface groups as Add group starts it, with its own action and faces.
 fn started(op: &Operation, def: &Operation, unit: LengthUnit) -> Operation {
@@ -145,9 +145,6 @@ fn started(op: &Operation, def: &Operation, unit: LengthUnit) -> Operation {
         .map(|g| surfaces::new_group(g.action, g.faces.clone()))
         .collect();
     let (passes, linking) = (&mut started.passes, &mut started.linking);
-    if op.passes.tabs.is_some() && passes.tabs.is_none() {
-        passes.tabs = Some(Tabs::starting(unit));
-    }
     if op.passes.finishing.is_some() && passes.finishing.is_none() {
         passes.finishing = Some(Finishing::default());
     }

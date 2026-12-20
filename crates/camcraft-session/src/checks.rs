@@ -29,8 +29,8 @@ use camcraft_core::fixtures::Fixtures;
 use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{
-    Gouges, Incursion, MeantPart, OperationResult, RunError, StrategyDetail, cutting_tool, gouges,
-    part_surfaces,
+    Gouges, Incursion, MeantPart, OperationResult, RunError, StrategyDetail, TabHeld, TabsHeld,
+    cutting_tool, gouges, part_surfaces,
 };
 use camcraft_core::setup::{Bodies, Prepared};
 use camcraft_core::strategy::GroundFaults;
@@ -277,8 +277,6 @@ pub fn check(
                 findings.push(crate::fixtures::kept(job, spec, op, &fixtures));
             }
             findings.extend(crate::fixtures::left(op, u));
-            // CC259, where its tabs hold less than half the height asked.
-            findings.extend(tabs_hold(op, u));
             if let (Some(name), Some(planned)) = (moving, &worked.planned) {
                 findings.extend(crate::timing::findings(name, planned));
             }
@@ -553,46 +551,70 @@ fn leftover(
     ))
 }
 
-/// CC259: an operation's tabs that hold less than half the height asked of
-/// them, in the stock as it stood before the operation cut
-/// ([`OperationResult::tabs`]): a tab's height is measured from the cut's
-/// floor, so a cut below the stock's bottom, or a block cut thinner from the
-/// other side, leaves it standing in less stock, or in none, and the part
-/// held by nothing.
-fn tabs_hold(op: &OperationResult, u: Lengths) -> Option<Finding> {
-    let tabs = op.tabs.as_ref().filter(|t| t.asked > 0.0)?;
-    let weak: Vec<&([f64; 2], f64)> = tabs
-        .held
-        .iter()
-        .filter(|(_, held)| *held < tabs.asked / 2.0)
-        .collect();
-    let (first, _) = weak.first()?;
-    let most = weak.iter().map(|(_, h)| *h).fold(0.0, f64::max);
-    let least = weak.iter().map(|(_, h)| *h).fold(f64::INFINITY, f64::min);
-    let held = if most - least < 0.05 {
-        format!("{} of stock", u.len(most, 1))
-    } else {
-        format!("{} of stock or less", u.len(most, 1))
+/// CC259: tabs that hold less than half the height asked of them, in the
+/// stock as the setup leaves it ([`SetupResult::tabs`]): an operation that
+/// cut through one, a drill's hole, or a block cut thinner from the other
+/// side, leaves it standing in less stock, or in none, and the part held by
+/// nothing. CC260: an outline too short for any tab, which holds its part by
+/// nothing ([decision 0120]).
+///
+/// [`SetupResult::tabs`]: camcraft_core::run::SetupResult::tabs
+/// [decision 0120]: ../../../docs/decisions/0120-tabs-on-the-layout.md
+pub(crate) fn tabs_hold(tabs: Option<&TabsHeld>, u: Lengths) -> Vec<Finding> {
+    let Some(tabs) = tabs else {
+        return Vec::new();
     };
-    Some(finding(
-        Level::Warn,
-        "CC259",
-        format!(
-            "{} of the {} tabs {} only {held}, less than half the {} asked for.",
-            weak.len(),
-            tabs.held.len(),
-            if weak.len() == 1 { "holds" } else { "hold" },
-            u.trimmed(tabs.asked, 2)
-        ),
-        format!(
-            "The first is at {}. A tab's height is measured up from the bottom of \
-             the cut. The cut goes below the bottom of the stock, or the stock is thinner there \
-             than its block, so less of each tab stands in the stock. The part may come loose \
-             before the cut ends. Make the tabs taller, or give the cut a Bottom no lower than \
-             the bottom of the stock.",
-            u.xy(first[0], first[1])
-        ),
-    ))
+    let mut found = Vec::new();
+    let weak: Vec<&TabHeld> = tabs
+        .tabs
+        .iter()
+        .filter(|t| t.held < t.asked / 2.0)
+        .collect();
+    if let Some(first) = weak.first() {
+        // Never below none, nor -0.0 written as "-0.0".
+        let standing = |t: &&TabHeld| if t.held > 0.0 { t.held } else { 0.0 };
+        let most = weak.iter().map(standing).fold(0.0, f64::max);
+        let least = weak.iter().map(standing).fold(f64::INFINITY, f64::min);
+        let asked = weak.iter().map(|t| t.asked).fold(0.0, f64::max);
+        let held = if most - least < 0.05 {
+            format!("{} of stock", u.len(most, 1))
+        } else {
+            format!("{} of stock or less", u.len(most, 1))
+        };
+        found.push(finding(
+            Level::Warn,
+            "CC259",
+            format!(
+                "{} of the {} tabs {} only {held}, less than half the {} asked for.",
+                weak.len(),
+                tabs.tabs.len(),
+                if weak.len() == 1 { "holds" } else { "hold" },
+                u.trimmed(asked, 2)
+            ),
+            format!(
+                "The first is at {}. A tab stands on the lowest stock left where it is when the \
+                 setup starts. An operation cut through it, or the stock there is thinner than \
+                 the tab is high, so less of it stands. The part may come loose before the cut \
+                 ends.",
+                u.xy(first.at[0], first.at[1])
+            ),
+        ));
+    }
+    if tabs.too_short > 0 {
+        found.push(finding(
+            Level::Warn,
+            "CC260",
+            format!(
+                "{} too short for a tab, so no tab holds {}.",
+                many(tabs.too_short, "outline is", "outlines are"),
+                if tabs.too_short == 1 { "it" } else { "them" }
+            ),
+            "An outline needs to be at least twice the tabs' width round to have one. Make the \
+             tabs narrower, or hold what is cut there another way."
+                .to_string(),
+        ));
+    }
+    found
 }
 
 /// CC258: stock the setup leaves standing where the part has an opening no

@@ -404,6 +404,7 @@ mod tests {
             migrate::FORMATS.steps[1],
             migrate::FORMATS.steps[2],
             migrate::FORMATS.steps[3],
+            migrate::FORMATS.steps[4],
         ],
     };
 

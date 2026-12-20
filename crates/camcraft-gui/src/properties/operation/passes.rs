@@ -6,7 +6,7 @@ use camcraft_core::job::{
     Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
     HolderClearance, HolderMode, Leave, LengthUnit, Links, Operation, Own, PassOrder, Passes,
     ProjectDirection, RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave,
-    StrategySpec, TabShape, Tabs, ThreadHand, Uses, starting,
+    StrategySpec, ThreadHand, Uses, starting,
 };
 use eframe::egui;
 
@@ -21,7 +21,7 @@ use crate::ui::theme;
 use crate::ui::typed;
 
 use super::left_out;
-use crate::ui::widgets::{self, form, hint};
+use crate::ui::widgets::{self, form};
 
 /// What `entry`'s setting left out is, in its entry's words ([`entries`]),
 /// the same for every operation: the panel says these, and what they come
@@ -54,10 +54,6 @@ pub(super) fn passes(
     if uses.stock_to_leave != Leave::None {
         widgets::section(ui, "Stock to leave");
         stock_to_leave(ui, d, m, (op, r), least);
-    }
-    if uses.tabs {
-        widgets::section(ui, "Tabs");
-        tabs(ui, d, m, &mut op.passes.tabs);
     }
     if uses.finishing {
         widgets::section(ui, "Finishing passes");
@@ -1453,51 +1449,6 @@ fn stock_to_leave(
         });
     });
     follow_radial(stock, before);
-}
-
-/// Tabs left across the deepest cut to hold what it frees, and their size.
-fn tabs(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, tabs: &mut Option<Tabs>) {
-    d.optional_group_from(
-        ui,
-        &pass::TABS,
-        ("passes.tabs", "Leave tabs to hold the part"),
-        tabs,
-        || Tabs::starting(m.length_unit()),
-    );
-    let Some(t) = tabs else {
-        return;
-    };
-    widgets::sub_form(ui, "tabs", |ui| {
-        d.row(ui, &pass::TAB_SHAPE, "passes.tabs.shape", |ui| {
-            choice::select(
-                ui,
-                "tab-shape",
-                &mut t.shape,
-                &[TabShape::Rectangular, TabShape::Triangular],
-                |s| match s {
-                    TabShape::Rectangular => "rectangular",
-                    TabShape::Triangular => "triangular: ramped, no plunge",
-                },
-            );
-        });
-        d.row(ui, &pass::TAB_WIDTH, "passes.tabs.width", |ui| {
-            ui.add(m.entry(&mut t.width, &entries::TAB_WIDTH));
-        });
-        d.row(ui, &pass::TAB_HEIGHT, "passes.tabs.height", |ui| {
-            ui.add(m.entry(&mut t.height, &entries::TAB_HEIGHT));
-        });
-        d.row(ui, &pass::TAB_SPACING, "passes.tabs.spacing", |ui| {
-            ui.add(
-                m.entry(&mut t.spacing, &entries::TAB_SPACING)
-                    .prefix("about"),
-            );
-        });
-    });
-    hint(
-        ui,
-        "Tabs are spaced evenly round each loop cut at the deepest level. Every cut \
-         that crosses a tab goes over its top.",
-    );
 }
 
 /// Which way a pass cuts, as one of `ways`, `topic` saying what each means for

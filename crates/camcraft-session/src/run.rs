@@ -501,6 +501,10 @@ fn read_off(
     ) {
         checks.add_to_setup(found);
     }
+    // CC259 and CC260: tabs that hold too little, outlines with none.
+    for found in checks::tabs_hold(result.tabs.as_ref(), camcraft_core::say::Lengths(job.unit)) {
+        checks.add_to_setup(found);
+    }
     // CC116: what it starts from passed, or it is not to be run.
     if !started.is_empty() {
         let failed: Vec<&str> = started

@@ -636,8 +636,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
 - **Layout**: its name, how many stocks and models it has, **Add model**, a
   choice of the job's models it does not hold, and *New stock*,
   *Duplicate* and *Delete* (greyed, with why under it, while a setup holds
-  it and no other layout), and which setups hold it. **Layouts**, the
-  group, has *New layout*.
+  it and no other layout), and which setups hold it. Under *Tabs*, ticking
+  *Leave tabs to hold the models* gives the layout tabs, which every
+  operation of every setup holding it leaves
+  ([jobs](jobs.md#a-job-file)): shape, width, height (above the stock's
+  bottom), spacing round each outline, and whether holes and windows get
+  them too. **Layouts**, the group, has *New layout*.
 - **Stock**: one of its layout's, laid out as the tool library lays out a
   tool. Its shape is around models, a fixed box or an arranged sheet, and it
   is around, or placed against, its layout's models, or those of them it
@@ -1100,8 +1104,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   conventional against the grain is still cut so. Above *Smoothing*, every 3D strategy, the 2D
   chamfer and drilling have *Shaft and holder*: off, pull away (finishes over the part only), trim
   (*skip holes* for drilling) or fail, then the shaft and holder clearances.
-  Profiles can leave tabs, from *Passes*: shape,
-  width, height and spacing. A setting that only counts while another is on
+  Tabs are the layout's, on its panel. A setting that only counts while another is on
   hangs under it, indented with a guide down its left. Any number of an
   operation's can be worked out from a formula instead, as any number of a
   stock's, a model's or a setup's can ([Formulas in fields](#formulas-in-fields)).

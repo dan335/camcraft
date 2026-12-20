@@ -20,7 +20,7 @@ use crate::worker::{Reply, Request, execute};
 /// setup beside the job, as a new job's does; `SETUP` stands for the setup's
 /// name.
 const JOB: &str = r#"
-version = 5
+version = 6
 tolerance = 0.05
 
 [tools.ball-6]

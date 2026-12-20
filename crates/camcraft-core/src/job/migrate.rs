@@ -89,6 +89,7 @@ const STEPS: &[Step] = &[
     to_format_three,
     to_layouts,
     scallop_cut_both_ways,
+    tabs_to_layouts,
 ];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
@@ -937,6 +938,85 @@ fn scallop_cut_both_ways(file: &mut toml::Table, _: &mut Vec<String>) -> Result<
     Ok(())
 }
 
+/// Format 5 to 6: tabs are a layout's, no longer an operation's
+/// ([decision 0120]). In format 5 a profile's `passes.tabs` left tabs on the
+/// loops it cut deepest, measured from its floor, and any other operation's
+/// did nothing. In format 6 a layout's `tabs` hold every part of it round
+/// its outline, from the stock's bottom, for every operation.
+///
+/// Each profile's tabs go to every layout its setup holds, the first
+/// profile's where several ask for tabs, and are taken off the operation;
+/// any other operation's are dropped. An inside profile's tabs held what it
+/// cut out of a hole or window, so they are given `openings = true`, which
+/// keeps tabs round the holes and windows through a part. Where they land cannot be where they
+/// were, which was worked out from the profile's passes: so a program with
+/// tabs changes, and a note says so for each layout given tabs, and for
+/// each operation whose tabs are dropped or not taken.
+///
+/// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+fn tabs_to_layouts(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<(), String> {
+    // Each layout named, with the tabs a profile of a setup that holds it
+    // asked for, and the profile's name, in the setups' order.
+    let mut moved: Vec<(String, toml::Value, String)> = Vec::new();
+    for setup in setups_mut(file) {
+        let layouts: Vec<String> = tables(setup.get("place"))
+            .filter_map(|p| p.get("layout").and_then(toml::Value::as_str))
+            .map(str::to_owned)
+            .collect();
+        for op in tables_mut(setup.get_mut("operation")) {
+            let name = named(op).unwrap_or("an operation").to_owned();
+            let profile = op.get("strategy").and_then(toml::Value::as_str) == Some("profile");
+            let inside = op.get("side").and_then(toml::Value::as_str) == Some("inside");
+            let Some(passes) = op.get_mut("passes") else {
+                continue;
+            };
+            let passes = passes
+                .as_table_mut()
+                .ok_or_else(|| format!("operation '{name}'s `passes` is not a table"))?;
+            let Some(mut tabs) = passes.remove("tabs") else {
+                continue;
+            };
+            if inside && let Some(t) = tabs.as_table_mut() {
+                t.insert("openings".into(), true.into());
+            }
+            if !profile {
+                notes.push(format!(
+                    "Operation '{name}' asked for tabs, which only a profile made: they are \
+                     dropped."
+                ));
+                continue;
+            }
+            for layout in &layouts {
+                moved.push((layout.clone(), tabs.clone(), name.clone()));
+            }
+        }
+    }
+    for layout in tables_mut(file.get_mut("layout")) {
+        let Some(name) = named(layout).map(str::to_owned) else {
+            continue;
+        };
+        let mut asked = moved.iter().filter(|(l, _, _)| *l == name);
+        let Some((_, tabs, op)) = asked.next() else {
+            continue;
+        };
+        layout.insert("tabs".into(), tabs.clone());
+        notes.push(format!(
+            "The tabs operation '{op}' asked for now hold every part of layout '{name}' for \
+             every operation, round each part's outline and from the stock's bottom: its \
+             program changes."
+        ));
+        for (_, other, op) in asked {
+            if other != tabs {
+                notes.push(format!(
+                    "Layout '{name}' takes the first tabs asked for: operation '{op}'s are \
+                     dropped."
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
 pub const FORMATS: Formats<'static> = Formats {
     oldest: 1,
@@ -1251,7 +1331,7 @@ strategy = \"pencil\"
         };
         let mut f = file(&format!("version = 4\n{OPS}"));
         assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(Some(4)));
-        assert_eq!(f["version"].as_integer(), Some(5));
+        assert_eq!(f["version"].as_integer(), Some(i64::from(JOB_VERSION)));
         assert_eq!(
             directions(&mut f),
             [
@@ -1538,5 +1618,84 @@ strategy = \"pencil\"
         );
         let mut op = file("linking = { leads = false }\n");
         assert!(keep_default(&mut op, &["linking", "leads", "sweep"], 90.0.into()).is_err());
+    }
+
+    /// Format 5 to 6: a profile's tabs go to the layout its setup holds, the
+    /// first profile's where two ask, and come off every operation; another
+    /// strategy's, which did nothing, are dropped; each said in a note. A
+    /// layout no setup with tabs holds is given none.
+    #[test]
+    fn a_format_five_profiles_tabs_go_to_its_layout() {
+        let mut f = file(
+            r#"version = 5
+[[layout]]
+name = "board"
+
+[[layout]]
+name = "other"
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "board"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+passes = { tabs = { width = 3.0, height = 1.0, spacing = 50.0 } }
+
+[[setup.operation]]
+name = "cutout"
+strategy = "profile"
+passes = { stepdown = 3.0, tabs = { width = 4.0, height = 2.0, spacing = 40.0 } }
+
+[[setup.operation]]
+name = "again"
+strategy = "profile"
+passes = { tabs = { width = 5.0, height = 2.0, spacing = 40.0 } }
+"#,
+        );
+        let mut notes = Vec::new();
+        assert_eq!(migrate(&mut f, &mut notes), Ok(Some(5)));
+        let layouts: Vec<super::super::Layout> = f["layout"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| l.clone().try_into().unwrap())
+            .collect();
+        assert_eq!(
+            layouts[0].tabs,
+            Some(super::super::Tabs {
+                width: 4.0,
+                height: 2.0,
+                spacing: 40.0,
+                ..Default::default()
+            })
+        );
+        assert_eq!(layouts[1].tabs, None);
+        // An inside profile's tabs keep holding what it cuts out of a hole.
+        let mut f2 = file(
+            "version = 5\n[[layout]]\nname = \"board\"\n[[setup]]\nname = \"top\"\n\
+             [[setup.place]]\nlayout = \"board\"\n[[setup.operation]]\nname = \"window\"\n\
+             strategy = \"profile\"\nside = \"inside\"\n\
+             passes = { tabs = { width = 4.0, height = 2.0, spacing = 40.0 } }\n",
+        );
+        assert_eq!(migrate(&mut f2, &mut Vec::new()), Ok(Some(5)));
+        let inside: super::super::Layout = f2["layout"][0].clone().try_into().unwrap();
+        assert!(inside.tabs.is_some_and(|t| t.openings));
+        assert!(!layouts[0].tabs.unwrap().openings);
+        for op in operations_mut(&mut f) {
+            let passes = op.get("passes").and_then(toml::Value::as_table).unwrap();
+            assert!(!passes.contains_key("tabs"), "{op:?}");
+        }
+        assert_eq!(
+            operations_mut(&mut f).nth(1).unwrap()["passes"]["stepdown"].as_float(),
+            Some(3.0)
+        );
+        assert_eq!(notes.len(), 3, "{notes:?}");
+        assert!(notes[0].contains("'rough'") && notes[0].contains("dropped"));
+        assert!(notes[1].contains("'cutout'") && notes[1].contains("'board'"));
+        assert!(notes[2].contains("'again'") && notes[2].contains("dropped"));
     }
 }

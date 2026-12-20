@@ -47,6 +47,14 @@ pub enum RunError {
          left: lay it out again from what they left"
     )]
     StandsOtherwise(String),
+    /// The tabs a setup's layouts ask for could not be placed.
+    #[error("setup '{setup}': its tabs could not be placed: {why}")]
+    Tabs {
+        /// Which setup.
+        setup: String,
+        /// Why.
+        why: String,
+    },
     /// The setup's models and stock could not be laid out.
     #[error(transparent)]
     Prepare(#[from] PrepareError),

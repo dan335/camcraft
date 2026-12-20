@@ -808,34 +808,34 @@ mod tests {
     /// goes back to none.
     #[test]
     fn a_groups_settings_are_against_what_it_starts_as() {
-        use camcraft_core::job::Tabs;
-        let def = Operation::new("cut", StrategySpec::named("profile").unwrap());
-        let mut op = def.clone();
-        op.passes.tabs = Some(Tabs::default());
+        use camcraft_core::job::{Layout, Tabs};
+        let def = Layout::new("board");
+        let mut layout = def.clone();
+        layout.tabs = Some(Tabs::default());
         let mut started = def.clone();
-        started.passes.tabs = Some(Tabs::default());
+        started.tabs = Some(Tabs::default());
 
-        let d = Form::of(&op, &def).started(&started);
-        assert!(d.group_changed("passes.tabs"));
-        assert!(!d.changed("passes.tabs.width"), "as ticking starts it");
+        let d = Form::of(&layout, &def).started(&started);
+        assert!(d.group_changed("tabs"));
+        assert!(!d.changed("tabs.width"), "as ticking starts it");
 
-        if let Some(t) = &mut op.passes.tabs {
+        if let Some(t) = &mut layout.tabs {
             t.width = 9.0;
         }
-        let mut d = Form::of(&op, &def).started(&started);
-        assert!(d.changed("passes.tabs.width"));
-        d.push("passes.tabs.width", Layer::Started);
-        d.apply(&mut op);
+        let mut d = Form::of(&layout, &def).started(&started);
+        assert!(d.changed("tabs.width"));
+        d.push("tabs.width", Layer::Started);
+        d.apply(&mut layout);
         assert_eq!(
-            op.passes.tabs,
+            layout.tabs,
             Some(Tabs::default()),
             "the width back, the tabs kept"
         );
 
-        let mut d = Form::of(&op, &def).started(&started);
-        d.push("passes.tabs", Layer::Default);
-        d.apply(&mut op);
-        assert_eq!(op.passes.tabs, None);
+        let mut d = Form::of(&layout, &def).started(&started);
+        d.push("tabs", Layer::Default);
+        d.apply(&mut layout);
+        assert_eq!(layout.tabs, None);
     }
 
     /// A place in a list is a setting of its own: changed on its own, and

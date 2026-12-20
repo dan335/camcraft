@@ -30,7 +30,7 @@ fn generate(doc: &mut Document, name: &str, machine: Option<&str>) {
 
 /// A wedge roughed and finished, the finish's stepover a formula.
 const JOB: &str = r#"
-version = 5
+version = 6
 tolerance = 0.05
 
 [variables]

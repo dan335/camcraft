@@ -23,7 +23,7 @@ use super::{
     Compensation, ContourOrder, CutDirection, Entry, FaceDirection, FeedOptimizationSizes,
     FinishingSizes, Height, HeightContext, HeightRef, HolderClearance, HolderMode, Job, LeadSizes,
     Links, Machine, Operation, Outline, PassOrder, Picks, ProfileSide, ProjectDirection,
-    RadialDirection, Retraction, SpindleDirection, StockToLeave, StrategySpec, Tabs, ThreadHand,
+    RadialDirection, Retraction, SpindleDirection, StockToLeave, StrategySpec, ThreadHand,
     ToolSpec, Uses,
 };
 use crate::cutter::tool::Cutter;
@@ -204,8 +204,6 @@ pub struct PassesUsed {
     /// The tallest near-vertical drop it cuts down at the cutting feed, in
     /// millimetres: its own, or the default where its strategy has none.
     pub max_cut_step: f64,
-    /// Its tabs. None: none.
-    pub tabs: Option<Tabs>,
     /// Its finishing passes along the walls, every size its own or the
     /// tool's. None: none.
     pub finishing: Option<FinishingSizes>,
@@ -782,7 +780,6 @@ impl Operation {
                 fine_stepdown: self.fine_stepdown(),
                 stock_to_leave: self.stock_to_leave(),
                 max_cut_step: self.max_cut_step(),
-                tabs: self.passes.tabs.filter(|_| uses.tabs),
                 finishing: self.finishing(diameter),
                 smoothing: self.smoothing(job.tolerance),
                 feed_optimization: self.feed_optimization(radius),

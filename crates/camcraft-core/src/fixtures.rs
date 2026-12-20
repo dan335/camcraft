@@ -198,15 +198,34 @@ impl Fixtures {
         body: &Body,
         tolerance: f64,
     ) -> Result<Option<PieceReach<'_>>, ReachError> {
-        if self.each.is_empty() {
+        self.reach_with(cutter, body, tolerance, &[])
+    }
+
+    /// [`Fixtures::reach`], and where at a level `cutter` alone may not be
+    /// for any of `kept`, solids of stock it must leave standing, a setup's
+    /// tabs ([decision 0120]): each after the fixtures, by its place among
+    /// them, met by the cutter as it is. `None` where there are neither.
+    ///
+    /// [decision 0120]: ../../../docs/decisions/0120-tabs-on-the-layout.md
+    pub fn reach_with<'f>(
+        &'f self,
+        cutter: &Cutter,
+        body: &Body,
+        tolerance: f64,
+        kept: &'f [TriMesh],
+    ) -> Result<Option<PieceReach<'f>>, ReachError> {
+        if self.each.is_empty() && kept.is_empty() {
             return Ok(None);
         }
         let cylinders = body.cylinders(tolerance);
-        let meshes = self
+        let mut meshes = self
             .each
             .iter()
             .map(|f| Ok((&f.mesh, grown_pieces(cutter, &cylinders, f.clearance)?)))
             .collect::<Result<Vec<_>, ToolError>>()?;
+        for mesh in kept {
+            meshes.push((mesh, grown_pieces(cutter, &[], 0.0)?));
+        }
         PieceReach::new(meshes, tolerance).map(Some)
     }
 }

@@ -25,6 +25,7 @@ mod parts;
 mod setup;
 mod sheet;
 mod stock;
+mod tabs;
 mod variables;
 mod work_zero;
 
@@ -200,7 +201,7 @@ pub fn show(
                 doc.add_layout();
             }
         }
-        Selection::Layout(name) => layout(ui, doc, &name),
+        Selection::Layout(name) => layout(ui, doc, m, &name),
         Selection::Stock(layout, name) => lit = stock::stock(ui, doc, m, (&layout, &name)),
         Selection::Part(layout, index) => {
             parts::part(ui, doc, m, (&layout, index), picks, &mut actions);
@@ -323,8 +324,8 @@ fn group(
 
 /// Layout `name`'s panel: its name, what it holds, ways to add a stock or
 /// make a model of the job a part of it, to copy it, and to remove it, or
-/// why it cannot be.
-fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
+/// why it cannot be; and its tabs.
+fn layout(ui: &mut egui::Ui, doc: &mut Document, m: Measure, name: &str) {
     let Some(l) = doc.job.layout(name) else {
         doc.select(Selection::Layouts);
         return;
@@ -457,6 +458,8 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         }
         None => {}
     }
+    ui.add_space(theme::SPACE_3);
+    tabs::rows(ui, doc, m, name);
     ui.add_space(theme::SPACE_3);
     let users: Vec<&str> = doc
         .job
@@ -804,7 +807,7 @@ mod tests {
     #[test]
     fn every_operation_input_is_bound_to_a_setting() {
         use crate::ui::form::ASKED;
-        use camcraft_core::job::{Finishing, Leads, Tabs, ToolSpec};
+        use camcraft_core::job::{Finishing, Leads, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
             "t".into(),
@@ -860,7 +863,6 @@ mod tests {
             }
             // Its optional groups given, so their settings are drawn too.
             let op = h.state_mut().operation_mut(&setup, i).unwrap();
-            op.passes.tabs = Some(Tabs::default());
             op.passes.finishing = Some(Finishing::default());
             op.linking.leads = Some(Leads::default());
             ASKED.with(|a| a.borrow_mut().clear());
@@ -1063,7 +1065,7 @@ mod tests {
         Vec<crate::ui::form::Row>,
     )> {
         use crate::ui::form::ROWS;
-        use camcraft_core::job::{Finishing, Leads, StrategySpec, Tabs, ToolSpec};
+        use camcraft_core::job::{Finishing, Leads, StrategySpec, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
             "t".into(),
@@ -1108,7 +1110,6 @@ mod tests {
                 doc.select(Selection::Operation(setup.clone(), i));
                 let op = h.state_mut().operation_mut(&setup, i).unwrap();
                 if more {
-                    op.passes.tabs = Some(Tabs::default());
                     op.passes.finishing = Some(Finishing::default());
                     op.linking.leads = Some(Leads::default());
                     op.passes.stepdown = Some(2.0);

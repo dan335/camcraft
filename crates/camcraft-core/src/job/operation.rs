@@ -438,9 +438,6 @@ impl Operation {
             starting::HOLDER_CLEARANCE,
             &mut passes.holder.holder_clearance,
         );
-        if let Some(tabs) = &mut passes.tabs {
-            starting::TABS.fit([&mut tabs.width, &mut tabs.height, &mut tabs.spacing], unit);
-        }
         let linking = &mut self.linking;
         fit(starting::PLUNGE_FEED, &mut linking.plunge_feed);
         fit(starting::RETRACT_FEED, &mut linking.retract_feed);

@@ -41,6 +41,13 @@ pub struct Layout {
     /// Its blocks of material, each named uniquely within it.
     #[serde(default, rename = "stock", skip_serializing_if = "Vec::is_empty")]
     pub stocks: Vec<StockDef>,
+    /// Bridges of stock that hold its parts to the rest of the stock, which
+    /// every operation of every setup that holds it leaves standing; none
+    /// where not given ([`Tabs`], [decision 0120]).
+    ///
+    /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Tabs>,
 }
 
 impl Layout {
@@ -50,6 +57,7 @@ impl Layout {
             name: name.into(),
             parts: Vec::new(),
             stocks: Vec::new(),
+            tabs: None,
         }
     }
 
@@ -201,6 +209,78 @@ impl Layout {
             p.sheet = Some(to.to_string());
         }
     }
+}
+
+/// Tabs: bridges of stock left standing between a layout's parts and the
+/// stock round them, so a part cut free stays held ([decision 0120]).
+///
+/// Each tab is a bar `width` wide that runs out from a part's outline, seen
+/// from above, until it meets another part or leaves its block, and stands
+/// from the stock's bottom up to `height`. They go evenly round each outline,
+/// about `spacing` apart and at least two to an outline; round the openings
+/// through a part too only where `openings` says so.
+///
+/// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tabs {
+    /// Square-sided, or with sides at 45°.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape: TabShape,
+    /// Stock left along the outline, at the tab's top, in millimetres.
+    pub width: f64,
+    /// How far its top is above the lowest stock left where it stands, in
+    /// millimetres: the stock's bottom, or what cuts from the other side
+    /// left.
+    pub height: f64,
+    /// About how far apart they are round each outline, in millimetres: at
+    /// least two to an outline.
+    pub spacing: f64,
+    /// Whether the openings through a part, a window or a hole, have tabs
+    /// too, to hold what is cut out of them: not unless asked, as a hole
+    /// drilled or bored has nothing in it to hold.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub openings: bool,
+}
+
+impl Default for Tabs {
+    /// Two sheet-sized tabs a foot apart, or so: 6 mm wide, 3 mm tall, every
+    /// 150 mm.
+    fn default() -> Self {
+        Self {
+            shape: TabShape::default(),
+            width: 6.0,
+            height: 3.0,
+            spacing: 150.0,
+            openings: false,
+        }
+    }
+}
+
+impl Tabs {
+    /// Tabs as the app starts them in a job in `unit`: as
+    /// [`Tabs::default`] in millimetres, round inch values in inches
+    /// ([`super::starting::TABS`]).
+    pub fn starting(unit: super::LengthUnit) -> Self {
+        let [width, height, spacing] = super::starting::TABS.of(unit);
+        Self {
+            width,
+            height,
+            spacing,
+            ..Self::default()
+        }
+    }
+}
+
+/// A tab's shape.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TabShape {
+    /// Square-sided: the tool steps straight up onto it and straight down off it.
+    #[default]
+    Rectangular,
+    /// Sides at 45°: the tool climbs onto it and ramps off, never plunging.
+    Triangular,
 }
 
 /// One part of a layout: a model, and where it is.

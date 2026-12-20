@@ -214,7 +214,7 @@ pub use geometry::{
     SurfaceGroup, Surfaces,
 };
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
-pub use layout::{Layout, LayoutPart, LayoutPlace, Repeat};
+pub use layout::{Layout, LayoutPart, LayoutPlace, Repeat, TabShape, Tabs};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction, SLOT_RAMP_STEPDOWN};
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
@@ -231,7 +231,7 @@ pub use output::{
 };
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,
-    HolderMode, Passes, StockToLeave, TabShape, Tabs, total_tolerance,
+    HolderMode, Passes, StockToLeave, total_tolerance,
 };
 pub use pick::{FeatureRef, PointRef, Snap};
 pub use resolve::{
@@ -255,7 +255,7 @@ pub use uses::{Curves, Depths, HelixSize, Holes, KeepsClear, Leave, Links, Reach
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 5;
+pub const JOB_VERSION: u32 = 6;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///

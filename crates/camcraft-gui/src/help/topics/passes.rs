@@ -1,7 +1,7 @@
 //! An operation's Passes tab, and the preset fields that mean the same.
 
 use crate::help::Figure;
-use crate::help::figures::{Facing, LeaveOn, Tab};
+use crate::help::figures::{Facing, LeaveOn};
 
 topics! {
     PASS_ANGLE: "Pass angle",
@@ -176,21 +176,6 @@ topics! {
     FLOORS: "Floors",
         "Stock left on floors. It is the same as on the walls until you give it a value. A negative value cuts below them.",
         Figure::Leave(LeaveOn::Floors);
-    TABS: "Tabs",
-        "Leaves small bridges across the deepest cut, so a part cut free stays held in the sheet.",
-        Figure::Tab(Tab::All);
-    TAB_SHAPE: "Shape",
-        "Rectangular tabs are square-sided. Triangular ones are ramped over, so the tool never plunges.",
-        Figure::Tab(Tab::Shape);
-    TAB_WIDTH: "Width",
-        "How long each tab is along the cut, at its top.",
-        Figure::Tab(Tab::Width);
-    TAB_HEIGHT: "Height",
-        "How high each tab's top is above the bottom of the cut.",
-        Figure::Tab(Tab::Height);
-    TAB_SPACING: "Spacing",
-        "About how far apart tabs are round each loop. There are always at least two to a loop.",
-        Figure::Tab(Tab::Spacing);
     FINISHING: "Finishing passes",
         "Passes along the walls with the side of the tool at each level, each a stepover nearer, the last at the wall. Clearing stops short to leave room for them.";
     FINISHING_PASSES: "Passes",

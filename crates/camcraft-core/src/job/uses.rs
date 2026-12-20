@@ -20,7 +20,6 @@ impl StrategySpec {
             stock_to_leave: Leave::Both,
             depths: Depths::Optional,
             fine_stepdown: false,
-            tabs: false,
             finishing: false,
             links: Links::Level,
             stay_down: true,
@@ -327,7 +326,6 @@ impl StrategySpec {
                 } else {
                     Leave::Both
                 },
-                tabs: true,
                 leads: true,
                 entries: &[Entry::Helix, Entry::Plunge, Entry::Ramp],
                 // Passes a stepover apart off its wall, the last at it; on
@@ -360,7 +358,6 @@ impl StrategySpec {
                 // Its pecks are its own.
                 depths: Depths::None,
                 fine_stepdown: false,
-                tabs: false,
                 finishing: false,
                 // Up out of each hole, and across to the next.
                 links: Links::Own,
@@ -641,8 +638,6 @@ pub struct Uses {
     /// Finer levels between those, where they leave terraces: a fine stepdown
     /// ([`Passes::fine_stepdown`](super::Passes::fine_stepdown)).
     pub fine_stepdown: bool,
-    /// Tabs across the deepest cut of the loops it cuts.
-    pub tabs: bool,
     /// Finishing passes along the walls, a stepover apart, the last at them,
     /// and a spring pass: a 2D pocket's, a 2D profile's beside its outline,
     /// and contour finishing's round each level ([`Passes::finishing`](super::Passes::finishing)).

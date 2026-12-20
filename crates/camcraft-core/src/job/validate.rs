@@ -317,6 +317,12 @@ impl Job {
                 }
             }
         }
+        if let Some(t) = &layout.tabs {
+            let field = |f: &str| format!("layout '{of}'.tabs.{f}");
+            limits::tabs::WIDTH.check(field("width"), t.width)?;
+            limits::tabs::HEIGHT.check(field("height"), t.height)?;
+            limits::tabs::SPACING.check(field("spacing"), t.spacing)?;
+        }
         let mut names = BTreeSet::new();
         for stock in &layout.stocks {
             if stock.name.trim().is_empty() {
@@ -954,11 +960,6 @@ impl Operation {
         }
         self.stock_to_leave()
             .check(&field("passes.stock_to_leave"))?;
-        if let Some(t) = self.passes.tabs.filter(|_| uses.tabs) {
-            within(field, &entries::TAB_WIDTH, t.width)?;
-            within(field, &entries::TAB_HEIGHT, t.height)?;
-            within(field, &entries::TAB_SPACING, t.spacing)?;
-        }
         if let Some(f) = self.passes.finishing.filter(|_| uses.finishing) {
             if let Some(n) = f.passes {
                 within(field, &entries::FINISHING_PASSES, f64::from(n))?;

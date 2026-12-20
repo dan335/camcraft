@@ -426,8 +426,8 @@ fn ops_3d_programs() {
 }
 
 /// The settings that read a pass for what it is, on three of the parts made
-/// for camcraft's operations: tabs round areas whose floors are at two
-/// heights; a facing, the finishes and two contours cut one way and both
+/// for camcraft's operations: a profile round areas whose floors are at two
+/// heights, its tabs moved to the layout by format 6; a facing, the finishes and two contours cut one way and both
 /// ways; smoothing and feed optimisation; a shank the passes are pulled away
 /// from and trimmed for, after smoothing; a Top and a Bottom; a face avoided;
 /// a trace twice round a closed edge; and a drilling whose holder skips a hole.
@@ -502,7 +502,7 @@ fn grain_eased_programs() {
 }
 
 /// The basic operations' block roughed, its walls finished by contour and
-/// cut out by a profile with tabs, both with *Use grain direction* on: each
+/// cut out by a profile, all leaving the layout's tabs, the last two with *Use grain direction* on: each
 /// closed pass started on long grain, and at the corners where the edge
 /// would leave end grain for long grain, the end cut first from past the
 /// corner.

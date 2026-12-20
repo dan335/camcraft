@@ -323,7 +323,7 @@ pub(super) fn every_panel(
     (setup, boxed): (&str, &str),
     look: &mut dyn FnMut(&mut Harness<'_, Document>, &str, &str),
 ) {
-    use camcraft_core::job::{Arranged, Finishing, Leads, Rotation, Tabs};
+    use camcraft_core::job::{Arranged, Finishing, Leads, Rotation};
     let stock = h.state().job.layouts[0].stocks[0].name.clone();
     // Models and their parts: a box, and a file moved, each as it stands
     // before any sheet places it.
@@ -414,7 +414,6 @@ pub(super) fn every_panel(
         let i = doc.add_operation(setup, strategy).unwrap();
         doc.use_tool(setup, i, tool.into(), None);
         let op = doc.operation_mut(setup, i).unwrap();
-        op.passes.tabs = Some(Tabs::default());
         op.passes.finishing = Some(Finishing::default());
         op.linking.leads = Some(Leads::default());
         doc.select(Selection::Operation(setup.into(), i));

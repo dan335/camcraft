@@ -6,6 +6,25 @@ the same notes at more length.
 
 ## Unreleased
 
+**Tabs are the layout's, and every operation leaves them.** Tabs were a
+profile's setting, and an adaptive clearing or a pocket cut before the
+profile could cut away the stock they were to stand in, leaving nothing to
+hold the part. Tabs are now set on the layout, under *Tabs* in its panel
+(`[layout.tabs]` in the job file), and every operation of every setup that
+holds it leaves them: the clearings go round them as they go round a
+clamp, and the other operations, drilling apart, ride over them. A tab is
+now a bar square to the model's outline, standing on the lowest stock left
+where it is (the block's bottom, or the web left between cuts from both
+sides of a block turned over) up to its height, and out until it meets
+another model or the stock's edge, so a cut going under the stock's bottom
+no longer cuts it away. Tabs round holes and
+windows are optional. CC259 now reads the tabs in the stock the setup
+leaves, and the new CC260 says when an outline is too short for one. Job
+files move to format 6: a profile's tabs move to the layouts its setup
+holds, an inside profile's with tabs round holes and windows, and the job
+says so when opened. Programs with tabs change: of the held programs, three
+profiles' are recorded anew, and nothing else moves.
+
 **Building camcraft takes minutes.** A build from nothing took over half an
 hour, most of it SolidCraft's kernel, and a build folder passed 20 GB. With
 debug info left out of the dependencies, and the kernel's largest crates

@@ -25,6 +25,7 @@ pub mod replay;
 mod result;
 mod start;
 mod stood;
+mod tabs;
 
 #[cfg(test)]
 #[allow(
@@ -139,7 +140,7 @@ pub use operation::{
 };
 pub use result::{
     CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult,
-    Skipped, Stage, Stood, StrategyDetail, TabsHeld, TopStands,
+    Skipped, Stage, Stood, StrategyDetail, TabHeld, TabsHeld, TopStands,
 };
 pub(crate) use start::StartKey;
 pub use start::{prepare_from, standing_of};
@@ -484,6 +485,7 @@ pub fn run_prepared_from(
     // the stock uncut, which none of them reads.
     let uncut = stock.clone();
     let fixtures = Fixtures::of(&prepared.fixtures);
+    let tabs = tabs::SetupTabs::of(job, index, prepared, &stock)?;
     let shared = Shared {
         job,
         prepared,
@@ -510,6 +512,7 @@ pub fn run_prepared_from(
         started_from: &started_from,
         carried: carried.as_ref(),
         fixtures: &fixtures,
+        tabs: &tabs,
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
     // Smoothing strays from the passes by up to its tolerance, on top of the
@@ -610,6 +613,7 @@ pub fn run_prepared_from(
         keyframes,
         threads: threads.count(),
         started_from,
+        tabs: tabs.held(&stock),
     })
 }
 
@@ -657,6 +661,9 @@ struct Shared<'a> {
     /// Its fixtures, which every move between cuts keeps clear of: none
     /// where it has none.
     fixtures: &'a Fixtures,
+    /// Its tabs, which every operation leaves standing: none where its
+    /// layouts ask for none.
+    tabs: &'a tabs::SetupTabs,
 }
 
 /// The material a run cuts into, the first cell and the pitch of the grid it
@@ -698,6 +705,7 @@ impl<'a> Shared<'a> {
             stock_grains: &self.grains,
             carried: self.carried,
             fixtures: self.fixtures,
+            tabs: self.tabs,
             went_round: (0..self.fixtures.len())
                 .map(|_| std::sync::atomic::AtomicBool::new(false))
                 .collect(),
@@ -937,6 +945,7 @@ impl<'a> Shared<'a> {
             keyframes: keyframes.clone(),
             threads: self.threads.count(),
             started_from: self.started_from.to_vec(),
+            tabs: None,
         };
         progress(Progress::Begun(&begun));
 
@@ -979,7 +988,7 @@ impl<'a> Shared<'a> {
                             (op, self.machine),
                             kept,
                             (as_before, watch.reads_chips()),
-                            (stock, self.heights.stock_bottom),
+                            stock,
                         )
                     })?;
                     keyframes.push(after);
@@ -1075,15 +1084,10 @@ fn keep(
     (op, machine): (&Operation, Option<&Machine>),
     kept: &Kept,
     (as_before, chips): (bool, bool),
-    (stock, bottom): (&mut Stock, f64),
+    stock: &mut Stock,
 ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
     let mut made = kept.result.clone();
     made.made = Made::Kept;
-    // What its tabs hold in the stock as it stands now, which an earlier
-    // setup or operation changed since it was kept, perhaps.
-    if let Some(places) = made.planned.as_ref().and_then(|p| p.tab_places()) {
-        made.tabs = Some(operation::tabs_held(places, stock, bottom));
-    }
     let (spec, tool) = tool_of(job, op)?;
     let held_alike = made.assembly.as_ref() == Some(&Assembly::of(spec, machine));
     let put_back = kept

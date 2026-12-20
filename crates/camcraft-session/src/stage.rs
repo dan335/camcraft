@@ -59,7 +59,7 @@ use std::fmt;
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
     Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Machine, Material, ModelDef,
-    Operation, Origin, Repeat, Rotation, Setup, StockSpec, ToolSpec, Transform,
+    Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec, Transform,
 };
 use camcraft_core::run::{
     grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
@@ -168,6 +168,7 @@ struct PlaceGiven<'a> {
 struct LayoutGiven<'a> {
     parts: Vec<PartGiven<'a>>,
     stocks: Vec<(&'a str, &'a StockSpec)>,
+    tabs: Option<&'a Tabs>,
 }
 
 impl<'a> LayoutGiven<'a> {
@@ -178,6 +179,7 @@ impl<'a> LayoutGiven<'a> {
             name: _,
             parts,
             stocks,
+            tabs,
         } = layout;
         Self {
             parts: parts
@@ -185,6 +187,7 @@ impl<'a> LayoutGiven<'a> {
                 .map(|p| PartGiven::of(&layout.name, p, models))
                 .collect(),
             stocks: stocks.iter().map(|s| (s.name.as_str(), &s.spec)).collect(),
+            tabs: tabs.as_ref(),
         }
     }
 }

@@ -75,7 +75,6 @@ fn a_new_operation_in_steel_starts_as_steel_wants() {
         adaptive.strategy.direction(),
         Some(CutDirection::Conventional)
     );
-    assert!(adaptive.passes.tabs.is_none());
 
     // A profile, which plunges onto its lead in wood, goes down a helix; flat
     // finishing, which offers no helix, ramps.

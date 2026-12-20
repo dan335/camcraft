@@ -2444,7 +2444,7 @@ fn layouts_at_places() {
     let dir = output_dir().join("layouts-at-places");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 5
+        r#"version = 6
 tolerance = 0.05
 
 [tools.rough-6-flat]
@@ -2647,7 +2647,7 @@ fn a_model_turned_shows_at_once_and_the_camera_stays() {
     let dir = output_dir().join("model-turned");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 5
+        r#"version = 6
 tolerance = 0.05
 
 [[model]]
@@ -4470,15 +4470,24 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
             *side = ProfileSide::Outside;
         }
     }
-    // Held by tabs, triangular so none is plunged off.
-    if let Some(doc) = h.state_mut().doc_for_snapshot()
-        && let Some(o) = doc.operation_mut("top", 1)
-    {
-        o.passes.tabs = Some(camcraft_core::job::Tabs {
-            shape: camcraft_core::job::TabShape::Triangular,
-            ..Default::default()
-        });
-        o.linking.leads = Some(camcraft_core::job::Leads::default());
+    // Held by its layout's tabs, triangular so none is plunged off.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        let layout = doc
+            .job
+            .setups
+            .iter()
+            .find(|s| s.name == "top")
+            .and_then(|s| s.places.first())
+            .map(|p| p.layout.clone());
+        if let Some(l) = layout.and_then(|n| doc.job.layout_mut(&n)) {
+            l.tabs = Some(camcraft_core::job::Tabs {
+                shape: camcraft_core::job::TabShape::Triangular,
+                ..Default::default()
+            });
+        }
+        if let Some(o) = doc.operation_mut("top", 1) {
+            o.linking.leads = Some(camcraft_core::job::Leads::default());
+        }
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
     h.run_steps(4);

@@ -279,25 +279,6 @@ entries! {
     .by("Operation::resolve (SPINDLE_SPEED)", SPINDLE_SPEED)
     .label("Spindle", "feeds::SPINDLE", Tab::Tool)
     .also("Surface speed", "feeds::SURFACE_SPEED");
-    /// Bridges left across the deepest cut.
-    TABS = Entry::other("passes.tabs", Kind::Group, LeftOut::Off("none"))
-        .label("Tabs", "passes::TABS", Tab::Passes);
-    /// Their shape.
-    TAB_SHAPE = Entry::choice("passes.tabs.shape", &["rectangular", "triangular"])
-        .named("rectangular")
-        .label("Shape", "passes::TAB_SHAPE", Tab::Passes);
-    /// How long each is along the cut.
-    TAB_WIDTH = Entry::number("passes.tabs.width", Length, Range::POSITIVE)
-        .is_given()
-        .label("Width", "passes::TAB_WIDTH", Tab::Passes);
-    /// How tall each stands.
-    TAB_HEIGHT = Entry::number("passes.tabs.height", Length, Range::POSITIVE)
-        .is_given()
-        .label("Height", "passes::TAB_HEIGHT", Tab::Passes);
-    /// About how far apart they are.
-    TAB_SPACING = Entry::number("passes.tabs.spacing", Length, Range::POSITIVE)
-        .is_given()
-        .label("Spacing", "passes::TAB_SPACING", Tab::Passes);
     /// Passes along the walls with the side of the tool.
     FINISHING = Entry::other("passes.finishing", Kind::Group, LeftOut::Off("none"))
         .label("Finishing passes", "passes::FINISHING", Tab::Passes);

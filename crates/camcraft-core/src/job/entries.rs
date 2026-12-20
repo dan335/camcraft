@@ -335,12 +335,6 @@ impl Entry {
         self.is(Value::Name(name))
     }
 
-    /// Not to be left out: a file without it is refused.
-    pub(super) const fn is_given(mut self) -> Self {
-        self.left_out = LeftOut::Given;
-        self
-    }
-
     /// Left out, none: off, said as `words`.
     pub(super) const fn off(mut self, words: &'static str) -> Self {
         self.left_out = LeftOut::Off(words);
