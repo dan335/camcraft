@@ -271,6 +271,16 @@ pub(super) fn show(
             fixtures_shown = true;
             hint(ui, FIXTURES_ARE);
             ui.add_space(theme::SPACE_3);
+            form(ui, "held-from-below", |ui| {
+                d.row(ui, &topics::HELD_FROM_BELOW, "held_from_below", |ui| {
+                    choice::toggle(
+                        ui,
+                        &mut s.held_from_below,
+                        "vacuum, tape, glue or screws hold the stock down",
+                    );
+                });
+            });
+            ui.add_space(theme::SPACE_3);
         }
         _ => {
             places(

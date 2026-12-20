@@ -305,6 +305,9 @@ margin = [4.0, 4.0, 1.0]
 [[setup]]
 name = "top"
 models = ["cylinder", "tube", "cone", "sphere", "dome", "wedge"]
+# Held from below (decision 0123): the roughing cuts the shapes free of the block, so CC121
+# notes the hold rather than fails.
+held_from_below = true
 stocks = ["block"]
 
 [[setup.operation]]

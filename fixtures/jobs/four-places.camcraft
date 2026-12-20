@@ -88,6 +88,10 @@ heights = { bottom = { ref = "model-bottom", offset = 3.0 } }
 # top's cuts stopped; and a flat finish takes the floor down to size.
 [[setup]]
 name = "bottom"
+# Held from below (decision 0123):
+# the cut from below frees each jig with no tab left: this test job's stock
+# is held down from below, so CC121 notes that rather than fails.
+held_from_below = true
 starts_from = "top"
 
 [[setup.place]]

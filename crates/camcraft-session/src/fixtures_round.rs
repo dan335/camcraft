@@ -86,6 +86,9 @@ margin = [5.0, 5.0, 0.0]
 [[setup]]
 name = "top"
 models = ["part"]
+# Held from below (decision 0123): the clearing cuts the part free of the block, so CC121
+# notes the hold rather than fails.
+held_from_below = true
 stocks = ["block"]
 "#;
 

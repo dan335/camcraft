@@ -55,6 +55,7 @@ mod guard;
 mod openings;
 mod packed;
 mod part;
+mod pieces;
 mod stands;
 mod sweep;
 mod under;
@@ -73,6 +74,7 @@ pub use guard::{Collision, Guard};
 pub use openings::Openings;
 pub use packed::PackedStock;
 pub use part::PartSurface;
+pub use pieces::Pieces;
 pub use under::{Under, UnderBuilder};
 
 /// The minimum a simulator needs to know about a cutter.

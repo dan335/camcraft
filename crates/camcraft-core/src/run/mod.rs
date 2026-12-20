@@ -16,6 +16,7 @@
 mod error;
 mod fine;
 mod gouge;
+mod hold;
 mod meant;
 mod opened;
 mod operation;
@@ -134,6 +135,7 @@ pub use crate::path::toolpath::PLUNGE_RATIO;
 pub use error::RunError;
 pub use fine::{FINE_CELLS, read_finely};
 pub use gouge::{Gouges, Incursion, gouges};
+pub use hold::{FOOT_DROP, Foot, LEAST_LOOSE, Loose, LooseModel, Workholding};
 pub use meant::{Declared, MeantPart, declared};
 pub use operation::{
     Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
@@ -563,7 +565,7 @@ pub fn run_prepared_from(
         }
         ran
     });
-    let (operations, (keyframes, stood), base) = match ran {
+    let (operations, (keyframes, stood, workholding), base) = match ran {
         Ok(ran) => ran,
         Err(e) if e.is_stopped() => return Err(RunError::Stopped),
         Err(e) => return Err(e),
@@ -615,6 +617,7 @@ pub fn run_prepared_from(
         threads: threads.count(),
         started_from,
         tabs: tabs.held(&stock),
+        workholding,
     })
 }
 
@@ -673,7 +676,7 @@ type Material<'s> = (&'s mut Stock, DVec2, f64, f64);
 
 /// The material after each operation, the first the stock uncut, and what
 /// stood of it at each.
-type Keyframes = (Vec<Arc<PackedStock>>, Vec<Stood>);
+type Keyframes = (Vec<Arc<PackedStock>>, Vec<Stood>, Workholding);
 
 impl<'a> Shared<'a> {
     /// Operation `op`'s work, with `tooled`, telling `watch`.
@@ -919,10 +922,13 @@ impl<'a> Shared<'a> {
         let (lo, hi) = self.bounds;
         // The part as the simulator sees it: worked out while the operations'
         // passes are, and what a result is drawn against from its first.
-        let (base, first, stood_first) = self.threads.install(|| {
+        let (base, first, stood_first, mut holding) = self.threads.install(|| {
             let base = (*self.prepared.part_surface_on(origin, sim_pitch)?).clone();
             let stood = stood::stood_of(stock, self.prepared, job.tolerance);
-            Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock)), stood))
+            // What holds its models, and what its fixtures stand on, as it
+            // starts (decision 0123).
+            let holding = hold::Holding::new(self.prepared, &base, stock, job.tolerance)?;
+            Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock)), stood, holding))
         })?;
         let mut keyframes = vec![first];
         let mut stood = vec![stood_first];
@@ -947,6 +953,7 @@ impl<'a> Shared<'a> {
             threads: self.threads.count(),
             started_from: self.started_from.to_vec(),
             tabs: None,
+            workholding: Workholding::default(),
         };
         progress(Progress::Begun(&begun));
 
@@ -1048,9 +1055,11 @@ impl<'a> Shared<'a> {
             };
             let now = match now {
                 Some(same) => same,
-                None => self
-                    .threads
-                    .install(|| stood::stood_of(stock, self.prepared, job.tolerance)),
+                None => self.threads.install(|| {
+                    // And what it cut loose, and what the fixtures stand on.
+                    holding.after(i, stock);
+                    stood::stood_of(stock, self.prepared, job.tolerance)
+                }),
             };
             stood.push(now);
             watch.report(1.0);
@@ -1067,7 +1076,7 @@ impl<'a> Shared<'a> {
             // Made, it is drawn as made: what it showed while worked out goes.
             control.forget_shown(i);
         }
-        Ok((operations, (keyframes, stood), base))
+        Ok((operations, (keyframes, stood, holding.done()), base))
     }
 }
 

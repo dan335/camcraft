@@ -6,6 +6,18 @@ the same notes at more length.
 
 ## Unreleased
 
+**A part cut loose with nothing to hold it fails.** A cut that frees a
+model from the stock, with no tab, no web of stock and no fixture left to
+hold it, now fails the program with CC121, naming the operation and the
+model, as a loose part can be caught and thrown by the tool. This holds even
+when it is freed only by the last pass, as the tool still cuts beside it.
+If the stock is held down from below, by a vacuum table, tape, glue or
+screws, turn on *Held from below* on the setup's Fixtures tab
+(`held_from_below = true` in the job file): the same is then a note. A new
+warning, CC261, says when a clamp stands where an earlier setup cut the
+stock away, so that it presses on nothing or on a thin web. No program
+changes.
+
 **The program, in the app and linked to the path.** The dock opened has a
 *Program* tab beside *Over time*: the setup's program exactly as posting
 writes it for the machine shown, read only. Click a line and the playhead

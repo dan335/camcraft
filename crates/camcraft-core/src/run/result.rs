@@ -453,6 +453,12 @@ pub struct SetupResult {
     ///
     /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
     pub tabs: Option<TabsHeld>,
+    /// What it cut loose that nothing held, and the fixtures it found
+    /// standing over stock cut away, read before its first operation and
+    /// after each ([decision 0123]).
+    ///
+    /// [decision 0123]: ../../../../docs/decisions/0123-workholding-checks.md
+    pub workholding: super::Workholding,
 }
 
 /// What a setup left: its material when it was done, with what a later

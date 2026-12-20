@@ -8,6 +8,8 @@ topics! {
         "The layout this setup cuts: its stocks and the models on them. To cut it more than once, or to cut another layout beside it, add places under Position.";
     PLACE_POSITION: "Position",
         "How far this place's stocks are moved on the bed along X, Y and Z. Two places' stocks may not overlap seen from above. Leave room for clamps.";
+    HELD_FROM_BELOW: "Held from below",
+        "Turn this on when a vacuum table, tape, glue or screws hold the stock down from below. A part cut loose is then noted (CC121), not failed.";
     STARTS_FROM: "Starts from",
         "A fresh block, or what another setup left of it. Simulation, checks and playback start from there, and this setup is generated after that one.";
     UP_Z: "Up (Z)",

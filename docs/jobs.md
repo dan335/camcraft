@@ -2130,6 +2130,23 @@ model = "vise"
 - `clearance`, how near any move is to come to it, in millimetres, sideways
   and above: 5 mm when left out, and at least zero.
 
+A setup may also say that its stock is held down from below while it is
+cut: on a vacuum table, with double-sided tape or glue, or by screws through
+it into the spoilboard. Nothing need be measured: it is one switch, off by
+default, and on the setup's Fixtures tab in the app.
+
+```toml
+[[setup]]
+name = "cut out"
+held_from_below = true
+```
+
+With it off, a model is held only by the stock round it, by its layout's
+tabs and by the setup's fixtures, and an operation that cuts a model loose
+from all of them fails CC121. With it on, that is a note, saying the part
+relies on the hold from below ([decision 0123](decisions/0123-workholding-checks.md)).
+It changes no program, and the run need not be made again for it.
+
 Every number is in millimetres or degrees, whatever the job's `unit`, as
 every number a job file holds; fixtures take no formulas yet. `x`, `y`,
 `size` or `diameter`, and `top` have no default: a fixture says where it
@@ -3357,6 +3374,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC118 | fail | The spindle speed is one the machine's spindle cannot turn at |
 | CC119 | fail | The tool turns counter-clockwise on a spindle that cannot reverse |
 | CC120 | fail | The operation goes straight down into the stock with a tool that does not cut at its centre: where first, how deep at most, what to change |
+| CC121 | fail | An operation cuts a model loose from the stock, and nothing holds it then: no tab, no web, no fixture; a note instead where the setup says its stock is held down from below. Names the operation, the models and where |
 | CC201 | warn | In places, the toolpath could not follow the model as closely as the tolerance asks |
 | CC202 | warn | Plunges that do not start above the surface |
 | CC203 | note | Passes stop at a sudden step in the model's surface, as they do at upright walls |
@@ -3417,6 +3435,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC258 | warn | Stock is left where the model has a hole, slot or gap narrower than every tool of the setup: how much, and the largest places, each where and how tall |
 | CC259 | warn | A layout's tabs hold less than half the height asked of them in the stock the setup leaves: how many, how much they hold, and where the first is |
 | CC260 | warn | An outline is too short for a tab, so no tab holds it: how many |
+| CC261 | warn | A fixture stands where the stock under it was cut away, by an earlier setup this one starts from or by an operation: how much of it presses on nothing, and how much on stock thinner than half the stock's thickness |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3466,6 +3485,17 @@ high, leaves it standing in less stock or in none, and the part may come
 loose. Every setup that holds the layout leaves the same tabs, so a block
 cut from both sides keeps them through both. It says how many tabs hold too little, the most any of them
 holds, the height asked, and where the first is.
+
+**CC261** warns of a fixture standing where the stock under it was cut
+away. A fixture's foot is where it stands over the stock as bought, read a
+cell in from its edge, in the stock as the setup starts and after each
+operation. It rests on the highest stock under it: a column with no stock,
+or none within a millimetre of that, is air under it, and one whose top
+piece of stock is thinner than half the stock's thickness as the setup
+starts is a thin web. It says, the first time either is found, how much of
+the foot is over each and the thinnest web. As every operation keeps clear
+of the setup's fixtures, the stock under one is cut only by an earlier
+setup this one starts from, so it is said of the setup as it starts.
 
 **CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
 a 3D spiral cuts more than one, one for each separate piece of ground, each
@@ -3522,6 +3552,27 @@ kind = "flat"
 diameter = 10.0
 centre_cutting = false
 ```
+
+**CC121** fails an operation that cuts a model loose
+([decision 0123](decisions/0123-workholding-checks.md)). The stock is read
+before the setup's first operation and after each, as the simulation leaves
+it, and split into pieces: stock joined to stock through the columns of the
+simulation's grid beside it, where the two overlap by more than the job's
+tolerance, so a tab, a web left under a cut or a bridge keeps them one
+piece and a cut through the stock parts them. A piece is held where it
+reaches the edge of its block, as the block stands when the setup starts,
+beside the models and not under them: the stock round the parts, held
+however the stock is held. A piece a fixture stands on or against is held
+by it. Any other piece with a model in it, two millimetres square or more,
+is loose, and the operation after which it first is is the one failed,
+naming the models in it and where, at the cut nearest it. A part freed only
+by the last pass of the last operation still fails: the tool goes on
+cutting beside it, and lifts out past it, with nothing holding it. Waste
+with no model in it, a slug cut from a window, is not said; nor is a part
+already loose when the setup starts, freed by an earlier setup and held now
+by whatever holds the stock. Where the setup says its stock is held down
+from below (`held_from_below`, [Fixtures](#fixtures)), the same is a note,
+and the program passes.
 
 **CC257** warns of a setup posted on its machine as one program for each
 operation or each tool, where a later program is zeroed on the top of the

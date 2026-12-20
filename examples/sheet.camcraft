@@ -71,6 +71,11 @@ spacing = 12.0
 # Work zero at the board's front-left corner, on its top.
 [[setup]]
 name = "top"
+# Held from below (decision 0123):
+# the cut-out frees each part with no tab left: this example's sheet is held
+# down from below, on a vacuum table or with screws through it, so CC121
+# notes that rather than fails.
+held_from_below = true
 origin = { kind = "box-point", of = "stock", x = "min", y = "min", z = "max" }
 
 [[setup.place]]

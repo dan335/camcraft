@@ -71,6 +71,7 @@ pub mod store;
 #[cfg(test)]
 mod test_support;
 pub mod timing;
+mod workholding;
 
 pub use camcraft_import::step::StepBody;
 /// Which moves of which operation a line of a posted program does ([`listing`]).

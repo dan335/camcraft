@@ -158,6 +158,19 @@ feed = 1500.0
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Whether the stock is held down from below is read only by the checks,
+/// and decides nothing written: turned either way, the fingerprint stays.
+#[test]
+fn held_from_below_does_not_decide_the_fingerprint() {
+    let dir = scratch("held-from-below");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+    let mut other = job.clone();
+    other.setups[0].held_from_below = !job.setups[0].held_from_below;
+    assert_eq!(of(&other, &dir), first);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An operation the NC program writes, changed, changes the fingerprint; so
 /// does one before it, which cuts the material it cuts, and its tool. One
 /// after the last it writes, which changes nothing it writes, does not.

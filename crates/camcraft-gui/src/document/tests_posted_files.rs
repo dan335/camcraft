@@ -61,6 +61,9 @@ margin = [5.0, 5.0, 0.0]
 
 [[setup]]
 name = "SETUP"
+# Held from below (decision 0123): the roughing cuts the wedge free of the block, so CC121
+# notes the hold rather than fails.
+held_from_below = true
 
 [[setup.place]]
 layout = "l"

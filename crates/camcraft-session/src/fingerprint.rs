@@ -16,7 +16,8 @@
 //!   named after, and the operations it takes;
 //! - of the job: the tolerance; the setup itself, its fixtures among it
 //!   (written only where it has some, so a setup without is fingerprinted as
-//!   before fixtures, decision 0080), and its operations up to the last one
+//!   before fixtures, decision 0080), but for whether it is held down from
+//!   below, which only the checks read, and its operations up to the last one
 //!   written, since each cuts the material the next one cuts and none after
 //!   it changes it; the tools those operations name, each under the number
 //!   the NC program's machine gives it ([`Job::tool_number_on`]), so a
@@ -202,6 +203,9 @@ pub fn fingerprint_with(
     // material it cuts, and none after it changes what it writes.
     let last = entry.taken(&setup).last().map_or(0, |&i| i + 1);
     setup.operations.truncate(last);
+    // Whether it is held down from below is read only by the checks
+    // (CC121): it decides nothing written.
+    setup.held_from_below = false;
     let (tools, layouts, models) = what_it_uses(
         job,
         (index, &setup),
@@ -219,7 +223,10 @@ pub fn fingerprint_with(
             let machine = crate::start_machine(job, e, Some(&output.machine));
             Ok(Earlier {
                 machine: named_machine(job, machine),
-                setup: earlier.clone(),
+                setup: Setup {
+                    held_from_below: false,
+                    ..earlier.clone()
+                },
                 tools,
                 layouts,
                 models,

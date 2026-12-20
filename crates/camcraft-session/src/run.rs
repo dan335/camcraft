@@ -505,6 +505,18 @@ fn read_off(
     for found in checks::tabs_hold(result.tabs.as_ref(), camcraft_core::say::Lengths(job.unit)) {
         checks.add_to_setup(found);
     }
+    // CC121 and CC261: a model cut loose with nothing to hold it, and a
+    // fixture over stock cut away.
+    let paths: Vec<&camcraft_core::path::toolpath::Toolpath> =
+        result.operations.iter().map(|op| &*op.path).collect();
+    for (op, found) in crate::workholding::findings(
+        &result.workholding,
+        setup.held_from_below,
+        &paths,
+        camcraft_core::say::Lengths(job.unit),
+    ) {
+        checks.add_to(op, found);
+    }
     // CC116: what it starts from passed, or it is not to be run.
     if !started.is_empty() {
         let failed: Vec<&str> = started

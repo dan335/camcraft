@@ -47,6 +47,11 @@ margin = [2.0, 2.0, 3.0]
 # it.
 [[setup]]
 name = "top"
+# Held from below (decision 0123):
+# the roughing clears round the sled's base down through the stock and frees
+# it: this example's stock is held down from below, on a vacuum table or
+# with tape, so CC121 notes that rather than fails.
+held_from_below = true
 
 [[setup.place]]
 layout = "block"

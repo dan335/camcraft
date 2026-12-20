@@ -103,6 +103,11 @@ margin = [5.0, 5.0, 4.0]
 
 [[setup]]
 name = "notched"
+# Held from below (decision 0123):
+# the roughing round the block goes down through the stock and frees it:
+# this test job's stock is held down from below, so CC121 notes that
+# rather than fails.
+held_from_below = true
 
 [[setup.place]]
 layout = "notched"

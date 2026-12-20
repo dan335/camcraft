@@ -230,6 +230,9 @@ passes = { stepdown = 4.0, feed = 1500.0 }
 
 [[setup]]
 name = "under"
+# Held from below (decision 0123): facing the turned stock takes off the skin the jig stood on, so CC121
+# notes the hold rather than fails.
+held_from_below = true
 starts_from = "placed"
 
 [[setup.place]]

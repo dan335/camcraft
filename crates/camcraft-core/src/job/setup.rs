@@ -53,6 +53,16 @@ pub struct Setup {
     /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
     #[serde(default, rename = "fixture", skip_serializing_if = "Vec::is_empty")]
     pub fixtures: Vec<FixtureDef>,
+    /// Whether the stock is held down from below while it is cut: on a
+    /// vacuum table, with double-sided tape or glue, or by screws through it
+    /// into the spoilboard. A part cut loose is then still held, and CC121
+    /// notes that it relies on it rather than failing ([decision 0123]).
+    /// Off, the default, a part is held only by the stock round it, its
+    /// layout's tabs and the setup's fixtures.
+    ///
+    /// [decision 0123]: ../../../../docs/decisions/0123-workholding-checks.md
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub held_from_below: bool,
     /// Operations, in the order they run.
     #[serde(default, rename = "operation")]
     pub operations: Vec<Operation>,
@@ -69,6 +79,7 @@ impl Setup {
             origin: Origin::default(),
             expressions: BTreeMap::new(),
             fixtures: Vec::new(),
+            held_from_below: false,
             operations: Vec::new(),
         }
     }

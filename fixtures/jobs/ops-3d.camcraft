@@ -37,6 +37,11 @@ margin = [5.0, 5.0, 0.0]
 
 [[setup]]
 name = "top"
+# Held from below (decision 0123):
+# the roughing clears round the part down to the stock's bottom and frees
+# it: this test job's stock is held down from below, so CC121 notes that
+# rather than fails.
+held_from_below = true
 models = ["part"]
 stocks = ["block"]
 wcs = 54

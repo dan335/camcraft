@@ -1,6 +1,6 @@
 # The defaults of job format 6
 
-What a job file of format 6 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 347 keys in all may be left out.
+What a job file of format 6 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 348 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -516,7 +516,7 @@ The file:
 
     name = "s"
 
-Its keys: name, place, models, starts_from, origin, expressions, fixture, operation
+Its keys: name, place, models, starts_from, origin, expressions, fixture, held_from_below, operation
 
 Reads as:
 
@@ -534,6 +534,7 @@ Setup {
     },
     expressions: {},
     fixtures: [],
+    held_from_below: false,
     operations: [],
 }
 

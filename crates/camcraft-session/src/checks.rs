@@ -112,6 +112,23 @@ impl Checks {
         self.failures().map(|(g, f)| f.line(g)).collect()
     }
 
+    /// `finding` among operation `op`'s own, failures first, or the setup's
+    /// where `op` is `None` or has no group, as one left out of the run has
+    /// none.
+    pub(crate) fn add_to(&mut self, op: Option<usize>, finding: Finding) {
+        match self
+            .groups
+            .iter_mut()
+            .find(|g| g.op.is_some() && g.op == op)
+        {
+            Some(group) => {
+                group.findings.push(finding);
+                group.findings = sorted(std::mem::take(&mut group.findings));
+            }
+            None => self.add_to_setup(finding),
+        }
+    }
+
     /// `finding` among the setup's own, failures first.
     pub(crate) fn add_to_setup(&mut self, finding: Finding) {
         if let Some(group) = self.groups.iter_mut().find(|g| g.op.is_none()) {

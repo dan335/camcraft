@@ -40,7 +40,8 @@
 //! - `read`: what is read of the run: `ready`, `starts`, what its stocks are
 //!   made of, the machine by name and as it cuts ([`Machine::as_cut`]), its
 //!   post as the checks read it, how its NC programs split it into programs
-//!   (CC257), and every operation with its tool.
+//!   (CC257), whether the stock is held down from below (CC121), and every
+//!   operation with its tool.
 //!
 //! A run is stamped with the keys of what it was given ([`crate::Ran::keys`],
 //! made by [`keys`] in [`crate::run_setup_from`]), and a front end asks of
@@ -517,6 +518,8 @@ pub fn keys(
         .key(&material)
         .key(&machine_key)
         .key(&post)
+        // Whether it is held down from below: CC121 fails or notes by it.
+        .flag(setup.held_from_below)
         .count(each.len());
     for k in &each {
         w.key(k);
@@ -578,6 +581,8 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
         expressions: _,
         // Laid out with the part, and every operation keeps clear of them.
         fixtures,
+        // Read only by the checks (CC121): `read`'s.
+        held_from_below: _,
         // Each its own key's.
         operations: _,
     } = setup;
