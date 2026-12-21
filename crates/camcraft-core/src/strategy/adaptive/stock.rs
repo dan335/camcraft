@@ -26,7 +26,7 @@
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use camcraft_geom::contour::{Contour, Indexed, Region};
+use camcraft_geom::contour::{Contour, Indexed, Region, RegionError, TICK};
 use camcraft_geom::engagement::{Engaged, segment_cuts, segment_distance2, sweep_cuts};
 use glam::DVec2;
 
@@ -200,6 +200,8 @@ pub(super) struct LevelStock {
     /// Buckets across.
     across: usize,
     near: Vec<Near>,
+    /// The region the stock was before anything was swept.
+    whole: Region,
     /// Mixed cells a question found hold no stock, not yet made empty.
     settled: std::cell::RefCell<Settled>,
 }
@@ -535,6 +537,7 @@ impl LevelStock {
             across,
             near: Vec::new(),
             settled: std::cell::RefCell::default(),
+            whole: region.clone(),
             region: Indexed::of(region),
             moves: Vec::new(),
             mixed,
@@ -1208,6 +1211,79 @@ impl LevelStock {
         shape.curves = curves;
         shape.vertices = vertices;
         shape
+    }
+
+    /// The stock within the box from `lo` to `hi`, as a region: the region
+    /// it was less what every move that reaches the box swept, each drawn
+    /// within its sweep by no more than `arc` and two ticks, so more than
+    /// stands by no more than that, never less.
+    pub(super) fn region_in(&self, lo: DVec2, hi: DVec2, arc: f64) -> Result<Region, RegionError> {
+        let here = self.whole.intersection(&Region::rectangle(lo, hi))?;
+        if here.is_empty() {
+            return Ok(here);
+        }
+        let ids: Vec<u32> = self
+            .moves
+            .iter()
+            .zip(0u32..)
+            .filter(|(m, _)| {
+                let (a, b) = (m.a.min(m.b) - DVec2::splat(m.r), m.a.max(m.b) + DVec2::splat(m.r));
+                a.x <= hi.x && a.y <= hi.y && b.x >= lo.x && b.y >= lo.y
+            })
+            .map(|(_, id)| id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(here);
+        }
+        here.difference(&self.swept(&ids, arc)?)
+    }
+
+    /// What the moves `ids`, in the order they were made, swept, as a region
+    /// drawn within it by no more than `arc` and two ticks: those that follow
+    /// one another end to end at one radius as one line.
+    fn swept(&self, ids: &[u32], arc: f64) -> Result<Region, RegionError> {
+        let mut lines: Vec<(f64, Vec<Vec<DVec2>>)> = Vec::new();
+        let mut discs: Vec<Contour> = Vec::new();
+        let mut last: Option<(u32, Move)> = None;
+        for &id in ids {
+            let Some(&m) = usize::try_from(id).ok().and_then(|k| self.moves.get(k)) else {
+                continue;
+            };
+            if m.a == m.b {
+                discs.extend(super::disc(m.a, m.r - 2.0 * TICK, arc));
+                last = None;
+                continue;
+            }
+            #[allow(clippy::float_cmp)]
+            let on = last.is_some_and(|(k, l)| k + 1 == id && l.b == m.a && l.r == m.r);
+            #[allow(clippy::float_cmp)]
+            let group = match lines.iter().position(|(r, _)| *r == m.r) {
+                Some(g) => g,
+                None => {
+                    lines.push((m.r, Vec::new()));
+                    lines.len() - 1
+                }
+            };
+            if let Some((_, of)) = lines.get_mut(group) {
+                match of.last_mut() {
+                    Some(line) if on => line.push(m.b),
+                    _ => of.push(vec![m.a, m.b]),
+                }
+            }
+            last = Some((id, m));
+        }
+        let mut parts: Vec<Region> = Vec::with_capacity(lines.len() + 1);
+        for (r, of) in &lines {
+            // Grown by its radius and the arc, chords inside that.
+            let within = r - arc - 2.0 * TICK;
+            if within > 0.0 {
+                parts.push(Region::around_polylines(of, within, arc));
+            }
+        }
+        if !discs.is_empty() {
+            parts.push(Region::union_of(&discs)?);
+        }
+        Region::union_all(&parts)
     }
 
     /// The cells whose middles are in stock, as bits: the full ones, and

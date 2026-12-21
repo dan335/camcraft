@@ -1374,24 +1374,7 @@ impl<'a> Clearing<'a> {
         let reach = 2.0 * keep;
         let own = |e: DVec2| self.stock.nearest(e, e, reach, 0.0);
         let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
-        let refused = |c: &Self, a: DVec2, b: DVec2| {
-            if !c.allowed_index.contains_segment(a, b) {
-                return Some(Refused::LeftRoom);
-            }
-            for (p, q, near) in zones(a, b, &ends, keep) {
-                // What its own end stands, less a rounding error: an end is
-                // as near as itself.
-                let least = near.map_or(keep, |n| n - 1e-9);
-                if c.stock.nearest(p, q, least, least) < least {
-                    return Some(if near.is_some() || least <= off {
-                        Refused::Near
-                    } else {
-                        Refused::Clearance
-                    });
-                }
-            }
-            None
-        };
+        let refused = |c: &Self, a: DVec2, b: DVec2| c.refused(&c.stock, (a, b), &ends, (off, keep));
         // How near the material it comes, told: it changes nothing.
         let told = |c: &Self, via: &[DVec2]| {
             let way: Vec<DVec2> = std::iter::once(from)
@@ -1405,7 +1388,8 @@ impl<'a> Clearing<'a> {
                 g.link_least_between = g.link_least_between.min(between - r);
             });
         };
-        match refused(self, from, to) {
+        let why = refused(self, from, to);
+        match why {
             None => {
                 told(self, &[]);
                 return Ok(Some(Vec::new()));
@@ -1417,6 +1401,9 @@ impl<'a> Clearing<'a> {
         // Round what stands between, as much longer as the level allows.
         let longest = straight + self.p.stay_down_level * (most - straight);
         if longest <= straight + 1e-9 {
+            if why != Some(Refused::LeftRoom) && self.thin_only((from, to), longest, (off, keep))? {
+                self.hit(Guard::LiftedForThin, 1, Some(from));
+            }
             return Ok(None);
         }
         let mut lattice = match self.ways.take() {
@@ -1438,9 +1425,78 @@ impl<'a> Clearing<'a> {
                     NoRoute::Other => Guard::RouteOther,
                 };
                 self.hit(guard, 1, Some(from));
+                if self.thin_only((from, to), longest, (off, keep))? {
+                    self.hit(Guard::LiftedForThin, 1, Some(from));
+                }
                 None
             }
         })
+    }
+
+    /// Why a leg from `a` to `b` of a link is refused, kept `keep` off
+    /// `stock` but within that of an end of `ends` what that end stands
+    /// off it, and never nearer than `off` where the leg is not by an end:
+    /// the first test it fails.
+    fn refused(
+        &self,
+        stock: &LevelStock,
+        (a, b): (DVec2, DVec2),
+        ends: &[(DVec2, f64); 2],
+        (off, keep): (f64, f64),
+    ) -> Option<Refused> {
+        if !self.allowed_index.contains_segment(a, b) {
+            return Some(Refused::LeftRoom);
+        }
+        for (p, q, near) in zones(a, b, ends, keep) {
+            // What its own end stands, less a rounding error: an end is
+            // as near as itself.
+            let least = near.map_or(keep, |n| n - 1e-9);
+            if stock.nearest(p, q, least, least) < least {
+                return Some(if near.is_some() || least <= off {
+                    Refused::Near
+                } else {
+                    Refused::Clearance
+                });
+            }
+        }
+        None
+    }
+
+    /// Whether a link lifted, from `from` to `to` and no longer than
+    /// `longest`, would have stayed down had only stock at least twice the
+    /// thin across stood in its way: asked again the same way, of the stock
+    /// about it drawn as a region and opened by the thin, so that what is
+    /// thinner is gone, on a lattice of its own. Told only: it changes
+    /// nothing.
+    fn thin_only(
+        &self,
+        (from, to): (DVec2, DVec2),
+        longest: f64,
+        (off, keep): (f64, f64),
+    ) -> Result<bool, StrategyError> {
+        let thin = self.p.thin;
+        // All a way may come to, and as far past as a link looks.
+        let half = 0.5 * longest.max(from.distance(to)) + 2.0 * keep + 4.0 * thin;
+        let mid = 0.5 * (from + to);
+        let here = self.stock.region_in(
+            mid - DVec2::splat(half),
+            mid + DVec2::splat(half),
+            self.p.arc,
+        )?;
+        let opened = here.offset(-thin, self.p.arc).offset(thin, self.p.arc);
+        let stock = LevelStock::of(&opened, self.stock.pitch());
+        let reach = 2.0 * keep;
+        let own = |e: DVec2| stock.nearest(e, e, reach, 0.0);
+        let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
+        let clear = |a: DVec2, b: DVec2| self.refused(&stock, (a, b), &ends, (off, keep)).is_none();
+        if clear(from, to) {
+            return Ok(true);
+        }
+        if longest <= from.distance(to) + 1e-9 {
+            return Ok(false);
+        }
+        let mut lattice = Lattice::new(self.allowed, self.p.radius / WAY_STEPS);
+        Ok(lattice.way(&stock, (from, to), longest, &ends, keep, &clear).is_ok())
     }
 
     /// Go down into material there is no way into from the side: a helix, or a

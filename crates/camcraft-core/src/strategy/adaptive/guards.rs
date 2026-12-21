@@ -103,6 +103,10 @@ guards! {
     /// A way round not found for no reason above: every way by the corners
     /// longer than allowed.
     RouteOther = "route_other", false, "a link was lifted, as every way round was too long";
+    /// Of the links lifted for the stock in their way, one that would have
+    /// stayed down had only stock at least twice the thin across stood
+    /// there, asked again of the stock opened by the thin: told only.
+    LiftedForThin = "lifted_for_thin", false, "a link was lifted where only stock thinner than twice the thin was in its way";
     /// A link found staying down lifted instead, as the pass cut before was
     /// not the one it was found after.
     StayDemoted = "stay_demoted", true, "a link that could stay down was lifted instead";
