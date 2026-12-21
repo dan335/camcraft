@@ -36,7 +36,7 @@
 //! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use camcraft_core::keep::Keep;
 use camcraft_core::run::{Kept, Made, Plan, Planned, SetupResult, Stages};
@@ -66,9 +66,10 @@ impl Store {
     /// What it keeps of setup `name`'s runs, to keep more: nothing yet where
     /// it has kept none.
     pub fn setup_mut(&mut self, name: &str) -> &mut SetupStore {
-        let setup = self.setups.entry(name.to_string()).or_default();
-        setup.share(&self.keep);
-        setup
+        let keep = &self.keep;
+        self.setups
+            .entry(name.to_string())
+            .or_insert_with(|| SetupStore::new(Arc::clone(keep)))
     }
 
     /// The keep every setup's work is kept in.
@@ -78,13 +79,17 @@ impl Store {
 }
 
 /// What a session keeps of one setup's runs, for each machine it was run for.
-#[derive(Debug, Clone, Default)]
+///
+/// It is made with the keep it keeps in ([`SetupStore::new`]) and keeps in
+/// no other, so a store cannot keep in one of its own while the session's
+/// goes unasked.
+#[derive(Debug, Clone)]
 pub struct SetupStore {
     /// One for each machine, in the order each was first kept.
     machines: Vec<Held>,
     /// What the stages of its operations' work are kept in: the session's,
-    /// once it is given it ([`SetupStore::share`]), or its own.
-    keep: OnceLock<Arc<Keep>>,
+    /// with every other setup's.
+    keep: Arc<Keep>,
 }
 
 /// What is kept of a setup's runs for one machine.
@@ -140,23 +145,18 @@ impl Last {
 }
 
 impl SetupStore {
-    /// One that keeps nothing yet.
-    pub const fn new() -> Self {
+    /// One that keeps nothing yet, the stages of its operations' work kept
+    /// in `keep`, the session's, with every other setup's.
+    pub fn new(keep: Arc<Keep>) -> Self {
         Self {
             machines: Vec::new(),
-            keep: OnceLock::new(),
+            keep,
         }
-    }
-
-    /// Keep the stages of its operations' work in `keep`, the session's,
-    /// with every other setup's: where it keeps in none yet.
-    pub fn share(&self, keep: &Arc<Keep>) {
-        let _ = self.keep.set(Arc::clone(keep));
     }
 
     /// What the stages of its operations' work are kept in.
     pub fn kept_in(&self) -> &Arc<Keep> {
-        self.keep.get_or_init(Arc::default)
+        &self.keep
     }
 
     fn held(&self, machine: Option<&str>) -> Option<&Held> {

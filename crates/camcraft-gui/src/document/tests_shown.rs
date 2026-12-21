@@ -155,7 +155,7 @@ fn a_choice_put_off_puts_back_the_view_too() {
 fn a_setup_left_is_paused_and_shown_again_where_it_was() {
     let (mut doc, first, second) = two_setups();
     doc.simulate(true);
-    let state = doc.setups.entry(first.clone()).or_default();
+    let state = doc.setup_state_mut(&first);
     state.view.at = crate::view::scene::Playhead::at(7);
     state.view.transport.playing = true;
     for away in [

@@ -1003,7 +1003,7 @@ fn renames_carry_every_reference() {
         doc.rename_stock("block", "blank", "x").is_err(),
         "no such layout now"
     );
-    doc.setups.insert("top".into(), SetupState::default());
+    doc.setups.insert("top".into(), SetupState::new(&doc.keep));
     doc.select(Selection::Operation("top".into(), 1));
     doc.rename_setup("top", "front").unwrap();
     assert!(doc.setups.contains_key("front"));
@@ -2970,4 +2970,19 @@ fn the_last_part_machined_cannot_be_taken_out() {
     assert_eq!(doc.job.setups[0].models, std::slice::from_ref(&b));
     assert!(doc.set_machined(&setup, &a, true));
     assert!(doc.machines(&setup, &a) && doc.machines(&setup, &b));
+}
+
+/// Every setup keeps its runs in the document's keep: one with no state
+/// yet, asked what a run of it does, and one whose state is made by any
+/// way in, before or after it is asked. None keeps in one of its own.
+#[test]
+fn every_setup_keeps_in_the_documents_keep() {
+    let mut doc = example();
+    let name = doc.job.setups[0].name.clone();
+    assert!(!doc.setups.contains_key(&name));
+    assert!(Arc::ptr_eq(doc.store_of(&name).kept_in(), &doc.keep));
+    doc.run_on(&name, "router");
+    assert!(Arc::ptr_eq(doc.store_of(&name).kept_in(), &doc.keep));
+    doc.state_mut(&name);
+    assert!(Arc::ptr_eq(doc.setups[&name].store.kept_in(), &doc.keep));
 }

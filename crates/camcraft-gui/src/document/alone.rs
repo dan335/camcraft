@@ -350,9 +350,8 @@ impl Document {
         let state = SetupState {
             ready: Some(ready),
             view,
-            ..SetupState::default()
+            ..SetupState::new(&self.keep)
         };
-        state.store.share(&self.keep);
         self.alone = Some(Alone {
             showing,
             from,

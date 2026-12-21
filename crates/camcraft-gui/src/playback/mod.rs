@@ -383,7 +383,7 @@ mod tests {
     /// on into the next.
     #[test]
     fn going_to_a_move_stops_there() {
-        let mut state = SetupState::default();
+        let mut state = SetupState::new(&Default::default());
         state.view.transport.playing = true;
         super::go_to(&mut state, 12);
         assert!(!state.view.transport.playing);
@@ -396,7 +396,7 @@ mod tests {
     /// ([`crate::document::Document::shown_operation`]), not the selection's.
     #[test]
     fn a_shown_operation_shows_alone_wherever_it_is() {
-        let state = SetupState::default();
+        let state = SetupState::new(&Default::default());
         for on in [false, true] {
             for i in [0, 31, 32, 40] {
                 assert_eq!(content(&state, Some(i), on).view.only, Some(i));

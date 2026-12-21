@@ -500,7 +500,7 @@ mod tests {
     /// coloured by a measure or compared, is held in the pictures.)
     #[test]
     fn the_legend_stays_only_where_colours_need_reading() {
-        let mut state = SetupState::default();
+        let mut state = SetupState::new(&Default::default());
         let setup = What::Setup { on: false };
         state.view.view.color_by = ColorBy::Chip;
         assert_eq!(legend_shut(&state, setup), None, "nothing run");

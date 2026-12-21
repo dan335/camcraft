@@ -106,7 +106,7 @@ fn the_last_material_is_drawn_until_the_next_is_filled() {
     old.poll();
     let old_key = old.shown().unwrap().0;
     let (tx, new) = without_a_thread();
-    let mut state = SetupState::default();
+    let mut state = SetupState::new(&Default::default());
     state.live = Some(new);
     state.outgoing = Some(old);
     let drawn = |s: &SetupState| {

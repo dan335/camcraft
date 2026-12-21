@@ -1059,7 +1059,7 @@ impl App {
                     return;
                 };
                 of = Some((doc.id, name.clone()));
-                let state = doc.setups.entry(name.clone()).or_default();
+                let state = doc.setup_state_mut(&name);
                 if state.ran.is_none() {
                     ui.label(widgets::hint_text(format!(
                         "'{name}' has not been generated yet."
@@ -1132,7 +1132,7 @@ impl App {
             && let Some(doc) = self.docs.iter_mut().find(|d| d.id == *id)
         {
             let state = match showing {
-                Showing::Setup(name) => Some(doc.setups.entry(name.clone()).or_default()),
+                Showing::Setup(name) => Some(doc.setup_state_mut(name)),
                 alone => state_of(doc, alone),
             };
             if let Some(state) = state {
@@ -1446,7 +1446,7 @@ impl App {
         // it was left ([`Document::select`]).
         let shown = doc.shown_setup() == Some(name.as_str());
         let on = doc.simulating();
-        let state = doc.setups.entry(name).or_default();
+        let state = doc.setup_state_mut(&name);
         if shown {
             transport::tick(ctx, state, on);
             playback::follow_stock(ctx, state, on);

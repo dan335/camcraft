@@ -76,7 +76,7 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let ran = run(&job, None, &models, &[]);
-    let mut store = SetupStore::new();
+    let mut store = SetupStore::new(Arc::default());
     store.keep(&Arc::new(ran.keys.clone()), &ran.result);
     let plans = |store: &SetupStore, job: &Job, only| {
         let now = |m: Option<&str>| stage::keys(job, 0, m, &models, &[]).map(Arc::new);
@@ -103,7 +103,6 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
     job.setups[0].operations[0].passes.feed -= 100.0;
     assert_eq!(kinds(&plans(&store, &job, None)), ["keep", "keep"]);
     // Let go of the operations as linked, the passes still serve.
-    let only_passes = SetupStore::new();
     let keep = Keep::default();
     let held = store.kept_in();
     let now = stage::keys(&job, 0, None, &models, &[]).unwrap();
@@ -112,7 +111,7 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
         let planned: Arc<camcraft_core::run::Planned> = held.get(&passes).unwrap();
         keep.put("passes", passes, &planned);
     }
-    only_passes.share(&Arc::new(keep));
+    let only_passes = SetupStore::new(Arc::new(keep));
     assert_eq!(
         kinds(&plans(&only_passes, &job, None)),
         ["relink", "relink"]
@@ -133,7 +132,7 @@ fn a_run_for_another_machine_is_kept_where_the_machine_changes_nothing() {
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let ran = run(&job, Some("a"), &models, &[]);
-    let mut store = SetupStore::new();
+    let mut store = SetupStore::new(Arc::default());
     store.keep(&Arc::new(ran.keys.clone()), &ran.result);
     let plans = |store: &SetupStore, job: &Job, machine| {
         let now = |m: Option<&str>| stage::keys(job, 0, m, &models, &[]).map(Arc::new);
@@ -165,7 +164,7 @@ fn an_operation_as_linked_is_kept_by_the_material_it_met() {
     assert_ne!(keys.linked(0), keys.linked(1));
     assert_eq!(keys.linked(2), None);
 
-    let mut store = SetupStore::default();
+    let mut store = SetupStore::new(Arc::default());
     let keep = Arc::clone(store.kept_in());
     let (plans, ran) = run_keeping(&mut store, &job, None, &models);
     assert_eq!(plans, ["make", "make"]);
@@ -865,7 +864,7 @@ fn a_run_is_made_from_the_first_stage_a_change_reaches() {
     let mut job = two_finishes();
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
-    let mut store = SetupStore::default();
+    let mut store = SetupStore::new(Arc::default());
     let keep = Arc::clone(store.kept_in());
     let all_made = |keep: &Keep| -> Vec<(&'static str, u64)> {
         keep.all_counts()
@@ -931,7 +930,7 @@ fn tabs_changed_keep_the_paths_of_what_does_not_plan_round_them() {
     let models = models_of(&loaded);
     let machine = job.machines_of(0)[0].map(str::to_string);
     let ops = job.setups[0].operations.len() as u64;
-    let mut store = SetupStore::default();
+    let mut store = SetupStore::new(Arc::default());
     let keep = Arc::clone(store.kept_in());
     let (plans, _) = run_keeping(&mut store, &job, machine.as_deref(), &models);
     assert!(plans.iter().all(|&p| p == "make"), "{plans:?}");
@@ -1016,7 +1015,7 @@ fn a_link_setting_makes_the_paths_again_only_where_they_read_it() {
         let models = models_of(&loaded);
         let machine = job.machines_of(0)[0].map(str::to_string);
         let machine = machine.as_deref();
-        let mut store = SetupStore::default();
+        let mut store = SetupStore::new(Arc::default());
         let keep = Arc::clone(store.kept_in());
         let (plans, _) = run_keeping(&mut store, &job, machine, &models);
         assert!(plans.iter().all(|&p| p == "make"), "{plans:?}");
@@ -1079,7 +1078,7 @@ fn what_is_left_cleared_alone_is_not_kept_for_the_whole_run() {
     let models = models_of(&loaded);
     let machine = job.machines_of(0)[0].map(str::to_string);
     let machine = machine.as_deref();
-    let mut store = SetupStore::default();
+    let mut store = SetupStore::new(Arc::default());
     let (plans, full) = run_keeping(&mut store, &job, machine, &models);
     assert_eq!(plans, ["make", "make"]);
 
@@ -1111,7 +1110,7 @@ fn a_run_stopped_leaves_nothing_half_made() {
     let job = two_finishes();
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
-    let mut store = SetupStore::default();
+    let mut store = SetupStore::new(Arc::default());
     let now = |m: Option<&str>| stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
     let plans = store.plans(2, None, None, &now);
     let control = camcraft_core::control::Control::new(2);
