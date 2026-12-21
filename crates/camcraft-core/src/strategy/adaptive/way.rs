@@ -352,3 +352,58 @@ impl Lattice {
         Ok(via)
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+    use camcraft_geom::contour::Contour;
+
+    #[test]
+    fn a_way_round_never_steps_between_places_where_stock_reaches_between_them() {
+        let (step, keep) = (0.5, 0.1);
+        let allowed = Region::rectangle(DVec2::new(-10.0, -10.0), DVec2::new(10.0, 10.0));
+        let mut lattice = Lattice::new(&allowed, step);
+        // Two places a diagonal step apart, and a crumb of stock further
+        // than `keep` and half the pitch from both, but nearer than `keep`
+        // to the step's middle: half the step's own length, not half the
+        // pitch, is how much nearer the stock a step can come than its ends.
+        let p1 = lattice.base + DVec2::new(20.0, 20.0) * step;
+        let p2 = p1 + DVec2::splat(step);
+        let middle = 0.5 * (p1 + p2);
+        let crumb = middle + DVec2::new(-1.0, 1.0).normalize() * (keep - 0.01);
+        let d = 0.002;
+        let square = Region::union_of(&[Contour::new(vec![
+            crumb + DVec2::new(-d, -d),
+            crumb + DVec2::new(d, -d),
+            crumb + DVec2::new(d, d),
+            crumb + DVec2::new(-d, d),
+        ])
+        .unwrap()])
+        .unwrap();
+        let stock = LevelStock::of(&square, 0.002);
+        let near = |a: DVec2, b: DVec2| stock.nearest(a, b, 1.0, 0.0);
+        let half = 0.5 * p1.distance(p2);
+        for end in [p1, p2] {
+            assert!(near(end, end) - 0.5 * step > keep, "{}", near(end, end));
+            assert!(near(end, end) - half < keep, "{}", near(end, end));
+        }
+        assert!(near(p1, p2) < keep, "{}", near(p1, p2));
+        let clear = |a: DVec2, b: DVec2| stock.nearest(a, b, keep, keep) >= keep;
+        // From beyond one place to beyond the other, along the step's line:
+        // the shortest way over the places takes that step.
+        let (from, to) = (p1 - DVec2::splat(2.0 * step), p2 + DVec2::splat(2.0 * step));
+        assert!(!clear(from, to));
+        let ends = [(from, keep), (to, keep)];
+        let via = lattice
+            .way(&stock, (from, to), 3.0 * from.distance(to), &ends, keep, &clear)
+            .unwrap();
+        let way: Vec<DVec2> = std::iter::once(from)
+            .chain(via)
+            .chain(std::iter::once(to))
+            .collect();
+        for leg in way.windows(2) {
+            assert!(clear(leg[0], leg[1]), "{leg:?}: {}", near(leg[0], leg[1]));
+        }
+    }
+}

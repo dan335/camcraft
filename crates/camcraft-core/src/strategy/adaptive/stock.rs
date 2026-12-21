@@ -448,8 +448,18 @@ fn box_distance(lo: DVec2, hi: DVec2, p: DVec2, q: DVec2) -> f64 {
         .fold(dp.min(dq), f64::min)
 }
 
-/// The lowest `n` bits of a word.
-#[inline]
+/// A count of cells as a real number: counts of cells are far below where a
+/// real number stops holding every whole number, and one past `i32` (which
+/// no grid comes near) is held at its end.
+fn real(n: i64) -> f64 {
+    f64::from(i32::try_from(n).unwrap_or(if n < 0 { i32::MIN } else { i32::MAX }))
+}
+
+/// [`real`] of a count that cannot be less than nought.
+fn real_of(n: usize) -> f64 {
+    real(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
 /// The arcs of a circle that are in both `a` and `b`, each its start angle
 /// and its counter-clockwise sweep, those that meet end to end joined.
 fn both(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
@@ -506,6 +516,8 @@ fn both(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
     joined.into_iter().map(|(s, e)| (s, e - s)).collect()
 }
 
+/// The lowest `n` bits of a word.
+#[inline]
 fn low(n: u32) -> u64 {
     if n >= 64 { u64::MAX } else { (1u64 << n) - 1 }
 }
@@ -652,28 +664,31 @@ impl LevelStock {
             })
     }
 
-    /// Whether stock stands at `p`.
+    /// The cell `p` is in, counted from the grid's corner (a place past
+    /// the reach of the counts, or not a number, gives the nearest count).
     #[allow(clippy::cast_possible_truncation)]
+    fn cell_of(&self, p: DVec2) -> (i64, i64) {
+        let u = ((p - self.full.lo) * self.full.inv).floor();
+        (u.x as i64, u.y as i64)
+    }
+
+    /// Whether stock stands at `p`.
     pub(super) fn stands(&self, p: DVec2) -> bool {
-        let u = (p - self.full.lo) * self.full.inv;
-        if !u.is_finite() {
+        if !((p - self.full.lo) * self.full.inv).is_finite() {
             return false;
         }
-        let (i, j) = (u.x.floor() as i64, u.y.floor() as i64);
+        let (i, j) = self.cell_of(p);
         match self.state(i, j) {
             Cell::Empty => false,
             Cell::Full => true,
-            #[allow(clippy::cast_sign_loss)]
-            Cell::Mixed => self.exactly(p, self.near(i as usize, j as usize)),
+            Cell::Mixed => match (usize::try_from(i), usize::try_from(j)) {
+                (Ok(i), Ok(j)) => self.exactly(p, self.near(i, j)),
+                _ => false,
+            },
         }
     }
 
     /// stock: what that made of the cells.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
     pub(super) fn sweep(&mut self, a: DVec2, b: DVec2, r: f64) -> Swept {
         self.settle();
         let mut swept = Swept::default();
@@ -687,7 +702,7 @@ impl LevelStock {
             self.full.nx,
             self.full.ny,
         );
-        let id = self.moves.len() as u32;
+        let id = u32::try_from(self.moves.len()).unwrap_or(u32::MAX);
         let mut noted = false;
         stadium_rows(grid, a, b, r, |j, (o0, o1), (i0, i1)| {
             if i0 < i1 {
@@ -898,12 +913,6 @@ impl LevelStock {
     /// stock in it ([`LevelStock::in_cell`]), nearest the segment first, and
     /// only while it could hold stock nearer than any found. It stops at the
     /// first stock found nearer than `enough`, and says how near that is.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        clippy::cast_possible_wrap
-    )]
     pub(super) fn nearest(&self, a: DVec2, b: DVec2, reach: f64, enough: f64) -> f64 {
         if !(a.is_finite() && b.is_finite() && reach > 0.0 && reach.is_finite()) {
             return reach;
@@ -926,19 +935,21 @@ impl LevelStock {
             let either = |j: usize, from: i64| {
                 self.full.row_word(j, from) | self.mixed.row_word(j, from)
             };
-            let u = (a - lo) * inv;
-            let (ic, jc) = (u.x.floor() as i64, u.y.floor() as i64);
-            let rows = (reach * inv).ceil() as i64 + 1;
+            let (ic, jc) = self.cell_of(a);
+            // The rows within reach: no further from its own either way.
+            let rows = (self.cell_of(a + DVec2::splat(reach)).1 - jc)
+                .max(jc - self.cell_of(a - DVec2::splat(reach)).1)
+                + 1;
+            let nxi = i64::try_from(nx).unwrap_or(i64::MAX);
             for k in 0..=rows {
-                if (k - 1) as f64 * h >= best {
+                if k > 0 && real(k - 1) * h >= best {
                     break;
                 }
-                for j in [jc + k, jc - k].into_iter().take(if k == 0 { 1 } else { 2 }) {
-                    if j < 0 || j >= ny as i64 {
+                for jk in [jc + k, jc - k].into_iter().take(if k == 0 { 1 } else { 2 }) {
+                    let Some(j) = usize::try_from(jk).ok().filter(|&j| j < ny) else {
                         continue;
-                    }
-                    let j = j as usize;
-                    let (y0, y1) = (lo.y + j as f64 * h, lo.y + (j + 1) as f64 * h);
+                    };
+                    let (y0, y1) = (lo.y + real(jk) * h, lo.y + real(jk + 1) * h);
                     let gap = (y0 - a.y).max(a.y - y1).max(0.0);
                     if gap >= best {
                         continue;
@@ -947,9 +958,9 @@ impl LevelStock {
                         let mut i = if right {
                             ic.max(0)
                         } else {
-                            (ic - 1).min(nx as i64 - 1)
+                            (ic - 1).min(nxi - 1)
                         };
-                        while i >= 0 && i < nx as i64 {
+                        while i >= 0 && i < nxi {
                             // On to the next cell that is not empty.
                             if right {
                                 let word = either(j, i);
@@ -966,23 +977,23 @@ impl LevelStock {
                                     i -= i64::from(word.leading_zeros());
                                 }
                             }
-                            if i < 0 || i >= nx as i64 {
+                            let Some(iu) = usize::try_from(i).ok().filter(|&i| i < nx) else {
                                 break;
-                            }
-                            let (x0, x1) = (lo.x + i as f64 * h, lo.x + (i + 1) as f64 * h);
+                            };
+                            let (x0, x1) = (lo.x + real(i) * h, lo.x + real(i + 1) * h);
                             let across = (x0 - a.x).max(a.x - x1).max(0.0);
                             if across >= best {
                                 break;
                             }
                             let d = across.hypot(gap);
-                            let at = j * stride + i as usize / 64;
-                            let bit = 1u64 << (i as usize % 64);
+                            let at = j * stride + iu / 64;
+                            let bit = 1u64 << (iu % 64);
                             if self.full.words.get(at).is_some_and(|w| w & bit != 0) {
                                 best = best.min(d);
                                 break;
                             }
-                            if d < best && self.state(i, j as i64) == Cell::Mixed {
-                                mixed.push((d, i as usize, j));
+                            if d < best && self.state(i, jk) == Cell::Mixed {
+                                mixed.push((d, iu, j));
                             }
                             i += if right { 1 } else { -1 };
                         }
@@ -998,7 +1009,7 @@ impl LevelStock {
         // full ones first, which cost nothing to ask.
         let grid = (lo, h, inv, nx, ny);
         let square = |i: usize, j: usize| {
-            let c = lo + DVec2::new(i as f64, j as f64) * h;
+            let c = lo + DVec2::new(real_of(i), real_of(j)) * h;
             box_distance(c, c + DVec2::splat(h), a, b)
         };
         stadium_rows(grid, a, b, best, |j, (o0, o1), _| {
@@ -1072,10 +1083,9 @@ impl LevelStock {
     /// touch, thinner at its tip than that hair is far, is found only where
     /// it is that thick.) What does not hang on the segment, the cell's
     /// shape ([`Shape`]), is worked out once until the stock next changes.
-    #[allow(clippy::cast_precision_loss)]
     fn in_cell(&self, i: usize, j: usize, p: DVec2, q: DVec2, best: f64) -> f64 {
         let h = self.full.h;
-        let lo = self.full.lo + DVec2::new(i as f64, j as f64) * h;
+        let lo = self.full.lo + DVec2::new(real_of(i), real_of(j)) * h;
         let hi = lo + DVec2::splat(h);
         let d_box = box_distance(lo, hi, p, q);
         if d_box >= best {
@@ -1496,8 +1506,8 @@ mod tests {
         (*seed >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// An L of stock, and a path cut through it.
-    fn cut(seed: &mut u64, h: f64, r: f64) -> (LevelStock, Region, Vec<Vec<DVec2>>) {
+    /// An L of stock.
+    fn l_region() -> Region {
         let outline = vec![
             DVec2::new(0.0, 0.0),
             DVec2::new(30.0, 0.0),
@@ -1506,22 +1516,37 @@ mod tests {
             DVec2::new(11.7, 25.0),
             DVec2::new(0.0, 25.0),
         ];
-        let region = Region::union_of(&[Contour::new(outline).unwrap()]).unwrap();
-        let mut stock = LevelStock::of(&region, h);
-        let mut trails = Vec::new();
+        Region::union_of(&[Contour::new(outline).unwrap()]).unwrap()
+    }
+
+    /// Six wandering trails over the L, and the moves they make in order:
+    /// each trail's first place stood at, then each step of it.
+    fn trails(seed: &mut u64) -> (Vec<Vec<DVec2>>, Vec<(DVec2, DVec2)>) {
+        let (mut trails, mut moves) = (Vec::new(), Vec::new());
         for _ in 0..6 {
             let mut at = DVec2::new(next(seed) * 34.0 - 2.0, next(seed) * 29.0 - 2.0);
             let mut heading = next(seed) * TAU;
             let mut trail = vec![at];
-            stock.sweep(at, at, r);
+            moves.push((at, at));
             for _ in 0..40 {
                 heading += (next(seed) - 0.5) * 0.8;
                 let to = at + DVec2::from_angle(heading) * (0.05 + next(seed) * 0.9);
-                stock.sweep(at, to, r);
+                moves.push((at, to));
                 trail.push(to);
                 at = to;
             }
             trails.push(trail);
+        }
+        (trails, moves)
+    }
+
+    /// An L of stock, and a path cut through it.
+    fn cut(seed: &mut u64, h: f64, r: f64) -> (LevelStock, Region, Vec<Vec<DVec2>>) {
+        let region = l_region();
+        let mut stock = LevelStock::of(&region, h);
+        let (trails, moves) = trails(seed);
+        for (a, b) in moves {
+            stock.sweep(a, b, r);
         }
         (stock, region, trails)
     }
@@ -1757,6 +1782,219 @@ mod tests {
         assert!(witnessed * 10 >= found * 9, "{witnessed} of {found}");
     }
 
+
+    /// Every bound of the stock walked `step` apart, each sweep's two sides
+    /// and the circles at its ends and the region's edges, the points of
+    /// them kept that have stock a hair to one side or the other: the
+    /// stock's whole edge, thin stock's too, to within `step`.
+    fn walked_edge(region: &Region, trails: &[Vec<DVec2>], r: f64, step: f64) -> Vec<DVec2> {
+        const HAIR: f64 = 1e-6;
+        let mut edge = Vec::new();
+        let walk = |a: DVec2, b: DVec2, edge: &mut Vec<DVec2>| {
+            let Some(n) = (b - a).try_normalize().map(DVec2::perp) else {
+                return;
+            };
+            let length = a.distance(b);
+            let mut along = 0.0_f64;
+            loop {
+                let p = a + (b - a) * (along.min(length) / length);
+                if stands(region, trails, r, p + n * HAIR) || stands(region, trails, r, p - n * HAIR) {
+                    edge.push(p);
+                }
+                if along >= length {
+                    break;
+                }
+                along += step;
+            }
+        };
+        for (a, b) in region.rings().iter().flat_map(Contour::edges) {
+            walk(a, b, &mut edge);
+        }
+        for t in trails {
+            for w in t.windows(2) {
+                if let Some(n) = (w[1] - w[0]).try_normalize().map(DVec2::perp) {
+                    for side in [n * r, -n * r] {
+                        walk(w[0] + side, w[1] + side, &mut edge);
+                    }
+                }
+            }
+            for &c in t {
+                let mut turned = 0.0;
+                while turned < TAU {
+                    let d = DVec2::from_angle(turned);
+                    turned += step / r;
+                    let p = c + d * r;
+                    if stands(region, trails, r, p + d * HAIR) || stands(region, trails, r, p - d * HAIR) {
+                        edge.push(p);
+                    }
+                }
+            }
+        }
+        edge
+    }
+
+    #[test]
+    fn how_near_stock_a_move_comes_is_how_near_its_walked_edge_is() {
+        // An oracle that cannot miss thin stock: the stock's edge walked
+        // finely, as a fin's two sides are edge too however thin it is.
+        let (h, r, step) = (0.11, 2.0, 0.002);
+        let mut seed = 23;
+        let (stock, region, trails) = cut(&mut seed, h, r);
+        let edge = walked_edge(&region, &trails, r, step);
+        assert!(edge.len() > 10_000, "{} points of edge", edge.len());
+        let reach = 1.5;
+        let (mut found, mut inside) = (0, 0);
+        for k in 0..300 {
+            let a = DVec2::new(next(&mut seed) * 34.0 - 2.0, next(&mut seed) * 29.0 - 2.0);
+            let b = if k % 3 == 0 {
+                a
+            } else {
+                a + DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 4.0)
+            };
+            let got = stock.nearest(a, b, reach, 0.0);
+            // In stock at an end: nought. Otherwise the nearest stock is on
+            // its edge.
+            let want = if stands(&region, &trails, r, a) {
+                inside += 1;
+                0.0
+            } else {
+                edge.iter()
+                    .map(|&p| segment_distance2(p, a, b).sqrt())
+                    .fold(f64::INFINITY, f64::min)
+                    .min(reach)
+            };
+            assert!(
+                got <= want + step && got >= want - step,
+                "from {a} to {b}: {got}, but the walked edge is {want} from it"
+            );
+            found += usize::from(want < reach);
+        }
+        assert!(found > 100 && inside > 10, "{found} found, {inside} in stock");
+    }
+
+    #[test]
+    fn a_fin_between_two_sweeps_is_as_near_as_it_stands() {
+        // Two sweeps whose sides run 0.01 apart along 4 mm, through some 36
+        // cells: all the stock there is, is the fin between them.
+        let h = 0.11;
+        let region = Region::rectangle(DVec2::new(3.0, 0.5), DVec2::new(7.0, 7.5));
+        let mut stock = LevelStock::of(&region, h);
+        stock.sweep(DVec2::new(0.0, 2.0), DVec2::new(10.0, 2.0), 2.0);
+        stock.sweep(DVec2::new(0.0, 6.01), DVec2::new(10.0, 6.01), 2.0);
+        assert!(stock.stands(DVec2::new(5.0, 4.005)));
+        assert!(!stock.stands(DVec2::new(5.0, 3.999)));
+        assert!(!stock.stands(DVec2::new(5.0, 4.011)));
+        for (a, b) in [
+            // Along under it, and over it.
+            (DVec2::new(4.0, 3.5), DVec2::new(6.0, 3.5)),
+            (DVec2::new(4.0, 4.51), DVec2::new(6.0, 4.51)),
+            // Up at it, stopping short.
+            (DVec2::new(5.2, 2.0), DVec2::new(5.2, 3.5)),
+            // From points under, over and beside its end.
+            (DVec2::new(5.0, 3.5), DVec2::new(5.0, 3.5)),
+            (DVec2::new(3.7, 4.51), DVec2::new(3.7, 4.51)),
+            (DVec2::new(2.5, 4.005), DVec2::new(2.5, 4.005)),
+        ] {
+            let got = stock.nearest(a, b, 1.5, 0.0);
+            assert!((got - 0.5).abs() < 1e-6, "from {a} to {b}: {got}");
+        }
+        // Across it: in it.
+        let across = stock.nearest(DVec2::new(5.0, 3.5), DVec2::new(5.0, 4.5), 1.5, 0.0);
+        assert!(across < 1e-9, "{across}");
+    }
+
+    #[test]
+    fn what_a_question_keeps_never_changes_an_answer() {
+        // Asked between sweeps, a stock keeps each mixed cell's shape and
+        // makes a mixed cell it found empty empty at the next sweep: every
+        // answer it then gives, to the bit, is what a stock cut the same
+        // way and never asked gives.
+        let (h, r) = (0.11, 2.0);
+        let mut seed = 41;
+        let region = l_region();
+        let (paths, moves) = trails(&mut seed);
+        let questions: Vec<(DVec2, DVec2, f64)> = (0..60)
+            .map(|k| {
+                let a = DVec2::new(next(&mut seed) * 34.0 - 2.0, next(&mut seed) * 29.0 - 2.0);
+                let b = if k % 3 == 0 {
+                    a
+                } else {
+                    a + DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 4.0)
+                };
+                (a, b, 0.3 + next(&mut seed) * 3.0)
+            })
+            .collect();
+        let answers = |s: &LevelStock| -> Vec<String> {
+            questions
+                .iter()
+                .map(|&(a, b, radius)| {
+                    format!(
+                        "{:?} {:?} {:?} {:?}",
+                        s.nearest(a, b, 1.5, 0.0).to_bits(),
+                        s.nearest(a, b, 1.5, 0.3).to_bits(),
+                        s.arcs(a, radius, None),
+                        s.arcs(b, r, Some(DVec2::X)),
+                    )
+                })
+                .collect()
+        };
+        let fresh = |n: usize| {
+            let mut s = LevelStock::of(&region, h);
+            for &(a, b) in &moves[..n] {
+                s.sweep(a, b, r);
+            }
+            s
+        };
+        let mut asked = LevelStock::of(&region, h);
+        let mut checked = 0;
+        for (n, &(a, b)) in moves.iter().enumerate() {
+            asked.sweep(a, b, r);
+            // Where it has just cut, so shapes are kept and cells found
+            // empty there.
+            for _ in 0..3 {
+                let p = b + DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 3.0);
+                let q = p + DVec2::from_angle(next(&mut seed) * TAU) * next(&mut seed);
+                asked.nearest(p, q, 1.5, 0.0);
+                asked.nearest(p, p, 1.5, 0.0);
+                asked.arcs(p, r, None);
+            }
+            if n % 40 == 39 || n + 1 == moves.len() {
+                assert_eq!(answers(&asked), answers(&fresh(n + 1)), "after {} moves", n + 1);
+                checked += 1;
+            }
+        }
+        assert!(checked >= 6);
+        // Cells made empty were empty: the same full cells and middles, and
+        // each cell only the asked stock holds empty has nothing in it.
+        let never = fresh(moves.len());
+        let (am, nm) = (asked.middles(), never.middles());
+        let (nx, ny) = nm.dims();
+        assert_eq!(am.dims(), (nx, ny));
+        let mut emptied = 0u64;
+        for j in 0..ny {
+            for i in 0..nx {
+                assert_eq!(am.stands(i, j), nm.stands(i, j), "middle of {i} {j}");
+                let (sa, sn) = (asked.state(i as i64, j as i64), never.state(i as i64, j as i64));
+                if sa != sn {
+                    assert!(sa == Cell::Empty && sn == Cell::Mixed, "{i} {j}: {sa:?} and {sn:?}");
+                    let mid = nm.middle(i, j);
+                    assert_eq!(never.in_cell(i, j, mid, mid, f64::INFINITY), f64::INFINITY);
+                    let lo = mid - DVec2::splat(0.5 * h);
+                    for u in 0..20 {
+                        for v in 0..20 {
+                            let p = lo + DVec2::new(u as f64 + 0.5, v as f64 + 0.5) * (h / 20.0);
+                            assert!(!stands(&region, &paths, r, p), "stock at {p}");
+                        }
+                    }
+                    emptied += 1;
+                }
+            }
+        }
+        let ((af, amx), (nf, nmx)) = (asked.cells(), never.cells());
+        assert_eq!(af, nf);
+        assert_eq!(amx + emptied, nmx);
+        assert!(emptied > 0, "no cell was made empty, so nothing was tested");
+    }
 
     #[test]
     fn the_middles_are_the_cells_whose_middles_stand() {
