@@ -39,6 +39,7 @@ fn params() -> AdaptiveParams {
         by_area: false,
         before: Vec::new(),
         ignore_less_than: 0.0,
+        smoothing: None,
         carried: None,
         watch: crate::control::Watch::default(),
     }

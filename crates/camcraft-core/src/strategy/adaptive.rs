@@ -149,6 +149,11 @@ pub struct AdaptiveParams {
     /// How fast the machine it is generated for may be asked to go, where its job says
     /// how it moves: nothing is fed from the cut without it.
     pub machine: Option<Speeds>,
+    /// The tolerance the passes are smoothed to after they are made, in
+    /// millimetres, where they are ([`fit_arcs`](crate::path::fit::fit_arcs)):
+    /// a fitted move strays up to it from the moves it stands for, which a
+    /// move vouched in air allows for. None where they are not smoothed.
+    pub smoothing: Option<f64>,
     /// Highest level to cut at. Usually the top of the stock.
     pub top: f64,
     /// Lowest level to cut at. Usually the bottom of the part.
@@ -279,6 +284,7 @@ impl Default for AdaptiveParams {
             by_area: false,
             before: Vec::new(),
             ignore_less_than: 0.0,
+            smoothing: None,
             carried: None,
             watch: Watch::default(),
         }
@@ -2116,6 +2122,9 @@ struct LevelParams {
     /// only ever measured against it, and a finer one makes every region after
     /// it slower to work with.
     swept_arc: f64,
+    /// How far smoothing may move a pass or a way after it is made: the
+    /// smoothing tolerance, nought where nothing is smoothed.
+    smoothing: f64,
     /// Arc tolerance for finding where passes start, which only needs to be
     /// near: the steering is exact.
     coarse: f64,
@@ -2171,6 +2180,12 @@ const RADIUS_CELLS: f64 = 48.0;
 const LOAD_CELLS: f64 = 8.0;
 /// The most cells the tool's radius is across, however light the load.
 const MOST_RADIUS_CELLS: f64 = 256.0;
+/// How far a point of the path may move as a post writes it, in millimetres:
+/// the shipped posts write 3 decimals in millimetres and 4 in inches, and the
+/// coarser, a ten-thousandth of an inch, 0.00254 mm, rounds each axis by up to
+/// half of that, 0.00127 mm, a point by up to that times the square root of
+/// two, 0.0018 mm. A post made to write fewer decimals rounds further.
+pub(super) const POSTED: f64 = 0.0018;
 /// Stock narrower than twice this many cells is not worth a pass: a row of
 /// single cells, which a cut can leave along its edge, is not stock to cut.
 const SLIVER_CELLS: f64 = 0.6;
@@ -2310,6 +2325,7 @@ impl LevelParams {
             thin: p.tolerance * SLIVER_TOLERANCES,
             arc: p.tolerance * ARC_TOLERANCES,
             swept_arc: p.tolerance * SWEPT_ARC_TOLERANCES,
+            smoothing: p.smoothing.unwrap_or(0.0).max(0.0),
             coarse: (p.tolerance * COARSE_TOLERANCES).max(radius * COARSE_RADII),
             side,
             both_ways: p.direction == CutDirection::BothWays,

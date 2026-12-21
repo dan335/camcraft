@@ -897,21 +897,42 @@ impl<'a> Clearing<'a> {
     /// where it first meets something on the way on to `b`, found by halving
     /// from the middle, which must itself be clear, and the whole stretch
     /// then held to it exactly.
+    ///
+    /// Such a stretch is fed at up to the machine's fastest, so it is held
+    /// off the stock by all that the stock as written may stand nearer it
+    /// than the books say, term by term:
+    /// - the books, the stock as it may stand (`sure`), hold no
+    ///   less than stands but within the level's reach, drawn two ticks
+    ///   short at a tick's tolerance: 3e-4 mm. The stock the level starts
+    ///   from is the blocks, exact rectangles, or carried stock grown by a
+    ///   cell, never less; each kept move is taken out as the exact stadium
+    ///   it sweeps, and a helix's last turn as its exact disc, or as legs
+    ///   that keep the core it leaves ([`LevelStock::sweep_round`]);
+    /// - smoothing, where the passes are smoothed: a pass fitted after it is
+    ///   made strays up to the smoothing tolerance from the moves the books
+    ///   took out, so stock may stand that far nearer; and the stretch,
+    ///   fitted alone (smoothing never joins moves of different feeds), may
+    ///   stray as far toward it: twice the smoothing tolerance;
+    /// - posting: the pass and the stretch are each rounded as written,
+    ///   [`POSTED`] each: twice that.
+    ///
+    /// Together with the slack the steering's books may be out by, half the
+    /// tolerance, the stretch keeps the tool's circle that much clear of the
+    /// stock: R + slack + 2 smoothing + 2 [`POSTED`]. Off the part, whose
+    /// wall does not move, the room's edge is known to the tolerance, and the
+    /// stretch alone strays: the tolerance + slack + smoothing + [`POSTED`].
     fn air_along(&mut self, a: DVec2, b: DVec2) -> Result<AirStretch, StrategyError> {
         // Halvings that find where a leg comes clear: to a millionth of it.
         const HALVINGS: u32 = 20;
         let Some(may) = &self.sure else {
             return Ok(None);
         };
-        // The tool's circle grown by the slack, what the steering's books may
-        // be out by: off the material as it may stand by that, asked exactly,
-        // and off the room's edge by that and the tolerance the room is known
-        // to.
         let slack = self.p.swept_arc;
-        let reach = self.p.radius + slack;
+        let reach = self.p.radius + slack + 2.0 * (self.p.smoothing + POSTED);
+        let off_wall = self.p.tolerance + slack + self.p.smoothing + POSTED;
         let clear = |p: DVec2, q: DVec2| {
             may.nearest(p, q, reach, reach) >= reach
-                && inside_by(&self.allowed_index, p, q, self.p.tolerance + slack)
+                && inside_by(&self.allowed_index, p, q, off_wall)
         };
         let at = |t: f64| a.lerp(b, t);
         if !clear(at(0.5), at(0.5)) {

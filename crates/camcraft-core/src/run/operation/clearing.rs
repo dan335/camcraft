@@ -221,6 +221,7 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
             top: m.top,
             limit: m.limit,
         }),
+        smoothing: r.passes.smoothing,
         tolerance: work.job.tolerance,
         climb_right: r.tool.clockwise,
         direction,
