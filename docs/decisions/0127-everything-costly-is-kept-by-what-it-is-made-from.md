@@ -59,9 +59,11 @@ cell, and smoothing added to hide one.
    - A make that fails, or a run stopped in it, leaves nothing.
    - It is bounded: 1 GiB of what it holds, by each thing's own estimate.
      Over that, what was asked for longest ago and is held by nobody else
-     goes first. A run's results are not in it: they are the document's,
-     held by the session's store as before, so a process holds at most the
-     bound more than it did.
+     goes first. Each operation as linked is in it too (5 below) and counts
+     against the bound; what a front end shows, and each setup's last run
+     the store holds, are held by them as well, so the keep never lets
+     those go, and letting go of the rest loses nothing shown. A process
+     holds at most the bound more than it did.
    - It counts, by kind, what it made, handed back and let go: what the
      tests of this record count.
 2. **One world.** `camcraft_core::world::World` is a setup as laid out, and
@@ -126,7 +128,17 @@ cell, and smoothing added to hide one.
      The store's own list of kept passes, and its rule for how many to
      hold, are gone. So after a link setting changed, the passes are handed
      back and only the linking is done again.
-   - *keep* (`Plan::Keep`) is as 0086 has it.
+   - *keep* (`Plan::Keep`) is an ask of the keep by the operation's
+     `linked` key: the setup as laid out (`ready`) and the material after
+     the operation (`after[i]`), which holds the material it meets, it and
+     its tool, and the machine and the grain only where they can change it.
+     After a run the store puts there each operation as linked, with the
+     material after it, while the material it met is what its key says: not
+     after one the run left out, nor one kept after one made, as a run of
+     one operation alone keeps another over what has changed before it.
+     Keep, link again and work out are then one mechanism. So an edit
+     undone keeps the operations as linked, where before it linked their
+     passes again.
 
 ## What of 0086 stands
 
@@ -136,15 +148,34 @@ job's as it is now (`SetupKeys::against`), which the app asks every frame;
 that a linked answer is kept while it and everything before it stand, and
 put back with its material; reading again alone. Finer keys were added
 beside them (`shape`: the ground without the tabs; each operation's
-`target`, `paths` and `planned`), none rewritten.
+`target`, `paths`, `planned` and `linked`), none rewritten.
 
-A linked answer is still found by holding the last run's keys against
-now's, not by asking the keep for a key. Two things 0086 does cannot be
-said as one key today: a run for one machine keeps what a run for another
-made where the machine cannot change it, though the key of what a setup
-starts from names the machine; and a run of one operation alone keeps the
-others' linked paths over material that has changed. Until those are keys
-of their own, the store keeps its rule for them.
+A linked answer is asked of the keep by its key, and two things 0086 does
+on purpose are kept as it does them:
+
+- A run of one operation alone keeps each other operation that stands in
+  the last run for its machine, cut again into the material as this run
+  leaves it before it, so that one operation can be looked at without
+  waiting for the others. That material is not what any key says, so it
+  stays outside the key: it is asked of the last run's keys held against
+  now's, as before, and nothing such a run cuts over changed material is
+  put in the keep.
+- A run for one machine of a setup that starts from others keeps what a run
+  for another machine linked where the setups it starts from stand for
+  that machine, and starts from what they left for it. The key of what a
+  setup starts from names the machine each start was run for, so the
+  linked answer is asked by the key as it is now for this machine, then
+  with the starts as they are now for each other machine the store keeps
+  runs for (`SetupKeys::linked_starting_as`). A setup that starts from no
+  other has one key for every machine the operation is not changed by.
+
+A setup cut tool by tool has a `linked` key too, though no stage keys:
+what is put under it comes only from a run cut in the order listed, whose
+material each operation met is what the key says. So a run after one cut
+in another order can keep, by key, what an earlier run in the order listed
+linked, where 0122 had it work everything out again; the grouping then goes
+round what is kept by what it reaches, as it does for a run that keeps
+operations from the last.
 
 ## Why
 

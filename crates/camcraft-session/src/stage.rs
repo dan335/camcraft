@@ -66,6 +66,11 @@
 //!   it, the operations before one that clears what was left, `starts` and
 //!   `grid` where they are read. A setup cut tool by tool has none: there an
 //!   operation's passes are laid among the others' of its tool.
+//! - `linked[i]`: operation `i` as linked and cut, with the material after
+//!   it ([`SetupKeys::linked`]): `ready` and `after[i]`, so the material it
+//!   meets and everything it is made from, the machine only where it reaches
+//!   it as it reaches `op[i]`. What a run keeps of an operation is asked of
+//!   the keep by it.
 //!
 //! A run is stamped with the keys of what it was given ([`crate::Ran::keys`],
 //! made by [`keys`] in [`crate::run_setup_from`]), and a front end asks of
@@ -825,6 +830,43 @@ impl SetupKeys {
     /// Whether operation `i` clears what the operations before it left.
     pub fn clears_rest(&self, i: usize) -> bool {
         self.ops.get(i).is_some_and(|o| o.rest)
+    }
+
+    /// What operation `i` as linked and cut, with the material after it, is
+    /// kept under in a keep: the setup as laid out, and the material after
+    /// it (`after[i]`), which holds the material it meets, it and its tool,
+    /// and the machine and the grain only where they reach it, as `op[i]`
+    /// holds them. So a run for one machine finds what a run for another
+    /// linked where the machine cannot change it. `None` past the last.
+    pub fn linked(&self, i: usize) -> Option<Key> {
+        self.ops.get(i).map(|o| self.linked_after(&o.after))
+    }
+
+    /// The same, but with the setups it starts from as they are in `then`,
+    /// the keys of the setup as it is now for another machine: what a run
+    /// for that machine kept it under, where its run was taken as these
+    /// take it ([`Against::starting_as`]). A setup that starts from no
+    /// other starts from the same whatever the machine, so its keys are
+    /// these.
+    pub fn linked_starting_as(&self, i: usize, then: &SetupKeys) -> Option<Key> {
+        let mut after = Writer::new(&format!("{WHAT} after"))
+            .key(&then.starts)
+            .key(&self.grid)
+            .done();
+        for o in self.ops.get(..=i)? {
+            after = Writer::new(&format!("{WHAT} after"))
+                .key(&after)
+                .key(&o.op)
+                .done();
+        }
+        Some(self.linked_after(&after))
+    }
+
+    fn linked_after(&self, after: &Key) -> Key {
+        Writer::new(&format!("{WHAT} linked"))
+            .key(&self.ready)
+            .key(after)
+            .done()
     }
 
     /// These, the keys of a job as it is now, against `kept`, the keys of

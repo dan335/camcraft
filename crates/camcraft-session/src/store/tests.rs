@@ -65,7 +65,9 @@ fn run(job: &Job, machine: Option<&str>, models: &Models<'_>, plans: &[Plan]) ->
 /// A run kept whole is kept whole, with the material each operation left;
 /// one changed is worked out again and the one after it linked again; cut
 /// back to nothing, as the app cuts back a run an edit leaves nothing of,
-/// it keeps the passes, which serve once the edit is undone; and one
+/// the keep still holds the operations as linked, which are kept once the
+/// edit is undone, and their passes, linked again where the keep has let
+/// the linked go; and one
 /// operation run alone keeps the other where it stands, cut again into what
 /// is before it.
 #[test]
@@ -99,7 +101,19 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
 
     store.cut_back(None, 0);
     job.setups[0].operations[0].passes.feed -= 100.0;
-    assert_eq!(kinds(&plans(&store, &job, None)), ["relink", "relink"]);
+    assert_eq!(kinds(&plans(&store, &job, None)), ["keep", "keep"]);
+    // Let go of the operations as linked, the passes still serve.
+    let only_passes = SetupStore::new();
+    let keep = Keep::default();
+    let held = store.kept_in();
+    let now = stage::keys(&job, 0, None, &models, &[]).unwrap();
+    for i in 0..2 {
+        let passes = now.stages(i).unwrap().passes;
+        let planned: Arc<camcraft_core::run::Planned> = held.get(&passes).unwrap();
+        keep.put("passes", passes, &planned);
+    }
+    only_passes.share(&Arc::new(keep));
+    assert_eq!(kinds(&plans(&only_passes, &job, None)), ["relink", "relink"]);
     job.tolerance *= 0.5;
     assert_eq!(kinds(&plans(&store, &job, None)), ["make", "make"]);
 }
@@ -128,6 +142,87 @@ fn a_run_for_another_machine_is_kept_where_the_machine_changes_nothing() {
     // machine changes it, and its passes.
     job.setups[0].operations[1].passes.holder.mode = HolderMode::Trim;
     assert_eq!(kinds(&plans(&store, &job, Some("b"))), ["keep", "make"]);
+}
+
+/// An operation as linked is kept in the keep by the key of everything it
+/// was made from, the material it met among it: written the same however
+/// it is asked; counted against the keep's bound; and never put there from
+/// a run of one operation alone over material its key does not say, the
+/// one before it left out, or the one before it made again while it was
+/// cut again as it was. Each run is the run made afresh ([`run_keeping`]).
+#[test]
+fn an_operation_as_linked_is_kept_by_the_material_it_met() {
+    let mut job = two_finishes();
+    let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
+    let models: Models<'_> = [("hinge", &model)].into_iter().collect();
+    let keys = stage::keys(&job, 0, None, &models, &[]).unwrap();
+    for i in 0..2 {
+        assert_eq!(keys.linked(i), keys.linked_starting_as(i, &keys));
+    }
+    assert_ne!(keys.linked(0), keys.linked(1));
+    assert_eq!(keys.linked(2), None);
+
+    let mut store = SetupStore::default();
+    let keep = Arc::clone(store.kept_in());
+    let (plans, ran) = run_keeping(&mut store, &job, None, &models);
+    assert_eq!(plans, ["make", "make"]);
+    for i in 0..2 {
+        assert!(keep.holds(&keys.linked(i).unwrap()), "operation {i}");
+    }
+    let passes: usize = (0..2)
+        .map(|i| {
+            let p: Arc<camcraft_core::run::Planned> =
+                keep.get(&keys.stages(i).unwrap().passes).unwrap();
+            camcraft_core::keep::Kept::bytes(&*p)
+        })
+        .sum();
+    let linked: usize = ran
+        .result
+        .operations
+        .iter()
+        .enumerate()
+        .map(|(i, op)| {
+            camcraft_core::keep::Kept::bytes(&camcraft_core::run::Kept {
+                result: op.clone(),
+                after: ran.result.keyframes.get(i + 1).cloned(),
+            })
+        })
+        .sum();
+    assert!(linked > 0);
+    assert!(
+        keep.held() >= passes + linked,
+        "the operations as linked are counted in what the keep holds"
+    );
+
+    // The first's paths changed, and the second run alone: the first is
+    // left out, so the second, linked over the stock as it came, is put
+    // under no key; the whole run after it links it again.
+    job.setups[0].operations[0].passes.stepover *= 1.5;
+    let edited = job.clone();
+    let now = |m: Option<&str>| stage::keys(&edited, 0, m, &models, &[]).map(Arc::new);
+    let plans = store.plans(2, None, Some(1), &now);
+    assert_eq!(kinds(&plans), ["skip", "relink"]);
+    let alone = run(&job, None, &models, &plans);
+    store.keep(&Arc::new(alone.keys.clone()), &alone.result);
+    assert!(!keep.holds(&alone.keys.linked(1).unwrap()));
+    let (plans, _) = run_keeping(&mut store, &job, None, &models);
+    assert_eq!(plans, ["make", "relink"]);
+
+    // Changed again, and the first run alone: the second is kept as it
+    // was, cut again into what the first leaves now, and put under no key;
+    // the whole run after it keeps the first and links the second again.
+    job.setups[0].operations[0].passes.stepover /= 1.5;
+    job.setups[0].operations[0].passes.stepover *= 0.75;
+    let edited = job.clone();
+    let now = |m: Option<&str>| stage::keys(&edited, 0, m, &models, &[]).map(Arc::new);
+    let plans = store.plans(2, None, Some(0), &now);
+    assert_eq!(kinds(&plans), ["make", "keep"]);
+    let alone = run(&job, None, &models, &plans);
+    store.keep(&Arc::new(alone.keys.clone()), &alone.result);
+    assert!(keep.holds(&alone.keys.linked(0).unwrap()));
+    assert!(!keep.holds(&alone.keys.linked(1).unwrap()));
+    let (plans, _) = run_keeping(&mut store, &job, None, &models);
+    assert_eq!(plans, ["keep", "relink"]);
 }
 
 /// Every job held to its programs: its file, by where it is in the

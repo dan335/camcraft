@@ -216,6 +216,17 @@ pub struct Kept {
     pub after: Option<Arc<PackedStock>>,
 }
 
+impl crate::keep::Kept for Kept {
+    /// Its moves and the material after it, beside its own size: what it
+    /// shares with the run that made it is counted, as the keep cannot tell
+    /// what is shared.
+    fn bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self.result.path.len() * std::mem::size_of::<crate::path::toolpath::Move>()
+            + self.after.as_ref().map_or(0, |after| after.bytes())
+    }
+}
+
 /// What one operation produced.
 #[derive(Debug, Clone)]
 pub struct OperationResult {
