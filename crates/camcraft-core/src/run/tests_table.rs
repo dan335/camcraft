@@ -159,7 +159,15 @@ fn the_rows_say_what_the_lists_said() {
         );
         assert_eq!(
             read.entry,
-            ["adaptive", "adaptive-2d", "profile", "contour", "ramp", "slot"].contains(&name),
+            [
+                "adaptive",
+                "adaptive-2d",
+                "profile",
+                "contour",
+                "ramp",
+                "slot"
+            ]
+            .contains(&name),
             "{name}: entry"
         );
         assert_eq!(read.holder, held == HeldClear::Planned, "{name}: holder");

@@ -55,72 +55,144 @@ fn paths_if(read: bool) -> WorkStage {
 /// that reach the paths.
 fn settings() -> Vec<Setting> {
     vec![
-        ("stepover", |_| WorkStage::Paths, |op| op.passes.stepover *= 1.5),
+        (
+            "stepover",
+            |_| WorkStage::Paths,
+            |op| op.passes.stepover *= 1.5,
+        ),
         ("feed", |_| WorkStage::Paths, |op| op.passes.feed += 100.0),
-        ("safe distance", |_| WorkStage::Paths, |op| {
-            op.linking.safe_distance += 1.0;
-        }),
-        ("holder", |u| paths_if(u.paths_read.holder), |op| {
-            op.passes.holder.mode = HolderMode::Trim;
-        }),
-        ("holder clearance", |u| paths_if(u.paths_read.holder), |op| {
-            op.passes.holder.shank_clearance += 0.5;
-            op.passes.holder.holder_clearance += 0.5;
-        }),
-        ("lead radius", |u| paths_if(u.paths_read.leads), |op| {
-            op.linking.lead_radius = Some(op.linking.lead_radius.unwrap_or(1.0) + 1.0);
-        }),
-        ("leads", |u| paths_if(u.paths_read.leads), |op| {
-            op.linking.leads = match op.linking.leads {
-                Some(_) => None,
-                None => Some(Leads::default()),
-            };
-        }),
-        ("entry", |u| paths_if(u.paths_read.entry), |op| {
-            op.linking.entry = Some(match op.linking.entry {
-                Some(Entry::Ramp) => Entry::Helix,
-                _ => Entry::Ramp,
-            });
-        }),
-        ("helix diameter", |u| paths_if(u.paths_read.entry), |op| {
-            op.linking.helix_diameter = Some(op.linking.helix_diameter.unwrap_or(3.0) + 1.0);
-        }),
-        ("ramp angle", |u| paths_if(u.paths_read.entry), |op| {
-            op.linking.ramp_angle += 1.0;
-        }),
-        ("ramp stepdown", |u| paths_if(u.paths_read.entry), |op| {
-            op.linking.ramp_stepdown = Some(op.linking.ramp_stepdown.unwrap_or(1.0) + 0.5);
-        }),
-        ("order", |_| WorkStage::Passes, |op| {
-            op.linking.reorder = !op.linking.reorder;
-        }),
-        ("reverse", |_| WorkStage::Passes, |op| {
-            op.linking.allow_reverse = !op.linking.allow_reverse;
-        }),
-        ("smoothing", |_| WorkStage::Passes, |op| {
-            op.passes.smoothing = !op.passes.smoothing;
-        }),
-        ("smoothing tolerance", |_| WorkStage::Passes, |op| {
-            op.passes.smoothing_tolerance = Some(0.123);
-        }),
-        ("feed optimization", |_| WorkStage::Passes, |op| {
-            op.passes.feed_optimization = match op.passes.feed_optimization {
-                Some(_) => None,
-                None => Some(FeedOptimization::default()),
-            };
-        }),
-        ("clearance height", |_| WorkStage::Linked, |op| {
-            op.heights.clearance.offset += 3.0;
-        }),
-        ("retract height", |_| WorkStage::Linked, |op| {
-            op.heights.retract.offset += 3.0;
-        }),
-        ("retraction", |_| WorkStage::Linked, |op| {
-            op.linking.retraction = match op.linking.retraction {
-                Retraction::Minimum => Retraction::Full,
-                Retraction::Full => Retraction::Minimum,
-            };
-        }),
+        (
+            "safe distance",
+            |_| WorkStage::Paths,
+            |op| {
+                op.linking.safe_distance += 1.0;
+            },
+        ),
+        (
+            "holder",
+            |u| paths_if(u.paths_read.holder),
+            |op| {
+                op.passes.holder.mode = HolderMode::Trim;
+            },
+        ),
+        (
+            "holder clearance",
+            |u| paths_if(u.paths_read.holder),
+            |op| {
+                op.passes.holder.shank_clearance += 0.5;
+                op.passes.holder.holder_clearance += 0.5;
+            },
+        ),
+        (
+            "lead radius",
+            |u| paths_if(u.paths_read.leads),
+            |op| {
+                op.linking.lead_radius = Some(op.linking.lead_radius.unwrap_or(1.0) + 1.0);
+            },
+        ),
+        (
+            "leads",
+            |u| paths_if(u.paths_read.leads),
+            |op| {
+                op.linking.leads = match op.linking.leads {
+                    Some(_) => None,
+                    None => Some(Leads::default()),
+                };
+            },
+        ),
+        (
+            "entry",
+            |u| paths_if(u.paths_read.entry),
+            |op| {
+                op.linking.entry = Some(match op.linking.entry {
+                    Some(Entry::Ramp) => Entry::Helix,
+                    _ => Entry::Ramp,
+                });
+            },
+        ),
+        (
+            "helix diameter",
+            |u| paths_if(u.paths_read.entry),
+            |op| {
+                op.linking.helix_diameter = Some(op.linking.helix_diameter.unwrap_or(3.0) + 1.0);
+            },
+        ),
+        (
+            "ramp angle",
+            |u| paths_if(u.paths_read.entry),
+            |op| {
+                op.linking.ramp_angle += 1.0;
+            },
+        ),
+        (
+            "ramp stepdown",
+            |u| paths_if(u.paths_read.entry),
+            |op| {
+                op.linking.ramp_stepdown = Some(op.linking.ramp_stepdown.unwrap_or(1.0) + 0.5);
+            },
+        ),
+        (
+            "order",
+            |_| WorkStage::Passes,
+            |op| {
+                op.linking.reorder = !op.linking.reorder;
+            },
+        ),
+        (
+            "reverse",
+            |_| WorkStage::Passes,
+            |op| {
+                op.linking.allow_reverse = !op.linking.allow_reverse;
+            },
+        ),
+        (
+            "smoothing",
+            |_| WorkStage::Passes,
+            |op| {
+                op.passes.smoothing = !op.passes.smoothing;
+            },
+        ),
+        (
+            "smoothing tolerance",
+            |_| WorkStage::Passes,
+            |op| {
+                op.passes.smoothing_tolerance = Some(0.123);
+            },
+        ),
+        (
+            "feed optimization",
+            |_| WorkStage::Passes,
+            |op| {
+                op.passes.feed_optimization = match op.passes.feed_optimization {
+                    Some(_) => None,
+                    None => Some(FeedOptimization::default()),
+                };
+            },
+        ),
+        (
+            "clearance height",
+            |_| WorkStage::Linked,
+            |op| {
+                op.heights.clearance.offset += 3.0;
+            },
+        ),
+        (
+            "retract height",
+            |_| WorkStage::Linked,
+            |op| {
+                op.heights.retract.offset += 3.0;
+            },
+        ),
+        (
+            "retraction",
+            |_| WorkStage::Linked,
+            |op| {
+                op.linking.retraction = match op.linking.retraction {
+                    Retraction::Minimum => Retraction::Full,
+                    Retraction::Full => Retraction::Minimum,
+                };
+            },
+        ),
     ]
 }
 

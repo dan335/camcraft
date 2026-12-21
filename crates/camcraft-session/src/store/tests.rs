@@ -113,7 +113,10 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
         keep.put("passes", passes, &planned);
     }
     only_passes.share(&Arc::new(keep));
-    assert_eq!(kinds(&plans(&only_passes, &job, None)), ["relink", "relink"]);
+    assert_eq!(
+        kinds(&plans(&only_passes, &job, None)),
+        ["relink", "relink"]
+    );
     job.tolerance *= 0.5;
     assert_eq!(kinds(&plans(&store, &job, None)), ["make", "make"]);
 }
@@ -960,7 +963,9 @@ fn a_link_setting_makes_the_paths_again_only_where_they_read_it() {
         let mut job = whole.clone();
         let at = job.setups.iter().position(|s| s.name == name).unwrap();
         let mut setup = job.setups.remove(at);
-        setup.operations.retain(|op| ops.contains(&op.name.as_str()));
+        setup
+            .operations
+            .retain(|op| ops.contains(&op.name.as_str()));
         assert_eq!(setup.operations.len(), ops.len(), "{name}");
         job.setups = vec![setup];
         for output in &mut job.outputs {

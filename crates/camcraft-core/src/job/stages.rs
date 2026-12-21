@@ -63,8 +63,11 @@ impl Operation {
         // What its own paths read is seen from them; what they do not, from
         // its links.
         let read = self.strategy.uses().paths_read;
-        let (leads_seen, entry_seen, holder_seen) =
-            (linked || read.leads, linked || read.entry, linked || read.holder);
+        let (leads_seen, entry_seen, holder_seen) = (
+            linked || read.leads,
+            linked || read.entry,
+            linked || read.holder,
+        );
         let Operation {
             name,
             strategy,
