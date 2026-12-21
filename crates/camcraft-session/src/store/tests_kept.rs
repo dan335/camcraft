@@ -2,7 +2,10 @@
 //! for bit, on every strategy (decision 0127): its case run with a keep,
 //! then with each setting that first reaches a stage after its strategy's
 //! own paths changed, alone and all together, then changed back, each run
-//! with the same keep and held to the run of the same job with none.
+//! with the same keep and held to the run of the same job with none. And
+//! that it is handed back: what each run was planned as, what the keep made
+//! for it and what it handed back are held to where the setting first
+//! reaches ([`reaches`]), so a run that makes everything afresh fails.
 //!
 //! The test of the stages' views (camcraft-core's `run::tests_views`) holds
 //! that no stage reads what the operation it is given leaves out; this holds
@@ -16,7 +19,7 @@
 use std::sync::Arc;
 
 use camcraft_core::job::Job;
-use camcraft_core::run::Plan;
+use camcraft_core::run::{Made, Plan};
 use camcraft_core::threads::Threads;
 use camcraft_geom::topology::Body;
 
@@ -75,8 +78,12 @@ fn programs(ran: &Ran) -> Vec<String> {
 }
 
 /// Setup 0 of `job` run as `store` plans it, and kept in it: what the first
-/// operation's plan was, and the programs.
-fn kept(store: &mut SetupStore, job: &Job, models: &Models<'_>) -> (&'static str, Vec<String>) {
+/// operation's plan was, how it came to be, and the programs.
+fn kept(
+    store: &mut SetupStore,
+    job: &Job,
+    models: &Models<'_>,
+) -> (&'static str, Made, Vec<String>) {
     let now = |m: Option<&str>| stage::keys(job, 0, m, models, &[]).map(Arc::new);
     let plans = store.plans(job.setups[0].operations.len(), None, None, &now);
     let ran = run(job, models, &plans);
@@ -89,12 +96,99 @@ fn kept(store: &mut SetupStore, job: &Job, models: &Models<'_>) -> (&'static str
         Some(Plan::Skip) => "skip",
         None => "none",
     };
-    (plan, programs(&ran))
+    (plan, ran.result.operations[0].made, programs(&ran))
 }
 
-/// How many of each stage the keep has handed back.
-fn handed(keep: &camcraft_core::keep::Keep) -> [u64; 4] {
-    ["target", "paths", "passes", "linked"].map(|what| keep.counts(what).kept)
+/// How often the keep was asked for an operation's target, its paths and its
+/// passes: how many of each it made, and how many it handed back. Passes a
+/// run links again are taken from it without being counted.
+type Asked = ([u64; 3], [u64; 3]);
+
+/// What `keep` has been asked for so far.
+fn asked(keep: &camcraft_core::keep::Keep) -> Asked {
+    let counts = ["target", "paths", "passes"].map(|what| keep.counts(what));
+    (counts.map(|c| c.made), counts.map(|c| c.kept))
+}
+
+/// What was asked between `before` and `after`.
+fn between(before: Asked, after: Asked) -> Asked {
+    let less = |a: [u64; 3], b: [u64; 3]| std::array::from_fn(|i| a[i] - b[i]);
+    (less(after.0, before.0), less(after.1, before.1))
+}
+
+/// What a changed setting first reaches, given what the runs before it in
+/// the test left in the keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reaches {
+    /// The linking: its passes are handed back, and nothing is made.
+    Linked,
+    /// Its passes: what it cuts and its paths are handed back.
+    Passes,
+    /// Its own paths read it, so everything is made again.
+    Paths,
+    /// The one exception: a setting its own paths do not read that makes
+    /// them again all the same. The holder kept clear where it was not adds
+    /// the machine's nose to the tool kept off the fixtures, which a
+    /// strategy's paths read by way of the machine, so the key of every
+    /// strategy's paths holds whether it is there (decision 0127, 4). What
+    /// it cuts is handed back.
+    PathsByTheNose,
+}
+
+impl Reaches {
+    /// What the run is planned as, how it says its operation came to be, and
+    /// what the keep is asked for it.
+    fn expected(self) -> (&'static str, Made, Asked) {
+        match self {
+            Reaches::Linked => ("relink", Made::Relinked, ([0, 0, 0], [0, 0, 0])),
+            Reaches::Passes => ("make", Made::Replanned, ([0, 0, 1], [1, 1, 0])),
+            Reaches::Paths => ("make", Made::Generated, ([1, 1, 1], [0, 0, 0])),
+            Reaches::PathsByTheNose => ("make", Made::Generated, ([0, 1, 1], [1, 0, 0])),
+        }
+    }
+}
+
+/// What setting `name` of [`LATER`], or every one of them together, first
+/// reaches in `strategy`. Written out here, not read from the strategy's row
+/// or the operation's views, so that one of those wrong is found.
+fn reaches(strategy: &str, name: &str) -> Reaches {
+    let leads = matches!(
+        strategy,
+        "profile" | "pocket" | "bore" | "circular" | "thread"
+    );
+    let entry = matches!(
+        strategy,
+        "adaptive" | "adaptive-2d" | "profile" | "contour" | "ramp" | "slot"
+    );
+    let holder = matches!(strategy, "adaptive" | "pocket-clearing");
+    let paths_where = |read| {
+        if read {
+            Reaches::Paths
+        } else {
+            Reaches::Linked
+        }
+    };
+    match name {
+        "smoothing" | "feed optimization" | "order" | "reverse" => Reaches::Passes,
+        "clearance height" | "retract height" | "retraction" => Reaches::Linked,
+        "lead radius" | "leads" => paths_where(leads),
+        "entry, the first other"
+        | "entry, the second other"
+        | "ramp angle"
+        | "helix diameter"
+        | "ramp stepdown" => paths_where(entry),
+        // From off, which only this one of the settings is.
+        "holder trimmed" if !holder => Reaches::PathsByTheNose,
+        "holder trimmed" => Reaches::Paths,
+        // The nose was there for the run before it with the holder trimmed,
+        // whose passes these are where its paths do not read the holder.
+        "holder pulled away" => paths_where(holder),
+        // The holder as the run before left it, pulled away, so those paths
+        // are handed back unless they read another of the settings.
+        "every one" if leads || entry => Reaches::Paths,
+        "every one" => Reaches::Passes,
+        _ => panic!("{name}: say what it first reaches"),
+    }
 }
 
 /// `made` and `fresh` are the same programs, `what` saying which.
@@ -115,10 +209,10 @@ fn same(made: &[String], fresh: &[String], what: &str) {
     }
 }
 
-/// The test of strategy `strategy`. What each run was planned as and what
-/// the keep handed back for it (what it cuts, its paths, its passes, it
-/// linked) is printed, a line for the strategy; changed back, every run
-/// keeps the operation as linked.
+/// The test of strategy `strategy`: every run the bits of one made afresh,
+/// and planned, made and handed back as [`reaches`] says; changed back,
+/// every run keeps the operation as linked and makes nothing. All that is
+/// not as it says is told at once.
 fn holds(strategy: &str) {
     let (on, job) = case(strategy);
     let model = model_of(on.body());
@@ -126,8 +220,12 @@ fn holds(strategy: &str) {
     let afresh = programs(&run(&job, &models, &[]));
     let mut store = SetupStore::new(Arc::default());
     let keep = Arc::clone(store.kept_in());
-    let (plan, base) = kept(&mut store, &job, &models);
-    assert_eq!(plan, "make", "{strategy}");
+    let (plan, made, base) = kept(&mut store, &job, &models);
+    assert_eq!(
+        (plan, made, asked(&keep)),
+        Reaches::Paths.expected(),
+        "{strategy} as it is"
+    );
     same(&base, &afresh, &format!("{strategy} as it is"));
     let mut all = job.clone();
     let mut changes: Vec<(&str, Job)> = Vec::new();
@@ -141,27 +239,36 @@ fn holds(strategy: &str) {
         changes.push((name, one));
     }
     changes.push(("every one", all));
-    let mut rows = Vec::new();
+    let mut wrong = Vec::new();
     for (name, changed) in changes {
-        let before = handed(&keep);
-        let (plan, made) = kept(&mut store, &changed, &models);
-        let after = handed(&keep);
-        let got: Vec<u64> = after.iter().zip(before).map(|(a, b)| a - b).collect();
+        let before = asked(&keep);
+        let (plan, how, made) = kept(&mut store, &changed, &models);
+        let got = (plan, how, between(before, asked(&keep)));
         same(
             &made,
             &programs(&run(&changed, &models, &[])),
             &format!("{strategy} with {name}"),
         );
-        let (back, made) = kept(&mut store, &job, &models);
+        let reaches = reaches(strategy, name);
+        if got != reaches.expected() {
+            wrong.push(format!(
+                "{name} reaches {reaches:?}: {got:?}, not {:?}",
+                reaches.expected()
+            ));
+        }
+        let before = asked(&keep);
+        let (plan, how, made) = kept(&mut store, &job, &models);
         same(
             &made,
             &afresh,
             &format!("{strategy} with {name} changed back"),
         );
-        assert_eq!(back, "keep", "{strategy} with {name} changed back");
-        rows.push(format!("{name} {plan} {got:?}"));
+        let got = (plan, how, between(before, asked(&keep)).0);
+        if got != ("keep", Made::Kept, [0; 3]) {
+            wrong.push(format!("{name} changed back: {got:?}"));
+        }
     }
-    eprintln!("kept {strategy}: {}", rows.join(", "));
+    assert!(wrong.is_empty(), "{strategy}:\n{}", wrong.join("\n"));
 }
 
 /// One test for each strategy, so that each says for itself what it found.

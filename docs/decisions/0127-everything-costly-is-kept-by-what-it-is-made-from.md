@@ -162,7 +162,11 @@ cell, and smoothing added to hide one.
      test (camcraft-session's `store::tests_kept`) runs every strategy with a
      keep, then with each of those settings changed and changed back, each
      run with the same keep, and holds every run to the bits of one made
-     afresh. The two tests run the very same cases, from one file
+     afresh. It holds as well what was handed back: a setting that first
+     reaches *linked* is planned as linked again and makes nothing, one that
+     first reaches *passes* has its target and paths handed back, and only
+     one its strategy's own paths read makes them again, with one exception,
+     named in the test: the holder from off, for the reason above. The two tests run the very same cases, from one file
      (`run/views_cases.rs` in camcraft-core, which the session's test
      includes).
    - Besides its settings, a stage reads of the job only its tolerance and
@@ -172,8 +176,8 @@ cell, and smoothing added to hide one.
    (`SetupStore::plans`), and:
    - *work it out* is now `Plan::Make`, carrying the keep and the keys of
      the operation's target, paths and passes: the run asks the keep for
-     its passes, and only where it lacks them for its paths, and only
-     where it lacks those for its target, and makes what it lacks. So after
+     its passes, and only where it lacks them for its target and its
+     paths, and makes what it lacks. So after
      an order, smoothing or tab setting changed, the paths are handed back
      and the work begins at *passes*. The report says which: `generated`
      where its paths were made, `replanned` where they were handed back and
