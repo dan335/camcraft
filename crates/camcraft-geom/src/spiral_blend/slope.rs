@@ -476,7 +476,12 @@ const UNMEASURED: f64 = 2.0;
 /// bring it to the stepover, in a band that needs fewer whole turns for it:
 /// the slope's count is a bound, the least slope along a line the least of
 /// its triangles', and what was measured says how much of it was not
-/// needed. One list a band, empty where nothing changes.
+/// needed. Where it is not asked, what a band's steeper steps add to its
+/// count is taken from its steps the spiral is nearer itself across, each
+/// by the same share of what it measured to spare and none past the
+/// stepover: a band's count is whole turns, so a step made steeper by a
+/// hundredth would otherwise add a turn to it. One list a band, empty where
+/// nothing changes.
 pub fn fitted(
     counts: &[super::Count],
     (turn, apart): (&[f64], &[f64]),
@@ -543,13 +548,40 @@ pub fn fitted(
                 let eased: f64 = asked.iter().map(|&m| by(m)).sum();
                 whole_knots(eased, per) < whole_knots(usize_f64(asked.len()), per)
             };
-            if steeper || fewer {
-                asked.iter().map(|&m| by(m)).collect()
-            } else {
-                Vec::new()
+            if !(steeper || fewer) {
+                return Vec::new();
             }
+            let mut factors: Vec<f64> = asked.iter().map(|&m| by(m)).collect();
+            if !ease {
+                spared(&mut factors, &asked, wide);
+            }
+            factors
         })
         .collect()
+}
+
+/// Takes what the steeper of a band's `factors` add to its count from its
+/// steps with room: a step the spiral was measured `asked` of the target
+/// across, less than `wide`, has `1 − asked / wide` of itself to spare
+/// before it is the stepover, and each gives the same share of that, all of
+/// it where the band has less room than was added.
+fn spared(factors: &mut [f64], asked: &[f64], wide: f64) {
+    let room = |m: f64| {
+        if m > 0.0 && m < wide {
+            1.0 - m / wide
+        } else {
+            0.0
+        }
+    };
+    let added: f64 = factors.iter().map(|f| (f - 1.0).max(0.0)).sum();
+    let rooms: f64 = asked.iter().map(|&m| room(m)).sum();
+    if added <= 0.0 || rooms <= 0.0 {
+        return;
+    }
+    let share = (added / rooms).min(1.0);
+    for (f, &m) in factors.iter_mut().zip(asked) {
+        *f -= share * room(m);
+    }
 }
 
 #[cfg(test)]

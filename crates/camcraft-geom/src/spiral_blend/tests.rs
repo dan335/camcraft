@@ -506,6 +506,61 @@ fn the_count_is_made_gentler_where_that_saves_a_whole_turn() {
     assert!(fitted(&counts, (&turn, &apart), 0.97, true)[0].is_empty());
 }
 
+/// On a flat ring 20 wide whose count has 22 turns, one 1.05 from the last
+/// and the others 0.9, at a stepover of 1 the spiral is wider than the
+/// stepover across the one. Made steeper there, the band keeps its 22
+/// turns: what the steeper steps add is taken from the others, which have
+/// a tenth to spare each, and the spiral is within the stepover.
+#[test]
+fn a_step_made_steeper_adds_no_turn_where_its_band_has_room() {
+    let ring = annulus(10.0, 30.0, 40, 360);
+    let d: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|p| (p.truncate().length() - 10.0) / 20.0)
+        .collect();
+    let fractions: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|&p| fraction(p, glam::DVec2::ZERO))
+        .collect();
+    let drawn = |levels: &[f64]| {
+        let counts = chain_of_knots(vec![(levels.to_vec(), false, 1)]);
+        let turn: Vec<f64> = d.iter().map(|&v| counts[0].at(v)).collect();
+        let s = spiral(&ring.points, &ring.tris, &turn, &fractions, 0.0).unwrap();
+        let at: Vec<DVec3> = s.points.iter().map(|p| p.at).collect();
+        let turn: Vec<f64> = s.points.iter().map(|p| p.turn).collect();
+        let apart = behind(&at, &turn, 2.0);
+        (counts, turn, apart)
+    };
+    let widest = |g: &[f64]| {
+        g.iter()
+            .copied()
+            .filter(|g| !g.is_nan())
+            .fold(0.0, f64::max)
+    };
+    let others = (20.0 - 1.05) / 21.0;
+    let mut levels = vec![0.0];
+    let mut at = 0.0;
+    for k in 0..22 {
+        at += if k == 10 { 1.05 } else { others };
+        levels.push(if k == 21 { 1.0 } else { at / 20.0 });
+    }
+    let (counts, turn, apart) = drawn(&levels);
+    let before = widest(&apart);
+    assert!(before > 1.03 && before < 1.06, "{before}");
+    let factors = fitted(&counts, (&turn, &apart), 1.0, false);
+    assert_eq!(factors[0].len(), 22);
+    assert!(factors[0].iter().any(|&f| f > 1.03), "{factors:?}");
+    assert!(factors[0].iter().all(|&f| f > 0.9), "{factors:?}");
+    let total: f64 = factors[0].iter().sum();
+    assert!((total - 22.0).abs() < 1e-9, "{total}");
+    let steeper = retimed(&levels, 1, &factors[0]);
+    assert_eq!(steeper.len(), 23, "{steeper:?}");
+    let after = widest(&drawn(&steeper).2);
+    assert!(after <= 1.01, "{after}");
+}
+
 /// A disc of triangles a millimetre and a quarter across, cut finer round
 /// the peak of its blend, with what was cut.
 fn cut_finer(least: f64) -> (Soup, SpiralBand, Vec<f64>, Option<Finer>) {
