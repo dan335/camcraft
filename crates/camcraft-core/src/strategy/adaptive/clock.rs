@@ -203,3 +203,11 @@ pub(super) fn tell() {
     }
     eprint!("{out}");
 }
+
+/// Whether each step of each pass is told (`CAMCRAFT_TRIAL_WALK`): where it
+/// goes, what the ring reads where it would end, and what it newly clears
+/// over its length.
+pub(super) fn told_walk() -> bool {
+    static TOLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TOLD.get_or_init(|| std::env::var_os("CAMCRAFT_TRIAL_WALK").is_some())
+}

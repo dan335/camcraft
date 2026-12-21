@@ -476,6 +476,38 @@ impl Bits {
         cleared
     }
 
+    /// The stock round `centre` out to `half` either way, drawn `n` characters
+    /// a side, the top row the highest: `#` stock, `.` none, `o` the edge of
+    /// a tool `r` in radius standing there, `>` where it is heading. For the
+    /// trial's walk only.
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn picture(&self, centre: DVec2, heading: DVec2, r: f64, half: f64, n: usize) -> String {
+        let step = 2.0 * half / n as f64;
+        let mut out = String::new();
+        for row in 0..n {
+            let y = centre.y + half - (row as f64 + 0.5) * step;
+            for col in 0..n {
+                let x = centre.x - half + (col as f64 + 0.5) * step;
+                let p = DVec2::new(x, y);
+                let c = (p - self.lo) * self.inv;
+                let stock = self.at_cells(c.x, c.y);
+                let d = p.distance(centre);
+                let ahead = (p - (centre + heading * r)).length() < 0.75 * step;
+                out.push(if ahead {
+                    '>'
+                } else if (d - r).abs() < 0.5 * step {
+                    if stock { '@' } else { 'o' }
+                } else if stock {
+                    '#'
+                } else {
+                    '.'
+                });
+            }
+            out.push('\n');
+        }
+        out
+    }
+
     /// How many cells of stock stand in what a tool `r` in radius sweeps
     /// along `a`–`b`.
     pub(super) fn count_swept(&self, a: DVec2, b: DVec2, r: f64) -> u64 {

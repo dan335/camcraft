@@ -1904,6 +1904,15 @@ impl<'a> Clearing<'a> {
         side: Side,
         entered: bool,
     ) -> Result<Read, StrategyError> {
+        if clock::told_walk() {
+            eprintln!(
+                "walk z {:.3} pass from {:.4} {:.4} heading {:.1} side {side:?} entered {entered}",
+                self.z,
+                start.x,
+                start.y,
+                dir.y.atan2(dir.x).to_degrees()
+            );
+        }
         self.taken = 0.0;
         // Where the tool stands as the pass starts is cut.
         self.cut_swept(start, start);
@@ -2084,6 +2093,52 @@ impl<'a> Clearing<'a> {
                 u64::from(lenient > 0.0 && chosen.load > limit),
                 Some(at.extend(self.z)),
             );
+            if clock::told_walk() {
+                let length = at.distance(chosen.at);
+                #[allow(clippy::cast_precision_loss)]
+                let swept = self.bits.count_swept(at, chosen.at, self.p.radius) as f64
+                    * self.bits.cell_area()
+                    / length.max(1e-12);
+                let parted = (swept - chosen.load).abs() > 0.25 * band.0;
+                eprintln!(
+                    "walk z {:.3} step {} at {:.4} {:.4} heading {:.1} turn {:.1} length {:.4} ring {:.4} swept {:.4} target {:.4} limit {:.4} arc {:.3} right {} left {} lead {:.2} flags{}{}{}{}{}{}",
+                    self.z,
+                    points.len(),
+                    at.x,
+                    at.y,
+                    chosen.heading.y.atan2(chosen.heading.x).to_degrees(),
+                    chosen.turn.to_degrees(),
+                    length,
+                    chosen.load,
+                    swept,
+                    band.0,
+                    limit,
+                    chosen.engagement,
+                    chosen.reading.on_right,
+                    chosen.reading.on_left,
+                    chosen.reading.lead,
+                    if tried.turned_most { " turned_most" } else { "" },
+                    if tried.harder_away { " harder_away" } else { "" },
+                    if tried.over_target { " over_target" } else { "" },
+                    if tried.spent { " spent" } else { "" },
+                    if tried.left_room { " left_room" } else { "" },
+                    if parted { " PARTED" } else { "" },
+                );
+                if std::env::var_os("CAMCRAFT_TRIAL_WALK_PICTURES").is_some()
+                    && (parted || points.len() <= 3)
+                {
+                    eprintln!(
+                        "{}",
+                        self.bits.picture(
+                            chosen.at,
+                            chosen.heading,
+                            self.p.radius,
+                            1.5 * self.p.radius,
+                            61
+                        )
+                    );
+                }
+            }
             g.largest = g.largest.max(chosen.engagement);
             // Fed from the cut, the chip along the move: the most of what is
             // ahead of the tool going its way where it starts, half way, and
@@ -2104,6 +2159,21 @@ impl<'a> Clearing<'a> {
             if orbit.closes(chosen.at, self.p.radius, self.p.shortest) {
                 self.orbited = true;
                 g.hit(Guard::Orbits, 1, Some(chosen.at.extend(self.z)));
+                if clock::told_walk() {
+                    eprintln!(
+                        "walk z {:.3} orbit closed at {:.4} {:.4}\n{}",
+                        self.z,
+                        chosen.at.x,
+                        chosen.at.y,
+                        self.bits.picture(
+                            chosen.at,
+                            chosen.heading,
+                            self.p.radius,
+                            1.5 * self.p.radius,
+                            61
+                        )
+                    );
+                }
                 break;
             }
             // What the move takes along itself, as it is cut: what its feed
