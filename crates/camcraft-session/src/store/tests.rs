@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use camcraft_core::job::{
-    HolderMode, HolderSegment, Job, Machine, Material, MaterialKind, Retraction,
+    HolderMode, HolderSegment, Job, Leads, Machine, Material, MaterialKind, Operation, Retraction,
 };
 use camcraft_core::keep::Keep;
 use camcraft_core::run::{Made, Plan, machine_shapes, reaches_passes, reaches_paths};
@@ -943,6 +943,100 @@ fn tabs_changed_keep_the_paths_of_what_does_not_plan_round_them() {
     let (plans, _) = run_keeping(&mut store, &job, machine.as_deref(), &models);
     assert!(plans.iter().all(|&p| p == "make"), "{plans:?}");
     assert_eq!(stages_made(&keep), [ops, ops, 2 * ops], "the tabs");
+}
+
+/// A lead, how an operation goes into material, or how far the rest of its
+/// tool is kept clear, changed: its paths made again where its strategy's
+/// own paths read it, as the strategy's row says, and its passes only
+/// linked again where they do not (decision 0127). Counted by what the keep
+/// made, on a strategy of each kind for each, in two setups of the held job
+/// of many strategies, each run held to the run made afresh.
+#[test]
+fn a_link_setting_makes_the_paths_again_only_where_they_read_it() {
+    let path = repo("fixtures/jobs/passes.camcraft");
+    let whole = read_job(&path).unwrap();
+    // Setup `name` of the job alone, with only the operations `ops`.
+    let alone = |name: &str, ops: &[&str]| {
+        let mut job = whole.clone();
+        let at = job.setups.iter().position(|s| s.name == name).unwrap();
+        let mut setup = job.setups.remove(at);
+        setup.operations.retain(|op| ops.contains(&op.name.as_str()));
+        assert_eq!(setup.operations.len(), ops.len(), "{name}");
+        job.setups = vec![setup];
+        for output in &mut job.outputs {
+            output.setups.retain(|s| s.name == name);
+        }
+        job.outputs.retain(|o| !o.setups.is_empty());
+        job.validate().unwrap();
+        job
+    };
+    type Change = (&'static str, usize, bool, fn(&mut Operation));
+    // What is changed, of which operation, whether its own paths read it.
+    let c = |what, i, read, change: fn(&mut Operation)| -> Change { (what, i, read, change) };
+    let setups: [(Job, Vec<Change>); 2] = [
+        (
+            alone("block", &["face", "profile-tabs"]),
+            vec![
+                c("a profile's leads", 1, true, |op| {
+                    op.linking.leads = match op.linking.leads {
+                        Some(_) => None,
+                        None => Some(Leads::default()),
+                    };
+                }),
+                c("a profile's ramp angle", 1, true, |op| {
+                    op.linking.ramp_angle += 1.0;
+                }),
+            ],
+        ),
+        (
+            alone("pocket", &["clear", "parallel-pulled"]),
+            vec![
+                c("a clearing's helix", 0, false, |op| {
+                    op.linking.helix_diameter = Some(4.0);
+                }),
+                c("a clearing's shank clearance", 0, true, |op| {
+                    op.passes.holder.shank_clearance += 0.5;
+                }),
+                c("a finish's shank clearance", 1, false, |op| {
+                    op.passes.holder.shank_clearance += 0.5;
+                }),
+                c("a finish's lead radius", 1, false, |op| {
+                    op.linking.lead_radius = Some(2.5);
+                }),
+            ],
+        ),
+    ];
+    for (job, changes) in setups {
+        let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+        let models = models_of(&loaded);
+        let machine = job.machines_of(0)[0].map(str::to_string);
+        let machine = machine.as_deref();
+        let mut store = SetupStore::default();
+        let keep = Arc::clone(store.kept_in());
+        let (plans, _) = run_keeping(&mut store, &job, machine, &models);
+        assert!(plans.iter().all(|&p| p == "make"), "{plans:?}");
+        for (what, i, read, change) in changes {
+            let mut changed = job.clone();
+            change(&mut changed.setups[0].operations[i]);
+            let before = stages_made(&keep);
+            let (plans, _) = run_keeping(&mut store, &changed, machine, &models);
+            let after = stages_made(&keep);
+            let made: Vec<u64> = after.iter().zip(before).map(|(a, b)| a - b).collect();
+            if read {
+                assert_eq!(plans[i], "make", "{what}: {plans:?}");
+                assert_eq!(made, [1, 1, 1], "{what}: every stage of it made again");
+            } else {
+                assert_eq!(plans[i], "relink", "{what}: {plans:?}");
+                assert_eq!(made, [0, 0, 0], "{what}: nothing made, only linked");
+            }
+            // Everything before it kept, everything after linked again.
+            assert!(plans[..i].iter().all(|&p| p == "keep"), "{what}: {plans:?}");
+            assert!(
+                plans[i + 1..].iter().all(|&p| p == "relink"),
+                "{what}: {plans:?}"
+            );
+        }
+    }
 }
 
 /// An operation that clears what the operations before it left, run alone

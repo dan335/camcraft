@@ -2,7 +2,9 @@
 //! strategy (decision 0127).
 
 use super::*;
-use crate::job::{FeedOptimization, GRAIN_FINISH, HolderMode, Job, Retraction, StrategySpec};
+use crate::job::{
+    Entry, FeedOptimization, GRAIN_FINISH, HolderMode, Job, Leads, Retraction, StrategySpec, Uses,
+};
 use crate::testing::JOB;
 
 /// Every strategy, by the name a job file gives it.
@@ -36,46 +38,84 @@ const STRATEGIES: [&str; 27] = [
     "adaptive-2d",
 ];
 
-/// A setting by name, the stage it first reaches, and a change to it.
-type Setting = (&'static str, WorkStage, fn(&mut Operation));
+/// A setting by name, the stage it first reaches for a strategy of its
+/// row, and a change to it.
+type Setting = (&'static str, fn(Uses) -> WorkStage, fn(&mut Operation));
+
+/// The paths where `read`, else the links.
+fn paths_if(read: bool) -> WorkStage {
+    if read {
+        WorkStage::Paths
+    } else {
+        WorkStage::Linked
+    }
+}
 
 /// Every setting that first reaches a stage after the paths, and a few
 /// that reach the paths.
 fn settings() -> Vec<Setting> {
     vec![
-        ("stepover", WorkStage::Paths, |op| op.passes.stepover *= 1.5),
-        ("feed", WorkStage::Paths, |op| op.passes.feed += 100.0),
-        ("safe distance", WorkStage::Paths, |op| {
+        ("stepover", |_| WorkStage::Paths, |op| op.passes.stepover *= 1.5),
+        ("feed", |_| WorkStage::Paths, |op| op.passes.feed += 100.0),
+        ("safe distance", |_| WorkStage::Paths, |op| {
             op.linking.safe_distance += 1.0;
         }),
-        ("holder", WorkStage::Paths, |op| {
+        ("holder", |u| paths_if(u.paths_read.holder), |op| {
             op.passes.holder.mode = HolderMode::Trim;
         }),
-        ("order", WorkStage::Passes, |op| {
+        ("holder clearance", |u| paths_if(u.paths_read.holder), |op| {
+            op.passes.holder.shank_clearance += 0.5;
+            op.passes.holder.holder_clearance += 0.5;
+        }),
+        ("lead radius", |u| paths_if(u.paths_read.leads), |op| {
+            op.linking.lead_radius = Some(op.linking.lead_radius.unwrap_or(1.0) + 1.0);
+        }),
+        ("leads", |u| paths_if(u.paths_read.leads), |op| {
+            op.linking.leads = match op.linking.leads {
+                Some(_) => None,
+                None => Some(Leads::default()),
+            };
+        }),
+        ("entry", |u| paths_if(u.paths_read.entry), |op| {
+            op.linking.entry = Some(match op.linking.entry {
+                Some(Entry::Ramp) => Entry::Helix,
+                _ => Entry::Ramp,
+            });
+        }),
+        ("helix diameter", |u| paths_if(u.paths_read.entry), |op| {
+            op.linking.helix_diameter = Some(op.linking.helix_diameter.unwrap_or(3.0) + 1.0);
+        }),
+        ("ramp angle", |u| paths_if(u.paths_read.entry), |op| {
+            op.linking.ramp_angle += 1.0;
+        }),
+        ("ramp stepdown", |u| paths_if(u.paths_read.entry), |op| {
+            op.linking.ramp_stepdown = Some(op.linking.ramp_stepdown.unwrap_or(1.0) + 0.5);
+        }),
+        ("order", |_| WorkStage::Passes, |op| {
             op.linking.reorder = !op.linking.reorder;
         }),
-        ("reverse", WorkStage::Passes, |op| {
+        ("reverse", |_| WorkStage::Passes, |op| {
             op.linking.allow_reverse = !op.linking.allow_reverse;
         }),
-        ("smoothing", WorkStage::Passes, |op| {
+        ("smoothing", |_| WorkStage::Passes, |op| {
             op.passes.smoothing = !op.passes.smoothing;
         }),
-        ("smoothing tolerance", WorkStage::Passes, |op| {
+        ("smoothing tolerance", |_| WorkStage::Passes, |op| {
             op.passes.smoothing_tolerance = Some(0.123);
         }),
-        ("feed optimization", WorkStage::Passes, |op| {
+        ("feed optimization", |_| WorkStage::Passes, |op| {
             op.passes.feed_optimization = match op.passes.feed_optimization {
                 Some(_) => None,
                 None => Some(FeedOptimization::default()),
             };
         }),
-        ("clearance height", WorkStage::Linked, |op| {
+        ("clearance height", |_| WorkStage::Linked, |op| {
             op.heights.clearance.offset += 3.0;
         }),
-        ("retract height", WorkStage::Linked, |op| {
+        ("retract height", |_| WorkStage::Linked, |op| {
             op.heights.retract.offset += 3.0;
         }),
-        ("retraction", WorkStage::Linked, |op| {
+        ("retraction", |_| WorkStage::Linked, |op| {
             op.linking.retraction = match op.linking.retraction {
                 Retraction::Minimum => Retraction::Full,
                 Retraction::Full => Retraction::Minimum,
@@ -113,6 +153,7 @@ fn a_setting_is_seen_from_the_stage_it_first_reaches_and_by_none_before() {
             );
             assert_eq!(resolved.seen_by(WorkStage::Linked), resolved, "{name}");
             for (setting, first, change) in settings() {
+                let first = first(op.strategy.uses());
                 let mut changed = op.clone();
                 change(&mut changed);
                 assert_ne!(op, changed, "{setting} was changed");

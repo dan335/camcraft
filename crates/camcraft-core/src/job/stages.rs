@@ -11,7 +11,7 @@
 //!
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use super::{Heights, Linking, Operation, Passes, Resolved};
+use super::{Entry, Heights, Linking, Operation, Passes, Resolved};
 
 /// A stage of an operation's work, kept by what it is made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,10 +51,20 @@ impl Operation {
     /// given the stage it first reaches. Order, reverse, smoothing and feed
     /// optimization first reach [`WorkStage::Passes`]; the clearance and
     /// retract heights and the retraction policy first reach
-    /// [`WorkStage::Linked`]; every other, [`WorkStage::Paths`].
+    /// [`WorkStage::Linked`]; the leads, how it goes into material and how
+    /// the rest of the tool is kept clear first reach
+    /// [`WorkStage::Paths`] where its strategy's own paths read them, as
+    /// its row says ([`Uses::paths_read`](super::Uses::paths_read)), and
+    /// [`WorkStage::Linked`] where they do not; every other,
+    /// [`WorkStage::Paths`].
     #[must_use]
     pub fn seen_by(&self, stage: WorkStage) -> Operation {
         let (passes_first, linked) = (stage.sees(WorkStage::Passes), stage.sees(WorkStage::Linked));
+        // What its own paths read is seen from them; what they do not, from
+        // its links.
+        let read = self.strategy.uses().paths_read;
+        let (leads_seen, entry_seen, holder_seen) =
+            (linked || read.leads, linked || read.entry, linked || read.holder);
         let Operation {
             name,
             strategy,
@@ -143,7 +153,7 @@ impl Operation {
                 feed_optimization: at(passes_first, feed_optimization, blank.1.feed_optimization),
                 use_grain: *use_grain,
                 against_grain_feed: *against_grain_feed,
-                holder: *holder,
+                holder: at(holder_seen, holder, blank.1.holder),
             },
             linking: Linking {
                 retract_feed: *retract_feed,
@@ -152,14 +162,14 @@ impl Operation {
                 allow_reverse: at(passes_first, allow_reverse, blank.2.allow_reverse),
                 safe_distance: *safe_distance,
                 stay_down: *stay_down,
-                lead_radius: *lead_radius,
-                ramp_angle: *ramp_angle,
+                lead_radius: at(leads_seen, lead_radius, blank.2.lead_radius),
+                ramp_angle: at(entry_seen, ramp_angle, blank.2.ramp_angle),
                 ramp_feed: *ramp_feed,
-                leads: *leads,
+                leads: at(leads_seen, leads, blank.2.leads),
                 retraction: at(linked, retraction, blank.2.retraction),
-                entry: *entry,
-                helix_diameter: *helix_diameter,
-                ramp_stepdown: *ramp_stepdown,
+                entry: at(entry_seen, entry, blank.2.entry),
+                helix_diameter: at(entry_seen, helix_diameter, blank.2.helix_diameter),
+                ramp_stepdown: at(entry_seen, ramp_stepdown, blank.2.ramp_stepdown),
             },
             enabled: *enabled,
             locates: locates.clone(),
@@ -187,6 +197,28 @@ impl Resolved {
             seen.heights.clearance = blank.clearance;
             seen.heights.retract = blank.retract;
             seen.linking.retraction = Linking::default().retraction;
+            // What its own paths do not read of these, each as it comes to
+            // from its setting, and nothing else: what the strategy alone
+            // decides is left for them to read.
+            let read = self.uses.paths_read;
+            let linking = &mut seen.linking;
+            if !read.leads {
+                linking.lead_in = 0.0;
+                linking.lead_out = 0.0;
+                linking.leads = None;
+            }
+            if !read.entry {
+                linking.entry = None;
+                linking.linker_entry = Entry::Plunge;
+                linking.ramp_angle = 0.0;
+                linking.helix_diameter = 0.0;
+                linking.least_helix_diameter = 0.0;
+                linking.ramp_stepdown = 0.0;
+                linking.slot_ramp_stepdown = 0.0;
+            }
+            if !read.holder {
+                seen.passes.holder = Passes::default().holder;
+            }
         }
         seen
     }

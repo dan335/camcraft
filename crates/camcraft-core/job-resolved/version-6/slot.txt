@@ -52,6 +52,11 @@ Uses {
     from_start: false,
     area: false,
     held: Never,
+    paths_read: PathsRead {
+        leads: false,
+        entry: true,
+        holder: false,
+    },
 }
 ```
 

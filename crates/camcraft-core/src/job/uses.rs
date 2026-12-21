@@ -53,6 +53,9 @@ impl StrategySpec {
             // Unless it says otherwise, its paths are changed for the rest
             // of the tool only by stopping, where it is asked to.
             held: HeldClear::Failing,
+            // Unless it says otherwise, its own paths read none of these:
+            // they first reach its links.
+            paths_read: PathsRead::NONE,
         };
         match *self {
             // Down the surface in one pass: it follows the part all the way
@@ -251,6 +254,11 @@ impl StrategySpec {
                 // Passes a stepover apart off each wall, the last at it.
                 finishing: true,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Contour's rings, gone down wall by wall: no stepover, its
@@ -275,6 +283,11 @@ impl StrategySpec {
                 // touches only faces avoided, as a contour's rings are.
                 surfaces: true,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Each flat at its own height, once: rings in from its edges, in
@@ -311,6 +324,11 @@ impl StrategySpec {
                 entries: &[Entry::Helix, Entry::Ramp, Entry::Plunge],
                 helix: HelixSize::Flat,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: false,
+                    holder: true,
+                },
                 ..cuts_loops
             },
             // Its stepover is its optimal load. It goes down a helix, or
@@ -347,6 +365,11 @@ impl StrategySpec {
                 // so slowing there would only lose time.
                 feed_optimization: false,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: true,
+                },
                 ..cuts_loops
             },
             // A 2D operation's order is its own: what is inside before what frees
@@ -362,6 +385,11 @@ impl StrategySpec {
                 // Its helix is sized as the 3D strategies' are.
                 helix: HelixSize::Flat,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             StrategySpec::Profile { side, .. } => Uses {
@@ -380,6 +408,11 @@ impl StrategySpec {
                 // Passes a stepover apart off its wall, the last at it; on
                 // the line it has no wall to finish.
                 finishing: side != ProfileSide::On,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Straight passes across the stock, in its own order, with only the
@@ -442,6 +475,7 @@ impl StrategySpec {
                 grain: false,
                 // A hole whole or not at all.
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead::NONE,
             },
             // Its picks are round walls, each hole or boss cut round its own
             // circle from its own top to its own bottom: no area, no levels,
@@ -466,6 +500,11 @@ impl StrategySpec {
                 smoothing: false,
                 feed_optimization: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // As a bore, but level by level: every pass at every level comes
@@ -485,6 +524,11 @@ impl StrategySpec {
                 smoothing: false,
                 feed_optimization: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Its picks are round walls, as a bore's, each hole threaded from
@@ -511,6 +555,11 @@ impl StrategySpec {
                 // It makes no surface along the grain to ease.
                 grain: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Its picks are the edges round each slot's floor, each slot cut
@@ -531,6 +580,11 @@ impl StrategySpec {
                 // It makes no surface along the grain to ease.
                 grain: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Its picks are edges, open or closed, each followed at its own
@@ -628,6 +682,11 @@ impl StrategySpec {
                 // It holds the load round its corners, as adaptive does.
                 feed_optimization: false,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
         }
@@ -817,6 +876,53 @@ pub struct Uses {
     /// How the rest of its tool, the shank and the holder, is kept clear of
     /// the material.
     pub held: HeldClear,
+    /// Which of the settings most strategies first read when their passes
+    /// are linked its own paths read too: what decides the stage of its
+    /// work each first reaches ([`WorkStage`](super::WorkStage)).
+    pub paths_read: PathsRead,
+}
+
+/// Which of the settings that most strategies first read when their passes
+/// are linked a strategy's own paths read ([`Uses::paths_read`]). One its
+/// paths read reaches the key of its paths, so changing it makes them
+/// again; one they do not first reaches its links, so changing it links
+/// its passes again and makes nothing else
+/// ([`Operation::seen_by`](super::Operation::seen_by)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathsRead {
+    /// Its leads: the vertical arcs' radius and the level leads
+    /// ([`Linking::lead_radius`](super::Linking::lead_radius),
+    /// [`Linking::leads`](super::Linking::leads)). A 2D profile's and
+    /// pocket's, a bore's, a circular's and a thread's, whose leads are
+    /// part of their passes.
+    pub leads: bool,
+    /// How it goes into material and how big: the entry, the helix's
+    /// diameter, the ramp's angle and how far down a ramp goes at most
+    /// ([`Linking::entry`](super::Linking::entry),
+    /// [`Linking::helix_diameter`](super::Linking::helix_diameter),
+    /// [`Linking::ramp_angle`](super::Linking::ramp_angle),
+    /// [`Linking::ramp_stepdown`](super::Linking::ramp_stepdown)). Those
+    /// that go down their own helixes or ramps: adaptive clearing, 3D and
+    /// 2D, a profile's spiral, contour's, a ramp's and a slot's ramps.
+    pub entry: bool,
+    /// How the rest of its tool is kept clear of the material
+    /// ([`Passes::holder`](super::Passes::holder)): a strategy that plans
+    /// each level within the region the whole tool reaches
+    /// ([`HeldClear::Planned`]); every other keeps clear what is linked.
+    /// Whether the holder is kept clear at all can reach any strategy's
+    /// paths by another way: the machine's nose is then part of the tool
+    /// kept off the fixtures, and the keys hold the machine
+    /// ([`machine_shapes`](crate::run::machine_shapes)).
+    pub holder: bool,
+}
+
+impl PathsRead {
+    /// None of them.
+    pub const NONE: PathsRead = PathsRead {
+        leads: false,
+        entry: false,
+        holder: false,
+    };
 }
 
 /// How a strategy's paths keep the rest of its tool, the shank and the

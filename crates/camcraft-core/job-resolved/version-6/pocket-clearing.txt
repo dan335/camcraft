@@ -54,6 +54,11 @@ Uses {
     from_start: false,
     area: true,
     held: Planned,
+    paths_read: PathsRead {
+        leads: false,
+        entry: false,
+        holder: true,
+    },
 }
 ```
 

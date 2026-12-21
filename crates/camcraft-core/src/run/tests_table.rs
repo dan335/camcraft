@@ -146,6 +146,23 @@ fn the_rows_say_what_the_lists_said() {
             HeldClear::Failing
         };
         assert_eq!(uses.held, held, "{name}: the rest of the tool");
+        // What its own paths read of what most strategies first read when
+        // linked (decision 0127): the leads of those whose leads are part
+        // of their passes, the entry of those that go down their own
+        // helixes or ramps, and the holder of those that plan each level
+        // within the region the whole tool reaches.
+        let read = uses.paths_read;
+        assert_eq!(
+            read.leads,
+            ["profile", "pocket", "bore", "circular", "thread"].contains(&name),
+            "{name}: leads"
+        );
+        assert_eq!(
+            read.entry,
+            ["adaptive", "adaptive-2d", "profile", "contour", "ramp", "slot"].contains(&name),
+            "{name}: entry"
+        );
+        assert_eq!(read.holder, held == HeldClear::Planned, "{name}: holder");
     }
     assert!(
         StrategySpec::named("parallel")

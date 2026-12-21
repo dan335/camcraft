@@ -111,7 +111,19 @@ cell, and smoothing added to hide one.
    reaches a later stage at its default. Order, reverse, smoothing and feed
    optimization first reach *passes*; the clearance and retract heights and
    the retraction policy first reach *linked*; a layout's tabs first reach
-   *passes*, but for a clearing that plans round them. Every other setting
+   *passes*, but for a clearing that plans round them. The leads, how an
+   operation goes into material (the entry, the helix's diameter, the
+   ramp's angle and stepdown) and how far the rest of the tool is kept
+   clear first reach *linked*, but *paths* where the strategy's own paths
+   read them, which its row says (`Uses::paths_read`): the leads of a
+   profile, a pocket, a bore, a circular and a thread, whose leads are part
+   of their passes; the entry of adaptive clearing, 3D and 2D, a profile,
+   contour, a ramp and a slot, which go down helixes or ramps of their own;
+   the holder of the two clearings that plan each level within the region
+   the whole tool reaches. Whether the holder is kept clear at all still
+   reaches every strategy's paths by another way: the machine's nose is then
+   part of the tool kept off the fixtures, and the keys hold the machine
+   where it can change an operation (`machine_shapes`). Every other setting
    reaches *paths* for now. And each stage's work is **given** what its
    settings come to as that stage sees them (`Resolved::seen_by`), so a
    stage cannot read what its key leaves out: a kept answer cannot be
@@ -191,9 +203,6 @@ operations from the last.
 
 - **Feeds written last** (stage 5): a changed feed still makes an
   operation's paths again.
-- Leads, the entry sizes and the holder clearance first reach *linked* for
-  most strategies, and *paths* for those whose own paths read them; they
-  are all at *paths* until each strategy's row says which.
 - The fields behind the world's questions, which two other branches are
   rebuilding.
 - A setup cut tool by tool has no stage keys: there an operation's passes

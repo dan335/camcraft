@@ -262,7 +262,7 @@ pub use tool::{
     ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
 pub use uses::{
-    Curves, Depths, HeldClear, HelixSize, Holes, KeepsClear, Leave, Links, Reach, Uses,
+    Curves, Depths, HeldClear, HelixSize, Holes, KeepsClear, Leave, Links, PathsRead, Reach, Uses,
 };
 
 /// The job file format this build writes. It reads every one before it too,

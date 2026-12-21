@@ -10,7 +10,13 @@ the same notes at more length.
 operation is ordered or smoothed, or a layout's tabs, no longer works its
 toolpaths out again: they are kept, and only what comes after them is
 redone. Changing how the tool goes between cuts (the clearance and retract
-heights, or the retraction policy) only links the operation again. Undoing a change keeps the operations
+heights, or the retraction policy) only links the operation again, and so
+does changing its leads, how it goes into material (entry, helix diameter,
+ramp angle and ramp stepdown) or the shank and holder clearances, where its
+own toolpaths do not use them: a pocket, profile, bore, circular or thread
+still works its toolpaths out again for a changed lead, as adaptive, a
+profile, contour, ramp and slot do for a changed entry, and pocket clearing
+and adaptive for a changed clearance. Undoing a change keeps the operations
 as they were cut before it, rather than linking them again. Two operations
 that use the same tool on the same faces now share the work of reading the
 part. The app keeps this work in up to 1 GB of memory and lets the oldest
