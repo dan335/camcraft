@@ -1401,7 +1401,10 @@ impl<'a> Clearing<'a> {
         // Round what stands between, as much longer as the level allows.
         let longest = straight + self.p.stay_down_level * (most - straight);
         if longest <= straight + 1e-9 {
-            if why != Some(Refused::LeftRoom) && self.thin_only((from, to), longest, (off, keep))? {
+            if why != Some(Refused::LeftRoom)
+                && clock::counted_thin()
+                && self.thin_only((from, to), longest, (off, keep))?
+            {
                 self.hit(Guard::LiftedForThin, 1, Some(from));
             }
             return Ok(None);
@@ -1425,7 +1428,7 @@ impl<'a> Clearing<'a> {
                     NoRoute::Other => Guard::RouteOther,
                 };
                 self.hit(guard, 1, Some(from));
-                if self.thin_only((from, to), longest, (off, keep))? {
+                if clock::counted_thin() && self.thin_only((from, to), longest, (off, keep))? {
                     self.hit(Guard::LiftedForThin, 1, Some(from));
                 }
                 None
@@ -1467,7 +1470,8 @@ impl<'a> Clearing<'a> {
     /// thin across stood in its way: asked again the same way, of the stock
     /// about it drawn as a region and opened by the thin, so that what is
     /// thinner is gone, on a lattice of its own. Told only: it changes
-    /// nothing.
+    /// nothing, and is asked only under the trial switch
+    /// ([`clock::counted_thin`]).
     fn thin_only(
         &self,
         (from, to): (DVec2, DVec2),
