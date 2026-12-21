@@ -1165,37 +1165,12 @@ impl<'a> Clearing<'a> {
     }
 
     /// The area of stock the tool newly takes going straight from `a` to
-    /// `b`, in square millimetres: the width of the cut square to the way it
-    /// goes, from the arcs of its edge in stock ahead of it, summed along
-    /// the move by Simpson's rule over stretches no longer than the longest
-    /// step. Where it does not move, nothing: what stands in the tool's own
-    /// disc is not asked.
+    /// `b`, in square millimetres ([`LevelStock::area_along`]).
     fn area_along(&self, a: DVec2, b: DVec2) -> f64 {
         let began = Instant::now();
-        let length = a.distance(b);
-        let Some(h) = (b - a).try_normalize() else {
-            return 0.0;
-        };
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let n = ((length / self.p.longest).ceil() as usize).clamp(1, 64);
-        let width = |t: f64| {
-            self.stock
-                .arcs(a.lerp(b, t), self.p.radius, Some(h))
-                .width(h, self.p.radius)
-        };
-        #[allow(clippy::cast_precision_loss)]
-        let piece = 1.0 / n as f64;
-        let mut sum = 0.0;
-        let mut from = width(0.0);
-        for k in 0..n {
-            #[allow(clippy::cast_precision_loss)]
-            let t = k as f64 * piece;
-            let (half, to) = (width(t + 0.5 * piece), width(t + piece));
-            sum += (from + 4.0 * half + to) / 6.0;
-            from = to;
-        }
+        let area = self.stock.area_along(a, b, self.p.radius, self.p.longest);
         self.clocked(|c| &mut c.width, began);
-        sum * piece * length
+        area
     }
 
     /// The stock still standing, as a region traced from the bits: for what

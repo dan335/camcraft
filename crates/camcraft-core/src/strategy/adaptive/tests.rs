@@ -321,6 +321,109 @@ fn a_helix_wider_than_the_tool_leaves_a_core_the_passes_clear() {
     assert!(near > r + R, "stock stands {near} from the helix's middle");
 }
 
+/// What a move newly takes ([`LevelStock::area_along`]): nothing along a way
+/// already cut, both its ends standing against stock, where the last sweep's
+/// round end is the tool's own circle; and into stock of a known shape its
+/// true area, that of the stock within the move's sweep and not within the
+/// tool's disc where it starts, worked out by regions, within the error its
+/// doc states for how the width changes there.
+#[test]
+fn a_move_takes_the_stock_it_meets_and_nothing_twice() {
+    let level = LevelParams::new(&params(), R);
+    let allowed = rect(-60.0, -60.0, 60.0, 60.0);
+    let standing = |stock: &Region| level_stock(stock, &allowed, &level).unwrap();
+    let h = level.longest;
+    assert!((h - 0.2 * R).abs() < 1e-12, "{h}");
+
+    // Again along a way cut into a block, straight, slanting, a step long
+    // and many: nothing, there or back.
+    let block = rect(-30.0, -30.0, 30.0, 30.0);
+    for b in [
+        dvec2(0.3, 0.0),
+        dvec2(0.0, -7.0),
+        dvec2(4.1, 2.7),
+        dvec2(-19.0, 0.4),
+    ] {
+        let mut c = standing(&block);
+        c.sweep(DVec2::ZERO, b, R);
+        for (from, to) in [(DVec2::ZERO, b), (b, DVec2::ZERO)] {
+            let way = (to - from).normalize();
+            for end in [from, to] {
+                assert!(c.arcs(end, R, None).angle() > 1.0, "{end} is against stock");
+            }
+            assert!(
+                c.arcs(to, R, Some(way)).width(way, R) > 5.9,
+                "it ends against it"
+            );
+            let again = c.area_along(from, to, R, h);
+            assert!(again < 1e-7, "{from} to {to} again takes {again}");
+        }
+    }
+
+    // Stock, a way cut before if any, the move, and the most it is out by.
+    let wedge = Region::union_of(&[Contour::new(vec![
+        dvec2(5.0, 0.0),
+        dvec2(25.0, -5.0),
+        dvec2(25.0, 5.0),
+    ])
+    .unwrap()])
+    .unwrap();
+    let (jump, kink, root) = (2.0 / 9.0, 0.0175, 0.063);
+    let x = |x: f64| dvec2(x, 0.0);
+    let cases = [
+        // A strip 1.2 wide along the way: the same width all along.
+        (
+            "a strip",
+            rect(0.0, 1.0, 40.0, 2.2),
+            None,
+            (x(10.0), x(17.3)),
+            0.0,
+        ),
+        // Onto a wedge's point: the width's slope turns once, by twice the
+        // wedge's.
+        ("a wedge", wedge, None, (x(0.0), x(9.0)), kink * 0.5 * h * h),
+        // Onto a flat face: from nothing as 2 √(2 R s).
+        (
+            "a face",
+            rect(5.0, -20.0, 40.0, 20.0),
+            None,
+            (x(0.0), x(4.3)),
+            root * 2.0 * (2.0 * R).sqrt() * h.powf(1.5),
+        ),
+        // On past the end of a slot cut before: from nothing to the whole
+        // tool at once.
+        (
+            "past a slot's end",
+            rect(-20.0, -20.0, 40.0, 20.0),
+            Some((x(0.0), x(5.0))),
+            (x(1.0), x(8.0)),
+            jump * 2.0 * R * h,
+        ),
+    ];
+    for (name, stock, cut, (a, b), out_by) in cases {
+        let mut c = standing(&stock);
+        let mut stands = stock.clone();
+        let swept = |line: Vec<DVec2>| Region::around_polylines(&[line], R, 1e-4);
+        if let Some((p, q)) = cut {
+            c.sweep(p, q, R);
+            stands = stands.difference(&swept(vec![p, q])).unwrap();
+        }
+        let takes = |line| stands.intersection(&swept(line)).unwrap().area();
+        let truth = takes(vec![a, b]) - takes(vec![a]);
+        let got = c.area_along(a, b, R, h);
+        eprintln!(
+            "{name}: {got:.5} mm2 of {truth:.5}, out by {:.5}, at most {out_by:.5}",
+            (got - truth).abs()
+        );
+        assert!(truth > 1.0, "{name}: {truth}");
+        // The regions are drawn to a ten-thousandth.
+        assert!(
+            (got - truth).abs() <= out_by + 3e-3,
+            "{name}: {got} of {truth}"
+        );
+    }
+}
+
 #[test]
 fn an_island_is_cut_round_and_never_into() {
     let p = params();

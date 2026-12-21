@@ -28,6 +28,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use camcraft_geom::contour::{Contour, Indexed, Region, RegionError, TICK};
 use camcraft_geom::engagement::{Engaged, segment_cuts, segment_distance2, sweep_cuts};
+use camcraft_geom::steps::bounded_count;
 use glam::DVec2;
 
 use super::bits::Bits;
@@ -947,6 +948,52 @@ impl LevelStock {
             arc.0 = arc.0.rem_euclid(TAU);
         }
         Engaged::from_arcs(arcs)
+    }
+
+    /// The area of stock a tool `radius` in radius newly takes going
+    /// straight from `a` to `b`, in square millimetres, asked over
+    /// stretches no longer than `longest`: the width of the cut square to
+    /// the way it goes, from the arcs of its edge in stock ahead of it,
+    /// summed along the move. Where it does not move, nothing: what stands
+    /// in the tool's own disc is not asked.
+    ///
+    /// The width ahead at a point is what going on from it takes, so it
+    /// counts up to `b` and not at `b`: stock the tool only stops against is
+    /// the next move's. It jumps there by construction, as the tool's own
+    /// sweep ends in its circle, so the sum is by a rule that never asks at
+    /// an end, Gauss's of three points: along a way already cut it is
+    /// nothing. Simpson's gave the end a sixth, and a pass going over its
+    /// own way again took that much at every step, for ever.
+    ///
+    /// Three points sum a smooth width as nearly as makes no matter (exactly
+    /// up to a quintic). Where an edge of stock crosses a stretch `h` long
+    /// the width is in pieces, and the sum is out by no more than: where it
+    /// jumps by `w`, as from what a pass before cut into its end, 2/9 `w h`;
+    /// where it starts as a root `c √s`, as onto a flat face, 0.063 `c
+    /// h^1.5`; where its slope turns by `m`, as onto a corner, 0.0175 `m
+    /// h²`. However long the move, no stretch is longer than `longest`.
+    pub(super) fn area_along(&self, a: DVec2, b: DVec2, radius: f64, longest: f64) -> f64 {
+        // Where along a stretch from 0 to 1 it asks, and what each counts.
+        const ASKED: [(f64, f64); 3] = [
+            (0.112_701_665_379_258_3, 5.0 / 18.0),
+            (0.5, 8.0 / 18.0),
+            (0.887_298_334_620_741_7, 5.0 / 18.0),
+        ];
+        let length = a.distance(b);
+        let Some(h) = (b - a).try_normalize() else {
+            return 0.0;
+        };
+        let n = bounded_count((length / longest).ceil());
+        let piece = 1.0 / f64::from(n);
+        let mut sum = 0.0;
+        for k in 0..n {
+            for (at, counts) in ASKED {
+                let p = a.lerp(b, (f64::from(k) + at) * piece);
+                let ahead = self.arcs(p, radius, Some(h));
+                sum += counts * ahead.width(h, radius);
+            }
+        }
+        sum * piece * length
     }
 
     /// How near stock the segment `a`–`b` comes (a point, where they are
