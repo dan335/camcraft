@@ -426,10 +426,8 @@ fn a_ridge_and_a_groove_between_the_nodes_move_no_point_off_the_part() {
     assert!(highest > 0.05 && highest <= 0.07 + 1e-9, "{highest}");
     // A hundredth down at the groove's middle: its half width squared over
     // twice the ball's radius.
-    assert!(
-        lowest < -0.005 && lowest >= -0.3 * 0.3 / 8.0 - 1e-6,
-        "{lowest}"
-    );
+    let deepest = -0.3 * 0.3 / 8.0;
+    assert!((deepest - 1e-6..-0.005).contains(&lowest), "{lowest}");
 }
 
 /// Two raised squares apart: two floors, each a disc and a piece of ground
