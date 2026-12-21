@@ -114,6 +114,9 @@ mod tests_spiral_3d;
     clippy::indexing_slicing
 )]
 mod tests_surfaces;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_table;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -162,7 +165,7 @@ pub use tabs::SetupTabs;
 pub use by_tool::moved_up;
 use operation::{
     Named, Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes,
-    engravings_picked, heights_of, not_made, plan_operation, planar_areas, round_walls,
+    engravings_picked, heights_of, not_made, plan_operation, planar_areas, recipe, round_walls,
     slots_picked,
 };
 pub use pitch::narrowest_tool;
@@ -830,6 +833,7 @@ impl<'a> Shared<'a> {
             job: self.job,
             name: &op.name,
             strategy: op.strategy.name(),
+            recipe: recipe(&op.strategy),
             tool_name: op.tool.as_deref().unwrap_or_default(),
             machine_shapes: machine_shapes(op),
             grain_shapes: grain_shapes(op),

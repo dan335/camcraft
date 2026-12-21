@@ -42,6 +42,12 @@ Uses {
     clears: false,
     grain: true,
     fixtures: WholeRoundHoles,
+    feed_from_cut: false,
+    along_grain: false,
+    turns_by_grain: false,
+    from_start: false,
+    area: false,
+    held: AsAsked,
 }
 ```
 

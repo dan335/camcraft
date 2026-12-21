@@ -47,6 +47,12 @@ Uses {
     clears: true,
     grain: false,
     fixtures: Planned,
+    feed_from_cut: false,
+    along_grain: false,
+    turns_by_grain: false,
+    from_start: true,
+    area: true,
+    held: Planned,
 }
 ```
 

@@ -202,6 +202,15 @@ pub enum RunError {
         /// Which operation.
         op: String,
     },
+    /// An operation resolved to another strategy's settings than its own: a
+    /// fault in camcraft, said rather than left to make its paths from them.
+    #[error("operation '{op}': its settings are not those of its strategy, {strategy}")]
+    NotItsOwn {
+        /// Which operation.
+        op: String,
+        /// Its strategy, as a job file names it.
+        strategy: &'static str,
+    },
 }
 
 impl RunError {
