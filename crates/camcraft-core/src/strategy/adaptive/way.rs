@@ -4,11 +4,14 @@
 //! The field is a lattice of places a few to the tool's radius apart. A
 //! place is open where the tool's middle may be there, which never changes
 //! at a level and is kept as bits, and the tool there is off the stock as
-//! far as a link keeps, read from the stock's bits; a place once found so
+//! far as a link keeps, asked of the stock exactly; a place once found so
 //! stays so, as stock only ever goes, and that is kept as bits too. The
 //! shortest way over open places, each to its eight neighbours, is found
-//! best first, only through places that could be on a way short enough. That
-//! way is then drawn taut: from each corner kept, straight to the furthest
+//! best first, only through places that could be on a way short enough, and
+//! by steps the tool can take: a step between places is asked exactly where
+//! an end is nearer the stock than a link keeps and half the step, as stock
+//! can reach between two places further from it than that. That way is then
+//! drawn taut: from each corner kept, straight to the furthest
 //! place on that the exact test of a leg lets it go straight to. Every leg of
 //! what comes back has passed that test, the same one a straight link passes;
 //! its corners are places of the lattice, so it is taut to within a step of
@@ -21,6 +24,7 @@ use camcraft_geom::contour::Region;
 use glam::DVec2;
 
 use super::bits::Bits;
+use super::stock::LevelStock;
 use super::clearing::NoRoute;
 
 /// The most places of the lattice a way round is looked for among: past
@@ -99,12 +103,11 @@ impl Lattice {
 
     /// The way from `from` to `to` round what stands between, no longer than
     /// `longest`, as the corners it turns at; or why there is none. The tool
-    /// keeps `keep` off the middle of every cell of `stock` standing in a
-    /// block, or within that of one of `ends` what that end stands off it;
-    /// `clear` is the exact test of a leg.
+    /// keeps `keep` off the `stock`, or within that of one of `ends` what
+    /// that end stands off it; `clear` is the exact test of a leg.
     pub(super) fn way(
         &mut self,
-        stock: &Bits,
+        stock: &LevelStock,
         (from, to): (DVec2, DVec2),
         longest: f64,
         ends: &[(DVec2, f64); 2],
@@ -143,16 +146,20 @@ impl Lattice {
         let place =
             |k: usize| base + DVec2::new((i0 + k % bw) as f64, (j0 + k / bw) as f64) * c;
         let mut state = vec![0u8; bw * bh];
+        // How far off the stock each open place is known to be, at least.
+        let mut off_by = vec![0.0f64; bw * bh];
         let spare_most = SPARE_STEPS * c;
-        let mut open = |k: usize| -> bool {
+        let mut open = |k: usize| -> Option<f64> {
             let was = state.get(k).copied().unwrap_or(DECIDED);
             if was & DECIDED != 0 {
-                return was & OPEN != 0;
+                return (was & OPEN != 0).then(|| off_by.get(k).copied().unwrap_or(0.0));
             }
             let (i, j) = (i0 + k % bw, j0 + k / bw);
             let p = place(k);
             let mut ok = room.stands(i, j) && from.distance(p) + p.distance(to) <= longest;
             let g = j * nx + i;
+            // Found before, it is at least what a link keeps off.
+            let mut off_at = keep;
             if ok && !known.get(g / 64).is_some_and(|w| w >> (g % 64) & 1 == 1) {
                 let least = ends
                     .iter()
@@ -160,8 +167,9 @@ impl Lattice {
                     .map(|&(_, near)| near)
                     .fold(keep, f64::min)
                     - 1e-9;
-                let off = stock.near_solid(p, p, keep + spare_most);
+                let off = stock.nearest(p, p, keep + spare_most, least);
                 ok = off >= least;
+                off_at = off;
                 // Every place within what this one is clear by is clear too,
                 // and stays so.
                 let spare = off - keep;
@@ -188,7 +196,20 @@ impl Lattice {
             if let Some(s) = state.get_mut(k) {
                 *s = DECIDED | if ok { OPEN } else { 0 };
             }
-            ok
+            if let Some(o) = off_by.get_mut(k) {
+                *o = off_at;
+            }
+            ok.then_some(off_at)
+        };
+        // Whether the step between places `k` and `w`, `off` and `off_w` off
+        // the stock, is clear: so for certain where neither end is nearer
+        // the stock than what a link keeps and half the step, as no point of
+        // it is further from an end; otherwise asked exactly. A way over the
+        // lattice is then one the tool can go along as it is, and drawn taut
+        // it never meets a step it cannot take.
+        let step_clear = |k: usize, off: f64, w: usize, off_w: f64| {
+            let (a, b) = (place(k), place(w));
+            off.min(off_w) - 0.5 * a.distance(b) >= keep || clear(a, b)
         };
         // The four places about a point, of those in the box.
         let about = |p: DVec2| {
@@ -206,7 +227,7 @@ impl Lattice {
         let mut front = BinaryHeap::new();
         let mut any = false;
         for k in about(from) {
-            if open(k) {
+            if open(k).is_some() && clear(from, place(k)) {
                 any = true;
                 let g = from.distance(place(k));
                 if let Some(b) = best.get_mut(k) {
@@ -216,7 +237,7 @@ impl Lattice {
             }
         }
         let goals: Vec<usize> = about(to).collect();
-        if !any || !goals.iter().any(|&k| open(k)) {
+        if !any || !goals.iter().any(|&k| open(k).is_some()) {
             return Err(NoRoute::NoCorner);
         }
         let mut reached = None;
@@ -228,7 +249,8 @@ impl Lattice {
             if f > g + at.distance(to) + 1e-9 {
                 continue;
             }
-            if goals.contains(&k) {
+            // A goal the tool goes straight to the end from.
+            if goals.contains(&k) && clear(at, to) {
                 reached = Some(k);
                 break;
             }
@@ -236,6 +258,7 @@ impl Lattice {
             if f > longest || spent > SPENT {
                 break;
             }
+            let off_k = open(k).unwrap_or(0.0);
             let (i, j) = ((k % bw) as i64, (k / bw) as i64);
             for (di, dj) in [
                 (1, 0),
@@ -260,8 +283,13 @@ impl Lattice {
                 let on = place(w).distance(to);
                 if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0)
                     || through + on > longest
-                    || !open(w)
                 {
+                    continue;
+                }
+                let Some(off_w) = open(w) else {
+                    continue;
+                };
+                if !step_clear(k, off_k, w, off_w) {
                     continue;
                 }
                 if let Some(b) = best.get_mut(w) {

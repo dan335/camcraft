@@ -81,6 +81,110 @@ pub(super) struct Swept {
     pub(super) touched: u64,
 }
 
+/// Mixed cells found to hold no stock, asked through `&self`: made empty
+/// at the next change of the stock ([`LevelStock::settle`]).
+#[derive(Debug, Clone, Default)]
+struct Settled {
+    /// As the cells' words: a bit for each cell found so.
+    found: Vec<u64>,
+    /// Each such cell's word and bit, to make it empty.
+    list: Vec<(usize, u64)>,
+    /// The shapes of the mixed cells asked since the stock last changed.
+    shapes: std::collections::HashMap<usize, std::sync::Arc<Shape>>,
+}
+
+/// The stock in a mixed cell, as far as it does not hang on what asks it:
+/// what bounds it there, and the points of those bounds stock stands off
+/// that are not on a segment asked of it ([`LevelStock::in_cell`]). None
+/// such is no stock in the cell.
+#[derive(Debug)]
+struct Shape {
+    lo: DVec2,
+    hi: DVec2,
+    /// Whether the level's region's edge crosses the cell.
+    edge: bool,
+    /// The sweeps whose edge crosses the cell.
+    moves: Vec<Move>,
+    /// The cell's sides, the region's edges and the sweeps' sides and end
+    /// circles, those that cross it.
+    curves: Vec<Curve>,
+    /// Where two of them cross, and the ends of the lines, that stock stands
+    /// off.
+    vertices: Vec<DVec2>,
+}
+
+impl Shape {
+    /// How far off a point stock is looked for, in millimetres: more than
+    /// the hair a sweep's edge counts as outside it by.
+    const OFF: f64 = 1e-7;
+    /// How far outside the cell, in millimetres, a point found on its side
+    /// by arithmetic may be.
+    const OUT: f64 = 1e-9;
+
+    /// Whether stock stands at `y`, in the cell, `region` the level's.
+    fn stands(&self, region: &Indexed, y: DVec2) -> bool {
+        y.cmpge(self.lo).all()
+            && y.cmple(self.hi).all()
+            && (!self.edge || region.contains(y))
+            && self
+                .moves
+                .iter()
+                .all(|m| segment_distance2(y, m.a, m.b) >= m.inside2)
+    }
+
+    /// Whether `x`, in the cell, is a point of the stock: stock stands a
+    /// hair off it into one of the corners the lines going along `t1` and
+    /// `t2` there make, either side of the one line, or at it.
+    fn off(&self, region: &Indexed, x: DVec2, t1: Option<DVec2>, t2: Option<DVec2>) -> bool {
+        if !(x.cmpge(self.lo - Self::OUT).all() && x.cmple(self.hi + Self::OUT).all()) {
+            return false;
+        }
+        let ways: [Option<DVec2>; 4] = match (t1, t2) {
+            (Some(a), Some(b)) => match ((a + b).try_normalize(), (a - b).try_normalize()) {
+                (Some(u), Some(v)) => [Some(u), Some(-u), Some(v), Some(-v)],
+                _ => [Some(a.perp()), Some(-a.perp()), None, None],
+            },
+            (Some(a), None) | (None, Some(a)) => [Some(a.perp()), Some(-a.perp()), None, None],
+            (None, None) => [Some(DVec2::ZERO), None, None, None],
+        };
+        ways.into_iter()
+            .flatten()
+            .any(|u| self.stands(region, x.clamp(self.lo, self.hi) + u * Self::OFF))
+    }
+
+    /// How near the segment `p`–`q` comes to the stock in the cell, where
+    /// that is nearer than `best`: infinitely far where it is not.
+    fn nearest(&self, region: &Indexed, p: DVec2, q: DVec2, best: f64) -> f64 {
+        let mut least = f64::INFINITY;
+        for &x in &self.vertices {
+            least = least.min(segment_distance2(x, p, q).sqrt());
+        }
+        let mut offer = |x: DVec2, t: Option<DVec2>| {
+            let d = segment_distance2(x, p, q).sqrt();
+            if d < best.min(least) && self.off(region, x, t, None) {
+                least = d;
+            }
+        };
+        // On the segment itself: its ends, and where it crosses a line; and
+        // where each line comes nearest it.
+        offer(p, None);
+        offer(q, None);
+        let probe = Curve::Line(p, q);
+        let mut points: Vec<DVec2> = Vec::new();
+        for c in &self.curves {
+            points.clear();
+            if p != q {
+                c.meets(&probe, &mut points);
+            }
+            c.nearest(p, q, &mut points);
+            for &x in &points {
+                offer(x, c.along(x));
+            }
+        }
+        if least < best { least } else { f64::INFINITY }
+    }
+}
+
 /// The stock at a level.
 #[derive(Debug, Clone)]
 pub(super) struct LevelStock {
@@ -96,6 +200,252 @@ pub(super) struct LevelStock {
     /// Buckets across.
     across: usize,
     near: Vec<Near>,
+    /// Mixed cells a question found hold no stock, not yet made empty.
+    settled: std::cell::RefCell<Settled>,
+}
+
+/// The rows of a grid of cells `h` on a side from `lo` (`inv` is one over
+/// `h`), `nx` across and `ny` up, that a tool `r` in radius going from `a` to
+/// `b` reaches: each told to `f` with the cells of it the sweep touches at
+/// all, from one to before another, and those wholly in it, likewise (none
+/// where the second is not past the first).
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+fn stadium_rows(
+    (lo, h, inv, nx, ny): (DVec2, f64, f64, usize, usize),
+    a: DVec2,
+    b: DVec2,
+    r: f64,
+    mut f: impl FnMut(usize, (usize, usize), (usize, usize)),
+) {
+    let first = ((a.y.min(b.y) - r - lo.y) * inv).floor().max(0.0);
+    let last = ((a.y.max(b.y) + r - lo.y) * inv).floor().min(ny as f64 - 1.0);
+    if last < first || nx == 0 {
+        return;
+    }
+    let (first, last) = (first as usize, last as usize);
+    let side = (b - a).try_normalize().map(|d| d.perp() * r);
+    let r2 = r * r;
+    // The sweep along a line of the grid at height `y`: from where to
+    // where, if it reaches it.
+    let chord = |y: f64| -> Option<(f64, f64)> {
+        let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+        for c in [a, b] {
+            let dy = y - c.y;
+            if dy * dy < r2 {
+                let w = (r2 - dy * dy).sqrt();
+                x0 = x0.min(c.x - w);
+                x1 = x1.max(c.x + w);
+            }
+        }
+        if let Some(side) = side {
+            for off in [side, -side] {
+                let (p, q) = (a + off, b + off);
+                if (p.y > y) != (q.y > y) {
+                    let x = p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x);
+                    x0 = x0.min(x);
+                    x1 = x1.max(x);
+                }
+            }
+        }
+        (x0 <= x1).then_some((x0, x1))
+    };
+    // Its furthest left and right, and the heights it is so far at.
+    let heights = |least: bool| {
+        #[allow(clippy::float_cmp)]
+        if a.x == b.x {
+            (a.y.min(b.y), a.y.max(b.y))
+        } else if (a.x < b.x) == least {
+            (a.y, a.y)
+        } else {
+            (b.y, b.y)
+        }
+    };
+    let (left, left_at) = (a.x.min(b.x) - r, heights(true));
+    let (right, right_at) = (a.x.max(b.x) + r, heights(false));
+    let col = |x: f64| ((x - lo.x) * inv).floor().clamp(0.0, nx as f64) as usize;
+    let mut lower = chord(lo.y + first as f64 * h);
+    for j in first..=last {
+        let (y0, y1) = (lo.y + j as f64 * h, lo.y + (j + 1) as f64 * h);
+        let upper = chord(y1);
+        // Every cell of the row it touches: it is round, so from the
+        // least to the most of where it is anywhere in the row.
+        let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+        for c in [lower, upper].into_iter().flatten() {
+            x0 = x0.min(c.0);
+            x1 = x1.max(c.1);
+        }
+        if left_at.1 >= y0 && left_at.0 <= y1 {
+            x0 = x0.min(left);
+        }
+        if right_at.1 >= y0 && right_at.0 <= y1 {
+            x1 = x1.max(right);
+        }
+        if x0 <= x1 {
+            let (o0, o1) = (col(x0), (col(x1) + 1).min(nx));
+            // The cells wholly in it: those between where it is along
+            // both the row's lines.
+            let inner = match (lower, upper) {
+                (Some(l), Some(u)) => {
+                    let i0 = ((l.0.max(u.0) - lo.x) * inv).ceil().clamp(0.0, nx as f64);
+                    let i1 = ((l.1.min(u.1) - lo.x) * inv).floor().clamp(0.0, nx as f64);
+                    let (i0, i1) = (i0 as usize, i1 as usize);
+                    if i0 < i1 {
+                        (i0.clamp(o0, o1), i1.clamp(o0, o1))
+                    } else {
+                        (o1, o1)
+                    }
+                }
+                _ => (o1, o1),
+            };
+            f(j, (o0, o1), inner);
+        }
+        lower = upper;
+    }
+}
+
+/// A line or a circle that may bound the stock in a cell.
+#[derive(Debug, Clone, Copy)]
+enum Curve {
+    /// The segment between two points.
+    Line(DVec2, DVec2),
+    /// The circle about a point, of a radius.
+    Circle(DVec2, f64),
+}
+
+impl Curve {
+    /// Whether any of it is in the box from `lo` to `hi`.
+    fn crosses(&self, lo: DVec2, hi: DVec2) -> bool {
+        match *self {
+            Curve::Line(a, b) => box_distance(lo, hi, a, b) <= 0.0,
+            Curve::Circle(c, r) => {
+                let nearest = c.clamp(lo, hi).distance(c);
+                let furthest = (c - lo).abs().max((c - hi).abs()).length();
+                nearest <= r && r <= furthest
+            }
+        }
+    }
+
+    /// The way it goes at `x`, a point of it.
+    fn along(&self, x: DVec2) -> Option<DVec2> {
+        match *self {
+            Curve::Line(a, b) => (b - a).try_normalize(),
+            Curve::Circle(c, _) => (x - c).try_normalize().map(DVec2::perp),
+        }
+    }
+
+    /// The points of it that may be its nearest to the segment `p`–`q`.
+    fn nearest(&self, p: DVec2, q: DVec2, out: &mut Vec<DVec2>) {
+        match *self {
+            Curve::Line(a, b) => {
+                out.extend([closest(p, a, b), closest(q, a, b), a, b]);
+            }
+            Curve::Circle(c, r) => {
+                let square = (q - p).try_normalize().map(|d| c + d.perp());
+                for toward in [Some(p), Some(q), square].into_iter().flatten() {
+                    if let Some(u) = (toward - c).try_normalize() {
+                        out.extend([c + u * r, c - u * r]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where it meets `other`.
+    fn meets(&self, other: &Curve, out: &mut Vec<DVec2>) {
+        /// How far past a segment's ends, as a share of it, it still meets.
+        const PAST: f64 = 1e-9;
+        let on = |t: f64| (-PAST..=1.0 + PAST).contains(&t);
+        match (*self, *other) {
+            (Curve::Line(a, b), Curve::Line(c, d)) => {
+                let (r, s) = (b - a, d - c);
+                let cross = r.perp_dot(s);
+                if cross.abs() > 1e-18 {
+                    let t = (c - a).perp_dot(s) / cross;
+                    let u = (c - a).perp_dot(r) / cross;
+                    if on(t) && on(u) {
+                        out.push(a + r * t);
+                    }
+                }
+            }
+            (Curve::Line(a, b), Curve::Circle(c, r)) | (Curve::Circle(c, r), Curve::Line(a, b)) => {
+                let (d, f) = (b - a, a - c);
+                let qa = d.length_squared();
+                if qa > 0.0 {
+                    let qb = 2.0 * f.dot(d);
+                    let disc = qb * qb - 4.0 * qa * (f.length_squared() - r * r);
+                    if disc >= 0.0 {
+                        let root = disc.sqrt();
+                        for t in [(-qb - root) / (2.0 * qa), (-qb + root) / (2.0 * qa)] {
+                            if on(t) {
+                                out.push(a + d * t);
+                            }
+                        }
+                    }
+                }
+            }
+            (Curve::Circle(c0, r0), Curve::Circle(c1, r1)) => {
+                let d = c1 - c0;
+                let dist = d.length();
+                if dist > 1e-12 && dist <= r0 + r1 && dist >= (r0 - r1).abs() {
+                    let along = (dist * dist + r0 * r0 - r1 * r1) / (2.0 * dist);
+                    let off = (r0 * r0 - along * along).max(0.0).sqrt();
+                    let u = d / dist;
+                    out.extend([
+                        c0 + u * along + u.perp() * off,
+                        c0 + u * along - u.perp() * off,
+                    ]);
+                }
+            }
+        }
+    }
+}
+
+/// The point of the segment `a`–`b` nearest `p`.
+fn closest(p: DVec2, a: DVec2, b: DVec2) -> DVec2 {
+    let ab = b - a;
+    let len2 = ab.length_squared();
+    if len2 > 0.0 {
+        a + ab * ((p - a).dot(ab) / len2).clamp(0.0, 1.0)
+    } else {
+        a
+    }
+}
+
+/// How far the segment `p`–`q` is from the box from `lo` to `hi`: nought
+/// where it is in it or crosses it.
+fn box_distance(lo: DVec2, hi: DVec2, p: DVec2, q: DVec2) -> f64 {
+    let off = |x: DVec2| (x - x.clamp(lo, hi)).length();
+    let (dp, dq) = (off(p), off(q));
+    if dp <= 0.0 || dq <= 0.0 || p == q {
+        return dp.min(dq);
+    }
+    // Whether it crosses the box: the part of it between the box's sides.
+    let d = q - p;
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (delta, from, least, most) in [(d.x, p.x, lo.x, hi.x), (d.y, p.y, lo.y, hi.y)] {
+        if delta.abs() < f64::MIN_POSITIVE {
+            if from < least || from > most {
+                t0 = 1.0;
+                t1 = 0.0;
+            }
+        } else {
+            let (a, b) = ((least - from) / delta, (most - from) / delta);
+            t0 = t0.max(a.min(b));
+            t1 = t1.min(a.max(b));
+        }
+    }
+    if t0 <= t1 {
+        return 0.0;
+    }
+    // Apart: nearest at an end of the segment, or at a corner of the box.
+    [lo, DVec2::new(hi.x, lo.y), hi, DVec2::new(lo.x, hi.y)]
+        .into_iter()
+        .map(|c| segment_distance2(c, p, q).sqrt())
+        .fold(dp.min(dq), f64::min)
 }
 
 /// The lowest `n` bits of a word.
@@ -172,6 +522,7 @@ impl LevelStock {
             slots: vec![0; across * up],
             across,
             near: Vec::new(),
+            settled: std::cell::RefCell::default(),
             region: Indexed::of(region),
             moves: Vec::new(),
             mixed,
@@ -317,7 +668,6 @@ impl LevelStock {
         }
     }
 
-    /// Take what a tool `r` in radius sweeps from `a` to `b` out of the
     /// stock: what that made of the cells.
     #[allow(
         clippy::cast_possible_truncation,
@@ -325,105 +675,30 @@ impl LevelStock {
         clippy::cast_precision_loss
     )]
     pub(super) fn sweep(&mut self, a: DVec2, b: DVec2, r: f64) -> Swept {
+        self.settle();
         let mut swept = Swept::default();
         if !(a.is_finite() && b.is_finite() && r > 0.0 && r.is_finite()) {
             return swept;
         }
-        let (lo, h, inv) = (self.full.lo, self.full.h, self.full.inv);
-        let (nx, ny) = (self.full.nx, self.full.ny);
-        let first = ((a.y.min(b.y) - r - lo.y) * inv).floor().max(0.0);
-        let last = ((a.y.max(b.y) + r - lo.y) * inv).floor().min(ny as f64 - 1.0);
-        if last < first || nx == 0 {
-            return swept;
-        }
-        let (first, last) = (first as usize, last as usize);
-        let side = (b - a).try_normalize().map(|d| d.perp() * r);
-        let r2 = r * r;
-        // The sweep along a line of the grid at height `y`: from where to
-        // where, if it reaches it.
-        let chord = |y: f64| -> Option<(f64, f64)> {
-            let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
-            for c in [a, b] {
-                let dy = y - c.y;
-                if dy * dy < r2 {
-                    let w = (r2 - dy * dy).sqrt();
-                    x0 = x0.min(c.x - w);
-                    x1 = x1.max(c.x + w);
-                }
-            }
-            if let Some(side) = side {
-                for off in [side, -side] {
-                    let (p, q) = (a + off, b + off);
-                    if (p.y > y) != (q.y > y) {
-                        let x = p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x);
-                        x0 = x0.min(x);
-                        x1 = x1.max(x);
-                    }
-                }
-            }
-            (x0 <= x1).then_some((x0, x1))
-        };
-        // Its furthest left and right, and the heights it is so far at.
-        let heights = |least: bool| {
-            #[allow(clippy::float_cmp)]
-            if a.x == b.x {
-                (a.y.min(b.y), a.y.max(b.y))
-            } else if (a.x < b.x) == least {
-                (a.y, a.y)
-            } else {
-                (b.y, b.y)
-            }
-        };
-        let (left, left_at) = (a.x.min(b.x) - r, heights(true));
-        let (right, right_at) = (a.x.max(b.x) + r, heights(false));
+        let grid = (
+            self.full.lo,
+            self.full.h,
+            self.full.inv,
+            self.full.nx,
+            self.full.ny,
+        );
         let id = self.moves.len() as u32;
         let mut noted = false;
-        let col = |x: f64| ((x - lo.x) * inv).floor().clamp(0.0, nx as f64) as usize;
-        let mut lower = chord(lo.y + first as f64 * h);
-        for j in first..=last {
-            let (y0, y1) = (lo.y + j as f64 * h, lo.y + (j + 1) as f64 * h);
-            let upper = chord(y1);
-            // Every cell of the row it touches: it is round, so from the
-            // least to the most of where it is anywhere in the row.
-            let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
-            for c in [lower, upper].into_iter().flatten() {
-                x0 = x0.min(c.0);
-                x1 = x1.max(c.1);
+        stadium_rows(grid, a, b, r, |j, (o0, o1), (i0, i1)| {
+            if i0 < i1 {
+                self.empty(j, i0, i1, &mut swept);
             }
-            if left_at.1 >= y0 && left_at.0 <= y1 {
-                x0 = x0.min(left);
-            }
-            if right_at.1 >= y0 && right_at.0 <= y1 {
-                x1 = x1.max(right);
-            }
-            if x0 <= x1 {
-                let (o0, o1) = (col(x0), (col(x1) + 1).min(nx));
-                // The cells wholly in it: those between where it is along
-                // both the row's lines.
-                let (i0, i1) = match (lower, upper) {
-                    (Some(l), Some(u)) => {
-                        let i0 = ((l.0.max(u.0) - lo.x) * inv).ceil().clamp(0.0, nx as f64);
-                        let i1 = ((l.1.min(u.1) - lo.x) * inv).floor().clamp(0.0, nx as f64);
-                        let (i0, i1) = (i0 as usize, i1 as usize);
-                        if i0 < i1 {
-                            (i0.clamp(o0, o1), i1.clamp(o0, o1))
-                        } else {
-                            (o1, o1)
-                        }
-                    }
-                    _ => (o1, o1),
-                };
-                if i0 < i1 {
-                    self.empty(j, i0, i1, &mut swept);
-                }
-                for (e0, e1) in [(o0, i0.min(o1)), (i1.max(o0), o1)] {
-                    if e0 < e1 && self.touch(j, e0, e1, id, &mut swept) {
-                        noted = true;
-                    }
+            for (e0, e1) in [(o0, i0.min(o1)), (i1.max(o0), o1)] {
+                if e0 < e1 && self.touch(j, e0, e1, id, &mut swept) {
+                    noted = true;
                 }
             }
-            lower = upper;
-        }
+        });
         if noted {
             let inside = r * (1.0 - EDGE);
             self.moves.push(Move {
@@ -434,6 +709,24 @@ impl LevelStock {
             });
         }
         swept
+    }
+
+    /// Make empty each mixed cell a question found holds no stock: a cell
+    /// is never wrong, only unsure, and one found empty is so for good, as
+    /// stock only ever goes.
+    fn settle(&mut self) {
+        let settled = self.settled.get_mut();
+        if !settled.shapes.is_empty() {
+            settled.shapes.clear();
+        }
+        for (at, bit) in settled.list.drain(..) {
+            if let Some(w) = self.mixed.words.get_mut(at) {
+                *w &= !bit;
+            }
+            if let Some(w) = settled.found.get_mut(at) {
+                *w &= !bit;
+            }
+        }
     }
 
     /// Each word of a row that holds any of the cells `i0..i1`, with the
@@ -597,6 +890,314 @@ impl LevelStock {
             arc.0 = arc.0.rem_euclid(TAU);
         }
         Engaged::from_arcs(arcs)
+    }
+
+    /// How near stock the segment `a`–`b` comes (a point, where they are
+    /// one), up to `reach`: `reach` where nothing is nearer. Exactly: a full
+    /// cell is stock all over, and a mixed one is asked what bounds the
+    /// stock in it ([`LevelStock::in_cell`]), nearest the segment first, and
+    /// only while it could hold stock nearer than any found. It stops at the
+    /// first stock found nearer than `enough`, and says how near that is.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        clippy::cast_possible_wrap
+    )]
+    pub(super) fn nearest(&self, a: DVec2, b: DVec2, reach: f64, enough: f64) -> f64 {
+        if !(a.is_finite() && b.is_finite() && reach > 0.0 && reach.is_finite()) {
+            return reach;
+        }
+        let (lo, h, inv) = (self.full.lo, self.full.h, self.full.inv);
+        let (nx, ny) = (self.full.nx, self.full.ny);
+        if nx == 0 || ny == 0 {
+            return reach;
+        }
+        let stride = self.full.stride;
+        let mut best = reach;
+        // The mixed cells that may hold stock nearer than the full ones, each
+        // with how near its square comes.
+        let mut mixed: Vec<(f64, usize, usize)> = Vec::new();
+        if a == b {
+            // From a point: the rows outward from its own, and along each
+            // outward from its column each way, as far as anything can
+            // still be nearer; a full cell ends a way along a row, as
+            // nothing past it is nearer than it.
+            let either = |j: usize, from: i64| {
+                self.full.row_word(j, from) | self.mixed.row_word(j, from)
+            };
+            let u = (a - lo) * inv;
+            let (ic, jc) = (u.x.floor() as i64, u.y.floor() as i64);
+            let rows = (reach * inv).ceil() as i64 + 1;
+            for k in 0..=rows {
+                if (k - 1) as f64 * h >= best {
+                    break;
+                }
+                for j in [jc + k, jc - k].into_iter().take(if k == 0 { 1 } else { 2 }) {
+                    if j < 0 || j >= ny as i64 {
+                        continue;
+                    }
+                    let j = j as usize;
+                    let (y0, y1) = (lo.y + j as f64 * h, lo.y + (j + 1) as f64 * h);
+                    let gap = (y0 - a.y).max(a.y - y1).max(0.0);
+                    if gap >= best {
+                        continue;
+                    }
+                    for right in [true, false] {
+                        let mut i = if right {
+                            ic.max(0)
+                        } else {
+                            (ic - 1).min(nx as i64 - 1)
+                        };
+                        while i >= 0 && i < nx as i64 {
+                            // On to the next cell that is not empty.
+                            if right {
+                                let word = either(j, i);
+                                if word == 0 {
+                                    i += 64;
+                                } else {
+                                    i += i64::from(word.trailing_zeros());
+                                }
+                            } else {
+                                let word = either(j, i - 63);
+                                if word == 0 {
+                                    i -= 64;
+                                } else {
+                                    i -= i64::from(word.leading_zeros());
+                                }
+                            }
+                            if i < 0 || i >= nx as i64 {
+                                break;
+                            }
+                            let (x0, x1) = (lo.x + i as f64 * h, lo.x + (i + 1) as f64 * h);
+                            let across = (x0 - a.x).max(a.x - x1).max(0.0);
+                            if across >= best {
+                                break;
+                            }
+                            let d = across.hypot(gap);
+                            let at = j * stride + i as usize / 64;
+                            let bit = 1u64 << (i as usize % 64);
+                            if self.full.words.get(at).is_some_and(|w| w & bit != 0) {
+                                best = best.min(d);
+                                break;
+                            }
+                            if d < best && self.state(i, j as i64) == Cell::Mixed {
+                                mixed.push((d, i as usize, j));
+                            }
+                            i += if right { 1 } else { -1 };
+                        }
+                        if best < enough {
+                            return best;
+                        }
+                    }
+                }
+            }
+            return self.nearest_mixed(&mut mixed, (a, b), best, enough);
+        }
+        // Along a segment: every cell within reach that is not empty, the
+        // full ones first, which cost nothing to ask.
+        let grid = (lo, h, inv, nx, ny);
+        let square = |i: usize, j: usize| {
+            let c = lo + DVec2::new(i as f64, j as f64) * h;
+            box_distance(c, c + DVec2::splat(h), a, b)
+        };
+        stadium_rows(grid, a, b, best, |j, (o0, o1), _| {
+            if best < enough || o0 >= o1 {
+                return;
+            }
+            let base = j * stride;
+            for (w, m) in Self::words(o0, o1) {
+                let mut bits = self.full.words.get(base + w).copied().unwrap_or(0) & m;
+                while bits != 0 {
+                    let i = w * 64 + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    best = best.min(square(i, j));
+                }
+            }
+        });
+        if best < enough {
+            return best;
+        }
+        stadium_rows(grid, a, b, best, |j, (o0, o1), _| {
+            if o0 >= o1 {
+                return;
+            }
+            let base = j * stride;
+            for (w, m) in Self::words(o0, o1) {
+                let mut bits = self.mixed.words.get(base + w).copied().unwrap_or(0) & m;
+                while bits != 0 {
+                    let i = w * 64 + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let d = square(i, j);
+                    if d < best {
+                        mixed.push((d, i, j));
+                    }
+                }
+            }
+        });
+        self.nearest_mixed(&mut mixed, (a, b), best, enough)
+    }
+
+    /// [`LevelStock::nearest`] of the mixed cells `cells`, each with how
+    /// near its square comes, the full ones having come `best` near: each
+    /// asked exactly, the nearest square first, until no square left is
+    /// nearer than the stock found.
+    fn nearest_mixed(
+        &self,
+        cells: &mut [(f64, usize, usize)],
+        (a, b): (DVec2, DVec2),
+        best: f64,
+        enough: f64,
+    ) -> f64 {
+        let mut best = best;
+        cells.sort_unstable_by(|x, y| x.0.total_cmp(&y.0).then((x.2, x.1).cmp(&(y.2, y.1))));
+        for &(d, i, j) in cells.iter() {
+            if d >= best || best < enough {
+                break;
+            }
+            best = best.min(self.in_cell(i, j, a, b, best));
+        }
+        best
+    }
+
+    /// How near the segment `p`–`q` comes to the stock in the mixed cell
+    /// (`i`, `j`), where that is nearer than `best`: infinitely far where it
+    /// is not, or the cell holds none. The stock in the cell is the cell,
+    /// in the region, outside every sweep whose edge crosses it; the point
+    /// of it nearest the segment is on the segment, or where two of the
+    /// lines and circles that bound it cross, or at an end of one of the
+    /// lines, or where one of them comes nearest the segment. Each such
+    /// point counts if stock stands a hair off it, to one side of the lines
+    /// it is on. (A tongue of stock between two sweeps' edges that all but
+    /// touch, thinner at its tip than that hair is far, is found only where
+    /// it is that thick.) What does not hang on the segment, the cell's
+    /// shape ([`Shape`]), is worked out once until the stock next changes.
+    #[allow(clippy::cast_precision_loss)]
+    fn in_cell(&self, i: usize, j: usize, p: DVec2, q: DVec2, best: f64) -> f64 {
+        let h = self.full.h;
+        let lo = self.full.lo + DVec2::new(i as f64, j as f64) * h;
+        let hi = lo + DVec2::splat(h);
+        let d_box = box_distance(lo, hi, p, q);
+        if d_box >= best {
+            return f64::INFINITY;
+        }
+        let (at, bit) = (j * self.full.stride + i / 64, 1u64 << (i % 64));
+        if self
+            .settled
+            .borrow()
+            .found
+            .get(at)
+            .is_some_and(|w| w & bit != 0)
+        {
+            return f64::INFINITY;
+        }
+        let Some(near) = self.near(i, j) else {
+            return d_box;
+        };
+        let key = j * self.full.nx + i;
+        let cached = self.settled.borrow().shapes.get(&key).cloned();
+        let shape = match cached {
+            Some(shape) => shape,
+            None => {
+                let shape = std::sync::Arc::new(self.shape(near, lo, hi));
+                let mut s = self.settled.borrow_mut();
+                if shape.vertices.is_empty() {
+                    // Found to hold no stock: so for good.
+                    if s.found.is_empty() {
+                        s.found = vec![0; self.full.words.len()];
+                    }
+                    if let Some(w) = s.found.get_mut(at) {
+                        *w |= bit;
+                    }
+                    s.list.push((at, bit));
+                    return f64::INFINITY;
+                }
+                s.shapes.insert(key, std::sync::Arc::clone(&shape));
+                shape
+            }
+        };
+        shape.nearest(&self.region, p, q, best)
+    }
+
+    /// The shape of the stock in the mixed cell from `lo` to `hi`, of which
+    /// `near` says what can bound it.
+    fn shape(&self, near: &Near, lo: DVec2, hi: DVec2) -> Shape {
+        let corners = [lo, DVec2::new(hi.x, lo.y), hi, DVec2::new(lo.x, hi.y)];
+        // The sweeps whose edge crosses the cell: one that misses it bounds
+        // nothing in it.
+        let mut moves: Vec<Move> = Vec::new();
+        for m in near.moves.iter().filter_map(|&m| self.moves.get(m as usize)) {
+            if box_distance(lo, hi, m.a, m.b) < m.r {
+                moves.push(*m);
+            }
+        }
+        let mut edges: Vec<(DVec2, DVec2)> = Vec::new();
+        if near.edge {
+            self.region.edges_in(lo, hi, &mut |a, b| {
+                if box_distance(lo, hi, a, b) <= 0.0 {
+                    edges.push((a, b));
+                }
+            });
+        }
+        let mut shape = Shape {
+            lo,
+            hi,
+            edge: near.edge,
+            moves,
+            curves: Vec::new(),
+            vertices: Vec::new(),
+        };
+        if shape.moves.is_empty() && edges.is_empty() {
+            let middle = 0.5 * (lo + hi);
+            if shape.stands(&self.region, middle) {
+                shape.vertices.extend(corners);
+            }
+            return shape;
+        }
+        // What bounds the stock here: the cell's sides, the region's edges,
+        // and each sweep's two sides and the circles at its ends.
+        let mut curves: Vec<Curve> = Vec::with_capacity(4 + edges.len() + 4 * shape.moves.len());
+        for (k, &a) in corners.iter().enumerate() {
+            if let Some(&b) = corners.get((k + 1) % 4) {
+                curves.push(Curve::Line(a, b));
+            }
+        }
+        curves.extend(edges.iter().map(|&(a, b)| Curve::Line(a, b)));
+        for m in &shape.moves {
+            curves.push(Curve::Circle(m.a, m.r));
+            if let Some(d) = (m.b - m.a).try_normalize() {
+                curves.push(Curve::Circle(m.b, m.r));
+                let side = d.perp() * m.r;
+                curves.push(Curve::Line(m.a + side, m.b + side));
+                curves.push(Curve::Line(m.a - side, m.b - side));
+            }
+        }
+        curves.retain(|c| c.crosses(lo, hi));
+        // The points that do not hang on the segment: where two cross, and
+        // the ends of the lines; those stock stands off.
+        let mut vertices = Vec::new();
+        let mut points: Vec<DVec2> = Vec::new();
+        for (k, c) in curves.iter().enumerate() {
+            if let Curve::Line(a, b) = *c {
+                for x in [a, b] {
+                    if shape.off(&self.region, x, c.along(x), None) {
+                        vertices.push(x);
+                    }
+                }
+            }
+            for d in curves.iter().skip(k + 1) {
+                points.clear();
+                c.meets(d, &mut points);
+                for &x in &points {
+                    if shape.off(&self.region, x, c.along(x), d.along(x)) {
+                        vertices.push(x);
+                    }
+                }
+            }
+        }
+        shape.curves = curves;
+        shape.vertices = vertices;
+        shape
     }
 
     /// The cells whose middles are in stock, as bits: the full ones, and
@@ -1114,6 +1715,48 @@ mod tests {
                 .is_empty()
         );
     }
+
+    #[test]
+    fn how_near_stock_a_move_comes_is_how_near_it_stands() {
+        let (h, r) = (0.11, 2.0);
+        let mut seed = 23;
+        let (stock, region, trails) = cut(&mut seed, h, r);
+        let reach = 1.5;
+        let (mut found, mut witnessed, mut points) = (0, 0, 0);
+        for k in 0..300 {
+            let a = DVec2::new(next(&mut seed) * 34.0 - 2.0, next(&mut seed) * 29.0 - 2.0);
+            let b = if k % 3 == 0 {
+                points += 1;
+                a
+            } else {
+                a + DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 4.0)
+            };
+            let got = stock.nearest(a, b, reach, 0.0);
+            assert!(got <= reach);
+            // Nothing stands nearer: asked of everything at places within
+            // that of it.
+            let mut witness = false;
+            for _ in 0..3000 {
+                let t = next(&mut seed);
+                let off = DVec2::from_angle(next(&mut seed) * TAU);
+                let near = a.lerp(b, t) + off * (got - 1e-6).max(0.0) * next(&mut seed).sqrt();
+                assert!(
+                    !stands(&region, &trails, r, near) || got <= 1e-6,
+                    "from {a} to {b}: {got}, but stock stands at {near}"
+                );
+                // And something does stand just past it, most times found.
+                let past = a.lerp(b, t) + off * (got + 0.04 * next(&mut seed));
+                witness |= stands(&region, &trails, r, past);
+            }
+            if got < reach {
+                found += 1;
+                witnessed += usize::from(witness);
+            }
+        }
+        assert!(points > 50 && found > 100, "{found} found");
+        assert!(witnessed * 10 >= found * 9, "{witnessed} of {found}");
+    }
+
 
     #[test]
     fn the_middles_are_the_cells_whose_middles_stand() {

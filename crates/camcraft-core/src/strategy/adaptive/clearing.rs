@@ -1357,22 +1357,22 @@ impl<'a> Clearing<'a> {
             self.hit(Guard::StayTooLong, 1, Some(from));
             return Ok(None);
         }
-        // It keeps the tool off the stock: the middle of every cell of
-        // stock standing in a block of four, read from the bits, is outside
-        // the tool, which is what having cut along a line leaves; a row of
-        // single cells, not worth a pass, it may rub. A pass's end stands so
-        // far off it, having swept the tool's disc there, and most starts,
-        // where the tool stands clear of it. Within the tool and the clearance of
-        // where it leaves a pass and comes to the next it comes no nearer
-        // than that end itself is: a way along thin material can start in
-        // it, where the tool cannot stand so far out, and a link to it comes
-        // no deeper than it starts. Between, it keeps the clearance off it
-        // too (decision 0066). Why a leg is refused, the first test it
+        // It keeps the tool off the stock, asked exactly: but for half the
+        // tolerance, which it may rub, as a film a cut leaves along a wall
+        // that thin is not worth a pass, and a line a pass ran along stands
+        // off what the pass left by nothing at all. A pass's end stands so
+        // far off the stock, having swept the tool's disc there, and most
+        // starts, where the tool stands clear of it. Within the tool and the
+        // clearance of where it leaves a pass and comes to the next it comes
+        // no nearer than that end itself is: a way along thin material can
+        // start in it, where the tool cannot stand so far out, and a link to
+        // it comes no deeper than it starts. Between, it keeps the clearance
+        // off it too (decision 0066). Why a leg is refused, the first test it
         // fails.
-        let off = self.p.radius - 1e-9;
+        let off = self.p.radius - self.p.thin;
         let keep = off + self.p.stay_down_clearance;
         let reach = 2.0 * keep;
-        let own = |e: DVec2| self.bits.near_solid(e, e, reach);
+        let own = |e: DVec2| self.stock.nearest(e, e, reach, 0.0);
         let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
         let refused = |c: &Self, a: DVec2, b: DVec2| {
             if !c.allowed_index.contains_segment(a, b) {
@@ -1382,7 +1382,7 @@ impl<'a> Clearing<'a> {
                 // What its own end stands, less a rounding error: an end is
                 // as near as itself.
                 let least = near.map_or(keep, |n| n - 1e-9);
-                if c.bits.near_solid(p, q, least) < least {
+                if c.stock.nearest(p, q, least, least) < least {
                     return Some(if near.is_some() || least <= off {
                         Refused::Near
                     } else {
@@ -1398,7 +1398,7 @@ impl<'a> Clearing<'a> {
                 .chain(via.iter().copied())
                 .chain(std::iter::once(to))
                 .collect();
-            let (whole, between) = link_clearance(&c.bits, &way, (from, to), keep);
+            let (whole, between) = link_clearance(&c.stock, &way, (from, to), keep);
             let r = c.p.radius;
             c.count(|g| {
                 g.link_least = g.link_least.min(whole - r);
@@ -1424,7 +1424,7 @@ impl<'a> Clearing<'a> {
             None => Lattice::new(self.allowed, self.p.radius / WAY_STEPS),
         };
         let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
-        let found = lattice.way(&self.bits, (from, to), longest, &ends, keep, &clear);
+        let found = lattice.way(&self.stock, (from, to), longest, &ends, keep, &clear);
         self.ways = Some(lattice);
         Ok(match found {
             Ok(via) => {
@@ -2604,7 +2604,7 @@ fn nearest_to(points: &[DVec2], from: Option<DVec2>) -> usize {
 /// where it leaves one pass and comes to the next. No more than twice `keep`
 /// is looked for: further is said as that.
 fn link_clearance(
-    material: &Bits,
+    material: &LevelStock,
     way: &[DVec2],
     (from, to): (DVec2, DVec2),
     keep: f64,
@@ -2612,9 +2612,9 @@ fn link_clearance(
     let (mut whole, mut between) = (f64::INFINITY, f64::INFINITY);
     for w in way.windows(2) {
         let [a, b] = w else { continue };
-        whole = whole.min(material.near_solid(*a, *b, 2.0 * keep));
+        whole = whole.min(material.nearest(*a, *b, 2.0 * keep, 0.0));
         for (p, q) in away_from(*a, *b, &[from, to], keep) {
-            between = between.min(material.near_solid(p, q, 2.0 * keep));
+            between = between.min(material.nearest(p, q, 2.0 * keep, 0.0));
         }
     }
     (whole, between)
