@@ -136,8 +136,13 @@ cell, and smoothing added to hide one.
    the holder of the two clearings that plan each level within the region
    the whole tool reaches. Whether the holder is kept clear at all still
    reaches every strategy's paths by another way: the machine's nose is then
-   part of the tool kept off the fixtures, and the keys hold the machine
-   where it can change an operation (`machine_shapes`). Every other setting
+   part of the tool kept off the fixtures, which a strategy's own paths read
+   where they keep clear of them whole or plan round them, and the keys hold
+   the machine where it can change an operation (`machine_shapes`, of the
+   operation as it is). So turning the holder from off to trimmed or pulled
+   away, or back, works every strategy's paths out again; its clearances,
+   and a change between trimming and pulling away, do not, where the row
+   says its paths do not read them. Every other setting
    reaches *paths* for now. And each stage's work is **given** what its
    settings come to as that stage sees them (`Resolved::seen_by`), so a
    stage cannot read what its key leaves out: a kept answer cannot be
@@ -148,7 +153,18 @@ cell, and smoothing added to hide one.
    reaches a later stage set well away from its default, alone and all
    together, through the stages and with every stage given all of the
    operation's settings (`Control::see_whole`, for tests only), and holds
-   the moves of the two to the same bits.
+   the moves of the two to the same bits. It holds, too, that every setting
+   moves the program of some strategy, and that each strategy's program
+   moves with all of them together, so that it holds something: what each
+   setting moves is a table in the test.
+   - And since a stage can read what its key leaves out by a way round its
+     view (the operation as it is, its picks, the job, the machine), a third
+     test (camcraft-session's `store::tests_kept`) runs every strategy with a
+     keep, then with each of those settings changed and changed back, each
+     run with the same keep, and holds every run to the bits of one made
+     afresh. The two tests run the very same cases, from one file
+     (`run/views_cases.rs` in camcraft-core, which the session's test
+     includes).
    - Besides its settings, a stage reads of the job only its tolerance and
      its unit, which what the work warns of names lengths in; both are in
      the ground.
