@@ -96,6 +96,7 @@ mod guards;
 mod levels;
 pub mod rest;
 mod steer;
+mod stock;
 mod tiles;
 mod way;
 
@@ -105,7 +106,8 @@ pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
 pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
-use bits::{AHEAD_CELLS, Bits, Ring};
+use bits::{AHEAD_CELLS, Bits};
+use stock::LevelStock;
 
 /// The most a pass turns in one step, toward or away from the material, in
 /// radians.
@@ -871,6 +873,7 @@ fn worked_slabs(
             (
                 Bits::of(&here, level.pitch),
                 (known && level.feed_from_cut).then(|| may_stand(&here, level)),
+                level_stock(&here, region, level)?,
             ),
             level,
             seed,
@@ -1569,6 +1572,22 @@ fn may_stand(standing: &Region, p: &LevelParams) -> Bits {
     Bits::of(&standing.offset(AHEAD_CELLS * p.pitch, p.arc), p.pitch)
 }
 
+/// The stock at a level before anything at it is cut: what of `standing` the
+/// tool can reach from where it may be, `allowed`. What it cannot reach, it
+/// never touches, so none of that is stock here: the reach is drawn within
+/// the tool's true reach, by no more than two of a region's ticks. Drawn
+/// past it, as a region grown errs, it would leave a film along every wall
+/// that no cut can take and every question would still find.
+fn level_stock(
+    standing: &Region,
+    allowed: &Region,
+    p: &LevelParams,
+) -> Result<LevelStock, StrategyError> {
+    use camcraft_geom::contour::TICK;
+    let reach = allowed.offset(p.radius - 2.0 * TICK, TICK);
+    Ok(LevelStock::of(&standing.intersection(&reach)?, p.pitch))
+}
+
 /// Clear flat level `f` of a slab over what the levels of the slab `below` it
 /// left of `standing`, the material at it: the real tool, `cutter`, as wide at
 /// each as it is that far above its tip. It starts nearest where the last of
@@ -1583,6 +1602,7 @@ fn clear_flat(
     approach: Approach,
 ) -> Result<LevelCut, StrategyError> {
     let mut stock = Bits::of(standing, p.pitch);
+    let mut exact = level_stock(standing, allowed, p)?;
     // Fed from the cut, the stock as it may stand too, where what stands as
     // it starts is known: what the levels below swept taken out only where
     // the tool, drawn a hair narrower, covered a whole cell, so never past
@@ -1596,6 +1616,16 @@ fn clear_flat(
             }
         }
     };
+    let sweep_exact = |stock: &mut LevelStock, line: &[DVec2], wide: f64| {
+        if let &[only] = line {
+            stock.sweep(only, only, wide);
+        }
+        for leg in line.windows(2) {
+            if let &[a, b] = leg {
+                stock.sweep(a, b, wide);
+            }
+        }
+    };
     for cut in below {
         // The real tool's width that far above its tip.
         let wide = cutter.radius_at(f - cut.z);
@@ -1604,6 +1634,7 @@ fn clear_flat(
         }
         cut.swept(|line| {
             sweep(&mut stock, line, wide);
+            sweep_exact(&mut exact, line, wide);
             Ok(())
         })?;
         // Only what is sure to be cut: each pass and the ramp down to it, not
@@ -1621,6 +1652,7 @@ fn clear_flat(
         }
         for &(c, r) in &cut.helixes {
             // Its corners on the circle: within what was swept.
+            exact.sweep(c, c, r + wide);
             if let Some(d) = disc(c, r + wide, p.arc) {
                 let d = Region::union_of(&[d])?;
                 stock.clear_region(&d);
@@ -1634,7 +1666,7 @@ fn clear_flat(
     Clearing::cut_level(
         (f, top),
         allowed,
-        (stock, may),
+        (stock, may, exact),
         p,
         last_end(below),
         approach,
@@ -2136,11 +2168,9 @@ struct LevelParams {
     watch: Watch,
     /// The side of a cell of the stock's bits, in millimetres.
     pitch: f64,
-    /// The ring the tool's edge is read on.
-    ring: Ring,
-    /// The ring a place is asked on whether it touches stock worth a pass
-    /// to start: further out, past a row of single cells.
-    touch: Ring,
+    /// How far outside the tool's edge a place is asked whether it touches
+    /// stock worth a pass to start, in millimetres.
+    touch: f64,
     /// How far a region traced from the bits may be from them.
     trace: f64,
     /// Moves shorter than this are read together for the width they take
@@ -2177,20 +2207,16 @@ impl LevelParams {
     /// The target as a width, and the band about it close enough: the
     /// target's arc, less and more what is close enough to it, carried over.
     fn band(&self) -> (f64, f64, f64) {
-        // No closer than the ring reads a width.
-        let read = self.ring.resolution();
-        let target = self.wide(self.target);
         (
-            target,
-            self.wide(self.target - self.within).min(target - read),
-            self.wide(self.target + self.within).max(target + read),
+            self.wide(self.target),
+            self.wide(self.target - self.within),
+            self.wide(self.target + self.within),
         )
     }
 
-    /// A width under this is cutting air: the air's arc carried over, and no
-    /// less than the ring can tell from nothing.
+    /// A width under this is cutting air: the air's arc carried over.
     fn air_width(&self) -> f64 {
-        self.wide(self.air).max(1.5 * self.ring.resolution())
+        self.wide(self.air)
     }
 
     fn new(p: &AdaptiveParams, radius: f64) -> Self {
@@ -2211,8 +2237,7 @@ impl LevelParams {
             .max(radius / MOST_RADIUS_CELLS);
         Self {
             pitch,
-            ring: Ring::new(radius, pitch),
-            touch: Ring::ahead_by(radius, pitch, TOUCH_CELLS),
+            touch: TOUCH_CELLS * pitch,
             trace: 0.5 * pitch,
             joined: (p.tolerance * SWEPT_ARC_TOLERANCES).max(JOINED_CELLS * pitch),
             radius,

@@ -11,6 +11,7 @@ use camcraft_geom::mesh::distance_to_segment;
 use super::bits::{AHEAD_CELLS, Bits};
 use super::clock::{self, Count, Stage};
 use super::steer::{Sight, Tried, choose, inside_by};
+use super::stock::LevelStock;
 use super::way::Lattice;
 use super::*;
 
@@ -39,10 +40,6 @@ const ASKED_RADII: f64 = 0.25;
 /// How many points of a line on from a start that cut nothing are passed
 /// over though they touch stock: a tool radius of them.
 const DEAD_POINTS: usize = 4;
-
-/// How many samples of the ring a place must read in stock to be touching
-/// stock worth a pass: a cell's width.
-const TOUCH_SAMPLES: usize = 2;
 
 /// How many of a ring's first points are looked at for one off the
 /// material, to start the ring from where no stretch along it is split.
@@ -78,6 +75,9 @@ pub(super) struct Clearing<'a> {
     /// Where the tool may be, indexed: what every step is held inside,
     /// exactly.
     allowed_index: Indexed,
+    /// The stock still standing, exactly: cut as each step is taken, and
+    /// asked which arcs of the tool's edge stand in it.
+    stock: LevelStock,
     /// The stock still standing, as rows of bits: cut as each step is taken.
     bits: Bits,
     /// Fed from the cut, the stock as it may stand, as bits: a cell is clear
@@ -221,13 +221,13 @@ impl<'a> Clearing<'a> {
     pub(super) fn cut_level(
         (z, top): (f64, f64),
         allowed: &Region,
-        (stock, may_stand): (Bits, Option<Bits>),
+        (stock, may_stand, exact): (Bits, Option<Bits>, LevelStock),
         p: &LevelParams,
         from: Option<DVec2>,
         approach: Approach,
     ) -> Result<LevelCut, StrategyError> {
         let setup = clock::stage(Stage::Setup);
-        let mut c = Clearing::new(z, allowed, stock, p)?;
+        let mut c = Clearing::new(z, allowed, (stock, exact), p)?;
         c.may_stand = may_stand.filter(|_| p.feed_from_cut);
         c.top = top;
         drop(setup);
@@ -263,7 +263,7 @@ impl<'a> Clearing<'a> {
     fn new(
         z: f64,
         allowed: &'a Region,
-        mut bits: Bits,
+        (mut bits, stock): (Bits, LevelStock),
         p: &'a LevelParams,
     ) -> Result<Self, StrategyError> {
         // What the tool cannot reach from where it may be, it never touches.
@@ -276,6 +276,7 @@ impl<'a> Clearing<'a> {
             allowed,
             inner: allowed.offset(-2.0 * p.sliver, p.coarse),
             allowed_index: Indexed::of(allowed),
+            stock,
             bits,
             may_stand: None,
             curves: Vec::new(),
@@ -720,7 +721,11 @@ impl<'a> Clearing<'a> {
     /// and has nowhere to go.
     fn next_start(&mut self, from: Option<DVec2>, only: &dyn Fn(DVec2) -> bool) -> Option<Start> {
         let from = from.or_else(|| self.allowed.bounds().map(|b| b.0));
-        let (bits, touch) = (&self.bits, &self.p.touch);
+        let stock = &self.stock;
+        // The tool's edge drawn that much wider, and how much of it must be
+        // in stock: a cell's length.
+        let wider = self.p.radius + self.p.touch;
+        let least = stock.pitch() / wider;
         let same = self.p.radius * SAME_START_RADII;
         let dead = &self.dead;
         let mut best: Option<(f64, Start)> = None;
@@ -733,12 +738,12 @@ impl<'a> Clearing<'a> {
                 // What a pass going its way would see on its side: stock
                 // ahead of the tool or beside it, not behind.
                 let touching = curve.heading(curve.next).filter(|&t| {
-                    let read = bits.read(touch, q, t);
+                    let (right, left) = stock.arcs(q, wider, Some(t)).sides(t);
                     let on = match curve.side {
-                        Side::Right => read.on_right,
-                        Side::Left => read.on_left,
+                        Side::Right => right,
+                        Side::Left => left,
                     };
-                    on >= TOUCH_SAMPLES
+                    on >= least
                 });
                 match touching {
                     Some(_) if curve.skip > 0 => curve.skip -= 1,
@@ -1086,13 +1091,58 @@ impl<'a> Clearing<'a> {
         self.taken += area;
     }
 
+    /// Take what the tool sweeps along `way` out of the stock, exactly.
+    fn cut_way(&mut self, way: &[DVec2]) {
+        if let Some(&first) = way.first() {
+            self.stock.sweep(first, first, self.p.radius);
+        }
+        for leg in way.windows(2) {
+            if let &[a, b] = leg {
+                self.stock.sweep(a, b, self.p.radius);
+            }
+        }
+    }
+
     /// Take what the tool sweeps from `a` to `b` out of the stock: the area
     /// it newly takes, in square millimetres.
     fn cut_swept(&mut self, a: DVec2, b: DVec2) -> f64 {
-        #[allow(clippy::cast_precision_loss)]
-        let area = self.bits.clear_swept(a, b, self.p.radius) as f64 * self.bits.cell_area();
+        let area = self.area_along(a, b);
+        self.stock.sweep(a, b, self.p.radius);
+        self.bits.clear_swept(a, b, self.p.radius);
         self.taken += area;
         area
+    }
+
+    /// The area of stock the tool newly takes going straight from `a` to
+    /// `b`, in square millimetres: the width of the cut square to the way it
+    /// goes, from the arcs of its edge in stock ahead of it, summed along
+    /// the move by Simpson's rule over stretches no longer than the longest
+    /// step. Where it does not move, nothing: what stands in the tool's own
+    /// disc is not asked.
+    fn area_along(&self, a: DVec2, b: DVec2) -> f64 {
+        let length = a.distance(b);
+        let Some(h) = (b - a).try_normalize() else {
+            return 0.0;
+        };
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let n = ((length / self.p.longest).ceil() as usize).clamp(1, 64);
+        let width = |t: f64| {
+            self.stock
+                .arcs(a.lerp(b, t), self.p.radius, Some(h))
+                .width(h, self.p.radius)
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let piece = 1.0 / n as f64;
+        let mut sum = 0.0;
+        let mut from = width(0.0);
+        for k in 0..n {
+            #[allow(clippy::cast_precision_loss)]
+            let t = k as f64 * piece;
+            let (half, to) = (width(t + 0.5 * piece), width(t + piece));
+            sum += (from + 4.0 * half + to) / 6.0;
+            from = to;
+        }
+        sum * piece * length
     }
 
     /// The stock still standing, as a region traced from the bits: for what
@@ -1439,6 +1489,7 @@ impl<'a> Clearing<'a> {
                 }
                 self.cut_out(&d);
             }
+            self.stock.sweep(centre, centre, r + self.p.radius);
             self.helixes.push((centre, r));
             // The circle the tool's middle goes down round is a line it has
             // stood clear along too.
@@ -1489,6 +1540,7 @@ impl<'a> Clearing<'a> {
             self.p.radius,
             self.p.swept_arc,
         ));
+        self.cut_way(&way);
         self.inner_cut(&way);
         Ok(Some(Entry {
             start: Start {
@@ -1649,6 +1701,7 @@ impl<'a> Clearing<'a> {
             return Ok(None);
         };
         self.cut_out(&sweep);
+        self.cut_way(&way);
         self.inner_cut(&way);
         // Along it from where the ramp ends, its first point.
         let heading = way
@@ -1865,36 +1918,30 @@ impl<'a> Clearing<'a> {
             .collect())
     }
 
-    /// How many points of `way` the tool may go along before a stretch of it
-    /// would take more than the limit along itself, less what the count may
-    /// be out by: all of them where none would. Counted on a copy of the
-    /// stock, cut as the way goes, each stretch a few cells long at least, as
-    /// a shorter one cannot be told from the row of cells it crosses.
+    /// How many points of `way` the tool may go along before it would take
+    /// more than the limit: all of them where it never would. Asked as a
+    /// step is, the width of the cut where the tool's edge stands in stock
+    /// ahead of it, at each point of the way and between them no further
+    /// apart than the shortest step, the way as far as there swept first.
     fn within_limit_along(&self, way: &[DVec2]) -> usize {
-        let Some(&first) = way.first() else {
-            return 0;
-        };
-        let h = self.bits.pitch();
-        let limit = self.p.wide(self.p.limit) - super::steer::COUNT_ERROR_CELLS * h;
-        let mut bits = self.bits.clone();
-        bits.clear_swept(first, first, self.p.radius);
-        // The stretch being read: where it starts, its area and its length.
-        let (mut from, mut area, mut length) = (0, 0.0, 0.0);
+        let limit = self.p.wide(self.p.limit);
+        let r = self.p.radius;
         for (k, m) in way.windows(2).enumerate() {
             let &[a, b] = m else { continue };
-            #[allow(clippy::cast_precision_loss)]
-            let took = bits.clear_swept(a, b, self.p.radius) as f64 * bits.cell_area();
-            area += took;
-            length += a.distance(b);
-            if length >= super::steer::COUNT_PAST_CELLS * h {
-                if area > limit * length {
-                    return from + 1;
+            let Some(h) = (b - a).try_normalize() else {
+                continue;
+            };
+            let trail = way.get(..=k).unwrap_or(way);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let n = ((a.distance(b) / self.p.shortest).ceil() as usize).clamp(1, 64);
+            for i in 1..=n {
+                #[allow(clippy::cast_precision_loss)]
+                let at = a.lerp(b, i as f64 / n as f64);
+                let wide = self.stock.arcs_after(at, r, Some(h), trail, r).width(h, r);
+                if wide > limit {
+                    return k + 1;
                 }
-                (from, area, length) = (k + 1, 0.0, 0.0);
             }
-        }
-        if length > 0.0 && area > limit * length.max(super::steer::COUNT_PAST_CELLS * h) {
-            return from + 1;
         }
         way.len()
     }
@@ -2005,8 +2052,7 @@ impl<'a> Clearing<'a> {
             self.steps += 1;
             clock::count(Count::Steps, 1);
             let w = Sight {
-                bits: &self.bits,
-                ring: &self.p.ring,
+                stock: &self.stock,
                 allowed: &self.allowed_index,
             };
             // A step that finds no way on is halved and tried again, down to
@@ -2134,23 +2180,20 @@ impl<'a> Clearing<'a> {
             );
             g.hit(
                 Guard::OverLimit,
-                u64::from(chosen.load > limit),
+                u64::from(chosen.most > limit),
                 Some(at.extend(self.z)),
             );
             g.hit(
                 Guard::LenientOverLimit,
-                u64::from(lenient > 0.0 && chosen.load > limit),
+                u64::from(lenient > 0.0 && chosen.most > limit),
                 Some(at.extend(self.z)),
             );
             if clock::told_walk() {
                 let length = at.distance(chosen.at);
-                #[allow(clippy::cast_precision_loss)]
-                let swept = self.bits.count_swept(at, chosen.at, self.p.radius) as f64
-                    * self.bits.cell_area()
-                    / length.max(1e-12);
+                let swept = self.area_along(at, chosen.at) / length.max(1e-12);
                 let parted = (swept - chosen.load).abs() > 0.25 * band.0;
                 eprintln!(
-                    "walk z {:.3} step {} at {:.4} {:.4} heading {:.1} turn {:.1} length {:.4} ring {:.4} swept {:.4} target {:.4} limit {:.4} arc {:.3} right {} left {} lead {:.2} flags{}{}{}{}{}{}",
+                    "walk z {:.3} step {} at {:.4} {:.4} heading {:.1} turn {:.1} length {:.4} width {:.4} most {:.4} along {:.4} target {:.4} limit {:.4} arc {:.3} right {:.3} left {:.3} lead {:.2} flags{}{}{}{}{}{}",
                     self.z,
                     points.len(),
                     at.x,
@@ -2159,13 +2202,14 @@ impl<'a> Clearing<'a> {
                     chosen.turn.to_degrees(),
                     length,
                     chosen.load,
+                    chosen.most,
                     swept,
                     band.0,
                     limit,
                     chosen.engagement,
-                    chosen.reading.on_right,
-                    chosen.reading.on_left,
-                    chosen.reading.lead,
+                    chosen.engaged.sides(chosen.heading).0,
+                    chosen.engaged.sides(chosen.heading).1,
+                    chosen.engaged.lead(chosen.heading),
                     if tried.turned_most { " turned_most" } else { "" },
                     if tried.harder_away { " harder_away" } else { "" },
                     if tried.over_target { " over_target" } else { "" },
@@ -2196,9 +2240,10 @@ impl<'a> Clearing<'a> {
             let lead = (behind && self.p.feed_from_cut).then(|| {
                 let _in = clock::stage(Stage::Lead);
                 let h = chosen.heading;
-                let from = w.bits.read(w.ring, at, h).lead;
-                let half = w.bits.read(w.ring, (at + chosen.at) * 0.5, h).lead;
-                from.max(half).max(chosen.reading.lead)
+                let lead = |p: DVec2| w.stock.arcs(p, self.p.radius, Some(h)).lead(h);
+                lead(at)
+                    .max(lead((at + chosen.at) * 0.5))
+                    .max(chosen.engaged.lead(h))
             });
             orbit.step(heading, chosen.heading, step);
             if chosen.load >= band.1 {
@@ -2238,7 +2283,7 @@ impl<'a> Clearing<'a> {
             orbit.mark(at);
             gone += step;
             lenient -= step;
-            if chosen.load < air_width {
+            if chosen.most < air_width {
                 air += step;
                 if air > self.p.radius {
                     g.hit(Guard::AirEnds, 1, Some(at.extend(self.z)));

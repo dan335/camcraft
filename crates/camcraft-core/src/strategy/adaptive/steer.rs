@@ -1,14 +1,14 @@
 //! Each step of a pass: which way to turn to hold the load, and what is
 //! clear to go.
 
-use super::bits::{Bits, Reading, Ring};
+use camcraft_geom::engagement::Engaged;
+
+use super::stock::LevelStock;
 use super::*;
 
-/// What a step reads: the stock as bits and the ring it is read on, and where
-/// the tool may be, exactly.
+/// What a step reads: the stock, and where the tool may be, both exactly.
 pub(super) struct Sight<'a> {
-    pub(super) bits: &'a Bits,
-    pub(super) ring: &'a Ring,
+    pub(super) stock: &'a LevelStock,
     pub(super) allowed: &'a Indexed,
 }
 
@@ -29,15 +29,6 @@ const HARDER_AWAY: [f64; 3] = [-1.5 * MAX_TURN, -2.0 * MAX_TURN, -3.0 * MAX_TURN
 /// The share of the way between its ends that a step of the regula falsi
 /// is kept within: off the ends.
 const KEPT_WITHIN: (f64, f64) = (0.2, 0.8);
-
-/// How many cells past a step's end its width of cut is counted over, with
-/// the step itself.
-pub(super) const COUNT_PAST_CELLS: f64 = 3.0;
-
-/// How many cells of width the count of a step's cut may be out by: the
-/// limit is held that much under, so that the bits' error never decides
-/// whether a step is over it.
-pub(super) const COUNT_ERROR_CELLS: f64 = 2.0;
 
 /// Whether every point of the segment `a`–`b` is further than `distance` from
 /// `region`, its edges indexed, and outside it: only the edges near the
@@ -91,9 +82,10 @@ pub(super) fn near((a, b): (DVec2, DVec2), (c, d): (DVec2, DVec2), distance: f64
 }
 
 /// A step decided on: where it ends, which way it goes, how far it turned,
-/// what the tool's edge reads of the stock where it ends, the whole angle of
-/// it in stock, and its load, the width of the cut it takes square to the way
-/// it goes there, what it is steered by (decision 0073).
+/// the arcs of the tool's edge in stock where it ends, the whole angle of
+/// them, its load, what it is steered by (decision 0073), and the most it
+/// takes, the width of the cut square to the way it goes where it ends or
+/// to the way it goes on from there.
 #[derive(Debug, Clone)]
 pub(super) struct Step {
     pub(super) at: DVec2,
@@ -101,7 +93,8 @@ pub(super) struct Step {
     pub(super) turn: f64,
     pub(super) engagement: f64,
     pub(super) load: f64,
-    pub(super) reading: Reading,
+    pub(super) most: f64,
+    pub(super) engaged: Engaged,
 }
 
 /// What one choice of a step ran into, counted as it goes (decision 0066):
@@ -130,9 +123,9 @@ pub(super) struct Tried {
 /// The step from `at`, heading along `heading`, `length` long, turned toward or
 /// away from the material on `side` until its engagement is as asked; `None`
 /// where every way would overload the tool or leave where it may be. Each
-/// way tried is one reading of the ring where it would end ([`Bits::read`]),
-/// the stock cut as far as `at`. What it ran into is said in `tried`,
-/// afresh.
+/// way tried is asked once, where it would end, which arcs of the tool's
+/// edge stand in stock ([`LevelStock::arcs`]), the stock cut as far as `at`. What
+/// it ran into is said in `tried`, afresh.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose(
     w: &Sight<'_>,
@@ -188,23 +181,29 @@ fn choose_seen(
             note(&|t| t.left_room = true);
             return None;
         }
-        let e = w.bits.read(w.ring, next, dir);
-        let total = e.right + e.left;
-        // The width of the cut is the stock the move newly clears over how
-        // far it goes (decision 0073: the material a millimetre gone takes):
-        // counted in the bits along the move and a few cells on the same
-        // way, so that a step shorter than a few cells reads more than the
-        // one row of cells it crosses, and what stands just past its end is
-        // seen before the tool is in it. The ring, a hair outside the tool's
-        // edge, reads the same where the stock runs past the tool, but too
-        // wide where the stock wraps round it: a wall beside the edge, within
-        // the hair, counts as cut.
-        let past = COUNT_PAST_CELLS * w.bits.pitch();
-        #[allow(clippy::cast_precision_loss)]
-        let wide = w.bits.count_swept(at, next + dir * past, p.radius) as f64
-            * w.bits.cell_area()
-            / (length + past);
-        let (right, left) = (e.right, e.left);
+        // The half of the tool's edge ahead of it going that way: the half
+        // behind is in what the step itself sweeps.
+        let e = w.stock.arcs(next, p.radius, Some(dir));
+        let total = e.angle();
+        // The width of the cut where the step ends, square to the way it
+        // goes: the most it takes.
+        let ends = e.width(dir, p.radius);
+        // What it is steered by is the width of the cut through the corner
+        // the step ends at: half the width coming to it, and half the width
+        // going on from it turned as far again, as a pass that is turning
+        // goes on turning. A step is a chord of the way the pass goes: the
+        // side of the tool that cuts is square to the chord, a half turn
+        // further round the tool's edge where the chord ends than where it
+        // starts, so a pass turning away from the stock takes more where
+        // each chord ends than along it, and one turning into it less. Held
+        // to the target where the chord ends, a pass turning five degrees a
+        // step at a light load took two thirds of it along the move.
+        let on = e.width(DVec2::from_angle(side.toward() * t).rotate(dir), p.radius);
+        // Never so that either is over the limit: by as much as the more of
+        // them is, the step reads over the target.
+        let most = ends.max(on);
+        let wide = (0.5 * (ends + on)).max(p.band().2 + most - p.wide(p.limit));
+        let (right, left) = e.sides(dir);
         let (with, against) = match side {
             Side::Right => (right, left),
             Side::Left => (left, right),
@@ -215,7 +214,7 @@ fn choose_seen(
             note(&|t| t.wrong_way += 1);
             return None;
         }
-        if wide > p.wide(p.limit) - COUNT_ERROR_CELLS * w.bits.pitch() {
+        if most > p.wide(p.limit) {
             note(&|t| t.over_limit = true);
         }
         Some(Step {
@@ -224,15 +223,17 @@ fn choose_seen(
             turn: t,
             engagement: total,
             load: wide,
-            reading: e,
+            most,
+            engaged: e,
         })
     };
     let load = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.load);
+    let most = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.most);
     // Each arc the steering held, carried over as the width a side cut that
     // arc deep takes: a plain side cut is steered as it was.
     let band = p.band();
     let (target, under, over) = band;
-    let limit = p.wide(p.limit) - COUNT_ERROR_CELLS * w.bits.pitch();
+    let limit = p.wide(p.limit);
     let straight = eval(0.0);
     let g0 = load(&straight);
     if g0 >= under && g0 <= over {
@@ -253,7 +254,7 @@ fn choose_seen(
         if ga >= under {
             // Too much even turned hard away: further, back the way it came if
             // need be, to anything the tool can take.
-            if ga <= limit || (lenient && ga.is_finite()) {
+            if most(&away) <= limit || (lenient && ga.is_finite()) {
                 note(&|t| t.over_target = ga > over);
                 return away;
             }
@@ -264,7 +265,7 @@ fn choose_seen(
                     note(&|t| t.harder_away = true);
                     return bisect((t, s), (-MAX_TURN, away), &mut eval, band, seen);
                 }
-                if g <= limit || (lenient && g.is_finite()) {
+                if most(&s) <= limit || (lenient && g.is_finite()) {
                     note(&|t| {
                         t.harder_away = true;
                         t.over_target = g > over;

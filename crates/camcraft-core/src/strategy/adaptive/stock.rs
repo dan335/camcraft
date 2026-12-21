@@ -1,0 +1,1011 @@
+//! The stock at a level, exactly, and the cells that make asking it cheap.
+//!
+//! The stock is the level's region as it began, less everything a tool has
+//! swept along a move since: each move a straight run of a round tool, its
+//! sweep the two discs at its ends and the band between them. Nothing here
+//! says otherwise: a question about the stock is answered from that region
+//! and those moves, to a rounding.
+//!
+//! What makes it cheap is a grid of square cells, each in one of three
+//! states: **full**, stock all over, for certain; **empty**, none of it
+//! stock, for certain; **mixed**, not known. A region laid on the grid makes
+//! full only the cells wholly inside it and mixed those its edge crosses; a
+//! sweep makes empty only the cells wholly inside it and mixed every full
+//! cell it touches, and leaves an empty one empty. So the cells are never
+//! wrong, only unsure, and a mixed cell is asked exactly: its square of the
+//! grid, a bucket, lists the moves whose sweep's edge crossed a cell of it
+//! that was not empty, and says whether the region's edge crosses it, and
+//! those are all that can bound the stock in it.
+//!
+//! One question is asked of it everywhere the cut is measured: the arcs of a
+//! circle that stand in stock ([`LevelStock::arcs`]). The circle's cells are
+//! walked a row at a time; a full cell's piece of it is in, an empty one's
+//! out, and only in mixed cells is the piece cut where the circle crosses a
+//! sweep's edge or the region's, each part between in stock or not as its
+//! middle is.
+
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use camcraft_geom::contour::{Contour, Indexed, Region};
+use camcraft_geom::engagement::{Engaged, segment_cuts, segment_distance2, sweep_cuts};
+use glam::DVec2;
+
+use super::bits::Bits;
+
+/// A bucket is a square of two to this power cells a side.
+const BUCKET: u32 = 3;
+
+/// The edge of a sweep, to this share of its radius, counts as outside it:
+/// the circle ahead of a tool is the edge of what it has swept, and is where
+/// it cuts (as [`camcraft_geom::engagement::engaged`] counts a trail's).
+const EDGE: f64 = 1e-9;
+
+/// How far past a cell's side, in cells, an edge of the region counts as in
+/// it: an edge along a line of the grid makes the cells both sides of it
+/// mixed.
+const BESIDE: f64 = 1e-9;
+
+/// A move swept: a tool `r` in radius from `a` to `b`.
+#[derive(Debug, Clone, Copy)]
+struct Move {
+    a: DVec2,
+    b: DVec2,
+    r: f64,
+    /// The square of how far from the move a point is inside its sweep.
+    inside2: f64,
+}
+
+/// What can bound the stock in a bucket's cells.
+#[derive(Debug, Clone, Default)]
+struct Near {
+    /// Whether the region's edge crosses a cell of it.
+    edge: bool,
+    /// The moves whose sweep's edge crossed a cell of it that was not empty.
+    moves: Vec<u32>,
+}
+
+/// A cell's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Cell {
+    Empty,
+    Full,
+    Mixed,
+}
+
+/// What a sweep made of the cells: how many full ones it emptied, how many
+/// mixed ones it emptied, and how many full ones it made mixed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Swept {
+    pub(super) full: u64,
+    pub(super) mixed: u64,
+    pub(super) touched: u64,
+}
+
+/// The stock at a level.
+#[derive(Debug, Clone)]
+pub(super) struct LevelStock {
+    /// The cells that are full, and those that are mixed: none is both.
+    full: Bits,
+    mixed: Bits,
+    /// The level's region as it began.
+    region: Indexed,
+    /// Every move that touched a cell not empty.
+    moves: Vec<Move>,
+    /// Each bucket's place in `near`, one more than it: nought for none.
+    slots: Vec<u32>,
+    /// Buckets across.
+    across: usize,
+    near: Vec<Near>,
+}
+
+/// The lowest `n` bits of a word.
+#[inline]
+fn low(n: u32) -> u64 {
+    if n >= 64 { u64::MAX } else { (1u64 << n) - 1 }
+}
+
+impl LevelStock {
+    /// The stock that is `region`, on cells `h` on a side.
+    pub(super) fn of(region: &Region, h: f64) -> Self {
+        let mut full = Bits::of(region, h);
+        let mixed = full.blank();
+        let across = (full.nx >> BUCKET) + 1;
+        let up = (full.ny >> BUCKET) + 1;
+        // A cell the edge crosses is mixed, whichever side its middle is.
+        let mut stock = Self {
+            slots: vec![0; across * up],
+            across,
+            near: Vec::new(),
+            region: Indexed::of(region),
+            moves: Vec::new(),
+            mixed,
+            full: full.blank(),
+        };
+        for (a, b) in region.rings().iter().flat_map(Contour::edges) {
+            stock.lay_edge(&mut full, a, b);
+        }
+        stock.full = full;
+        stock
+    }
+
+    /// A cell's side.
+    pub(super) fn pitch(&self) -> f64 {
+        self.full.h
+    }
+
+    /// A cell's area.
+    pub(super) fn cell_area(&self) -> f64 {
+        self.full.h * self.full.h
+    }
+
+    /// Make mixed each cell the edge `a`–`b` of the region crosses, taking
+    /// them out of `full`.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    fn lay_edge(&mut self, full: &mut Bits, a: DVec2, b: DVec2) {
+        let (lo, inv) = (full.lo, full.inv);
+        let (nx, ny) = (full.nx as f64, full.ny as f64);
+        // In cells.
+        let (a, b) = ((a - lo) * inv, (b - lo) * inv);
+        if !(a.is_finite() && b.is_finite()) {
+            return;
+        }
+        let first = (a.y.min(b.y) - BESIDE).floor().max(0.0);
+        let last = (a.y.max(b.y) + BESIDE).floor().min(ny - 1.0);
+        if last < first {
+            return;
+        }
+        for j in first as usize..=last as usize {
+            // The part of the edge in the row, and a hair past it.
+            let (y0, y1) = (j as f64 - BESIDE, j as f64 + 1.0 + BESIDE);
+            let (x0, x1) = if (b.y - a.y).abs() <= f64::MIN_POSITIVE {
+                (a.x.min(b.x), a.x.max(b.x))
+            } else {
+                let t = |y: f64| ((y - a.y) / (b.y - a.y)).clamp(0.0, 1.0);
+                let (p, q) = (a.x + (b.x - a.x) * t(y0), a.x + (b.x - a.x) * t(y1));
+                (p.min(q), p.max(q))
+            };
+            let i0 = (x0 - BESIDE).floor().max(0.0);
+            let i1 = (x1 + BESIDE).floor().min(nx - 1.0);
+            if i1 < i0 {
+                continue;
+            }
+            let (i0, i1) = (i0 as usize, i1 as usize + 1);
+            self.mixed.set_span(j, i0, i1);
+            full.span(j, i0, i1, |w, m| *w &= !m);
+            for i in (i0 >> BUCKET)..=((i1 - 1) >> BUCKET) {
+                self.near_mut(i, j >> BUCKET).edge = true;
+            }
+        }
+    }
+
+    /// What bounds the stock in bucket (`i`, `j`), made if it is not there.
+    #[allow(clippy::cast_possible_truncation)]
+    fn near_mut(&mut self, i: usize, j: usize) -> &mut Near {
+        let at = j * self.across + i;
+        let slot = self.slots.get(at).copied().unwrap_or(0);
+        let k = if slot == 0 {
+            self.near.push(Near::default());
+            if let Some(s) = self.slots.get_mut(at) {
+                *s = self.near.len() as u32;
+            }
+            self.near.len() - 1
+        } else {
+            slot as usize - 1
+        };
+        // The place was made above, or was there.
+        #[allow(clippy::indexing_slicing)]
+        &mut self.near[k]
+    }
+
+    /// What bounds the stock in the bucket of cell (`i`, `j`), if anything
+    /// was ever said to.
+    fn near(&self, i: usize, j: usize) -> Option<&Near> {
+        let at = (j >> BUCKET) * self.across + (i >> BUCKET);
+        let slot = self.slots.get(at).copied().unwrap_or(0);
+        (slot as usize).checked_sub(1).and_then(|k| self.near.get(k))
+    }
+
+    /// The state of cell (`i`, `j`): empty outside the grid.
+    #[inline]
+    #[allow(clippy::cast_sign_loss)]
+    fn state(&self, i: i64, j: i64) -> Cell {
+        if i < 0 || j < 0 {
+            return Cell::Empty;
+        }
+        let (i, j) = (i as usize, j as usize);
+        if i >= self.full.nx || j >= self.full.ny {
+            return Cell::Empty;
+        }
+        let at = j * self.full.stride + i / 64;
+        let bit = 1u64 << (i % 64);
+        if self.full.words.get(at).is_some_and(|w| w & bit != 0) {
+            Cell::Full
+        } else if self.mixed.words.get(at).is_some_and(|w| w & bit != 0) {
+            Cell::Mixed
+        } else {
+            Cell::Empty
+        }
+    }
+
+    /// Whether `p` is in the stock, asked of what bounds it near: the
+    /// region's edge, where it comes near, and each sweep.
+    fn exactly(&self, p: DVec2, near: Option<&Near>) -> bool {
+        let Some(near) = near else {
+            return true;
+        };
+        (!near.edge || self.region.contains(p))
+            && near.moves.iter().all(|&m| {
+                self.moves
+                    .get(m as usize)
+                    .is_none_or(|m| segment_distance2(p, m.a, m.b) >= m.inside2)
+            })
+    }
+
+    /// Whether stock stands at `p`.
+    #[allow(clippy::cast_possible_truncation)]
+    pub(super) fn stands(&self, p: DVec2) -> bool {
+        let u = (p - self.full.lo) * self.full.inv;
+        if !u.is_finite() {
+            return false;
+        }
+        let (i, j) = (u.x.floor() as i64, u.y.floor() as i64);
+        match self.state(i, j) {
+            Cell::Empty => false,
+            Cell::Full => true,
+            #[allow(clippy::cast_sign_loss)]
+            Cell::Mixed => self.exactly(p, self.near(i as usize, j as usize)),
+        }
+    }
+
+    /// Take what a tool `r` in radius sweeps from `a` to `b` out of the
+    /// stock: what that made of the cells.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    pub(super) fn sweep(&mut self, a: DVec2, b: DVec2, r: f64) -> Swept {
+        let mut swept = Swept::default();
+        if !(a.is_finite() && b.is_finite() && r > 0.0 && r.is_finite()) {
+            return swept;
+        }
+        let (lo, h, inv) = (self.full.lo, self.full.h, self.full.inv);
+        let (nx, ny) = (self.full.nx, self.full.ny);
+        let first = ((a.y.min(b.y) - r - lo.y) * inv).floor().max(0.0);
+        let last = ((a.y.max(b.y) + r - lo.y) * inv).floor().min(ny as f64 - 1.0);
+        if last < first || nx == 0 {
+            return swept;
+        }
+        let (first, last) = (first as usize, last as usize);
+        let side = (b - a).try_normalize().map(|d| d.perp() * r);
+        let r2 = r * r;
+        // The sweep along a line of the grid at height `y`: from where to
+        // where, if it reaches it.
+        let chord = |y: f64| -> Option<(f64, f64)> {
+            let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+            for c in [a, b] {
+                let dy = y - c.y;
+                if dy * dy < r2 {
+                    let w = (r2 - dy * dy).sqrt();
+                    x0 = x0.min(c.x - w);
+                    x1 = x1.max(c.x + w);
+                }
+            }
+            if let Some(side) = side {
+                for off in [side, -side] {
+                    let (p, q) = (a + off, b + off);
+                    if (p.y > y) != (q.y > y) {
+                        let x = p.x + (y - p.y) / (q.y - p.y) * (q.x - p.x);
+                        x0 = x0.min(x);
+                        x1 = x1.max(x);
+                    }
+                }
+            }
+            (x0 <= x1).then_some((x0, x1))
+        };
+        // Its furthest left and right, and the heights it is so far at.
+        let heights = |least: bool| {
+            #[allow(clippy::float_cmp)]
+            if a.x == b.x {
+                (a.y.min(b.y), a.y.max(b.y))
+            } else if (a.x < b.x) == least {
+                (a.y, a.y)
+            } else {
+                (b.y, b.y)
+            }
+        };
+        let (left, left_at) = (a.x.min(b.x) - r, heights(true));
+        let (right, right_at) = (a.x.max(b.x) + r, heights(false));
+        let id = self.moves.len() as u32;
+        let mut noted = false;
+        let col = |x: f64| ((x - lo.x) * inv).floor().clamp(0.0, nx as f64) as usize;
+        let mut lower = chord(lo.y + first as f64 * h);
+        for j in first..=last {
+            let (y0, y1) = (lo.y + j as f64 * h, lo.y + (j + 1) as f64 * h);
+            let upper = chord(y1);
+            // Every cell of the row it touches: it is round, so from the
+            // least to the most of where it is anywhere in the row.
+            let (mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY);
+            for c in [lower, upper].into_iter().flatten() {
+                x0 = x0.min(c.0);
+                x1 = x1.max(c.1);
+            }
+            if left_at.1 >= y0 && left_at.0 <= y1 {
+                x0 = x0.min(left);
+            }
+            if right_at.1 >= y0 && right_at.0 <= y1 {
+                x1 = x1.max(right);
+            }
+            if x0 <= x1 {
+                let (o0, o1) = (col(x0), (col(x1) + 1).min(nx));
+                // The cells wholly in it: those between where it is along
+                // both the row's lines.
+                let (i0, i1) = match (lower, upper) {
+                    (Some(l), Some(u)) => {
+                        let i0 = ((l.0.max(u.0) - lo.x) * inv).ceil().clamp(0.0, nx as f64);
+                        let i1 = ((l.1.min(u.1) - lo.x) * inv).floor().clamp(0.0, nx as f64);
+                        let (i0, i1) = (i0 as usize, i1 as usize);
+                        if i0 < i1 {
+                            (i0.clamp(o0, o1), i1.clamp(o0, o1))
+                        } else {
+                            (o1, o1)
+                        }
+                    }
+                    _ => (o1, o1),
+                };
+                if i0 < i1 {
+                    self.empty(j, i0, i1, &mut swept);
+                }
+                for (e0, e1) in [(o0, i0.min(o1)), (i1.max(o0), o1)] {
+                    if e0 < e1 && self.touch(j, e0, e1, id, &mut swept) {
+                        noted = true;
+                    }
+                }
+            }
+            lower = upper;
+        }
+        if noted {
+            let inside = r * (1.0 - EDGE);
+            self.moves.push(Move {
+                a,
+                b,
+                r,
+                inside2: inside * inside,
+            });
+        }
+        swept
+    }
+
+    /// Each word of a row that holds any of the cells `i0..i1`, with the
+    /// mask of those it holds.
+    #[inline]
+    fn words(i0: usize, i1: usize) -> impl Iterator<Item = (usize, u64)> {
+        let (w0, w1) = (i0 / 64, (i1 - 1) / 64);
+        (w0..=w1).map(move |w| {
+            let from = if w == w0 { i0 % 64 } else { 0 };
+            let to = if w == w1 { (i1 - 1) % 64 + 1 } else { 64 };
+            #[allow(clippy::cast_possible_truncation)]
+            (w, low((to - from) as u32) << from)
+        })
+    }
+
+    /// Make the cells `i0..i1` of row `j` empty.
+    fn empty(&mut self, j: usize, i0: usize, i1: usize, swept: &mut Swept) {
+        let base = j * self.full.stride;
+        for (w, m) in Self::words(i0, i1) {
+            if let (Some(f), Some(x)) = (
+                self.full.words.get_mut(base + w),
+                self.mixed.words.get_mut(base + w),
+            ) {
+                swept.full += u64::from((*f & m).count_ones());
+                swept.mixed += u64::from((*x & m).count_ones());
+                *f &= !m;
+                *x &= !m;
+            }
+        }
+    }
+
+    /// Make mixed the cells `i0..i1` of row `j` that are not empty, the edge
+    /// of move `id`'s sweep crossing them: whether any was not.
+    fn touch(&mut self, j: usize, i0: usize, i1: usize, id: u32, swept: &mut Swept) -> bool {
+        let base = j * self.full.stride;
+        let mut any = false;
+        for (w, m) in Self::words(i0, i1) {
+            let (Some(f), Some(x)) = (
+                self.full.words.get_mut(base + w),
+                self.mixed.words.get_mut(base + w),
+            ) else {
+                continue;
+            };
+            let mut stands = (*f | *x) & m;
+            if stands == 0 {
+                continue;
+            }
+            any = true;
+            swept.touched += u64::from((*f & m).count_ones());
+            *x |= *f & m;
+            *f &= !m;
+            // Each bucket with one of them, once.
+            let span = (1u64 << BUCKET) - 1;
+            while stands != 0 {
+                let k = stands.trailing_zeros() as usize;
+                let from = k & !(span as usize);
+                stands &= !(low(1 << BUCKET) << from);
+                let near = self.near_mut((w * 64 + from) >> BUCKET, j >> BUCKET);
+                if near.moves.last() != Some(&id) {
+                    near.moves.push(id);
+                }
+            }
+        }
+        any
+    }
+
+    /// The arcs of the circle about `centre` of `radius` that stand in
+    /// stock; with `ahead`, a unit vector, only of the half of it ahead of
+    /// its middle going that way, which is all a tool going that way cuts
+    /// with: the half behind is in what the move to there sweeps.
+    pub(super) fn arcs(&self, centre: DVec2, radius: f64, ahead: Option<DVec2>) -> Engaged {
+        self.arcs_after(centre, radius, ahead, &[], 0.0)
+    }
+
+    /// [`LevelStock::arcs`], of the stock as it would stand were a tool
+    /// `swept` in radius to go along `trail` first: for trying a way before
+    /// it is cut.
+    pub(super) fn arcs_after(
+        &self,
+        centre: DVec2,
+        radius: f64,
+        ahead: Option<DVec2>,
+        trail: &[DVec2],
+        swept: f64,
+    ) -> Engaged {
+        if !(centre.is_finite() && radius.is_finite() && radius > 0.0) {
+            return Engaged::default();
+        }
+        let (from, sweep) = match ahead {
+            Some(h) => (h.to_angle() - FRAC_PI_2, PI),
+            None => (-PI, TAU),
+        };
+        let mut walk = Walk {
+            stock: self,
+            centre,
+            radius,
+            c: (centre - self.full.lo) * self.full.inv,
+            r: radius * self.full.inv,
+            state: Cell::Empty,
+            since: from,
+            piece: (from, from),
+            buckets: Vec::new(),
+            arcs: Vec::new(),
+            trail,
+            swept,
+        };
+        // A quarter of the circle at a time: along one, it goes one way
+        // across and one way up.
+        let end = from + sweep;
+        let mut a = from;
+        while a < end {
+            let mut q = (a / FRAC_PI_2).floor();
+            if (q + 1.0) * FRAC_PI_2 <= a {
+                q += 1.0;
+            }
+            let b = ((q + 1.0) * FRAC_PI_2).min(end);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            walk.quarter(a, b, q.rem_euclid(4.0) as usize);
+            a = b;
+        }
+        walk.turn(Cell::Empty, end);
+        let mut arcs = walk.arcs;
+        // An arc through where the walk began is one arc.
+        if ahead.is_none()
+            && arcs.len() > 1
+            && let (Some(&first), Some(&last)) = (arcs.first(), arcs.last())
+            && (first.0 - from).abs() < 1e-12
+            && (last.0 + last.1 - end).abs() < 1e-12
+        {
+            arcs.pop();
+            if let Some(f) = arcs.first_mut() {
+                *f = (last.0, last.1 + first.1);
+            }
+        }
+        for arc in &mut arcs {
+            arc.0 = arc.0.rem_euclid(TAU);
+        }
+        Engaged::from_arcs(arcs)
+    }
+
+    /// The cells whose middles are in stock, as bits: the full ones, and
+    /// each mixed one whose middle is, asked exactly.
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn middles(&self) -> Bits {
+        let mut bits = self.full.clone();
+        let stride = self.full.stride;
+        for (at, &word) in self.mixed.words.iter().enumerate() {
+            let mut word = word;
+            let (j, w) = (at / stride.max(1), at % stride.max(1));
+            while word != 0 {
+                let k = word.trailing_zeros() as usize;
+                word &= word - 1;
+                let i = w * 64 + k;
+                if self.exactly(self.full.middle(i, j), self.near(i, j))
+                    && let Some(out) = bits.words.get_mut(at)
+                {
+                    *out |= 1u64 << k;
+                }
+            }
+        }
+        bits
+    }
+
+    /// How many cells are full, and how many mixed.
+    pub(super) fn cells(&self) -> (u64, u64) {
+        (self.full.count(), self.mixed.count())
+    }
+
+    /// How many moves it holds, and how many places in its buckets' lists.
+    pub(super) fn held(&self) -> (usize, usize) {
+        (
+            self.moves.len(),
+            self.near.iter().map(|n| n.moves.len()).sum(),
+        )
+    }
+}
+
+/// A walk round a circle's cells, finding its arcs in stock.
+struct Walk<'a> {
+    stock: &'a LevelStock,
+    /// The circle, in millimetres, and in cells from the grid's corner.
+    centre: DVec2,
+    radius: f64,
+    c: DVec2,
+    r: f64,
+    /// The state of the cells it is in a run of, and the angle the run
+    /// began at.
+    state: Cell,
+    since: f64,
+    /// The quarter being walked: the angles it is from and to.
+    piece: (f64, f64),
+    /// The buckets of a mixed run's cells.
+    buckets: Vec<(usize, usize)>,
+    arcs: Vec<(f64, f64)>,
+    /// A trail a tool `swept` in radius is to have gone along first.
+    trail: &'a [DVec2],
+    swept: f64,
+}
+
+/// Where a walk came into a row: at an angle, or at a point, in cells.
+#[derive(Clone, Copy)]
+enum Came {
+    At(f64),
+    Through(DVec2),
+}
+
+impl Walk<'_> {
+    /// Walk the circle from angle `a` to `b`, both in quarter `q` of it,
+    /// counted from +X counter-clockwise.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    fn quarter(&mut self, a: f64, b: f64, q: usize) {
+        self.piece = (a, b);
+        let (c, r) = (self.c, self.r);
+        let start = c + DVec2::from_angle(a) * r;
+        let end = c + DVec2::from_angle(b) * r;
+        // Right of the middle, and above it; and which way it goes up.
+        let right = q == 0 || q == 3;
+        let upper = q == 0 || q == 1;
+        let up: i64 = if right { 1 } else { -1 };
+        let (mut j, last) = (start.y.floor() as i64, end.y.floor() as i64);
+        let mut came = Came::At(a);
+        let mut x_in = start.x;
+        loop {
+            let done = if up > 0 { j >= last } else { j <= last };
+            let (x_out, line) = if done {
+                (end.x, None)
+            } else {
+                let y = if up > 0 { (j + 1) as f64 } else { j as f64 };
+                let dy = y - c.y;
+                let w = (r * r - dy * dy).max(0.0).sqrt();
+                (if right { c.x + w } else { c.x - w }, Some(y))
+            };
+            self.row(j, x_in, x_out, came, upper);
+            let Some(y) = line else {
+                break;
+            };
+            came = Came::Through(DVec2::new(x_out, y));
+            x_in = x_out;
+            j += up;
+        }
+    }
+
+    /// The angle of a point of the circle, in cells, within the quarter
+    /// being walked.
+    fn angle(&self, p: DVec2) -> f64 {
+        let (a, b) = self.piece;
+        let d = ((p - self.c).to_angle() - a + 1e-9).rem_euclid(TAU) - 1e-9;
+        a + d.clamp(0.0, b - a)
+    }
+
+    /// Walk the cells of row `j` from where the circle is at `x_in` across
+    /// to `x_out`, having come into it at `came`.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    fn row(&mut self, j: i64, x_in: f64, x_out: f64, came: Came, upper: bool) {
+        let came_at = |walk: &Self| match came {
+            Came::At(a) => a,
+            Came::Through(p) => walk.angle(p),
+        };
+        let (ia, ib) = (x_in.floor() as i64, x_out.floor() as i64);
+        let (least, most) = (ia.min(ib), ia.max(ib));
+        // A row all full or all empty, a word at a time.
+        if most - least < 64 && j >= 0 {
+            #[allow(clippy::cast_sign_loss)]
+            let (n, row) = ((most - least + 1) as u32, j as usize);
+            let m = low(n);
+            let full = self.stock.full.row_word(row, least) & m;
+            let mixed = self.stock.mixed.row_word(row, least) & m;
+            let all = if full == m {
+                Some(Cell::Full)
+            } else if full == 0 && mixed == 0 {
+                Some(Cell::Empty)
+            } else {
+                None
+            };
+            if let Some(state) = all {
+                if state != self.state {
+                    let at = came_at(self);
+                    self.turn(state, at);
+                }
+                return;
+            }
+        }
+        let step = if ib >= ia { 1 } else { -1 };
+        let mut i = ia;
+        loop {
+            let state = self.stock.state(i, j);
+            if state != self.state {
+                let at = if i == ia {
+                    came_at(self)
+                } else {
+                    // Across the line between the cell before and this one.
+                    let x = if step > 0 { i as f64 } else { (i + 1) as f64 };
+                    let dx = x - self.c.x;
+                    let w = (self.r * self.r - dx * dx).max(0.0).sqrt();
+                    let y = if upper { self.c.y + w } else { self.c.y - w };
+                    self.angle(DVec2::new(x, y))
+                };
+                self.turn(state, at);
+            }
+            if state == Cell::Mixed {
+                #[allow(clippy::cast_sign_loss)]
+                let bucket = ((i as usize) >> BUCKET, (j as usize) >> BUCKET);
+                if self.buckets.last() != Some(&bucket) {
+                    self.buckets.push(bucket);
+                }
+            }
+            if i == ib {
+                break;
+            }
+            i += step;
+        }
+    }
+
+    /// The run of cells in one state ends at angle `at`, and one of cells
+    /// in `state` begins.
+    fn turn(&mut self, state: Cell, at: f64) {
+        match self.state {
+            Cell::Empty => {}
+            Cell::Full if self.trail.len() < 2 => self.keep(self.since, at),
+            Cell::Full | Cell::Mixed => self.cut(self.since, at),
+        }
+        self.state = state;
+        self.since = at;
+        self.buckets.clear();
+    }
+
+    /// The arc from angle `a` to `b` is in stock.
+    fn keep(&mut self, a: f64, b: f64) {
+        if b <= a {
+            return;
+        }
+        match self.arcs.last_mut() {
+            Some(last) if (last.0 + last.1 - a).abs() < 1e-12 => last.1 += b - a,
+            _ => self.arcs.push((a, b - a)),
+        }
+    }
+
+    /// The parts of the arc from angle `a` to `b`, through mixed cells, that
+    /// are in stock: cut where the circle crosses the edge of a sweep or of
+    /// the region near those cells, each part between kept as its middle is
+    /// in stock.
+    fn cut(&mut self, a: f64, b: f64) {
+        if b - a <= 1e-13 {
+            return;
+        }
+        let stock = self.stock;
+        self.buckets.sort_unstable();
+        self.buckets.dedup();
+        let mut edge = false;
+        let mut ids: Vec<u32> = Vec::new();
+        for &(i, j) in &self.buckets {
+            let slot = stock.slots.get(j * stock.across + i).copied().unwrap_or(0);
+            if let Some(near) = (slot as usize).checked_sub(1).and_then(|k| stock.near.get(k)) {
+                edge |= near.edge;
+                ids.extend_from_slice(&near.moves);
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        // The sweeps that may bound the stock here: those of the cells'
+        // buckets, and the trail's.
+        let inside = self.swept * (1.0 - EDGE);
+        let moves: Vec<Move> = ids
+            .iter()
+            .filter_map(|&m| stock.moves.get(m as usize).copied())
+            .chain(self.trail.windows(2).filter_map(|w| match w {
+                &[a, b] => Some(Move {
+                    a,
+                    b,
+                    r: self.swept,
+                    inside2: inside * inside,
+                }),
+                _ => None,
+            }))
+            .collect();
+        let (centre, radius) = (self.centre, self.radius);
+        let at = |angle: f64| centre + DVec2::from_angle(angle) * radius;
+        let mut raw: Vec<f64> = Vec::new();
+        for m in &moves {
+            sweep_cuts(centre, radius, m.a, m.b, m.r, &mut raw);
+        }
+        if edge {
+            // The edges near the arc: within the box of its ends, grown by
+            // how far it bows out between them.
+            let (p, q) = (at(a), at(b));
+            let bow = DVec2::splat(radius * (1.0 - (0.5 * (b - a)).cos()) + 1e-9);
+            stock
+                .region
+                .edges_in(p.min(q) - bow, p.max(q) + bow, &mut |e, f| {
+                    segment_cuts(centre, radius, e, f, &mut raw);
+                });
+        }
+        let mut cuts = vec![a, b];
+        for angle in raw {
+            let d = (angle - a).rem_euclid(TAU);
+            if d > 0.0 && d < b - a {
+                cuts.push(a + d);
+            }
+        }
+        cuts.sort_by(f64::total_cmp);
+        let stands = |p: DVec2| {
+            (!edge || stock.region.contains(p))
+                && moves
+                    .iter()
+                    .all(|m| segment_distance2(p, m.a, m.b) >= m.inside2)
+        };
+        for pair in cuts.windows(2) {
+            if let &[x, y] = pair
+                && y - x > 1e-13
+                && stands(at(0.5 * (x + y)))
+            {
+                self.keep(x, y);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::cast_precision_loss,
+    clippy::float_cmp
+)]
+mod tests {
+    use super::*;
+    use camcraft_geom::engagement::engaged;
+
+    /// A number from `seed`, from nought up to one, and the seed moved on.
+    fn next(seed: &mut u64) -> f64 {
+        *seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (*seed >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// An L of stock, and a path cut through it.
+    fn cut(seed: &mut u64, h: f64, r: f64) -> (LevelStock, Region, Vec<Vec<DVec2>>) {
+        let outline = vec![
+            DVec2::new(0.0, 0.0),
+            DVec2::new(30.0, 0.0),
+            DVec2::new(30.0, 12.3),
+            DVec2::new(14.1, 12.3),
+            DVec2::new(11.7, 25.0),
+            DVec2::new(0.0, 25.0),
+        ];
+        let region = Region::union_of(&[Contour::new(outline).unwrap()]).unwrap();
+        let mut stock = LevelStock::of(&region, h);
+        let mut trails = Vec::new();
+        for _ in 0..6 {
+            let mut at = DVec2::new(next(seed) * 34.0 - 2.0, next(seed) * 29.0 - 2.0);
+            let mut heading = next(seed) * TAU;
+            let mut trail = vec![at];
+            stock.sweep(at, at, r);
+            for _ in 0..40 {
+                heading += (next(seed) - 0.5) * 0.8;
+                let to = at + DVec2::from_angle(heading) * (0.05 + next(seed) * 0.9);
+                stock.sweep(at, to, r);
+                trail.push(to);
+                at = to;
+            }
+            trails.push(trail);
+        }
+        (stock, region, trails)
+    }
+
+    /// Whether `p` is in the region and outside every trail's sweep, asked
+    /// of them all.
+    fn stands(region: &Region, trails: &[Vec<DVec2>], r: f64, p: DVec2) -> bool {
+        let inside = (r * (1.0 - EDGE)).powi(2);
+        region.contains(p)
+            && trails.iter().all(|t| {
+                t.windows(2)
+                    .all(|w| segment_distance2(p, w[0], w[1]) >= inside)
+            })
+    }
+
+    #[test]
+    fn a_full_cell_is_all_stock_and_an_empty_one_none() {
+        let (h, r) = (0.11, 2.0);
+        let mut seed = 7;
+        let (stock, region, trails) = cut(&mut seed, h, r);
+        let (full, mixed) = stock.cells();
+        assert!(full > 1000 && mixed > 100, "{full} full, {mixed} mixed");
+        let (nx, ny) = (stock.full.nx as i64, stock.full.ny as i64);
+        let (mut fulls, mut empties) = (0, 0);
+        for _ in 0..200_000 {
+            let u = DVec2::new(next(&mut seed) * nx as f64, next(&mut seed) * ny as f64);
+            let p = stock.full.lo + u * h;
+            let exact = stands(&region, &trails, r, p);
+            match stock.state(u.x.floor() as i64, u.y.floor() as i64) {
+                Cell::Full => {
+                    fulls += 1;
+                    assert!(exact, "a full cell holds {p}, which is not stock");
+                }
+                Cell::Empty => {
+                    empties += 1;
+                    assert!(!exact, "an empty cell holds {p}, which is stock");
+                }
+                Cell::Mixed => {}
+            }
+            assert_eq!(stock.stands(p), exact, "at {p}");
+        }
+        assert!(fulls > 10_000 && empties > 10_000);
+    }
+
+    #[test]
+    fn the_arcs_are_those_of_the_region_less_the_sweeps() {
+        let (h, r) = (0.11, 2.0);
+        let mut seed = 11;
+        let (stock, region, trails) = cut(&mut seed, h, r);
+        // Asked of everything: each trail's sweep taken off the arcs in the
+        // region, a part kept where its middle stands.
+        let whole = |c: DVec2, radius: f64| {
+            let mut cuts = Vec::new();
+            for (a, b) in region.rings().iter().flat_map(Contour::edges) {
+                segment_cuts(c, radius, a, b, &mut cuts);
+            }
+            for t in &trails {
+                for w in t.windows(2) {
+                    sweep_cuts(c, radius, w[0], w[1], r, &mut cuts);
+                }
+            }
+            let mut cuts: Vec<f64> = cuts.into_iter().map(|a| a.rem_euclid(TAU)).collect();
+            cuts.push(0.0);
+            cuts.push(TAU);
+            cuts.sort_by(f64::total_cmp);
+            let mut arcs = Vec::new();
+            for w in cuts.windows(2) {
+                let mid = c + DVec2::from_angle(0.5 * (w[0] + w[1])) * radius;
+                if w[1] > w[0] && stands(&region, &trails, r, mid) {
+                    arcs.push((w[0], w[1] - w[0]));
+                }
+            }
+            Engaged::from_arcs(arcs)
+        };
+        let mut some = 0;
+        for k in 0..4000 {
+            let c = DVec2::new(next(&mut seed) * 36.0 - 3.0, next(&mut seed) * 31.0 - 3.0);
+            let radius = if k % 3 == 0 { 0.3 + next(&mut seed) * 3.0 } else { r };
+            let heading = DVec2::from_angle(next(&mut seed) * TAU);
+            let want = whole(c, radius);
+            let got = stock.arcs(c, radius, None);
+            assert!(
+                (got.angle() - want.angle()).abs() < 1e-7,
+                "about {c} of {radius}: {} for {}\n{got:?}\n{want:?}",
+                got.angle(),
+                want.angle()
+            );
+            assert!((got.width(heading, radius) - want.width(heading, radius)).abs() < 1e-7);
+            let (right, left) = got.sides(heading);
+            let (r0, l0) = want.sides(heading);
+            assert!((right - r0).abs() < 1e-7 && (left - l0).abs() < 1e-7);
+            // Ahead only: the same width, and the half of the angle ahead.
+            let ahead = stock.arcs(c, radius, Some(heading));
+            assert!(
+                (ahead.width(heading, radius) - want.width(heading, radius)).abs() < 1e-7,
+                "ahead about {c}: {} for {}",
+                ahead.width(heading, radius),
+                want.width(heading, radius)
+            );
+            some += usize::from(want.angle() > 0.0 && want.angle() < TAU);
+        }
+        assert!(some > 500, "{some} circles part in stock");
+    }
+
+    #[test]
+    fn a_circle_that_is_the_edge_of_its_own_sweep_reads_what_is_past_it() {
+        // As a trail that ends at the circle's middle does.
+        let region = Region::rectangle(DVec2::new(0.0, 0.0), DVec2::new(20.0, 10.0));
+        let mut stock = LevelStock::of(&region, 0.1);
+        let (r, a, b) = (2.0, DVec2::new(-3.0, 4.0), DVec2::new(6.0, 5.0));
+        stock.sweep(a, a, r);
+        stock.sweep(a, b, r);
+        let want = engaged(b, r, &region, &[a, b], r);
+        let got = stock.arcs(b, r, None);
+        assert!(want.angle() > 3.0);
+        assert!((got.angle() - want.angle()).abs() < 1e-7, "{got:?}\n{want:?}");
+        let heading = (b - a).normalize();
+        assert!((got.width(heading, r) - want.width(heading, r)).abs() < 1e-7);
+        let ahead = stock.arcs(b, r, Some(heading));
+        assert!((ahead.angle() - want.angle()).abs() < 1e-7, "{ahead:?}\n{want:?}");
+    }
+
+    #[test]
+    fn asked_after_a_trail_it_is_as_if_the_trail_were_swept() {
+        let (h, r) = (0.11, 2.0);
+        let mut seed = 5;
+        let (stock, _, _) = cut(&mut seed, h, r);
+        for _ in 0..40 {
+            let mut at = DVec2::new(next(&mut seed) * 30.0, next(&mut seed) * 25.0);
+            let mut trail = vec![at];
+            let mut cut = stock.clone();
+            cut.sweep(at, at, r);
+            for _ in 0..5 {
+                let to = at + DVec2::from_angle(next(&mut seed) * TAU) * (0.2 + next(&mut seed));
+                cut.sweep(at, to, r);
+                trail.push(to);
+                at = to;
+            }
+            for _ in 0..50 {
+                let c = at + DVec2::new(next(&mut seed) - 0.5, next(&mut seed) - 0.5) * 6.0;
+                let heading = DVec2::from_angle(next(&mut seed) * TAU);
+                let want = cut.arcs(c, r, None);
+                let got = stock.arcs_after(c, r, None, &trail, r);
+                assert!(
+                    (got.angle() - want.angle()).abs() < 1e-7,
+                    "about {c}: {} for {}",
+                    got.angle(),
+                    want.angle()
+                );
+                assert!((got.width(heading, r) - want.width(heading, r)).abs() < 1e-7);
+            }
+        }
+    }
+
+    #[test]
+    fn the_middles_are_the_cells_whose_middles_stand() {
+        let (h, r) = (0.11, 2.0);
+        let mut seed = 3;
+        let (stock, region, trails) = cut(&mut seed, h, r);
+        let bits = stock.middles();
+        let (nx, ny) = bits.dims();
+        for j in 0..ny {
+            for i in 0..nx {
+                let p = bits.middle(i, j);
+                assert_eq!(bits.stands(i, j), stands(&region, &trails, r, p), "at {p}");
+            }
+        }
+    }
+}

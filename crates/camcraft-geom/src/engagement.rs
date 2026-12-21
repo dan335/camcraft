@@ -37,6 +37,12 @@ pub struct Engaged {
 }
 
 impl Engaged {
+    /// These arcs, each its start angle and its counter-clockwise sweep:
+    /// for one who finds them another way than [`engaged`] does.
+    pub fn from_arcs(arcs: Vec<(f64, f64)>) -> Self {
+        Self { arcs }
+    }
+
     /// The arcs, each its start angle and its counter-clockwise sweep.
     pub fn arcs(&self) -> &[(f64, f64)] {
         &self.arcs
@@ -298,6 +304,44 @@ fn near_trail(p: DVec2, trail: &[DVec2], swept: f64) -> bool {
     trail
         .windows(2)
         .any(|w| matches!(w, [a, b] if segment_distance2(p, *a, *b) < limit2))
+}
+
+/// Angles at which the circle about `c` of radius `r` crosses the edge of
+/// what a tool `swept` in radius sweeps along `a`–`b`, and perhaps others on
+/// the two discs' edges inside the sweep: each end's circle, and the two
+/// sides between them. Where the circle is itself the edge of the disc at
+/// an end, it meets the sweep where the sides run into it, square to the
+/// segment.
+pub fn sweep_cuts(c: DVec2, r: f64, a: DVec2, b: DVec2, swept: f64, out: &mut Vec<f64>) {
+    let same = |p: DVec2| {
+        p.distance_squared(c) <= (r * 1e-9).powi(2) && (r - swept).abs() <= r * 1e-9
+    };
+    let d = (b - a).try_normalize();
+    for (p, away) in [(a, d), (b, d.map(|d| -d))] {
+        if same(p) {
+            if let Some(d) = away {
+                out.push(d.to_angle() + FRAC_PI_2);
+                out.push(d.to_angle() - FRAC_PI_2);
+            }
+        } else {
+            circle_circle(c, r, p, swept, out);
+        }
+        if d.is_none() {
+            return;
+        }
+    }
+    if let Some(d) = d {
+        let side = d.perp() * swept;
+        for off in [side, -side] {
+            circle_line_within(c, r, a + off, b + off, out);
+        }
+    }
+}
+
+/// Angles at which the circle about `c` of radius `r` crosses the segment
+/// `a`–`b`.
+pub fn segment_cuts(c: DVec2, r: f64, a: DVec2, b: DVec2, out: &mut Vec<f64>) {
+    circle_segment(c, r, a, b, out);
 }
 
 /// Angles at which the circle crosses the segment `a`–`b`.

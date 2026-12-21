@@ -56,7 +56,11 @@ fn clear_level(
     Clearing::cut_level(
         (z, z.max(0.0)),
         allowed,
-        (Bits::of(uncut, p.pitch), None),
+        (
+            Bits::of(uncut, p.pitch),
+            None,
+            level_stock(uncut, allowed, p).unwrap(),
+        ),
         p,
         None,
         Approach::default(),
@@ -895,7 +899,11 @@ fn by_area_a_level_comes_to_each_area_where_it_was_last() {
     let cut = Clearing::cut_level(
         (-6.0, 0.0),
         &allowed,
-        (Bits::of(&material, level.pitch), None),
+        (
+            Bits::of(&material, level.pitch),
+            None,
+            level_stock(&material, &allowed, &level).unwrap(),
+        ),
         &level,
         Some(a),
         approach(),
@@ -934,7 +942,11 @@ fn a_level_starts_nearest_where_the_tool_is() {
         let cut = Clearing::cut_level(
             (-6.0, 0.0),
             &allowed,
-            (Bits::of(&block, level.pitch), None),
+            (
+                Bits::of(&block, level.pitch),
+                None,
+                level_stock(&block, &allowed, &level).unwrap(),
+            ),
             &level,
             from,
             Approach::default(),

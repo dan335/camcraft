@@ -20,15 +20,6 @@ use glam::DVec2;
 /// starts, has already cleared.
 pub(super) const AHEAD_CELLS: f64 = 0.75;
 
-/// How many samples the ring has to a cell of the tool's width: two, so a
-/// cell is not stepped over.
-const SAMPLES_A_CELL: f64 = 2.0;
-
-/// Every so many'th sample of the ring is read first, and those between
-/// only where two of them differ: stock narrower than this many samples
-/// across the ring may go unseen, which is under two cells.
-const COARSE: usize = 4;
-
 /// Where a grid of cells lies.
 #[derive(Debug, Clone, Copy)]
 struct Frame {
@@ -47,105 +38,14 @@ struct Frame {
 pub(super) struct Bits {
     frame: Frame,
     /// The frame's, beside the bits, as every read asks them.
-    lo: DVec2,
-    h: f64,
-    inv: f64,
-    nx: usize,
-    ny: usize,
+    pub(super) lo: DVec2,
+    pub(super) h: f64,
+    pub(super) inv: f64,
+    pub(super) nx: usize,
+    pub(super) ny: usize,
     /// Words in a row.
-    stride: usize,
-    words: Vec<u64>,
-}
-
-/// The ring a tool's edge is read on: the half ahead of its middle, a hair
-/// outside it, at places evenly spaced across the way it goes.
-#[derive(Debug, Clone)]
-pub(super) struct Ring {
-    /// Each sample's place from the tool's middle, in cells: along the way
-    /// it goes, and to its left.
-    along: Vec<f64>,
-    left: Vec<f64>,
-    /// The angle from the way it goes up to each sample's near edge, from
-    /// the right: one more than the samples.
-    angle: Vec<f64>,
-    /// How far apart the samples are across the way it goes, in millimetres.
-    apart: f64,
-    /// How far outside the tool's edge the ring is, in millimetres.
-    ahead: f64,
-    /// The angle at each end of the ring that lies beside the tool, past its
-    /// edge: stock there stands clear of it.
-    beside: f64,
-}
-
-/// What a ring read: the stock the tool's edge meets going a way.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub(super) struct Reading {
-    /// The width of the cut square to the way it goes (decision 0073).
-    pub(super) width: f64,
-    /// The angle of the edge in stock right of the way it goes, and left.
-    pub(super) right: f64,
-    pub(super) left: f64,
-    /// The largest share of the chip load a tooth takes
-    /// (`Engaged::lead`): the cosine of the angle in stock nearest straight
-    /// ahead.
-    pub(super) lead: f64,
-    /// How many of the ring's samples are in stock right of the way it
-    /// goes, and left.
-    pub(super) on_right: usize,
-    pub(super) on_left: usize,
-}
-
-impl Ring {
-    /// The ring of a tool `radius` in radius over cells `h` on a side.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
-    pub(super) fn new(radius: f64, h: f64) -> Self {
-        Self::ahead_by(radius, h, AHEAD_CELLS)
-    }
-
-    /// The ring of a tool `radius` in radius over cells `h` on a side, so
-    /// many `cells` outside its edge.
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
-    pub(super) fn ahead_by(radius: f64, h: f64, cells: f64) -> Self {
-        let ahead = cells * h;
-        let ring = radius + ahead;
-        // A whole number of coarse strides, so the last sample is one of
-        // those read first.
-        let n = ((2.0 * ring / h * SAMPLES_A_CELL / COARSE as f64).ceil() as usize).max(2) * COARSE;
-        let apart = 2.0 * ring / n as f64;
-        let mut along = Vec::with_capacity(n);
-        let mut left = Vec::with_capacity(n);
-        let mut angle = Vec::with_capacity(n + 1);
-        for i in 0..=n {
-            let edge = (-ring + apart * i as f64) / ring;
-            angle.push(edge.clamp(-1.0, 1.0).asin());
-            if i < n {
-                let y = -ring + apart * (i as f64 + 0.5);
-                left.push(y / h);
-                along.push((ring * ring - y * y).max(0.0).sqrt() / h);
-            }
-        }
-        Self {
-            along,
-            left,
-            angle,
-            apart,
-            ahead,
-            beside: std::f64::consts::FRAC_PI_2 - (radius / ring).clamp(-1.0, 1.0).asin(),
-        }
-    }
-
-    /// How finely a width is read, in millimetres: a sample.
-    pub(super) fn resolution(&self) -> f64 {
-        self.apart
-    }
+    pub(super) stride: usize,
+    pub(super) words: Vec<u64>,
 }
 
 impl Frame {
@@ -242,6 +142,14 @@ impl Bits {
             ny,
             stride,
             words: vec![0; stride * ny],
+        }
+    }
+
+    /// Bits over the same cells, none set.
+    pub(super) fn blank(&self) -> Self {
+        Self {
+            words: vec![0; self.words.len()],
+            ..*self
         }
     }
 
@@ -367,7 +275,7 @@ impl Bits {
     }
 
     /// Set the cells `i0..i1` of row `j`.
-    fn set_span(&mut self, j: usize, i0: usize, i1: usize) {
+    pub(super) fn set_span(&mut self, j: usize, i0: usize, i1: usize) {
         self.span(j, i0, i1, |w, m| {
             *w |= m;
         });
@@ -375,7 +283,7 @@ impl Bits {
 
     /// Each word of row `j` that holds any of the cells `i0..i1`, with the
     /// mask of those it holds.
-    fn span(&mut self, j: usize, i0: usize, i1: usize, mut each: impl FnMut(&mut u64, u64)) {
+    pub(super) fn span(&mut self, j: usize, i0: usize, i1: usize, mut each: impl FnMut(&mut u64, u64)) {
         let i1 = i1.min(self.nx);
         if j >= self.ny || i0 >= i1 {
             return;
@@ -432,7 +340,7 @@ impl Bits {
     /// The 64 cells of row `j` from cell `from` on, as a word, the first its
     /// lowest bit: none where there is no cell.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    fn row_word(&self, j: usize, from: i64) -> u64 {
+    pub(super) fn row_word(&self, j: usize, from: i64) -> u64 {
         if j >= self.ny {
             return 0;
         }
@@ -574,103 +482,6 @@ impl Bits {
     /// How many cells of stock stand in all.
     pub(super) fn count(&self) -> u64 {
         self.words.iter().map(|w| u64::from(w.count_ones())).sum()
-    }
-
-    /// What the tool's edge meets with its middle at `centre`, going along
-    /// `heading`, a unit vector: read on `ring`, a hair outside the edge,
-    /// every few samples and between them only where two differ.
-    pub(super) fn read(&self, ring: &Ring, centre: DVec2, heading: DVec2) -> Reading {
-        let c = (centre - self.lo) * self.inv;
-        let (ux, uy) = (heading.x, heading.y);
-        let n = ring.along.len();
-        let sample = |i: usize| -> bool {
-            let (Some(&f), Some(&l)) = (ring.along.get(i), ring.left.get(i)) else {
-                return false;
-            };
-            self.at_cells(c.x + f * ux - l * uy, c.y + f * uy + l * ux)
-        };
-        // The samples in stock, as stretches of them: each from its first to
-        // one past its last.
-        let mut reading = Reading::default();
-        let mut count = 0usize;
-        let half = n / 2;
-        let angle = |i: usize| ring.angle.get(i).copied().unwrap_or(0.0);
-        let mut close = |from: usize, to: usize, reading: &mut Reading| {
-            count += to - from;
-            // Right of the way it goes is the first half of the samples;
-            // what reaches an end of the ring stands beside the tool there,
-            // clear of its edge.
-            if from < half {
-                reading.on_right += to.min(half) - from;
-                let right = angle(to.min(half)) - angle(from);
-                reading.right += if from == 0 {
-                    (right - ring.beside).max(0.0)
-                } else {
-                    right
-                };
-            }
-            if to > half {
-                reading.on_left += to - from.max(half);
-                let left = angle(to) - angle(from.max(half));
-                reading.left += if to == n {
-                    (left - ring.beside).max(0.0)
-                } else {
-                    left
-                };
-            }
-            // Straight ahead inside it, or the nearer of its ends.
-            let lead = if from <= half && to > half {
-                1.0
-            } else if to <= half {
-                angle(to).cos()
-            } else {
-                angle(from).cos()
-            };
-            reading.lead = reading.lead.max(lead);
-        };
-        let mut open: Option<usize> = None;
-        let mut last = sample(0);
-        if last {
-            open = Some(0);
-        }
-        let first = last;
-        let mut i = 0;
-        while i + 1 < n {
-            let next = (i + COARSE).min(n - 1);
-            let there = sample(next);
-            if there == last {
-                i = next;
-                continue;
-            }
-            // Between two that differ: each in turn.
-            for k in i + 1..=next {
-                let now = if k == next { there } else { sample(k) };
-                if now != last {
-                    match open.take() {
-                        Some(from) => close(from, k, &mut reading),
-                        None => open = Some(k),
-                    }
-                    last = now;
-                }
-            }
-            i = next;
-        }
-        if let Some(from) = open {
-            close(from, n, &mut reading);
-        }
-        // Stock that reaches an end of the ring stands beside the tool, past
-        // its edge by what the ring is outside it: that much is not the
-        // tool's to cut.
-        #[allow(clippy::cast_precision_loss)]
-        let mut width = ring.apart * count as f64;
-        if first {
-            width -= ring.ahead;
-        }
-        if last {
-            width -= ring.ahead;
-        }
-        reading.width = width.max(0.0);
-        reading
     }
 
     /// The stock in the box from `lo` to `hi` as a region: traced round the
@@ -878,53 +689,6 @@ mod tests {
 
     /// A side cut reads as wide as it is deep, a slot the tool's width, and
     /// nothing reads nothing: each to within a cell.
-    #[test]
-    fn the_ring_reads_the_width_of_cut() {
-        let (r, h) = (3.0, 3.0 / 48.0);
-        let ring = Ring::new(r, h);
-        // Stock below y = 10, the tool going along +X with it on its right,
-        // `ae` deep: its middle at y = 10 + r - ae. Its own disc where it
-        // stands is cut first, as a step's start is.
-        for ae in [0.3, 1.0, 2.0, 2.9] {
-            for slant in [0.0_f64, 0.2, 0.7, 1.3] {
-                let dir = DVec2::from_angle(slant);
-                let normal = dir.perp();
-                // The wall through the origin along `dir`, stock on its right.
-                let wall = Region::new(vec![
-                    Contour::new(vec![
-                        dir * -40.0,
-                        dir * 40.0,
-                        dir * 40.0 - normal * 40.0,
-                        dir * -40.0 - normal * 40.0,
-                    ])
-                    .unwrap(),
-                ]);
-                let mut bits = Bits::of(&wall, h);
-                let at = normal * (r - ae) + dir * 3.3;
-                bits.clear_swept(at - dir * 20.0, at, r);
-                let next = at + dir * 0.4;
-                let read = bits.read(&ring, next, dir);
-                assert!(
-                    (read.width - ae).abs() < h,
-                    "side cut {ae} deep at {slant}: read {}",
-                    read.width
-                );
-                assert!(read.left < 1e-9, "nothing on the left: {}", read.left);
-                assert!(read.right > 0.0);
-            }
-        }
-        // A slot: stock all round.
-        let mut bits = block(DVec2::splat(-30.0), DVec2::splat(30.0), h);
-        bits.clear_swept(DVec2::new(-10.0, 0.0), DVec2::ZERO, r);
-        let read = bits.read(&ring, DVec2::new(0.4, 0.0), DVec2::X);
-        assert!((read.width - 2.0 * r).abs() < h, "slot: {}", read.width);
-        assert!((read.lead - 1.0).abs() < 1e-9);
-        // Air.
-        let bits = Bits::new(DVec2::splat(-30.0), DVec2::splat(30.0), h);
-        assert_eq!(bits.read(&ring, DVec2::ZERO, DVec2::X), Reading::default());
-    }
-
-    /// The bits traced back to a region cover what they covered, to a cell.
     #[test]
     fn traced_back_it_is_the_same_stock() {
         let h = 0.1;
