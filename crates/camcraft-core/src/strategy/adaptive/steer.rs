@@ -30,6 +30,15 @@ const HARDER_AWAY: [f64; 3] = [-1.5 * MAX_TURN, -2.0 * MAX_TURN, -3.0 * MAX_TURN
 /// is kept within: off the ends.
 const KEPT_WITHIN: (f64, f64) = (0.2, 0.8);
 
+/// How many cells past a step's end its width of cut is counted over, with
+/// the step itself.
+pub(super) const COUNT_PAST_CELLS: f64 = 3.0;
+
+/// How many cells of width the count of a step's cut may be out by: the
+/// limit is held that much under, so that the bits' error never decides
+/// whether a step is over it.
+pub(super) const COUNT_ERROR_CELLS: f64 = 2.0;
+
 /// Whether every point of the segment `a`–`b` is further than `distance` from
 /// `region`, its edges indexed, and outside it: only the edges near the
 /// segment are asked, the same answer as asking them all.
@@ -181,7 +190,20 @@ fn choose_seen(
         }
         let e = w.bits.read(w.ring, next, dir);
         let total = e.right + e.left;
-        let wide = e.width;
+        // The width of the cut is the stock the move newly clears over how
+        // far it goes (decision 0073: the material a millimetre gone takes):
+        // counted in the bits along the move and a few cells on the same
+        // way, so that a step shorter than a few cells reads more than the
+        // one row of cells it crosses, and what stands just past its end is
+        // seen before the tool is in it. The ring, a hair outside the tool's
+        // edge, reads the same where the stock runs past the tool, but too
+        // wide where the stock wraps round it: a wall beside the edge, within
+        // the hair, counts as cut.
+        let past = COUNT_PAST_CELLS * w.bits.pitch();
+        #[allow(clippy::cast_precision_loss)]
+        let wide = w.bits.count_swept(at, next + dir * past, p.radius) as f64
+            * w.bits.cell_area()
+            / (length + past);
         let (right, left) = (e.right, e.left);
         let (with, against) = match side {
             Side::Right => (right, left),
@@ -193,7 +215,7 @@ fn choose_seen(
             note(&|t| t.wrong_way += 1);
             return None;
         }
-        if wide > p.wide(p.limit) {
+        if wide > p.wide(p.limit) - COUNT_ERROR_CELLS * w.bits.pitch() {
             note(&|t| t.over_limit = true);
         }
         Some(Step {
@@ -210,7 +232,7 @@ fn choose_seen(
     // arc deep takes: a plain side cut is steered as it was.
     let band = p.band();
     let (target, under, over) = band;
-    let limit = p.wide(p.limit);
+    let limit = p.wide(p.limit) - COUNT_ERROR_CELLS * w.bits.pitch();
     let straight = eval(0.0);
     let g0 = load(&straight);
     if g0 >= under && g0 <= over {
