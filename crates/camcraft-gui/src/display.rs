@@ -28,6 +28,7 @@ use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text, section_label};
 use crate::view::scene::Scene;
 use crate::view::shading::ColorBy;
+use crate::view::viewport::OutlineKind;
 
 /// What the button says.
 pub const DISPLAY: &str = "Display";
@@ -189,17 +190,30 @@ fn card(
 
 /// What is drawn of `state`, showing `what`, and how.
 fn contents(ui: &mut egui::Ui, state: &mut SetupState, what: What) {
-    let view = &mut state.view;
     match what {
         What::Layout => {
+            let tabs = has_tabs(state);
+            let view = &mut state.view;
             choice::toggle(ui, &mut view.view.stock, "stocks' outline").help(&app::SHOW_STOCKS);
+            if tabs {
+                choice::toggle(ui, &mut view.view.tabs, "tabs").help(&app::SHOW_TABS);
+            }
             choice::toggle(ui, &mut view.view.origin, "zero").help(&app::SHOW_ZERO);
         }
         What::Model => {
-            choice::toggle(ui, &mut view.view.origin, "zero").help(&app::SHOW_ZERO);
+            choice::toggle(ui, &mut state.view.view.origin, "zero").help(&app::SHOW_ZERO);
         }
         What::Setup { on } => setup(ui, state, on),
     }
+}
+
+/// Whether tabs are drawn for `state`: only then is there a box for them,
+/// as a box that shows nothing says nothing.
+fn has_tabs(state: &SetupState) -> bool {
+    state
+        .ready
+        .as_ref()
+        .is_some_and(|l| l.outline.iter().any(|o| o.kind == OutlineKind::Tab))
 }
 
 /// What is drawn of a setup, Simulate `on` or off, and how.
@@ -211,9 +225,13 @@ fn setup(ui: &mut egui::Ui, state: &mut SetupState, on: bool) {
         .as_ref()
         .and_then(|l| l.prepared.as_ref().ok())
         .is_some_and(|p| !p.fixtures.is_empty());
+    let tabs = has_tabs(state);
     let view = &mut state.view;
     choice::toggle(ui, &mut view.looks.of_mut(look).part, "part").help(&app::SHOW_PART);
     choice::toggle(ui, &mut view.view.stock, "stock outline").help(&app::SHOW_STOCK);
+    if tabs {
+        choice::toggle(ui, &mut view.view.tabs, "tabs").help(&app::SHOW_TABS);
+    }
     choice::toggle(ui, &mut view.view.origin, "work zero").help(&app::SHOW_WORK_ZERO);
     // Only for a setup with some: a box that shows nothing says nothing.
     if has_fixtures {

@@ -162,6 +162,8 @@ pub struct View {
     pub origin: bool,
     /// Draw the setup's fixtures, and the outlines of their clearances.
     pub fixtures: bool,
+    /// Draw the layout's tabs.
+    pub tabs: bool,
     /// Bit per role, in [`theme::ROLES`] order.
     pub roles: u32,
     /// Bit per operation, from zero. Operations past 32 are always shown.
@@ -184,6 +186,7 @@ impl Default for View {
             stock: false,
             origin: true,
             fixtures: true,
+            tabs: true,
             roles: u32::MAX,
             ops: u32::MAX,
             only: None,

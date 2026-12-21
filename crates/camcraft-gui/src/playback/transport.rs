@@ -234,11 +234,13 @@ pub fn keys(ctx: &egui::Context, doc: &mut Document) {
         let plain = |k| i.key_pressed(k) && !i.modifiers.command;
         (plain(egui::Key::Space), plain(egui::Key::M))
     });
-    if m {
+    // Neither switches it on where it would show nothing new (the button
+    // cannot be pressed then either).
+    if m && doc.can_simulate() {
         doc.simulate(!doc.simulating());
     }
     let was = doc.simulating();
-    if space && !was {
+    if space && !was && doc.can_simulate() {
         doc.simulate(true);
     }
     let Some(name) = doc.shown_setup().map(str::to_string) else {

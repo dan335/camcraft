@@ -350,6 +350,7 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
             origin: view.view.origin,
             // Standing on the table whatever is shown of the stock.
             fixtures: view.view.fixtures,
+            tabs: view.view.tabs,
             roles: if show_paths { view.view.roles } else { 0 },
             ops,
             only,

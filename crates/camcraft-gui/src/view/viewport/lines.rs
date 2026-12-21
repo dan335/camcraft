@@ -34,6 +34,8 @@ enum ShownWith {
     Origin,
     /// With the fixtures, likewise.
     Fixtures,
+    /// With the tabs, likewise.
+    Tabs,
     /// Always, whenever there is one to draw.
     Always,
 }
@@ -160,7 +162,7 @@ const LINE_KINDS: [LineKind; 23] = [
     // edges and would be lost in its thin lines.
     LineKind {
         width: WIDE,
-        ..ticked(OutlineKind::Tab, theme::MATERIAL, ShownWith::Stock)
+        ..ticked(OutlineKind::Tab, theme::MATERIAL, ShownWith::Tabs)
     },
     // How near a fixture any move may come, with the fixtures.
     ticked(OutlineKind::Fixture, theme::FIXTURE, ShownWith::Fixtures),
@@ -265,8 +267,8 @@ fn wide_shades() -> u32 {
 }
 
 /// A bit for each kind of line `view` shows: the move roles it shows, the
-/// stock's outline, the work zero's axes and the fixtures' clearances as
-/// ticked, and the rest always.
+/// stock's outline, the work zero's axes, the fixtures' clearances and the
+/// tabs as ticked, and the rest always.
 pub(super) fn kinds_shown(view: &View) -> u32 {
     let roles = view.roles & ((1 << MOVE_KINDS) - 1);
     numbered().fold(roles, |mask, (i, k)| {
@@ -274,6 +276,7 @@ pub(super) fn kinds_shown(view: &View) -> u32 {
             ShownWith::Stock => view.stock,
             ShownWith::Origin => view.origin,
             ShownWith::Fixtures => view.fixtures,
+            ShownWith::Tabs => view.tabs,
             ShownWith::Always => true,
         };
         if on { mask | (1 << i) } else { mask }

@@ -1255,7 +1255,10 @@ pub fn lit_button(
             }
             (plain, lit::unlit(&p, ground))
         };
-        let shade = if response.is_pointer_button_down_on() {
+        let shade = if !ui.is_enabled() {
+            // It cannot be pressed: no hover or press shows on it.
+            None
+        } else if response.is_pointer_button_down_on() {
             Some(p.press_overlay())
         } else if response.hovered() {
             Some(p.hover_overlay())

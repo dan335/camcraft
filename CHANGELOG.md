@@ -6,6 +6,20 @@ the same notes at more length.
 
 ## Unreleased
 
+**Simulate can be pressed only when it does something.** With nothing
+generated for the setup shown, or a model or a layout shown, switching
+Simulate on changed nothing in the view. The switch is now greyed out
+then, and M and Space don't switch it on either. Once on, it can always
+be switched off.
+
+**Tabs can be hidden in the view.** The Display panel has a *tabs* box,
+shown where the layout has tabs. Tabs used to be drawn only with the
+stock's outline; now they have their own box, on at first, so the stock
+can be shown without them.
+
+**The Tabs section is shorter.** The note under it on how tabs are
+placed and cut round is gone.
+
 **Turn a block over onto dowel pins.** A setup that turns the block over
 can now be lined up on two dowel pins instead of by its edges: choose
 *Dowel pins* under *Locate by* on its Position tab. The setup it starts

@@ -167,6 +167,7 @@ fn what_shows_is_what_is_ticked() {
         stock: false,
         origin: true,
         fixtures: false,
+        tabs: false,
         ..View::default()
     };
     let shown = kinds_shown(&view);
@@ -174,7 +175,7 @@ fn what_shows_is_what_is_ticked() {
     assert_eq!(shown & bit(OutlineKind::Stock), 0);
     assert_eq!(shown & bit(OutlineKind::Fixture), 0);
     assert_eq!(shown & bit(OutlineKind::Pin), 0, "with the fixtures");
-    assert_eq!(shown & bit(OutlineKind::Tab), 0, "with the stock");
+    assert_eq!(shown & bit(OutlineKind::Tab), 0, "as ticked");
     assert_ne!(shown & bit(OutlineKind::AxisY), 0);
     for o in [
         OutlineKind::Selected,
@@ -186,8 +187,29 @@ fn what_shows_is_what_is_ticked() {
     let all = kinds_shown(&View {
         stock: true,
         fixtures: true,
+        tabs: true,
         ..view
     });
+    assert_eq!(
+        kinds_shown(&View { tabs: true, ..view }) & bit(OutlineKind::Stock),
+        0,
+        "the tabs alone, the stock's outline off"
+    );
+    assert_ne!(
+        kinds_shown(&View {
+            stock: true,
+            ..view
+        }) & bit(OutlineKind::Stock),
+        0
+    );
+    assert_eq!(
+        kinds_shown(&View {
+            stock: true,
+            ..view
+        }) & bit(OutlineKind::Tab),
+        0,
+        "the stock's outline without the tabs"
+    );
     assert_ne!(all & bit(OutlineKind::Stock), 0);
     assert_ne!(all & bit(OutlineKind::Tab), 0);
     assert_ne!(all & bit(OutlineKind::Fixture), 0);

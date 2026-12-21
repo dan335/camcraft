@@ -7211,6 +7211,48 @@ fn display_text_apart(h: &mut Harness<'_, App>, what: &str) {
     );
 }
 
+/// The Display panel of a setup whose layout has tabs: a *tabs* box,
+/// apart from the stock's outline, that hides them and shows them again.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn display_tabs_box() {
+    use crate::document::Selection;
+    use crate::view::viewport::OutlineKind;
+    let mut h = harness();
+    let ctx = h.ctx.clone();
+    h.state_mut()
+        .open_job(&ctx, repo("fixtures/jobs/grain-walls.camcraft"));
+    settle(&mut h);
+    h.state_mut()
+        .select_for_snapshot(Selection::Setup("top".into()));
+    settle(&mut h);
+    let tabs = |h: &mut Harness<'_, App>| {
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let state = doc.setups.get_mut("top").unwrap();
+        let drawn = state
+            .ready
+            .as_ref()
+            .is_some_and(|l| l.outline.iter().any(|o| o.kind == OutlineKind::Tab));
+        (drawn, state.view.view.tabs, state.view.view.stock)
+    };
+    assert_eq!(
+        tabs(&mut h),
+        (true, true, true),
+        "drawn, the box on, the stock's outline on"
+    );
+    h.get_by_label(crate::display::DISPLAY).click();
+    h.run_steps(3);
+    shoot(&mut h, "display_tabs_on");
+    h.get_by_label("tabs").click();
+    h.run_steps(3);
+    assert_eq!(
+        tabs(&mut h),
+        (true, false, true),
+        "the stock's outline shown, the tabs hidden"
+    );
+    shoot(&mut h, "display_tabs_off");
+}
+
 /// The view's Display panel ([decision 0093], stage 4), on the example job:
 /// shut and open, for the setup as designed, coloured by depth with the
 /// legend left in the corner when shut, simulated with the cut stock

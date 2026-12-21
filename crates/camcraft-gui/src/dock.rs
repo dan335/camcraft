@@ -264,12 +264,18 @@ fn line(
         |ui| {
             // A button that stays lit while it is on, as Display's is: it
             // is what the view shows, not a setting of the job.
+            // It takes a click only where it would change the view: on, or
+            // with a generated run of the setup shown to play.
             let on = doc.simulating();
             let ground = theme::egui_color(theme::surface_1());
-            if widgets::lit_button(ui, on, "Simulate", theme::TEXT_BASE, Some(ground))
-                .help(&app::SIMULATE)
-                .clicked()
-            {
+            let clicked = ui
+                .add_enabled_ui(doc.can_simulate(), |ui| {
+                    widgets::lit_button(ui, on, "Simulate", theme::TEXT_BASE, Some(ground))
+                        .help(&app::SIMULATE)
+                        .clicked()
+                })
+                .inner;
+            if clicked {
                 doc.simulate(!on);
             }
             ui.add_space(theme::SPACE_3);

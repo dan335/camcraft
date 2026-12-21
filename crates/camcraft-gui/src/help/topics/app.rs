@@ -32,7 +32,7 @@ topics! {
     CAPTION: "What the view shows",
         "The name of what the view shows. Selecting the job or a group leaves the view as it is. Click the name to select it again.";
     SIMULATE: "Simulate",
-        "Shows each setup cut up to its playhead, with the cutter, and the timeline in the dock. It is for the whole job. M switches it, and Space plays.";
+        "Shows the setup cut up to its playhead, with the cutter and the timeline. It works once the setup is generated, for the whole job. M switches it; Space plays.";
     DISPLAY: "Display",
         "What the view draws and how. When the panel is closed, a legend stays while the toolpaths or the cut stock are coloured by something you can read.";
     SHOW_STOCKS: "Stocks' outline",
@@ -47,6 +47,8 @@ topics! {
         "Shows where the setup's X0 Y0 Z0 is.";
     SHOW_FIXTURES: "Fixtures",
         "Shows the setup's clamps, screws and vises, each with an outline round it as far out as its clearance.";
+    SHOW_TABS: "Tabs",
+        "Shows the layout's tabs, where the run will leave them.";
     SHOW_CUTTER: "Cutter",
         "Shows the tool at the playhead.";
     SHOW_TOOLPATHS: "Toolpaths",

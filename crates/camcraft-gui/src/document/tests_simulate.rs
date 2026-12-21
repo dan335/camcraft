@@ -288,8 +288,8 @@ fn press(ctx: &egui::Context, doc: &mut Document, key: egui::Key) {
     out.textures_delta.clear();
 }
 
-/// M switches Simulate, whatever is shown; Space plays and pauses,
-/// switching Simulate on first where it was off.
+/// M switches Simulate; Space plays and pauses, switching Simulate on first
+/// where it was off. Neither switches it on where nothing generated is shown.
 #[test]
 fn m_switches_simulate_and_space_plays() {
     let ctx = egui::Context::default();
@@ -306,8 +306,37 @@ fn m_switches_simulate_and_space_plays() {
     assert!(!doc.setups["top"].view.transport.playing, "and pauses");
     assert!(doc.simulating());
 
-    // A model shown: M still switches.
+    // A model shown: M still switches it off, but not on again.
     doc.select(Selection::Model(doc.job.models[0].name.clone()));
     press(&ctx, &mut doc, egui::Key::M);
     assert!(!doc.simulating());
+    press(&ctx, &mut doc, egui::Key::M);
+    assert!(!doc.simulating(), "a model has nothing to simulate");
+    press(&ctx, &mut doc, egui::Key::Space);
+    assert!(!doc.simulating(), "nor does Space switch it on");
+}
+
+/// Simulate can be switched on only where it would show a cut: the setup
+/// shown generated, its run laid out as the setup is now. Nothing generated,
+/// or a model or a layout shown, it can't; once on, it can always be
+/// switched off.
+#[test]
+fn simulate_can_be_switched_on_only_with_a_run_to_show() {
+    let (mut none, _) = quick_example();
+    none.select(Selection::Setup("top".into()));
+    assert!(!none.can_simulate(), "nothing generated");
+
+    let mut doc = generated();
+    assert!(doc.can_simulate(), "generated");
+    for s in [
+        Selection::Model(doc.job.models[0].name.clone()),
+        Selection::Layout(doc.job.layouts[0].name.clone()),
+    ] {
+        doc.select(s.clone());
+        assert!(!doc.can_simulate(), "{s:?} has no run");
+    }
+    doc.select(Selection::Setup("top".into()));
+    doc.simulate(true);
+    doc.select(Selection::Model(doc.job.models[0].name.clone()));
+    assert!(doc.can_simulate(), "on, it can be switched off");
 }

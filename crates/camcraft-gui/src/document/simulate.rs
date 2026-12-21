@@ -6,13 +6,25 @@
 //! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
 use super::{Document, Selection};
-use crate::playback::transport;
+use crate::playback::{playing_back, transport};
 use crate::view::scene::Playhead;
 
 impl Document {
     /// Whether the job is simulated.
     pub fn simulating(&self) -> bool {
         self.simulate
+    }
+
+    /// Whether switching Simulate does anything now: it is on, so it can be
+    /// switched off, or the setup shown has a run laid out as the setup is
+    /// now, so there is a cut to show. With nothing generated, or a model or
+    /// a layout shown, switching it on would change nothing in the view.
+    pub fn can_simulate(&self) -> bool {
+        self.simulate
+            || self
+                .shown_setup()
+                .and_then(|name| self.setups.get(name))
+                .is_some_and(|state| playing_back(state, true))
     }
 
     /// Simulate the job, or no longer: off, the setup shown stops playing,

@@ -652,8 +652,9 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   ([jobs](jobs.md#a-job-file)): shape, width, height (from the lowest
   stock left where each stands), spacing round each outline, and whether
   holes and windows get them too. The view draws each tab's edges, wide
-  and in the stock's grey, with the stock, in every setup holding the
-  layout and with the layout shown alone. They appear once the model's
+  and in the stock's grey, in every setup holding the layout and with the
+  layout shown alone. The *tabs* box in the Display panel hides them,
+  apart from the stock's outline. They appear once the model's
   outline seen from above is worked out, off the window, as they are placed
   round it. Each is drawn standing on the block as the setup starts; where
   an earlier setup cut round the model part way from the other side, the
@@ -1590,8 +1591,8 @@ view at that corner, taking no room from it; it is shut again by the same
 button, and whether it is open is kept on this computer
 ([decision 0093](decisions/0093-what-is-shown.md)). It holds what is drawn
 in the view and how, for what the view shows, and nothing else. For a setup:
-the part, the stock's outline, the work zero, the fixtures where the setup
-has some, the toolpaths, what they are coloured by with its legend, and the
+the part, the stock's outline, the tabs where its layout has some, the work
+zero, the fixtures where the setup has some, the toolpaths, what they are coloured by with its legend, and the
 kinds of move, each with its count and a box to hide it; simulating, also
 the cutter, each operation's toolpaths with its count, and how the cut stock
 is coloured, *stock* or *compare*, with its legend. For a layout shown
@@ -1617,7 +1618,11 @@ has toggles by kind of move and by operation. Selecting an operation takes the p
 to its end, unless it already stands in it, so what an operation leaves is
 seen by selecting it. Simulating needs a run laid out as the setup is now:
 until there is one, the view shows the setup as designed and the dock says
-why, Simulate staying on.
+why, Simulate staying on. While Simulate is off, the switch can't be
+pressed until the setup shown has such a run, as it would change nothing
+in the view. M and Space don't switch it on then either. A model or a
+layout shown has no run, so the switch can't be pressed while one is
+shown with Simulate off.
 
 **An edit never switches Simulate off.** A change to an operation cuts the
 run back to the operations before it: what they cut stays in view and the

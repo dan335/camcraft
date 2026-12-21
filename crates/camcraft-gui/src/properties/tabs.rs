@@ -14,7 +14,7 @@ use crate::help::topics::layout as topics;
 use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
-use crate::ui::widgets::{self, hint};
+use crate::ui::widgets;
 
 /// Layout `name`'s tabs: a box to leave them, and their shape and size.
 pub(super) fn rows(ui: &mut egui::Ui, doc: &mut Document, m: Measure, name: &str) {
@@ -69,12 +69,6 @@ pub(super) fn rows(ui: &mut egui::Ui, doc: &mut Document, m: Measure, name: &str
                 choice::toggle(ui, &mut t.openings, "round holes and windows too");
             });
         });
-        hint(
-            ui,
-            "Tabs are spaced evenly round each model's outline, seen from above, and stand up \
-             from the lowest stock left there. Clearing cuts go round them, and the other cuts, \
-             except drilling, go over them.",
-        );
     }
     d.apply(layout);
 }
