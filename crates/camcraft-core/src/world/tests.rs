@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;

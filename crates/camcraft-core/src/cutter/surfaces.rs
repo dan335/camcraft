@@ -86,8 +86,7 @@ impl Kept for Groups {
         self.0
             .iter()
             .map(|g| {
-                let mesh = g.mesh.vertices().len() * size_of::<DVec3>()
-                    + g.mesh.len() * size_of::<[u32; 3]>();
+                let mesh = size_of_val(g.mesh.vertices()) + g.mesh.len() * size_of::<[u32; 3]>();
                 mesh + g.mesh.len() * 96 + g.said.len()
             })
             .sum()
