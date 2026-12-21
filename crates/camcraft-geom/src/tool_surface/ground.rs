@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use super::polygon::{Polygon, cut, cut_ring, one_ring, sides_of};
 use super::{Along, Change, Faces, ToolSurface, Vertex};
 use crate::surface::{Origin, SurfaceMesh};
+use crate::timer::{Span, Timer};
 use crate::trigrid::TriSurface;
 
 impl ToolSurface {
@@ -33,24 +34,34 @@ impl ToolSurface {
     /// And whether each of its nodes is of the flank beside the part: a
     /// vertex of the surface as [`ToolSurface::flank`] says, a crossing where
     /// both ends of its side are.
+    ///
+    /// Its phases are timed on `timer`, each call of `find` as a piece of
+    /// `crossings` (decision 0126).
     pub fn ground_and_flank(
         &self,
         classes: &[u32],
         ground: impl Fn(u32) -> bool + Sync,
         off_part: u32,
         find: impl Fn(&Change) -> Option<DVec3> + Sync,
+        timer: &Timer,
     ) -> (SurfaceMesh, Vec<bool>) {
         let class_of = |n: u32| classes.get(n as usize).copied().unwrap_or(off_part);
         let is_ground = |n: u32| ground(class_of(n));
-        let (sides, found) = self.crossings(is_ground, class_of, find);
+        let crossing_span = timer.start("crossings");
+        let (sides, found) = self.crossings(is_ground, class_of, find, &crossing_span);
+        crossing_span.end();
         let Vertices {
             places,
             origin,
             class,
             flank,
             crossing,
-        } = self.with_crossings((&sides, &found), (is_ground, class_of), off_part);
-        let (corners, whole, slots) = self.pieces(is_ground, &crossing, &places);
+        } = timer.time("vertices", || {
+            self.with_crossings((&sides, &found), (is_ground, class_of), off_part)
+        });
+        let (corners, whole, slots) =
+            timer.time("pieces", || self.pieces(is_ground, &crossing, &places));
+        let _mesh = timer.start("mesh");
         let mesh = SurfaceMesh::of_pieces(
             crate::surface::Pieces {
                 places,
@@ -75,6 +86,7 @@ impl ToolSurface {
         is_ground: impl Fn(u32) -> bool + Sync,
         class_of: impl Fn(u32) -> u32 + Sync,
         find: impl Fn(&Change) -> Option<DVec3> + Sync,
+        timed: &Span,
     ) -> (Vec<(u32, u32)>, Vec<DVec3>) {
         let mut sides: Vec<(u32, u32)> = Vec::new();
         let mut seen: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
@@ -87,19 +99,22 @@ impl ToolSurface {
         }
         let found: Vec<DVec3> = sides
             .par_iter()
-            .map(|&(a, b)| {
-                let (g, o) = if is_ground(a) { (a, b) } else { (b, a) };
-                let (pg, po) = (
-                    self.point(g).unwrap_or(DVec3::NAN),
-                    self.point(o).unwrap_or(DVec3::NAN),
-                );
-                let change = Change {
-                    ground: (g, pg, class_of(g)),
-                    other: (o, po, class_of(o)),
-                    along: self.along(g, o),
-                };
-                find(&change).unwrap_or(pg)
-            })
+            .map_init(
+                || timed.pieces(),
+                |pieces, &(a, b)| {
+                    let (g, o) = if is_ground(a) { (a, b) } else { (b, a) };
+                    let (pg, po) = (
+                        self.point(g).unwrap_or(DVec3::NAN),
+                        self.point(o).unwrap_or(DVec3::NAN),
+                    );
+                    let change = Change {
+                        ground: (g, pg, class_of(g)),
+                        other: (o, po, class_of(o)),
+                        along: self.along(g, o),
+                    };
+                    pieces.time(|| find(&change)).unwrap_or(pg)
+                },
+            )
             .collect();
         (sides, found)
     }

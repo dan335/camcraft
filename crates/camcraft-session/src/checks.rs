@@ -37,6 +37,7 @@ use camcraft_core::strategy::GroundFaults;
 use camcraft_core::strategy::grain_finish::{GrainFinishReport, Refused};
 use camcraft_core::strategy::lay::LayReport;
 use camcraft_core::strategy::spiral_3d::{Saying, Spiral3dReport};
+use camcraft_geom::timer::Timer;
 use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
 use glam::DVec3;
 use rayon::prelude::*;
@@ -213,7 +214,8 @@ impl Finding {
 /// for each in order ([`Worked::all`]); `verify` is the simulator's verdict on
 /// the material, with the places it found left over the part, judged by
 /// `verify_budget` below it and `leftover_limit` above it; `model_warnings`
-/// are the models' own, reported as they are.
+/// are the models' own, reported as they are. The checks that take longest,
+/// CC112 among them, are metered on `timer` (decision 0126).
 #[allow(clippy::too_many_arguments)]
 pub fn check(
     job: &Job,
@@ -224,7 +226,13 @@ pub fn check(
     verify: (&VerifyReport, &[LeftoverPlace]),
     (verify_budget, leftover_limit): (f64, f64),
     model_warnings: &[String],
+    timer: &Timer,
 ) -> Checks {
+    let (cc111, cc112, cc117) = (
+        timer.meter("CC111"),
+        timer.meter("CC112"),
+        timer.meter("CC117"),
+    );
     debug_assert_eq!(operations.len(), worked.len(), "one worked out for each");
     // Every length a finding says is in the job's unit.
     let u = Lengths(job.unit);
@@ -287,16 +295,18 @@ pub fn check(
             ));
             // CC112, and CC226 where it was to leave stock.
             if let Some(spec) = spec {
-                findings.extend(part_kept(job, spec, op, meant.as_ref(), (prepared, bodies)));
+                findings.extend(
+                    cc112.time(|| part_kept(job, spec, op, meant.as_ref(), (prepared, bodies))),
+                );
             }
             // CC111, where it keeps clear of some of the part.
             if let Some(spec) = spec.filter(|s| s.surfaces.avoids_any()) {
-                findings.push(clearances_kept(job, spec, op, (prepared, bodies)));
+                findings.push(cc111.time(|| clearances_kept(job, spec, op, (prepared, bodies))));
             }
             // CC117, where the setup has fixtures, and CC249, what they made
             // it leave.
             if !fixtures.is_empty() {
-                findings.push(crate::fixtures::kept(job, spec, op, &fixtures));
+                findings.push(cc117.time(|| crate::fixtures::kept(job, spec, op, &fixtures)));
             }
             findings.extend(crate::fixtures::left(op, u));
             if let (Some(name), Some(planned)) = (moving, &worked.planned) {

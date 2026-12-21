@@ -231,6 +231,7 @@ pub fn finished_waterline(
     widths.push((0.0, seat));
     let (levels, worked) = found_at(reach, &widths, area, params)?;
     report.levels = levels.len() as u64;
+    let _writing = params.watch.timer().start("write");
 
     // Each level's passes, off the walls and at them, each with the piece of
     // the footprint it is in. The rings counted are the walls'.
@@ -527,6 +528,9 @@ fn found_at(
         return Ok((levels, Vec::new()));
     }
 
+    // Timed as the stages `reach` and `levels` (decision 0126).
+    let timer = params.watch.timer();
+    let reaching = timer.start("reach");
     // Where the tool may not be at each, all at once: the shadows are built
     // once, from the top down.
     let forbidden = reach.forbidden_all(&levels)?;
@@ -555,119 +559,132 @@ fn found_at(
     // follow, only stretches of the part's walls to leave out, each pass
     // ending where its tool's edge meets a clearance.
     let fixtures = reach.fixtures_all(&levels)?;
+    reaching.end();
 
     // Each level's passes, in parallel.
     let share = share(1, levels.len());
+    let levelling = timer.start("levels");
     let worked: Vec<Result<Vec<Level>, StrategyError>> = levels
         .par_iter()
         .zip(&forbidden)
         .enumerate()
         .map(|(i, (&z, region))| {
-            params.watch.check()?;
-            let kept_out;
-            let within = match fixtures.as_ref().and_then(|f| f.get(i)) {
-                Some(kept) if !kept.region().is_empty() => {
-                    kept_out = kept.outside(&within)?;
-                    &kept_out
-                }
-                _ => &within,
-            };
-            let mut groups = Vec::with_capacity(widths.len());
-            for &(off, seat) in widths {
-                // Off the walls, the region grown by as much, which the tool grown
-                // by it may not be in.
-                let grown;
-                let region = if off > 0.0 {
-                    grown = region.offset(off, params.tolerance);
-                    &grown
-                } else {
-                    region
+            levelling.busy(|| {
+                params.watch.check()?;
+                let kept_out;
+                let within = match fixtures.as_ref().and_then(|f| f.get(i)) {
+                    Some(kept) if !kept.region().is_empty() => {
+                        kept_out = kept.outside(&within)?;
+                        &kept_out
+                    }
+                    _ => &within,
                 };
-                let pitch = (seat.tool().max_radius() / 2.0).max(params.tolerance);
-                let mut level = Level::default();
-                for ring in region.rings() {
-                    let island = island_of(ring.points(), &footprint, off);
-                    let mut stretches = Vec::new();
-                    for (points, closed) in near.clip_lines(&[(ring.points().to_vec(), true)])? {
-                        // Thinned first: the region's rings carry every facet of
-                        // the part's shadow, and each point costs a dozen drops.
-                        // Pulling puts back what the part needs between.
-                        let points = simplify(&points, closed, thin);
-                        let pulled = pull(seat, (&points, closed), z, reach_by, params.tolerance);
-                        level.pulled += pulled.pulled;
-                        level.unpulled += pulled.unpulled;
-                        let points = simplify(&pulled.points, closed, thin);
-                        stretches.extend(within.clip_lines(&[(points, closed)])?);
-                    }
-                    if !stretches.is_empty() {
-                        level.rings += 1;
-                    }
-                    for (points, closed) in stretches {
-                        let kept =
-                            slope::keep(seat, (points, closed), pitch, range, &mut level.slopes);
-                        for (mut points, closed) in kept {
-                            let length = polyline_length(&points)
-                                + if closed {
-                                    points
-                                        .first()
-                                        .zip(points.last())
-                                        .map_or(0.0, |(a, b)| a.distance(*b))
-                                } else {
-                                    0.0
-                                };
-                            if length < 2.0 * pitch {
-                                level.fragments += 1;
-                                continue;
-                            }
-                            if cut_against {
-                                points.reverse();
-                            }
-                            let run = Run {
-                                points: points.iter().map(|p| p.extend(z)).collect(),
-                                closed,
-                                first: Vec::new(),
-                            };
-                            let run = match params.walls.as_ref().filter(|_| closed) {
-                                Some(walls) => {
-                                    // Clear of the part as the tool is held,
-                                    // and within the area, as a pass is.
-                                    let clear = |p: DVec2| {
-                                        within.contains(p)
-                                            && seat
-                                                .drop_at(p.x, p.y)
-                                                .is_none_or(|h| h <= z + params.tolerance)
+                let mut groups = Vec::with_capacity(widths.len());
+                for &(off, seat) in widths {
+                    // Off the walls, the region grown by as much, which the tool grown
+                    // by it may not be in.
+                    let grown;
+                    let region = if off > 0.0 {
+                        grown = region.offset(off, params.tolerance);
+                        &grown
+                    } else {
+                        region
+                    };
+                    let pitch = (seat.tool().max_radius() / 2.0).max(params.tolerance);
+                    let mut level = Level::default();
+                    for ring in region.rings() {
+                        let island = island_of(ring.points(), &footprint, off);
+                        let mut stretches = Vec::new();
+                        for (points, closed) in
+                            near.clip_lines(&[(ring.points().to_vec(), true)])?
+                        {
+                            // Thinned first: the region's rings carry every facet of
+                            // the part's shadow, and each point costs a dozen drops.
+                            // Pulling puts back what the part needs between.
+                            let points = simplify(&points, closed, thin);
+                            let pulled =
+                                pull(seat, (&points, closed), z, reach_by, params.tolerance);
+                            level.pulled += pulled.pulled;
+                            level.unpulled += pulled.unpulled;
+                            let points = simplify(&pulled.points, closed, thin);
+                            stretches.extend(within.clip_lines(&[(points, closed)])?);
+                        }
+                        if !stretches.is_empty() {
+                            level.rings += 1;
+                        }
+                        for (points, closed) in stretches {
+                            let kept = slope::keep(
+                                seat,
+                                (points, closed),
+                                pitch,
+                                range,
+                                &mut level.slopes,
+                            );
+                            for (mut points, closed) in kept {
+                                let length = polyline_length(&points)
+                                    + if closed {
+                                        points
+                                            .first()
+                                            .zip(points.last())
+                                            .map_or(0.0, |(a, b)| a.distance(*b))
+                                    } else {
+                                        0.0
                                     };
-                                    let at_wall = off <= 0.0;
-                                    read_wall(
-                                        run,
-                                        &points,
-                                        !cut_against,
-                                        seat,
-                                        walls,
-                                        at_wall,
-                                        clear,
-                                        &mut level.walls,
-                                    )
+                                if length < 2.0 * pitch {
+                                    level.fragments += 1;
+                                    continue;
                                 }
-                                None => run,
-                            };
-                            level.runs.push((island, run));
+                                if cut_against {
+                                    points.reverse();
+                                }
+                                let run = Run {
+                                    points: points.iter().map(|p| p.extend(z)).collect(),
+                                    closed,
+                                    first: Vec::new(),
+                                };
+                                let run = match params.walls.as_ref().filter(|_| closed) {
+                                    Some(walls) => {
+                                        // Clear of the part as the tool is held,
+                                        // and within the area, as a pass is.
+                                        let clear = |p: DVec2| {
+                                            within.contains(p)
+                                                && seat
+                                                    .drop_at(p.x, p.y)
+                                                    .is_none_or(|h| h <= z + params.tolerance)
+                                        };
+                                        let at_wall = off <= 0.0;
+                                        read_wall(
+                                            run,
+                                            &points,
+                                            !cut_against,
+                                            seat,
+                                            walls,
+                                            at_wall,
+                                            clear,
+                                            &mut level.walls,
+                                        )
+                                    }
+                                    None => run,
+                                };
+                                level.runs.push((island, run));
+                            }
                         }
                     }
+                    groups.push(level);
                 }
-                groups.push(level);
-            }
-            if params.watch.showing() {
-                params.watch.show(
-                    groups
-                        .iter()
-                        .flat_map(|level| level.runs.iter().map(|(_, run)| run.shown())),
-                );
-            }
-            params.watch.add(share);
-            Ok(groups)
+                if params.watch.showing() {
+                    params.watch.show(
+                        groups
+                            .iter()
+                            .flat_map(|level| level.runs.iter().map(|(_, run)| run.shown())),
+                    );
+                }
+                params.watch.add(share);
+                Ok(groups)
+            })
         })
         .collect();
+    levelling.end();
     let passes = worked.into_iter().collect::<Result<Vec<_>, _>>()?;
     Ok((levels, passes))
 }

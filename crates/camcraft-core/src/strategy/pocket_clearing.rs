@@ -205,6 +205,9 @@ pub fn pocket_clearing(
     // Where the tool may not be at every level, from the top: the shadows are
     // cheapest asked for in descending order. What is left of the area, and what
     // is kept on the part, each level's own, in parallel.
+    // Timed as the stages `reach`, `levels` and `write` (decision 0126).
+    let timer = params.watch.timer();
+    let reaching = timer.start("reach");
     let mut all: Vec<f64> = levels.iter().map(|&(z, _)| z).collect();
     all.sort_by(|a, b| b.total_cmp(a));
     let mut forbidden = Vec::with_capacity(all.len());
@@ -231,6 +234,7 @@ pub fn pocket_clearing(
             Ok((z, reachable, kept))
         })
         .collect::<Result<_, StrategyError>>()?;
+    reaching.end();
     let regions_at = |z: f64| {
         regions
             .iter()
@@ -242,60 +246,65 @@ pub fn pocket_clearing(
     // worked in parallel and emitted in order: the result is the same on any number
     // of cores.
     let share = share(1, levels.len());
+    let levelling = timer.start("levels");
     let worked: Vec<Result<Option<Level>, StrategyError>> = levels
         .par_iter()
         .map(|&(z, below)| {
-            params.watch.check()?;
-            params.watch.add(share);
-            let Some((reachable, kept)) = regions_at(z) else {
-                return Ok(None);
-            };
-            // Where there is material to remove: stock still standing above this
-            // level. Standing *on* it is nothing to cut; a cut to `z` leaves the
-            // stock at `z`, give or take the grid's f32 storage. What is kept on
-            // the part is not. Where something lies beneath the tops, the
-            // columns with some of it between this level and the one above.
-            let lowest = z + MATERIAL_THICKNESS;
-            let within;
-            let field = match stock.under() {
-                None => tops,
-                Some(_) => {
-                    within = stock.tops_within(lowest, upper(z));
-                    &within
+            levelling.busy(|| {
+                params.watch.check()?;
+                params.watch.add(share);
+                let Some((reachable, kept)) = regions_at(z) else {
+                    return Ok(None);
+                };
+                // Where there is material to remove: stock still standing above this
+                // level. Standing *on* it is nothing to cut; a cut to `z` leaves the
+                // stock at `z`, give or take the grid's f32 storage. What is kept on
+                // the part is not. Where something lies beneath the tops, the
+                // columns with some of it between this level and the one above.
+                let lowest = z + MATERIAL_THICKNESS;
+                let within;
+                let field = match stock.under() {
+                    None => tops,
+                    Some(_) => {
+                        within = stock.tops_within(lowest, upper(z));
+                        &within
+                    }
+                };
+                let mut material = contour_above(field, lowest);
+                // A flat level is cut after the level below it, over what that left:
+                // the tool there went everywhere it could, as wide as it is this far
+                // above its tip.
+                if let Some(b) = below
+                    && let Some((cleared, _)) = regions_at(b)
+                {
+                    let wide = cutter.radius_at(z - b);
+                    if wide > 0.0 {
+                        material = material.difference(&cleared.offset(wide, arc))?;
+                    }
                 }
-            };
-            let mut material = contour_above(field, lowest);
-            // A flat level is cut after the level below it, over what that left:
-            // the tool there went everywhere it could, as wide as it is this far
-            // above its tip.
-            if let Some(b) = below
-                && let Some((cleared, _)) = regions_at(b)
-            {
-                let wide = cutter.radius_at(z - b);
-                if wide > 0.0 {
-                    material = material.difference(&cleared.offset(wide, arc))?;
+                // Less what is kept. The outline is the grid's, traced between its
+                // points, so beside what is kept it leaves slivers no point stands
+                // in: a piece is material only where one of the grid's points
+                // stands in it, as the simulator, which cuts by those points, has
+                // it. So more left on a wall than this operation leaves, by an
+                // operation that left more, is cut at every level it stands at;
+                // were it cut only at the level below, where there is more beside
+                // it, the shank would rub it there.
+                let material = match kept {
+                    Some(kept) => standing(&material.difference(kept)?, field, lowest),
+                    None => material,
                 }
-            }
-            // Less what is kept. The outline is the grid's, traced between its
-            // points, so beside what is kept it leaves slivers no point stands
-            // in: a piece is material only where one of the grid's points
-            // stands in it, as the simulator, which cuts by those points, has
-            // it. So more left on a wall than this operation leaves, by an
-            // operation that left more, is cut at every level it stands at;
-            // were it cut only at the level below, where there is more beside
-            // it, the shank would rub it there.
-            let material = match kept {
-                Some(kept) => standing(&material.difference(kept)?, field, lowest),
-                None => material,
-            }
-            .grow_covering(touch);
-            if reachable.is_empty() || material.is_empty() {
-                return Ok(None);
-            }
-            clear_level(sweep, reachable, &material, z, arc, params).map(Some)
+                .grow_covering(touch);
+                if reachable.is_empty() || material.is_empty() {
+                    return Ok(None);
+                }
+                clear_level(sweep, reachable, &material, z, arc, params).map(Some)
+            })
         })
         .collect();
+    levelling.end();
 
+    let _writing = timer.start("write");
     let mut report = ClearingReport::default();
     let mut cut = Cut {
         emit: Emit::new(params.feed),

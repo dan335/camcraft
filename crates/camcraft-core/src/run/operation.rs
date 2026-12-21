@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::say::{Lengths, many};
 
 use camcraft_geom::contour::Region;
+use camcraft_geom::timer::Timer;
 use camcraft_sim::stock::{Guard, SimReport, Stock};
 use glam::{DVec2, DVec3, dvec2};
 
@@ -940,10 +941,14 @@ fn held_clear(
 /// ([`Uses::rest`](crate::job::Uses::rest)) reads `stock`, the material as it
 /// stands; every other works from the part alone, so may be worked out at once
 /// with the operations before it.
+///
+/// Its stages are timed on `timer` (decision 0126), the strategy's within
+/// `passes`, on the timer `work`'s watch carries.
 pub(super) fn plan_operation(
     work: &Work<'_>,
     target: &Target,
     stock: &Stock,
+    timer: &Timer,
 ) -> Result<Planned, RunError> {
     let (name, uses) = (work.name, work.resolved.uses);
     let mut warnings = Vec::new();
@@ -954,7 +959,8 @@ pub(super) fn plan_operation(
     let reached;
     let (target, mut left) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.whole_features() => {
-            let (t, left) = reached_features(work, target, stock, held)?;
+            let (t, left) =
+                timer.time("fixtures", || reached_features(work, target, stock, held))?;
             reached = t;
             (&reached, left)
         }
@@ -963,7 +969,10 @@ pub(super) fn plan_operation(
     // The strategy's passes, kept to its heights, to the faces it machines
     // and clear of the fixtures; then put in order, tabbed, smoothed and
     // slowed at their corners, each as the operation asks.
-    let (raw, passes, detail) = strategy_paths(work, target, stock, &mut warnings)?;
+    let (raw, passes, detail) = timer.time("passes", || {
+        strategy_paths(work, target, stock, &mut warnings)
+    })?;
+    let trimming = timer.start("trim");
     let (raw, passes) = within_top_and_bottom(work, (raw, passes), &mut warnings)?;
     let (raw, passes) = on_faces_machined(work, (raw, passes), &mut warnings)?;
     let (raw, passes) = match fixtures_held.as_ref() {
@@ -972,14 +981,15 @@ pub(super) fn plan_operation(
         }
         _ => (raw, passes),
     };
+    trimming.end();
     for (l, round) in left.iter_mut().zip(work.went_round.iter()) {
         l.went_round = round.load(std::sync::atomic::Ordering::Relaxed);
     }
     left.retain(LeftBy::left_anything);
-    let (ordered, order) = in_order(work, raw)?;
-    let ordered = over_the_tabs(work, ordered)?;
-    let (ordered, smoothing) = smoothed(work, ordered)?;
-    let (ordered, corners) = corners_slowed(work, ordered)?;
+    let (ordered, order) = timer.time("order", || in_order(work, raw))?;
+    let ordered = timer.time("tabs", || over_the_tabs(work, ordered))?;
+    let (ordered, smoothing) = timer.time("smooth", || smoothed(work, ordered))?;
+    let (ordered, corners) = timer.time("corners", || corners_slowed(work, ordered))?;
     indexed(name, &ordered)?;
     Ok(Planned {
         ordered,
@@ -1833,10 +1843,14 @@ pub(super) fn cut_operation(
     let (passes, travel_saved, smoothing, corners) = (*passes, *travel_saved, *smoothing, *corners);
     let mut detail = detail.clone();
     let mut warnings = warnings.clone();
+    // Its stages are timed within the operation's `cut` (decision 0126).
+    let timer = watch.timer().within("cut");
 
     // The rest of the tool kept clear of the part and the material as the
     // operation asks, before the passes are linked.
-    let held = held_clear(work, ordered, stock, &mut warnings)?;
+    let held = timer.time("hold clear", || {
+        held_clear(work, ordered, stock, &mut warnings)
+    })?;
     if let Some((kept, _)) = &held {
         mark_undrilled(kept, &mut detail);
     }
@@ -1853,7 +1867,7 @@ pub(super) fn cut_operation(
     // Cut by the grain, where it asks: its stretches against it turned to
     // climb where it cuts both ways, and fed slower, read on the material it
     // really cuts, as it stands now.
-    let grained = by_the_grain(work, ordered, stock)?;
+    let grained = timer.time("grain", || by_the_grain(work, ordered, stock))?;
     let (ordered, grain_ways, grain_eased) = match &grained {
         Some((path, ways, eased)) => (path, *ways, Some(*eased)),
         None => (ordered, None, None),
@@ -1914,15 +1928,18 @@ pub(super) fn cut_operation(
         tolerance,
         watch.reads_chips(),
     );
-    let (path, mut links) = link_watched(
-        ordered,
-        &clearance,
-        &mut cutting,
-        &surface,
-        &link_params(work, arrive_z),
-        watch,
-    )
-    .map_err(in_op(name))?;
+    let (path, mut links) = timer
+        .time("link and cut", || {
+            link_watched(
+                ordered,
+                &clearance,
+                &mut cutting,
+                &surface,
+                &link_params(work, arrive_z),
+                watch,
+            )
+        })
+        .map_err(in_op(name))?;
     indexed(name, &path)?;
     // Adaptive clearing makes its own links at the level, and its own helixes
     // and ramps: they are the operation's as much as the linker's are.

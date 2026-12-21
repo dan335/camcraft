@@ -247,7 +247,11 @@ pub fn scallop_finish(
     params: &ScallopParams,
 ) -> Result<(Toolpath, ScallopReport), StrategyError> {
     let (zones, mut report) = laid_out(seat, area, params)?;
-    let (path, passes) = order::cut(seat, zones, params)?;
+    // Timed as the stage `order` (decision 0126).
+    let (path, passes) = params
+        .watch
+        .timer()
+        .time("order", || order::cut(seat, zones, params))?;
     report.passes = passes;
     Ok((path, report))
 }
@@ -268,7 +272,11 @@ fn laid_out(
     let Some(bounds) = area.bounds() else {
         return Ok((Vec::new(), report));
     };
+    // Timed as the stages `ground`, `zones`, `rings` and `lay` (decision
+    // 0126).
+    let timer = params.watch.timer();
     let sampled = sampled(seat, area, bounds, params, &mut report)?;
+    let zoning = timer.start("zones");
     // Strips break the ground into zones so that every ring closes. Where a
     // zone's rings cannot close, no band into its far edge that can be placed,
     // the zones are not doing their job, and the ground is cut as one, its
@@ -286,9 +294,11 @@ fn laid_out(
             let levelled = level_zones(seat, &unstripped, &fields, params);
             (&unstripped, fields, levelled)
         };
+    zoning.end();
     report.unfolding = ground.unfolding();
     report.faults = ground.faults();
     let mesh = &ground.mesh;
+    let ringing = timer.start("rings");
     let mut planned: Vec<Planned> = zones
         .iter()
         .zip(levelled)
@@ -296,10 +306,12 @@ fn laid_out(
             rings::plan(seat, mesh, (field, area), levelled, params, &mut report)
         })
         .collect();
+    ringing.end();
 
     // The field and its lines are done: what is left is laying each node's
     // lines on the part, an equal share of the rest each.
     params.watch.check()?;
+    let laying = timer.start("lay");
     params.watch.report(0.4);
     let layer = Layer {
         seat,
@@ -323,7 +335,7 @@ fn laid_out(
             .par_iter_mut()
             .map(|plan| {
                 params.watch.check()?;
-                let w = layer.lay(plan, zone.side)?;
+                let w = laying.busy(|| layer.lay(plan, zone.side))?;
                 if params.watch.showing() {
                     params.watch.show(
                         w.outer

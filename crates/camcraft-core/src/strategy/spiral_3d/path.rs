@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use camcraft_geom::isoline::{self, IsoLine, Lies, Mark};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::spiral_blend as gb;
+use camcraft_geom::timer::Span;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
@@ -58,13 +59,17 @@ pub(super) fn cut(
     };
     let fraction: Vec<f64> = surface.places.iter().map(|&p| sense(p)).collect();
 
-    let (drawn, apart, rounds) = drawn_within(
-        &surface,
-        grounds,
-        (chain, solved),
-        (&fraction, &sense),
-        params,
-    )?;
+    // Timed as the stages `draw` and `lay` (decision 0126).
+    let timer = params.watch.timer();
+    let (drawn, apart, rounds) = timer.time("draw", || {
+        drawn_within(
+            &surface,
+            grounds,
+            (chain, solved),
+            (&fraction, &sense),
+            params,
+        )
+    })?;
     report.rounds = rounds;
     let finite = || apart.iter().copied().filter(|g| !g.is_nan());
     report.apart = (
@@ -149,9 +154,16 @@ fn drawn_within(
     params: &Spiral3dParams,
 ) -> Result<(Drawn, Vec<f64>, u32), StrategyError> {
     let mut rounds = 0;
+    // Each round within the stage `draw`: drawn, measured a revolution
+    // back, and its turns tightened, each counted.
+    let timer = params.watch.timer().within("draw");
     loop {
-        let drawn = draw(surface, (chain, solved), (fraction, sense), params)?;
-        let apart = gb::behind(&drawn.points(), &drawn.revolutions, 2.0 * params.stepover);
+        let drawn = timer.time("spiral", || {
+            draw(surface, (chain, solved), (fraction, sense), params)
+        })?;
+        let apart = timer.time("behind", || {
+            gb::behind(&drawn.points(), &drawn.revolutions, 2.0 * params.stepover)
+        });
         params.watch.check()?;
         let widest = apart
             .iter()
@@ -166,7 +178,15 @@ fn drawn_within(
         if blamed.is_empty() {
             return Ok((drawn, apart, rounds));
         }
-        retightened(grounds, (chain, solved), &blamed, params.stepover)?;
+        let tightening = timer.start("tighten");
+        retightened(
+            grounds,
+            (chain, solved),
+            &blamed,
+            params.stepover,
+            &tightening,
+        )?;
+        tightening.end();
         rounds += 1;
     }
 }
@@ -315,12 +335,14 @@ fn draw(
     // a fifth of one apart: the corners where it crosses the surface's edges
     // are taken out, and the gaps between turns barely move.
     let raw: Vec<DVec3> = path.iter().map(|t| t.at).collect();
-    let smooth = gb::smoothed(
-        &raw,
-        params.stepover / 5.0,
-        SMOOTHING_PASSES,
-        params.stepover / 50.0,
-    );
+    let smooth = params.watch.timer().time("draw/smooth", || {
+        gb::smoothed(
+            &raw,
+            params.stepover / 5.0,
+            SMOOTHING_PASSES,
+            params.stepover / 50.0,
+        )
+    });
     let tagged: Vec<Tagged> = smooth
         .points
         .iter()
@@ -365,12 +387,14 @@ fn end_turn<'a>(link: &Link, solved: &'a Solved, inner: bool) -> Option<(&'a Iso
 
 /// The turns of `chain`'s bands `solved` chosen again, from the first step
 /// `blamed` names in each on, each step it names held within the share it
-/// gives of what it was held within ([`gb::blame`]).
+/// gives of what it was held within ([`gb::blame`]), each band a piece of
+/// `timed`.
 fn retightened(
     grounds: &[&Ground],
     (chain, solved): (&[Link], &mut [Solved]),
     blamed: &BTreeMap<(usize, usize), f64>,
     stepover: f64,
+    timed: &Span,
 ) -> Result<(), StrategyError> {
     let mut from: BTreeMap<usize, usize> = BTreeMap::new();
     for (&(band, step), &by) in blamed {
@@ -389,21 +413,23 @@ fn retightened(
     let again: Vec<(usize, gb::Turns)> = from
         .par_iter()
         .map(|(&band, &step)| {
-            let (Some(link), Some(s)) = (chain.get(band), solved.get(band)) else {
-                return Err(StrategyError::Fault(format!(
-                    "band {} of a 3D spiral's {} was blamed",
-                    band + 1,
-                    chain.len()
-                )));
-            };
-            let turns = turned(
-                grounds,
-                (link, band + 1),
-                &s.values,
-                stepover,
-                Some((&s.turns, &s.tight, step)),
-            )?;
-            Ok((band, turns))
+            timed.busy(|| {
+                let (Some(link), Some(s)) = (chain.get(band), solved.get(band)) else {
+                    return Err(StrategyError::Fault(format!(
+                        "band {} of a 3D spiral's {} was blamed",
+                        band + 1,
+                        chain.len()
+                    )));
+                };
+                let turns = turned(
+                    grounds,
+                    (link, band + 1),
+                    &s.values,
+                    stepover,
+                    Some((&s.turns, &s.tight, step)),
+                )?;
+                Ok((band, turns))
+            })
         })
         .collect::<Result<_, _>>()?;
     for (band, turns) in again {
@@ -515,32 +541,37 @@ fn laid(
         stretches.push((i, j));
         i = j + 1;
     }
+    // Timed as the stage `lay`, each stretch a piece of it.
+    let laying = params.watch.timer().start("lay");
     let laid: Vec<(Vec<Vec<DVec3>>, LayReport)> = stretches
         .par_iter()
         .map(|&(i, j)| {
-            let end = (j + 1).min(path.len().saturating_sub(1));
-            let own = path.get(j).map_or(u32::MAX, |t| t.tri);
-            let marks: Vec<Mark> = (i..=end)
-                .filter_map(|k| {
-                    let t = path.get(k)?;
-                    Some(Mark {
-                        at: t.at,
-                        lies: Lies::Inside,
-                        // The next stretch's first point, reached through
-                        // this one's last triangle.
-                        onward: if k > j { own } else { t.tri },
+            laying.busy(|| {
+                let end = (j + 1).min(path.len().saturating_sub(1));
+                let own = path.get(j).map_or(u32::MAX, |t| t.tri);
+                let marks: Vec<Mark> = (i..=end)
+                    .filter_map(|k| {
+                        let t = path.get(k)?;
+                        Some(Mark {
+                            at: t.at,
+                            lies: Lies::Inside,
+                            // The next stretch's first point, reached through
+                            // this one's last triangle.
+                            onward: if k > j { own } else { t.tri },
+                        })
                     })
-                })
-                .collect();
-            let mut r = LayReport::default();
-            let ground = path.get(i).and_then(|t| grounds.get(t.ground));
-            let runs = match ground {
-                Some(g) => guided::sweep(seat, g, (&marks, false), thin, &sweep, &mut r),
-                None => Vec::new(),
-            };
-            (runs.into_iter().map(|run| run.points).collect(), r)
+                    .collect();
+                let mut r = LayReport::default();
+                let ground = path.get(i).and_then(|t| grounds.get(t.ground));
+                let runs = match ground {
+                    Some(g) => guided::sweep(seat, g, (&marks, false), thin, &sweep, &mut r),
+                    None => Vec::new(),
+                };
+                (runs.into_iter().map(|run| run.points).collect(), r)
+            })
         })
         .collect();
+    laying.end();
     let keep = KeepOut::new(seat, params.tolerance);
     let mut pieces: Vec<Vec<DVec3>> = Vec::new();
     for (runs, r) in laid {

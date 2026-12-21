@@ -100,6 +100,7 @@ pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupRep
     };
     let (checks, counts) = checks_of(&ran.checks, ran);
     let r = &ran.result;
+    let timings = timings_of(ran);
     SetupReport {
         setup: r.setup.clone(),
         machine: ran.machine.clone(),
@@ -124,7 +125,44 @@ pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupRep
         warnings: ran.warnings.clone(),
         notes: ran.notes.clone(),
         threads: r.threads,
+        timings,
         operations,
+    }
+}
+
+/// What each stage of `ran` took, its operations in the order cut.
+fn timings_of(ran: &Ran) -> Timings {
+    let stages = |s: &[camcraft_geom::timer::StageTime]| -> Vec<StageTiming> {
+        s.iter()
+            .map(|s| StageTiming {
+                stage: s.stage.clone(),
+                wall_s: s.wall.map(|d| d.as_secs_f64()),
+                count: s.started,
+                thread_s: s.busy.map(|d| d.as_secs_f64()),
+                pieces: s.pieces,
+            })
+            .collect()
+    };
+    let r = &ran.result;
+    Timings {
+        run: stages(&ran.timings.run),
+        operations: r
+            .operations
+            .iter()
+            .enumerate()
+            .map(|(place, op)| {
+                let listed = r.order.get(place).copied().unwrap_or(place);
+                OperationTimings {
+                    index: place,
+                    name: op.name.clone(),
+                    stages: ran
+                        .timings
+                        .operations
+                        .get(listed)
+                        .map_or_else(Vec::new, |s| stages(s)),
+                }
+            })
+            .collect(),
     }
 }
 

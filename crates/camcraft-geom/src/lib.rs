@@ -85,3 +85,6 @@ pub mod intrinsic;
 pub mod spiral_blend;
 
 pub mod measure;
+
+/// Where a run's time goes, stage by stage (decision 0126).
+pub mod timer;

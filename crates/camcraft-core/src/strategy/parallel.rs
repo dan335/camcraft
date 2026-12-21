@@ -126,51 +126,57 @@ pub fn parallel_finish_within(
     let lines = bounded_count(((v1 - start) / params.lay.seed).floor() + 1.0);
     let keep = KeepOut::new(seat, params.lay.tolerance);
 
-    // Each line's runs, in order; none once it is to stop.
+    // Each line's runs, in order; none once it is to stop. Timed as the
+    // stage `lay`, each line a piece of it, and `write` (decision 0126).
     let share = 1.0 / f64::from(lines.max(1));
+    let laying = params.watch.timer().start("lay");
     let swept: Vec<(Vec<Run>, LayReport)> = (0..lines)
         .into_par_iter()
         .map_init(Vec::new, |scratch, i| {
-            let mut found = LayReport::default();
-            if params.watch.stopped() {
-                return (Vec::new(), found);
-            }
-            params.watch.add(share);
-            let v = start + f64::from(i) * params.lay.seed;
-            // Zigzag: reverse alternate passes so the tool does not traverse back.
-            let reversed = i % 2 == 1;
-            let mut pieces = match boundary {
-                None => vec![(u0, u1)],
-                Some(b) => b
-                    .spans(along, v)
-                    .into_iter()
-                    .map(|(a, b)| (a.max(u0), b.min(u1)))
-                    .filter(|(a, b)| a < b)
-                    .collect(),
-            };
-            if reversed {
-                pieces.reverse();
-            }
+            laying.busy(|| {
+                let mut found = LayReport::default();
+                if params.watch.stopped() {
+                    return (Vec::new(), found);
+                }
+                params.watch.add(share);
+                let v = start + f64::from(i) * params.lay.seed;
+                // Zigzag: reverse alternate passes so the tool does not traverse back.
+                let reversed = i % 2 == 1;
+                let mut pieces = match boundary {
+                    None => vec![(u0, u1)],
+                    Some(b) => b
+                        .spans(along, v)
+                        .into_iter()
+                        .map(|(a, b)| (a.max(u0), b.min(u1)))
+                        .filter(|(a, b)| a < b)
+                        .collect(),
+                };
+                if reversed {
+                    pieces.reverse();
+                }
 
-            let mut runs = Vec::new();
-            for (p0, p1) in pieces {
-                let (a, b) = if reversed { (p1, p0) } else { (p0, p1) };
-                runs.extend(swept(
-                    seat,
-                    (along, across, v),
-                    (a, b),
-                    params,
-                    (&keep, scratch, &mut found),
-                ));
-            }
-            if params.watch.showing() {
-                params.watch.show(runs.iter().map(Run::shown));
-            }
-            (runs, found)
+                let mut runs = Vec::new();
+                for (p0, p1) in pieces {
+                    let (a, b) = if reversed { (p1, p0) } else { (p0, p1) };
+                    runs.extend(swept(
+                        seat,
+                        (along, across, v),
+                        (a, b),
+                        params,
+                        (&keep, scratch, &mut found),
+                    ));
+                }
+                if params.watch.showing() {
+                    params.watch.show(runs.iter().map(Run::shown));
+                }
+                (runs, found)
+            })
         })
         .collect();
+    laying.end();
     params.watch.check()?;
 
+    let _writing = params.watch.timer().start("write");
     let mut emit = Emit::new(params.feed);
     // Every pass runs over the part, where the tool rests on it, each the
     // other way from the one before, whichever way that cuts.

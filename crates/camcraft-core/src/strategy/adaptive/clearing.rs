@@ -3,10 +3,12 @@
 
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::time::Instant;
 
 use camcraft_geom::arc::turn;
 use camcraft_geom::contour::simplify;
 use camcraft_geom::mesh::distance_to_segment;
+use camcraft_geom::timer::Clock;
 
 use super::steer::{Tried, choose, clear_of, inside_by};
 use super::tiles::{Tiles, Window};
@@ -129,6 +131,9 @@ pub(super) struct Clearing<'a> {
     guards: Cell<Guards>,
     /// What the level left that the tool could reach, and why.
     leftover: Option<Leftover>,
+    /// What its kinds of work took, timed as it goes, through `&self` too,
+    /// and given to the run's meters as the level ends (decision 0126).
+    clocks: Cell<Clocks>,
     /// Where there was no room to go down, the room the tool's centre had:
     /// its area, widest width and middle line's length.
     no_room_room: (f64, f64, f64),
@@ -224,7 +229,9 @@ impl<'a> Clearing<'a> {
         from: Option<DVec2>,
         approach: Approach,
     ) -> Result<LevelCut, StrategyError> {
+        let began = Instant::now();
         let mut c = Clearing::new(z, allowed, uncut, p)?;
+        c.clocked(|c| &mut c.tiles, began);
         if p.feed_from_cut
             && let Some(inner) = inner
         {
@@ -236,6 +243,7 @@ impl<'a> Clearing<'a> {
         }
         c.top = top;
         c.run(from, approach)?;
+        p.meters.add(c.clocks.get());
         Ok(LevelCut {
             z,
             passes: c.passes,
@@ -248,6 +256,14 @@ impl<'a> Clearing<'a> {
             guards: c.guards.get(),
             leftover: c.leftover,
         })
+    }
+
+    /// One call of the kind of work `which` picks, begun at `began` and
+    /// ending now, timed.
+    fn clocked(&self, which: impl FnOnce(&mut Clocks) -> &mut Clock, began: Instant) {
+        let mut c = self.clocks.get();
+        which(&mut c).since(began);
+        self.clocks.set(c);
     }
 
     /// Count what `f` counts in the level's guards.
@@ -320,6 +336,7 @@ impl<'a> Clearing<'a> {
             orbits: Vec::new(),
             guards: Cell::new(Guards::default()),
             leftover: None,
+            clocks: Cell::new(Clocks::default()),
             no_room_room: (0.0, 0.0, 0.0),
             ghosts: Vec::new(),
         })
@@ -937,25 +954,30 @@ impl<'a> Clearing<'a> {
 
     /// The level as it stands everywhere.
     fn situation_everywhere(&mut self) -> Result<Situation, StrategyError> {
-        self.flush()?;
-        let uncut = self.uncut.whole()?;
-        let (lo, hi) = self
-            .allowed
-            .bounds()
-            .map_or((DVec2::ZERO, DVec2::ZERO), |(lo, hi)| {
-                let grow = DVec2::splat(self.p.radius + 1.0);
-                (lo - grow, hi + grow)
-            });
-        let inner = self.whole_inner.clone();
-        let grown = self.grown_whole()?;
-        self.situation(
-            (lo, hi),
-            self.allowed.clone(),
-            inner,
-            &uncut,
-            0.0,
-            Some(grown),
-        )
+        let began = Instant::now();
+        let r = (|| -> Result<Situation, StrategyError> {
+            self.flush()?;
+            let uncut = self.uncut.whole()?;
+            let (lo, hi) = self
+                .allowed
+                .bounds()
+                .map_or((DVec2::ZERO, DVec2::ZERO), |(lo, hi)| {
+                    let grow = DVec2::splat(self.p.radius + 1.0);
+                    (lo - grow, hi + grow)
+                });
+            let inner = self.whole_inner.clone();
+            let grown = self.grown_whole()?;
+            self.situation(
+                (lo, hi),
+                self.allowed.clone(),
+                inner,
+                &uncut,
+                0.0,
+                Some(grown),
+            )
+        })();
+        self.clocked(|c| &mut c.everywhere, began);
+        r
     }
 
     /// How far a tile's growth reads the material round it: the tool, the
@@ -1043,15 +1065,20 @@ impl<'a> Clearing<'a> {
 
     /// The level as it stands in a box `half` each way of `at`.
     fn situation_near(&mut self, at: DVec2, half: f64) -> Result<Situation, StrategyError> {
-        self.flush()?;
-        let (lo, hi) = (at - DVec2::splat(half), at + DVec2::splat(half));
-        let uncut = self.uncut.window(lo, hi)?;
-        let allowed = self.room.window(lo, hi)?;
-        let inner = self.inner.window(lo, hi)?;
-        // What lies within the tool and a margin of a point is all that is said
-        // of it.
-        let exact = self.p.radius + MARGIN * self.p.sliver + self.p.coarse;
-        self.situation((lo, hi), allowed, inner, &uncut, exact, None)
+        let began = Instant::now();
+        let r = (|| -> Result<Situation, StrategyError> {
+            self.flush()?;
+            let (lo, hi) = (at - DVec2::splat(half), at + DVec2::splat(half));
+            let uncut = self.uncut.window(lo, hi)?;
+            let allowed = self.room.window(lo, hi)?;
+            let inner = self.inner.window(lo, hi)?;
+            // What lies within the tool and a margin of a point is all that is said
+            // of it.
+            let exact = self.p.radius + MARGIN * self.p.sliver + self.p.coarse;
+            self.situation((lo, hi), allowed, inner, &uncut, exact, None)
+        })();
+        self.clocked(|c| &mut c.near, began);
+        r
     }
 
     /// The level as it stands in the box from `lo` to `hi`, exact `exact`
@@ -1231,101 +1258,106 @@ impl<'a> Clearing<'a> {
     /// no further than lifting, and nothing about it is odd; how much faster a
     /// rapid is than the feed is the machine's, not known here.
     fn stay_route(&self, s: &Situation, from: DVec2, to: DVec2) -> Option<Vec<DVec2>> {
-        // None asked for, it always lifts.
-        if self.p.stay_down <= 0.0 {
-            return None;
-        }
-        let straight = from.distance(to);
-        let most = self
-            .p
-            .stay_down
-            .max(straight + 2.0 * (self.p.lift_to - self.z).max(0.0));
-        if straight > most {
-            self.hit(Guard::StayTooLong, 1, Some(from));
-            return None;
-        }
-        if !s.knows(from) || !s.knows(to) {
-            self.hit(Guard::StayUnknown, 1, Some(from));
-            return None;
-        }
-        // It keeps the tool off the material: off what is left worth a pass
-        // by the tool's radius and the sliver that was shrunk off it to judge
-        // what is worth a pass, the material itself as near as the level
-        // knows it. A pass's end stands so far off it, having swept the
-        // tool's disc there, and most starts, where the tool stands clear of
-        // it (`Situation::free`, the same distance). Within the tool and the
-        // clearance of where it leaves a pass and comes to the next it comes
-        // no nearer than that end itself is: a way along thin material can
-        // start in it, where the tool cannot stand so far out, and a link to
-        // it comes no deeper than it starts. Between, it keeps the clearance
-        // off it too (decision 0066). Why a leg is refused, the first test it
-        // fails.
-        let off = self.p.radius + self.p.sliver;
-        let keep = off + self.p.stay_down_clearance;
-        let reach = 2.0 * keep;
-        let own = |e: DVec2| segment_to_region(s.remaining_index(), e, e, reach);
-        let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
-        let refused = |a: DVec2, b: DVec2| {
-            if !s.allowed_index().contains_segment(a, b) {
-                return Some(Refused::LeftRoom);
+        let began = Instant::now();
+        let r = (|| -> Option<Vec<DVec2>> {
+            // None asked for, it always lifts.
+            if self.p.stay_down <= 0.0 {
+                return None;
             }
-            for (p, q, near) in zones(a, b, &ends, keep) {
-                // What its own end stands, less a rounding error: an end is
-                // as near as itself.
-                let least = near.map_or(keep, |n| n - 1e-9);
-                if !clear_of(s.remaining_index(), p, q, least) {
-                    return Some(if near.is_some() || least <= off {
-                        Refused::Near
-                    } else {
-                        Refused::Clearance
-                    });
+            let straight = from.distance(to);
+            let most = self
+                .p
+                .stay_down
+                .max(straight + 2.0 * (self.p.lift_to - self.z).max(0.0));
+            if straight > most {
+                self.hit(Guard::StayTooLong, 1, Some(from));
+                return None;
+            }
+            if !s.knows(from) || !s.knows(to) {
+                self.hit(Guard::StayUnknown, 1, Some(from));
+                return None;
+            }
+            // It keeps the tool off the material: off what is left worth a pass
+            // by the tool's radius and the sliver that was shrunk off it to judge
+            // what is worth a pass, the material itself as near as the level
+            // knows it. A pass's end stands so far off it, having swept the
+            // tool's disc there, and most starts, where the tool stands clear of
+            // it (`Situation::free`, the same distance). Within the tool and the
+            // clearance of where it leaves a pass and comes to the next it comes
+            // no nearer than that end itself is: a way along thin material can
+            // start in it, where the tool cannot stand so far out, and a link to
+            // it comes no deeper than it starts. Between, it keeps the clearance
+            // off it too (decision 0066). Why a leg is refused, the first test it
+            // fails.
+            let off = self.p.radius + self.p.sliver;
+            let keep = off + self.p.stay_down_clearance;
+            let reach = 2.0 * keep;
+            let own = |e: DVec2| segment_to_region(s.remaining_index(), e, e, reach);
+            let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
+            let refused = |a: DVec2, b: DVec2| {
+                if !s.allowed_index().contains_segment(a, b) {
+                    return Some(Refused::LeftRoom);
+                }
+                for (p, q, near) in zones(a, b, &ends, keep) {
+                    // What its own end stands, less a rounding error: an end is
+                    // as near as itself.
+                    let least = near.map_or(keep, |n| n - 1e-9);
+                    if !clear_of(s.remaining_index(), p, q, least) {
+                        return Some(if near.is_some() || least <= off {
+                            Refused::Near
+                        } else {
+                            Refused::Clearance
+                        });
+                    }
+                }
+                None
+            };
+            // How near the material it comes, told: it changes nothing.
+            let told = |via: &[DVec2]| {
+                let way: Vec<DVec2> = std::iter::once(from)
+                    .chain(via.iter().copied())
+                    .chain(std::iter::once(to))
+                    .collect();
+                let (whole, between) = link_clearance(s.remaining_index(), &way, (from, to), keep);
+                let r = self.p.radius;
+                self.count(|g| {
+                    g.link_least = g.link_least.min(whole - r);
+                    g.link_least_between = g.link_least_between.min(between - r);
+                });
+            };
+            match refused(from, to) {
+                None => {
+                    told(&[]);
+                    return Some(Vec::new());
+                }
+                Some(Refused::LeftRoom) => self.hit(Guard::StraightLeftRoom, 1, Some(from)),
+                Some(Refused::Near) => self.hit(Guard::StraightNear, 1, Some(from)),
+                Some(Refused::Clearance) => self.hit(Guard::StraightClearance, 1, Some(from)),
+            }
+            // Round what stands between, as much longer as the level allows.
+            let longest = straight + self.p.stay_down_level * (most - straight);
+            if longest <= straight + 1e-9 {
+                return None;
+            }
+            let clear = |a: DVec2, b: DVec2| refused(a, b).is_none();
+            match route(&s.free, from, to, longest, self.p, |p| s.knows(p), clear) {
+                Ok(via) => {
+                    told(&via);
+                    Some(via)
+                }
+                Err(why) => {
+                    let guard = match why {
+                        NoRoute::NoCorner => Guard::RouteNoCorner,
+                        NoRoute::LegRefused => Guard::RouteLegRefused,
+                        NoRoute::Other => Guard::RouteOther,
+                    };
+                    self.hit(guard, 1, Some(from));
+                    None
                 }
             }
-            None
-        };
-        // How near the material it comes, told: it changes nothing.
-        let told = |via: &[DVec2]| {
-            let way: Vec<DVec2> = std::iter::once(from)
-                .chain(via.iter().copied())
-                .chain(std::iter::once(to))
-                .collect();
-            let (whole, between) = link_clearance(s.remaining_index(), &way, (from, to), keep);
-            let r = self.p.radius;
-            self.count(|g| {
-                g.link_least = g.link_least.min(whole - r);
-                g.link_least_between = g.link_least_between.min(between - r);
-            });
-        };
-        match refused(from, to) {
-            None => {
-                told(&[]);
-                return Some(Vec::new());
-            }
-            Some(Refused::LeftRoom) => self.hit(Guard::StraightLeftRoom, 1, Some(from)),
-            Some(Refused::Near) => self.hit(Guard::StraightNear, 1, Some(from)),
-            Some(Refused::Clearance) => self.hit(Guard::StraightClearance, 1, Some(from)),
-        }
-        // Round what stands between, as much longer as the level allows.
-        let longest = straight + self.p.stay_down_level * (most - straight);
-        if longest <= straight + 1e-9 {
-            return None;
-        }
-        let clear = |a: DVec2, b: DVec2| refused(a, b).is_none();
-        match route(&s.free, from, to, longest, self.p, |p| s.knows(p), clear) {
-            Ok(via) => {
-                told(&via);
-                Some(via)
-            }
-            Err(why) => {
-                let guard = match why {
-                    NoRoute::NoCorner => Guard::RouteNoCorner,
-                    NoRoute::LegRefused => Guard::RouteLegRefused,
-                    NoRoute::Other => Guard::RouteOther,
-                };
-                self.hit(guard, 1, Some(from));
-                None
-            }
-        }
+        })();
+        self.clocked(|c| &mut c.routes, began);
+        r
     }
 
     /// Go down into material there is no way into from the side: a helix, or a
@@ -1342,123 +1374,128 @@ impl<'a> Clearing<'a> {
         allowed: &Region,
         remaining: &Region,
     ) -> Result<Option<Entry>, StrategyError> {
-        let side = self.p.side;
-        let dead: Vec<Contour> = self
-            .dead
-            .iter()
-            .filter_map(|&d| disc(d, self.p.radius * SAME_START_RADII, self.p.arc))
-            .collect();
-        let dead = Region::union_of(&dead)?;
-        // Where a helix `r` across in radius has room, its centre, and the
-        // room it was found in before and after the given-up starts.
-        let fits = |r: f64| -> Result<Option<(DVec2, Region, Region)>, StrategyError> {
-            let open = allowed.offset(-r, self.p.arc).intersection(remaining)?;
-            let room = open.difference(&dead)?;
-            Ok(room.deepest_point(self.p.arc).map(|(c, _)| (c, open, room)))
-        };
-        let found = if self.p.helix_radius > 0.0 {
-            let least = self
-                .p
-                .least_helix_radius
-                .clamp(self.p.sliver, self.p.helix_radius);
-            match fits(self.p.helix_radius)? {
-                Some(f) => Some((self.p.helix_radius, f)),
-                None => match fits(least)? {
-                    // The largest between that fits: room only shrinks as
-                    // the helix grows, so halving the gap between one that
-                    // fits and one that does not finds it, to the arc
-                    // tolerance, in as many halvings as that takes.
-                    Some(f) => {
-                        let (mut lo, mut hi, mut at) = (least, self.p.helix_radius, f);
-                        let halvings = bounded_count(
-                            ((hi - lo) / self.p.arc.max(1e-9)).log2().ceil().max(0.0),
-                        );
-                        for _ in 0..halvings {
-                            let mid = 0.5 * (lo + hi);
-                            match fits(mid)? {
-                                Some(f) => (lo, at) = (mid, f),
-                                None => hi = mid,
+        let began = Instant::now();
+        let r = (|| -> Result<Option<Entry>, StrategyError> {
+            let side = self.p.side;
+            let dead: Vec<Contour> = self
+                .dead
+                .iter()
+                .filter_map(|&d| disc(d, self.p.radius * SAME_START_RADII, self.p.arc))
+                .collect();
+            let dead = Region::union_of(&dead)?;
+            // Where a helix `r` across in radius has room, its centre, and the
+            // room it was found in before and after the given-up starts.
+            let fits = |r: f64| -> Result<Option<(DVec2, Region, Region)>, StrategyError> {
+                let open = allowed.offset(-r, self.p.arc).intersection(remaining)?;
+                let room = open.difference(&dead)?;
+                Ok(room.deepest_point(self.p.arc).map(|(c, _)| (c, open, room)))
+            };
+            let found = if self.p.helix_radius > 0.0 {
+                let least = self
+                    .p
+                    .least_helix_radius
+                    .clamp(self.p.sliver, self.p.helix_radius);
+                match fits(self.p.helix_radius)? {
+                    Some(f) => Some((self.p.helix_radius, f)),
+                    None => match fits(least)? {
+                        // The largest between that fits: room only shrinks as
+                        // the helix grows, so halving the gap between one that
+                        // fits and one that does not finds it, to the arc
+                        // tolerance, in as many halvings as that takes.
+                        Some(f) => {
+                            let (mut lo, mut hi, mut at) = (least, self.p.helix_radius, f);
+                            let halvings = bounded_count(
+                                ((hi - lo) / self.p.arc.max(1e-9)).log2().ceil().max(0.0),
+                            );
+                            for _ in 0..halvings {
+                                let mid = 0.5 * (lo + hi);
+                                match fits(mid)? {
+                                    Some(f) => (lo, at) = (mid, f),
+                                    None => hi = mid,
+                                }
                             }
+                            Some((lo, at))
                         }
-                        Some((lo, at))
-                    }
-                    None => None,
-                },
-            }
-        } else {
-            fits(0.0)?.map(|f| (0.0, f))
-        };
-        if let Some((r, (centre, open, room))) = found {
-            let smaller = r < self.p.helix_radius - 1e-9;
-            let dead_took = !dead.is_empty() && open.area() > room.area() + 1e-9;
-            self.hit(Guard::HelixSmaller, u64::from(smaller), Some(centre));
-            self.hit(Guard::DeadEntryRoom, u64::from(dead_took), Some(centre));
-            // The helix ends where the pass begins, and turns the way it climbs,
-            // with the tool's centre on its circle: counter-clockwise for material
-            // on the right. Which way it leaves the bore no rule decides: the
-            // bore is round and the material stands its radius off all round
-            // it, so every point of its circle is a start as good as any other
-            // by the rule every start is found by (decision 0066); +X, the
-            // same on any machine.
-            let heading = DVec2::X;
-            let start = centre - side.away(heading) * r;
-            if let Some(d) = disc(centre, r + self.p.radius, self.p.arc) {
-                // Its corners on the circle: within what is swept, so the
-                // material as it may stand loses it too.
-                let d = Region::union_of(&[d])?;
-                if let Some(inner) = &mut self.may_stand {
-                    inner.subtract(&d)?;
+                        None => None,
+                    },
                 }
-                self.cut_out(&d)?;
+            } else {
+                fits(0.0)?.map(|f| (0.0, f))
+            };
+            if let Some((r, (centre, open, room))) = found {
+                let smaller = r < self.p.helix_radius - 1e-9;
+                let dead_took = !dead.is_empty() && open.area() > room.area() + 1e-9;
+                self.hit(Guard::HelixSmaller, u64::from(smaller), Some(centre));
+                self.hit(Guard::DeadEntryRoom, u64::from(dead_took), Some(centre));
+                // The helix ends where the pass begins, and turns the way it climbs,
+                // with the tool's centre on its circle: counter-clockwise for material
+                // on the right. Which way it leaves the bore no rule decides: the
+                // bore is round and the material stands its radius off all round
+                // it, so every point of its circle is a start as good as any other
+                // by the rule every start is found by (decision 0066); +X, the
+                // same on any machine.
+                let heading = DVec2::X;
+                let start = centre - side.away(heading) * r;
+                if let Some(d) = disc(centre, r + self.p.radius, self.p.arc) {
+                    // Its corners on the circle: within what is swept, so the
+                    // material as it may stand loses it too.
+                    let d = Region::union_of(&[d])?;
+                    if let Some(inner) = &mut self.may_stand {
+                        inner.subtract(&d)?;
+                    }
+                    self.cut_out(&d)?;
+                }
+                self.helixes.push((centre, r));
+                return Ok(Some(Entry {
+                    start: Start {
+                        at: start,
+                        heading,
+                        side,
+                    },
+                    arrive: Arrive::Enter { centre },
+                }));
             }
-            self.helixes.push((centre, r));
-            return Ok(Some(Entry {
+            if self.p.helix_radius <= 0.0 {
+                return Ok(None);
+            }
+            let open = allowed.intersection(remaining)?;
+            let room = open.difference(&dead)?;
+            let Some(way) = self.ramp_way(&room) else {
+                // What room there was, told with what is left.
+                let width = room.deepest_point(self.p.arc).map_or(0.0, |(_, d)| 2.0 * d);
+                let length = room
+                    .pieces()
+                    .iter()
+                    .filter_map(|piece| piece.middle_line(self.p.longest * 0.5))
+                    .map(|m| polyline_length(&m.points))
+                    .fold(0.0, f64::max);
+                self.no_room_room = (room.area(), width, length);
+                return Ok(None);
+            };
+            if !dead.is_empty() && open.area() > room.area() + 1e-9 {
+                self.hit(Guard::DeadEntryRoom, 1, way.first().copied());
+            }
+            let (Some(&start), Some(&next)) = (way.first(), way.get(1)) else {
+                return Ok(None);
+            };
+            let heading = (next - start).try_normalize().unwrap_or(DVec2::X);
+            self.cut_out(&Region::around_polylines(
+                std::slice::from_ref(&way),
+                self.p.radius,
+                self.p.swept_arc,
+            ))?;
+            self.inner_cut(&way)?;
+            Ok(Some(Entry {
                 start: Start {
                     at: start,
                     heading,
                     side,
                 },
-                arrive: Arrive::Enter { centre },
-            }));
-        }
-        if self.p.helix_radius <= 0.0 {
-            return Ok(None);
-        }
-        let open = allowed.intersection(remaining)?;
-        let room = open.difference(&dead)?;
-        let Some(way) = self.ramp_way(&room) else {
-            // What room there was, told with what is left.
-            let width = room.deepest_point(self.p.arc).map_or(0.0, |(_, d)| 2.0 * d);
-            let length = room
-                .pieces()
-                .iter()
-                .filter_map(|piece| piece.middle_line(self.p.longest * 0.5))
-                .map(|m| polyline_length(&m.points))
-                .fold(0.0, f64::max);
-            self.no_room_room = (room.area(), width, length);
-            return Ok(None);
-        };
-        if !dead.is_empty() && open.area() > room.area() + 1e-9 {
-            self.hit(Guard::DeadEntryRoom, 1, way.first().copied());
-        }
-        let (Some(&start), Some(&next)) = (way.first(), way.get(1)) else {
-            return Ok(None);
-        };
-        let heading = (next - start).try_normalize().unwrap_or(DVec2::X);
-        self.cut_out(&Region::around_polylines(
-            std::slice::from_ref(&way),
-            self.p.radius,
-            self.p.swept_arc,
-        ))?;
-        self.inner_cut(&way)?;
-        Ok(Some(Entry {
-            start: Start {
-                at: start,
-                heading,
-                side,
-            },
-            arrive: Arrive::Ramp { way, slot: false },
-        }))
+                arrive: Arrive::Ramp { way, slot: false },
+            }))
+        })();
+        self.clocked(|c| &mut c.entries, began);
+        r
     }
 
     /// Where to ramp down into `room`, the material where the tool may be, too
@@ -1821,24 +1858,29 @@ impl<'a> Clearing<'a> {
     /// `at`, and the step's own sweep is drawn as the record draws a sweep, so
     /// what it reads is what the record will lose to it.
     fn width_along(&self, w: &Window, at: DVec2, to: DVec2) -> Result<(f64, f64), StrategyError> {
-        let length = at.distance(to);
-        let (r, arc) = (self.p.radius, self.p.swept_arc);
-        let reach = DVec2::splat(r + 2.0 * arc);
-        let near = w
-            .uncut
-            .intersection(&Region::rectangle(at.min(to) - reach, at.max(to) + reach))?;
-        if near.is_empty() || length <= 0.0 {
-            return Ok((0.0, length));
-        }
-        // What the tool stands in at `at` it has already taken.
-        let behind: Vec<DVec2> = if self.trail.len() >= 2 {
-            self.trail.clone()
-        } else {
-            vec![at, at]
-        };
-        let fresh = near.difference(&Region::around_polylines(&[behind], r, arc))?;
-        let swept = Region::around_polylines(&[vec![at, to]], r, arc);
-        Ok((fresh.intersection(&swept)?.area(), length))
+        let began = Instant::now();
+        let r = (|| -> Result<(f64, f64), StrategyError> {
+            let length = at.distance(to);
+            let (r, arc) = (self.p.radius, self.p.swept_arc);
+            let reach = DVec2::splat(r + 2.0 * arc);
+            let near = w
+                .uncut
+                .intersection(&Region::rectangle(at.min(to) - reach, at.max(to) + reach))?;
+            if near.is_empty() || length <= 0.0 {
+                return Ok((0.0, length));
+            }
+            // What the tool stands in at `at` it has already taken.
+            let behind: Vec<DVec2> = if self.trail.len() >= 2 {
+                self.trail.clone()
+            } else {
+                vec![at, at]
+            };
+            let fresh = near.difference(&Region::around_polylines(&[behind], r, arc))?;
+            let swept = Region::around_polylines(&[vec![at, to]], r, arc);
+            Ok((fresh.intersection(&swept)?.area(), length))
+        })();
+        self.clocked(|c| &mut c.width, began);
+        r
     }
 
     /// The width along itself of each move of `way`, a way along material
@@ -1848,52 +1890,62 @@ impl<'a> Clearing<'a> {
     /// together ([`stretched`]). Nothing for the first point, where the tool
     /// comes to it.
     fn widths_along(&mut self, way: &[DVec2]) -> Result<Vec<Option<f64>>, StrategyError> {
-        self.flush()?;
-        let (r, arc) = (self.p.radius, self.p.swept_arc);
-        let mut reads = vec![None];
-        let Some(&first) = way.first() else {
-            return Ok(Vec::new());
-        };
-        let (lo, hi) = way
-            .iter()
-            .fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
-        let reach = DVec2::splat(r + 2.0 * arc);
-        let mut rest = self.uncut.window(lo - reach, hi + reach)?;
-        rest = rest.difference(&Region::around_polylines(&[vec![first, first]], r, arc))?;
-        for m in way.windows(2) {
-            let &[a, b] = m else { continue };
-            let length = a.distance(b);
-            if length <= 0.0 {
-                reads.push(Some((0.0, 0.0)));
-                continue;
+        let began = Instant::now();
+        let r = (|| -> Result<Vec<Option<f64>>, StrategyError> {
+            self.flush()?;
+            let (r, arc) = (self.p.radius, self.p.swept_arc);
+            let mut reads = vec![None];
+            let Some(&first) = way.first() else {
+                return Ok(Vec::new());
+            };
+            let (lo, hi) = way
+                .iter()
+                .fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
+            let reach = DVec2::splat(r + 2.0 * arc);
+            let mut rest = self.uncut.window(lo - reach, hi + reach)?;
+            rest = rest.difference(&Region::around_polylines(&[vec![first, first]], r, arc))?;
+            for m in way.windows(2) {
+                let &[a, b] = m else { continue };
+                let length = a.distance(b);
+                if length <= 0.0 {
+                    reads.push(Some((0.0, 0.0)));
+                    continue;
+                }
+                let swept = Region::around_polylines(&[vec![a, b]], r, arc);
+                reads.push(Some((rest.intersection(&swept)?.area(), length)));
+                rest = rest.difference(&swept)?;
             }
-            let swept = Region::around_polylines(&[vec![a, b]], r, arc);
-            reads.push(Some((rest.intersection(&swept)?.area(), length)));
-            rest = rest.difference(&swept)?;
-        }
-        Ok(stretched(&reads, arc))
+            Ok(stretched(&reads, arc))
+        })();
+        self.clocked(|c| &mut c.width, began);
+        r
     }
 
     /// Take what the trail has swept out of the material.
     fn flush(&mut self) -> Result<(), StrategyError> {
-        if self.trail.len() >= 2 {
-            let last = self.trail.last().copied();
-            let lines = vec![std::mem::take(&mut self.trail)];
-            let swept = Region::around_polylines(&lines, self.p.radius, self.p.swept_arc);
-            if let Some(w) = &mut self.window {
-                let before = w.uncut.area();
-                w.uncut = w.uncut.difference(&swept)?;
-                w.uncut_index = Indexed::of(&w.uncut);
-                self.taken += (before - w.uncut.area()).max(0.0);
+        let began = Instant::now();
+        let r = (|| -> Result<(), StrategyError> {
+            if self.trail.len() >= 2 {
+                let last = self.trail.last().copied();
+                let lines = vec![std::mem::take(&mut self.trail)];
+                let swept = Region::around_polylines(&lines, self.p.radius, self.p.swept_arc);
+                if let Some(w) = &mut self.window {
+                    let before = w.uncut.area();
+                    w.uncut = w.uncut.difference(&swept)?;
+                    w.uncut_index = Indexed::of(&w.uncut);
+                    self.taken += (before - w.uncut.area()).max(0.0);
+                }
+                self.cut_material(&swept)?;
+                if let Some(line) = lines.first() {
+                    self.inner_cut(line)?;
+                }
+                self.trail = last.into_iter().collect();
             }
-            self.cut_material(&swept)?;
-            if let Some(line) = lines.first() {
-                self.inner_cut(line)?;
-            }
-            self.trail = last.into_iter().collect();
-        }
-        self.trail_length = 0.0;
-        Ok(())
+            self.trail_length = 0.0;
+            Ok(())
+        })();
+        self.clocked(|c| &mut c.flush, began);
+        r
     }
 
     /// How much of the material the window holds has been taken out since
@@ -1912,6 +1964,7 @@ impl<'a> Clearing<'a> {
         if fits {
             return Ok(());
         }
+        let began = Instant::now();
         self.flush()?;
         let half = DVec2::splat(margin + WINDOW_RADII * self.p.radius);
         let (lo, hi) = (at - half, at + half);
@@ -1923,6 +1976,7 @@ impl<'a> Clearing<'a> {
             allowed_index: Indexed::of(&self.room.window(lo, hi)?),
             uncut,
         });
+        self.clocked(|c| &mut c.windows, began);
         Ok(())
     }
 
@@ -1994,6 +2048,7 @@ impl<'a> Clearing<'a> {
             // than the load, which a pass turns hard toward onto that edge,
             // was taken a couple of millimetres a pass (decision 0062).
             let asked = step;
+            let steering = Instant::now();
             let mut found = choose(
                 w,
                 (&self.trail, &mut self.trying),
@@ -2069,6 +2124,7 @@ impl<'a> Clearing<'a> {
                     Some(at.extend(self.z)),
                 );
             }
+            self.clocked(|c| &mut c.steer, steering);
             let Some(chosen) = found else {
                 self.overloads += 1;
                 g.hit(

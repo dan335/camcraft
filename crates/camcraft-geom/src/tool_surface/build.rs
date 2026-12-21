@@ -13,6 +13,7 @@ use super::prism::{faces_of, floor_level, level, prism};
 use super::{
     Built, Crossing, Faces, Key, Lattice, Mismatch, Placed, ROUNDING, ToolSurface, Vertex,
 };
+use crate::timer::{Span, Timer};
 
 /// A polygon of a prism over the lattice triangle in a slot, as crossings
 /// in order, each with the faces of the prism it lies in.
@@ -164,6 +165,7 @@ impl Nodes<'_, '_> {
         &self,
         polygons: &[Prism],
         cross: impl Fn(DVec3, DVec3) -> Crossing + Sync,
+        timed: &Span,
     ) -> (HashMap<Key, u32>, Vec<Key>, Vec<Laid>) {
         let mut ids: HashMap<Key, u32> = HashMap::new();
         let mut keys: Vec<Key> = Vec::new();
@@ -177,34 +179,37 @@ impl Nodes<'_, '_> {
         }
         let placed: Vec<Laid> = keys
             .par_iter()
-            .map(|k| match *k {
-                Key::Node(n) => self.node_at(n),
-                Key::Level(a, b, bits) => {
-                    let (clear, blocked, z) = self.ends(a, b, bits);
-                    let (from, to) = (self.xy(clear).extend(z), self.xy(blocked).extend(z));
-                    let (at, how, class) = match cross(from, to) {
-                        Crossing::At { t, class } => (from.lerp(to, t), Placed::Entered, class),
-                        Crossing::StartsIn => (from, Placed::StartsIn, self.class_of(clear)),
-                        Crossing::Never => (to, Placed::Never, self.class_of(blocked)),
-                    };
-                    if let Some(n) = [clear, blocked]
-                        .into_iter()
-                        .find(|&n| self.node_at(n).0.distance(at) <= self.lattice.close)
-                    {
-                        return self.node_at(n);
+            .map_init(
+                || timed.pieces(),
+                |pieces, k| match *k {
+                    Key::Node(n) => self.node_at(n),
+                    Key::Level(a, b, bits) => {
+                        let (clear, blocked, z) = self.ends(a, b, bits);
+                        let (from, to) = (self.xy(clear).extend(z), self.xy(blocked).extend(z));
+                        let (at, how, class) = match pieces.time(|| cross(from, to)) {
+                            Crossing::At { t, class } => (from.lerp(to, t), Placed::Entered, class),
+                            Crossing::StartsIn => (from, Placed::StartsIn, self.class_of(clear)),
+                            Crossing::Never => (to, Placed::Never, self.class_of(blocked)),
+                        };
+                        if let Some(n) = [clear, blocked]
+                            .into_iter()
+                            .find(|&n| self.node_at(n).0.distance(at) <= self.lattice.close)
+                        {
+                            return self.node_at(n);
+                        }
+                        (
+                            at,
+                            Vertex::Level {
+                                clear,
+                                blocked,
+                                z,
+                                placed: how,
+                            },
+                            class,
+                        )
                     }
-                    (
-                        at,
-                        Vertex::Level {
-                            clear,
-                            blocked,
-                            z,
-                            placed: how,
-                        },
-                        class,
-                    )
-                }
-            })
+                },
+            )
             .collect();
         (ids, keys, placed)
     }
@@ -425,6 +430,8 @@ impl ToolSurface {
     /// move from the clear end to the blocked end; the moves are made in
     /// parallel, and the mesh is the same however many there are. Refused
     /// where the lattice's drops, classes or domain are not one a node.
+    /// Its phases are timed on `timer`, the moves as the pieces of `levels`
+    /// (decision 0126).
     ///
     /// # Errors
     ///
@@ -433,6 +440,7 @@ impl ToolSurface {
         lattice: &Lattice<'_>,
         spacing: f64,
         cross: impl Fn(DVec3, DVec3) -> Crossing + Sync,
+        timer: &Timer,
     ) -> Result<Self, Mismatch> {
         let grid = lattice.grid;
         let nodes = grid.nodes() as usize;
@@ -454,10 +462,13 @@ impl ToolSurface {
             levels: (lattice.bottom, spacing),
         };
         let mut built = Built::default();
-        let (tris, edge_tris) = at.triangles();
-        let polygons = at.polygons(&tris, &mut built);
-        let (ids, keys, placed) = at.placed(&polygons, cross);
+        let (tris, edge_tris) = timer.time("triangles", || at.triangles());
+        let polygons = timer.time("prisms", || at.polygons(&tris, &mut built));
+        let levels = timer.start("levels");
+        let (ids, keys, placed) = at.placed(&polygons, cross, &levels);
+        levels.end();
         at.count_moves(&keys, &placed, &mut built);
+        let merging = timer.start("merge");
         let Merged {
             to_new,
             points,
@@ -471,10 +482,13 @@ impl ToolSurface {
                 .unwrap_or(u32::MAX)
         };
         let (start, on_edge, flank) = at.flags((&placed, &to_new), &edge_tris, points.len());
+        merging.end();
+        let cutting = timer.start("cut");
         let foot: Vec<bool> = vertices.iter().map(|v| at.own_foot(v)).collect();
         let is_foot = |n: u32| foot.get(n as usize).copied().unwrap_or(false);
         let (kept, corners) = cut_polygons(&polygons, new_of, (&points, is_foot), &mut built);
         let (round_start, round) = rounds(points.len(), &corners);
+        cutting.end();
         Ok(Self {
             points,
             vertices,

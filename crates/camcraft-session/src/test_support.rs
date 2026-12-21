@@ -256,6 +256,7 @@ pub(crate) fn recheck_job(
         (&ran.result.verify, &ran.result.leftover),
         (ran.result.verify_budget, ran.result.leftover_limit),
         &[],
+        &camcraft_geom::timer::Timer::default(),
     )
 }
 
@@ -292,5 +293,6 @@ pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_core::run::StrategyDetail) 
         (&ran.result.verify, &ran.result.leftover),
         (ran.result.verify_budget, ran.result.leftover_limit),
         &[],
+        &camcraft_geom::timer::Timer::default(),
     )
 }

@@ -2,6 +2,7 @@ use super::polygon::{cut, smallest_corner};
 use super::prism::{floor_level, level, prism};
 use super::*;
 use crate::surface::{Origin, SurfaceMesh};
+use crate::timer::Timer;
 use crate::trigrid::FromAbove;
 use glam::{dvec2, dvec3};
 
@@ -68,7 +69,13 @@ fn surface(f: Drop, n: u32, pitch: f64, spacing: f64) -> (ToolSurface, Vec<f64>,
         bottom: lowest - 0.1,
         close: CLOSE,
     };
-    let s = ToolSurface::build(&lattice, spacing, |a, b| level_move(f, a, b)).unwrap();
+    let s = ToolSurface::build(
+        &lattice,
+        spacing,
+        |a, b| level_move(f, a, b),
+        &Timer::default(),
+    )
+    .unwrap();
     (s, drops, grid)
 }
 
@@ -608,8 +615,12 @@ fn the_same_cut_every_time() {
     let (b, _, _) = surface(f, 13, 0.5, 0.2);
     assert_eq!(a.points, b.points);
     assert_eq!(a.corners, b.corners);
-    let ga = a.ground_and_flank(&a.class, |c| c == 0, 9, |_| None).0;
-    let gb = b.ground_and_flank(&b.class, |c| c == 0, 9, |_| None).0;
+    let ga = a
+        .ground_and_flank(&a.class, |c| c == 0, 9, |_| None, &Timer::default())
+        .0;
+    let gb = b
+        .ground_and_flank(&b.class, |c| c == 0, 9, |_| None, &Timer::default())
+        .0;
     assert_eq!(
         ga.triangles().collect::<Vec<_>>(),
         gb.triangles().collect::<Vec<_>>()
@@ -658,13 +669,18 @@ fn classed(f: Drop, (node, entry): Classes, (n, pitch, spacing): (u32, f64, f64)
         bottom: lowest - 0.1,
         close: CLOSE,
     };
-    ToolSurface::build(&lattice, spacing, |a, b| match level_move(f, a, b) {
-        Crossing::At { t, .. } => Crossing::At {
-            t,
-            class: entry(a.lerp(b, t)),
+    ToolSurface::build(
+        &lattice,
+        spacing,
+        |a, b| match level_move(f, a, b) {
+            Crossing::At { t, .. } => Crossing::At {
+                t,
+                class: entry(a.lerp(b, t)),
+            },
+            other => other,
         },
-        other => other,
-    })
+        &Timer::default(),
+    )
     .unwrap()
 }
 
@@ -714,7 +730,13 @@ fn a_slope_ends_where_its_class_changes() {
     let classes: Classes = (|p| u32::from(p.x < 2.1), |p| u32::from(p.x < 2.1));
     let s = classed(f, classes, (12, 0.5, 0.25));
     let g = s
-        .ground_and_flank(&s.class, |c| c == 0, 9, |ch| change_at(f, classes, ch))
+        .ground_and_flank(
+            &s.class,
+            |c| c == 0,
+            9,
+            |ch| change_at(f, classes, ch),
+            &Timer::default(),
+        )
         .0;
     assert_eq!(g.bands(), 1);
     for (_, c) in g.triangles() {
@@ -765,7 +787,13 @@ fn a_pocket_ends_at_its_walls_foot() {
     let classes: Classes = (|p| u32::from(p.distance(dvec2(3.0, 3.0)) < 1.9), |_| 0);
     let s = classed(f, classes, (13, 0.5, 0.25));
     let g = s
-        .ground_and_flank(&s.class, |c| c == 0, 9, |ch| change_at(f, classes, ch))
+        .ground_and_flank(
+            &s.class,
+            |c| c == 0,
+            9,
+            |ch| change_at(f, classes, ch),
+            &Timer::default(),
+        )
         .0;
     assert_eq!(g.bands(), 1);
     let chains = g.edges(0);
@@ -806,7 +834,9 @@ fn a_dome_ends_at_the_bottom() {
         (r2 < 2.3 * 2.3).then(|| 1.0 + (9.0 - r2).sqrt())
     };
     let (s, _, _) = surface(f, 13, 0.5, 0.25);
-    let g = s.ground_and_flank(&s.class, |c| c == 0, 9, |_| None).0;
+    let g = s
+        .ground_and_flank(&s.class, |c| c == 0, 9, |_| None, &Timer::default())
+        .0;
     assert_eq!(g.bands(), 1);
     let chains = g.edges(0);
     assert_eq!(chains.len(), 1);
@@ -841,7 +871,8 @@ fn a_lattice_short_of_classes_is_refused() {
         bottom: -1.0,
         close: CLOSE,
     };
-    let refused = ToolSurface::build(&lattice, 1.0, |_, _| Crossing::Never).unwrap_err();
+    let refused =
+        ToolSurface::build(&lattice, 1.0, |_, _| Crossing::Never, &Timer::default()).unwrap_err();
     assert_eq!(
         refused,
         Mismatch {

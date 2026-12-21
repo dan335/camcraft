@@ -6,6 +6,14 @@ the same notes at more length.
 
 ## Unreleased
 
+**See where a run's time goes.** Every run now times its stages: laying
+the setup out, building the stock, each operation's planning, linking and
+cutting into the stock, and the checks, and within an operation the
+strategy's own steps, such as the 3D Spiral's surface, solves and turns or
+the Adaptive's slabs and steering. The command line's log gives a line for
+the run and one for each operation with its four largest stages, and its
+JSON report has them all under `timings`. Timing changes no program.
+
 **Simulate can be pressed only when it does something.** With nothing
 generated for the setup shown, or a model or a layout shown, switching
 Simulate on changed nothing in the view. The switch is now greyed out

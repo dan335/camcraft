@@ -64,6 +64,17 @@ fn by_window() -> ByWindow {
 
 /// A document with every figure it can hold: each `null` a value, each list
 /// one element.
+/// A stage's timing with every key filled in.
+fn stage() -> StageTiming {
+    StageTiming {
+        stage: "plan/passes".into(),
+        wall_s: Some(1.0),
+        count: 1,
+        thread_s: Some(2.0),
+        pieces: 3,
+    }
+}
+
 fn full() -> Document {
     let time = Time {
         asked_s: 1.0,
@@ -305,6 +316,14 @@ fn full() -> Document {
             warnings: vec!["a warning".into()],
             notes: vec!["a note".into()],
             threads: 1,
+            timings: Timings {
+                run: vec![stage()],
+                operations: vec![OperationTimings {
+                    index: 0,
+                    name: "rough".into(),
+                    stages: vec![stage()],
+                }],
+            },
             operations: vec![operation],
         }],
         programs: vec![ProgramReport {

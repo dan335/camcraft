@@ -1,6 +1,6 @@
 //! Running a setup: the one engine path, and the one verification policy.
 
-use camcraft_core::control::Control;
+use camcraft_core::control::{Control, Timings};
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::job::{Job, JobError};
 use camcraft_core::path::motion::Planned;
@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use camcraft_core::setup::{Prepared, prepare_standing};
 use camcraft_geom::shadow::Shadow;
+use camcraft_geom::timer::StageTime;
 
 use crate::checks::{self, Checks, Finding, Group, Level};
 use crate::chips::Worked;
@@ -48,6 +49,10 @@ pub struct Ran {
     /// given: the job, the machine, the models as loaded and where they
     /// stand, and the runs it started from.
     pub keys: SetupKeys,
+    /// What each stage of the run took, the run's own and each operation's
+    /// (decision 0126): read by the report and the log, never by what is
+    /// posted.
+    pub timings: Timings,
 }
 
 /// What a setup's run tells as it goes ([`run_setup_watched`]).
@@ -298,12 +303,15 @@ pub fn run_setup_from(
         }
         Ok(Arc::new(prepared))
     };
+    // Timed as the run's stage `prepare` (decision 0126).
+    let preparing = control.timer().start("prepare");
     let prepared = match laid_out {
         LaidOut::Prepared(prepared) if prepared.stands_on(standing.as_deref()) => prepared,
         LaidOut::Prepared(other) => laid(other.turned_shadow().as_ref())?,
         LaidOut::Shadow(turned) => laid(Some(&turned))?,
         LaidOut::Nothing => laid(None)?,
     };
+    preparing.end();
     let model_warnings = model_warnings(job, index, models);
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
@@ -340,6 +348,7 @@ pub fn run_setup_from(
                     cards: Vec::new(),
                     finished: false,
                     keys: keys.clone(),
+                    timings: control.timings(),
                 })));
             }
         },
@@ -354,7 +363,7 @@ pub fn run_setup_from(
         (result, prepared),
         (from, keys),
         (notes, model_warnings),
-        threads,
+        (control, threads),
         underway,
     )
 }
@@ -422,7 +431,9 @@ fn model_warnings(job: &Job, index: usize, models: &Models<'_>) -> Vec<String> {
 /// machine and its chips and power worked out, each adaptive operation's
 /// scorecard, the summary added to `notes`, and the checks, `underway` told
 /// it has started on them. What [`run_setup_from`] does once the engine has
-/// made the run, and [`read_again`] alone.
+/// made the run, and [`read_again`] alone. Each part of it is timed within
+/// the stage `read off` on `control`'s timer, and the run given what every
+/// stage `control` timed took (decision 0126).
 #[allow(clippy::too_many_arguments)]
 fn read_off(
     job: &Job,
@@ -431,27 +442,32 @@ fn read_off(
     (result, prepared): (SetupResult, Arc<Prepared>),
     (from, keys): (&[&Ran], SetupKeys),
     (mut notes, model_warnings): (Vec<String>, Vec<String>),
-    threads: &Threads,
+    (control, threads): (&Control, &Threads),
     underway: &mut dyn FnMut(Underway),
 ) -> Result<Ran, SessionError> {
+    let reading = control.timer().start("read off");
+    let timer = control.timer().within("read off");
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
     let bodies = models.bodies(job, index);
     // Each operation planned on the machine and its chips worked out once,
     // for the report and the checks alike.
     let motion = timing::motion_of(job, machine);
     let stock = chips::Stock::of(job, setup, &result.places, &result.stocks);
-    let worked = threads.install(|| {
-        Worked::all(
-            &result.operations,
-            &result.keyframes,
-            motion.map(|(_, m)| m),
-            &stock,
-        )
+    let worked = timer.time("chips and timing", || {
+        threads.install(|| {
+            Worked::all(
+                &result.operations,
+                &result.keyframes,
+                motion.map(|(_, m)| m),
+                &stock,
+            )
+        })
     });
     // Each adaptive operation's scorecard, where its tool's meeting was
     // read (decision 0069).
-    let cards =
-        threads.install(|| scorecard::cards(job, index, &result, &prepared.part, &worked, false));
+    let cards = timer.time("scorecard", || {
+        threads.install(|| scorecard::cards(job, index, &result, &prepared.part, &worked, false))
+    });
     notes.extend(summary(
         &result,
         &worked,
@@ -484,6 +500,7 @@ fn read_off(
     }
 
     underway(Underway::Stage(Stage::Checking));
+    let checking = timer.start("checks");
     let mut checks = threads.install(|| {
         checks::check(
             job,
@@ -494,6 +511,7 @@ fn read_off(
             (&result.verify, &result.leftover),
             (result.verify_budget, result.leftover_limit),
             &model_warnings,
+            &timer.within("checks"),
         )
     });
     // CC258: stock standing where the part has an opening no tool fits.
@@ -545,8 +563,10 @@ fn read_off(
     if let Some(cut) = crate::post::cut_zero(job, index, machine, &result) {
         checks.add_to_setup(cut);
     }
+    checking.end();
     let mut warnings = result.warnings(camcraft_core::say::Lengths(job.unit));
     warnings.extend(model_warnings);
+    reading.end();
     Ok(Ran {
         machine: machine.map(str::to_string),
         result,
@@ -557,6 +577,7 @@ fn read_off(
         cards,
         finished: true,
         keys,
+        timings: control.timings(),
     })
 }
 
@@ -640,6 +661,8 @@ pub fn read_again(
         op.made = Made::Kept;
     }
     result.threads = threads.count();
+    // Nothing is worked out or cut: only what is read off is timed.
+    let control = Control::new(result.operations.len());
     Some(read_off(
         job,
         (index, machine),
@@ -647,9 +670,38 @@ pub fn read_again(
         (result, Arc::clone(&kept.prepared)),
         (from, keys),
         (notes, model_warnings(job, index, models)),
-        threads,
+        (&control, threads),
         underway,
     ))
+}
+
+/// How many of an operation's largest stages its line in the log names
+/// ([`Ran::timing_lines`]).
+pub const LARGEST: usize = 4;
+
+/// Stage `s` as a line in the log says it: its name and wall time, and
+/// where its work was timed piece by piece, its thread time and how many
+/// threads that kept busy on the average; or, metered only, its thread time
+/// and how many calls.
+fn said(s: &StageTime) -> String {
+    let secs = |d: std::time::Duration| d.as_secs_f64();
+    match (s.wall, s.busy) {
+        (Some(wall), Some(busy)) if secs(wall) > 0.0 => format!(
+            "{} {:.2} s ({:.2} s on threads, {:.1} at once)",
+            s.stage,
+            secs(wall),
+            secs(busy),
+            secs(busy) / secs(wall)
+        ),
+        (Some(wall), _) => format!("{} {:.2} s", s.stage, secs(wall)),
+        (None, Some(busy)) => format!(
+            "{} {:.2} s on threads in {} call(s)",
+            s.stage,
+            secs(busy),
+            s.pieces
+        ),
+        (None, None) => s.stage.clone(),
+    }
 }
 
 /// A line per operation, with a line for its chips after it where it was
@@ -892,6 +944,58 @@ impl Ran {
     /// fails.
     pub fn passed(&self) -> bool {
         self.finished && self.result.is_clean() && self.checks.passed()
+    }
+
+    /// Where its time went, for the log (decision 0126): a line for the
+    /// run's own stages, then one for each operation worked out or cut, in
+    /// the order cut, with its time and its [`LARGEST`] largest stages, each
+    /// a stage with none within it.
+    pub fn timing_lines(&self) -> Vec<String> {
+        let r = &self.result;
+        let run: Vec<String> = self
+            .timings
+            .run
+            .iter()
+            .filter(|s| !s.stage.contains('/'))
+            .map(said)
+            .collect();
+        let mut lines = vec![format!("timings: setup '{}': {}", r.setup, run.join(", "))];
+        for (place, op) in r.operations.iter().enumerate() {
+            let listed = r.order.get(place).copied().unwrap_or(place);
+            let Some(stages) = self
+                .timings
+                .operations
+                .get(listed)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            // Its own time: every stage at the top but the wait for it,
+            // which its planning, timed apart, overlaps.
+            let total: f64 = stages
+                .iter()
+                .filter(|s| !s.stage.contains('/') && s.stage != "wait")
+                .filter_map(|s| s.wall)
+                .map(|d| d.as_secs_f64())
+                .sum();
+            let inner = |s: &StageTime| {
+                let within = format!("{}/", s.stage);
+                !stages.iter().any(|o| o.stage.starts_with(&within))
+            };
+            // Waiting is no work of its own.
+            let mut leaves: Vec<&StageTime> = stages
+                .iter()
+                .filter(|s| inner(s) && s.stage != "wait")
+                .collect();
+            leaves.sort_by_key(|s| std::cmp::Reverse(s.weight()));
+            let largest: Vec<String> = leaves.into_iter().take(LARGEST).map(said).collect();
+            lines.push(format!(
+                "timings: '{}' {total:.2} s; largest: {}",
+                op.name,
+                largest.join(", ")
+            ));
+        }
+        lines
     }
 
     /// What a person is to look at before running it, as the app counts it,

@@ -16,10 +16,17 @@
 //! A [`Watch`] by default watches nothing: it never stops, and what it is told
 //! goes nowhere. So a strategy run on its own, as the tests and the command
 //! line run them, behaves as it always has.
+//!
+//! A run also times its stages (decision 0126): the run's own on its
+//! [`Control::timer`], and each operation's, its strategy's among them, on the
+//! [`Timer`] its watch carries ([`Watch::timer`]). What they took is read
+//! back from the control once the run is over ([`Control::timings`]), and
+//! changes nothing the run makes.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use camcraft_geom::timer::{StageTime, Timer};
 use glam::DVec3;
 
 /// How finely how far an operation has got is kept: in ten-thousandths, the
@@ -56,6 +63,10 @@ struct Shared {
     /// Whether each operation is to read what of the tool is in material
     /// along its path as it is cut ([`Control::read_chips`]).
     chips: AtomicBool,
+    /// The run's own stages, timed.
+    run: Timer,
+    /// Each operation's stages, timed, by its place.
+    timers: Vec<Timer>,
 }
 
 /// A run, as whoever started it holds it: to stop it, and to see how far each
@@ -74,7 +85,24 @@ impl Control {
                 done: (0..operations).map(|_| AtomicU32::new(0)).collect(),
                 shown: (0..operations).map(|_| Mutex::new(Vec::new())).collect(),
                 chips: AtomicBool::new(false),
+                run: Timer::new(),
+                timers: (0..operations).map(|_| Timer::new()).collect(),
             }),
+        }
+    }
+
+    /// What the run's own stages are timed on: laying out, the stock, the
+    /// setup's end and what is read off the run.
+    pub fn timer(&self) -> &Timer {
+        &self.shared.run
+    }
+
+    /// What each stage of the run has taken so far: the run's own, and each
+    /// operation's by its place.
+    pub fn timings(&self) -> Timings {
+        Timings {
+            run: self.shared.run.stages(),
+            operations: self.shared.timers.iter().map(Timer::stages).collect(),
         }
     }
 
@@ -143,8 +171,19 @@ impl Control {
             op,
             from: 0.0,
             span: 1.0,
+            timer: self.shared.timers.get(op).cloned().unwrap_or_default(),
         }
     }
+}
+
+/// What each stage of a run took ([`Control::timings`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Timings {
+    /// The run's own stages, in the order first started.
+    pub run: Vec<StageTime>,
+    /// Each operation's stages, by its place as listed, each in the order
+    /// first started: none for one not worked out or cut.
+    pub operations: Vec<Vec<StageTime>>,
 }
 
 /// Operation work found it was to stop.
@@ -163,6 +202,9 @@ pub struct Watch {
     /// says how far the operation has.
     from: f64,
     span: f64,
+    /// What its work's stages are timed on: the operation's timer, or
+    /// nothing.
+    timer: Timer,
 }
 
 impl Default for Watch {
@@ -172,6 +214,7 @@ impl Default for Watch {
             op: 0,
             from: 0.0,
             span: 1.0,
+            timer: Timer::default(),
         }
     }
 }
@@ -186,6 +229,20 @@ impl PartialEq for Watch {
 }
 
 impl Watch {
+    /// What its work's stages are timed on: nothing, for a watch on nothing.
+    pub fn timer(&self) -> &Timer {
+        &self.timer
+    }
+
+    /// The same watch, the stages of its work named within `stage`.
+    #[must_use]
+    pub fn within(&self, stage: &str) -> Self {
+        Self {
+            timer: self.timer.within(stage),
+            ..self.clone()
+        }
+    }
+
     /// Whether its operation is to read what of the tool is in material as
     /// it is cut ([`Control::read_chips`]): never, for a watch on nothing.
     pub fn reads_chips(&self) -> bool {
@@ -270,6 +327,7 @@ impl Watch {
             op: self.op,
             from: self.from + self.span * from,
             span: self.span * (to - from).max(0.0),
+            timer: self.timer.clone(),
         }
     }
 }
@@ -337,6 +395,26 @@ mod tests {
         assert_eq!(share(1, 4), 0.25);
         assert_eq!(share(5, 4), 1.0);
         assert_eq!(share(0, 0), 1.0);
+    }
+
+    #[test]
+    fn each_operation_is_timed_on_its_own_and_a_default_watch_on_nothing() {
+        let c = Control::new(2);
+        c.watch(1)
+            .part(0.5, 1.0)
+            .within("plan")
+            .timer()
+            .time("passes", || ());
+        c.timer().time("stock", || ());
+        Watch::default().timer().time("lost", || ());
+        let t = c.timings();
+        let names = |s: &[StageTime]| s.iter().map(|s| s.stage.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&t.run), ["stock"]);
+        assert!(t.operations.first().is_some_and(Vec::is_empty));
+        assert_eq!(
+            t.operations.get(1).map(|s| names(s)),
+            Some(vec!["plan/passes".into()])
+        );
     }
 
     #[test]

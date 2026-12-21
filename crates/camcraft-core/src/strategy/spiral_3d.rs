@@ -77,6 +77,7 @@ use std::collections::HashMap;
 use camcraft_geom::contour::Region;
 use camcraft_geom::isoline::IsoLine;
 use camcraft_geom::spiral_blend::{self as gb, End, Kind, Shape, SpiralBand};
+use camcraft_geom::timer::Timer;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
@@ -527,6 +528,8 @@ pub fn spiral_3d_finish(
         // boundary's own line where the boundary crosses the part.
         to_boundary: true,
     };
+    // Its stages timed on its watch's timer (decision 0126).
+    let timer = params.watch.timer();
     let sampled = Ground::sampled(seat, area, bounds, &asked)?;
     let s = sampled.sampling;
     (
@@ -535,7 +538,7 @@ pub fn spiral_3d_finish(
         report.pitch,
         report.coarsened,
     ) = (s.nodes, s.vertices, s.pitch, s.coarsened);
-    let flats = sampled.flats();
+    let flats = timer.time("flats", || sampled.flats());
     let (flat, rest) = sampled.split(seat, area, &asked, &flats)?;
     drop(sampled);
     report.faults = GroundFaults {
@@ -544,7 +547,7 @@ pub fn spiral_3d_finish(
     };
     params.watch.report(0.35);
     let grounds = [&flat, &rest];
-    let chains = chains(&grounds)?;
+    let chains = timer.time("chains", || chains(&grounds))?;
     let share = |k: usize| f64::from(u32::try_from(k).unwrap_or(u32::MAX));
     let n = share(chains.len());
     let mut cut: Vec<Spiral> = Vec::with_capacity(chains.len());
@@ -555,7 +558,7 @@ pub fn spiral_3d_finish(
             ..Default::default()
         };
         params.watch.check()?;
-        let mut solved = solved(&grounds, chain, params.stepover)?;
+        let mut solved = solved(&grounds, chain, params.stepover, timer)?;
         params.watch.check()?;
         params.watch.report(0.35 + (0.65 * share(i) + 0.35) / n);
         let (path, centre) = path::cut(
@@ -885,60 +888,67 @@ struct Solved {
 
 /// Each band of `chain` blended, its blend counted and its turns found at
 /// `stepover`, each band on its own thread: nothing between them is shared,
-/// so the same on any number.
+/// so the same on any number. Timed on `timer` as the stage `solve`, each
+/// band a piece of it, its blends and its turns metered within it.
 fn solved(
     grounds: &[&Ground],
     chain: &[Link],
     stepover: f64,
+    timer: &Timer,
 ) -> Result<Vec<Solved>, StrategyError> {
+    let span = timer.start("solve");
+    let (blends, turning) = (timer.meter("solve/blend"), timer.meter("solve/turns"));
     chain
         .par_iter()
         .enumerate()
         .map(|(i, link)| {
-            let band_no = i + 1;
-            let band = &link.band;
-            let disc = link.is_disc();
-            let kind = if disc {
-                Kind::Source { zero: link.zero }
-            } else {
-                Kind::Between {
-                    zero: link.zero,
-                    one: link.far(),
-                }
-            };
-            let blend = gb::blend(band, kind, MAX_ITERATIONS)
-                .map_err(|e| Refusal::Unblended(e.to_string()))?;
-            if !blend.converged {
-                return Err(Refusal::Unsettled {
-                    band: band_no,
-                    iterations: blend.iterations,
-                }
-                .into());
-            }
-            let on_border = band.on_border();
-            let shape = (&band.faces[..], &band.places[..], &on_border[..]);
-            let counted = shaped_as_asked(shape, (disc, None), &blend.values, band_no);
-            let turns = match counted {
-                Ok(()) => turned(grounds, (link, band_no), &blend.values, stepover, None)?,
-                // On the floor, counted again with its last turn, where its
-                // turns are each one loop.
-                Err(refusal) if disc => {
-                    let turns = drawn(grounds, (link, band_no), &blend.values, stepover, None)?;
-                    let last = turns.levels.last().copied();
-                    if turns.stuck || one_loop_each(&turns, band_no).is_err() {
-                        return Err(refusal.into());
+            span.busy(|| {
+                let band_no = i + 1;
+                let band = &link.band;
+                let disc = link.is_disc();
+                let kind = if disc {
+                    Kind::Source { zero: link.zero }
+                } else {
+                    Kind::Between {
+                        zero: link.zero,
+                        one: link.far(),
                     }
-                    shaped_as_asked(shape, (disc, last), &blend.values, band_no)
-                        .map_err(|_| refusal)?;
-                    turns
+                };
+                let blend = blends
+                    .time(|| gb::blend(band, kind, MAX_ITERATIONS))
+                    .map_err(|e| Refusal::Unblended(e.to_string()))?;
+                if !blend.converged {
+                    return Err(Refusal::Unsettled {
+                        band: band_no,
+                        iterations: blend.iterations,
+                    }
+                    .into());
                 }
-                Err(refusal) => return Err(refusal.into()),
-            };
-            Ok(Solved {
-                values: blend.values,
-                turns,
-                tight: Vec::new(),
-                flips_bounded: blend.flipped.bounded,
+                let on_border = band.on_border();
+                let shape = (&band.faces[..], &band.places[..], &on_border[..]);
+                let counted = shaped_as_asked(shape, (disc, None), &blend.values, band_no);
+                let turns = turning.time(|| match counted {
+                    Ok(()) => turned(grounds, (link, band_no), &blend.values, stepover, None),
+                    // On the floor, counted again with its last turn, where its
+                    // turns are each one loop.
+                    Err(refusal) if disc => {
+                        let turns = drawn(grounds, (link, band_no), &blend.values, stepover, None)?;
+                        let last = turns.levels.last().copied();
+                        if turns.stuck || one_loop_each(&turns, band_no).is_err() {
+                            return Err(refusal.into());
+                        }
+                        shaped_as_asked(shape, (disc, last), &blend.values, band_no)
+                            .map_err(|_| refusal)?;
+                        Ok(turns)
+                    }
+                    Err(refusal) => Err(refusal.into()),
+                })?;
+                Ok(Solved {
+                    values: blend.values,
+                    turns,
+                    tight: Vec::new(),
+                    flips_bounded: blend.flipped.bounded,
+                })
             })
         })
         .collect()

@@ -469,6 +469,8 @@ pub fn run_prepared_from(
     // A millimetre under every block as bought: where a column's top falls
     // to when nothing is left in it.
     let floor = all.min.z - 1.0;
+    let timer = control.timer();
+    let stock_built = timer.start("stock");
     let carried = threads
         .install(|| start::carried(job, index, prepared, from, (&blocks, floor, own_pitch)))?;
     let started_from: Vec<String> = match carried {
@@ -499,6 +501,7 @@ pub fn run_prepared_from(
     let uncut = stock.clone();
     let fixtures = Fixtures::of(&prepared.fixtures);
     let tabs = tabs::SetupTabs::of(job, index, prepared, &stock)?;
+    stock_built.end();
     let shared = Shared {
         job,
         prepared,
@@ -538,9 +541,11 @@ pub fn run_prepared_from(
             }
         }
     }
-    let grouped = setup
-        .group_by_tool
-        .then(|| by_tool::group(&shared, setup, &plan_of, &uncut, control));
+    let grouped = setup.group_by_tool.then(|| {
+        timer.time("group by tool", || {
+            by_tool::group(&shared, setup, &plan_of, &uncut, control)
+        })
+    });
     let order: Vec<usize> = grouped
         .as_ref()
         .map(|g| g.order.clone())
@@ -620,6 +625,7 @@ pub fn run_prepared_from(
     // one cell plus the chordal tolerance the paths were built to; and that holds
     // across as well as down, or every vertical wall is a gouge beside it.
     progress(Progress::Stage(Stage::Verifying));
+    let verify_span = timer.start("verify");
     let limit = leftover_limit(job, setup, sim_pitch);
     let job_cut = in_order.as_ref().map(|cut| {
         let mut job = job.clone();
@@ -628,31 +634,39 @@ pub fn run_prepared_from(
         }
         job
     });
-    let meant = declared(
-        job_cut.as_ref().unwrap_or(job),
-        index,
-        prepared,
-        bodies,
-        &operations,
-    )?;
+    let verifying = timer.within("verify");
+    let meant = verifying.time("meant", || {
+        declared(
+            job_cut.as_ref().unwrap_or(job),
+            index,
+            prepared,
+            bodies,
+            &operations,
+        )
+    })?;
     let (part, verify, leftover, openings, opened) = threads.install(|| {
         // The part's openings, as it is drawn, not as an operation that cuts
         // past it means to leave it.
-        let openings = opened::openings(job, index, &ctx, &base, budget);
-        let opened = openings
-            .as_deref()
-            .map_or_else(Vec::new, |o| stock.left_in(o, limit));
-        let part = cut_past(cut, &meant, base, &keyframes)?;
+        let openings = verifying.time("openings", || {
+            opened::openings(job, index, &ctx, &base, budget)
+        });
+        let opened = verifying.time("opened", || {
+            openings
+                .as_deref()
+                .map_or_else(Vec::new, |o| stock.left_in(o, limit))
+        });
+        let part = verifying.time("part", || cut_past(cut, &meant, base, &keyframes))?;
         let part = Arc::new(part.reaching(budget));
-        let verify = stock.verify(&part, budget, limit);
+        let verify = verifying.time("columns", || stock.verify(&part, budget, limit));
         // Where, only where there is any.
         let leftover = if verify.leftover > 0 {
-            stock.leftover_places(&part, budget, limit)
+            verifying.time("leftover", || stock.leftover_places(&part, budget, limit))
         } else {
             Vec::new()
         };
         Ok::<_, RunError>((part, verify, leftover, openings, opened))
     })?;
+    verify_span.end();
 
     Ok(SetupResult {
         setup: setup.name.clone(),
@@ -810,6 +824,11 @@ impl<'a> Shared<'a> {
         before: &[Earlier],
     ) -> Planning<'a> {
         self.on_threads(op)?;
+        // Timed as the operation's stage `plan`, its strategy's own stages
+        // within `plan/passes` (decision 0126).
+        let _plan = watch.timer().start("plan");
+        let timer = watch.timer().within("plan");
+        let picking_span = timer.start("pick");
         // A pick on a model with no copy placed finds nothing: every pick on
         // one is said to be, rather than left to read as nothing picked.
         if let Some(model) = self.only_unplaced(op) {
@@ -916,7 +935,9 @@ impl<'a> Shared<'a> {
             heights,
             resolved,
         };
-        let planned = plan_operation(&self.work(op, &tooled, before, watch), &target, stock)?;
+        picking_span.end();
+        let work = self.work(op, &tooled, before, watch.within("plan/passes"));
+        let planned = plan_operation(&work, &target, stock, &timer)?;
         Ok((tooled, planned))
     }
 
@@ -943,8 +964,10 @@ impl<'a> Shared<'a> {
     ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
         self.threads.install(|| {
             let work = self.work(op, tooled, &[], Watch::default());
-            let made = cut_operation(&work, planned, stock, watch)?;
-            Ok((made, Arc::new(PackedStock::pack(stock))))
+            let timer = watch.timer();
+            let made = timer.time("cut", || cut_operation(&work, planned, stock, watch))?;
+            let packed = timer.time("pack", || PackedStock::pack(stock));
+            Ok((made, Arc::new(packed)))
         })
     }
 
@@ -1011,6 +1034,7 @@ impl<'a> Shared<'a> {
         let (lo, hi) = self.bounds;
         // The part as the simulator sees it: worked out while the operations'
         // passes are, and what a result is drawn against from its first.
+        let starting = control.timer().start("start");
         let (base, first, stood_first, mut holding) = self.threads.install(|| {
             let base = (*self.prepared.part_surface_on(origin, sim_pitch)?).clone();
             let stood = stood::stood_of(stock, self.prepared, job.tolerance);
@@ -1019,6 +1043,7 @@ impl<'a> Shared<'a> {
             let holding = hold::Holding::new(self.prepared, &base, stock, job.tolerance)?;
             Ok::<_, RunError>((base, Arc::new(PackedStock::pack(stock)), stood, holding))
         })?;
+        starting.end();
         let mut keyframes = vec![first];
         let mut stood = vec![stood_first];
         let begun = SetupResult {
@@ -1082,6 +1107,7 @@ impl<'a> Shared<'a> {
                 }
                 Plan::Keep(kept) => {
                     progress(Progress::Stage(Stage::Cutting(i)));
+                    let _keeping = watch.timer().start("keep");
                     let (made, after) = self.threads.install(|| {
                         keep(
                             job,
@@ -1107,9 +1133,13 @@ impl<'a> Shared<'a> {
                 }
                 Plan::Generate => {
                     let planned = match early.get_mut(p).and_then(Option::take) {
-                        Some(rx) => rx.recv().unwrap_or_else(|_| {
-                            Err(RunError::Lost {
-                                op: op.name.clone(),
+                        // Worked out at once with the ones before it: how
+                        // long the run waited for it here.
+                        Some(rx) => watch.timer().time("wait", || {
+                            rx.recv().unwrap_or_else(|_| {
+                                Err(RunError::Lost {
+                                    op: op.name.clone(),
+                                })
                             })
                         }),
                         None => {
@@ -1148,11 +1178,14 @@ impl<'a> Shared<'a> {
             let now = match now {
                 Some(same) => same,
                 None => self.threads.install(|| {
+                    let timer = watch.timer();
                     // And what it cut loose, and what the fixtures stand on,
                     // by its place in the order cut, as the result's
                     // operations are (decision 0122).
-                    holding.after(p, stock);
-                    stood::stood_of(stock, self.prepared, job.tolerance)
+                    timer.time("holding", || holding.after(p, stock));
+                    timer.time("stood", || {
+                        stood::stood_of(stock, self.prepared, job.tolerance)
+                    })
                 }),
             };
             stood.push(now);

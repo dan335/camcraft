@@ -59,7 +59,7 @@ each is as the run worked it out, to the last digit a 64-bit float holds, so
 `{"x", "y", "z"}` in the setup's frame, from its work zero, as its programs
 are. No key is ever left out: a figure a run does not have is `null`, and a list with nothing in
 it is empty. Two computers give the same document for the same job but
-for the paths, `threads` and the run's `notes`, which are for people, and,
+for the paths, `threads`, `timings` and the run's `notes`, which are for people, and,
 between Windows and Linux, a figure's last digits where the run itself
 differs, as its programs can.
 
@@ -122,7 +122,39 @@ setup's.
 | `warnings` | What the run said is worth a person's attention, as the log says it. |
 | `notes` | What the run said happened, line by line, as the log says it: for people, not for a program to read. |
 | `threads` | How many threads the run worked on: the one figure of the computer, not the job. |
+| `timings` | Where the run's time went, stage by stage (below). Of the computer, not the job, like `threads`. Added after 0.25.0. |
 | `operations` | Each operation, in the order cut (below): as listed, or tool by tool where the setup groups them by tool and that moves any (`group_by_tool`, [decision 0122](decisions/0122-group-operations-by-tool.md)), as its check CC262 then says. |
+
+### Where the time went: `setups[].timings`
+
+A run times its stages as it goes and changes nothing it makes by it
+([decision 0126](decisions/0126-a-run-times-its-stages.md)). The log says
+the same, a line for the run and one for each operation with its four
+largest stages.
+
+| Key | What it is |
+|-----|------------|
+| `run` | The run's own stages (below), in the order first started: `prepare` (laying the setup out), `stock` (the stock built or carried in), `group by tool` (where the setup asks), `start` (the part as the simulator sees it, and what holds it), `verify` with `verify/meant`, `verify/openings`, `verify/opened`, `verify/part`, `verify/columns` and `verify/leftover`, and `read off`, with `read off/chips and timing`, `read off/scorecard`, `read off/checks` and within it the checks that take longest, metered (`read off/checks/CC112` and its like). |
+| `operations` | Each operation, in the order cut, as `operations` are: `index` and `name` as its report's, and its `stages` (below): none for one neither worked out nor cut. |
+
+Each operation's own stages are `plan` (working out its passes) with
+`plan/pick`, `plan/passes` (its strategy), `plan/fixtures`, `plan/trim`,
+`plan/order`, `plan/tabs`, `plan/smooth` and `plan/corners`; `wait` (how
+long the run waited for passes worked out at once with the operations before
+it, which overlaps `plan`); `keep` (an operation kept from an earlier run);
+`cut` (linked over the stock and cut into it) with `cut/hold clear`,
+`cut/grain` and `cut/link and cut`; `pack` (the stock after it, kept),
+`holding` and `stood`. Its strategy's own stages are within `plan/passes`:
+Adaptive, 3D Spiral, Scallop, Parallel, Pocket Clearing and Contour name
+theirs, and the decision lists them.
+
+| Key | What it is |
+|-----|------------|
+| `stage` | Its name, its parts joined by `/`: `plan/passes/solve` is within `plan/passes`, within `plan`. |
+| `wall_s` | Its wall time, in seconds, over every time it was started: `null` for a stage only metered, whose calls ran inside another on any thread. |
+| `count` | How many times it was started. |
+| `thread_s` | Where its work was timed piece by piece on several threads, or call by call, the time those pieces took summed over every thread, in seconds: `thread_s` over `wall_s` is how many threads it kept busy on the average. `null` where none were timed. |
+| `pieces` | How many pieces or calls were timed. |
 
 ### A check's finding: `setups[].checks[]`
 

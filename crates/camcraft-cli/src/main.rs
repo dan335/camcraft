@@ -148,10 +148,13 @@ fn log_measures(
     }
 }
 
-/// Log `ran`'s notes and warnings.
+/// Log `ran`'s notes, where its time went, and its warnings.
 fn log_run(ran: &Ran) {
     for n in &ran.notes {
         tracing::info!("{n}");
+    }
+    for line in ran.timing_lines() {
+        tracing::info!("{line}");
     }
     for w in &ran.warnings {
         tracing::warn!("{w}");

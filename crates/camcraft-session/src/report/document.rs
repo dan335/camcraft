@@ -152,8 +152,50 @@ pub struct SetupReport {
     /// How many threads the run worked on: the one figure that depends on
     /// the computer, not the job.
     pub threads: usize,
+    /// What each stage of the run took (decision 0126): of the computer, not
+    /// the job, like `threads`.
+    pub timings: Timings,
     /// Each operation, in order.
     pub operations: Vec<OperationReport>,
+}
+
+/// What each stage of a setup's run took, in the order each was first
+/// started.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Timings {
+    /// The run's own stages: laying out, the stock, the setup's end and what
+    /// is read off it.
+    pub run: Vec<StageTiming>,
+    /// Each operation's, in the order cut, as `operations` are.
+    pub operations: Vec<OperationTimings>,
+}
+
+/// What each stage of one operation took.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OperationTimings {
+    /// Its place among the setup's operations as cut, as its report's.
+    pub index: usize,
+    /// Its name.
+    pub name: String,
+    /// Its stages; none for one neither worked out nor cut.
+    pub stages: Vec<StageTiming>,
+}
+
+/// What one stage took.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StageTiming {
+    /// Its name, its parts joined by `/`: `plan/passes` is within `plan`.
+    pub stage: String,
+    /// Its wall time, in seconds, over every time it was started: `null`
+    /// for a stage only metered.
+    pub wall_s: Option<f64>,
+    /// How many times it was started.
+    pub count: u64,
+    /// The time its pieces or calls took, summed over every thread, in
+    /// seconds: `null` where none were timed.
+    pub thread_s: Option<f64>,
+    /// How many pieces or calls were timed.
+    pub pieces: u64,
 }
 
 /// How the finished material compares with the part.

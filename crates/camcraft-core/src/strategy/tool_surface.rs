@@ -84,8 +84,13 @@ pub(crate) fn over(
         bottom,
         close: close(tolerance),
     };
-    let surface = ToolSurface::build(&lattice, on.grid.pitch(), |a, b| {
-        match sweep.first_entry_held(a, b) {
+    // Timed as the stage `surface`, each level move a piece of its
+    // `levels` (decision 0126).
+    let surface_span = watch.timer().start("surface");
+    let surface = ToolSurface::build(
+        &lattice,
+        on.grid.pitch(),
+        |a, b| match sweep.first_entry_held(a, b) {
             (Touch::At { t, tip, .. }, Some(moved)) => {
                 let (machined, rolling) = held_at(seat, tip, moved, &mut Vec::new());
                 Crossing::At {
@@ -109,8 +114,10 @@ pub(crate) fn over(
             }
             (Touch::StartsIn, _) => Crossing::StartsIn,
             (Touch::Never, _) => Crossing::Never,
-        }
-    })?;
+        },
+        &watch.timer().within("surface"),
+    )?;
+    surface_span.end();
     if let Some(at) = unheld.into_inner().ok().flatten() {
         return Err(StrategyError::Fault(format!(
             "a level move went into the part at ({:.3}, {:.3}, {:.3}) with nothing found \
@@ -397,6 +404,7 @@ mod tests {
                     )
                     .0
                 },
+                &camcraft_geom::timer::Timer::default(),
             );
             assert_eq!(g.bands(), 1, "{c:?}");
             let chains = g.edges(0);

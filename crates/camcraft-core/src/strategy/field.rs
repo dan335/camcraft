@@ -167,7 +167,9 @@ impl AreaGrid {
                 }
             });
 
-        // The height and class at each, row by row in parallel.
+        // The height and class at each, row by row in parallel: timed as
+        // the stage `drops`, each row a piece of it (decision 0126).
+        let drops = watch.timer().start("drops");
         let mut heights = vec![f64::NAN; count_nodes];
         let mut class = vec![UNKNOWN; count_nodes];
         let rows = 1.0 / f64::from(ny.max(1));
@@ -181,20 +183,23 @@ impl AreaGrid {
                 }
                 watch.add(rows);
                 let y = origin.y + f64::from(u32::try_from(iy).unwrap_or(0)) * pitch;
-                for (ix, (cell, k)) in row.iter_mut().zip(classes.iter_mut()).enumerate() {
-                    if !asked.get(iy * wide + ix).copied().unwrap_or(false) {
-                        continue;
-                    }
-                    let x = origin.x + f64::from(u32::try_from(ix).unwrap_or(0)) * pitch;
-                    match sample(x, y, scratch) {
-                        Some((v, c)) => {
-                            *cell = v;
-                            *k = c;
+                drops.busy(|| {
+                    for (ix, (cell, k)) in row.iter_mut().zip(classes.iter_mut()).enumerate() {
+                        if !asked.get(iy * wide + ix).copied().unwrap_or(false) {
+                            continue;
                         }
-                        None => *k = OFF_PART,
+                        let x = origin.x + f64::from(u32::try_from(ix).unwrap_or(0)) * pitch;
+                        match sample(x, y, scratch) {
+                            Some((v, c)) => {
+                                *cell = v;
+                                *k = c;
+                            }
+                            None => *k = OFF_PART,
+                        }
                     }
-                }
+                });
             });
+        drops.end();
         watch.check()?;
         let z = heights.iter().map(|&v| narrow(v)).collect();
         // A node not beside the area was given no height, so takes no part.

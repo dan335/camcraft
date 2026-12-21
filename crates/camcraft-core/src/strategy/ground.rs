@@ -45,6 +45,7 @@ use camcraft_geom::geodesic::{Seed, Unfolded, Unfolding};
 use camcraft_geom::isoline::{Lies, Mark};
 use camcraft_geom::spiral_blend::{self, Shape, SpiralBand};
 use camcraft_geom::surface::{self, Origin, Overhead, SurfaceMesh};
+use camcraft_geom::timer::Timer;
 use camcraft_geom::tool_surface::{Along, Change, ToolSurface, Vertex};
 use camcraft_geom::trigrid::TriSurface;
 use glam::{DVec2, DVec3};
@@ -253,6 +254,9 @@ impl Ground {
             (true, true) => ROLLING,
             (true, false) => MACHINED,
         };
+        // Timed as the stage `ground`, its parts within it (decision 0126).
+        let _ground = params.watch.timer().start("ground");
+        let within = params.watch.within("ground");
         let (on, lattice, places) = tool_surface::over(
             seat,
             area,
@@ -260,7 +264,7 @@ impl Ground {
             (params.stepover, params.tolerance, params.bottom),
             // The drops are most of the field's work; the field, a third of
             // the whole.
-            (params.max_nodes, &params.watch.part(0.0, 0.3)),
+            (params.max_nodes, &within.part(0.0, 0.3)),
             class_of,
         )?;
         let sampling = Sampling {
@@ -270,6 +274,7 @@ impl Ground {
             coarsened: on.coarsened,
         };
         params.watch.check()?;
+        let ringed = within.timer().start("rings");
         let mut classes: Vec<u32> = (0..places.nodes())
             .map(|n| places.class(n).unwrap_or(OFF_PART))
             .collect();
@@ -284,12 +289,14 @@ impl Ground {
                 }
             }
         }
+        ringed.end();
+        let _cut = within.timer().start("cut");
         Self::cut(
             seat,
             (Arc::new(on), Arc::new(places), sampling),
             classes,
             area,
-            params,
+            (params, &within.timer().within("cut")),
         )
     }
 
@@ -297,13 +304,13 @@ impl Ground {
     /// mesh, inside `area`: where the class changes along a side of a prism's
     /// polygon, found by halving the exact measurements along it to a
     /// hundredth of the tolerance; toward a strip, where the tool starts
-    /// rolling.
+    /// rolling. Its phases are timed on `timer`.
     fn cut(
         seat: &Seat<'_>,
         (on, places, sampling): (Arc<AreaGrid>, Arc<ToolSurface>, Sampling),
         classes: Vec<u32>,
         area: &Region,
-        params: &Asked<'_>,
+        (params, timer): (&Asked<'_>, &Timer),
     ) -> Result<Self, StrategyError> {
         let sweep = Sweep::new(seat);
         let close = tool_surface::close(params.tolerance);
@@ -331,6 +338,7 @@ impl Ground {
                 }
                 found
             },
+            timer,
         );
         params.watch.check()?;
         Ok(Self::of_mesh(
@@ -423,7 +431,8 @@ impl Ground {
     /// Each crossing of a side with an end on a flat is found from that end,
     /// where the tool starts rolling, and the same in both, so that the two
     /// share their borders exactly, point for point; where none is found it
-    /// is at the flat's end.
+    /// is at the flat's end. Timed as the stage `split`, each ground cut
+    /// within it.
     pub(crate) fn split(
         &self,
         seat: &Seat<'_>,
@@ -473,11 +482,18 @@ impl Ground {
                 found => found,
             }
         };
-        let cut = |ground: u32| {
+        let _split = params.watch.timer().start("split");
+        let within = params.watch.timer().within("split");
+        let cut = |ground: u32, stage: &str| {
             bounded.store(0, Ordering::Relaxed);
-            let cut = self
-                .places
-                .ground_and_flank(&classes, |c| c == ground, OFF_PART, find);
+            let _cut = within.start(stage);
+            let cut = self.places.ground_and_flank(
+                &classes,
+                |c| c == ground,
+                OFF_PART,
+                find,
+                &within.within(stage),
+            );
             Self::of_mesh(
                 (
                     Arc::clone(&self.on),
@@ -490,9 +506,9 @@ impl Ground {
                 bounded.load(Ordering::Relaxed),
             )
         };
-        let flats = cut(FLAT);
+        let flats = cut(FLAT, "flat");
         params.watch.check()?;
-        let rest = cut(REST);
+        let rest = cut(REST, "rest");
         params.watch.check()?;
         Ok((flats, rest))
     }
@@ -516,6 +532,8 @@ impl Ground {
             .iter()
             .map(|&c| if c == ROLLING { MACHINED } else { c })
             .collect();
+        // Timed as the stage `unstripped` (decision 0126).
+        let _cut = params.watch.timer().start("unstripped");
         Self::cut(
             seat,
             (
@@ -525,7 +543,7 @@ impl Ground {
             ),
             classes,
             area,
-            params,
+            (params, &params.watch.timer().within("unstripped")),
         )
     }
 

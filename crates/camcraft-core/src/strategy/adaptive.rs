@@ -74,6 +74,7 @@ use camcraft_geom::contour::{Contour, Indexed, Region, contour_above, polyline_l
 use camcraft_geom::engagement::engaged;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::steps::bounded_count;
+use camcraft_geom::timer::{Clock, Meter, Timer};
 use camcraft_sim::stock::Stock;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
@@ -615,6 +616,9 @@ pub fn adaptive_rough(
         all
     };
 
+    // Timed as the stages `reach` and `allowed` (decision 0126).
+    let timer = params.watch.timer();
+    let reaching = timer.start("reach");
     // Where the tool may not be at every level, all at once: each height
     // asked once, from the top, and the levels put together in parallel.
     let zs = levels_of(&slabs);
@@ -657,6 +661,8 @@ pub fn adaptive_rough(
         let zs: Vec<f64> = forbidden.iter().map(|(z, _)| *z).collect();
         reach.fixtures_all(&zs)?
     };
+    reaching.end();
+    let allowing = timer.start("allowed");
 
     // What that leaves of the area, each level's own, in parallel: a shallow
     // level's only where its terraces are wide, and as far again as the
@@ -679,6 +685,7 @@ pub fn adaptive_rough(
             Ok((z, blended(&room, blend, arc)?))
         })
         .collect::<Result<_, StrategyError>>()?;
+    allowing.end();
     clear_levels(
         Levels {
             slabs: &slabs,
@@ -770,6 +777,7 @@ fn clear_levels(
     params: &AdaptiveParams,
 ) -> Result<(Toolpath, AdaptiveReport), StrategyError> {
     let worked = worked_slabs(&levels, stocks, cutter, level, params)?;
+    let timer = params.watch.timer();
     let mut report = tallied(&worked, &levels, params);
     report.closest_levels = closest(params.top, levels.all);
     // Its slabs' depth, as the levels were spaced: the first below the top.
@@ -778,8 +786,10 @@ fn clear_levels(
         .map(|z| params.top - z);
     report.guards.target = level.target;
     report.guards.limit = level.limit;
-    let order = cut_order(&worked, &levels, params);
-    let path = written(&worked, &order, levels.slabs, level, params, &mut report)?;
+    let order = timer.time("order", || cut_order(&worked, &levels, params));
+    let path = timer.time("write", || {
+        written(&worked, &order, levels.slabs, level, params, &mut report)
+    })?;
     Ok((path, report))
 }
 
@@ -808,9 +818,11 @@ fn worked_slabs(
             .fold(f64::INFINITY, f64::min)
     };
     let carried = |z: f64| start.at(z, above(z), level.arc);
+    let timer = params.watch.timer();
     let rested = if params.before.is_empty() {
         Vec::new()
     } else {
+        let _rest = timer.start("rest");
         rest::material_at(
             stocks,
             all,
@@ -893,10 +905,14 @@ fn worked_slabs(
     // Slabs depend on nothing but their own regions, so they are worked in
     // parallel and emitted in order: the result is the same on any number of
     // cores.
+    // Timed as the stage `slabs`, each slab a piece of it, and those worked
+    // again as `slabs/again` (decision 0126).
+    let slabbing = timer.start("slabs");
     let worked: Vec<Result<Vec<LevelCut>, StrategyError>> = slabs
         .par_iter()
-        .map(|slab| work(slab, None, true))
+        .map(|slab| slabbing.busy(|| work(slab, None, true)))
         .collect();
+    slabbing.end();
     let mut worked: Vec<Vec<LevelCut>> = worked.into_iter().collect::<Result<_, _>>()?;
     // Where the tool is when it comes to a slab is where the one above ended,
     // which is not known while they are worked side by side. A slab whose own
@@ -915,7 +931,7 @@ fn worked_slabs(
             .is_some_and(|p| !matches!(p.arrive, Arrive::Enter { .. } | Arrive::Ramp { .. }));
         let seed = worked.get(s - 1).and_then(|cuts| last_end(cuts));
         if let (true, Some(seed), Some(slab)) = (from_side, seed, slabs.get(s)) {
-            let again = work(slab, Some(seed), false)?;
+            let again = timer.time("slabs/again", || work(slab, Some(seed), false))?;
             if let Some(cuts) = worked.get_mut(s) {
                 *cuts = again;
             }
@@ -2090,6 +2106,72 @@ struct LevelParams {
     tolerance: f64,
     /// Asked whether to stop before each pass.
     watch: Watch,
+    /// What each level's kinds of work took is added to.
+    meters: Meters,
+}
+
+/// What a level's kinds of work took, timed on its own thread as it is
+/// cleared, each a [`Clock`] (decision 0126): the tiles it starts from,
+/// the windows a step reads, the steering (every heading tried for a step,
+/// and its halvings), the widths of cut read along moves, the flushes of
+/// what the trail swept, the situations near and everywhere, the routes
+/// staying down and the entries. A kind timed within another, a flush within
+/// a situation, is in both.
+#[derive(Debug, Clone, Copy, Default)]
+struct Clocks {
+    tiles: Clock,
+    windows: Clock,
+    steer: Clock,
+    width: Clock,
+    flush: Clock,
+    near: Clock,
+    everywhere: Clock,
+    routes: Clock,
+    entries: Clock,
+}
+
+/// The run's meters for [`Clocks`], within the stage `clearing`.
+#[derive(Debug, Clone, Default)]
+struct Meters {
+    tiles: Meter,
+    windows: Meter,
+    steer: Meter,
+    width: Meter,
+    flush: Meter,
+    near: Meter,
+    everywhere: Meter,
+    routes: Meter,
+    entries: Meter,
+}
+
+impl Meters {
+    fn of(timer: &Timer) -> Self {
+        let t = timer.within("clearing");
+        Self {
+            tiles: t.meter("tiles"),
+            windows: t.meter("windows"),
+            steer: t.meter("steer"),
+            width: t.meter("width_along"),
+            flush: t.meter("flush"),
+            near: t.meter("situation_near"),
+            everywhere: t.meter("situation_everywhere"),
+            routes: t.meter("routes"),
+            entries: t.meter("entries"),
+        }
+    }
+
+    /// What one level's `clocks` timed, added.
+    fn add(&self, c: Clocks) {
+        self.tiles.add(c.tiles);
+        self.windows.add(c.windows);
+        self.steer.add(c.steer);
+        self.width.add(c.width);
+        self.flush.add(c.flush);
+        self.near.add(c.near);
+        self.everywhere.add(c.everywhere);
+        self.routes.add(c.routes);
+        self.entries.add(c.entries);
+    }
 }
 
 impl LevelParams {
@@ -2151,6 +2233,7 @@ impl LevelParams {
             feed_from_cut: p.feed_from_cut && p.machine.is_some(),
             tolerance: p.tolerance,
             watch: p.watch.clone(),
+            meters: Meters::of(p.watch.timer()),
         }
     }
 }
