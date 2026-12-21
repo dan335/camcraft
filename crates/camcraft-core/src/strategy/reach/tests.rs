@@ -404,34 +404,44 @@ fn every_order_of_asking_is_answered_alike_whatever_the_keep_holds() {
     let orders = orders(askings.len());
     assert_eq!(orders.len(), 24);
     let asked = |reach: &mut LevelReach<'_>, order: &[usize]| -> Vec<Vec<Region>> {
-        order.iter().map(|&i| ask(reach, &askings[i])).collect()
+        order
+            .iter()
+            .map(|&i| ask(reach, askings.get(i).unwrap()))
+            .collect()
     };
     let cold: Vec<Vec<Vec<Region>>> = orders
         .iter()
         .map(|order| asked(&mut LevelReach::new(&mesh, &tool, 0.5).unwrap(), order))
         .collect();
-    for (a, order) in orders.iter().enumerate() {
+    for (order, cold) in orders.iter().zip(&cold) {
         for start in 0..=order.len() {
             let keep = Arc::new(Keep::default());
-            asked(&mut kept(&mesh, &tool, 0.5, &keep), &order[..start]);
+            asked(
+                &mut kept(&mesh, &tool, 0.5, &keep),
+                order.get(..start).unwrap(),
+            );
             let got = asked(&mut kept(&mesh, &tool, 0.5, &keep), order);
-            assert_eq!(got, cold[a], "order {order:?}, its first {start} kept");
+            assert_eq!(&got, cold, "order {order:?}, its first {start} kept");
         }
         for other in &orders {
             let keep = Arc::new(Keep::default());
             asked(&mut kept(&mesh, &tool, 0.5, &keep), other);
             let got = asked(&mut kept(&mesh, &tool, 0.5, &keep), order);
-            assert_eq!(got, cold[a], "order {order:?} after {other:?}");
+            assert_eq!(&got, cold, "order {order:?} after {other:?}");
         }
     }
     // And what was asked before changes the points: so a keep that handed
     // back a level's region by the level alone would be caught above.
-    let of_one = |a: usize| -> &Vec<Region> {
-        let at = orders[a].iter().position(|&i| i == 1).unwrap();
-        &cold[a][at]
-    };
+    let of_one: Vec<&Vec<Region>> = orders
+        .iter()
+        .zip(&cold)
+        .map(|(order, got)| {
+            let at = order.iter().position(|&i| i == 1).unwrap();
+            got.get(at).unwrap()
+        })
+        .collect();
     assert!(
-        (1..orders.len()).any(|a| of_one(a) != of_one(0)),
+        of_one.windows(2).any(|two| two.first() != two.last()),
         "every order gives the same points for the level asked alone"
     );
 }
