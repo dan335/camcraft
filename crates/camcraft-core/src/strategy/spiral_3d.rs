@@ -475,6 +475,15 @@ pub enum Refusal {
         /// The last turn found.
         turn: usize,
     },
+    /// The count of turns, fitted to the spiral as drawn, would pass the
+    /// most turns a band holds.
+    #[error(
+        "the turns of band {band}, fitted to the spiral as drawn, would be more than a band can hold"
+    )]
+    TooManyTurns {
+        /// Which band, from the middle out, from one.
+        band: usize,
+    },
     /// The count's lines have no end to follow.
     #[error("the count of turns makes no spiral: none of its lines has an end")]
     NoSpiral,

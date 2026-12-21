@@ -306,6 +306,21 @@ fn count_f64(n: usize) -> f64 {
     u32::try_from(n).map_or(f64::from(u32::MAX), f64::from)
 }
 
+/// The whole part of `x` as a count, where `x` lies from nought to `most`:
+/// `None` where it is not a number, is below nought or is over `most`. The
+/// one cast of a float to a count in the blend, std having no checked one:
+/// it is made only of a number checked to lie in `0..=most` here, `most`
+/// taken at no more than `u32::MAX` (as [`count_f64`] gives it), which a
+/// `usize` holds on every target; so it never saturates.
+fn whole_count(x: f64, most: usize) -> Option<usize> {
+    if !(x >= 0.0 && x <= count_f64(most)) {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let whole = x as usize;
+    Some(whole)
+}
+
 /// The three sides of `c`, each from a corner to the next.
 fn sides(c: &[u32; 3]) -> [(u32, u32); 3] {
     [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])]

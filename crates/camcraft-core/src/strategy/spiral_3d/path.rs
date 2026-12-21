@@ -180,19 +180,21 @@ fn drawn_within(
             return Ok((drawn, apart, rounds));
         }
         timer.time("fit", || {
-            for (s, factor) in solved.iter_mut().zip(&factors) {
+            for (i, (s, factor)) in solved.iter_mut().zip(&factors).enumerate() {
                 if factor.is_empty() {
                     continue;
                 }
                 let t = &mut s.turns;
-                t.levels = gb::retimed(&t.levels, t.per_turn.max(1), factor);
+                t.levels = gb::retimed(&t.levels, t.per_turn.max(1), factor)
+                    .ok_or(Refusal::TooManyTurns { band: i + 1 })?;
                 // Its first and last turns are where they were; those
                 // between are not drawn again, and nothing reads them.
                 if t.lines.len() > 2 {
                     t.lines.drain(1..t.lines.len() - 1);
                 }
             }
-        });
+            Ok::<(), Refusal>(())
+        })?;
         // A round that only made it gentler drew nothing closer.
         if wide {
             rounds += 1;

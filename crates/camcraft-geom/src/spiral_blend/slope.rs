@@ -66,7 +66,9 @@ use glam::DVec3;
 use rayon::prelude::*;
 
 use super::turns::{MAX_TURNS, SHAPED, left_inside, points};
-use super::{End, SpiralBand, Turns, count_f64, gradient, lines_at, smallest_angle};
+use super::{
+    End, SpiralBand, Turns, count_f64, gradient, lines_at, smallest_angle, whole_count,
+};
 use crate::isoline::IsoLine;
 use crate::trigrid::TriSurface;
 
@@ -279,14 +281,10 @@ pub fn slope_turns(
         return out;
     }
     // A whole number of turns, each that much closer; no more than a band
-    // holds.
-    let turns = total.ceil().max(1.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let whole = (turns as usize).min(MAX_TURNS);
-    let most = count_f64(MAX_TURNS);
-    if turns > most {
-        out.stuck = true;
-    }
+    // holds: a count that would need more is stuck, at the most.
+    let whole = whole_count(total.ceil().max(1.0), MAX_TURNS);
+    out.stuck |= whole.is_none();
+    let whole = whole.unwrap_or(MAX_TURNS);
     let knots = whole * per_turn;
     let mut piece = 0;
     out.levels = (0..=knots)
@@ -395,23 +393,23 @@ fn last_level(
 const LEAST_FACTOR: f64 = 0.1;
 
 /// How many knots, `per_turn` a turn, a count of `total` knots is as whole
-/// turns: rounded up, one turn at the least.
-fn whole_knots(total: f64, per_turn: usize) -> usize {
+/// turns: rounded up, one turn at the least; `None` past the most turns a
+/// band holds.
+fn whole_knots(total: f64, per_turn: usize) -> Option<usize> {
     let per = count_f64(per_turn);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let turns = (total / per - 1e-9).ceil().max(1.0) as usize;
-    turns * per_turn
+    whole_count((total / per - 1e-9).ceil().max(1.0), MAX_TURNS)?.checked_mul(per_turn)
 }
 
 /// The knots `levels` of a count of turns, `per_turn` a turn, fitted: the
 /// count across the step from each knot to the next multiplied by its
 /// `factor`, one where it has none, and the knots laid again evenly in the
 /// new count, which is rounded up to whole turns, every turn that much
-/// closer. The first and last levels stay.
-pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Vec<f64> {
+/// closer. The first and last levels stay. `None` where the new count
+/// would pass the most turns a band holds.
+pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Option<Vec<f64>> {
     let steps = levels.len().saturating_sub(1);
     if steps == 0 || per_turn == 0 {
-        return levels.to_vec();
+        return Some(levels.to_vec());
     }
     // The new count at each old knot, in knots.
     let mut counts: Vec<(f64, f64)> = Vec::with_capacity(levels.len());
@@ -421,9 +419,9 @@ pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Vec<f64> {
         count += factor.get(i).copied().unwrap_or(1.0).max(LEAST_FACTOR);
     }
     let total = counts.last().map_or(0.0, |&(_, c)| c);
-    let knots = whole_knots(total, per_turn);
+    let knots = whole_knots(total, per_turn)?;
     let mut piece = 0;
-    (0..=knots)
+    let fitted = (0..=knots)
         .map(|k| {
             if k == 0 {
                 return levels.first().copied().unwrap_or(0.0);
@@ -436,7 +434,8 @@ pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Vec<f64> {
             piece = at;
             level
         })
-        .collect()
+        .collect();
+    Some(fitted)
 }
 
 /// How far under the stepover the count is fitted to bring the spiral, as
@@ -503,8 +502,16 @@ pub fn fitted(
             if knots == 0 || hi <= lo {
                 continue;
             }
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let (first, last) = (lo.floor() as usize, (hi.ceil() as usize).min(knots));
+            // Within the band's knots by the bounds just above: `lo` from
+            // nought, `hi` to `k.steps() * per`, which is its count of steps,
+            // `knots`; so neither is `None`, and one that were would span no
+            // knot of the band.
+            let (Some(first), Some(last)) = (
+                whole_count(lo.floor(), knots),
+                whole_count(hi.ceil().min(count_f64(knots)), knots),
+            ) else {
+                continue;
+            };
             for f in asked.iter_mut().take(last).skip(first) {
                 *f = f.max(by);
             }
@@ -532,7 +539,12 @@ pub fn fitted(
             let fewer = ease && {
                 let per = k.per_turn.max(1);
                 let eased: f64 = asked.iter().map(|&m| by(m)).sum();
-                whole_knots(eased, per) < whole_knots(count_f64(asked.len()), per)
+                // Neither past the most turns a band holds: the count as it
+                // is was made within it, and one eased to more saves nothing.
+                matches!(
+                    (whole_knots(eased, per), whole_knots(count_f64(asked.len()), per)),
+                    (Some(eased), Some(now)) if eased < now
+                )
             };
             if !(steeper || fewer) {
                 return Vec::new();
@@ -631,7 +643,7 @@ mod tests {
     fn retimed_keeps_its_ends_and_closes_up_where_asked() {
         let levels: Vec<f64> = (0..=16).map(|k| k as f64 / 16.0).collect();
         // Untouched, the same knots.
-        let same = retimed(&levels, 8, &[]);
+        let same = retimed(&levels, 8, &[]).unwrap();
         for (a, b) in same.iter().zip(&levels) {
             assert!((a - b).abs() < 1e-12);
         }
@@ -639,10 +651,24 @@ mod tests {
         // over what was the first.
         let mut factor = vec![1.0; 16];
         factor[..8].fill(2.0);
-        let closer = retimed(&levels, 8, &factor);
+        let closer = retimed(&levels, 8, &factor).unwrap();
         assert_eq!(closer.len(), 3 * 8 + 1);
         assert_eq!((closer[0], closer[24]), (0.0, 1.0));
         assert!((closer[16] - 0.5).abs() < 1e-12, "{}", closer[16]);
         assert!((closer[8] - 0.25).abs() < 1e-12, "{}", closer[8]);
+    }
+
+    /// A count fitted past the most turns a band holds is refused, not cut
+    /// short: a step made a million times as steep, or endlessly, is none;
+    /// one to exactly the most is kept.
+    #[test]
+    fn retimed_refuses_a_count_past_the_most_turns() {
+        let levels = [0.0, 1.0];
+        assert!(retimed(&levels, 1, &[1e6]).is_none());
+        assert!(retimed(&levels, 1, &[f64::INFINITY]).is_none());
+        assert!(retimed(&levels, 4, &[1e6]).is_none());
+        let most = retimed(&levels, 1, &[MAX_TURNS as f64]).unwrap();
+        assert_eq!(most.len(), MAX_TURNS + 1);
+        assert_eq!((most[0], most[MAX_TURNS]), (0.0, 1.0));
     }
 }

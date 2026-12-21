@@ -439,7 +439,7 @@ fn the_count_is_made_steeper_where_the_step_between_turns_changes_quickly() {
         assert!(rounds <= 4, "{} after {rounds} rounds", widest(&apart));
         let factors = fitted(&counts, (&turn, &apart), 1.0, false);
         assert!(!factors[0].is_empty());
-        levels = retimed(&levels, per_turn, &factors[0]);
+        levels = retimed(&levels, per_turn, &factors[0]).unwrap();
     }
     assert!(rounds >= 1);
     assert!(
@@ -498,7 +498,7 @@ fn the_count_is_made_gentler_where_that_saves_a_whole_turn() {
     assert!(fitted(&counts, (&turn, &apart), 0.97, false)[0].is_empty());
     let factors = fitted(&counts, (&turn, &apart), 0.97, true);
     assert_eq!(factors[0].len(), 25);
-    let eased = retimed(&levels, 1, &factors[0]);
+    let eased = retimed(&levels, 1, &factors[0]).unwrap();
     assert_eq!(eased.len(), 22, "{eased:?}");
     let (counts, turn, apart) = drawn(&eased);
     let after = widest(&apart);
@@ -555,7 +555,7 @@ fn a_step_made_steeper_adds_no_turn_where_its_band_has_room() {
     assert!(factors[0].iter().all(|&f| f > 0.9), "{factors:?}");
     let total: f64 = factors[0].iter().sum();
     assert!((total - 22.0).abs() < 1e-9, "{total}");
-    let steeper = retimed(&levels, 1, &factors[0]);
+    let steeper = retimed(&levels, 1, &factors[0]).unwrap();
     assert_eq!(steeper.len(), 23, "{steeper:?}");
     let after = widest(&drawn(&steeper).2);
     assert!(after <= 1.01, "{after}");
