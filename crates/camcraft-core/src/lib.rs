@@ -48,6 +48,7 @@ pub mod say;
 pub mod setup;
 pub mod strategy;
 pub mod threads;
+pub mod world;
 
 #[cfg(test)]
 pub(crate) mod testing;

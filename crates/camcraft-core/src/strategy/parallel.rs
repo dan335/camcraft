@@ -20,7 +20,7 @@
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::steps::bounded_count;
-use glam::{DVec2, dvec2, dvec3};
+use glam::{DVec2, dvec2};
 use rayon::prelude::*;
 
 use crate::control::Watch;
@@ -206,8 +206,7 @@ fn swept(
     Line {
         probe: |u: f64| {
             let p = along * u + across * v;
-            seat.drop_at_in(p.x, p.y, scratch)
-                .map(|z| dvec3(p.x, p.y, z))
+            seat.place_in(p.x, p.y, scratch)
         },
         params: &params.lay,
         out: &mut samples,

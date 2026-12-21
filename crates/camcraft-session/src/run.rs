@@ -9,6 +9,7 @@ use camcraft_core::run::{
     leftover_limit, run_prepared_from, standing_of,
 };
 use camcraft_core::threads::Threads;
+use camcraft_core::world::World;
 use std::sync::Arc;
 
 use camcraft_core::setup::{Prepared, prepare_standing};
@@ -316,11 +317,10 @@ pub fn run_setup_from(
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
     let result = run_prepared_from(
-        job,
+        &World::alone(job, &prepared, &bodies),
         index,
         job.machine(machine),
-        (&prepared, &lefts),
-        &bodies,
+        &lefts,
         plans,
         control,
         threads,

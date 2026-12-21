@@ -449,11 +449,9 @@ fn twenty_copies_timed() {
             .collect();
         let start = Instant::now();
         let result = run_prepared_planned(
-            &job,
+            &camcraft_core::world::World::alone(&job, &prepared, &bodies),
             0,
             None,
-            &prepared,
-            &bodies,
             &plans,
             &Control::new(2),
             &camcraft_core::threads::Threads::all().unwrap(),

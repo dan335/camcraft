@@ -142,11 +142,9 @@ fn checked(job: &Job, part: TriMesh, plans: &[Plan]) -> Checked {
     let prepared = crate::setup::prepare(job, 0, &bodies).unwrap();
     let ops = job.setups[0].operations.len();
     let result = run_prepared_planned(
-        job,
+        &World::alone(job, &prepared, &bodies),
         0,
         None,
-        &prepared,
-        &bodies,
         plans,
         &Control::new(ops),
         &Threads::all().unwrap(),

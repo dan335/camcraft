@@ -48,6 +48,7 @@ use rayon::prelude::*;
 use crate::cutter::allowance::EffectiveTool;
 use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::is_positive;
+use crate::keep::{Keep, Kept, Key, Writer};
 use crate::strategy::overlapping;
 
 /// A band limit so that a pathological tool cannot allocate without bound.
@@ -122,6 +123,55 @@ pub struct LevelReach<'m> {
     /// Where the tool may not be for the setup's fixtures: none where it
     /// has none.
     fixtures: Option<PieceReach<'m>>,
+    /// Where its answers are kept, where they are ([`LevelReach::kept_in`]).
+    kept: Option<Keeping>,
+}
+
+/// What a reach is asked: the region at one level, or at each of several.
+/// The two give the same regions but not the same points round them, so one
+/// is never handed back for the other.
+#[derive(Debug, Clone)]
+enum Ask {
+    One(f64),
+    All(Vec<f64>),
+}
+
+/// The regions a reach answered one asking with, as kept: one for a level
+/// asked alone, one for each of several asked together.
+#[derive(Debug)]
+struct Regions(Vec<Region>);
+
+impl Kept for Regions {
+    fn bytes(&self) -> usize {
+        self.0
+            .iter()
+            .flat_map(Region::rings)
+            .map(|ring| size_of_val(ring.points()) + size_of::<Vec<glam::DVec2>>())
+            .sum::<usize>()
+            + self.0.len() * size_of::<Region>()
+    }
+}
+
+/// Where a reach's answers are kept, and by what.
+///
+/// A region's points depend on what the reach was asked before: the shadows
+/// it grows are built on from one height asked to the next ([`Shadows`]).
+/// So an answer is kept by everything it is made from: the part, the tool as
+/// its bands against each of the part's meshes, and every asking so far, in
+/// order. Two operations that meet the same part with the same tool and ask
+/// for the same levels are handed the same regions, worked out once.
+#[derive(Debug)]
+struct Keeping {
+    keep: Arc<Keep>,
+    /// The key of the part.
+    part: Key,
+    /// The key of everything asked so far, the last asking's own: none
+    /// before the first.
+    last: Option<Key>,
+    /// What was asked and handed back as kept, since the last worked out:
+    /// worked out, and let go, before the next that is not kept, so the
+    /// shadows stand where they would had each been worked out.
+    behind: Vec<Ask>,
 }
 
 /// The forbidden region of a tool made of convex pieces, each set at a height
@@ -364,7 +414,22 @@ impl<'m> LevelReach<'m> {
             band_step,
             arc_tolerance,
             fixtures: None,
+            kept: None,
         })
+    }
+
+    /// With its answers kept in `keep`, by `part`, the key of what the part
+    /// it was made against is made from, the tool as it meets it and what it
+    /// was asked before ([`Keeping`]): each the very region it would work
+    /// out. Only a reach made against all that `part` says may be given one.
+    pub fn kept_in(mut self, keep: Arc<Keep>, part: Key) -> Self {
+        self.kept = Some(Keeping {
+            keep,
+            part,
+            last: None,
+            behind: Vec::new(),
+        });
+        self
     }
 
     /// Kept out of the setup's fixtures too, as `fixtures` holds them; none
@@ -397,6 +462,11 @@ impl<'m> LevelReach<'m> {
     ///
     /// [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
     pub fn with_body(mut self, cylinders: &[(f64, f64)], slack: f64) -> Self {
+        // Asked already, what it was asked was of another tool: nothing of
+        // it is kept from here on.
+        if self.kept.as_ref().is_some_and(|k| k.last.is_some()) {
+            self.kept = None;
+        }
         let slack = slack.max(self.tolerance);
         for against in &mut self.against {
             let lift = against.lift;
@@ -419,14 +489,43 @@ impl<'m> LevelReach<'m> {
     ///
     /// Asking for levels from the top down is cheapest; see [`Shadows`].
     pub fn forbidden(&mut self, z: f64) -> Result<Region, ReachError> {
-        forbidden_of(&mut self.against, z, self.arc_tolerance)
+        let regions = self.asked(Ask::One(z))?;
+        Ok(regions.0.first().cloned().unwrap_or_default())
     }
 
     /// Where the tool tip may not be at each of `levels`, in their order: each
     /// the same region [`forbidden`](Self::forbidden) gives, if not always the
     /// same points round it.
     pub fn forbidden_all(&mut self, levels: &[f64]) -> Result<Vec<Region>, ReachError> {
-        forbidden_all_of(&mut self.against, levels, self.arc_tolerance)
+        Ok(self.asked(Ask::All(levels.to_vec()))?.0.clone())
+    }
+
+    /// The answer to `ask`: worked out, or, where its answers are kept, the
+    /// one kept for the same part, tool and askings so far.
+    fn asked(&mut self, ask: Ask) -> Result<Arc<Regions>, ReachError> {
+        let arc = self.arc_tolerance;
+        let Some(mut kept) = self.kept.take() else {
+            return Ok(Arc::new(Regions(answer(&mut self.against, &ask, arc)?)));
+        };
+        let key = kept.key_after(&self.against, arc, &ask);
+        let against = &mut self.against;
+        let behind = &mut kept.behind;
+        let mut made = false;
+        let regions = kept.keep.get_or_make("level", key, || {
+            made = true;
+            // Brought to where the shadows would stand had every asking
+            // before been worked out here.
+            for before in behind.drain(..) {
+                answer(against, &before, arc)?;
+            }
+            answer(against, &ask, arc).map(Regions)
+        })?;
+        if !made {
+            kept.behind.push(ask);
+        }
+        kept.last = Some(key);
+        self.kept = Some(kept);
+        Ok(regions)
     }
 
     /// The cutter's largest radius.
@@ -454,6 +553,52 @@ impl<'m> LevelReach<'m> {
     /// The arc tolerance every offset is drawn to, and padded by.
     pub fn arc_tolerance(&self) -> f64 {
         self.arc_tolerance
+    }
+}
+
+impl Keeping {
+    /// The key of the answer to `ask`, after everything asked so far, of a
+    /// reach of the tool as `against` has it, its regions drawn to `arc`.
+    fn key_after(&self, against: &[Against<'_>], arc: f64, ask: &Ask) -> Key {
+        let mut w = Writer::new("camcraft level");
+        match &self.last {
+            Some(last) => {
+                w.flag(true).key(last);
+            }
+            // The first asking: the part, and the tool as it meets each of
+            // its meshes, band by band.
+            None => {
+                w.flag(false)
+                    .key(&self.part)
+                    .number(arc)
+                    .count(against.len());
+                for a in against {
+                    w.number(a.lift).count(a.bands.len());
+                    for band in &a.bands {
+                        w.number(band.height).number(band.radius).number(band.slack);
+                    }
+                }
+            }
+        }
+        match ask {
+            Ask::One(z) => w.flag(false).number(*z),
+            Ask::All(levels) => {
+                w.flag(true).count(levels.len());
+                for z in levels {
+                    w.number(*z);
+                }
+                &mut w
+            }
+        };
+        w.done()
+    }
+}
+
+/// The answer to `ask` against `against`, its regions drawn to `arc`.
+fn answer(against: &mut [Against<'_>], ask: &Ask, arc: f64) -> Result<Vec<Region>, ReachError> {
+    match ask {
+        Ask::One(z) => Ok(vec![forbidden_of(against, *z, arc)?]),
+        Ask::All(levels) => forbidden_all_of(against, levels, arc),
     }
 }
 

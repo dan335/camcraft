@@ -122,11 +122,10 @@ fn run_from(job: &Job, index: usize, from: &[Left]) -> SetupResult {
     let prepared = prepare_from(job, index, &bodies, from).unwrap();
     let operations = job.setups[index].operations.len();
     run_prepared_from(
-        job,
+        &World::alone(job, &prepared, &bodies),
         index,
         None,
-        (&prepared, from),
-        &bodies,
+        from,
         &[],
         &Control::new(operations),
         &Threads::all().unwrap(),

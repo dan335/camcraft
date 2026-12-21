@@ -81,6 +81,7 @@ use crate::strategy::slot::{Slot, SlotReport};
 use crate::strategy::spiral_3d::{Spiral3dParams, spiral_3d_finish};
 use crate::strategy::trace::{Beside, TraceReport};
 use crate::strategy::waterline::{WallFinishing, WaterlineParams, finished_waterline, waterline};
+use crate::world::World;
 
 mod clearing;
 mod curves;
@@ -114,6 +115,10 @@ use round::{RoundAsked, ThreadAsked, bore_paths, circular_paths, thread_paths};
 
 /// One operation, and everything its strategy works from.
 pub(super) struct Work<'a> {
+    /// The setup as laid out, asked everything the operation reads of the
+    /// part: how low its tool can go, where it may be at a level, whether a
+    /// move is clear ([`World`]).
+    pub(super) world: &'a World<'a>,
     /// The job it is in.
     pub(super) job: &'a Job,
     /// The operation's name, which every fault its work meets names it by.
@@ -378,14 +383,19 @@ impl<'a> Work<'a> {
 
     /// Its tool held over the part as it meets it, to drop onto it.
     fn seat(&self) -> Result<Seat<'a>, RunError> {
-        Ok(self.surfaces.under(self.tool)?)
+        self.seat_of(self.tool)
+    }
+
+    /// `tool`, its own grown or shrunk, held over the part as it meets it.
+    fn seat_of(&self, tool: &EffectiveTool) -> Result<Seat<'a>, RunError> {
+        Ok(self.world.drop(self.surfaces, tool)?)
     }
 
     /// Where at a level its tool may not be, against the part as it meets it,
     /// to `tolerance`.
     fn reach(&self, tolerance: f64) -> Result<LevelReach<'a>, RunError> {
-        self.surfaces
-            .reach(self.tool, tolerance)
+        self.world
+            .level(self.surfaces, self.tool, tolerance)
             .map_err(in_op(self.name))
     }
 
@@ -1896,7 +1906,7 @@ pub(super) fn cut_operation(
 
     // Linked over the material as each pass leaves it, and cut into it as linked.
     let before = stock.volume();
-    let surface = OnPart::new(work.surfaces, work.tool, work.job.tolerance)?;
+    let surface = OnPart::new(work.world, work.surfaces, work.tool, work.job.tolerance)?;
     let tolerance = work.job.tolerance;
     let (assembly, body) = watched(work.job, work.resolved, work.spec, work.held_on());
     let assembly = Some(assembly);

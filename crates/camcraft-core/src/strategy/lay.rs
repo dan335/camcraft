@@ -25,6 +25,7 @@ use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
 use crate::cutter::keep_out::KeepOut;
+use crate::cutter::placed::Placed;
 use crate::cutter::surfaces::Seat;
 use crate::path::toolpath::PLUNGE_RATIO;
 use crate::strategy::emit::Run;
@@ -154,6 +155,7 @@ pub(crate) fn follow(
     sample_polyline(seat, &[from, to], false, (&params, None), &mut report)
         .into_iter()
         .flatten()
+        .map(Placed::at)
         .collect()
 }
 
@@ -195,7 +197,7 @@ pub(crate) fn sweep_open_polyline(
     }
     let starts: Vec<usize> = (0..points.len() - 1).step_by(CHUNK).collect();
     let keep = KeepOut::new(seat, params.tolerance);
-    let stretches: Vec<(Vec<Option<DVec3>>, LayReport)> = starts
+    let stretches: Vec<(Vec<Option<Placed>>, LayReport)> = starts
         .par_iter()
         .map(|&a| {
             let b = (a + CHUNK).min(points.len() - 1);
@@ -223,10 +225,10 @@ fn sample_polyline(
     closed: bool,
     (params, keep): (&LayParams, Option<&KeepOut<'_>>),
     report: &mut LayReport,
-) -> Vec<Option<DVec3>> {
+) -> Vec<Option<Placed>> {
     // The drop-cutter's list of triangles, made once for the whole line.
     let mut scratch = Vec::new();
-    let mut samples: Vec<Option<DVec3>> = Vec::new();
+    let mut samples: Vec<Option<Placed>> = Vec::new();
     let ends = points.iter().zip(
         points
             .iter()
@@ -244,8 +246,7 @@ fn sample_polyline(
         let mut line = Line {
             probe: |u: f64| {
                 let p = from + along * u;
-                seat.drop_at_in(p.x, p.y, &mut scratch)
-                    .map(|z| dvec3(p.x, p.y, z))
+                seat.place_in(p.x, p.y, &mut scratch)
             },
             params,
             out: &mut samples,
@@ -263,13 +264,15 @@ fn sample_polyline(
 
 /// A line's samples as runs, broken where it is as a parallel pass is: where
 /// nothing is under the tool, and down a stretch steeper than a plunge that
-/// falls or climbs further than max_cut_step.
+/// falls or climbs further than max_cut_step. Every point of a run is one an
+/// exact question placed ([`Placed`]).
 pub(crate) fn runs_of(
-    mut samples: Vec<Option<DVec3>>,
+    samples: Vec<Option<Placed>>,
     closed: bool,
     max_cut_step: f64,
     report: &mut LayReport,
 ) -> Vec<Run> {
+    let mut samples: Vec<Option<DVec3>> = samples.into_iter().map(|p| p.map(Placed::at)).collect();
     if closed && samples.len() > 2 {
         // The join is the first point, sampled again at the end.
         samples.pop();
@@ -412,10 +415,11 @@ const GEOMETRIC_LIMIT: f64 = 0.5;
 pub(crate) struct Line<'s, F> {
     /// The tool's tip on the surface at a distance along the line, if anything is
     /// under it there: dropped there, or, for scallop's passes round a wall,
-    /// found beside it at a height ([`crate::strategy::scallop`]).
+    /// found beside it at a height ([`crate::strategy::scallop`]). Placed by
+    /// an exact question either way ([`Placed`]).
     pub(crate) probe: F,
     pub(crate) params: &'s LayParams,
-    pub(crate) out: &'s mut Vec<Option<DVec3>>,
+    pub(crate) out: &'s mut Vec<Option<Placed>>,
     pub(crate) report: &'s mut LayReport,
     /// Whether the tool keeps out of the part along a span, to the tolerance:
     /// the question the check of the program asks of it ([`KeepOut`]); not
@@ -424,7 +428,7 @@ pub(crate) struct Line<'s, F> {
     pub(crate) keep: Option<&'s KeepOut<'s>>,
 }
 
-impl<F: FnMut(f64) -> Option<DVec3>> Line<'_, F> {
+impl<F: FnMut(f64) -> Option<Placed>> Line<'_, F> {
     /// Sample the line from `a` to `b`.
     pub(crate) fn sweep(&mut self, a: f64, b: f64) {
         let first = (self.probe)(a);
@@ -434,7 +438,7 @@ impl<F: FnMut(f64) -> Option<DVec3>> Line<'_, F> {
 
     /// Sample the line from `a` to `b`, whose sample at `a`, `first`, is already
     /// out.
-    pub(crate) fn sweep_on(&mut self, first: Option<DVec3>, a: f64, b: f64) {
+    pub(crate) fn sweep_on(&mut self, first: Option<Placed>, a: f64, b: f64) {
         // Coarse seeding, then adaptive refinement between seeds. The
         // seed spacing bounds how small a feature can be missed entirely.
         let steps = bounded_count(((b - a).abs() / self.params.seed).ceil());
@@ -465,10 +469,11 @@ impl<F: FnMut(f64) -> Option<DVec3>> Line<'_, F> {
     /// the pass is broken there.
     ///
     /// Emits interior points only; the caller supplies both endpoints.
-    fn refine(&mut self, u0: f64, p0: DVec3, u1: f64, p1: DVec3, depth: u32) {
+    fn refine(&mut self, u0: f64, at0: Placed, u1: f64, at1: Placed, depth: u32) {
         let params = self.params;
+        let (p0, p1) = (at0.at(), at1.at());
         let um = (u0 + u1) / 2.0;
-        let Some(pm) = (self.probe)(um) else {
+        let Some(at_m) = (self.probe)(um) else {
             // Coverage ends *inside* this span. Returning quietly would leave the two
             // endpoints adjacent in the output and joined by a cut, across a region
             // where the surface was never established -- which is how a 17 mm step got
@@ -478,14 +483,18 @@ impl<F: FnMut(f64) -> Option<DVec3>> Line<'_, F> {
             self.out.push(None);
             return;
         };
+        let pm = at_m.at();
         // A drop is straight below the chord's middle, so only its height can be
         // off; a point found round a wall at a height ([`Line::probe`]) is off
         // sideways too.
         let off = pm - (p0 + p1) * 0.5;
         let within = off.z.abs() <= params.tolerance && off.truncate().length() <= params.tolerance;
         // Dropped straight below the chord's middle, the drop there is known.
-        let middle = (off.truncate().length() < 1e-12).then_some(pm);
-        let clear = within && self.keep.is_none_or(|k| k.clear_between(p0, p1, middle));
+        let middle = (off.truncate().length() < 1e-12).then_some(at_m);
+        let clear = within
+            && self
+                .keep
+                .is_none_or(|k| k.cleared(at0, at1, middle).is_some());
         if clear {
             return;
         }
@@ -495,7 +504,7 @@ impl<F: FnMut(f64) -> Option<DVec3>> Line<'_, F> {
         let keep = self.keep;
         // Far off the chord, the drop at its middle says nothing useful of
         // how far into the part the chord goes: it is dropped on afresh.
-        let keeps_out = || !within && keep.is_none_or(|k| k.clear_between(p0, p1, None));
+        let keeps_out = || !within && keep.is_none_or(|k| k.cleared(at0, at1, None).is_some());
         // A span narrower than this cannot be meaningfully split further; continuing
         // would just burn depth against a step the chord can never follow.
         if (u1 - u0).abs() <= params.tolerance * GEOMETRIC_LIMIT {
@@ -525,9 +534,9 @@ impl<F: FnMut(f64) -> Option<DVec3>> Line<'_, F> {
             }
             return;
         }
-        self.refine(u0, p0, um, pm, depth + 1);
-        self.out.push(Some(pm));
-        self.refine(um, pm, u1, p1, depth + 1);
+        self.refine(u0, at0, um, at_m, depth + 1);
+        self.out.push(Some(at_m));
+        self.refine(um, at_m, u1, at1, depth + 1);
     }
 }
 

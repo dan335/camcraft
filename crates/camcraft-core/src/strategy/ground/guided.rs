@@ -25,7 +25,8 @@ use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::trigrid::TriSurface;
 use glam::{DVec2, DVec3};
 
-use crate::cutter::keep_out::{KeepOut, Sweep, Touch};
+use crate::cutter::keep_out::{KeepOut, Sweep};
+use crate::cutter::placed::Placed;
 use crate::cutter::surfaces::Seat;
 use crate::strategy::emit::Run;
 use crate::strategy::lay::{LayParams, LayReport, Line, runs_of};
@@ -126,7 +127,7 @@ pub(crate) fn sweep(
     // What every span is asked: whether the tool along it keeps out of the
     // part, as the check of the program asks it.
     let keep = KeepOut::new(seat, params.tolerance);
-    let mut samples: Vec<Option<DVec3>> = Vec::new();
+    let mut samples: Vec<Option<Placed>> = Vec::new();
     let ends = guides.iter().zip(
         guides
             .iter()
@@ -163,7 +164,7 @@ pub(crate) fn sweep(
                         (reach, tolerance),
                         &mut scratch,
                     ),
-                    None => seat.drop_at_in(p.x, p.y, &mut scratch).map(|z| p.extend(z)),
+                    None => seat.place_in(p.x, p.y, &mut scratch),
                 }
             },
             params,
@@ -197,7 +198,7 @@ fn beside(
     fall: DVec2,
     (reach, tolerance): (f64, f64),
     scratch: &mut Vec<u32>,
-) -> Option<DVec3> {
+) -> Option<Placed> {
     // How far above `z` the tool rests at `u` along the way down; as far below
     // as can be where nothing is under it, as past a part's edge.
     let mut above = |u: f64| {
@@ -229,12 +230,13 @@ fn beside(
         }
     }
     let Some((mut lo, mut hi, mut below)) = bracket else {
-        return seat.drop_at_in(p.x, p.y, scratch).map(|h| p.extend(h));
+        return seat.place_in(p.x, p.y, scratch);
     };
-    if let Touch::At { tip, .. } =
-        sweep.first_entry((p + fall * hi).extend(z), (p + fall * lo).extend(z))
+    if let Some(placed) = sweep
+        .first_entry((p + fall * hi).extend(z), (p + fall * lo).extend(z))
+        .placed()
     {
-        return Some(tip);
+        return Some(placed);
     }
     for _ in 0..MAX_HALVINGS {
         if -below <= 0.01 * tolerance || hi - lo <= 1e-3 * tolerance {
@@ -248,7 +250,9 @@ fn beside(
             (hi, below) = (mid, v);
         }
     }
-    Some((p + fall * hi).extend(z))
+    // The lower end, where the tool rests below `z`: over the drop there.
+    let q = p + fall * hi;
+    seat.place_over(q.x, q.y, z, scratch)
 }
 
 /// Which of `points` are kept, thinned: each dropped that is within `within`

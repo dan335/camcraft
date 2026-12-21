@@ -4,6 +4,7 @@ use crate::cutter::surfaces::PartSurfaces;
 use crate::path::toolpath::{MoveRole, PLUNGE_RATIO};
 use crate::testing::{ball, flat};
 use camcraft_geom::synthetic;
+use glam::dvec3;
 
 /// Passes a millimetre apart along X, to 0.01 mm.
 fn params() -> ParallelParams {

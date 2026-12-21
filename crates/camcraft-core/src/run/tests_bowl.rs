@@ -222,7 +222,7 @@ fn a_bowl_is_finished_in_one_family_of_rings() {
 
     // What the part looks like to the tool, to look for what is left.
     let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
-    let surfaces = part_surfaces(&job, &job.setups[0].operations[0], &prepared, &bodies).unwrap();
+    let surfaces = part_of(&job, &job.setups[0].operations[0], &prepared, &bodies);
     let tool = cutting_tool(&job, &job.setups[0].operations[0]).unwrap();
     let seat = surfaces.under(&tool).unwrap();
     let cuts = Cuts::of(path);

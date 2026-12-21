@@ -8,5 +8,6 @@ pub mod contact;
 pub mod cutting;
 pub mod dropcutter;
 pub mod keep_out;
+pub mod placed;
 pub mod surfaces;
 pub mod tool;

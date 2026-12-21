@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::arrange::Stand;
-use crate::job::{FeatureRef, SurfaceGroup};
+use crate::job::{FeatureRef, SurfaceAction, SurfaceGroup};
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::testing::JOB;
 use camcraft_geom::mesh::TriMesh;
@@ -72,7 +72,7 @@ fn finishing(avoid: &[[f64; 3]], (radial, axial): (f64, f64)) -> Job {
 fn into_clearance(job: &Job, bodies: &Bodies<'_>, result: &SetupResult) -> f64 {
     let prepared = crate::setup::prepare(job, 0, bodies).unwrap();
     let op = &job.setups[0].operations[0];
-    let surfaces = part_surfaces(job, op, &prepared, bodies).unwrap();
+    let surfaces = part_of(job, op, &prepared, bodies);
     let seat = surfaces.under(&cutting_tool(job, op).unwrap()).unwrap();
     let path = &result.operations[0].path;
     // And no cut is where the tool would only rub faces it avoids.
@@ -889,7 +889,7 @@ fn a_contour_lifts_over_a_side_avoided() {
     assert!(ring.iter().any(|p| p.x > 3.0) && ring.iter().any(|p| p.x < -3.0));
     let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
     let op = &job.setups[0].operations[0];
-    let surfaces = part_surfaces(&job, op, &prepared, &bodies).unwrap();
+    let surfaces = part_of(&job, op, &prepared, &bodies);
     let seat = surfaces.under(&cutting_tool(&job, op).unwrap()).unwrap();
     let moves = result.operations[0].path.moves();
     let mut at = moves[0].to;

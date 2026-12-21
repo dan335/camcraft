@@ -101,6 +101,7 @@ use glam::{DVec2, DVec3};
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::contact::{APART, Contact, Holder, Kind, side_contact};
 use crate::cutter::dropcutter::{DropCutter, DropTest};
+use crate::cutter::placed::{Cleared, Placed};
 use crate::cutter::surfaces::{Seat, by_an_edge};
 use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::path::toolpath::{Move, MoveKind};
@@ -308,6 +309,14 @@ impl<'s> KeepOut<'s> {
         exact::into(&self.full, (a, b), true).deepest.is_none()
     }
 
+    /// The straight move from `a` to `b`, where it is shown clear
+    /// ([`clear_between`](Self::clear_between)): `middle` where the tool was
+    /// dropped straight below the move's middle.
+    pub fn cleared(&self, a: Placed, b: Placed, middle: Option<Placed>) -> Option<Cleared> {
+        self.clear_between(a.at(), b.at(), middle.map(Placed::at))
+            .then(|| Cleared::by_the_check(a, b))
+    }
+
     /// Move `m` from `from`, to its worst or, given `first`, until it is
     /// found in at all.
     fn moved(&self, from: DVec3, m: &Move, first: bool) -> Verdict {
@@ -415,6 +424,18 @@ pub enum Touch {
         /// What it touches, and how.
         by: Holder,
     },
+}
+
+impl Touch {
+    /// Where the move placed the tool's tip: where it first goes into the
+    /// part, clear there and a hair on in; none where it never does, or
+    /// starts in it.
+    pub fn placed(&self) -> Option<Placed> {
+        match *self {
+            Touch::At { tip, .. } => Some(Placed::by_a_question(tip)),
+            Touch::Never | Touch::StartsIn => None,
+        }
+    }
 }
 
 /// How far below where a drop would rest it the tip may be at a touch and

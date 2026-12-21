@@ -115,33 +115,35 @@ mod tests_spiral_3d;
 )]
 mod tests_surfaces;
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
 use camcraft_sim::stock::{PackedStock, PartSurface, Stock};
 use glam::DVec2;
+use rayon::prelude::*;
 
 use crate::control::{Control, Watch};
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::assembly::Assembly;
-use crate::cutter::surfaces::{Group, PartSurfaces};
+use crate::cutter::surfaces::PartSurfaces;
 use crate::fixtures::Fixtures;
 use crate::job::{
     Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Resolved, Setup, StrategySpec,
-    SurfaceAction, ToolSpec,
+    ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Grains, Reading, Recorder};
 use crate::path::simadapt::sim_moves;
-use crate::setup::features::{FeatureError, Picking, group_faces};
+use crate::setup::features::{FeatureError, Picking};
 use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
 use crate::strategy::morph_curves::MorphError;
 use crate::threads::Threads;
+use crate::world::World;
 
 pub use crate::path::toolpath::PLUNGE_RATIO;
 pub use error::RunError;
+pub(crate) use error::in_op;
 pub use fine::{FINE_CELLS, read_finely};
 pub use gouge::{Gouges, Incursion, gouges};
 pub use hold::{FOOT_DROP, Foot, LEAST_LOOSE, Loose, LooseModel, Workholding};
@@ -158,7 +160,6 @@ pub use start::{prepare_from, standing_of};
 pub use tabs::SetupTabs;
 
 pub use by_tool::moved_up;
-use error::in_op;
 use operation::{
     Named, Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes,
     engravings_picked, heights_of, not_made, plan_operation, planar_areas, round_walls,
@@ -248,11 +249,9 @@ fn run_setup_controlled(
     // For the machine of the first NC program that writes it, as the app shows it.
     let machine = job.machine(job.first_machine(index));
     let result = run_prepared_planned(
-        job,
+        &World::alone(job, &prepared, bodies),
         index,
         machine,
-        &prepared,
-        bodies,
         &[],
         control,
         threads,
@@ -278,6 +277,7 @@ pub(crate) fn gouges_with(
 ) -> Result<Vec<Option<Gouges>>, RunError> {
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
     let meant = MeantPart::of(job, index, prepared, bodies, &result.operations)?;
+    let world = World::alone(job, prepared, bodies);
     setup
         .operations
         .iter()
@@ -285,10 +285,25 @@ pub(crate) fn gouges_with(
         .map(|(spec, made)| {
             made.made
                 .has_paths()
-                .then(|| gouges(job, spec, made, &meant, (prepared, bodies)))
+                .then(|| gouges(&world, spec, made, &meant))
                 .transpose()
         })
         .collect()
+}
+
+/// The part as `op` meets it, laid out as `prepared` from `bodies`
+/// ([`World::part`]): for a test to ask of it what a run does.
+#[cfg(test)]
+pub(crate) fn part_of<'p>(
+    job: &'p Job,
+    op: &Operation,
+    prepared: &'p Prepared,
+    bodies: &'p Bodies<'p>,
+) -> PartSurfaces<'p> {
+    #[allow(clippy::unwrap_used)]
+    World::alone(job, prepared, bodies)
+        .part(&op.surfaces, &op.name)
+        .unwrap()
 }
 
 /// As [`gouges_with`], setup `index` laid out afresh from `bodies`: for a
@@ -398,24 +413,20 @@ const PLANNING: f64 = 0.85;
 /// A setup that starts from what another left ([`Setup::starts_from`]) is
 /// refused with [`RunError::StartNotMade`]: it is never run from fresh
 /// blocks. [`run_prepared_from`] runs one.
-#[allow(clippy::too_many_arguments)]
 pub fn run_prepared_planned(
-    job: &Job,
+    world: &World<'_>,
     index: usize,
     machine: Option<&Machine>,
-    prepared: &Prepared,
-    bodies: &Bodies<'_>,
     plans: &[Plan],
     control: &Control,
     threads: &Threads,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<SetupResult, RunError> {
     run_prepared_from(
-        job,
+        world,
         index,
         machine,
-        (prepared, &[]),
-        bodies,
+        &[],
         plans,
         control,
         threads,
@@ -436,16 +447,16 @@ pub fn run_prepared_planned(
 /// an operation it keeps ([`Plan::Keep`]) is put back.
 #[allow(clippy::too_many_arguments)]
 pub fn run_prepared_from(
-    job: &Job,
+    world: &World<'_>,
     index: usize,
     machine: Option<&Machine>,
-    (prepared, from): (&Prepared, &[Left]),
-    bodies: &Bodies<'_>,
+    from: &[Left],
     plans: &[Plan],
     control: &Control,
     threads: &Threads,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<SetupResult, RunError> {
+    let (job, prepared, bodies) = (world.job(), world.prepared(), world.bodies());
     let setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
     // Laid out on the stock as what it starts from left it, or it would be
     // measured on stock that is not there.
@@ -503,6 +514,7 @@ pub fn run_prepared_from(
     let tabs = tabs::SetupTabs::of(job, index, prepared, &stock)?;
     stock_built.end();
     let shared = Shared {
+        world,
         job,
         prepared,
         bodies,
@@ -566,6 +578,31 @@ pub fn run_prepared_from(
         .filter_map(|op| op.smoothing(job.tolerance))
         .fold(0.0, f64::max);
     let budget = job.tolerance + smoothing + sim_pitch;
+
+    // The part as each operation worked out here meets it, where it puts
+    // faces in groups, asked for before any is worked out: each grouping
+    // once, on a thread of its own, so operations worked out at once that
+    // group the faces alike share the one. A fault is said by the operation
+    // that meets it, when it is worked out.
+    let mut groupings: Vec<&Operation> = Vec::new();
+    for (p, op) in cut.operations.iter().enumerate() {
+        let made_here = op.enabled && matches!(plan_cut(p), Plan::Generate);
+        if made_here
+            && !op.surfaces.is_whole()
+            && !groupings.iter().any(|o| o.surfaces == op.surfaces)
+        {
+            groupings.push(op);
+        }
+    }
+    if !groupings.is_empty() {
+        timer.time("part", || {
+            threads.install(|| {
+                groupings.par_iter().for_each(|op| {
+                    let _ = world.part(&op.surfaces, &op.name);
+                });
+            });
+        });
+    }
 
     // This thread waits for what is worked out at once: never one of the
     // run's own, which the work may need.
@@ -735,6 +772,9 @@ struct Tooled<'j> {
 
 /// What a setup's operations share while it runs.
 struct Shared<'a> {
+    /// The setup as laid out, asked everything an operation reads of the
+    /// part.
+    world: &'a World<'a>,
     job: &'a Job,
     prepared: &'a Prepared,
     bodies: &'a Bodies<'a>,
@@ -786,6 +826,7 @@ impl<'a> Shared<'a> {
     ) -> Work<'s> {
         Work {
             before,
+            world: self.world,
             job: self.job,
             name: &op.name,
             strategy: op.strategy.name(),
@@ -998,7 +1039,7 @@ impl<'a> Shared<'a> {
     }
 
     /// What `op` is worked out and cut with: its tool, the part as it meets
-    /// it ([`part_surfaces`]), its heights, resolved against its picks, and
+    /// it ([`World::part`]), its heights, resolved against its picks, and
     /// every value its run uses, resolved for its tool on the machine.
     fn tooled(&self, op: &Operation, picking: &Picking<'_>) -> Result<Tooled<'a>, RunError> {
         let (spec, tool) = tool_of(self.job, op)?;
@@ -1007,7 +1048,7 @@ impl<'a> Shared<'a> {
         Ok(Tooled {
             spec,
             tool,
-            surfaces: part_surfaces(self.job, op, self.prepared, self.bodies)?,
+            surfaces: self.world.part(&op.surfaces, &op.name)?,
             heights,
             resolved,
         })
@@ -1315,50 +1356,6 @@ fn cut_past(
 /// tool the run did.
 pub fn cutting_tool(job: &Job, op: &Operation) -> Result<EffectiveTool, RunError> {
     tool_of(job, op).map(|(_, tool)| tool)
-}
-
-/// The part as operation `op` meets it, laid out as `prepared` from `bodies`.
-///
-/// To an operation that puts no faces in groups, it is the whole part,
-/// dropped onto with the index it shares with every other operation. To one
-/// that does ([`Operation::surfaces`]), it is each group's faces, found once on
-/// their model's body and so on every copy of it, and every face in no group
-/// as the model's; a face in two groups is refused.
-pub fn part_surfaces<'p>(
-    job: &Job,
-    op: &Operation,
-    prepared: &'p Prepared,
-    bodies: &Bodies<'_>,
-) -> Result<PartSurfaces<'p>, RunError> {
-    let surfaces = &op.surfaces;
-    if surfaces.is_whole() {
-        return Ok(PartSurfaces::whole(prepared.drop_cutter()));
-    }
-    let found = group_faces(surfaces, bodies, job.tolerance).map_err(in_op(&op.name))?;
-    let group_of: BTreeMap<(&str, u32), usize> = found
-        .iter()
-        .enumerate()
-        .flat_map(|(k, faces)| faces.iter().map(move |(m, f)| ((m.as_str(), *f), k)))
-        .collect();
-    // The groups in order, then the model: every face in none of them.
-    let model = surfaces.groups.len();
-    let meshes = prepared.by_face_saying(model + 1, |piece, face| {
-        let group = face.and_then(|f| group_of.get(&(piece.model.as_str(), f)));
-        Some(group.copied().unwrap_or(model))
-    })?;
-    let actions = surfaces
-        .groups
-        .iter()
-        .map(|g| (g.action, Allowance::new(g.radial, g.axial)))
-        .chain([(surfaces.model.action, Ok(Allowance::none()))]);
-    let groups = meshes
-        .into_iter()
-        .zip(actions)
-        .map(|((mesh, said), (action, offset))| {
-            Ok(Group::new(mesh, offset?, action == SurfaceAction::Machine).saying(said))
-        })
-        .collect::<Result<Vec<Group>, RunError>>()?;
-    Ok(PartSurfaces::grouped(groups))
 }
 
 /// The operations of `setup` made so far (`made`), as cut, each with the real

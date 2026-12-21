@@ -482,7 +482,7 @@ pub(super) fn contour_paths(
                         work.tool.base(),
                         *work.tool.allowance() + Allowance::new(d, 0.0)?,
                     )?;
-                    Ok((d, work.surfaces.under(&grown)?))
+                    Ok((d, work.seat_of(&grown)?))
                 })
                 .collect::<Result<Vec<_>, RunError>>()?;
             Some(WallFinishing {
@@ -599,7 +599,7 @@ pub(super) fn pencil_paths(
             stock.axial() + asked.overthickness,
         )?,
     )?;
-    let finder = work.surfaces.under(&finder)?;
+    let finder = work.seat_of(&finder)?;
     let params = PencilParams {
         watch: work.watch.clone(),
         tolerance: job.tolerance,
