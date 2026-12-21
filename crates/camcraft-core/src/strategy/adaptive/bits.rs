@@ -14,12 +14,6 @@
 use camcraft_geom::contour::{Contour, Region, simplify};
 use glam::DVec2;
 
-/// How far past the tool's edge the ring that reads the stock is, in cells:
-/// further than the middle of a cell can be from a point in it, so no cell
-/// the ring reads is one the tool's own disc, standing where the step
-/// starts, has already cleared.
-pub(super) const AHEAD_CELLS: f64 = 0.75;
-
 /// Where a grid of cells lies.
 #[derive(Debug, Clone, Copy)]
 struct Frame {

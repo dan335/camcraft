@@ -107,7 +107,7 @@ pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
 pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
-use bits::{AHEAD_CELLS, Bits};
+use bits::Bits;
 use stock::LevelStock;
 
 /// The most a pass turns in one step, toward or away from the material, in
@@ -874,11 +874,14 @@ fn worked_slabs(
         cuts.push(Clearing::cut_level(
             (*z, top_of(*z)),
             region,
-            (
-                Bits::of(&here, level.pitch),
-                (known && level.feed_from_cut).then(|| may_stand(&here, level)),
-                level_stock(&here, region, level)?,
-            ),
+            {
+                let stock = level_stock(&here, region, level)?;
+                (
+                    Bits::of(&here, level.pitch),
+                    (known && level.feed_from_cut).then(|| stock.clone()),
+                    stock,
+                )
+            },
             level,
             None,
             Approach {
@@ -1536,13 +1539,6 @@ fn by_area(order: &[Place], worked: &[Vec<LevelCut>], bases: &[Option<&Region>])
     ranked.into_iter().map(|(_, _, place)| place).collect()
 }
 
-/// The stock `standing` at a level as it may stand, as bits `p` gives the
-/// size of: each cell any of whose middle's surroundings, out to a cell's
-/// corner, is in it, so more than stands, never less.
-fn may_stand(standing: &Region, p: &LevelParams) -> Bits {
-    Bits::of(&standing.offset(AHEAD_CELLS * p.pitch, p.arc), p.pitch)
-}
-
 /// The stock at a level before anything at it is cut: what of `standing` the
 /// tool can reach from where it may be, `allowed`. What it cannot reach, it
 /// never touches, so none of that is stock here: the reach is drawn within
@@ -1575,11 +1571,9 @@ fn clear_flat(
     let mut stock = Bits::of(standing, p.pitch);
     let mut exact = level_stock(standing, allowed, p)?;
     // Fed from the cut, the stock as it may stand too, where what stands as
-    // it starts is known: what the levels below swept taken out only where
-    // the tool, drawn a hair narrower, covered a whole cell, so never past
-    // what they swept (decision 0070).
-    let mut may = (p.feed_from_cut && known).then(|| may_stand(standing, p));
-    let cell = AHEAD_CELLS * p.pitch;
+    // it starts is known: less only what the levels below are sure to cut
+    // (decision 0070).
+    let mut may = (p.feed_from_cut && known).then(|| exact.clone());
     let sweep = |bits: &mut Bits, line: &[DVec2], wide: f64| {
         for leg in line.windows(2) {
             if let &[a, b] = leg {
@@ -1611,25 +1605,22 @@ fn clear_flat(
         // Only what is sure to be cut: each pass and the ramp down to it, not
         // the ways it stays down by, which a pass cut out of the order it was
         // found in is lifted to instead.
-        if let Some(may) = &mut may
-            && wide > p.arc + cell
-        {
+        if let Some(may) = &mut may {
             for pass in &cut.passes {
                 if let Arrive::Ramp { way, .. } = &pass.arrive {
-                    sweep(may, way, wide - p.arc - cell);
+                    sweep_exact(may, way, wide);
                 }
-                sweep(may, &pass.points, wide - p.arc - cell);
+                sweep_exact(may, &pass.points, wide);
             }
         }
         for &(c, r) in &cut.helixes {
             // Its corners on the circle: within what was swept.
             exact.sweep(c, c, r + wide);
+            if let Some(may) = &mut may {
+                may.sweep(c, c, r + wide);
+            }
             if let Some(d) = disc(c, r + wide, p.arc) {
-                let d = Region::union_of(&[d])?;
-                stock.clear_region(&d);
-                if let Some(may) = &mut may {
-                    may.clear_region(&d.offset(-cell, p.arc));
-                }
+                stock.clear_region(&Region::union_of(&[d])?);
             }
         }
     }
