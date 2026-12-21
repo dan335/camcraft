@@ -487,8 +487,14 @@ impl std::ops::AddAssign for Slowed {
 /// nothing (as set) where it is not. No floor: a full slot is fed at the
 /// load over the tool's width of the feed set.
 fn slower(set: f64, load: f64, width: f64) -> Option<f64> {
-    (width > load && load > 0.0).then(|| set * load / width)
+    (width > load * (1.0 + SAME_WIDTH) && load > 0.0).then(|| set * load / width)
 }
+
+/// How far over the load, as a share of it, a width counts as the load
+/// still: a width counted in cells a whole number of which make the load
+/// comes out a rounding over it, and a move so read is not fed slower, nor
+/// counted as one that is.
+const SAME_WIDTH: f64 = 1e-9;
 
 impl std::ops::AddAssign for AdaptiveReport {
     /// Another run's report added in: every field, so one added to the
