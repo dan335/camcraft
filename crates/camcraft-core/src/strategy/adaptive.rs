@@ -922,7 +922,16 @@ fn worked_slabs(
     // knowing where the tool is would need the slab above finished first,
     // the slabs worked one after another rather than side by side: its
     // first slot starts where its line does (decision 0066).
+    //
+    // Trial: a slab's first pass starts by a rule of its own shape alone,
+    // nearest the lower corner of where the tool may be, as it does worked
+    // side by side, and no slab is worked twice; `CAMCRAFT_TRIAL_AGAIN`
+    // works them again, for the measurement.
+    let again = std::env::var_os("CAMCRAFT_TRIAL_AGAIN").is_some();
     for s in 1..worked.len() {
+        if !again {
+            break;
+        }
         let from_side = worked
             .get(s)
             .and_then(|cuts| cuts.first())
