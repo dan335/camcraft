@@ -1685,15 +1685,16 @@ fn one_operation_is_generated_alone() {
     );
     assert_eq!(doc.status("top"), Status::Stale);
 
-    // The run cut back to what stands keeps the passes all the same: with the
-    // change undone, the roughing's are found again too.
+    // The run cut back to what stands keeps the operations all the same:
+    // with the change undone, both are kept as they were linked, from the
+    // document's keep (decision 0127).
     doc.invalidate_changed_operations();
     assert_eq!(kinds(&doc.plans(0, None)), ["make", "relink"]);
     doc.job.setups[0].operations[0].passes.feed -= 100.0;
-    assert_eq!(kinds(&doc.plans(0, None)), ["relink", "relink"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["keep", "keep"]);
     // The finish changed: its passes are not the ones kept.
     doc.job.setups[0].operations[1].passes.stepover += 0.5;
-    assert_eq!(kinds(&doc.plans(0, None)), ["relink", "make"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["keep", "make"]);
     doc.job.setups[0].operations[1].passes.stepover -= 0.5;
     // Nor are they where the part is placed otherwise.
     doc.job.tolerance *= 0.5;
