@@ -36,7 +36,16 @@
 //! the gradient on a badly shaped triangle: where a line crosses a well
 //! shaped triangle, only those are asked ([`SHAPED`](super::turns)). The
 //! spiral as drawn is still measured against itself a revolution back, and
-//! the count is made steeper where that finds it wider ([`retimed`]).
+//! the count is made steeper where that finds it wider ([`fitted`],
+//! [`retimed`]).
+//!
+//! And the least slope along a line is the least of its triangles', each
+//! known only as well as its triangle is shaped, so the least of many is
+//! lower than the true one: the count has a few hundredths more turns than
+//! the stepover asks. So what was measured is used the other way too,
+//! before anything is made steeper: a step every point of the spiral across
+//! it is nearer than the stepover over is made gentler by the most they
+//! measure, where that saves its band a whole turn.
 //!
 //! # Knots
 //!
@@ -69,8 +78,13 @@ pub const KNOTS_A_TURN: usize = 1;
 /// same on any number of threads.
 const CHUNK: usize = 8192;
 
-/// How many times a disc's last level is halved in on.
-const HALVINGS: u32 = 40;
+/// The least depth below its top a disc's last level is looked for at, as
+/// a power of two of the top: all a float holds.
+const DEPTHS: f64 = 50.0;
+
+/// How near, as a power of two, a disc's last level's depth below its top
+/// is found: within a hundredth of the depth.
+const DEPTH_WITHIN: f64 = 0.01;
 
 /// A triangle of a band as the sweep reads it: the least and greatest of
 /// the blend at its corners, its gradient's size, and whether it is well
@@ -323,9 +337,16 @@ fn lines_of(
 }
 
 /// On a disc, the lowest level at which every vertex of `band` above it is
-/// within half of `stepover` of the line at it, to a part in a million of
-/// the blend's top: the level, how far the farthest is there, and how many
-/// lines were drawn to find it.
+/// within half of `stepover` of the line at it: the level, how far the
+/// farthest is there, and how many lines were drawn to find it.
+///
+/// Round its peak the blend falls away as the square of the distance, so a
+/// line half a stepover from the peak of a floor a thousand stepovers wide
+/// is a part in a million of the blend's top below it, and nearer still on
+/// a wider one. So the level is looked for by how far below the top it is,
+/// that depth halved as a power of two, [`DEPTHS`] of them, to
+/// [`DEPTH_WITHIN`] of one: to under a hundredth of the depth, however
+/// small a share of the top that is.
 fn last_level(
     surface: &impl TriSurface,
     d: &[f64],
@@ -337,41 +358,65 @@ fn last_level(
     let (peak_node, peak) = super::highest(&local)
         .and_then(|l| band.nodes.get(l as usize))
         .map_or((u32::MAX, f64::NEG_INFINITY), |&n| (n, value(n)));
+    // How far the farthest is at a level; `None` so near the top that no
+    // line is drawn there.
     let left = |level: f64| {
         let lines = lines_at(surface, d, band, level);
-        if lines.is_empty() {
-            return 0.0;
-        }
-        left_inside(
-            surface,
-            d,
-            band,
-            (level, &points(&lines)),
-            (peak_node, stepover),
-        )
+        (!lines.is_empty()).then(|| {
+            left_inside(
+                surface,
+                d,
+                band,
+                (level, &points(&lines)),
+                (peak_node, stepover),
+            )
+        })
     };
-    let (mut lo, mut hi) = (0.0, peak);
+    // The level a depth of the top over two to the power `t` below it.
+    let level = |t: f64| peak * (1.0 - (-t).exp2());
+    let (mut lo, mut hi) = (0.0, DEPTHS);
     let mut drawn = 0;
     let mut found = (peak, 0.0);
-    for _ in 0..HALVINGS {
-        if hi - lo <= 1e-6 * peak.abs() {
-            break;
-        }
+    while hi - lo > DEPTH_WITHIN {
         let mid = 0.5 * (lo + hi);
-        let far = left(mid);
+        let far = left(level(mid));
         drawn += 1;
-        if far <= 0.5 * stepover {
-            hi = mid;
-            found = (mid, far);
-        } else {
-            lo = mid;
+        match far {
+            Some(far) if far > 0.5 * stepover => lo = mid,
+            Some(far) => {
+                hi = mid;
+                found = (level(mid), far);
+            }
+            // Too near the top: lower.
+            None => hi = mid,
         }
     }
     (found.0, found.1, drawn)
 }
 
-/// The knots `levels` of a count of turns, `per_turn` a turn, made steeper:
-/// the count across the step from each knot to the next multiplied by its
+/// The least a step of a count is multiplied by: a tenth, so no count comes
+/// to nothing.
+const LEAST_FACTOR: f64 = 0.1;
+
+/// How many knots, `per_turn` a turn, a count of `total` knots is as whole
+/// turns: rounded up, one turn at the least.
+fn whole_knots(total: f64, per_turn: usize) -> usize {
+    #[allow(clippy::cast_precision_loss)]
+    let per = per_turn as f64;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let turns = (total / per - 1e-9).ceil().max(1.0) as usize;
+    turns * per_turn
+}
+
+/// A count as a float.
+fn usize_f64(n: usize) -> f64 {
+    #[allow(clippy::cast_precision_loss)]
+    let f = n as f64;
+    f
+}
+
+/// The knots `levels` of a count of turns, `per_turn` a turn, fitted: the
+/// count across the step from each knot to the next multiplied by its
 /// `factor`, one where it has none, and the knots laid again evenly in the
 /// new count, which is rounded up to whole turns, every turn that much
 /// closer. The first and last levels stay.
@@ -385,13 +430,10 @@ pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Vec<f64> {
     let mut count = 0.0;
     for (i, &level) in levels.iter().enumerate() {
         counts.push((level, count));
-        count += factor.get(i).copied().unwrap_or(1.0).max(1.0);
+        count += factor.get(i).copied().unwrap_or(1.0).max(LEAST_FACTOR);
     }
     let total = counts.last().map_or(0.0, |&(_, c)| c);
-    #[allow(clippy::cast_precision_loss)]
-    let per = per_turn as f64;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let knots = ((total / per - 1e-9).ceil().max(1.0) as usize) * per_turn;
+    let knots = whole_knots(total, per_turn);
     let mut piece = 0;
     (0..=knots)
         .map(|k| {
@@ -410,31 +452,46 @@ pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-/// How far under the stepover the count is made steeper to bring the
-/// spiral, as a share of it: half a hundredth.
+/// How far under the stepover the count is fitted to bring the spiral, as
+/// a share of it: half a hundredth.
 const UNDER: f64 = 0.005;
 
 /// What the count is made steeper by where nothing a revolution before is
 /// near enough to measure.
 const UNMEASURED: f64 = 2.0;
 
-/// Where the spiral over a chain's counts of turns `counts` is farther than
-/// `stepover` from itself a revolution before, what each step between the
-/// knots of each band's count is to be made steeper by ([`retimed`]): `turn`
-/// the count of turns at each point of the spiral, and `apart` how far each
-/// is from it a revolution before, NaN where nothing is. A point `c` turns
-/// out is that far from the spiral at `c − 1`, so every step between those
-/// two counts is made steeper by the gap over the stepover, the most any
-/// point asks of it. One list a band, empty where nothing is asked of it.
-pub fn steeper(
+/// What each step between the knots of each band's count is to be
+/// multiplied by ([`retimed`]) for the spiral over a chain's counts of turns
+/// `counts` to be the stepover from itself a revolution before where it is
+/// widest: `turn` the count of turns at each point of the spiral, and
+/// `apart` how far each is from it a revolution before, NaN where nothing
+/// is. A point `c` turns out is that far from the spiral at `c − 1`, so
+/// every step between those two counts asks to be the gap over the
+/// stepover, and each step is given the most any point asks of it.
+///
+/// Where that is more than one, the spiral farther from itself than
+/// `stepover`, the step is made steeper by it, to bring the spiral a little
+/// under the stepover ([`UNDER`]). Where `ease` is asked, a step every
+/// point asks less than one of is made gentler by the most they ask, to
+/// bring it to the stepover, in a band that needs fewer whole turns for it:
+/// the slope's count is a bound, the least slope along a line the least of
+/// its triangles', and what was measured says how much of it was not
+/// needed. One list a band, empty where nothing changes.
+pub fn fitted(
     counts: &[super::Count],
     (turn, apart): (&[f64], &[f64]),
     stepover: f64,
+    ease: bool,
 ) -> Vec<Vec<f64>> {
     let target = (1.0 - UNDER) * stepover;
-    let mut out: Vec<Vec<f64>> = counts.iter().map(|_| Vec::new()).collect();
+    // The most any point asks of each step of each band: nought where none
+    // was measured across it.
+    let mut most: Vec<Vec<f64>> = counts
+        .iter()
+        .map(|k| vec![0.0; k.levels.len().saturating_sub(1)])
+        .collect();
     for (&gap, &c) in apart.iter().zip(turn) {
-        if gap.is_nan() || gap <= stepover || !c.is_finite() {
+        if gap.is_nan() || !c.is_finite() {
             continue;
         }
         let by = if gap.is_finite() {
@@ -442,8 +499,8 @@ pub fn steeper(
         } else {
             UNMEASURED
         };
-        for (k, factors) in counts.iter().zip(&mut out) {
-            let knots = k.levels.len().saturating_sub(1);
+        for (k, asked) in counts.iter().zip(&mut most) {
+            let knots = asked.len();
             #[allow(clippy::cast_precision_loss)]
             let per = k.per_turn.max(1) as f64;
             // The stretch of the band's own count the gap spans, in knots.
@@ -457,15 +514,42 @@ pub fn steeper(
             }
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let (first, last) = (lo.floor() as usize, (hi.ceil() as usize).min(knots));
-            if factors.is_empty() {
-                factors.resize(knots, 1.0);
-            }
-            for f in factors.iter_mut().take(last).skip(first) {
+            for f in asked.iter_mut().take(last).skip(first) {
                 *f = f.max(by);
             }
         }
     }
-    out
+    // Wider than the stepover, not than the little under it the count is
+    // brought to.
+    let wide = stepover / target;
+    counts
+        .iter()
+        .zip(most)
+        .map(|(k, asked)| {
+            // Steeper to a little under the stepover; gentler to the
+            // stepover itself.
+            let by = |m: f64| {
+                if m > wide {
+                    m
+                } else if ease && m > 0.0 {
+                    m / wide
+                } else {
+                    1.0
+                }
+            };
+            let steeper = asked.iter().any(|&m| m > wide);
+            let fewer = ease && {
+                let per = k.per_turn.max(1);
+                let eased: f64 = asked.iter().map(|&m| by(m)).sum();
+                whole_knots(eased, per) < whole_knots(usize_f64(asked.len()), per)
+            };
+            if steeper || fewer {
+                asked.iter().map(|&m| by(m)).collect()
+            } else {
+                Vec::new()
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

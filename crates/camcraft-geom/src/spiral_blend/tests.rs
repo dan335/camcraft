@@ -437,7 +437,7 @@ fn the_count_is_made_steeper_where_the_step_between_turns_changes_quickly() {
         }
         rounds += 1;
         assert!(rounds <= 4, "{} after {rounds} rounds", widest(&apart));
-        let factors = steeper(&counts, (&turn, &apart), 1.0);
+        let factors = fitted(&counts, (&turn, &apart), 1.0, false);
         assert!(!factors[0].is_empty());
         levels = retimed(&levels, per_turn, &factors[0]);
     }
@@ -455,6 +455,55 @@ fn the_count_is_made_steeper_where_the_step_between_turns_changes_quickly() {
         .map(|(_, g)| *g)
         .collect();
     assert!(inside.iter().all(|&g| g > 0.9), "{inside:?}");
+}
+
+/// On a flat ring 20 wide whose count has 25 turns, each 0.8 from the
+/// last, at a stepover of 0.97 the spiral is nearer itself than the
+/// stepover everywhere. Nothing is made steeper; asked to ease, every step
+/// is made gentler by what was measured across it, and the band has the 21
+/// turns the stepover asks, the spiral still within it, with nothing more
+/// to save.
+#[test]
+fn the_count_is_made_gentler_where_that_saves_a_whole_turn() {
+    let ring = annulus(10.0, 30.0, 40, 360);
+    let d: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|p| (p.truncate().length() - 10.0) / 20.0)
+        .collect();
+    let fractions: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|&p| fraction(p, glam::DVec2::ZERO))
+        .collect();
+    let drawn = |levels: &[f64]| {
+        let counts = chain_of_knots(vec![(levels.to_vec(), false, 1)]);
+        let turn: Vec<f64> = d.iter().map(|&v| counts[0].at(v)).collect();
+        let s = spiral(&ring.points, &ring.tris, &turn, &fractions, 0.0).unwrap();
+        let at: Vec<DVec3> = s.points.iter().map(|p| p.at).collect();
+        let turn: Vec<f64> = s.points.iter().map(|p| p.turn).collect();
+        let apart = behind(&at, &turn, 2.0);
+        (counts, turn, apart)
+    };
+    let widest = |g: &[f64]| {
+        g.iter()
+            .copied()
+            .filter(|g| !g.is_nan())
+            .fold(0.0, f64::max)
+    };
+    let levels: Vec<f64> = (0..=25).map(|k| f64::from(k) / 25.0).collect();
+    let (counts, turn, apart) = drawn(&levels);
+    let before = widest(&apart);
+    assert!(before > 0.78 && before < 0.82, "{before}");
+    assert!(fitted(&counts, (&turn, &apart), 0.97, false)[0].is_empty());
+    let factors = fitted(&counts, (&turn, &apart), 0.97, true);
+    assert_eq!(factors[0].len(), 25);
+    let eased = retimed(&levels, 1, &factors[0]);
+    assert_eq!(eased.len(), 22, "{eased:?}");
+    let (counts, turn, apart) = drawn(&eased);
+    let after = widest(&apart);
+    assert!(after > 0.93 && after <= 0.97, "{after}");
+    assert!(fitted(&counts, (&turn, &apart), 0.97, true)[0].is_empty());
 }
 
 /// A disc of triangles a millimetre and a quarter across, cut finer round

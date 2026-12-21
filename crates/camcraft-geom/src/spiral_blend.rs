@@ -50,8 +50,10 @@
 //! theirs, and where the step from one turn to the next changes quickly
 //! that line can be farther from the spiral a revolution before than either
 //! pair of turns is apart. So the spiral is measured too, every point
-//! against the line a revolution before it ([`behind`]), and the count made
-//! steeper where that finds it too wide ([`steeper`], [`retimed`]).
+//! against the line a revolution before it ([`behind`]), and the count
+//! fitted to what that finds ([`fitted`], [`retimed`]): made gentler first
+//! where every point across a step is nearer than the stepover, then
+//! steeper wherever one is farther.
 //!
 //! # One spiral
 //!
@@ -82,7 +84,7 @@ mod turns;
 pub use critical::{Critical, critical, highest};
 pub use finer::{Fineness, Finer, Over, finer_round_peak};
 pub use near::{Near, behind, gap, gap_within};
-pub use slope::{KNOTS_A_TURN, least_slopes, retimed, slope_turns, steeper};
+pub use slope::{KNOTS_A_TURN, fitted, least_slopes, retimed, slope_turns};
 pub use spiral::{
     Count, Point, Smoothed, Spiral, chain, chain_of_knots, counted, fraction, rise, smoothed,
     spiral,

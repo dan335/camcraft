@@ -47,7 +47,11 @@
 //!   steeper there, by as much as it is too wide, and the spiral drawn
 //!   again, until it is within a hundredth of the stepover everywhere, in
 //!   [`ROUNDS`] rounds at the most: the levels' own rule, measured on what
-//!   is cut.
+//!   is cut. Before that the count is made gentler where the spiral is
+//!   nearer itself than the stepover all across a step between two turns
+//!   and its band is saved a whole turn by it, [`EASINGS`] times at the
+//!   most: the slope's count is a bound, a few hundredths over what the
+//!   stepover asks.
 //! - **Smoothed and laid.** The spiral, straight within each triangle of the
 //!   surface and turning where it crosses an edge, is smoothed within a
 //!   fiftieth of the stepover of where it lay, then laid on the part as
@@ -343,6 +347,11 @@ pub struct Said {
 /// How many times at the most the count of turns is made steeper and the
 /// spiral drawn again.
 pub const ROUNDS: u32 = 8;
+
+/// How many times at the most the count of turns is made gentler, where
+/// that saves a band a whole turn, and the spiral drawn again, before it is
+/// made steeper at all.
+pub const EASINGS: u32 = 2;
 
 /// How far past the stepover, as a share of it, the spiral may be measured
 /// from itself a revolution before: what the turns are closed in on to, a

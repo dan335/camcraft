@@ -9,7 +9,8 @@ use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::{
-    Key, Link, ROUNDS, Refusal, SHARP, Solved, Spiral3dParams, SpiralFound, WITHIN, count, key,
+    EASINGS, Key, Link, ROUNDS, Refusal, SHARP, Solved, Spiral3dParams, SpiralFound, WITHIN, count,
+    key,
 };
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
@@ -133,11 +134,13 @@ fn centre(chain: &[Link], solved: &[Solved]) -> Result<(Option<DVec3>, DVec2), S
 }
 
 /// The spiral over `surface`, drawn, measured a revolution back all along,
-/// and where it is farther than the stepover from itself there the count of
-/// turns of `chain`'s bands `solved` made steeper where it is so
-/// ([`gb::steeper`]) and it is drawn again, until it is within a hundredth,
-/// in [`ROUNDS`] rounds at the most: the spiral, how far it is from itself a
-/// revolution back at each point, and the rounds it took.
+/// and the count of turns of `chain`'s bands `solved` fitted to what that
+/// finds ([`gb::fitted`]) and the spiral drawn again: first made gentler
+/// where it is nearer itself than the stepover all across a step and a
+/// band is saved a whole turn by it, and then made steeper where it is farther
+/// than the stepover, until it is within a hundredth, in [`ROUNDS`] rounds
+/// at the most: the spiral, how far it is from itself a revolution back at
+/// each point, and the rounds it was made steeper in.
 fn drawn_within(
     surface: &Merged,
     (chain, solved): (&[Link], &mut [Solved]),
@@ -145,8 +148,11 @@ fn drawn_within(
     params: &Spiral3dParams,
 ) -> Result<(Drawn, Vec<f64>, u32), StrategyError> {
     let mut rounds = 0;
+    // Made gentler first, while that saves a band a whole turn, [`EASINGS`]
+    // times at the most; once made steeper, only steeper.
+    let mut eased = 0;
     // Each round within the stage `draw`: drawn, measured a revolution
-    // back, and its count of turns made steeper, each counted.
+    // back, and its count of turns fitted, each counted.
     let timer = params.watch.timer().within("draw");
     loop {
         let drawn = timer.time("spiral", || {
@@ -161,17 +167,19 @@ fn drawn_within(
             .copied()
             .filter(|g| !g.is_nan())
             .fold(0.0, f64::max);
-        if widest <= (1.0 + WITHIN) * params.stepover || rounds >= ROUNDS {
+        let wide = widest > (1.0 + WITHIN) * params.stepover;
+        let ease = rounds == 0 && eased < EASINGS;
+        if rounds >= ROUNDS || !(wide || ease) {
             return Ok((drawn, apart, rounds));
         }
         let turn: Vec<f64> = drawn.revolutions.iter().map(|r| r - drawn.start).collect();
-        // The count made steeper where the spiral is too wide, once for
-        // every place found, with no turn chosen again.
-        let factors = gb::steeper(&drawn.counts, (&turn, &apart), params.stepover);
+        // The count fitted to what was measured, once for every place
+        // found, with no turn chosen again.
+        let factors = gb::fitted(&drawn.counts, (&turn, &apart), params.stepover, ease);
         if factors.iter().all(Vec::is_empty) {
             return Ok((drawn, apart, rounds));
         }
-        timer.time("steeper", || {
+        timer.time("fit", || {
             for (s, factor) in solved.iter_mut().zip(&factors) {
                 if factor.is_empty() {
                     continue;
@@ -185,7 +193,12 @@ fn drawn_within(
                 }
             }
         });
-        rounds += 1;
+        // A round that only made it gentler drew nothing closer.
+        if wide {
+            rounds += 1;
+        } else {
+            eased += 1;
+        }
     }
 }
 
