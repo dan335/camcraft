@@ -114,7 +114,10 @@ Roughly in the order they matter:
    app's Untested group and marked untested
    ([decision 0084](docs/decisions/0084-untested-operations.md)), are gone
    over one at a time. With smoothing on, its moves are
-   fitted with arcs that join tangentially. Next, on evidence only: evening
+   fitted with arcs that join tangentially. Next: laying that follows the
+   spiral as drawn over a floor narrower than its own steps, where today a
+   pass runs out sideways and doubles back (TODO.md, found 2026-12-21, on
+   main too). On evidence only: evening
    out its spacing, sharp edges that are no rim flat crossed without a corner, a
    floor whose deep places a channel narrower than the tool joins refused
    rather than cut in pieces, floors with two peaks, and parts nearer than

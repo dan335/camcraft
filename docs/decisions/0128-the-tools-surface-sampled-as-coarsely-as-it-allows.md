@@ -197,16 +197,28 @@ what may then be missed?
   ground's borders of that job lie on the area's edge everywhere but at the
   Bottom, as before, and a test of round areas holds that no node lies
   inside another triangle's side.
-- **A notch the turns pass over.** On the held two-layouts job the spiral
-  over the engraving plate passes a small notch, its floor 2.9 mm below the
-  plate's top, once a revolution near the ends of its turns. Every turn that
-  reaches the floor crosses a step taller than the 0.5 mm a pass may cut
-  down, and is broken there, going in and coming out. The turns lie 0.07 to
-  0.1 mm to one side of the lattice sampled everywhere, the same count
-  across the plate: four of nine passes reach the floor, against two of ten,
-  and the spiral is broken 7 times at the notch against 3, 9 in all against
-  5 (CC204; CC230's pieces 10 against 6). Not changed: which turns pass over
-  a notch is where the turns fall, not a fault of the field.
+- **A slot the ball only just fits.** On the held two-layouts job the
+  finish's 4 mm ball runs over the plate's 4 mm slot, and reaches the
+  slot's floor, 3 mm down, only on a line down its middle and in a small
+  area at its corner. Every pass that reaches the floor goes down a step
+  taller than the 0.5 mm a pass may cut down, and is broken there. Round
+  the corner the lattice is main's: its own cells, at the same places, with
+  the same drops; the blend's values there are within 0.021 of main's, in a
+  range of 74 across the corner. The turns lie up to half a turn to one
+  side of main's because the count is the slope's, fitted (items 8 and 9), not
+  because the blend differs. The spiral as drawn crosses the corner smoothly
+  on both. Laid on the exact surface, which is main's code unchanged, a pass
+  runs out sideways and doubles straight back, or dives to the floor at a
+  point and climbs straight out, wherever a turn happens to cross the floor:
+  in a window round the corner main's program turns back by more than 120°
+  in 7 places and this branch's in 3. How many passes reach the floor, and
+  so how often the spiral is broken, follows where the turns happen to
+  cross. At stepovers of 0.79, 0.795, 0.8, 0.805 and 0.81 mm, main breaks
+  its passes 10, 6, 5, 12 and 13 times (CC204; its pieces, CC230, 11, 7,
+  6, 13 and 14) and this branch 7, 8, 10, 9 and 7 (pieces 8, 8, 10, 9 and
+  7). At the job's own 0.8 mm main is at its fewest. Not changed here:
+  laying that wanders off the drawn line over a floor narrower than its own
+  steps is a fault of main's too, in TODO.md.
 - **More than one knot of the count a turn** followed the slope more
   closely and turned the spiral back on itself on the ops-3d part, which
   broke it into up to four pieces. One knot a turn, the whole turns alone,
@@ -216,31 +228,55 @@ what may then be missed?
 
 The bench set of [decision 0126](0126-a-run-times-its-stages.md), release
 build, 12 threads, on the PC that decision's figures were taken on. The
-times move with what else the PC is doing: the single-thread stages of the
-last run below took half as long again as in a quiet one.
+times move with what else the PC is doing: on 2026-12-21 another session's
+build ran beside them, and main's run below took 960 s where decision 0126
+measured 760 s.
 
 | bowl-spiral (380 mm bowl, 6 mm ball, 0.6 mm stepover) | Whole run | Peak memory | The 3D Spiral |
 |---|---:|---:|---:|
 | Before (decision 0126) | 760.0 s | 1,951 MB | 754.8 s |
 | This branch before the count was fitted, a quiet PC | 29.4 s | 1,387 MB | 26.0 s |
-| This branch as it stands, a busy PC | 39.0 s | 1,389 MB | 35.6 s |
+| This branch, the bench set, 2026-12-21 | 36.5 s | 1,405 MB | 33.1 s |
+| Main and this branch one after the other, the same hour, 12 threads | 960.1 s and 43.5 s | 4,117 MB and 1,349 MB | about 954 s and 36.6 s |
 
-Where the 35.6 s went: the ground 11.2 s (the lattice's rounds 6.2 s, of
-which the level moves judging walls are 54 s of threads' time in 635,916
-moves; the surface 3.2 s; the cut 0.9 s), the flats 1.4 s, the chains
-2.0 s, the solve 8.5 s on one thread (the blend 6.4 s, the turns 1.8 s),
-three drawings of the spiral 4.3 s, laying 2.0 s, linking and cutting into
-the stock 5.3 s. The dish's 3D Spiral took 3.2 s (4.5 s before). The bowl
-at a 0.3 mm stepover, which the lattice no longer makes coarser, took
-129 s and 3,517 MB.
+(Main's build gives no time for an operation of its own; its spiral ran
+from the model read to the spiral's report, 954 s of its 960 s.)
+
+Where the bench's 33.1 s went, each a wall time: the ground 10.7 s (the
+lattice's rounds 6.4 s, whose level moves judging walls are 55 s of
+threads' time in 635,916 moves, its drops at nodes 5.4 s in 324,411 and
+between nodes 5.4 s in 15,937; the surface 2.8 s; the area 0.6 s; the cut
+0.7 s), the flats 0.9 s, the chains 1.4 s, the solve 6.6 s on one thread
+(the blend 4.6 s, of it the Delaunay flips 1.5 s and the system 3.1 s; the
+turns 1.7 s; the peaks 0.3 s), three drawings of the spiral 4.8 s, laying
+1.9 s, linking and cutting into the stock 6.0 s. The dish's 3D Spiral took
+3.9 s in the same set. On 1, 8 and 12 threads the dish's and the ops-3d
+job's programs are the same byte for byte, and the bowl's on 4 and 12.
 
 What the held programs show against main's: the dish's spiral is one
-revolution longer (4,799 mm fed against 4,768), two-layouts' 0.3% longer
-with fewer sharp turns (223 against 251), the bowl's 0.1% shorter. The
-count of [`fitted`] is still a little over what the stepover asks: each
-step is given the most any point within two turns of it measures.
+revolution longer (4,799 mm fed against 4,768), the Grain finish's 0.3%
+shorter, two-layouts' 0.3% longer with fewer sharp turns (223 against 251),
+the ops-3d spiral's 0.8% longer, the bowl's 0.1% shorter. Nothing gouges
+in any of them. Measured a revolution back from the second revolution on,
+the dish's spiral is never wider than 0.794 mm at a 0.8 mm stepover (main's
+0.809), the cone's in two-layouts 0.794 (main's 0.798). The bowl's is
+wider than its 0.6 mm stepover: 0.614 mm at the most, and more than a
+hundredth over it at 1,710 of its 481,295 points, between 150 and 190 mm
+from the middle; main's is 0.603 at the most, none a hundredth over. The
+spiral as drawn, before it is laid, is 0.600 at the most there: laying
+moves the points of those turns up to 0.011 mm off it (half of them more
+than 0.006 mm, against 0.0008 mm for half of all the spiral's points), and
+every one of those places lies on a plain square (see Not solved). The count of
+[`fitted`] is still a little over what the stepover asks: each step is
+given the most any point within two turns of it measures.
 
 ## Not solved
+
+- The count is fitted to the spiral as drawn on the sampled surface, and
+  laid on the part exactly it moves off that: on the bowl's plain squares
+  up to 0.011 mm, so the spiral as cut is up to 0.014 mm wider than the
+  stepover in two bands of its outer wall. Why laying moves it most there
+  is not yet measured.
 
 - A ridge or a point lower than the bound above is not seen by the field,
   so the turns over it are where they would be on the plain surface, each
