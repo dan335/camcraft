@@ -190,6 +190,29 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
   than the last one ended, a short steep step, as on `ops_3d`'s ramp
   regression tests near X-20.2 Y-9.3. Safe, but not smooth; main has it too.
 
+## Found 2026-12-21 with the 3D Spiral's coarser sampling, for later
+
+- **The laid spiral turns back where the floor the ball reaches is very
+  narrow.** On `fixtures/jobs/two-layouts.camcraft` the finish's 4 mm ball
+  runs over the plate's 4 mm slot, where it reaches the slot's floor only
+  on a line down the slot's middle and in a small area at its corner (about
+  X11 to X13, Y2 to Y4 in the program). The spiral as drawn crosses the
+  corner smoothly; laid on the exact surface, the path runs out sideways,
+  as far as the next turn's line, and doubles straight back, and some
+  passes dive to the floor at one point and climb straight out. Laying is
+  the same code on main and on the branch, and both do it: in the window
+  X10.9 to X13.4, Y1.5 to Y3.6, main's program turns back by more than
+  120° in 7 places, after legs of 0.20 to 1.52 mm, and the branch's in 3,
+  after legs of 0.35 to 1.53 mm. How many passes reach the floor there,
+  and so how often the passes are broken (CC204, CC230), depends on
+  where the turns happen to cross the corner: at stepovers of 0.79,
+  0.795, 0.8, 0.805 and 0.81 main broke its passes 10, 6, 5, 12 and 13
+  times. At the tip of the plate's V-shaped pocket (X-3.8 Y-19.9) the same
+  thing leaves three cut points of a pass 0.07 to 0.22 mm above the floor
+  before a break. Safe (nothing is cut too deep), but not as it should be:
+  laying should follow the drawn line across a floor narrower than its own
+  steps, not wander off it.
+
 ## Found 2026-12-19 with tabs on the layout, for later
 
 Decision 0120 has the design.
