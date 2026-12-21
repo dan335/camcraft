@@ -59,7 +59,8 @@ run's time to be seen, and what is the measure a change is judged by?
    under `setups[].timings` (docs/command-line.md), and its log a line for
    the run and one for each operation with its four largest stages that
    have none within them. No flag turns it on or off.
-5. **The bench set is the measure of generation speed.** Three jobs on the
+5. **Both programs allocate with mimalloc**, as measured below.
+6. **The bench set is the measure of generation speed.** Three jobs on the
    380 mm bowl (`fixtures/bench`: an Adaptive, a 3D Spiral, and both as
    one setup) and the dish and ops-3d jobs of `fixtures/jobs`, all public
    parts, run by `scripts/bench.sh` or `scripts/bench.ps1` on the release
@@ -152,6 +153,33 @@ and 6.3 s against 6.3 and 6.5 s; the bowl's 3D Spiral 778.4 s against
 760.0 s. The differences are the machine's load, which moved a run by up
 to twice; nothing of timing shows, as the 524,909 calls metered in the
 rough take two clock readings each, some 30 ms in all.
+
+**The allocator.** Both programs allocate with mimalloc (MIT) since this
+record, not with the system's allocator. Built the same but for that, the
+two were run in turn on the same jobs, the second round reading each
+run's processor time as well as its wall time:
+
+| Job | Runs of each | System allocator | mimalloc |
+|---|---:|---:|---:|
+| bowl-rough, wall | 7 | 37.8, 34.9, 38.7, 43.1, 43.3, 34.9, 33.3 s | 33.0, 32.8, 33.5, 53.1, 36.9, 32.8, 27.9 s |
+| bowl-rough, processor | 4 | 68.1, 67.1, 55.7, 56.3 s (mean 61.8) | 65.8, 57.5, 52.9, 46.4 s (mean 55.7) |
+| dish, processor | 4 | mean 22.6 s | mean 21.8 s |
+| ops-3d, processor | 4 | mean 34.7 s | mean 34.2 s |
+| bowl-spiral, wall | 2 | 754.8, 760.9 s | 707.5, 1,022.6 s |
+| Peak memory, bowl-rough | | 241 to 277 MB | 431 to 457 MB |
+| Peak memory, dish | | 139 to 178 MB | 224 to 281 MB |
+| Peak memory, bowl-spiral | | 1,951 MB | 2,007 MB |
+
+The Adaptive took a tenth less processor time with mimalloc in every pair,
+and less wall time in six of seven, the one other run taken while the
+machine was at its busiest; the dish and ops-3d, whose time is mostly
+cutting into the stock, moved by less than their runs vary. The 3D
+Spiral's two runs of each were too far apart under the load to say. The
+cost is memory: mimalloc keeps what a thread frees for that thread to
+use again, and a small run's peak grows by 100 to 190 MB, the spiral's by
+3%. It was kept for the Adaptive's tenth, which no program pays for: the
+held programs are the same on Windows and on Linux. Whether it helps the
+3D Spiral is for a quiet machine to say.
 
 ## Considered
 

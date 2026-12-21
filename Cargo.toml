@@ -44,6 +44,9 @@ clipper2-rust      = "1.2"
 csv                = "1.4"
 directories        = "6"
 glam               = { version = "0.33", features = ["serde"] }
+# The allocator of both programs (docs/decisions/0126-a-run-times-its-stages.md):
+# MIT, its C built by `cc`; its `secure` feature, which costs speed, stays off.
+mimalloc           = "0.1"
 parry3d-f64        = "0.31"
 # STEP backend, see docs/decisions/0001-step-backend.md and
 # docs/decisions/0118-step-through-solidcraft.md: SolidCraft's kernel,

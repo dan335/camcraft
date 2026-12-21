@@ -19,6 +19,10 @@ JSON report has them all under `timings`. Timing changes no program.
 three jobs on the 380 mm bowl and the dish and ops-3d jobs, and prints
 each job's time and peak memory, and each operation's largest stages.
 
+**Adaptive clearing works out about a tenth faster.** The app and the
+command line now use a faster memory allocator. A run can take 100 to
+200 MB more memory at its peak. No program changes.
+
 **Simulate can be pressed only when it does something.** With nothing
 generated for the setup shown, or a model or a layout shown, switching
 Simulate on changed nothing in the view. The switch is now greyed out

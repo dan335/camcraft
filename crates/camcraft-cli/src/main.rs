@@ -38,6 +38,12 @@ use args::{Cli, Command};
 
 type Fallible<T> = Result<T, Box<dyn std::error::Error>>;
 
+/// Every allocation the program makes, made by mimalloc: generation
+/// allocates and frees much from many threads at once, which it does faster
+/// than the system's allocator (decision 0126).
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> ExitCode {
     // Logs and errors go to stderr, as a command-line tool's should: stdout is kept
     // clean for anything a caller might pipe.

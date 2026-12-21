@@ -21,6 +21,7 @@ camcraft-sim.workspace     = true
 glam.workspace             = true
 png.workspace              = true
 clap.workspace             = true
+mimalloc.workspace         = true
 tracing.workspace          = true
 tracing-subscriber.workspace = true
 camcraft-workspace-hack.workspace = true

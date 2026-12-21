@@ -47,6 +47,11 @@ mod ui_snapshots;
 
 use eframe::egui;
 
+/// Every allocation the app makes, made by mimalloc, as the command line's
+/// are, so a setup generates as fast in either (decision 0126).
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// The jobs named on the command line: `camcraft-gui [JOB]...`, each in a tab.
 fn jobs_from_args() -> Vec<std::path::PathBuf> {
     std::env::args_os()
