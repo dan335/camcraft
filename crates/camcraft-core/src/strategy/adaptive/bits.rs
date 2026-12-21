@@ -277,7 +277,13 @@ impl Bits {
 
     /// Each word of row `j` that holds any of the cells `i0..i1`, with the
     /// mask of those it holds.
-    pub(super) fn span(&mut self, j: usize, i0: usize, i1: usize, mut each: impl FnMut(&mut u64, u64)) {
+    pub(super) fn span(
+        &mut self,
+        j: usize,
+        i0: usize,
+        i1: usize,
+        mut each: impl FnMut(&mut u64, u64),
+    ) {
         let i1 = i1.min(self.nx);
         if j >= self.ny || i0 >= i1 {
             return;
@@ -383,7 +389,14 @@ impl Bits {
     /// a tool `r` in radius standing there, `>` where it is heading. For the
     /// trial's walk only.
     #[allow(clippy::cast_precision_loss)]
-    pub(super) fn picture(&self, centre: DVec2, heading: DVec2, r: f64, half: f64, n: usize) -> String {
+    pub(super) fn picture(
+        &self,
+        centre: DVec2,
+        heading: DVec2,
+        r: f64,
+        half: f64,
+        n: usize,
+    ) -> String {
         let step = 2.0 * half / n as f64;
         let mut out = String::new();
         for row in 0..n {
@@ -690,7 +703,11 @@ mod tests {
         bits.clear_swept(DVec2::new(5.0, 6.0), DVec2::new(15.0, 6.0), 2.0);
         let area = bits.count() as f64 * bits.cell_area();
         let traced = bits.region(0.5 * h);
-        assert!((traced.area() - area).abs() < area * 0.01, "{} {area}", traced.area());
+        assert!(
+            (traced.area() - area).abs() < area * 0.01,
+            "{} {area}",
+            traced.area()
+        );
         // The hole is a hole.
         assert!(!traced.contains(DVec2::new(10.0, 6.0)));
         assert!(traced.contains(DVec2::new(1.0, 1.0)));

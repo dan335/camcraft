@@ -101,13 +101,13 @@ mod stock;
 mod tiles;
 mod way;
 
+use bits::Bits;
 use clearing::Clearing;
 use feed::FromCut;
 pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
 pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
-use bits::Bits;
 use stock::LevelStock;
 
 /// The most a pass turns in one step, toward or away from the material, in

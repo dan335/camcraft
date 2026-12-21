@@ -24,8 +24,8 @@ use camcraft_geom::contour::Region;
 use glam::DVec2;
 
 use super::bits::Bits;
-use super::stock::LevelStock;
 use super::clearing::NoRoute;
+use super::stock::LevelStock;
 
 /// The most places of the lattice a way round is looked for among: past
 /// them the link lifts.
@@ -143,8 +143,7 @@ impl Lattice {
         if bw.saturating_mul(bh) > PLACES {
             return Err(NoRoute::Other);
         }
-        let place =
-            |k: usize| base + DVec2::new((i0 + k % bw) as f64, (j0 + k / bw) as f64) * c;
+        let place = |k: usize| base + DVec2::new((i0 + k % bw) as f64, (j0 + k / bw) as f64) * c;
         let mut state = vec![0u8; bw * bh];
         // How far off the stock each open place is known to be, at least.
         let mut off_by = vec![0.0f64; bw * bh];
@@ -281,8 +280,7 @@ impl Lattice {
                     c
                 };
                 let on = place(w).distance(to);
-                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0)
-                    || through + on > longest
+                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0) || through + on > longest
                 {
                     continue;
                 }
@@ -396,7 +394,14 @@ mod tests {
         assert!(!clear(from, to));
         let ends = [(from, keep), (to, keep)];
         let via = lattice
-            .way(&stock, (from, to), 3.0 * from.distance(to), &ends, keep, &clear)
+            .way(
+                &stock,
+                (from, to),
+                3.0 * from.distance(to),
+                &ends,
+                keep,
+                &clear,
+            )
             .unwrap();
         let way: Vec<DVec2> = std::iter::once(from)
             .chain(via)

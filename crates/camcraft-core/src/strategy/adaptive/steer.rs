@@ -141,16 +141,7 @@ pub(super) fn choose(
 ) -> Option<Step> {
     *tried = Tried::default();
     let seen = std::cell::Cell::new(Tried::default());
-    let chosen = choose_seen(
-        w,
-        at,
-        heading,
-        side,
-        length,
-        lenient,
-        p,
-        &seen,
-    );
+    let chosen = choose_seen(w, at, heading, side, length, lenient, p, &seen);
     *tried = seen.get();
     chosen
 }

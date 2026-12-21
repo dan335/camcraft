@@ -224,7 +224,9 @@ fn stadium_rows(
     mut f: impl FnMut(usize, (usize, usize), (usize, usize)),
 ) {
     let first = ((a.y.min(b.y) - r - lo.y) * inv).floor().max(0.0);
-    let last = ((a.y.max(b.y) + r - lo.y) * inv).floor().min(ny as f64 - 1.0);
+    let last = ((a.y.max(b.y) + r - lo.y) * inv)
+        .floor()
+        .min(ny as f64 - 1.0);
     if last < first || nx == 0 {
         return;
     }
@@ -628,7 +630,9 @@ impl LevelStock {
     fn near(&self, i: usize, j: usize) -> Option<&Near> {
         let at = (j >> BUCKET) * self.across + (i >> BUCKET);
         let slot = self.slots.get(at).copied().unwrap_or(0);
-        (slot as usize).checked_sub(1).and_then(|k| self.near.get(k))
+        (slot as usize)
+            .checked_sub(1)
+            .and_then(|k| self.near.get(k))
     }
 
     /// The state of cell (`i`, `j`): empty outside the grid.
@@ -717,7 +721,8 @@ impl LevelStock {
         // Legs a turn of `step` round, each falling short of the circle by
         // r (1 - cos(step / 2)), no more than `eps`.
         let half = (1.0 - (eps / r).min(1.0)).acos();
-        let n = camcraft_geom::steps::bounded_count((PI / half.max(1e-6)).ceil().clamp(8.0, 65_536.0));
+        let n =
+            camcraft_geom::steps::bounded_count((PI / half.max(1e-6)).ceil().clamp(8.0, 65_536.0));
         let at = |k: u32| centre + DVec2::from_angle(TAU * f64::from(k % n) / f64::from(n)) * r;
         for k in 0..n {
             self.sweep(at(k), at(k + 1), narrower);
@@ -969,9 +974,8 @@ impl LevelStock {
             // outward from its column each way, as far as anything can
             // still be nearer; a full cell ends a way along a row, as
             // nothing past it is nearer than it.
-            let either = |j: usize, from: i64| {
-                self.full.row_word(j, from) | self.mixed.row_word(j, from)
-            };
+            let either =
+                |j: usize, from: i64| self.full.row_word(j, from) | self.mixed.row_word(j, from);
             let (ic, jc) = self.cell_of(a);
             // The rows within reach: no further from its own either way.
             let rows = (self.cell_of(a + DVec2::splat(reach)).1 - jc)
@@ -982,7 +986,10 @@ impl LevelStock {
                 if k > 0 && real(k - 1) * h >= best {
                     break;
                 }
-                for jk in [jc + k, jc - k].into_iter().take(if k == 0 { 1 } else { 2 }) {
+                for jk in [jc + k, jc - k]
+                    .into_iter()
+                    .take(if k == 0 { 1 } else { 2 })
+                {
                     let Some(j) = usize::try_from(jk).ok().filter(|&j| j < ny) else {
                         continue;
                     };
@@ -1173,7 +1180,11 @@ impl LevelStock {
         // The sweeps whose edge crosses the cell: one that misses it bounds
         // nothing in it.
         let mut moves: Vec<Move> = Vec::new();
-        for m in near.moves.iter().filter_map(|&m| self.moves.get(m as usize)) {
+        for m in near
+            .moves
+            .iter()
+            .filter_map(|&m| self.moves.get(m as usize))
+        {
             if box_distance(lo, hi, m.a, m.b) < m.r {
                 moves.push(*m);
             }
@@ -1261,7 +1272,10 @@ impl LevelStock {
             .iter()
             .zip(0u32..)
             .filter(|(m, _)| {
-                let (a, b) = (m.a.min(m.b) - DVec2::splat(m.r), m.a.max(m.b) + DVec2::splat(m.r));
+                let (a, b) = (
+                    m.a.min(m.b) - DVec2::splat(m.r),
+                    m.a.max(m.b) + DVec2::splat(m.r),
+                );
                 a.x <= hi.x && a.y <= hi.y && b.x >= lo.x && b.y >= lo.y
             })
             .map(|(_, id)| id)
@@ -1532,7 +1546,10 @@ impl Walk<'_> {
         let mut ids: Vec<u32> = Vec::new();
         for &(i, j) in &self.buckets {
             let slot = stock.slots.get(j * stock.across + i).copied().unwrap_or(0);
-            if let Some(near) = (slot as usize).checked_sub(1).and_then(|k| stock.near.get(k)) {
+            if let Some(near) = (slot as usize)
+                .checked_sub(1)
+                .and_then(|k| stock.near.get(k))
+            {
                 edge |= near.edge;
                 ids.extend_from_slice(&near.moves);
             }
@@ -1734,7 +1751,11 @@ mod tests {
         let mut some = 0;
         for k in 0..4000 {
             let c = DVec2::new(next(&mut seed) * 36.0 - 3.0, next(&mut seed) * 31.0 - 3.0);
-            let radius = if k % 3 == 0 { 0.3 + next(&mut seed) * 3.0 } else { r };
+            let radius = if k % 3 == 0 {
+                0.3 + next(&mut seed) * 3.0
+            } else {
+                r
+            };
             let heading = DVec2::from_angle(next(&mut seed) * TAU);
             let want = whole(c, radius);
             let got = stock.arcs(c, radius, None);
@@ -1772,11 +1793,17 @@ mod tests {
         let want = engaged(b, r, &region, &[a, b], r);
         let got = stock.arcs(b, r, None);
         assert!(want.angle() > 3.0);
-        assert!((got.angle() - want.angle()).abs() < 1e-7, "{got:?}\n{want:?}");
+        assert!(
+            (got.angle() - want.angle()).abs() < 1e-7,
+            "{got:?}\n{want:?}"
+        );
         let heading = (b - a).normalize();
         assert!((got.width(heading, r) - want.width(heading, r)).abs() < 1e-7);
         let ahead = stock.arcs(b, r, Some(heading));
-        assert!((ahead.angle() - want.angle()).abs() < 1e-7, "{ahead:?}\n{want:?}");
+        assert!(
+            (ahead.angle() - want.angle()).abs() < 1e-7,
+            "{ahead:?}\n{want:?}"
+        );
     }
 
     #[test]
@@ -1824,7 +1851,10 @@ mod tests {
                 .any(|&(s, w)| near(s.rem_euclid(TAU), TAU - 0.25) && near(w, 0.6)),
             "{met:?}"
         );
-        assert!(met.iter().any(|&(s, w)| near(s, 2.5) && near(w, 0.5)), "{met:?}");
+        assert!(
+            met.iter().any(|&(s, w)| near(s, 2.5) && near(w, 0.5)),
+            "{met:?}"
+        );
     }
 
     #[test]
@@ -1892,7 +1922,6 @@ mod tests {
         assert!(witnessed * 10 >= found * 9, "{witnessed} of {found}");
     }
 
-
     /// Every bound of the stock walked `step` apart, each sweep's two sides
     /// and the circles at its ends and the region's edges, the points of
     /// them kept that have stock a hair to one side or the other: the
@@ -1908,7 +1937,9 @@ mod tests {
             let mut along = 0.0_f64;
             loop {
                 let p = a + (b - a) * (along.min(length) / length);
-                if stands(region, trails, r, p + n * HAIR) || stands(region, trails, r, p - n * HAIR) {
+                if stands(region, trails, r, p + n * HAIR)
+                    || stands(region, trails, r, p - n * HAIR)
+                {
                     edge.push(p);
                 }
                 if along >= length {
@@ -1934,7 +1965,9 @@ mod tests {
                     let d = DVec2::from_angle(turned);
                     turned += step / r;
                     let p = c + d * r;
-                    if stands(region, trails, r, p + d * HAIR) || stands(region, trails, r, p - d * HAIR) {
+                    if stands(region, trails, r, p + d * HAIR)
+                        || stands(region, trails, r, p - d * HAIR)
+                    {
                         edge.push(p);
                     }
                 }
@@ -1979,7 +2012,10 @@ mod tests {
             );
             found += usize::from(want < reach);
         }
-        assert!(found > 100 && inside > 10, "{found} found, {inside} in stock");
+        assert!(
+            found > 100 && inside > 10,
+            "{found} found, {inside} in stock"
+        );
     }
 
     /// Once round a circle wider than the tool, as a helix ends, the tool
@@ -2011,7 +2047,10 @@ mod tests {
                     let p = centre + along * d;
                     let swept = (d - r).abs() <= wide;
                     let stands = stock.stands(p);
-                    assert!(stands || swept, "r {r}: {p} at {d} is gone, but was never swept");
+                    assert!(
+                        stands || swept,
+                        "r {r}: {p} at {d} is gone, but was never swept"
+                    );
                     assert!(
                         !stands || (d - r).abs() > wide - 2.0 * eps,
                         "r {r}: {p} at {d} stands, well inside what was swept"
@@ -2111,7 +2150,12 @@ mod tests {
                 asked.arcs(p, r, None);
             }
             if n % 40 == 39 || n + 1 == moves.len() {
-                assert_eq!(answers(&asked), answers(&fresh(n + 1)), "after {} moves", n + 1);
+                assert_eq!(
+                    answers(&asked),
+                    answers(&fresh(n + 1)),
+                    "after {} moves",
+                    n + 1
+                );
                 checked += 1;
             }
         }
@@ -2126,9 +2170,15 @@ mod tests {
         for j in 0..ny {
             for i in 0..nx {
                 assert_eq!(am.stands(i, j), nm.stands(i, j), "middle of {i} {j}");
-                let (sa, sn) = (asked.state(i as i64, j as i64), never.state(i as i64, j as i64));
+                let (sa, sn) = (
+                    asked.state(i as i64, j as i64),
+                    never.state(i as i64, j as i64),
+                );
                 if sa != sn {
-                    assert!(sa == Cell::Empty && sn == Cell::Mixed, "{i} {j}: {sa:?} and {sn:?}");
+                    assert!(
+                        sa == Cell::Empty && sn == Cell::Mixed,
+                        "{i} {j}: {sa:?} and {sn:?}"
+                    );
                     let mid = nm.middle(i, j);
                     assert_eq!(never.in_cell(i, j, mid, mid, f64::INFINITY), f64::INFINITY);
                     let lo = mid - DVec2::splat(0.5 * h);

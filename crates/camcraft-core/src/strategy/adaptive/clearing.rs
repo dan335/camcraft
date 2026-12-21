@@ -443,13 +443,8 @@ impl<'a> Clearing<'a> {
                     match by_regions {
                         Some(start) => {
                             self.hit(Guard::StartEverywhere, 1, Some(start.at));
-                            let arrive = self.arrival(
-                                at,
-                                start.at,
-                                &mut arrivals,
-                                areas.as_deref(),
-                                level,
-                            )?;
+                            let arrive =
+                                self.arrival(at, start.at, &mut arrivals, areas.as_deref(), level)?;
                             (start, arrive, false)
                         }
                         None => match self.inward(&s, at.or(from))? {
@@ -482,10 +477,8 @@ impl<'a> Clearing<'a> {
             } else {
                 Vec::new()
             };
-            let (points, leads, widths) = self.timed(
-                |c| &mut c.passes,
-                |c| c.pass(first, heading, side, entered),
-            )?;
+            let (points, leads, widths) =
+                self.timed(|c| &mut c.passes, |c| c.pass(first, heading, side, entered))?;
             // Trial: each start told, with what the pass from it came to.
             if clock::told_starts() {
                 let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
@@ -501,7 +494,9 @@ impl<'a> Clearing<'a> {
                     at.map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
                     points.len(),
                     length,
-                    points.last().map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
+                    points
+                        .last()
+                        .map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
                 );
             }
             if points.len() < 2 {
@@ -1013,20 +1008,16 @@ impl<'a> Clearing<'a> {
         Ok(self
             .timed(|c| &mut c.routes, |c| c.stay_route(end, start))?
             .map(|via| Arrive::Rise {
-            after: (level, pass),
-            at: end,
-            via,
-        }))
+                after: (level, pass),
+                at: end,
+                via,
+            }))
     }
 
     /// How the tool comes to `start` from the nearest of `arrivals` it can
     /// rise from and cross to staying down, that one taken out of them; or
     /// however the linker sees fit.
-    fn rise(
-        &mut self,
-        arrivals: &mut Vec<Arrival>,
-        start: DVec2,
-    ) -> Result<Arrive, StrategyError> {
+    fn rise(&mut self, arrivals: &mut Vec<Arrival>, start: DVec2) -> Result<Arrive, StrategyError> {
         let mut near: Vec<(usize, f64)> = arrivals
             .iter()
             .enumerate()
@@ -1361,11 +1352,7 @@ impl<'a> Clearing<'a> {
     /// across and down again. Staying down through what is cleared is then
     /// no further than lifting, and nothing about it is odd; how much faster a
     /// rapid is than the feed is the machine's, not known here.
-    fn stay_route(
-        &mut self,
-        from: DVec2,
-        to: DVec2,
-    ) -> Result<Option<Vec<DVec2>>, StrategyError> {
+    fn stay_route(&mut self, from: DVec2, to: DVec2) -> Result<Option<Vec<DVec2>>, StrategyError> {
         // None asked for, it always lifts.
         if self.p.stay_down <= 0.0 {
             return Ok(None);
@@ -1396,7 +1383,8 @@ impl<'a> Clearing<'a> {
         let reach = 2.0 * keep;
         let own = |e: DVec2| self.stock.nearest(e, e, reach, 0.0);
         let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
-        let refused = |c: &Self, a: DVec2, b: DVec2| c.refused(&c.stock, (a, b), &ends, (off, keep));
+        let refused =
+            |c: &Self, a: DVec2, b: DVec2| c.refused(&c.stock, (a, b), &ends, (off, keep));
         // How near the material it comes, told: it changes nothing.
         let told = |c: &Self, via: &[DVec2]| {
             let way: Vec<DVec2> = std::iter::once(from)
@@ -1522,7 +1510,9 @@ impl<'a> Clearing<'a> {
             return Ok(false);
         }
         let mut lattice = Lattice::new(self.allowed, self.p.radius / WAY_STEPS);
-        Ok(lattice.way(&stock, (from, to), longest, &ends, keep, &clear).is_ok())
+        Ok(lattice
+            .way(&stock, (from, to), longest, &ends, keep, &clear)
+            .is_ok())
     }
 
     /// Go down into material there is no way into from the side: a helix, or a
@@ -2161,11 +2151,8 @@ impl<'a> Clearing<'a> {
         let mut g = Guards::default();
         let mut tried = Tried::default();
         let mut took = 0.0;
-        let (band, limit, air_width) = (
-            self.p.band(),
-            self.p.wide(self.p.limit),
-            self.p.air_width(),
-        );
+        let (band, limit, air_width) =
+            (self.p.band(), self.p.wide(self.p.limit), self.p.air_width());
         while self.steps < MAX_STEPS {
             self.steps += 1;
             let tries = Cell::new(Clock::default());
@@ -2336,9 +2323,21 @@ impl<'a> Clearing<'a> {
                     chosen.engaged.sides(chosen.heading).0,
                     chosen.engaged.sides(chosen.heading).1,
                     chosen.engaged.lead(chosen.heading),
-                    if tried.turned_most { " turned_most" } else { "" },
-                    if tried.harder_away { " harder_away" } else { "" },
-                    if tried.over_target { " over_target" } else { "" },
+                    if tried.turned_most {
+                        " turned_most"
+                    } else {
+                        ""
+                    },
+                    if tried.harder_away {
+                        " harder_away"
+                    } else {
+                        ""
+                    },
+                    if tried.over_target {
+                        " over_target"
+                    } else {
+                        ""
+                    },
                     if tried.spent { " spent" } else { "" },
                     if tried.left_room { " left_room" } else { "" },
                     if parted { " PARTED" } else { "" },
