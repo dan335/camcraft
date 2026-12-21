@@ -1,6 +1,6 @@
 # Progress
 
-camcraft 0.25.0, updated 2026-12-20.
+camcraft 0.25.0, updated 2026-12-21.
 
 What camcraft does: each of its 3-axis milling operations, and the settings,
 tools, setups and posts a job on a router or a small mill uses; then what comes next, what the
@@ -40,8 +40,8 @@ of work are [not planned](#not-planned).
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    8 |       2 |
 | [App](#app)                                   |    9 |       2 |
-| [Project](#project)                           |    5 |       1 |
-| **All**                                       |   73 |      44 |
+| [Project](#project)                           |    6 |       1 |
+| **All**                                       |   74 |      44 |
 
 ## What is next
 
@@ -536,6 +536,7 @@ operations.
 | The command line for programs and agents | done        | `--json` on `job`, `post` and `compare`: what was found as one JSON document on standard output, every check, operation, NC program and error, built from typed structs in the session, its keys held by a test; `camcraft picture`: a setup drawn as a PNG in software, with no window and no graphics card, the stock coloured as the verifier judges it, the paths by what each move does, from above, a side, the corner or underneath, the same bytes on one thread as on eight ([0082](docs/decisions/0082-results-as-data-and-pictures-without-a-window.md), [docs/command-line.md](docs/command-line.md)). |
 | An everyday run and a full run           | done        | `scripts/check.sh` leaves to the full run (`--all`, `scripts/check.ps1`) the tests that take ten seconds or more on their own, ignored as slow, the golden ones among them; the full run runs every ignored test but `scripts/by-hand.txt`'s measurements, and its determinism gate reads the test gate's results rather than building every crate again to run its tests a second time. The full run also runs the examples in the API documentation. For a change to camcraft-core the everyday run took 375 to 477 s, from 1,205 to 1,221 s ([0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)). |
 | A build in minutes                       | done        | Dependencies are built without debug info and SolidCraft's four largest crates at opt-level 1: every test target from nothing in about 10 minutes, from over 38, a worktree's `target` about 11 GB, from 21 and more; the tests run as fast but STEP import's, 34 s from 23. Every crate depends on `crates/camcraft-workspace-hack`, kept by `cargo hakari`, so building any crates builds each dependency one way and SolidCraft's kernel once; the `hakari` gate holds it current ([0119](docs/decisions/0119-build-time.md)). |
+| Where a run's time goes                  | done        | A run times its stages, its own and each operation's, down to its strategy's inner ones for the 3D Spiral, Adaptive, Scallop, Parallel, Pocket Clearing and Contour: each one's wall time and, where its work is spread over threads, their time summed. The command line logs the largest and its JSON report has them all (`setups[].timings`); `scripts/bench.sh` and `scripts/bench.ps1` run the bench set, three jobs on the 380 mm bowl with the dish and ops-3d jobs, on the release build, the measure of generation speed ([0126](docs/decisions/0126-a-run-times-its-stages.md), 2026-12-21). |
 
 ## Not planned
 

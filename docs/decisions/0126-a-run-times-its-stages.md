@@ -67,6 +67,92 @@ run's time to be seen, and what is the measure a change is judged by?
    bench's times, on the same computer before and after. The bench takes
    over ten minutes, so no gate runs it.
 
+## Baseline
+
+The bench as it stood when the timers landed, on this PC (the owner's
+desktop, run with `--threads 12`, release build), 2026-12-21. Other
+agents' builds and tests ran on it at the same time, up to three heavy
+jobs at once, so a time here can be a fifth or more over the same run on
+a quiet machine: the 3D Spiral took 639 s on main on 2026-12-20 with less
+beside it, and 778 s on main's own build the night these were taken.
+Peak memory is the largest working set seen, sampled every 200 ms.
+
+| Job | Whole run | Peak memory | Operation | Its time |
+|---|---:|---:|---|---:|
+| bowl-rough | 46.8 s | 263 MB | rough (Adaptive) | 35.3 s |
+| bowl-spiral | 760.0 s | 1,951 MB | spiral (3D Spiral) | 754.8 s |
+| bowl-both | 764.1 s | 2,021 MB | rough | 71.4 s |
+| | | | spiral | 760.9 s |
+| dish | 4.8 s | 175 MB | rough | 1.9 s |
+| | | | spiral | 4.5 s |
+| ops-3d | 6.5 s | 171 MB | rough | 1.9 s |
+| | | | scallop | 4.3 s |
+| | | | parallel | 2.4 s |
+| | | | contour | 1.4 s |
+
+In bowl-both the two operations are worked out at once and share the
+threads, so the rough takes twice as long and the run no longer.
+
+Where the bowl's 3D Spiral spends its 754.8 s (wall time; *threads* is
+the time of the pieces summed over the threads that did them):
+
+| Stage | Wall | Threads |
+|---|---:|---:|
+| `ground` | 107.9 s | |
+| `ground/drops` | 1.7 s | 20.3 s |
+| `ground/surface` | 53.1 s | |
+| `ground/surface/levels` | 23.7 s | 226.8 s |
+| `ground/surface/merge` | 13.1 s | |
+| `ground/surface/cut` | 9.7 s | |
+| `ground/surface/prisms`, `triangles` | 6.1 s | |
+| `ground/rings` | 22.8 s | |
+| `ground/cut` | 30.1 s | |
+| `ground/cut/mesh` | 18.0 s | |
+| `flats` | 9.8 s | |
+| `split` (`flat` 8.2 s, `rest` 29.2 s) | 37.3 s | |
+| `chains` | 10.9 s | |
+| `solve` | 578.2 s | 578.2 s, one band |
+| `solve/blend` | | 498.1 s |
+| `solve/turns` | | 77.6 s |
+| `draw` | 2.4 s | |
+| `lay` | 2.3 s | 27.4 s |
+| `cut/link and cut` | 4.3 s | |
+
+Three quarters of the time is the solve, and it is one band worked on one
+thread: the bowl's ground is a single band, so the solve's spread over
+bands spreads nothing. Within it, blending takes 498 s and choosing the
+turns 78 s.
+
+Where the bowl's Adaptive spends its 35.3 s:
+
+| Stage | Wall | Threads |
+|---|---:|---:|
+| `reach` | 0.9 s | |
+| `slabs` | 13.7 s | 35.8 s, 4 slabs |
+| `slabs/again` | 18.2 s | 3 slabs worked again |
+| `clearing/width_along` | | 19.1 s, 524,909 calls |
+| `clearing/routes` | | 14.4 s, 755 calls |
+| `clearing/flush` | | 8.5 s, 123,716 calls |
+| `clearing/windows` | | 4.5 s, 23,606 calls |
+| `clearing/situation_everywhere` | | 3.1 s, 350 calls |
+| `clearing/steer` | | 2.7 s, 524,909 calls |
+| `clearing/situation_near` | | 1.6 s, 1,498 calls |
+| `cut/link and cut` | 2.0 s | |
+
+Half the time is the three slabs worked a second time, one after another,
+from where the slab above ended; the four worked at once keep under three
+threads busy. Measuring the width of the cut along a step is the largest
+part of the clearing.
+
+**What timing costs.** Main's build (6d2c71e) and this one were run in
+turn on the same jobs, twice each: bowl-rough 42.1 and 34.5 s against
+81.3 and 38.0 s, then in a later round 37.0, 37.6 and 37.8 s against
+37.8, 34.9 and 38.7 s; the dish 4.8 and 4.8 s against 4.8 and 5.0 s; ops-3d 6.3
+and 6.3 s against 6.3 and 6.5 s; the bowl's 3D Spiral 778.4 s against
+760.0 s. The differences are the machine's load, which moved a run by up
+to twice; nothing of timing shows, as the 524,909 calls metered in the
+rough take two clock readings each, some 30 ms in all.
+
 ## Considered
 
 - **A profiler.** It says where the processor's time goes, function by

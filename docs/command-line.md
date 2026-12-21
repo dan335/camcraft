@@ -281,15 +281,16 @@ flutes they have, so each `chips` is `null` and `no_chips` says why; its NC
 program's machine, `router`, does not say how it moves, so the machine's
 times are `null` too; and nothing
 was written for want of `--post` or `--out`. Its figures are not rounded.
-That build wrote no `models` key and no `grain` in an operation's `load`.
-Both are shown here as a later build writes them for the same job. Its
+That build wrote no `models` key, no `grain` in an operation's `load` and
+no `timings`. They are shown here as a later build writes them for the same
+job, the timings as that build took them on one computer. Its
 stock does not say which way a grain runs, so each `grain` is `null`. Each
 check's `message`, `detail` and `line`, and the run's `warnings`, are shown
 as a later build writes them, in whole sentences, with that build's counts
 in them.
 
 <details>
-<summary>The whole document, 722 lines</summary>
+<summary>The whole document, 794 lines</summary>
 
 ```json
 {
@@ -747,6 +748,78 @@ in them.
         "worked on 12 thread(s)"
       ],
       "threads": 12,
+      "timings": {
+        "run": [
+          {"stage": "prepare", "wall_s": 0.0008427, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "stock", "wall_s": 0.0053986, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "start", "wall_s": 0.0775859, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify", "wall_s": 0.0859483, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify/meant", "wall_s": 5.1e-06, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify/openings", "wall_s": 0.0694909, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify/opened", "wall_s": 0.0031388, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify/part", "wall_s": 2.7e-06, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify/columns", "wall_s": 0.0016537, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "verify/leftover", "wall_s": 0.0115588, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "read off", "wall_s": 0.1976617, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "read off/chips and timing", "wall_s": 0.0001666, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "read off/scorecard", "wall_s": 2.93e-05, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "read off/checks", "wall_s": 0.1974234, "count": 1, "thread_s": null, "pieces": 0},
+          {"stage": "read off/checks/CC112", "wall_s": null, "count": 0, "thread_s": 0.1178843, "pieces": 2}
+        ],
+        "operations": [
+          {
+            "index": 0,
+            "name": "rough",
+            "stages": [
+              {"stage": "plan", "wall_s": 5.4977643, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/pick", "wall_s": 3.33e-05, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes", "wall_s": 5.4926871, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes/reach", "wall_s": 4.3014371, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes/levels", "wall_s": 1.1671681999999999, "count": 1, "thread_s": 3.3937063, "pieces": 32},
+              {"stage": "plan/passes/write", "wall_s": 0.0164715, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/trim", "wall_s": 5e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/order", "wall_s": 0.0050054, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/tabs", "wall_s": 5e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/smooth", "wall_s": 2e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/corners", "wall_s": 0.0, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut", "wall_s": 5.5399752, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/hold clear", "wall_s": 4e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/grain", "wall_s": 1e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/link and cut", "wall_s": 5.5227269, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "pack", "wall_s": 0.0030929, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "holding", "wall_s": 0.0201557, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "stood", "wall_s": 0.0017173, "count": 1, "thread_s": null, "pieces": 0}
+            ]
+          },
+          {
+            "index": 1,
+            "name": "finish",
+            "stages": [
+              {"stage": "plan", "wall_s": 4.7245539, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/pick", "wall_s": 0.0230265, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes", "wall_s": 4.6807861, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes/drops", "wall_s": 0.0992388, "count": 1, "thread_s": 0.8443537, "pieces": 471},
+              {"stage": "plan/passes/lay", "wall_s": 0.0484708, "count": 1, "thread_s": 0.4885783, "pieces": 159},
+              {"stage": "plan/passes/write", "wall_s": 0.0023729, "count": 2, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes/reach", "wall_s": 2.8777267, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/passes/levels", "wall_s": 1.4407351, "count": 1, "thread_s": 13.1400658, "pieces": 55},
+              {"stage": "plan/trim", "wall_s": 0.0060948, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/order", "wall_s": 0.0146011, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/tabs", "wall_s": 4e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/smooth", "wall_s": 1e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "plan/corners", "wall_s": 0.0, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "wait", "wall_s": 1.5e-06, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut", "wall_s": 0.8609232, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/hold clear", "wall_s": 0.0602657, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/grain", "wall_s": 4e-07, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/link and cut", "wall_s": 0.7833079, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "pack", "wall_s": 0.0034228, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "holding", "wall_s": 0.0179976, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "stood", "wall_s": 0.0017642, "count": 1, "thread_s": null, "pieces": 0}
+            ]
+          }
+        ]
+      },
       "operations": [
         {
           "index": 0,
