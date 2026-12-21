@@ -86,7 +86,21 @@ cell, and smoothing added to hide one.
      tolerance **and every level asked before it**, not by its height
      alone: the shadows at a level are built on those of the levels above
      as asked, and the region's outline can differ in its points (never in
-     what it covers) by what was asked before.
+     what it covers) by what was asked before. Its key holds the part's,
+     the arc tolerance, and each mesh's lift and bands (each band's height,
+     radius and slack), which are all an answer reads besides the shadows:
+     the tolerance reaches it only through the bands' step and the arc
+     tolerance, the stock to leave only through the bands' radii and the
+     lift, and the rest of the tool only through its own bands. So the
+     rest of the tool is part of how a reach is made (`RestOfTool`), never
+     added after an asking; a reach whose asking failed part way answers
+     nothing more (`ReachError::Spent`), its shadows matching no history;
+     and a level asked alone is kept as one region by its type (`Level`),
+     levels asked together as theirs (`Levels`), so nothing else held under
+     a key is taken for one. Tests in `strategy::reach` hold each of these,
+     each failing on the code before it was put right, and hold a reach
+     asked in every order of four askings, alone and together, to the very
+     points of one that kept nothing, whatever the keep held before it.
    - The fields the 3D Spiral, Scallop, Grain Finish and Adaptive stand on
      stay in their own modules for now, reached through the world's part.
 3. **One row for each strategy.** `StrategySpec::uses` gives a strategy's
@@ -128,14 +142,26 @@ cell, and smoothing added to hide one.
    settings come to as that stage sees them (`Resolved::seen_by`), so a
    stage cannot read what its key leaves out: a kept answer cannot be
    stale. A test holds the two views to each other, setting by setting,
-   for every strategy.
+   for every strategy. And since a stage that read what its view blanks
+   would make another program, not a stale one, a second test
+   (`run::tests_views`) runs every strategy with each setting that first
+   reaches a later stage set well away from its default, alone and all
+   together, through the stages and with every stage given all of the
+   operation's settings (`Control::see_whole`, for tests only), and holds
+   the moves of the two to the same bits.
+   - Besides its settings, a stage reads of the job only its tolerance and
+     its unit, which what the work warns of names lengths in; both are in
+     the ground.
 5. **The session's store asks the keep.** A run is planned as before
    (`SetupStore::plans`), and:
    - *work it out* is now `Plan::Make`, carrying the keep and the keys of
      the operation's target, paths and passes: the run asks the keep for
-     each and makes what it lacks. So after an order, smoothing or tab
-     setting changed, the paths are handed back and the work begins at
-     *passes*.
+     its passes, and only where it lacks them for its paths, and only
+     where it lacks those for its target, and makes what it lacks. So after
+     an order, smoothing or tab setting changed, the paths are handed back
+     and the work begins at *passes*. The report says which: `generated`
+     where its paths were made, `replanned` where they were handed back and
+     its passes made, `relinked` where its passes were handed back.
    - *link again* (`Plan::Relink`) is an ask of the keep by the passes key.
      The store's own list of kept passes, and its rule for how many to
      hold, are gone. So after a link setting changed, the passes are handed
@@ -150,12 +176,21 @@ cell, and smoothing added to hide one.
      one operation alone keeps another over what has changed before it.
      Keep, link again and work out are then one mechanism. So an edit
      undone keeps the operations as linked, where before it linked their
-     passes again.
+     passes again. What the tool met as it cut is put back with it only
+     where the run reads that as the one it was kept from did; else the
+     operation is cut again into the same material to read it.
+   - A setup's store is made with the keep it keeps in, the session's
+     (`SetupStore::new`), and the app's state of a setup with the
+     document's (`SetupState::new`): there is no store that could keep in
+     one of its own while the session's goes unasked, as a store asked for
+     its keep before it was given the session's did.
 
 ## What of 0086 stands
 
 Its keys (`ground`, `ready`, `starts`, `grid`, `op`, `passes`, `after`,
-`read`), with the bytes they had; how a run's keys are held against the
+`read`), with the bytes they had but for the ground's, which now holds the
+job's unit as well (the keys are a session's own, never written to a
+file); how a run's keys are held against the
 job's as it is now (`SetupKeys::against`), which the app asks every frame;
 that a linked answer is kept while it and everything before it stand, and
 put back with its material; reading again alone. Finer keys were added
@@ -205,11 +240,16 @@ operations from the last.
   operation's paths again.
 - The fields behind the world's questions, which two other branches are
   rebuilding.
-- A setup cut tool by tool has no stage keys: there an operation's passes
-  are laid among the others of its tool, so its stages are not its own.
-  Nor has an operation that clears what was left, in a run that leaves an
-  enabled operation before it out: the material it clears is then not what
-  its key says. Both are worked out as before.
-- A run's report says of an operation what it said (`generated`, `linked`,
-  `kept`): one whose paths were handed back and whose passes were made is
-  still `generated`.
+- A setup cut tool by tool has no stage keys: its operations are worked out
+  first, to find the order they are cut in, and one that clears what was
+  left then clears what operations listed after it left. To give it keys:
+  an operation that does not clear what was left is worked out from the
+  part alone, so its target, paths and passes could be keyed as in a setup
+  cut in the order listed; the order is a function of those passes, so it
+  could be kept under a key written from theirs; and the keys of what
+  reads the material (an operation that clears what was left, and every
+  `linked` and `after`) would then be written in the order cut, which is
+  known only once the order is, so in a second step after it. Nor has an
+  operation that clears what was left, in a run that leaves an enabled
+  operation before it out: the material it clears is then not what its key
+  says. Both are worked out as before.
