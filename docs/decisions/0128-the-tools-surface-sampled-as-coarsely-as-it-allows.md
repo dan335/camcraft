@@ -58,7 +58,11 @@ what may then be missed?
    error. Where a square is the lattice's own cells nothing changes. The
    joins are still decided by the drops alone, a polygon's corners on a
    side two triangles share are the same for both, and every edge inside
-   the mesh is still two triangles'. The level moves made judging a wall
+   the mesh is still two triangles'. A square's eight triangles take in the
+   middle node of each half of a side where a finer neighbour lies across
+   it; beside a square of the least level a half has two lattice cells
+   across, one of which can have a triangle and the other none, as at the
+   area's edge, and the node is taken in wherever either has one. The level moves made judging a wall
    are kept and the build asks only those it does not find.
 4. **What the lattice can miss, and why no cut point depends on it.** A
    square is judged by nine drops, so a thing standing in it is found only
@@ -101,8 +105,8 @@ what may then be missed?
    preconditioned by the incomplete factor took a number of steps that grew
    with the mesh's width in triangles, 498 s on the bowl. Preconditioned by
    one cycle of multigrid by smoothed aggregation, made from the matrix
-   alone (`spiral_blend::multigrid`), the number hardly grows: 41 steps on
-   the bowl. It is used from 4,096 unknowns; below, the factor as before.
+   alone (`spiral_blend::multigrid`), the number hardly grows. It is used
+   from 4,096 unknowns; below, the factor as before.
    The aggregates and the sweeps are made on one thread in the order of
    the unknowns, and what is shared among threads is row by row, each
    row's sum in its own order: the same values on any number of threads.
@@ -181,6 +185,28 @@ what may then be missed?
   one of six on the lattice sampled everywhere; with the steep kind of
   plain square off, or held to a quarter of the error, at three of five,
   with a fifth more vertices on the bowl. It was left as it is.
+- **A mesh split along half a side.** A square of the least level took in
+  the middle node of a half side only where the first lattice cell across
+  that half was finer and had a triangle. At the area's edge the first can
+  have none while the second has one, which has the node as a corner: the
+  mesh was then split along that half, two crossings of the edge found at
+  one place 0.00004 mm apart, and the ground's border ran in to the node and
+  out again. On the held Grain finish the steep ring's top turn followed it,
+  a point 0.1 mm in at X-0.352 Y16.968 (CC227); the outer ring had another,
+  0.05 mm, at X6.891 Y-15.275. Every cell across the half is asked now; the
+  ground's borders of that job lie on the area's edge everywhere but at the
+  Bottom, as before, and a test of round areas holds that no node lies
+  inside another triangle's side.
+- **A notch the turns pass over.** On the held two-layouts job the spiral
+  over the engraving plate passes a small notch, its floor 2.9 mm below the
+  plate's top, once a revolution near the ends of its turns. Every turn that
+  reaches the floor crosses a step taller than the 0.5 mm a pass may cut
+  down, and is broken there, going in and coming out. The turns lie 0.07 to
+  0.1 mm to one side of the lattice sampled everywhere, the same count
+  across the plate: four of nine passes reach the floor, against two of ten,
+  and the spiral is broken 7 times at the notch against 3, 9 in all against
+  5 (CC204; CC230's pieces 10 against 6). Not changed: which turns pass over
+  a notch is where the turns fall, not a fault of the field.
 - **More than one knot of the count a turn** followed the slope more
   closely and turned the spiral back on itself on the ops-3d part, which
   broke it into up to four pieces. One knot a turn, the whole turns alone,
@@ -215,12 +241,6 @@ count of [`fitted`] is still a little over what the stepover asks: each
 step is given the most any point within two turns of it measures.
 
 ## Not solved
-
-- Where the area's edge crosses a square kept whole as a wall or as steep
-  ground, a point of the turn along it can lie a tenth of a millimetre off
-  the line of its neighbours: the Grain finish of the held dish has one
-  such point on its steep ring's top turn, which the run warns of as a
-  sharp turn (CC227). The cause is not yet found.
 
 - A ridge or a point lower than the bound above is not seen by the field,
   so the turns over it are where they would be on the plain surface, each
