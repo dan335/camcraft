@@ -305,6 +305,133 @@ fn the_lattice_is_made_coarser_only_by_the_drops_it_needs() {
     assert!(matches!(with(50), Err(StrategyError::FieldTooLarge { .. })));
 }
 
+/// A plate 17 either way of the origin with a ridge 0.07 high and 0.2 wide
+/// along `ridge`, 4 either way of the origin's row and closed to a point
+/// 0.2 past each end, and a groove 1 deep and 0.6 wide along `groove`, the
+/// plate's whole length: a few long triangles, the ridge standing on the
+/// plate.
+fn plate_with(ridge: f64, groove: f64) -> TriMesh {
+    let across = [
+        (-17.0, 0.0),
+        (groove - 0.3, 0.0),
+        (groove, -1.0),
+        (groove + 0.3, 0.0),
+        (17.0, 0.0),
+    ];
+    let mut v: Vec<DVec3> = across
+        .iter()
+        .flat_map(|&(x, z)| [dvec3(x, -17.0, z), dvec3(x, 17.0, z)])
+        .collect();
+    let mut t: Vec<[u32; 3]> = (0..4)
+        .flat_map(|i| [[2 * i, 2 * i + 2, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 1]])
+        .collect();
+    // The ridge: its two ends' points, then each end's left foot, top and
+    // right foot.
+    v.extend([dvec3(ridge, -4.2, 0.0), dvec3(ridge, 4.2, 0.0)]);
+    for y in [-4.0, 4.0] {
+        v.extend([
+            dvec3(ridge - 0.1, y, 0.0),
+            dvec3(ridge, y, 0.07),
+            dvec3(ridge + 0.1, y, 0.0),
+        ]);
+    }
+    let [low, high, l0, t0, r0, l1, t1, r1] = [10, 11, 12, 13, 14, 15, 16, 17];
+    t.extend([
+        [l0, t0, t1],
+        [l0, t1, l1],
+        [t0, r0, r1],
+        [t0, r1, t1],
+        [low, t0, l0],
+        [low, r0, t0],
+        [l1, t1, high],
+        [t1, r1, high],
+    ]);
+    TriMesh::new(v, t).unwrap()
+}
+
+/// What the lattice cannot see moves no point off the part. Under a 4 mm
+/// ball at a stepover of 0.6 the largest squares' nodes are 1.6 apart, the
+/// smallest's on a plate 0.8, and the error a square is flat to is 0.03. A
+/// ridge 0.07 high lifts the ball only within 0.75 of it, so one midway
+/// between two columns of the largest squares' nodes lifts it at none of
+/// them; a groove 0.6 wide lets it down a hundredth, and touches it only
+/// within 0.3 of its middle, so one midway between two columns of any
+/// square's nodes is touched at none. The lattice then drops the tool at no
+/// more nodes than on the plate without them, where a ridge along a column
+/// of nodes is found and followed on finer squares; and the spiral over the
+/// unseen ridge and groove is still one pass, every point of it the exact
+/// drop at its place, up over the ridge and down into the groove, no
+/// farther from itself a revolution back than the stepover; the same on one
+/// thread and on eight.
+#[test]
+fn a_ridge_and_a_groove_between_the_nodes_move_no_point_off_the_part() {
+    let p = Spiral3dParams {
+        stepover: 0.6,
+        tolerance: 0.05,
+        bottom: -5.0,
+        ..Default::default()
+    };
+    let over = |mesh: &TriMesh| {
+        let part = PartSurfaces::whole(DropCutter::new(mesh));
+        let seat = part.under(&ball(4.0)).unwrap();
+        let (path, report) = crate::threads::same_on_one_and_eight(|| {
+            let (path, report) = spiral_3d_finish(&seat, &disc(12.0), &p).unwrap();
+            (path.moves().to_vec(), report)
+        });
+        let cut: Vec<DVec3> = path
+            .iter()
+            .filter(|m| m.role == MoveRole::Cut)
+            .map(|m| m.to)
+            .collect();
+        // Every point cut is the tool resting on the part there.
+        let off = cut
+            .iter()
+            .map(|c| (seat.drop_at(c.x, c.y).unwrap() - c.z).abs())
+            .fold(0.0, f64::max);
+        assert!(off < 1e-9, "a point {off} off the part");
+        (cut, report)
+    };
+    // The lattice's first column is 18 pitches before the area's least
+    // side, at -15.6; the largest squares' nodes are every 1.6 from it and
+    // the smallest's every 0.8: -2.8 is a column of the largest's, -3.6
+    // midway between two of them, and 2.4 midway between two of any.
+    let (_, plain) = over(&plate_with(40.0, 50.0));
+    let (cut, unseen) = over(&plate_with(-3.6, 2.4));
+    let (_, seen) = over(&plate_with(-2.8, 2.4));
+    assert!((unseen.pitch - 0.2).abs() < 1e-12 && !unseen.coarsened);
+    assert_eq!(
+        unseen.nodes, plain.nodes,
+        "the ridge or the groove was seen"
+    );
+    assert!(
+        seen.nodes > unseen.nodes + 100,
+        "{} drops with the ridge on a column, {} with it between two",
+        seen.nodes,
+        unseen.nodes
+    );
+    let [s] = &unseen.spirals[..] else {
+        panic!("{unseen:?}")
+    };
+    assert_eq!(unseen.passes, 1, "{unseen:?}");
+    assert_eq!(s.off_spiral + s.backward, 0, "{unseen:?}");
+    assert!(
+        !s.too_wide(p.stepover) && s.apart.1 <= 1.01 * p.stepover,
+        "{s:?}"
+    );
+    let (lowest, highest) = cut
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+            (lo.min(c.z), hi.max(c.z))
+        });
+    assert!(highest > 0.05 && highest <= 0.07 + 1e-9, "{highest}");
+    // A hundredth down at the groove's middle: its half width squared over
+    // twice the ball's radius.
+    assert!(
+        lowest < -0.005 && lowest >= -0.3 * 0.3 / 8.0 - 1e-6,
+        "{lowest}"
+    );
+}
+
 /// Two raised squares apart: two floors, each a disc and a piece of ground
 /// of its own, are two spirals, each one pass round its own peak, nothing
 /// off either or going back; the one nearer the area's least corner first,
