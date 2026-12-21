@@ -164,54 +164,6 @@ pub(super) fn wall(what: Wall, since: Instant) {
     }
 }
 
-/// What the bits read against what the regions did, kept while the trial
-/// compares them: the width where a step ends, in millimetres, and the area
-/// a step newly takes, in square millimetres, each the bits' less the
-/// regions'.
-static READ: std::sync::Mutex<(Vec<f64>, Vec<f64>)> = std::sync::Mutex::new((Vec::new(), Vec::new()));
-
-/// Keep one step's differences: of the width, and of the area.
-pub(super) fn compared(width: f64, area: f64) {
-    if let Ok(mut read) = READ.lock() {
-        read.0.push(width);
-        read.1.push(area);
-    }
-}
-
-/// What `values` are like: how many, their mean, and their sizes at the
-/// middle, nineteen in twenty, ninety-nine in a hundred and the largest.
-fn spread(values: &mut [f64]) -> String {
-    if values.is_empty() {
-        return "none".to_owned();
-    }
-    #[allow(clippy::cast_precision_loss)]
-    let n = values.len() as f64;
-    let mean = values.iter().sum::<f64>() / n;
-    for v in values.iter_mut() {
-        *v = v.abs();
-    }
-    values.sort_by(f64::total_cmp);
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
-    let at = |share: f64| {
-        values
-            .get(((n - 1.0) * share) as usize)
-            .copied()
-            .unwrap_or(0.0)
-    };
-    format!(
-        "{} read, mean {mean:+.4}, size at half {:.4}, at 95% {:.4}, at 99% {:.4}, largest {:.4}",
-        values.len(),
-        at(0.5),
-        at(0.95),
-        at(0.99),
-        at(1.0)
-    )
-}
-
 /// Tell every timer on standard error, and start them again.
 pub(super) fn tell() {
     if !on() {
@@ -241,14 +193,6 @@ pub(super) fn tell() {
     }
     for (name, slot) in ["steps", "tries", "passes"].iter().zip(&COUNTS) {
         out += &format!("  {name:<16} {:>10}\n", slot.swap(0, Ordering::Relaxed));
-    }
-    if let Ok(mut read) = READ.lock()
-        && !read.0.is_empty()
-    {
-        out += &format!("  bits less regions, width mm: {}\n", spread(&mut read.0));
-        out += &format!("  bits less regions, area mm2: {}\n", spread(&mut read.1));
-        read.0.clear();
-        read.1.clear();
     }
     eprint!("{out}");
 }

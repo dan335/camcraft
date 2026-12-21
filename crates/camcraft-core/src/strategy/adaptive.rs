@@ -71,7 +71,6 @@ use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use camcraft_geom::arc::Arc;
 use camcraft_geom::contour::{Contour, Indexed, Region, contour_above, polyline_length};
-use camcraft_geom::engagement::engaged;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::steps::bounded_count;
 use camcraft_sim::stock::Stock;
@@ -105,7 +104,8 @@ pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
 pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
-use tiles::{SWEPT_AT_ONCE, TILE_RADII, Tiles};
+use bits::{AHEAD_CELLS, Bits, Ring};
+use tiles::TILE_RADII;
 
 /// The most a pass turns in one step, toward or away from the material, in
 /// radians.
@@ -862,7 +862,10 @@ fn worked_slabs(
         cuts.push(Clearing::cut_level(
             (*z, top_of(*z)),
             region,
-            (&here, known.then_some(&here)),
+            (
+                Bits::of(&here, level.pitch),
+                (known && level.feed_from_cut).then(|| may_stand(&here, level)),
+            ),
             level,
             seed,
             Approach {
@@ -1544,6 +1547,13 @@ fn by_area(order: &[Place], worked: &[Vec<LevelCut>], bases: &[Option<&Region>])
     ranked.into_iter().map(|(_, _, place)| place).collect()
 }
 
+/// The stock `standing` at a level as it may stand, as bits `p` gives the
+/// size of: each cell any of whose middle's surroundings, out to a cell's
+/// corner, is in it, so more than stands, never less.
+fn may_stand(standing: &Region, p: &LevelParams) -> Bits {
+    Bits::of(&standing.offset(AHEAD_CELLS * p.pitch, p.arc), p.pitch)
+}
+
 /// Clear flat level `f` of a slab over what the levels of the slab `below` it
 /// left of `standing`, the material at it: the real tool, `cutter`, as wide at
 /// each as it is that far above its tip. It starts nearest where the last of
@@ -1557,53 +1567,59 @@ fn clear_flat(
     (cutter, p): (&Cutter, &LevelParams),
     approach: Approach,
 ) -> Result<LevelCut, StrategyError> {
-    let mut uncut = Tiles::new(standing, TILE_RADII * p.radius)?;
-    // Fed from the cut, the material as it may stand too, where what stands
-    // as it starts is known: what the levels below swept taken out drawn a
-    // hair narrower, erring outward by no more than that hair, so never past
+    let mut stock = Bits::of(standing, p.pitch);
+    // Fed from the cut, the stock as it may stand too, where what stands as
+    // it starts is known: what the levels below swept taken out only where
+    // the tool, drawn a hair narrower, covered a whole cell, so never past
     // what they swept (decision 0070).
-    let mut inner = (p.feed_from_cut && known)
-        .then(|| Tiles::new(standing, TILE_RADII * p.radius))
-        .transpose()?;
+    let mut may = (p.feed_from_cut && known).then(|| may_stand(standing, p));
+    let cell = AHEAD_CELLS * p.pitch;
+    let sweep = |bits: &mut Bits, line: &[DVec2], wide: f64| {
+        for leg in line.windows(2) {
+            if let &[a, b] = leg {
+                bits.clear_swept(a, b, wide);
+            }
+        }
+    };
     for cut in below {
         // The real tool's width that far above its tip.
         let wide = cutter.radius_at(f - cut.z);
         if wide <= 0.0 {
             continue;
         }
-        // A little at a time, as the level itself was cleared: the whole sweep
-        // at once is a very large polygon.
-        cut.swept(|line| uncut.subtract_swept(line, wide, p.arc))?;
+        cut.swept(|line| {
+            sweep(&mut stock, line, wide);
+            Ok(())
+        })?;
         // Only what is sure to be cut: each pass and the ramp down to it, not
         // the ways it stays down by, which a pass cut out of the order it was
         // found in is lifted to instead.
-        if let Some(inner) = &mut inner
-            && wide > p.arc
+        if let Some(may) = &mut may
+            && wide > p.arc + cell
         {
             for pass in &cut.passes {
                 if let Arrive::Ramp { way, .. } = &pass.arrive {
-                    inner.subtract_swept(way, wide - p.arc, p.arc)?;
+                    sweep(may, way, wide - p.arc - cell);
                 }
-                inner.subtract_swept(&pass.points, wide - p.arc, p.arc)?;
+                sweep(may, &pass.points, wide - p.arc - cell);
             }
         }
         for &(c, r) in &cut.helixes {
             // Its corners on the circle: within what was swept.
             if let Some(d) = disc(c, r + wide, p.arc) {
                 let d = Region::union_of(&[d])?;
-                uncut.subtract(&d)?;
-                if let Some(inner) = &mut inner {
-                    inner.subtract(&d)?;
+                stock.clear_region(&d);
+                if let Some(may) = &mut may {
+                    may.clear_region(&d.offset(-cell, p.arc));
                 }
             }
         }
     }
-    let inner = inner.map(|i| i.whole()).transpose()?;
     // Where the tool is when it comes to it: where the level below ended.
     Clearing::cut_level(
         (f, top),
         allowed,
-        (&uncut.whole()?, inner.as_ref()),
+        (stock, may),
         p,
         last_end(below),
         approach,
@@ -2103,7 +2119,31 @@ struct LevelParams {
     tolerance: f64,
     /// Asked whether to stop before each pass.
     watch: Watch,
+    /// The side of a cell of the stock's bits, in millimetres.
+    pitch: f64,
+    /// The ring the tool's edge is read on.
+    ring: Ring,
+    /// How far a region traced from the bits may be from them.
+    trace: f64,
+    /// Moves shorter than this are read together for the width they take
+    /// along themselves.
+    joined: f64,
 }
+
+/// How many cells of the stock's bits the tool's radius is across, where the
+/// load does not ask for finer: `CAMCRAFT_TRIAL_CELLS` says otherwise, for
+/// the trial's measurements.
+const RADIUS_CELLS: f64 = 48.0;
+/// The fewest cells the load is across.
+const LOAD_CELLS: f64 = 8.0;
+/// The most cells the tool's radius is across, however light the load.
+const MOST_RADIUS_CELLS: f64 = 256.0;
+/// Stock narrower than twice this many cells is not worth a pass: a row of
+/// single cells, which a cut can leave along its edge, is not stock to cut.
+const SLIVER_CELLS: f64 = 0.6;
+/// Moves are read together for the width they take along themselves up to
+/// this many cells' length.
+const JOINED_CELLS: f64 = 4.0;
 
 impl LevelParams {
     /// The width of cut a side cut takes where its arc in material is `arc`:
@@ -2116,11 +2156,20 @@ impl LevelParams {
     /// The target as a width, and the band about it close enough: the
     /// target's arc, less and more what is close enough to it, carried over.
     fn band(&self) -> (f64, f64, f64) {
+        // No closer than the ring reads a width.
+        let read = self.ring.resolution();
+        let target = self.wide(self.target);
         (
-            self.wide(self.target),
-            self.wide(self.target - self.within),
-            self.wide(self.target + self.within),
+            target,
+            self.wide(self.target - self.within).min(target - read),
+            self.wide(self.target + self.within).max(target + read),
         )
+    }
+
+    /// A width under this is cutting air: the air's arc carried over, and no
+    /// less than the ring can tell from nothing.
+    fn air_width(&self) -> f64 {
+        self.wide(self.air).max(1.5 * self.ring.resolution())
     }
 
     fn new(p: &AdaptiveParams, radius: f64) -> Self {
@@ -2131,7 +2180,19 @@ impl LevelParams {
             CutDirection::Conventional => !p.climb_right,
         };
         let side = if right { Side::Right } else { Side::Left };
+        let cells = std::env::var("CAMCRAFT_TRIAL_CELLS")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|c| *c >= 4.0)
+            .unwrap_or(RADIUS_CELLS);
+        let pitch = (radius / cells)
+            .min(p.optimal_load.min(2.0 * radius) / LOAD_CELLS)
+            .max(radius / MOST_RADIUS_CELLS);
         Self {
+            pitch,
+            ring: Ring::new(radius, pitch),
+            trace: 0.5 * pitch,
+            joined: (p.tolerance * SWEPT_ARC_TOLERANCES).max(JOINED_CELLS * pitch),
             radius,
             load: p.optimal_load.min(2.0 * radius),
             radial_stock: p.radial_stock,
@@ -2143,7 +2204,7 @@ impl LevelParams {
             shortest: (radius * SHORTEST_RADII)
                 .max(p.tolerance * SHORTEST_TOLERANCES)
                 .min(radius * LONGEST_RADII),
-            sliver: p.tolerance * SLIVER_TOLERANCES,
+            sliver: (p.tolerance * SLIVER_TOLERANCES).max(SLIVER_CELLS * pitch),
             arc: p.tolerance * ARC_TOLERANCES,
             swept_arc: p.tolerance * SWEPT_ARC_TOLERANCES,
             coarse: (p.tolerance * COARSE_TOLERANCES).max(radius * COARSE_RADII),
@@ -2236,7 +2297,7 @@ struct Pass {
     leads: Vec<Option<f64>>,
     /// Point by point, the width of the cut the move to it takes along
     /// itself, where it was read: the area it newly takes out of the level's
-    /// record over its length ([`Clearing::width_along`]). Nothing for the
+    /// record over its length, the cells it clears counted. Nothing for the
     /// first point, nor for a move it was not read on.
     widths: Vec<Option<f64>>,
     /// Leg by leg of the way it stays down to it by, the stretch the

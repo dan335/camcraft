@@ -72,6 +72,9 @@ pub(super) struct Ring {
     apart: f64,
     /// How far outside the tool's edge the ring is, in millimetres.
     ahead: f64,
+    /// The angle at each end of the ring that lies beside the tool, past its
+    /// edge: stock there stands clear of it.
+    beside: f64,
 }
 
 /// What a ring read: the stock the tool's edge meets going a way.
@@ -120,6 +123,7 @@ impl Ring {
             angle,
             apart,
             ahead,
+            beside: std::f64::consts::FRAC_PI_2 - (radius / ring).clamp(-1.0, 1.0).asin(),
         }
     }
 
@@ -244,6 +248,25 @@ impl Bits {
         let mut bits = Self::new(lo, hi, h);
         bits.fill(region);
         bits
+    }
+
+    /// The box the cells cover: its lower and upper corner.
+    pub(super) fn bounds(&self) -> (DVec2, DVec2) {
+        #[allow(clippy::cast_precision_loss)]
+        let size = DVec2::new(self.nx as f64, self.ny as f64) * self.h;
+        (self.lo, self.lo + size)
+    }
+
+    /// Clear every cell whose middle is outside `region`.
+    pub(super) fn keep_within(&mut self, region: &Region) {
+        let mut mask = Self {
+            words: vec![0; self.words.len()],
+            ..*self
+        };
+        mask.fill(region);
+        for (w, m) in self.words.iter_mut().zip(&mask.words) {
+            *w &= m;
+        }
     }
 
     /// Set each cell whose middle is inside `region`.
@@ -408,12 +431,6 @@ impl Bits {
         x >= 0.0 && y >= 0.0 && self.cell(x as usize, y as usize)
     }
 
-    /// Whether stock stands at `p`.
-    pub(super) fn at(&self, p: DVec2) -> bool {
-        let q = (p - self.lo) * self.inv;
-        self.at_cells(q.x, q.y)
-    }
-
     /// Take what a tool `r` in radius sweeps along `a`–`b` out of the stock:
     /// how many cells it cleared.
     pub(super) fn clear_swept(&mut self, a: DVec2, b: DVec2, r: f64) -> u64 {
@@ -464,12 +481,24 @@ impl Bits {
         let angle = |i: usize| ring.angle.get(i).copied().unwrap_or(0.0);
         let mut close = |from: usize, to: usize, reading: &mut Reading| {
             count += to - from;
-            // Right of the way it goes is the first half of the samples.
+            // Right of the way it goes is the first half of the samples;
+            // what reaches an end of the ring stands beside the tool there,
+            // clear of its edge.
             if from < half {
-                reading.right += angle(to.min(half)) - angle(from);
+                let right = angle(to.min(half)) - angle(from);
+                reading.right += if from == 0 {
+                    (right - ring.beside).max(0.0)
+                } else {
+                    right
+                };
             }
             if to > half {
-                reading.left += angle(to) - angle(from.max(half));
+                let left = angle(to) - angle(from.max(half));
+                reading.left += if to == n {
+                    (left - ring.beside).max(0.0)
+                } else {
+                    left
+                };
             }
             // Straight ahead inside it, or the nearer of its ends.
             let lead = if from <= half && to > half {
@@ -670,5 +699,131 @@ impl Bits {
         #[allow(clippy::cast_precision_loss)]
         let hi = self.lo + DVec2::new(self.nx as f64, self.ny as f64) * self.h;
         self.region_in(self.lo, hi, tolerance)
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::cast_precision_loss,
+    clippy::indexing_slicing
+)]
+mod tests {
+    use super::*;
+    use std::f64::consts::PI;
+
+    fn block(lo: DVec2, hi: DVec2, h: f64) -> Bits {
+        Bits::of(&Region::rectangle(lo, hi), h)
+    }
+
+    /// A block's bits count its area, and a sweep through it takes the
+    /// sweep's area, each cell once.
+    #[test]
+    fn a_sweep_takes_its_area_once() {
+        let h = 0.05;
+        let mut bits = block(DVec2::ZERO, DVec2::new(40.0, 30.0), h);
+        let all = bits.count() as f64 * bits.cell_area();
+        assert!((all - 1200.0).abs() < 1200.0 * 2e-3, "{all}");
+        let (a, b, r) = (DVec2::new(10.0, 10.0), DVec2::new(25.0, 18.0), 3.0);
+        let want = PI * r * r + 2.0 * r * a.distance(b);
+        let took = bits.clear_swept(a, b, r) as f64 * bits.cell_area();
+        assert!((took - want).abs() < want * 5e-3, "{took} against {want}");
+        // Again, it takes nothing: every cell was counted once.
+        assert_eq!(bits.clear_swept(a, b, r), 0);
+        assert_eq!(bits.count_swept(a, b, r), 0);
+        let left = bits.count() as f64 * bits.cell_area();
+        assert!((all - left - took).abs() < 1e-9);
+    }
+
+    /// Many short steps take what one long sweep takes: the steps' counts add
+    /// up to the sweep's, as each cell is cleared once.
+    #[test]
+    fn steps_add_up_to_the_sweep() {
+        let h = 0.0625;
+        let mut one = block(DVec2::ZERO, DVec2::new(40.0, 30.0), h);
+        let mut many = one.clone();
+        let (a, b, r) = (DVec2::new(8.0, 9.0), DVec2::new(30.0, 20.0), 3.0);
+        let whole = one.clear_swept(a, b, r);
+        let mut sum = 0;
+        let n = 57;
+        for k in 0..n {
+            let (p, q) = (
+                a.lerp(b, k as f64 / n as f64),
+                a.lerp(b, (k + 1) as f64 / n as f64),
+            );
+            sum += many.clear_swept(p, q, r);
+        }
+        assert_eq!(whole, sum);
+        assert_eq!(one.count(), many.count());
+    }
+
+    /// A side cut reads as wide as it is deep, a slot the tool's width, and
+    /// nothing reads nothing: each to within a cell.
+    #[test]
+    fn the_ring_reads_the_width_of_cut() {
+        let (r, h) = (3.0, 3.0 / 48.0);
+        let ring = Ring::new(r, h);
+        // Stock below y = 10, the tool going along +X with it on its right,
+        // `ae` deep: its middle at y = 10 + r - ae. Its own disc where it
+        // stands is cut first, as a step's start is.
+        for ae in [0.3, 1.0, 2.0, 2.9] {
+            for slant in [0.0_f64, 0.2, 0.7, 1.3] {
+                let dir = DVec2::from_angle(slant);
+                let normal = dir.perp();
+                // The wall through the origin along `dir`, stock on its right.
+                let wall = Region::new(vec![
+                    Contour::new(vec![
+                        dir * -40.0,
+                        dir * 40.0,
+                        dir * 40.0 - normal * 40.0,
+                        dir * -40.0 - normal * 40.0,
+                    ])
+                    .unwrap(),
+                ]);
+                let mut bits = Bits::of(&wall, h);
+                let at = normal * (r - ae) + dir * 3.3;
+                bits.clear_swept(at - dir * 20.0, at, r);
+                let next = at + dir * 0.4;
+                let read = bits.read(&ring, next, dir);
+                assert!(
+                    (read.width - ae).abs() < h,
+                    "side cut {ae} deep at {slant}: read {}",
+                    read.width
+                );
+                assert!(read.left < 1e-9, "nothing on the left: {}", read.left);
+                assert!(read.right > 0.0);
+            }
+        }
+        // A slot: stock all round.
+        let mut bits = block(DVec2::splat(-30.0), DVec2::splat(30.0), h);
+        bits.clear_swept(DVec2::new(-10.0, 0.0), DVec2::ZERO, r);
+        let read = bits.read(&ring, DVec2::new(0.4, 0.0), DVec2::X);
+        assert!((read.width - 2.0 * r).abs() < h, "slot: {}", read.width);
+        assert!((read.lead - 1.0).abs() < 1e-9);
+        // Air.
+        let bits = Bits::new(DVec2::splat(-30.0), DVec2::splat(30.0), h);
+        assert_eq!(bits.read(&ring, DVec2::ZERO, DVec2::X), Reading::default());
+    }
+
+    /// The bits traced back to a region cover what they covered, to a cell.
+    #[test]
+    fn traced_back_it_is_the_same_stock() {
+        let h = 0.1;
+        let mut bits = block(DVec2::ZERO, DVec2::new(20.0, 12.0), h);
+        bits.clear_swept(DVec2::new(5.0, 6.0), DVec2::new(15.0, 6.0), 2.0);
+        let area = bits.count() as f64 * bits.cell_area();
+        let traced = bits.region(0.5 * h);
+        assert!((traced.area() - area).abs() < area * 0.01, "{} {area}", traced.area());
+        // The hole is a hole.
+        assert!(!traced.contains(DVec2::new(10.0, 6.0)));
+        assert!(traced.contains(DVec2::new(1.0, 1.0)));
+        // A window of it holds only what is in the window.
+        let part = bits.region_in(DVec2::new(0.0, 0.0), DVec2::new(4.0, 4.0), 0.5 * h);
+        assert!((part.area() - 16.0).abs() < 0.5, "{}", part.area());
+        // Back to bits, it is the same cells but those on its edge.
+        let again = Bits::of(&traced, h);
+        let moved = (again.count() as f64 - bits.count() as f64).abs() * bits.cell_area();
+        assert!(moved < area * 0.01, "{moved}");
     }
 }

@@ -3,20 +3,6 @@
 
 use super::*;
 
-/// A window of the regions around the tool, which every step reads.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Window {
-    pub(super) lo: DVec2,
-    pub(super) hi: DVec2,
-    pub(super) uncut: Region,
-    /// `uncut`'s edges indexed, so a step reads only those near it: made again
-    /// whenever `uncut` changes, every few dozen steps, and read by each try
-    /// of each.
-    pub(super) uncut_index: Indexed,
-    /// Where the tool may be, indexed: it does not change.
-    pub(super) allowed_index: Indexed,
-}
-
 /// How wide a tile is, in tool radii: wide enough that a pass's step reads
 /// few, narrow enough that each holds little.
 pub(super) const TILE_RADII: f64 = 16.0;
@@ -62,6 +48,42 @@ impl Tiles {
         Ok(())
     }
 
+    /// The squares of tiles of `size` over the box from `lo` to `hi`, each
+    /// empty: where things kept by the square lie.
+    pub(super) fn empty(lo: DVec2, hi: DVec2, size: f64) -> Result<Self, StrategyError> {
+        let (nx, ny) = (
+            Self::count(hi.x - lo.x, size)?,
+            Self::count(hi.y - lo.y, size)?,
+        );
+        Ok(Self {
+            lo,
+            size,
+            nx,
+            ny,
+            cells: vec![Region::default(); nx * ny],
+        })
+    }
+
+    /// How many tiles of `size` cover `extent`: refused past [`MOST_TILES`],
+    /// never cut short.
+    // Tile counts are held to 4096 a side, so the conversions are exact.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    fn count(extent: f64, size: f64) -> Result<usize, StrategyError> {
+        let n = (extent / size).ceil().max(1.0);
+        if n > MOST_TILES as f64 {
+            return Err(StrategyError::TooMany {
+                what: "tiles of stock a side",
+                count: n,
+                most: MOST_TILES,
+            });
+        }
+        Ok(n as usize)
+    }
+
     /// `region` in tiles of `size`: refused where it would take more than
     /// [`MOST_TILES`] a side, as the counts would no longer be exact.
     // Tile counts are held to 4096 a side, so the conversions are exact.
@@ -82,18 +104,10 @@ impl Tiles {
         };
         // Bounded: a tile is at least a tool wide, and a region needing more
         // than the most a side is refused, never cut short.
-        let count = |extent: f64| -> Result<usize, StrategyError> {
-            let n = (extent / size).ceil().max(1.0);
-            if n > MOST_TILES as f64 {
-                return Err(StrategyError::TooMany {
-                    what: "tiles of stock a side",
-                    count: n,
-                    most: MOST_TILES,
-                });
-            }
-            Ok(n as usize)
-        };
-        let (nx, ny) = (count(hi.x - lo.x)?, count(hi.y - lo.y)?);
+        let (nx, ny) = (
+            Self::count(hi.x - lo.x, size)?,
+            Self::count(hi.y - lo.y, size)?,
+        );
         // A row at a time, so each tile is cut from a row, not the whole; the
         // rows in parallel, in order.
         let rows = (0..ny)

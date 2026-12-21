@@ -1,4 +1,5 @@
 use super::*;
+use camcraft_geom::engagement::engaged;
 use glam::dvec2;
 
 /// A 6 mm tool at a tenth of its width, climbing with a clockwise spindle.
@@ -55,7 +56,7 @@ fn clear_level(
     Clearing::cut_level(
         (z, z.max(0.0)),
         allowed,
-        (uncut, None),
+        (Bits::of(uncut, p.pitch), None),
         p,
         None,
         Approach::default(),
@@ -894,7 +895,7 @@ fn by_area_a_level_comes_to_each_area_where_it_was_last() {
     let cut = Clearing::cut_level(
         (-6.0, 0.0),
         &allowed,
-        (&material, None),
+        (Bits::of(&material, level.pitch), None),
         &level,
         Some(a),
         approach(),
@@ -933,7 +934,7 @@ fn a_level_starts_nearest_where_the_tool_is() {
         let cut = Clearing::cut_level(
             (-6.0, 0.0),
             &allowed,
-            (&block, None),
+            (Bits::of(&block, level.pitch), None),
             &level,
             from,
             Approach::default(),

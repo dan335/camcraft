@@ -1,8 +1,16 @@
 //! Each step of a pass: which way to turn to hold the load, and what is
 //! clear to go.
 
-use super::tiles::Window;
+use super::bits::{Bits, Reading, Ring};
 use super::*;
+
+/// What a step reads: the stock as bits and the ring it is read on, and where
+/// the tool may be, exactly.
+pub(super) struct Sight<'a> {
+    pub(super) bits: &'a Bits,
+    pub(super) ring: &'a Ring,
+    pub(super) allowed: &'a Indexed,
+}
 
 // Where no reason is given, the value was set by trial when the steering
 // was written, and none is recorded.
@@ -73,9 +81,9 @@ pub(super) fn near((a, b): (DVec2, DVec2), (c, d): (DVec2, DVec2), distance: f64
 }
 
 /// A step decided on: where it ends, which way it goes, how far it turned,
-/// the arcs of the tool's edge in material where it ends and their whole
-/// angle, and its load, the width of the cut it takes square to the way it
-/// goes there (`Engaged::width`), what it is steered by (decision 0073).
+/// what the tool's edge reads of the stock where it ends, the whole angle of
+/// it in stock, and its load, the width of the cut it takes square to the way
+/// it goes there, what it is steered by (decision 0073).
 #[derive(Debug, Clone)]
 pub(super) struct Step {
     pub(super) at: DVec2,
@@ -83,7 +91,7 @@ pub(super) struct Step {
     pub(super) turn: f64,
     pub(super) engagement: f64,
     pub(super) load: f64,
-    pub(super) engaged: camcraft_geom::engagement::Engaged,
+    pub(super) reading: Reading,
 }
 
 /// What one choice of a step ran into, counted as it goes (decision 0066):
@@ -111,14 +119,13 @@ pub(super) struct Tried {
 
 /// The step from `at`, heading along `heading`, `length` long, turned toward or
 /// away from the material on `side` until its engagement is as asked; `None`
-/// where every way would overload the tool or leave where it may be. What the
-/// tool has swept since the material was brought up to date is `trail`, and
-/// `path` is room to try each step after it in. What it ran into is said in
-/// `tried`, afresh.
+/// where every way would overload the tool or leave where it may be. Each
+/// way tried is one reading of the ring where it would end ([`Bits::read`]),
+/// the stock cut as far as `at`. What it ran into is said in `tried`,
+/// afresh.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose(
-    w: &Window,
-    (trail, path): (&[DVec2], &mut Vec<DVec2>),
+    w: &Sight<'_>,
     at: DVec2,
     heading: DVec2,
     side: Side,
@@ -132,7 +139,6 @@ pub(super) fn choose(
     let seen = std::cell::Cell::new(Tried::default());
     let chosen = choose_seen(
         w,
-        (trail, path),
         at,
         heading,
         side,
@@ -148,8 +154,7 @@ pub(super) fn choose(
 /// [`choose`], what it ran into said in `seen` as it goes.
 #[allow(clippy::too_many_arguments)]
 fn choose_seen(
-    w: &Window,
-    (trail, path): (&[DVec2], &mut Vec<DVec2>),
+    w: &Sight<'_>,
     at: DVec2,
     heading: DVec2,
     side: Side,
@@ -163,25 +168,20 @@ fn choose_seen(
         f(&mut t);
         seen.set(t);
     };
-    path.clear();
-    path.extend_from_slice(trail);
-    path.push(at);
     // Turned `t` toward the material: the step, and its engagement, or `None`
     // where it would leave where the tool may be, or cut mostly the wrong way.
     let mut eval = |t: f64| -> Option<Step> {
         super::clock::count(super::clock::Count::Tries, 1);
         let dir = DVec2::from_angle(side.toward() * t).rotate(heading);
         let next = at + dir * length;
-        if !w.allowed_index.contains_segment(at, next) {
+        if !w.allowed.contains_segment(at, next) {
             note(&|t| t.left_room = true);
             return None;
         }
-        path.push(next);
-        let e = engaged(next, p.radius, &w.uncut_index, path.as_slice(), p.radius);
-        path.pop();
-        let total = e.angle();
-        let wide = e.width(dir, p.radius);
-        let (right, left) = e.sides(dir);
+        let e = w.bits.read(w.ring, next, dir);
+        let total = e.right + e.left;
+        let wide = e.width;
+        let (right, left) = (e.right, e.left);
         let (with, against) = match side {
             Side::Right => (right, left),
             Side::Left => (left, right),
@@ -201,7 +201,7 @@ fn choose_seen(
             turn: t,
             engagement: total,
             load: wide,
-            engaged: e,
+            reading: e,
         })
     };
     let load = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.load);

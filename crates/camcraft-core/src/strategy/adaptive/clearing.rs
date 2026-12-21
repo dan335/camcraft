@@ -8,10 +8,10 @@ use camcraft_geom::arc::turn;
 use camcraft_geom::contour::simplify;
 use camcraft_geom::mesh::distance_to_segment;
 
-use super::bits::{Bits, Ring};
+use super::bits::{AHEAD_CELLS, Bits};
 use super::clock::{self, Count, Stage};
-use super::steer::{Tried, choose, clear_of, inside_by};
-use super::tiles::{Tiles, Window};
+use super::steer::{Sight, Tried, choose, clear_of, inside_by};
+use super::tiles::Tiles;
 use super::*;
 
 /// A pass as it was cut: its points, and point by point what was read of the
@@ -45,14 +45,6 @@ const OFF_CORNERS: usize = 64;
 /// it, and how far a tile's growth reads the material round it.
 const MARGIN: f64 = 4.0;
 
-/// How many of the longest steps past the tool's reach the window holds
-/// round where a step starts.
-const WINDOW_STEPS: f64 = 3.0;
-
-/// How much bigger each way the window is made than it must be, in tool
-/// radii, so it serves many steps before it is made again.
-const WINDOW_RADII: f64 = 4.0;
-
 /// A step turned more than this, in radians, halves the next, down to the
 /// shortest; one turned less than [`STRAIGHT`] lengthens it: short steps
 /// where it turns, long where it runs straight.
@@ -84,26 +76,29 @@ pub(super) struct Clearing<'a> {
     inner: Tiles,
     /// All of `inner`, which never changes, put together once.
     whole_inner: Region,
-    /// Material still standing, less what `trail` has swept.
-    uncut: Tiles,
-    /// Fed from the cut, the material as it may stand: what has been swept
-    /// taken out drawn never past what was, so more than `uncut`, never less
-    /// than stands; what a move is vouched in air against ([`Clearing::vouched`]). None where it is not fed from the cut, or what stands as
-    /// the level starts is not known so (rest machining).
-    may_stand: Option<Tiles>,
+    /// Where the tool may be, indexed: what every step is held inside,
+    /// exactly.
+    allowed_index: Indexed,
+    /// The stock still standing, as rows of bits: cut as each step is taken.
+    bits: Bits,
+    /// The squares the stock's growth is kept by ([`Clearing::grown`]).
+    squares: Tiles,
+    /// Fed from the cut, the stock as it may stand, as bits: a cell is clear
+    /// only where the tool, on a move the path keeps, swept the whole of it,
+    /// so more than `bits`, never less than stands; what a move is vouched
+    /// in air against ([`Clearing::vouched`]). None where it is not fed from
+    /// the cut, or what stands as the level starts is not known so (rest
+    /// machining).
+    may_stand: Option<Bits>,
     /// The material worth a pass grown by the tool's radius, where the tool
-    /// may not stand ([`Clearing::situation`]), tile by tile of `uncut`, each
-    /// once worked out and until a cut comes within reach of it: growing the
+    /// may not stand ([`Clearing::situation`]), square by square, each once
+    /// worked out and until a cut comes within reach of it: growing the
     /// whole level's every time it is asked for is most of a large level's
     /// work.
     grown: Vec<Option<Region>>,
-    /// Swept since the material was last brought up to date, the last point
-    /// where the tool is.
-    trail: Vec<DVec2>,
-    trail_length: f64,
-    /// Room for the trail and the step being tried, kept from step to step.
-    trying: Vec<DVec2>,
-    window: Option<Window>,
+    /// The box round where the tool has cut since the squares within reach
+    /// of it were last told ([`Clearing::settle`]).
+    cut_since: Option<(DVec2, DVec2)>,
     passes: Vec<Pass>,
     helixes: Vec<(DVec2, f64)>,
     /// Where passes have started that cut nothing.
@@ -119,8 +114,8 @@ pub(super) struct Clearing<'a> {
     overloads: u64,
     /// Closed areas first cut a slot along their middle.
     slots: u64,
-    /// How much of the material the window holds every flush has taken out
-    /// since it was last asked ([`Clearing::taken`]).
+    /// How much stock has been taken out since it was last asked
+    /// ([`Clearing::taken`]), in square millimetres.
     taken: f64,
     /// Whether the last pass ended turning round on the spot.
     orbited: bool,
@@ -134,16 +129,6 @@ pub(super) struct Clearing<'a> {
     /// Where there was no room to go down, the room the tool's centre had:
     /// its area, widest width and middle line's length.
     no_room_room: (f64, f64, f64),
-    /// Where steps the path does not keep swept the material, a pass's end in
-    /// air or taking nothing cut off it, drawn erring outward: what they swept
-    /// is out of the material as it may stand ([`Clearing::may_stand`]) but may
-    /// still stand, so no move is vouched in air whose tool meets one
-    /// (decision 0070). Each with its box, lower and upper corner.
-    ghosts: Vec<(DVec2, DVec2, Indexed)>,
-    /// The stock as rows of bits beside the regions, and the ring it is read
-    /// on, while the trial compares them: `CAMCRAFT_TRIAL_SHADOW` is so
-    /// many cells to the tool's radius.
-    shadow: Option<(Bits, Ring)>,
 }
 
 /// What a part of a level looks like, between passes.
@@ -225,22 +210,14 @@ impl<'a> Clearing<'a> {
     pub(super) fn cut_level(
         (z, top): (f64, f64),
         allowed: &Region,
-        (uncut, inner): (&Region, Option<&Region>),
+        (stock, may_stand): (Bits, Option<Bits>),
         p: &LevelParams,
         from: Option<DVec2>,
         approach: Approach,
     ) -> Result<LevelCut, StrategyError> {
         let setup = clock::stage(Stage::Setup);
-        let mut c = Clearing::new(z, allowed, uncut, p)?;
-        if p.feed_from_cut
-            && let Some(inner) = inner
-        {
-            let reach = allowed.offset(p.radius, p.arc);
-            c.may_stand = Some(Tiles::new(
-                &inner.intersection(&reach)?,
-                TILE_RADII * p.radius,
-            )?);
-        }
+        let mut c = Clearing::new(z, allowed, stock, p)?;
+        c.may_stand = may_stand.filter(|_| p.feed_from_cut);
         c.top = top;
         drop(setup);
         c.run(from, approach)?;
@@ -275,40 +252,26 @@ impl<'a> Clearing<'a> {
     fn new(
         z: f64,
         allowed: &'a Region,
-        uncut: &Region,
+        mut bits: Bits,
         p: &'a LevelParams,
     ) -> Result<Self, StrategyError> {
         // What the tool cannot reach from where it may be, it never touches.
         let reach = allowed.offset(p.radius, p.arc);
-        let uncut = uncut.intersection(&reach)?;
-        let uncut_region = uncut.clone();
+        bits.keep_within(&reach);
         let size = TILE_RADII * p.radius;
         // Each in tiles on its own, in parallel.
-        let (room, (inner, uncut)) = rayon::join(
+        let (room, inner) = rayon::join(
             || Tiles::new(allowed, size),
             || {
-                rayon::join(
-                    || {
-                        let inner = Tiles::new(&allowed.offset(-2.0 * p.sliver, p.coarse), size)?;
-                        let whole = inner.whole()?;
-                        Ok::<_, StrategyError>((inner, whole))
-                    },
-                    || Tiles::new(&uncut, size),
-                )
+                let inner = Tiles::new(&allowed.offset(-2.0 * p.sliver, p.coarse), size)?;
+                let whole = inner.whole()?;
+                Ok::<_, StrategyError>((inner, whole))
             },
         );
         let (inner, whole_inner) = inner?;
-        let shadow = std::env::var("CAMCRAFT_TRIAL_SHADOW")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .filter(|cells| *cells >= 1.0)
-            .map(|cells| {
-                let h = p.radius / cells;
-                (Bits::of(&uncut_region, h), Ring::new(p.radius, h))
-            });
-        let uncut = uncut?;
+        let (lo, hi) = bits.bounds();
+        let squares = Tiles::empty(lo, hi, size)?;
         Ok(Self {
-            shadow,
             p,
             z,
             top: z,
@@ -316,13 +279,12 @@ impl<'a> Clearing<'a> {
             room: room?,
             inner,
             whole_inner,
-            grown: vec![None; uncut.cells.len()],
-            uncut,
+            allowed_index: Indexed::of(allowed),
+            grown: vec![None; squares.cells.len()],
+            squares,
+            bits,
             may_stand: None,
-            trail: Vec::new(),
-            trail_length: 0.0,
-            trying: Vec::new(),
-            window: None,
+            cut_since: None,
             passes: Vec::new(),
             helixes: Vec::new(),
             dead: Vec::new(),
@@ -339,7 +301,6 @@ impl<'a> Clearing<'a> {
             guards: Cell::new(Guards::default()),
             leftover: None,
             no_room_room: (0.0, 0.0, 0.0),
-            ghosts: Vec::new(),
         })
     }
 
@@ -501,8 +462,8 @@ impl<'a> Clearing<'a> {
         // how wide at its widest, where, and why it was left. A piece no
         // thicker than the stock to leave on the part's sides is the finish's
         // to take, and is told apart.
-        self.flush()?;
-        let left = self.uncut.whole()?.offset(-self.p.sliver, self.p.coarse);
+        self.settle();
+        let left = self.stock().offset(-self.p.sliver, self.p.coarse);
         let (mut widest, mut within): (Option<(DVec2, f64)>, (u64, f64)) = (None, (0, 0.0));
         self.left = 0.0;
         for piece in left.pieces() {
@@ -703,9 +664,8 @@ impl<'a> Clearing<'a> {
     /// the stretch of each, where there is one, along which the tool's whole
     /// circle, grown by how far the steering's books may be out (the swept
     /// region's arc tolerance), meets no material at the level: none of the
-    /// material as it may stand ([`Clearing::may_stand`]), none of what steps
-    /// the path does not keep swept ([`Clearing::ghosts`]), and none of the
-    /// part, which stands beyond where the tool may be, known to the job's
+    /// material as it may stand ([`Clearing::may_stand`]), which steps the
+    /// path does not keep take nothing out of, and none of the part, which stands beyond where the tool may be, known to the job's
     /// tolerance, so no nearer the edge of that than the tolerance and the
     /// slack. A way starts where a pass left the material
     /// and ends where the next meets it, so its ends are not in air; its
@@ -726,7 +686,7 @@ impl<'a> Clearing<'a> {
         if self.may_stand.is_none() {
             return Ok(Vec::new());
         }
-        self.flush()?;
+        self.settle();
         let way: Vec<DVec2> = std::iter::once(from)
             .chain(via.iter().copied())
             .chain(std::iter::once(first))
@@ -748,24 +708,19 @@ impl<'a> Clearing<'a> {
     fn air_along(&mut self, a: DVec2, b: DVec2) -> Result<AirStretch, StrategyError> {
         // Halvings that find where a leg comes clear: to a millionth of it.
         const HALVINGS: u32 = 20;
-        let Some(inner) = &self.may_stand else {
+        let Some(may) = &self.may_stand else {
             return Ok(None);
         };
         // The tool's circle grown by the slack, what the steering's books may
         // be out by: off the material as it may stand by that, and off the
-        // room's edge by that and the tolerance the room is known to.
+        // room's edge by that and the tolerance the room is known to. A cell
+        // that may stand counts wherever in it the circle comes, so by as
+        // much more as a cell's middle is from its corner.
         let slack = self.p.swept_arc;
-        let reach = self.p.radius + slack;
-        // Everything within reach of the leg, and as far again, so the
-        // windows' own edges are out of reach.
-        let grow = DVec2::splat(2.0 * reach + self.p.tolerance);
-        let (lo, hi) = (a.min(b) - grow, a.max(b) + grow);
-        let material = Indexed::of(&inner.window(lo, hi)?);
-        let room = Indexed::of(&self.room.window(lo, hi)?);
+        let reach = self.p.radius + slack + AHEAD_CELLS * may.pitch();
         let clear = |p: DVec2, q: DVec2| {
-            clear_of(&material, p, q, reach)
-                && inside_by(&room, p, q, self.p.tolerance + slack)
-                && !self.near_ghost(p, q)
+            may.count_swept(p, q, reach) == 0
+                && inside_by(&self.allowed_index, p, q, self.p.tolerance + slack)
         };
         let at = |t: f64| a.lerp(b, t);
         if !clear(at(0.5), at(0.5)) {
@@ -790,18 +745,6 @@ impl<'a> Clearing<'a> {
         let (t0, t1) = (edge(0.0), edge(1.0));
         let (p, q) = (at(t0), at(t1));
         Ok((p.distance(q) > 1e-9 && clear(p, q)).then_some([p, q]))
-    }
-    /// Whether the tool's circle along `a`–`b`, grown by the slack, could
-    /// meet what a step the path does not keep swept ([`Clearing::ghosts`]).
-    fn near_ghost(&self, a: DVec2, b: DVec2) -> bool {
-        let reach = self.p.radius + self.p.swept_arc;
-        let (lo, hi) = (
-            a.min(b) - DVec2::splat(reach),
-            a.max(b) + DVec2::splat(reach),
-        );
-        self.ghosts.iter().any(|(glo, ghi, g)| {
-            glo.cmple(hi).all() && ghi.cmpge(lo).all() && !clear_of(g, a, b, reach)
-        })
     }
 
     /// Where to start instead of `found`, the start nearest where the tool
@@ -970,8 +913,8 @@ impl<'a> Clearing<'a> {
 
     /// The level as it stands everywhere.
     fn situation_everywhere(&mut self) -> Result<Situation, StrategyError> {
-        self.flush()?;
-        let uncut = self.uncut.whole()?;
+        self.settle();
+        let uncut = self.stock();
         let (lo, hi) = self
             .allowed
             .bounds()
@@ -1006,15 +949,16 @@ impl<'a> Clearing<'a> {
         let missing: Vec<usize> = (0..self.grown.len())
             .filter(|&k| self.grown.get(k).is_some_and(Option::is_none))
             .collect();
-        let (uncut, p) = (&self.uncut, self.p);
+        let (squares, bits, p) = (&self.squares, &self.bits, self.p);
         let made: Vec<(usize, Region)> = missing
             .par_iter()
             .map(|&k| {
-                let (lo, hi) = uncut.square(k);
-                let around = uncut.window(lo - DVec2::splat(reach), hi + DVec2::splat(reach))?;
+                let (lo, hi) = squares.square(k);
+                let around =
+                    bits.region_in(lo - DVec2::splat(reach), hi + DVec2::splat(reach), p.trace);
                 // Its own, and past the tiles where it is on their edge: the
                 // material grows beyond them by the tool.
-                let (own_lo, own_hi) = uncut.square_beyond(k, reach);
+                let (own_lo, own_hi) = squares.square_beyond(k, reach);
                 let piece = around
                     .offset(-p.sliver, p.coarse)
                     .grown_loosely(p.radius + p.sliver, p.coarse, p.coarse)
@@ -1037,51 +981,80 @@ impl<'a> Clearing<'a> {
         Ok(Region::union_all(&pieces)?)
     }
 
-    /// Take `cut` out of the material, and forget the growth of every tile
+    /// Take `cut` out of the stock, and forget the growth of every square
     /// within reach of it.
-    fn cut_material(&mut self, cut: &Region) -> Result<(), StrategyError> {
+    fn cut_out(&mut self, cut: &Region) -> Result<(), StrategyError> {
         if let Some((lo, hi)) = cut.bounds() {
             let reach = DVec2::splat(self.grown_reach());
-            for k in self.uncut.within(lo - reach, hi + reach) {
+            for k in self.squares.within(lo - reach, hi + reach) {
                 if let Some(slot) = self.grown.get_mut(k) {
                     *slot = None;
                 }
             }
         }
-        if let Some((bits, _)) = &mut self.shadow {
-            bits.clear_region(cut);
-        }
-        self.uncut.subtract(cut)
-    }
-
-    /// Take what a tool sweeps along `line` out of the material as it may
-    /// stand ([`Clearing::may_stand`]), drawn never past what it sweeps: a disc a
-    /// hair narrower than the tool, erring outward by no more than that hair.
-    fn inner_cut(&mut self, line: &[DVec2]) -> Result<(), StrategyError> {
-        let e = self.p.swept_arc;
-        let r = self.p.radius - e;
-        if let Some(inner) = &mut self.may_stand
-            && line.len() >= 2
-            && r > 0.0
-        {
-            inner.subtract(&Region::around_polylines(&[line.to_vec()], r, e))?;
-        }
+        #[allow(clippy::cast_precision_loss)]
+        let area = self.bits.clear_region(cut) as f64 * self.bits.cell_area();
+        self.taken += area;
         Ok(())
     }
 
-    /// Take `cut`, made outside a pass, out of the material, and drop the
-    /// window, which no longer holds what stands.
-    fn cut_out(&mut self, cut: &Region) -> Result<(), StrategyError> {
-        self.cut_material(cut)?;
-        self.window = None;
-        Ok(())
+    /// Take what the tool sweeps from `a` to `b` out of the stock: the area
+    /// it newly takes, in square millimetres.
+    fn cut_swept(&mut self, a: DVec2, b: DVec2) -> f64 {
+        let (lo, hi) = (a.min(b), a.max(b));
+        self.cut_since = Some(match self.cut_since {
+            Some((l, h)) => (l.min(lo), h.max(hi)),
+            None => (lo, hi),
+        });
+        #[allow(clippy::cast_precision_loss)]
+        let area = self.bits.clear_swept(a, b, self.p.radius) as f64 * self.bits.cell_area();
+        self.taken += area;
+        area
+    }
+
+    /// Forget the growth of every square within reach of where the tool has
+    /// cut since this was last done.
+    fn settle(&mut self) {
+        if let Some((lo, hi)) = self.cut_since.take() {
+            let reach = DVec2::splat(self.grown_reach() + self.p.radius);
+            for k in self.squares.within(lo - reach, hi + reach) {
+                if let Some(slot) = self.grown.get_mut(k) {
+                    *slot = None;
+                }
+            }
+        }
+    }
+
+    /// The stock still standing, as a region traced from the bits: for what
+    /// asks regions of it between passes.
+    fn stock(&self) -> Region {
+        if self.bits.count() == 0 {
+            return Region::default();
+        }
+        self.bits.region(self.p.trace)
+    }
+
+    /// Take what a tool sweeps along `line` out of the stock as it may stand
+    /// ([`Clearing::may_stand`]), never past what it sweeps: each cell the
+    /// whole of which the tool, drawn a hair narrower, covers.
+    fn inner_cut(&mut self, line: &[DVec2]) {
+        if let Some(may) = &mut self.may_stand {
+            let r = self.p.radius - self.p.swept_arc - AHEAD_CELLS * may.pitch();
+            if r > 0.0 {
+                for leg in line.windows(2) {
+                    if let &[a, b] = leg {
+                        may.clear_swept(a, b, r);
+                    }
+                }
+            }
+        }
     }
 
     /// The level as it stands in a box `half` each way of `at`.
     fn situation_near(&mut self, at: DVec2, half: f64) -> Result<Situation, StrategyError> {
-        self.flush()?;
+        self.settle();
         let (lo, hi) = (at - DVec2::splat(half), at + DVec2::splat(half));
-        let uncut = self.uncut.window(lo, hi)?;
+        let uncut = self.bits.region_in(lo, hi, self.p.trace);
         let allowed = self.room.window(lo, hi)?;
         let inner = self.inner.window(lo, hi)?;
         // What lies within the tool and a margin of a point is all that is said
@@ -1442,8 +1415,8 @@ impl<'a> Clearing<'a> {
                 // Its corners on the circle: within what is swept, so the
                 // material as it may stand loses it too.
                 let d = Region::union_of(&[d])?;
-                if let Some(inner) = &mut self.may_stand {
-                    inner.subtract(&d)?;
+                if let Some(may) = &mut self.may_stand {
+                    may.clear_region(&d.offset(-AHEAD_CELLS * may.pitch(), self.p.arc));
                 }
                 self.cut_out(&d)?;
             }
@@ -1486,7 +1459,7 @@ impl<'a> Clearing<'a> {
             self.p.radius,
             self.p.swept_arc,
         ))?;
-        self.inner_cut(&way)?;
+        self.inner_cut(&way);
         Ok(Some(Entry {
             start: Start {
                 at: start,
@@ -1646,7 +1619,7 @@ impl<'a> Clearing<'a> {
             return Ok(None);
         };
         self.cut_out(&sweep)?;
-        self.inner_cut(&way)?;
+        self.inner_cut(&way);
         // Along it from where the ramp ends, its first point.
         let heading = way
             .get(1)
@@ -1688,9 +1661,9 @@ impl<'a> Clearing<'a> {
         tool: Option<DVec2>,
         side: Side,
     ) -> Result<Vec<Pass>, StrategyError> {
-        self.flush()?;
+        self.settle();
         let (r, load) = (self.p.radius, self.p.load);
-        let uncut = self.uncut.whole()?;
+        let uncut = self.stock();
         let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
         // The piece about `at`: the one it is in, or nearest, within the
         // tool's reach.
@@ -1776,9 +1749,9 @@ impl<'a> Clearing<'a> {
                     }
                     _ => Arrive::Link,
                 };
-                let widths = self.widths_along(&taken)?;
+                let widths = self.widths_along(&taken);
                 self.cut_out(&swept)?;
-                self.inner_cut(&taken)?;
+                self.inner_cut(&taken);
                 material = material.difference(&swept)?;
                 from = taken.last().copied().or(from);
                 out.push(Pass::read(arrive, taken, side, widths));
@@ -1850,53 +1823,18 @@ impl<'a> Clearing<'a> {
             .collect())
     }
 
-    /// What a step from `at` to `to` takes along itself: the area it newly
-    /// takes out of the level's record, and its length, whose ratio is the
-    /// width of its cut ([`stretched`]). The record is the window's material
-    /// less what the trail has swept since it was last folded in, ending at
-    /// `at`, and the step's own sweep is drawn as the record draws a sweep, so
-    /// what it reads is what the record will lose to it.
-    fn width_along(&self, w: &Window, at: DVec2, to: DVec2) -> Result<(f64, f64), StrategyError> {
-        let _in = clock::stage(Stage::Width);
-        let length = at.distance(to);
-        let (r, arc) = (self.p.radius, self.p.swept_arc);
-        let reach = DVec2::splat(r + 2.0 * arc);
-        let near = w
-            .uncut
-            .intersection(&Region::rectangle(at.min(to) - reach, at.max(to) + reach))?;
-        if near.is_empty() || length <= 0.0 {
-            return Ok((0.0, length));
-        }
-        // What the tool stands in at `at` it has already taken.
-        let behind: Vec<DVec2> = if self.trail.len() >= 2 {
-            self.trail.clone()
-        } else {
-            vec![at, at]
-        };
-        let fresh = near.difference(&Region::around_polylines(&[behind], r, arc))?;
-        let swept = Region::around_polylines(&[vec![at, to]], r, arc);
-        Ok((fresh.intersection(&swept)?.area(), length))
-    }
-
     /// The width along itself of each move of `way`, a way along material
-    /// narrower than the tool, as [`Clearing::width_along`] reads a step's:
-    /// the area each newly takes out of the level's record as it stands, the
-    /// moves before it taken out first, over its length, short moves read
-    /// together ([`stretched`]). Nothing for the first point, where the tool
-    /// comes to it.
-    fn widths_along(&mut self, way: &[DVec2]) -> Result<Vec<Option<f64>>, StrategyError> {
-        self.flush()?;
-        let (r, arc) = (self.p.radius, self.p.swept_arc);
+    /// narrower than the tool: the area each newly takes out of the stock,
+    /// the cells it clears counted, the moves before it taken out first,
+    /// over its length, short moves read together ([`stretched`]). Nothing
+    /// for the first point, where the tool comes to it. The way is cut as it
+    /// is read.
+    fn widths_along(&mut self, way: &[DVec2]) -> Vec<Option<f64>> {
         let mut reads = vec![None];
         let Some(&first) = way.first() else {
-            return Ok(Vec::new());
+            return Vec::new();
         };
-        let (lo, hi) = way
-            .iter()
-            .fold((first, first), |(lo, hi), &p| (lo.min(p), hi.max(p)));
-        let reach = DVec2::splat(r + 2.0 * arc);
-        let mut rest = self.uncut.window(lo - reach, hi + reach)?;
-        rest = rest.difference(&Region::around_polylines(&[vec![first, first]], r, arc))?;
+        self.cut_swept(first, first);
         for m in way.windows(2) {
             let &[a, b] = m else { continue };
             let length = a.distance(b);
@@ -1904,65 +1842,15 @@ impl<'a> Clearing<'a> {
                 reads.push(Some((0.0, 0.0)));
                 continue;
             }
-            let swept = Region::around_polylines(&[vec![a, b]], r, arc);
-            reads.push(Some((rest.intersection(&swept)?.area(), length)));
-            rest = rest.difference(&swept)?;
+            reads.push(Some((self.cut_swept(a, b), length)));
         }
-        Ok(stretched(&reads, arc))
+        stretched(&reads, self.p.joined)
     }
 
-    /// Take what the trail has swept out of the material.
-    fn flush(&mut self) -> Result<(), StrategyError> {
-        let _in = clock::stage(Stage::Flush);
-        if self.trail.len() >= 2 {
-            let last = self.trail.last().copied();
-            let lines = vec![std::mem::take(&mut self.trail)];
-            let swept = Region::around_polylines(&lines, self.p.radius, self.p.swept_arc);
-            if let Some(w) = &mut self.window {
-                let before = w.uncut.area();
-                w.uncut = w.uncut.difference(&swept)?;
-                w.uncut_index = Indexed::of(&w.uncut);
-                self.taken += (before - w.uncut.area()).max(0.0);
-            }
-            self.cut_material(&swept)?;
-            if let Some(line) = lines.first() {
-                self.inner_cut(line)?;
-            }
-            self.trail = last.into_iter().collect();
-        }
-        self.trail_length = 0.0;
-        Ok(())
-    }
-
-    /// How much of the material the window holds has been taken out since
-    /// this was last asked, by every flush, whatever asked for it.
+    /// How much stock has been taken out since this was last asked, by
+    /// whatever cut it.
     fn taken(&mut self) -> f64 {
         std::mem::take(&mut self.taken)
-    }
-
-    /// Make sure the window holds everything a step from `at` reads.
-    fn window_at(&mut self, at: DVec2) -> Result<(), StrategyError> {
-        let margin = self.p.radius + WINDOW_STEPS * self.p.longest;
-        let fits = self.window.as_ref().is_some_and(|w| {
-            at.cmpge(w.lo + DVec2::splat(margin)).all()
-                && at.cmple(w.hi - DVec2::splat(margin)).all()
-        });
-        if fits {
-            return Ok(());
-        }
-        let _in = clock::stage(Stage::Window);
-        self.flush()?;
-        let half = DVec2::splat(margin + WINDOW_RADII * self.p.radius);
-        let (lo, hi) = (at - half, at + half);
-        let uncut = self.uncut.window(lo, hi)?;
-        self.window = Some(Window {
-            lo,
-            hi,
-            uncut_index: Indexed::of(&uncut),
-            allowed_index: Indexed::of(&self.room.window(lo, hi)?),
-            uncut,
-        });
-        Ok(())
     }
 
     /// Cut one pass, from `start` heading along `dir`, with the material on
@@ -1970,15 +1858,18 @@ impl<'a> Clearing<'a> {
     /// material runs out or the next step would overload the tool. `entered`
     /// for a pass that begins where the tool went down, which may start
     /// heavily loaded. Empty where it cut nothing, or took no more than the
-    /// record's tolerance: the sliver over the length it went engaged, as the
-    /// flushes along it are judged. A pass that keeps points but takes
-    /// nothing gives as little as one that keeps none, and its start, given
-    /// up as one, is not found again. Fed from the cut, beside each point the
-    /// largest share of the chip load a tooth takes on the move to it, the
-    /// most of what is ahead of the tool going that way at its two ends and
-    /// half way: none for the first, nor for the first move, as nothing was
-    /// read where the pass starts; none at all where it is not fed from the
-    /// cut.
+    /// record's tolerance: the sliver over the length it went engaged. A pass
+    /// that keeps points but takes nothing gives as little as one that keeps
+    /// none, and its start, given up as one, is not found again. Fed from the
+    /// cut, beside each point the largest share of the chip load a tooth
+    /// takes on the move to it, the most of what is ahead of the tool going
+    /// that way at its two ends and half way: none for the first, nor for the
+    /// first move, as nothing was read where the pass starts; none at all
+    /// where it is not fed from the cut.
+    ///
+    /// Each step is cut out of the bits as it is taken, so the next reads the
+    /// stock as it then stands, and what a move takes along itself is the
+    /// cells it cleared.
     fn pass(
         &mut self,
         start: DVec2,
@@ -1986,17 +1877,16 @@ impl<'a> Clearing<'a> {
         side: Side,
         entered: bool,
     ) -> Result<Read, StrategyError> {
-        self.flush()?;
-        self.trail = vec![start];
-        self.trail_length = 0.0;
-        if let Some((bits, _)) = &mut self.shadow {
-            bits.clear_swept(start, start, self.p.radius);
-        }
+        self.settle();
+        self.taken = 0.0;
+        // Where the tool stands as the pass starts is cut.
+        self.cut_swept(start, start);
         let mut points = vec![start];
         let mut leads: Vec<Option<f64>> = vec![None];
         let mut reads: Vec<Option<(f64, f64)>> = vec![None];
-        // What the step before found where it ended: where this one starts.
-        let mut behind: Option<camcraft_geom::engagement::Engaged> = None;
+        // Whether a step before found where this one starts: nothing is read
+        // where the pass starts.
+        let mut behind = false;
         let mut at = start;
         let mut heading = dir;
         let mut step = self.p.shortest;
@@ -2010,24 +1900,30 @@ impl<'a> Clearing<'a> {
         // Going through air is the air's to end, above.
         let (mut idle, mut last_taken) = (0.0, 0);
         // How far it has gone engaged since that was last looked at, and in
-        // all.
+        // all, and how far it has gone at all since then.
         let mut since = 0.0;
         let mut went_engaged = 0.0;
+        let mut gone = 0.0;
         let mut orbit = Orbit::default();
         self.orbited = false;
-        self.taken = 0.0;
         // What it ran into, counted as it goes and told at its end; and what
         // it took out of the level, in square millimetres. Neither changes
         // the pass.
         let mut g = Guards::default();
         let mut tried = Tried::default();
         let mut took = 0.0;
+        let (band, limit, air_width) = (
+            self.p.band(),
+            self.p.wide(self.p.limit),
+            self.p.air_width(),
+        );
         while self.steps < MAX_STEPS {
             self.steps += 1;
             clock::count(Count::Steps, 1);
-            self.window_at(at)?;
-            let Some(w) = self.window.as_ref() else {
-                break;
+            let w = Sight {
+                bits: &self.bits,
+                ring: &self.p.ring,
+                allowed: &self.allowed_index,
             };
             // A step that finds no way on is halved and tried again, down to
             // the shortest, before the pass ends, as a step is halved where it
@@ -2038,8 +1934,7 @@ impl<'a> Clearing<'a> {
             // was taken a couple of millimetres a pass (decision 0062).
             let asked = step;
             let mut found = choose(
-                w,
-                (&self.trail, &mut self.trying),
+                &w,
                 at,
                 heading,
                 side,
@@ -2058,8 +1953,7 @@ impl<'a> Clearing<'a> {
                 );
                 step = (step * SHORTER).max(self.p.shortest);
                 found = choose(
-                    w,
-                    (&self.trail, &mut self.trying),
+                    &w,
                     at,
                     heading,
                     side,
@@ -2077,8 +1971,7 @@ impl<'a> Clearing<'a> {
                 let mut strict_step = asked;
                 let mut strict_tried = Tried::default();
                 let mut strict = choose(
-                    w,
-                    (&self.trail, &mut self.trying),
+                    &w,
                     at,
                     heading,
                     side,
@@ -2090,8 +1983,7 @@ impl<'a> Clearing<'a> {
                 while strict.is_none() && strict_step > self.p.shortest {
                     strict_step = (strict_step * SHORTER).max(self.p.shortest);
                     strict = choose(
-                        w,
-                        (&self.trail, &mut self.trying),
+                        &w,
                         at,
                         heading,
                         side,
@@ -2153,79 +2045,55 @@ impl<'a> Clearing<'a> {
             );
             g.hit(
                 Guard::OverTarget,
-                u64::from(chosen.load > self.p.band().2),
+                u64::from(chosen.load > band.2),
                 Some(at.extend(self.z)),
             );
             g.hit(
                 Guard::OverLimit,
-                u64::from(chosen.load > self.p.wide(self.p.limit)),
+                u64::from(chosen.load > limit),
                 Some(at.extend(self.z)),
             );
             g.hit(
                 Guard::LenientOverLimit,
-                u64::from(lenient > 0.0 && chosen.load > self.p.wide(self.p.limit)),
+                u64::from(lenient > 0.0 && chosen.load > limit),
                 Some(at.extend(self.z)),
             );
             g.largest = g.largest.max(chosen.engagement);
-            // What the move takes along itself, read once for the move taken:
-            // what its feed is held to where it is wider than the load.
-            let read = self.width_along(w, at, chosen.at)?;
-            if let Some((bits, ring)) = &mut self.shadow {
-                let reading = bits.read(ring, chosen.at, chosen.heading);
-                let cleared = bits.clear_swept(at, chosen.at, self.p.radius);
-                #[allow(clippy::cast_precision_loss)]
-                clock::compared(
-                    reading.width - chosen.load,
-                    cleared as f64 * bits.cell_area() - read.0,
-                );
-            }
             // Fed from the cut, the chip along the move: the most of what is
             // ahead of the tool going its way where it starts, half way, and
             // where it ends. Half way matters where the move is a chord of a
             // way round: between its ends it bites deeper than at them.
-            let lead = match (&behind, self.p.feed_from_cut) {
-                (Some(b), true) => {
-                    let _in = clock::stage(Stage::Lead);
-                    let mid = (at + chosen.at) * 0.5;
-                    self.trying.clear();
-                    self.trying.extend_from_slice(&self.trail);
-                    self.trying.push(mid);
-                    let half = engaged(
-                        mid,
-                        self.p.radius,
-                        &w.uncut_index,
-                        self.trying.as_slice(),
-                        self.p.radius,
-                    );
-                    let h = chosen.heading;
-                    Some(b.lead(h).max(half.lead(h)).max(chosen.engaged.lead(h)))
-                }
-                _ => None,
-            };
+            let lead = (behind && self.p.feed_from_cut).then(|| {
+                let _in = clock::stage(Stage::Lead);
+                let h = chosen.heading;
+                let from = w.bits.read(w.ring, at, h).lead;
+                let half = w.bits.read(w.ring, (at + chosen.at) * 0.5, h).lead;
+                from.max(half).max(chosen.reading.lead)
+            });
             orbit.step(heading, chosen.heading, step);
+            if chosen.load >= band.1 {
+                orbit.fed();
+            }
+            // The step that closes the circle is neither cut nor kept.
+            if orbit.closes(chosen.at, self.p.radius, self.p.shortest) {
+                self.orbited = true;
+                g.hit(Guard::Orbits, 1, Some(chosen.at.extend(self.z)));
+                break;
+            }
+            // What the move takes along itself, as it is cut: what its feed
+            // is held to where it is wider than the load.
+            let length = at.distance(chosen.at);
+            let area = self.cut_swept(at, chosen.at);
             at = chosen.at;
             heading = chosen.heading;
             points.push(at);
             leads.push(lead);
-            reads.push(Some(read));
-            if chosen.load >= self.p.band().1 {
-                orbit.fed();
-            }
-            // The step that closes the circle is neither cut nor kept.
-            if orbit.closes(at, self.p.radius, self.p.shortest) {
-                self.orbited = true;
-                g.hit(Guard::Orbits, 1, Some(at.extend(self.z)));
-                points.pop();
-                leads.pop();
-                reads.pop();
-                break;
-            }
-            behind = Some(chosen.engaged);
-            self.trail.push(at);
+            reads.push(Some((area, length)));
+            behind = true;
             orbit.mark(at);
-            self.trail_length += step;
+            gone += step;
             lenient -= step;
-            if chosen.load < self.p.wide(self.p.air) {
+            if chosen.load < air_width {
                 air += step;
                 if air > self.p.radius {
                     g.hit(Guard::AirEnds, 1, Some(at.extend(self.z)));
@@ -2257,8 +2125,9 @@ impl<'a> Clearing<'a> {
             } else {
                 step
             };
-            if self.trail_length > self.p.radius || self.trail.len() > SWEPT_AT_ONCE {
-                self.flush()?;
+            // Every radius gone, whether it is still taking anything.
+            if gone > self.p.radius {
+                gone = 0.0;
                 let taken = self.taken();
                 took += taken;
                 if taken > self.p.sliver * since {
@@ -2275,22 +2144,10 @@ impl<'a> Clearing<'a> {
                 since = 0.0;
             }
         }
-        self.flush()?;
+        self.settle();
         took += self.taken();
         // A pass that took no more than the tolerance is given up whole.
         let dropped = took <= self.p.sliver * went_engaged;
-        // The steps cut off swept the material all the same, and it may
-        // still stand anywhere they swept.
-        if self.may_stand.is_some()
-            && let Some(tail) = points
-                .get(if dropped { 0 } else { last_cut }..)
-                .filter(|t| t.len() >= 2)
-        {
-            let ghost = Region::around_polylines(&[tail.to_vec()], self.p.radius, self.p.swept_arc);
-            if let Some((lo, hi)) = ghost.bounds() {
-                self.ghosts.push((lo, hi, Indexed::of(&ghost)));
-            }
-        }
         if dropped {
             points.clear();
             leads.clear();
@@ -2299,7 +2156,13 @@ impl<'a> Clearing<'a> {
         points.truncate(last_cut + 1);
         leads.truncate(last_cut + 1);
         reads.truncate(last_cut + 1);
-        let widths = stretched(&reads, self.p.swept_arc);
+        // What the path keeps is out of the stock as it may stand; the steps
+        // cut off swept the stock all the same, and it may still stand
+        // anywhere they swept, so those are not taken out of it.
+        if points.len() >= 2 {
+            self.inner_cut(&points);
+        }
+        let widths = stretched(&reads, self.p.joined);
         if points.len() >= 2 && polyline_length(&points) < 2.0 * self.p.radius {
             g.hit(Guard::ShortPasses, 1, Some(at.extend(self.z)));
             g.short_removed += took;
