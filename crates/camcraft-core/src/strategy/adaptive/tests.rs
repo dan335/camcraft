@@ -2451,152 +2451,259 @@ fn a_move_too_short_to_read_alone_is_read_with_those_after_it() {
     assert_eq!(read(&[None, Some((0.0, 0.0))]), vec![None, None]);
 }
 
-/// How near the stock every move fed as air in `path` comes, asked of stock
-/// worked out apart from the strategy's books, as the run leaves the moves:
-/// smoothed to `smoothing` where given ([`crate::path::fit::fit_arcs`]),
-/// then each point rounded to a ten-thousandth of an inch, the coarsest a
-/// shipped post writes. The stock at a move's level is the `blocks` that
-/// stand above it, less the disc of the tool, `radius` across and flat,
-/// walked along every feeding move before it in the path, where its tip is
-/// no higher than that level (an arc as chords 0.001 short of it, the tool
-/// drawn 0.001 narrower, so the stock holds no less than stands), asked at
-/// points `pitch` apart: stock narrower than `pitch` times the square root of
-/// two may stand between them unseen. A move fed as air is a way across fed
-/// faster than `set`. The least clearance, in millimetres: how much further
-/// than the tool's radius the nearest stock stands from any such move,
-/// negative where it stands nearer; how many moves were asked, and points.
-fn air_clearance(
+/// A straight piece of a finished path: from, to, the radius of the disc it
+/// is taken to sweep, the radius it is asked about where it is fed as air,
+/// the move it is of, and whether that move is an arc.
+#[derive(Clone, Copy)]
+struct Piece {
+    a: DVec3,
+    b: DVec3,
+    sweeps: f64,
+    air: Option<f64>,
+    of: usize,
+    arc: bool,
+}
+
+/// A whole turn level at height `z` in a finished path, as a helix ends:
+/// about `centre`, `radius` from it, and how many pieces of the path there
+/// are up to its end.
+struct Turn {
+    centre: DVec2,
+    radius: f64,
+    z: f64,
+    pieces: usize,
+}
+
+/// Chords a finished arc is read as fall short of it by no more than this.
+const SAG: f64 = 1e-3;
+
+/// `path` as the run leaves it, as straight pieces: smoothed to `smoothing`
+/// where given ([`crate::path::fit::fit_arcs`]), then each point rounded to a
+/// ten-thousandth of an inch, the coarsest a shipped post writes; each feeding
+/// move taken to sweep the disc of a flat tool `radius` across, an arc as
+/// chords [`SAG`] short of it with the tool drawn that much narrower, so the
+/// stock worked out from them holds no less than stands. A way across fed
+/// faster than `set` is fed as air, and asked about at the tool's radius, an
+/// arc's chords at that and their sag, so the question errs toward finding
+/// stock. With the whole turns it makes level.
+fn finished(
     path: &Toolpath,
     set: f64,
-    blocks: &[(DVec2, DVec2, f64)],
     radius: f64,
     smoothing: Option<f64>,
-    pitch: f64,
-) -> (f64, usize, u64) {
+) -> (Vec<Piece>, Vec<Turn>) {
     use crate::path::toolpath::MoveKind;
-    const SHORT: f64 = 1e-3;
     const GRID: f64 = 0.00254;
-    const BAND: f64 = 0.5;
     let smoothed = match smoothing {
         Some(t) => crate::path::fit::fit_arcs(path, t).unwrap().0,
         None => path.clone(),
     };
-    let posted = |p: DVec3| dvec3((p.x / GRID).round() * GRID, (p.y / GRID).round() * GRID, p.z);
-    let moves = smoothed.moves();
-    let Some(first) = moves.first() else {
-        return (f64::INFINITY, 0, 0);
+    let posted = |p: DVec3| {
+        dvec3(
+            (p.x / GRID).round() * GRID,
+            (p.y / GRID).round() * GRID,
+            p.z,
+        )
     };
-    // Straight pieces, each with the tool's radius it sweeps and whether it
-    // is fed as air.
-    let mut pieces: Vec<(DVec3, DVec3, f64, bool)> = Vec::new();
+    let moves = smoothed.moves();
+    let (mut pieces, mut turns) = (Vec::new(), Vec::new());
+    let Some(first) = moves.first() else {
+        return (pieces, turns);
+    };
     let mut from = posted(first.to);
-    for m in &moves[1..] {
+    for (of, m) in moves.iter().enumerate().skip(1) {
         let to = posted(m.to);
         let sweeps = m.feed.is_some()
             && !matches!(m.role, MoveRole::Rapid | MoveRole::Link | MoveRole::Retract);
+        let air = m.role == MoveRole::Transition && m.feed.is_some_and(|f| f > set * (1.0 + 1e-9));
         if sweeps {
             match m.kind {
-                MoveKind::Linear => {
-                    let air = m.role == MoveRole::Transition
-                        && m.feed.is_some_and(|f| f > set * (1.0 + 1e-9));
-                    pieces.push((from, to, radius, air));
-                }
-                MoveKind::Arc(_) => {
+                MoveKind::Linear => pieces.push(Piece {
+                    a: from,
+                    b: to,
+                    sweeps: radius,
+                    air: air.then_some(radius),
+                    of,
+                    arc: false,
+                }),
+                MoveKind::Arc(arc) => {
                     let mut at = from;
-                    for p in m.chords(from, SHORT) {
+                    for p in m.chords(from, SAG) {
                         let p = posted(p);
-                        pieces.push((at, p, radius - SHORT, false));
+                        pieces.push(Piece {
+                            a: at,
+                            b: p,
+                            sweeps: radius - SAG,
+                            air: air.then_some(radius + SAG),
+                            of,
+                            arc: true,
+                        });
                         at = p;
+                    }
+                    if (arc.sweep.abs() - TAU).abs() < 1e-6 && (to.z - from.z).abs() < 1e-9 {
+                        let centre = arc.centre.truncate();
+                        turns.push(Turn {
+                            centre,
+                            radius: to.truncate().distance(centre),
+                            z: to.z,
+                            pieces: pieces.len(),
+                        });
                     }
                 }
             }
         }
         from = to;
     }
+    (pieces, turns)
+}
+
+/// The points `pitch` apart between `lo` and `hi` that `within` keeps where
+/// stock stands at height `z` after `pieces`: in one of the `blocks` that
+/// stands above it, and not within the disc a piece sweeps where its tip is
+/// no higher than `z`. Stock narrower than `pitch` times the square root of
+/// two may stand between them unseen.
+fn standing(
+    pieces: &[Piece],
+    blocks: &[(DVec2, DVec2, f64)],
+    z: f64,
+    (lo, hi): (DVec2, DVec2),
+    pitch: f64,
+    within: impl Fn(DVec2) -> bool,
+) -> Vec<DVec2> {
     let near = |p: DVec2, a: DVec2, b: DVec2| camcraft_geom::mesh::distance_to_segment(p, a, b);
-    let (mut least, mut asked, mut points) = (f64::INFINITY, 0, 0_u64);
-    for (i, &(a, b, _, air)) in pieces.iter().enumerate() {
-        if !air {
+    let nx = ((hi.x - lo.x) / pitch).ceil() as usize + 1;
+    let ny = ((hi.y - lo.y) / pitch).ceil() as usize + 1;
+    let at = |i: usize, j: usize| lo + dvec2(i as f64, j as f64) * pitch;
+    let mut up = vec![false; nx * ny];
+    for j in 0..ny {
+        for k in 0..nx {
+            let p = at(k, j);
+            up[j * nx + k] = within(p)
+                && blocks
+                    .iter()
+                    .any(|&(l, h, top)| top > z + 1e-9 && p.cmpge(l).all() && p.cmple(h).all());
+        }
+    }
+    for piece in pieces {
+        let (p, q, r) = (piece.a, piece.b, piece.sweeps);
+        // The part of it whose tip is no higher than the level.
+        let (lowest, highest) = (p.z.min(q.z), p.z.max(q.z));
+        if lowest > z + 1e-9 {
             continue;
         }
-        assert!((a.z - b.z).abs() < 1e-9, "a move fed as air at one level: {a} {b}");
-        asked += 1;
-        let z = a.z;
-        let (a2, b2) = (a.truncate(), b.truncate());
-        let reach = radius + BAND;
-        let lo = a2.min(b2) - DVec2::splat(reach);
-        let hi = a2.max(b2) + DVec2::splat(reach);
-        let nx = ((hi.x - lo.x) / pitch).ceil() as usize + 1;
-        let ny = ((hi.y - lo.y) / pitch).ceil() as usize + 1;
-        let at = |i: usize, j: usize| lo + dvec2(i as f64, j as f64) * pitch;
-        // Standing to begin with: within reach of the move, in a block that
-        // stands above its level.
-        let mut standing = vec![false; nx * ny];
-        for j in 0..ny {
-            for k in 0..nx {
-                let p = at(k, j);
-                standing[j * nx + k] = near(p, a2, b2) < reach
-                    && blocks
-                        .iter()
-                        .any(|&(l, h, top)| top > z + 1e-9 && p.cmpge(l).all() && p.cmple(h).all());
-            }
-        }
-        // Less what every feeding move before it swept at its level.
-        for &(p, q, r, _) in &pieces[..i] {
-            // The part of it whose tip is no higher than the level.
-            let (lowest, highest) = (p.z.min(q.z), p.z.max(q.z));
-            if lowest > z + 1e-9 {
-                continue;
-            }
-            let (p, q) = if highest <= z + 1e-9 {
-                (p.truncate(), q.truncate())
+        let (p, q) = if highest <= z + 1e-9 {
+            (p.truncate(), q.truncate())
+        } else {
+            let t = (z + 1e-9 - p.z) / (q.z - p.z);
+            let cut = p.lerp(q, t).truncate();
+            if p.z <= q.z {
+                (p.truncate(), cut)
             } else {
-                let t = (z + 1e-9 - p.z) / (q.z - p.z);
-                let cut = p.lerp(q, t).truncate();
-                if p.z <= q.z { (p.truncate(), cut) } else { (cut, q.truncate()) }
-            };
-            let (l, h) = (p.min(q) - DVec2::splat(r), p.max(q) + DVec2::splat(r));
-            if l.x > hi.x || l.y > hi.y || h.x < lo.x || h.y < lo.y {
-                continue;
+                (cut, q.truncate())
             }
-            let k0 = ((l.x - lo.x) / pitch).floor().max(0.0) as usize;
-            let j0 = ((l.y - lo.y) / pitch).floor().max(0.0) as usize;
-            let k1 = (((h.x - lo.x) / pitch).ceil().max(0.0) as usize + 1).min(nx);
-            let j1 = (((h.y - lo.y) / pitch).ceil().max(0.0) as usize + 1).min(ny);
-            for j in j0..j1 {
-                for k in k0..k1 {
-                    let s = &mut standing[j * nx + k];
-                    if *s && near(at(k, j), p, q) < r {
-                        *s = false;
-                    }
-                }
-            }
+        };
+        let (l, h) = (p.min(q) - DVec2::splat(r), p.max(q) + DVec2::splat(r));
+        if l.x > hi.x || l.y > hi.y || h.x < lo.x || h.y < lo.y {
+            continue;
         }
-        for j in 0..ny {
-            for k in 0..nx {
-                if standing[j * nx + k] {
-                    points += 1;
-                    least = least.min(near(at(k, j), a2, b2) - radius);
+        let k0 = ((l.x - lo.x) / pitch).floor().max(0.0) as usize;
+        let j0 = ((l.y - lo.y) / pitch).floor().max(0.0) as usize;
+        let k1 = (((h.x - lo.x) / pitch).ceil().max(0.0) as usize + 1).min(nx);
+        let j1 = (((h.y - lo.y) / pitch).ceil().max(0.0) as usize + 1).min(ny);
+        for j in j0..j1 {
+            for k in k0..k1 {
+                let s = &mut up[j * nx + k];
+                if *s && near(at(k, j), p, q) < r {
+                    *s = false;
                 }
             }
         }
     }
-    (least, asked, points)
+    (0..ny)
+        .flat_map(|j| (0..nx).map(move |k| (k, j)))
+        .filter(|&(k, j)| up[j * nx + k])
+        .map(|(k, j)| at(k, j))
+        .collect()
+}
+
+/// What [`air_clearance`] found.
+#[derive(Debug)]
+struct AirClearance {
+    /// How much further than the radius asked the nearest stock stands
+    /// from any move fed as air, in millimetres: negative where nearer.
+    least: f64,
+    /// The moves fed as air asked, and of them the arcs.
+    moves: usize,
+    arcs: usize,
+    /// The points of stock found within the band past the radius asked.
+    points: usize,
+}
+
+/// How near the stock every move fed as air among `pieces` comes, asked of
+/// stock worked out from the moves before it alone ([`standing`]), points
+/// `pitch` apart, up to `band` past the radius each is asked about.
+fn air_clearance(
+    pieces: &[Piece],
+    blocks: &[(DVec2, DVec2, f64)],
+    pitch: f64,
+    band: f64,
+) -> AirClearance {
+    let near = |p: DVec2, a: DVec2, b: DVec2| camcraft_geom::mesh::distance_to_segment(p, a, b);
+    let mut found = AirClearance {
+        least: f64::INFINITY,
+        moves: 0,
+        arcs: 0,
+        points: 0,
+    };
+    let mut last = None;
+    for (i, piece) in pieces.iter().enumerate() {
+        let Some(ask) = piece.air else {
+            continue;
+        };
+        let (a, b) = (piece.a, piece.b);
+        assert!(
+            (a.z - b.z).abs() < 1e-9,
+            "a move fed as air at one level: {a} {b}"
+        );
+        if last != Some(piece.of) {
+            found.moves += 1;
+            found.arcs += usize::from(piece.arc);
+            last = Some(piece.of);
+        }
+        let (a2, b2) = (a.truncate(), b.truncate());
+        let reach = ask + band;
+        let box_ = (
+            a2.min(b2) - DVec2::splat(reach),
+            a2.max(b2) + DVec2::splat(reach),
+        );
+        let up = standing(&pieces[..i], blocks, a.z, box_, pitch, |p| {
+            near(p, a2, b2) < reach
+        });
+        found.points += up.len();
+        for p in up {
+            found.least = found.least.min(near(p, a2, b2) - ask);
+        }
+    }
+    found
 }
 
 /// Fed from the cut, no move fed as air comes within the tool's radius of
 /// stock, as the run leaves the moves, smoothed to ten times the job's
 /// tolerance and not smoothed, asked of stock worked out from the finished
-/// moves alone ([`air_clearance`]): round a block standing in the stock,
-/// with ways across past what each level has still to cut; and two drafted
-/// pockets entered down helixes wider than the tool, each with the core its
-/// helix leaves, cut a level at a time with fine levels and flats between
-/// them over what the levels below cleared.
+/// moves alone ([`air_clearance`]), arcs smoothing made of them included:
+/// round a block standing in the stock, with ways across past what each
+/// level has still to cut; and two drafted pockets entered down helixes
+/// wider than the tool, cut a level at a time with fine levels between them
+/// over what the levels below cleared, each core a helix leaves standing
+/// after it and gone by the end; and a round boss, whose ways across
+/// smoothing makes arcs of.
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn no_move_fed_as_air_comes_near_the_stock() {
     let tolerance = params().tolerance;
     let pitch = 0.01;
+    // For the cores, 1.5 mm in radius: fine enough to see one by far.
+    const CORE_PITCH: f64 = 0.03;
     // What was roughed, how, and the blocks it was roughed from.
     struct Case {
         name: &'static str,
@@ -2661,7 +2768,33 @@ fn no_move_fed_as_air_comes_near_the_stock() {
                 smoothing,
             });
         }
+        // A round boss, the ways across kept a millimetre clear of the stock:
+        // whole legs of one round the boss are in air one after another, and
+        // smoothing joins them into arcs.
+        {
+            let (lo, hi) = (dvec2(0.0, 0.0), dvec2(50.0, 50.0));
+            let mesh = surface(lo, hi, 120, |p| {
+                profile(
+                    p.distance(dvec2(25.0, 25.0)),
+                    &[(0.0, 0.0), (12.0, 0.0), (13.0, -8.0)],
+                )
+            });
+            let mut p = params();
+            p.feed_from_cut = true;
+            p.machine = Some(router(4000.0));
+            p.smoothing = smoothing;
+            p.stay_down_clearance = 1.0;
+            let (path, _) = rough_fine(&mesh, lo, hi, &p);
+            cases.push(Case {
+                name: "a round boss",
+                path,
+                set: p.feed,
+                blocks: vec![(lo, hi, 0.0)],
+                smoothing,
+            });
+        }
     }
+    let band = 0.5;
     for Case {
         name,
         path,
@@ -2670,13 +2803,60 @@ fn no_move_fed_as_air_comes_near_the_stock() {
         smoothing,
     } in &cases
     {
-        let (least, asked, points) = air_clearance(path, *set, blocks, R, *smoothing, pitch);
+        let (pieces, turns) = finished(path, *set, R, *smoothing);
+        let found = air_clearance(&pieces, blocks, pitch, band);
         eprintln!(
-            "{name}, smoothed to {smoothing:?}: {asked} move(s) fed as air, {points} point(s) of \
-             stock within {:.2} mm of them, the nearest {least:.4} mm past the tool's radius",
-            R + 0.5
+            "{name}, smoothed to {smoothing:?}: {} move(s) fed as air, {} of them arcs, {} point(s) \
+             of stock within {band} mm past the radius asked, the nearest {:.4} mm past it",
+            found.moves, found.arcs, found.points, found.least
         );
-        assert!(asked > 0, "{name}: nothing fed as air");
-        assert!(least >= 0.0, "{name}, smoothed to {smoothing:?}: stock {least} mm inside the tool");
+        assert!(found.moves > 0, "{name}: nothing fed as air");
+        assert!(
+            found.points > 0,
+            "{name}: no stock near any move fed as air: {found:?}"
+        );
+        assert!(
+            found.least >= 0.0,
+            "{name}, smoothed to {smoothing:?}: stock {} mm inside the tool",
+            found.least
+        );
+        if name.contains("round boss") && smoothing.is_some() {
+            assert!(found.arcs > 0, "{name}: no arc fed as air: {found:?}");
+        }
+        // Each helix's last turn, level all round: just after it the core of
+        // one wider than the tool stands, and by the end nothing stands
+        // within the ring it swept, the core included.
+        let mut cores = 0;
+        for t in &turns {
+            let ring = t.radius + R - 2.0 * CORE_PITCH;
+            let within = |k: usize| {
+                standing(
+                    &pieces[..k],
+                    blocks,
+                    t.z,
+                    (t.centre - DVec2::splat(ring), t.centre + DVec2::splat(ring)),
+                    CORE_PITCH,
+                    |p| p.distance(t.centre) < ring,
+                )
+                .len()
+            };
+            if t.radius > R + 0.5 {
+                assert!(within(t.pieces) > 0, "{name}: no core at {}", t.centre);
+                cores += 1;
+            }
+            let left = within(pieces.len());
+            assert_eq!(
+                left, 0,
+                "{name}: points standing in the helix at {} {}",
+                t.centre, t.z
+            );
+        }
+        eprintln!(
+            "{name}: {} helix(es), {cores} of them left a core, all gone by the end",
+            turns.len()
+        );
+        if name.contains("pockets") {
+            assert!(cores >= 2, "{name}: {cores} core(s)");
+        }
     }
 }
