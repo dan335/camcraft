@@ -12,289 +12,18 @@
 //!
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 
-use super::tests::{
-    FLOOR, FLOOR_EDGES, HOLE_WALL, OUTLINE, RIM, flush_stock, picks_at, slotted_block, vbit, vee,
-};
-use super::tests_bowl::bowl;
-use super::tests_grain_finish::job as grain_job;
-use super::tests_surfaces::{on_ridges, ridges};
 use super::*;
-use crate::job::{
-    Entry, FeedOptimization, FixtureDef, Height, HeightRef, Holder, HolderClearance, HolderMode,
-    HolderSegment, Leads, Linking, Retraction, StockSpec, Tabs, ToolKind,
-};
 use crate::path::toolpath::MoveRole;
-use crate::testing::JOB;
+use cases::{LATER, STRATEGIES, case, offered};
 
-/// What a case is cut out of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum On {
-    /// A plate with two ridges on it, a clamp between them at its far end.
-    Ridges,
-    /// A block with a slot in its top.
-    Slotted,
-    /// A plate with a hole through it.
-    Plate,
-    /// That plate in a sheet, cut out of it, the layout's tabs holding it.
-    Sheet,
-    /// A bowl, its floor 10 mm below its rim.
-    Bowl,
+/// The cases, which camcraft-session's tests of what is kept read too.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod cases {
+    use crate as cc;
+    include!("views_cases.rs");
 }
-
-impl On {
-    fn body(self) -> Body {
-        match self {
-            On::Ridges => ridges(),
-            On::Slotted => slotted_block(),
-            On::Plate | On::Sheet => Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48)),
-            On::Bowl => bowl(),
-        }
-    }
-
-    /// The name its job gives the model.
-    fn model(self) -> &'static str {
-        match self {
-            On::Bowl => "bowl",
-            On::Ridges | On::Slotted | On::Plate | On::Sheet => "dome",
-        }
-    }
-}
-
-/// `JOB`'s tool `name` made `diameter` across, with a shank 4 mm wider than
-/// it from `flutes` up and a holder 30 mm across 20 mm above its tip: so
-/// that, with flutes shorter than the ridges are high, how the rest of the
-/// tool is kept clear changes where it can go.
-fn held(job: &Job, name: &str, flutes: f64) -> ToolSpec {
-    let tool = &job.tools[name];
-    ToolSpec {
-        flute_length: Some(flutes),
-        shoulder_length: Some(flutes),
-        shank_diameter: Some(tool.diameter + 4.0),
-        stickout: Some(20.0),
-        holder: Some(Holder {
-            name: "test holder".into(),
-            segments: vec![HolderSegment::cylinder(30.0, 20.0)],
-        }),
-        ..tool.clone()
-    }
-}
-
-/// The job a case of `strategy` runs, and what it is cut out of: one
-/// operation of the strategy, set up as that strategy's own tests set it up.
-fn case(strategy: &str) -> (On, Job) {
-    let on = match strategy {
-        "slot" | "engrave" | "trace" | "chamfer-2d" | "pocket" | "adaptive-2d" => On::Slotted,
-        "drill" | "bore" | "circular" | "thread" => On::Plate,
-        "profile" => On::Sheet,
-        crate::job::GRAIN_FINISH => On::Bowl,
-        _ => On::Ridges,
-    };
-    let body = on.body();
-    if on == On::Bowl {
-        // The grain finish lays its lines along the stock's grain over a
-        // part ringed round its middle, and refuses any other: its own
-        // tests' bowl, the ball's flutes shorter than the bowl is deep.
-        let mut job = grain_job(r#"material = { kind = "hardwood", grain = "y" }"#);
-        let tool = held(&job, "ball", 3.0);
-        job.tools.insert("ball".into(), tool);
-        return (on, job);
-    }
-    if on == On::Ridges {
-        // The ridges all machined, with the 4 mm ball; those that clear,
-        // and a flat finish, with the 6 mm flat. Each tool's flutes are
-        // shorter than the ridges are high, and a clamp stands between them.
-        let mut job = on_ridges(strategy, false);
-        for name in ["rough", "finish"] {
-            let tool = held(&job, name, 0.8);
-            job.tools.insert(name.into(), tool);
-        }
-        job.setups[0].fixtures.push(
-            toml::from_str::<FixtureDef>(
-                "name = \"clamp\"\nshape = \"box\"\nsize = [3.0, 3.0]\n\
-                 x = { from = \"at\", coordinate = 0.0 }\ny = { from = \"max\", offset = -2.0 }\n\
-                 top = { ref = \"stock-top\", offset = 3.0 }\nclearance = 1.0\n",
-            )
-            .unwrap(),
-        );
-        let op = &mut job.setups[0].operations[0];
-        if matches!(strategy, "flat" | "pocket-clearing" | "adaptive" | "face") {
-            op.tool = Some("rough".into());
-            op.passes.stepdown = Some(1.0);
-            op.passes.stepover = 2.5;
-        }
-        // Those that go down by levels, a stepdown apart.
-        if matches!(strategy, "contour" | "ramp") {
-            op.passes.stepdown = Some(1.0);
-        }
-        return (on, job);
-    }
-    let mut job: Job = if strategy == "chamfer-2d" {
-        flush_stock()
-    } else {
-        toml::from_str(JOB).unwrap()
-    };
-    job.setups[0].operations.clear();
-    let small = ToolSpec {
-        diameter: 4.0,
-        ..job.tools["rough"].clone()
-    };
-    job.tools.insert("small".into(), small);
-    job.tools.insert("vee".into(), vee());
-    job.tools.insert("vbit".into(), vbit());
-    job.tools.insert(
-        "drill".into(),
-        toml::from_str::<ToolSpec>("kind = \"drill\"\ndiameter = 8.0\nnumber = 3\n").unwrap(),
-    );
-    job.tools.insert(
-        "mill".into(),
-        ToolSpec {
-            kind: ToolKind::ThreadMill,
-            diameter: 5.0,
-            pitch: Some(1.0),
-            number: 4,
-            flute_length: Some(1.0),
-            shoulder_length: Some(8.0),
-            shank_diameter: Some(6.0),
-            ..ToolSpec::default()
-        },
-    );
-    let mut op = Operation::new("op", StrategySpec::named(strategy).unwrap());
-    op.passes.feed = 1200.0;
-    let (tool, faces, edges): (&str, &[[f64; 3]], &[[f64; 3]]) = match strategy {
-        "slot" => ("rough", &[], &FLOOR_EDGES),
-        "engrave" => ("vee", &[], &RIM),
-        "trace" | "chamfer-2d" => ("vbit", &[], &OUTLINE),
-        "pocket" | "adaptive-2d" => ("small", &[FLOOR], &[]),
-        "drill" => ("drill", &[], &[[4.0, 0.0, 5.0]]),
-        "bore" | "circular" => ("rough", &[HOLE_WALL], &[]),
-        "thread" => ("mill", &[HOLE_WALL], &[]),
-        _ => ("rough", &[], &[]),
-    };
-    op.tool = Some(tool.into());
-    op.selection = picks_at(&body, faces, edges);
-    match &mut op.strategy {
-        StrategySpec::Trace { axial_offset, .. } => *axial_offset = -0.5,
-        StrategySpec::Chamfer2d {
-            width, clearance, ..
-        } => (*width, *clearance) = (1.0, 0.6),
-        StrategySpec::Thread {
-            pitch,
-            pitch_diameter_offset,
-            ..
-        } => (*pitch, *pitch_diameter_offset) = (1.0, 0.4),
-        _ => {}
-    }
-    match strategy {
-        "bore" | "circular" => op.passes.stepover = 5.7,
-        "pocket" | "adaptive-2d" => op.passes.stepdown = Some(2.0),
-        "profile" => {
-            op.passes.stepdown = Some(2.0);
-            job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
-                models: vec![],
-                margin: [10.0, 10.0, 0.0],
-                below: 0.0,
-            };
-            job.layouts[0].tabs = Some(
-                toml::from_str::<Tabs>("width = 4.0\nheight = 2.0\nspacing = 30.0\n").unwrap(),
-            );
-        }
-        _ => {}
-    }
-    job.setups[0].operations.push(op);
-    (on, job)
-}
-
-/// A setting that first reaches a stage after the strategy's own paths, set
-/// well away from its default ([`Operation::seen_by`]).
-type Later = (&'static str, fn(&mut Operation));
-
-/// The first of `choices` that is not `now`.
-fn other<T: PartialEq + Copy>(now: T, choices: &[T]) -> T {
-    *choices.iter().find(|c| **c != now).unwrap()
-}
-
-/// The entries an operation can be asked to go into material by, the one it
-/// has first where it has one.
-const ENTRIES: [Option<Entry>; 3] = [Some(Entry::Ramp), Some(Entry::Plunge), Some(Entry::Helix)];
-
-/// Every setting the views leave out of a stage before the last, each set
-/// otherwise than the new operation of its strategy has it.
-const LATER: [Later; 16] = [
-    ("smoothing", |op| {
-        op.passes.smoothing = true;
-        op.passes.smoothing_tolerance = Some(0.03);
-    }),
-    ("feed optimization", |op| {
-        op.passes.feed_optimization = Some(FeedOptimization {
-            max_directional_change: 25.0,
-            reduced_feed_radius: Some(2.5),
-            reduced_feed_distance: Some(1.5),
-            reduced_feed: Some(400.0),
-            only_inner_corners: false,
-        });
-    }),
-    ("order", |op| {
-        op.linking.reorder = !Linking::default().reorder
-    }),
-    ("reverse", |op| {
-        op.linking.allow_reverse = !Linking::default().allow_reverse;
-    }),
-    ("clearance height", |op| {
-        op.heights.clearance = Height {
-            reference: HeightRef::StockTop,
-            offset: 17.0,
-        };
-    }),
-    ("retract height", |op| {
-        op.heights.retract = Height {
-            reference: HeightRef::StockTop,
-            offset: 4.5,
-        };
-    }),
-    ("retraction", |op| {
-        op.linking.retraction = other(
-            op.linking.retraction,
-            &[Retraction::Full, Retraction::Minimum],
-        );
-    }),
-    ("lead radius", |op| op.linking.lead_radius = Some(1.7)),
-    ("leads", |op| {
-        op.linking.leads = Some(Leads {
-            radius: Some(1.3),
-            sweep: 60.0,
-            straight: Some(0.6),
-            vertical: Some(0.9),
-        });
-    }),
-    ("entry, the first other", |op| {
-        op.linking.entry = other(op.linking.entry, &ENTRIES);
-    }),
-    ("entry, the second other", |op| {
-        let first = other(op.linking.entry, &ENTRIES);
-        let rest: Vec<_> = ENTRIES.into_iter().filter(|e| *e != first).collect();
-        op.linking.entry = other(op.linking.entry, &rest);
-    }),
-    ("ramp angle", |op| op.linking.ramp_angle = 7.0),
-    ("helix diameter", |op| op.linking.helix_diameter = Some(2.6)),
-    ("ramp stepdown", |op| op.linking.ramp_stepdown = Some(0.4)),
-    ("holder trimmed", |op| {
-        op.passes.holder = HolderClearance {
-            mode: HolderMode::Trim,
-            shank_clearance: 0.8,
-            holder_clearance: 2.5,
-        };
-    }),
-    ("holder pulled away", |op| {
-        op.passes.holder = HolderClearance {
-            mode: HolderMode::PullAway,
-            shank_clearance: 1.2,
-            holder_clearance: 3.0,
-        };
-    }),
-];
 
 /// Each operation's moves as `job`, cut out of `body`, makes them, every
 /// one as its debug text has it, so that the bits of every number count;
@@ -337,7 +66,7 @@ fn programs(
 
 /// `job` makes the same program through the stages as with every stage
 /// given everything, `what` saying which settings it was given.
-fn alike(job: &Job, body: (&str, &Body), what: &str) {
+fn alike(job: &Job, body: (&str, &Body), what: &str) -> Programs {
     let staged = programs(job, body, false).unwrap_or_else(|e| panic!("{what}: {e}"));
     let whole = programs(job, body, true).unwrap_or_else(|e| panic!("{what}: {e}"));
     assert_eq!(staged.len(), whole.len(), "{what}: how many operations");
@@ -355,23 +84,33 @@ fn alike(job: &Job, body: (&str, &Body), what: &str) {
             b.get(from..(at + 160).min(b.len())).unwrap_or(""),
         );
     }
+    staged
 }
+
+/// Each operation's moves as their debug text has them, and how many feed.
+type Programs = Vec<(String, usize)>;
 
 /// The test of strategy `strategy`: its program as it is, with each later
 /// setting alone, and with every one of them, is the program made without
-/// views. As it is, it must cut, or the test would hold nothing.
+/// views. As it is, it must feed, every one of the settings together must
+/// move it, and each setting [`MOVES`] says moves it must, or the test would
+/// hold nothing: a setting that moves no program holds no stage to its
+/// view. What each setting moved is printed, a line for the strategy.
 fn holds(strategy: &str) {
     let (on, job) = case(strategy);
     let made = on.body();
     let body = (on.model(), &made);
-    let base = programs(&job, body, false).unwrap_or_else(|e| panic!("{strategy}: {e}"));
+    let base = alike(&job, body, &format!("{strategy} as it is"));
     assert!(
         base.iter().all(|(_, feeds)| *feeds > 0),
         "{strategy} feeds nowhere as it is"
     );
-    alike(&job, body, &format!("{strategy} as it is"));
     let mut all = job.clone();
+    let mut moved = Vec::new();
     for (name, set) in LATER {
+        if !offered(name, &job.setups[0].operations[0]) {
+            continue;
+        }
         let mut one = job.clone();
         let before = format!("{:?}", one.setups[0].operations[0]);
         set(&mut one.setups[0].operations[0]);
@@ -380,10 +119,252 @@ fn holds(strategy: &str) {
             before,
             "{strategy}: {name} is a new operation's"
         );
-        alike(&one, body, &format!("{strategy} with {name}"));
+        if alike(&one, body, &format!("{strategy} with {name}")) != base {
+            moved.push(name);
+        }
         set(&mut all.setups[0].operations[0]);
     }
-    alike(&all, body, &format!("{strategy} with every one"));
+    let every = alike(&all, body, &format!("{strategy} with every one"));
+    eprintln!(
+        "moved {strategy}: {}",
+        LATER
+            .iter()
+            .map(|(name, _)| format!(
+                "{name} {}",
+                if !offered(name, &job.setups[0].operations[0]) {
+                    "not offered"
+                } else if moved.contains(name) {
+                    "yes"
+                } else {
+                    "no"
+                }
+            ))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    assert!(
+        every != base,
+        "{strategy}: every setting together moves nothing"
+    );
+    for (name, strategies) in MOVES {
+        assert!(
+            !strategies.contains(&strategy) || moved.contains(&name),
+            "{strategy}: {name} moves nothing"
+        );
+    }
+}
+
+/// For each setting in [`LATER`], the strategies whose program it moves in
+/// their case here, as a run of these tests found them (2026-12-21). Where a
+/// strategy is not named, the setting moved nothing of its program: most
+/// often as no stage of its reads it (the leads, but for those whose own
+/// passes have leads; how it goes into material, where it goes into none),
+/// or as the case gives it nothing to change (the order of a single pass).
+const MOVES: [(&str, &[&str]); 16] = [
+    (
+        "smoothing",
+        &[
+            "3d-spiral",
+            "adaptive",
+            "adaptive-2d",
+            "chamfer-2d",
+            "contour",
+            "engrave",
+            "face",
+            "flat",
+            "grain-finish",
+            "morph",
+            "morphed-spiral",
+            "parallel",
+            "pencil",
+            "pocket-clearing",
+            "profile",
+            "project",
+            "radial",
+            "ramp",
+            "scallop",
+            "slot",
+            "spiral",
+            "trace",
+        ],
+    ),
+    (
+        "feed optimization",
+        &[
+            "chamfer-2d",
+            "face",
+            "flat",
+            "morphed-spiral",
+            "parallel",
+            "pocket",
+            "pocket-clearing",
+            "profile",
+            "radial",
+            "scallop",
+            "spiral",
+            "trace",
+        ],
+    ),
+    ("order", &["morphed-spiral", "parallel", "radial", "spiral"]),
+    ("reverse", &["morphed-spiral", "scallop", "spiral"]),
+    (
+        "clearance height",
+        &[
+            "3d-spiral",
+            "adaptive",
+            "adaptive-2d",
+            "bore",
+            "chamfer-2d",
+            "circular",
+            "contour",
+            "drill",
+            "engrave",
+            "face",
+            "flat",
+            "grain-finish",
+            "morph",
+            "morphed-spiral",
+            "parallel",
+            "pencil",
+            "pocket",
+            "pocket-clearing",
+            "profile",
+            "project",
+            "radial",
+            "ramp",
+            "scallop",
+            "slot",
+            "spiral",
+            "thread",
+            "trace",
+        ],
+    ),
+    ("retract height", &["engrave", "thread"]),
+    (
+        "retraction",
+        &[
+            "3d-spiral",
+            "adaptive",
+            "adaptive-2d",
+            "bore",
+            "circular",
+            "contour",
+            "drill",
+            "engrave",
+            "face",
+            "grain-finish",
+            "morphed-spiral",
+            "parallel",
+            "pencil",
+            "pocket",
+            "pocket-clearing",
+            "profile",
+            "project",
+            "radial",
+            "ramp",
+            "scallop",
+            "slot",
+            "spiral",
+            "thread",
+        ],
+    ),
+    (
+        "lead radius",
+        &[
+            "3d-spiral",
+            "grain-finish",
+            "morph",
+            "morphed-spiral",
+            "parallel",
+            "project",
+            "radial",
+            "spiral",
+        ],
+    ),
+    ("leads", &["bore", "circular", "profile", "thread"]),
+    ("entry, the first other", &["profile"]),
+    (
+        "entry, the second other",
+        &["adaptive", "adaptive-2d", "pocket-clearing", "profile"],
+    ),
+    (
+        "ramp angle",
+        &[
+            "adaptive",
+            "adaptive-2d",
+            "face",
+            "pocket",
+            "pocket-clearing",
+        ],
+    ),
+    (
+        "helix diameter",
+        &["adaptive", "adaptive-2d", "pocket-clearing"],
+    ),
+    (
+        "ramp stepdown",
+        &[
+            "adaptive",
+            "adaptive-2d",
+            "pocket",
+            "pocket-clearing",
+            "slot",
+        ],
+    ),
+    (
+        "holder trimmed",
+        &[
+            "3d-spiral",
+            "adaptive",
+            "contour",
+            "face",
+            "flat",
+            "grain-finish",
+            "morph",
+            "morphed-spiral",
+            "parallel",
+            "pencil",
+            "pocket-clearing",
+            "project",
+            "radial",
+            "ramp",
+            "scallop",
+            "spiral",
+        ],
+    ),
+    (
+        "holder pulled away",
+        &[
+            "3d-spiral",
+            "adaptive",
+            "contour",
+            "face",
+            "flat",
+            "grain-finish",
+            "morph",
+            "morphed-spiral",
+            "parallel",
+            "pencil",
+            "pocket-clearing",
+            "project",
+            "radial",
+            "ramp",
+            "scallop",
+            "spiral",
+        ],
+    ),
+];
+
+/// Every setting moves the program of some strategy, so that each holds a
+/// stage to its view somewhere.
+#[test]
+fn every_setting_moves_some_program() {
+    for (name, _) in LATER {
+        assert!(
+            MOVES.iter().any(|(n, s)| *n == name && !s.is_empty()),
+            "{name} moves no strategy's program"
+        );
+    }
 }
 
 /// One test for each strategy, so that each says for itself what it found.
@@ -403,6 +384,8 @@ macro_rules! each_strategy {
             let all: std::collections::BTreeSet<&str> =
                 super::tests_table::STRATEGIES.into_iter().collect();
             assert_eq!(held, all);
+            let cased: std::collections::BTreeSet<&str> = STRATEGIES.into_iter().collect();
+            assert_eq!(cased, all, "the cases");
         }
     };
 }
