@@ -14,6 +14,11 @@ the Adaptive's slabs and steering. The command line's log gives a line for
 the run and one for each operation with its four largest stages, and its
 JSON report has them all under `timings`. Timing changes no program.
 
+**A bench set for generation speed.** `scripts/bench.sh` (or
+`scripts\bench.ps1` on Windows) builds the release command line, runs
+three jobs on the 380 mm bowl and the dish and ops-3d jobs, and prints
+each job's time and peak memory, and each operation's largest stages.
+
 **Simulate can be pressed only when it does something.** With nothing
 generated for the setup shown, or a model or a layout shown, switching
 Simulate on changed nothing in the view. The switch is now greyed out

@@ -1,0 +1,48 @@
+# The bench set (scripts/bench.sh, decision 0126): the bowl, 380 mm across,
+# roughed with an Adaptive, a 6 mm flat end mill at a 2 mm stepover and a
+# 6 mm stepdown. Run by hand to measure how fast a run is; no gate runs it
+# and no program of it is held.
+version = 1
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+
+[tools.ball-6]
+kind = "ball"
+diameter = 6.0
+number = 2
+rpm = 18000
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 22.5
+
+[[model]]
+name = "bowl"
+path = "../step/bowl_01.step"
+
+[[stock]]
+name = "block"
+kind = "around-models"
+margin = [6.0, 6.0, 0.0]
+
+[[setup]]
+name = "top"
+held_from_below = true
+models = ["bowl"]
+stocks = ["block"]
+wcs = 54
+post = "masso"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 6.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 1.0 } }
