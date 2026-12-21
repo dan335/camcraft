@@ -959,7 +959,12 @@ impl Ran {
             .filter(|s| !s.stage.contains('/'))
             .map(said)
             .collect();
-        let mut lines = vec![format!("timings: setup '{}': {}", r.setup, run.join(", "))];
+        // Not "setup 'name':", which begins the setup's own line.
+        let mut lines = vec![format!(
+            "timings: the run of setup '{}', {}",
+            r.setup,
+            run.join(", ")
+        )];
         for (place, op) in r.operations.iter().enumerate() {
             let listed = r.order.get(place).copied().unwrap_or(place);
             let Some(stages) = self
