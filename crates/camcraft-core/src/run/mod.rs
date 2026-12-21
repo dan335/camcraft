@@ -1385,10 +1385,13 @@ fn keep(
     made.made = Made::Kept;
     let (spec, tool) = tool_of(job, op)?;
     let held_alike = made.assembly.as_ref() == Some(&Assembly::of(spec, machine));
+    // What the tool met is read where this run reads it, whatever the run
+    // it was kept from did: kept without it, it is cut again to read it.
+    let read_alike = !chips || made.engagement.is_some();
     let put_back = kept
         .after
         .as_ref()
-        .filter(|after| as_before && held_alike && after.restore(stock).is_some());
+        .filter(|after| as_before && held_alike && read_alike && after.restore(stock).is_some());
     let after = match put_back {
         Some(after) => Arc::clone(after),
         None if !held_alike => {
