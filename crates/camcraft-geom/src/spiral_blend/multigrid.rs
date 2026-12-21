@@ -24,6 +24,8 @@ use std::sync::Mutex;
 
 use rayon::prelude::*;
 
+use super::count_f64;
+
 /// How many rows a thread works at once: fixed, so the work is cut the same
 /// on any number.
 const ROWS: usize = 4096;
@@ -479,8 +481,7 @@ fn aggregates(a: &Csr, diagonal: &[f64], strength: f64) -> (Vec<u32>, usize) {
 fn carried(a: &Csr, diagonal: &[f64], strength: f64) -> Option<Csr> {
     let n = a.rows();
     let (of, count) = aggregates(a, diagonal, strength);
-    #[allow(clippy::cast_precision_loss)]
-    if count == 0 || count as f64 > SHRINKS * n as f64 {
+    if count == 0 || count_f64(count) > SHRINKS * count_f64(n) {
         return None;
     }
     let bound = diagonal

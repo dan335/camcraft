@@ -300,6 +300,12 @@ impl SpiralBand {
     }
 }
 
+/// A count as a float: exact for any count under 2³², as every count of
+/// the blend's is, and the most a `u32` holds past that.
+fn count_f64(n: usize) -> f64 {
+    u32::try_from(n).map_or(f64::from(u32::MAX), f64::from)
+}
+
 /// The three sides of `c`, each from a corner to the next.
 fn sides(c: &[u32; 3]) -> [(u32, u32); 3] {
     [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])]

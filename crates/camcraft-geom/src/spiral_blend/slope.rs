@@ -66,7 +66,7 @@ use glam::DVec3;
 use rayon::prelude::*;
 
 use super::turns::{MAX_TURNS, SHAPED, left_inside, points};
-use super::{End, SpiralBand, Turns, gradient, lines_at, smallest_angle};
+use super::{End, SpiralBand, Turns, count_f64, gradient, lines_at, smallest_angle};
 use crate::isoline::IsoLine;
 use crate::trigrid::TriSurface;
 
@@ -281,12 +281,9 @@ pub fn slope_turns(
     // A whole number of turns, each that much closer; no more than a band
     // holds.
     let turns = total.ceil().max(1.0);
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss
-    )]
-    let (whole, most) = ((turns as usize).min(MAX_TURNS), MAX_TURNS as f64);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let whole = (turns as usize).min(MAX_TURNS);
+    let most = count_f64(MAX_TURNS);
     if turns > most {
         out.stuck = true;
     }
@@ -300,8 +297,7 @@ pub fn slope_turns(
             if k == knots {
                 return top;
             }
-            #[allow(clippy::cast_precision_loss)]
-            let want = total * (k as f64) / (knots as f64);
+            let want = total * count_f64(k) / count_f64(knots);
             let (level, at) = level_at(&counts, want, piece);
             piece = at;
             level
@@ -401,18 +397,10 @@ const LEAST_FACTOR: f64 = 0.1;
 /// How many knots, `per_turn` a turn, a count of `total` knots is as whole
 /// turns: rounded up, one turn at the least.
 fn whole_knots(total: f64, per_turn: usize) -> usize {
-    #[allow(clippy::cast_precision_loss)]
-    let per = per_turn as f64;
+    let per = count_f64(per_turn);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let turns = (total / per - 1e-9).ceil().max(1.0) as usize;
     turns * per_turn
-}
-
-/// A count as a float.
-fn usize_f64(n: usize) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
-    let f = n as f64;
-    f
 }
 
 /// The knots `levels` of a count of turns, `per_turn` a turn, fitted: the
@@ -443,8 +431,7 @@ pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Vec<f64> {
             if k == knots {
                 return levels.last().copied().unwrap_or(0.0);
             }
-            #[allow(clippy::cast_precision_loss)]
-            let want = total * (k as f64) / (knots as f64);
+            let want = total * count_f64(k) / count_f64(knots);
             let (level, at) = level_at(&counts, want, piece);
             piece = at;
             level
@@ -506,8 +493,7 @@ pub fn fitted(
         };
         for (k, asked) in counts.iter().zip(&mut most) {
             let knots = asked.len();
-            #[allow(clippy::cast_precision_loss)]
-            let per = k.per_turn.max(1) as f64;
+            let per = count_f64(k.per_turn.max(1));
             // The stretch of the band's own count the gap spans, in knots.
             let (mut lo, mut hi) = (c - 1.0 - k.from, c - k.from);
             if k.against {
@@ -546,7 +532,7 @@ pub fn fitted(
             let fewer = ease && {
                 let per = k.per_turn.max(1);
                 let eased: f64 = asked.iter().map(|&m| by(m)).sum();
-                whole_knots(eased, per) < whole_knots(usize_f64(asked.len()), per)
+                whole_knots(eased, per) < whole_knots(count_f64(asked.len()), per)
             };
             if !(steeper || fewer) {
                 return Vec::new();
