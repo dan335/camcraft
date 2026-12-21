@@ -1,6 +1,10 @@
 # 0003 — Grids are only for stock
 
-**Status:** decided, 2026-09 · **Milestone:** 0.2
+**Status:** decided, 2026-09; replaced 2026-12-21 by
+[decision 0127](0127-everything-costly-is-kept-by-what-it-is-made-from.md),
+whose rule is: a field finds, an exact question places, an exact check
+passes; no point sent to the machine comes from a grid. What follows is
+kept as the record of why. · **Milestone:** 0.2
 
 ## Rule
 

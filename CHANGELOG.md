@@ -6,6 +6,15 @@ the same notes at more length.
 
 ## Unreleased
 
+**Generating again after a small change does less work.** Changing how an
+operation is ordered or smoothed, or a layout's tabs, no longer works its
+toolpaths out again: they are kept, and only what comes after them is
+redone. Changing how the tool goes between cuts (the clearance and retract
+heights, or the retraction policy) only links the operation again. Two
+operations that use the same tool on the same faces now share the work of
+reading the part. The app keeps this work in up to 1 GB of memory and lets
+the oldest go first. No program changes.
+
 **See where a run's time goes.** Every run now times its stages: laying
 the setup out, building the stock, each operation's planning, linking and
 cutting into the stock, and the checks, and within an operation the

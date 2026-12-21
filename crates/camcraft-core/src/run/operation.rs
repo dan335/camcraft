@@ -22,9 +22,8 @@ use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
-    HeldClear, HolderMode, Job, KeepsClear, Links, Machine, Operation, Own, PassOrder, Passes,
-    Pecks, Picks, ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec,
-    ToolSpec,
+    HeldClear, HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
+    ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
 use crate::load::{GrainReading, Grains, Reading, Recorder, THINNEST};
@@ -451,8 +450,7 @@ impl<'a> Work<'a> {
     ///
     /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
     fn rounds_tabs(&self) -> bool {
-        let uses = self.resolved.uses;
-        uses.clears && uses.fixtures == KeepsClear::Planned
+        self.resolved.uses.rounds_tabs()
     }
 
     /// Its tool held over the setup's fixtures as its moves keep clear of
@@ -897,28 +895,80 @@ fn held_clear(
     Ok(Some((kept, report.after)))
 }
 
-/// Work out one operation's passes, to `target`, and put them in order. Only a
-/// strategy that clears what the operations before it left
+/// An operation's strategy's own paths, to its target: the stage of its work
+/// kept as its paths ([decision 0127]). What every later stage starts from.
+///
+/// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+#[derive(Debug)]
+pub(super) struct Laid {
+    /// The paths, as the strategy made them.
+    raw: Toolpath,
+    /// How many passes the strategy made.
+    passes: u64,
+    /// What the strategy reported.
+    detail: StrategyDetail,
+    /// What is worth a person's attention so far.
+    warnings: Vec<String>,
+    /// What the setup's fixtures made it leave so far, a part for each.
+    left: Vec<LeftBy>,
+    /// Whether its levels went round each of the setup's fixtures.
+    went_round: Vec<bool>,
+}
+
+impl crate::keep::Kept for Laid {
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.raw.len() * size_of::<Move>()
+    }
+}
+
+impl crate::keep::Kept for Planned {
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.ordered.len() * size_of::<Move>()
+    }
+}
+
+impl crate::keep::Kept for Target {
+    /// Small beside any path: its own size, and a little for each thing it
+    /// holds.
+    fn bytes(&self) -> usize {
+        let held = match self {
+            Target::Limit(_) => 0,
+            Target::Holes(holes) => holes.len(),
+            Target::Areas(areas) => areas.len(),
+            Target::Rounds(rounds) => rounds.len(),
+            Target::Slots(slots) => slots.len(),
+            Target::Curves(curves) | Target::Along(_, curves) => curves.len(),
+            Target::Chamfers(_) => 1,
+            Target::Engravings(shapes) => shapes.len(),
+        };
+        size_of::<Self>() + 1024 * (1 + held)
+    }
+}
+
+/// One operation's strategy's own paths, to `target`. Only a strategy that
+/// clears what the operations before it left
 /// ([`Uses::rest`](crate::job::Uses::rest)) reads `stock`, the material as it
 /// stands; every other works from the part alone, so may be worked out at once
 /// with the operations before it.
 ///
-/// Its stages are timed on `timer` (decision 0126), the strategy's within
-/// `passes`, on the timer `work`'s watch carries.
-pub(super) fn plan_operation(
+/// `work` is the operation as its paths see it
+/// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)). Its stages are
+/// timed on `timer` (decision 0126), the strategy's within `passes`, on the
+/// timer `work`'s watch carries.
+pub(super) fn lay_operation(
     work: &Work<'_>,
     target: &Target,
     stock: &Stock,
     timer: &Timer,
-) -> Result<Planned, RunError> {
-    let (name, uses) = (work.name, work.resolved.uses);
+) -> Result<Laid, RunError> {
+    let uses = work.resolved.uses;
     let mut warnings = Vec::new();
 
     // What the setup's fixtures leave of it: a feature none of whose
     // passes can be cut whole clear of them is not cut at all.
     let fixtures_held = work.fixtures_held()?;
     let reached;
-    let (target, mut left) = match fixtures_held.as_ref() {
+    let (target, left) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.whole_features() => {
             let (t, left) =
                 timer.time("fixtures", || reached_features(work, target, stock, held))?;
@@ -927,14 +977,40 @@ pub(super) fn plan_operation(
         }
         _ => (target, nothing_left(work)),
     };
-    // The strategy's passes, kept to its heights, to the faces it machines
-    // and clear of the fixtures; then put in order, tabbed, smoothed and
-    // slowed at their corners, each as the operation asks.
     let (raw, passes, detail) = timer.time("passes", || {
         (work.recipe.paths)(work, target, stock, &mut warnings)
     })?;
+    let went_round = work
+        .went_round
+        .iter()
+        .map(|round| round.load(std::sync::atomic::Ordering::Relaxed))
+        .collect();
+    Ok(Laid {
+        raw,
+        passes,
+        detail,
+        warnings,
+        left,
+        went_round,
+    })
+}
+
+/// One operation's passes, from `laid`, its strategy's own paths: kept to
+/// its heights, to the faces it machines and clear of the fixtures; then put
+/// in order, tabbed, smoothed and slowed at their corners, each as the
+/// operation asks.
+///
+/// `work` is the operation as its passes see it
+/// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)). Its stages are
+/// timed on `timer` (decision 0126).
+pub(super) fn plan_laid(work: &Work<'_>, laid: &Laid, timer: &Timer) -> Result<Planned, RunError> {
+    let (name, uses) = (work.name, work.resolved.uses);
+    let mut warnings = laid.warnings.clone();
+    let mut left = laid.left.clone();
+    let fixtures_held = work.fixtures_held()?;
     let trimming = timer.start("trim");
-    let (raw, passes) = within_top_and_bottom(work, (raw, passes), &mut warnings)?;
+    let (raw, passes) =
+        within_top_and_bottom(work, (laid.raw.clone(), laid.passes), &mut warnings)?;
     let (raw, passes) = on_faces_machined(work, (raw, passes), &mut warnings)?;
     let (raw, passes) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.trims() => {
@@ -943,8 +1019,8 @@ pub(super) fn plan_operation(
         _ => (raw, passes),
     };
     trimming.end();
-    for (l, round) in left.iter_mut().zip(work.went_round.iter()) {
-        l.went_round = round.load(std::sync::atomic::Ordering::Relaxed);
+    for (l, round) in left.iter_mut().zip(&laid.went_round) {
+        l.went_round = *round;
     }
     left.retain(LeftBy::left_anything);
     let (ordered, order) = timer.time("order", || in_order(work, raw))?;
@@ -955,7 +1031,7 @@ pub(super) fn plan_operation(
     Ok(Planned {
         ordered,
         passes,
-        detail,
+        detail: laid.detail.clone(),
         warnings,
         travel_saved: order.saved(),
         smoothing,

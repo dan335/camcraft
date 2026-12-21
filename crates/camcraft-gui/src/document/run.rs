@@ -491,6 +491,7 @@ impl Document {
     pub(super) fn state_mut(&mut self, name: &str) -> &mut SetupState {
         let machine = self.shown_machine_of(name);
         let state = self.setups.entry(name.to_string()).or_default();
+        state.store.share(&self.keep);
         state.show_machine(machine.as_deref());
         state
     }

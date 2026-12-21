@@ -1646,6 +1646,7 @@ fn one_operation_is_generated_alone() {
             .iter()
             .map(|p| match p {
                 Plan::Generate => "generate",
+                Plan::Make(_) => "make",
                 Plan::Relink(_) => "relink",
                 Plan::Keep(_) => "keep",
                 Plan::Skip => "skip",
@@ -1679,7 +1680,7 @@ fn one_operation_is_generated_alone() {
     assert_eq!(kinds(&doc.plans(0, Some(1))), ["skip", "relink"]);
     assert_eq!(
         kinds(&doc.plans(0, None)),
-        ["generate", "relink"],
+        ["make", "relink"],
         "what comes after a changed operation cuts what it leaves, from the          passes it found from the part"
     );
     assert_eq!(doc.status("top"), Status::Stale);
@@ -1687,16 +1688,16 @@ fn one_operation_is_generated_alone() {
     // The run cut back to what stands keeps the passes all the same: with the
     // change undone, the roughing's are found again too.
     doc.invalidate_changed_operations();
-    assert_eq!(kinds(&doc.plans(0, None)), ["generate", "relink"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["make", "relink"]);
     doc.job.setups[0].operations[0].passes.feed -= 100.0;
     assert_eq!(kinds(&doc.plans(0, None)), ["relink", "relink"]);
     // The finish changed: its passes are not the ones kept.
     doc.job.setups[0].operations[1].passes.stepover += 0.5;
-    assert_eq!(kinds(&doc.plans(0, None)), ["relink", "generate"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["relink", "make"]);
     doc.job.setups[0].operations[1].passes.stepover -= 0.5;
     // Nor are they where the part is placed otherwise.
     doc.job.tolerance *= 0.5;
-    assert_eq!(kinds(&doc.plans(0, None)), ["generate", "generate"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["make", "make"]);
     doc.job.tolerance *= 2.0;
 
     doc.set_enabled("top", 0, false);

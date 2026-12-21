@@ -26,7 +26,7 @@ fn thing(n: u64) -> Result<Thing, String> {
 }
 
 fn key(n: u64) -> Key {
-    Writer::new("test").count(n as usize).done()
+    Writer::new("test").bytes(&n.to_le_bytes()).done()
 }
 
 /// A key is the SHA-256 of its `what` and each part, each after its length
@@ -272,4 +272,33 @@ fn a_key_of_another_kind_is_made_again() {
         .unwrap();
     assert_eq!(other.0, 2);
     assert!(keep.get::<Thing>(&key(1)).is_none());
+}
+
+/// What was made elsewhere is put under its key and handed to who asks
+/// next, counted as neither made nor, till then, handed back; and a thing
+/// put where one is held changes nothing: the one held stays.
+#[test]
+fn a_thing_put_is_handed_to_who_asks_next() {
+    let keep = Keep::default();
+    let made = Arc::new(thing(7).unwrap());
+    keep.put("thing", key(1), &made);
+    assert_eq!(keep.counts("thing"), Counts::default());
+    assert_eq!(keep.held(), 100);
+    let got = keep
+        .get_or_make("thing", key(1), || -> Result<Thing, String> {
+            panic!("it is held")
+        })
+        .unwrap();
+    assert!(Arc::ptr_eq(&made, &got));
+    assert_eq!(
+        keep.counts("thing"),
+        Counts {
+            made: 0,
+            kept: 1,
+            dropped: 0
+        }
+    );
+    keep.put("thing", key(1), &Arc::new(thing(8).unwrap()));
+    assert_eq!(keep.get::<Thing>(&key(1)).unwrap().n, 7);
+    assert_eq!(keep.held(), 100);
 }

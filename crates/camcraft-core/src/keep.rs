@@ -309,6 +309,31 @@ impl Keep {
         Ok(made)
     }
 
+    /// Holds `it` under `key`, as a thing named `what`, where nothing is
+    /// held or being made there: what was made elsewhere from what the key
+    /// says, for a later asking to be handed. Counted as neither made nor
+    /// handed back.
+    pub fn put<T: Kept>(&self, what: &'static str, key: Key, it: &Arc<T>) {
+        let mut inner = self.lock();
+        if inner.slots.contains_key(&key) {
+            return;
+        }
+        let bytes = it.bytes();
+        inner.clock += 1;
+        let asked = inner.clock;
+        inner.slots.insert(
+            key,
+            Slot::Made(Entry {
+                it: Arc::clone(it) as Arc<dyn Any + Send + Sync>,
+                bytes,
+                asked,
+                what,
+            }),
+        );
+        inner.held += bytes;
+        inner.fit(self.bound);
+    }
+
     /// What was made for `key`, where it is held: asked without making it.
     pub fn get<T: Kept>(&self, key: &Key) -> Option<Arc<T>> {
         self.lock().found::<T>(key)
@@ -397,5 +422,5 @@ impl Inner {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests;

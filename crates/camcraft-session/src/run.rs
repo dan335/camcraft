@@ -316,8 +316,21 @@ pub fn run_setup_from(
     let model_warnings = model_warnings(job, index, models);
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
+    // The world keeps its answers where the plans keep the stages of the
+    // work, under the key they give for what shapes the part; or in a keep
+    // of its own, for this run alone.
+    let world = match plans.iter().find_map(Plan::stages) {
+        Some(stages) => World::new(
+            Arc::clone(&stages.keep),
+            stages.world,
+            job,
+            &prepared,
+            &bodies,
+        ),
+        None => World::alone(job, &prepared, &bodies),
+    };
     let result = run_prepared_from(
-        &World::alone(job, &prepared, &bodies),
+        &world,
         index,
         job.machine(machine),
         &lefts,

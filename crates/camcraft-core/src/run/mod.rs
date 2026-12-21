@@ -132,7 +132,7 @@ use crate::cutter::surfaces::PartSurfaces;
 use crate::fixtures::Fixtures;
 use crate::job::{
     Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Resolved, Setup, StrategySpec,
-    ToolSpec,
+    ToolSpec, WorkStage,
 };
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Grains, Reading, Recorder};
@@ -156,7 +156,7 @@ pub use operation::{
 };
 pub use result::{
     CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult,
-    Skipped, Stage, Stood, StrategyDetail, TabHeld, TabsHeld, TopStands,
+    Skipped, Stage, Stages, Stood, StrategyDetail, TabHeld, TabsHeld, TopStands,
 };
 pub(crate) use start::StartKey;
 pub use start::{prepare_from, standing_of};
@@ -165,8 +165,8 @@ pub use tabs::SetupTabs;
 pub use by_tool::moved_up;
 use operation::{
     Named, Target, Work, chamfers_picked, curves_picked, cut_operation, drill_holes,
-    engravings_picked, heights_of, not_made, plan_operation, planar_areas, recipe, round_walls,
-    slots_picked,
+    engravings_picked, heights_of, lay_operation, not_made, plan_laid, planar_areas, recipe,
+    round_walls, slots_picked,
 };
 pub use pitch::narrowest_tool;
 use pitch::sim_pitch;
@@ -551,7 +551,7 @@ pub fn run_prepared_from(
     // find where each cuts, and cut as worked out.
     if setup.group_by_tool {
         for (i, op) in setup.operations.iter().enumerate() {
-            if op.enabled && matches!(plan_of(i), Plan::Generate) && !op.strategy.uses().rest {
+            if op.enabled && plan_of(i).makes() && !op.strategy.uses().rest {
                 progress(Progress::Stage(Stage::Operation(i)));
             }
         }
@@ -589,7 +589,7 @@ pub fn run_prepared_from(
     // that meets it, when it is worked out.
     let mut groupings: Vec<&Operation> = Vec::new();
     for (p, op) in cut.operations.iter().enumerate() {
-        let made_here = op.enabled && matches!(plan_cut(p), Plan::Generate);
+        let made_here = op.enabled && plan_cut(p).makes();
         if made_here
             && !op.surfaces.is_whole()
             && !groupings.iter().any(|o| o.surfaces == op.surfaces)
@@ -625,7 +625,7 @@ pub fn run_prepared_from(
                 }
                 continue;
             }
-            let made_here = op.enabled && matches!(plan_cut(p), Plan::Generate);
+            let made_here = op.enabled && plan_cut(p).makes();
             if !at_once || !made_here || op.strategy.uses().rest {
                 continue;
             }
@@ -635,10 +635,11 @@ pub fn run_prepared_from(
             }
             let (shared, uncut) = (&shared, &uncut);
             let watch = control.watch(i).part(0.0, PLANNING);
+            let stages = staged(plan_cut(p), setup);
             scope.spawn(move |_| {
                 // Gone only if the run ended first, when the answer is wanted
                 // by no one.
-                let _ = tx.send(shared.plan(op, watch, uncut, &[]));
+                let _ = tx.send(shared.plan(op, stages, watch, uncut, &[]));
             });
             progress(Progress::Stage(Stage::Operation(i)));
         }
@@ -759,7 +760,7 @@ fn pin_holes(prepared: &Prepared, r: &Resolved) -> Vec<crate::strategy::round::R
 }
 
 /// An operation's passes, worked out, with what they were worked out with.
-type Planning<'j> = Result<(Tooled<'j>, Planned), RunError>;
+type Planning<'j> = Result<(Tooled<'j>, Arc<Planned>), RunError>;
 
 /// What an operation is worked out and cut with, found once for it: its tool,
 /// as the job describes it and as it cuts, the part as its tool meets it,
@@ -861,9 +862,19 @@ impl<'a> Shared<'a> {
     /// Work out `op`'s passes, telling `watch`, over `stock`, the material as
     /// it stands, and after `before`, the operations before it as cut, which
     /// only a strategy that clears what is left reads.
+    ///
+    /// Each stage of the work, what it cuts, its strategy's own paths and
+    /// its passes, is asked of the keep by its key where `stages` gives
+    /// them, and made where the keep does not hold it; made and kept nowhere
+    /// where it gives none. Each is made from the operation as that stage
+    /// sees it ([`WorkStage`]), which is what its key is written from
+    /// ([decision 0127]).
+    ///
+    /// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
     fn plan(
         &self,
         op: &'a Operation,
+        stages: Option<&Stages>,
         watch: Watch,
         stock: &Stock,
         before: &[Earlier],
@@ -891,19 +902,54 @@ impl<'a> Shared<'a> {
         }
         // Its picks, found once, however many of its settings read them.
         let picking = self.picking(op);
-        let Tooled {
-            spec,
-            tool,
-            surfaces,
-            heights,
+        let tooled = self.tooled(op, &picking)?;
+        let as_paths = tooled.resolved.seen_by(WorkStage::Paths);
+        let as_passes = tooled.resolved.seen_by(WorkStage::Passes);
+        let target = asked(
+            stages,
+            "target",
+            |s| s.target,
+            &watch,
+            || self.target(op, &picking, &tooled, &as_paths),
+        )?;
+        picking_span.end();
+        let seeing = |resolved| Work {
             resolved,
-        } = self.tooled(op, &picking)?;
+            ..self.work(op, &tooled, before, watch.within("plan/passes"))
+        };
+        let laid = asked(
+            stages,
+            "paths",
+            |s| s.paths,
+            &watch,
+            || lay_operation(&seeing(&as_paths), &target, stock, &timer),
+        )?;
+        let planned = asked(
+            stages,
+            "passes",
+            |s| s.passes,
+            &watch,
+            || plan_laid(&seeing(&as_passes), &laid, &timer),
+        )?;
+        Ok((tooled, planned))
+    }
+
+    /// What `op` cuts, with `tooled`, its settings as `r` has them: its
+    /// picks, `picking`, as its strategy reads them.
+    fn target(
+        &self,
+        op: &Operation,
+        picking: &Picking<'_>,
+        tooled: &Tooled<'a>,
+        r: &Resolved,
+    ) -> Result<Target, RunError> {
+        let (tool, heights) = (&tooled.tool, &tooled.heights);
         // A drilling operation's picked edges are its holes, and a 2D one's
         // outline is what it cuts round or clears, not a limit. What it picks
         // and the area it is kept to are read of the operation itself; every
         // value of its settings, as it resolves.
-        let (named, r, uses) = (Named::of(op), &resolved, resolved.uses);
-        let target = if op.locates.is_some() {
+        let (named, uses) = (Named::of(op), r.uses);
+        Ok(if op.locates.is_some() {
             // The pin holes its setup's Locate by asks for, where they go
             // (decision 0125): none where there is no room for them.
             Target::Rounds(pin_holes(self.prepared, r))
@@ -925,9 +971,9 @@ impl<'a> Shared<'a> {
             Target::Areas(planar_areas(
                 self.job,
                 (named, r, op.outline),
-                (&picking, self.bodies),
-                &heights,
-                &tool,
+                (picking, self.bodies),
+                heights,
+                tool,
             )?)
         } else if uses.holes == Some(Holes::Rims) {
             Target::Holes(drill_holes(
@@ -935,7 +981,7 @@ impl<'a> Shared<'a> {
                 (named, r),
                 self.prepared,
                 self.bodies,
-                &heights,
+                heights,
             )?)
         } else if uses.holes == Some(Holes::Walls) {
             Target::Rounds(round_walls(
@@ -943,7 +989,7 @@ impl<'a> Shared<'a> {
                 (named, r),
                 self.prepared,
                 self.bodies,
-                &heights,
+                heights,
             )?)
         } else if uses.curves == Some(Curves::Slots) {
             Target::Slots(slots_picked(
@@ -951,7 +997,7 @@ impl<'a> Shared<'a> {
                 (named, r),
                 self.prepared,
                 self.bodies,
-                &heights,
+                heights,
             )?)
         } else if uses.curves == Some(Curves::Traced) {
             Target::Curves(curves_picked(self.job, named, self.prepared, self.bodies)?)
@@ -972,18 +1018,7 @@ impl<'a> Shared<'a> {
         } else {
             // Facing works from the stock alone.
             Target::Limit(None)
-        };
-        let tooled = Tooled {
-            spec,
-            tool,
-            surfaces,
-            heights,
-            resolved,
-        };
-        picking_span.end();
-        let work = self.work(op, &tooled, before, watch.within("plan/passes"));
-        let planned = plan_operation(&work, &target, stock, &timer)?;
-        Ok((tooled, planned))
+        })
     }
 
     /// That `op`'s work, here, is on the run's threads, whatever started it.
@@ -1121,6 +1156,8 @@ impl<'a> Shared<'a> {
         // Whether the material is as the run the kept operations came from
         // left it here: so long as every operation so far was kept, it is.
         let mut as_before = true;
+        // Whether an operation the job has on was left out of the run so far.
+        let mut left_out = false;
         for (p, op) in setup.operations.iter().enumerate() {
             // Told by its place as listed.
             let i = order.get(p).copied().unwrap_or(p);
@@ -1131,6 +1168,7 @@ impl<'a> Shared<'a> {
             let plan = if op.enabled { plan_of(p) } else { &Plan::Skip };
             match plan {
                 Plan::Skip => {
+                    left_out |= op.enabled;
                     let made = if op.enabled {
                         Made::Skipped
                     } else {
@@ -1176,7 +1214,7 @@ impl<'a> Shared<'a> {
                     keyframes.push(after);
                     as_before = false;
                 }
-                Plan::Generate => {
+                Plan::Generate | Plan::Make(_) => {
                     let planned = match early.get_mut(p).and_then(Option::take) {
                         // Worked out at once with the ones before it: how
                         // long the run waited for it here.
@@ -1197,19 +1235,18 @@ impl<'a> Shared<'a> {
                                 } else {
                                     Vec::new()
                                 };
-                                self.plan(op, watch.part(0.0, PLANNING), stock, &before)
+                                // Cleared from material an operation before it
+                                // was left out of: kept under no key.
+                                let stages = staged(plan, setup)
+                                    .filter(|_| !(left_out && op.strategy.uses().rest));
+                                self.plan(op, stages, watch.part(0.0, PLANNING), stock, &before)
                             })
                         }
                     };
                     let (tooled, planned) = planned?;
                     progress(Progress::Stage(Stage::Cutting(i)));
-                    let (made, after) = self.cut(
-                        op,
-                        &tooled,
-                        &Arc::new(planned),
-                        stock,
-                        &watch.part(PLANNING, 1.0),
-                    )?;
+                    let (made, after) =
+                        self.cut(op, &tooled, &planned, stock, &watch.part(PLANNING, 1.0))?;
                     operations.push(made);
                     keyframes.push(after);
                     as_before = false;
@@ -1249,6 +1286,37 @@ impl<'a> Shared<'a> {
             control.forget_shown(i);
         }
         Ok((operations, (keyframes, stood, holding.done()), base))
+    }
+}
+
+/// The keys `plan` gives for the stages of an operation's work, in `setup`:
+/// none where the setup is cut tool by tool (decision 0122), since an
+/// operation that clears what is left then clears what operations listed
+/// after it left too, which its keys do not hold.
+fn staged<'p>(plan: &'p Plan, setup: &Setup) -> Option<&'p Stages> {
+    plan.stages().filter(|_| !setup.group_by_tool)
+}
+
+/// A stage of an operation's work, named `what`: asked of the keep `stages`
+/// gives, by the key `key` picks of them, and made by `make` where the keep
+/// does not hold it; made and kept nowhere where `stages` is none. A make
+/// the run was stopped in leaves nothing kept, whatever it came to.
+fn asked<T: crate::keep::Kept>(
+    stages: Option<&Stages>,
+    what: &'static str,
+    key: impl Fn(&Stages) -> crate::keep::Key,
+    watch: &Watch,
+    make: impl FnOnce() -> Result<T, RunError>,
+) -> Result<Arc<T>, RunError> {
+    match stages {
+        Some(stages) => stages.keep.get_or_make(what, key(stages), || {
+            let made = make()?;
+            if watch.stopped() {
+                return Err(RunError::Stopped);
+            }
+            Ok(made)
+        }),
+        None => make().map(Arc::new),
     }
 }
 

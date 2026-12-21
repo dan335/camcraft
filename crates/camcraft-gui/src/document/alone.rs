@@ -347,14 +347,16 @@ impl Document {
                 .map(|i| self.alone_views.swap_remove(i).1)
                 .unwrap_or_default(),
         };
+        let state = SetupState {
+            ready: Some(ready),
+            view,
+            ..SetupState::default()
+        };
+        state.store.share(&self.keep);
         self.alone = Some(Alone {
             showing,
             from,
-            state: SetupState {
-                ready: Some(ready),
-                view,
-                ..SetupState::default()
-            },
+            state,
         });
     }
 

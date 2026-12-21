@@ -866,6 +866,20 @@ pub enum KeepsClear {
     WholeRoundHoles,
 }
 
+impl Uses {
+    /// Whether it plans round a setup's tabs, as it plans round its
+    /// fixtures, rather than having its passes lifted over them: what clears
+    /// by levels, so that its load is as it planned it and it never cuts
+    /// across a tab with the whole of the tool ([decision 0120]). A layout's
+    /// tabs then shape its own paths; any other's they reach only once its
+    /// paths are made ([`WorkStage`](super::WorkStage)).
+    ///
+    /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+    pub fn rounds_tabs(self) -> bool {
+        self.clears && self.fixtures == KeepsClear::Planned
+    }
+}
+
 impl KeepsClear {
     /// Whether what of its laid passes would come within a clearance is cut
     /// out.

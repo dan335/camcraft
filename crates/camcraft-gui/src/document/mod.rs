@@ -478,6 +478,10 @@ pub struct Document {
     measuring: BTreeMap<String, (ModelKey, measures::Measuring)>,
     /// Its setups' state, by name.
     pub setups: BTreeMap<String, SetupState>,
+    /// What the stages of every setup's operations' work are kept in, each
+    /// under the key of what it was made from, for a later run to be handed
+    /// (decision 0127): one for the job, bounded.
+    pub(super) keep: Arc<camcraft_core::keep::Keep>,
     /// What is selected in its tree: changed only through
     /// [`Document::select`], which keeps the view with it.
     pub selection: Selection,
@@ -654,6 +658,7 @@ impl Document {
             measured_before: BTreeMap::new(),
             measuring: BTreeMap::new(),
             setups: BTreeMap::new(),
+            keep: Arc::default(),
             shown: active.clone().map(Showing::Setup),
             shown_op: None,
             selection,

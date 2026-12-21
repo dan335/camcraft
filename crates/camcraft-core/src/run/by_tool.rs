@@ -293,11 +293,12 @@ pub(super) fn group<'a, 'p>(
             .into_par_iter()
             .map(|i| {
                 let op = setup.operations.get(i)?;
-                let made_here = op.enabled && matches!(plan_of(i), Plan::Generate);
+                let made_here = op.enabled && plan_of(i).makes();
                 if !made_here || op.strategy.uses().rest {
                     return None;
                 }
-                Some(shared.plan(op, control.watch(i).part(0.0, PLANNING), uncut, &[]))
+                // Cut tool by tool, under no key: see `staged`.
+                Some(shared.plan(op, None, control.watch(i).part(0.0, PLANNING), uncut, &[]))
             })
             .collect()
     });
