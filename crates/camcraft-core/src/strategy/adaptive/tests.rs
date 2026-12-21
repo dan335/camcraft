@@ -2790,6 +2790,51 @@ fn air_clearance(
     found
 }
 
+/// The question [`no_move_fed_as_air_comes_near_the_stock`] asks answers
+/// both ways, for a straight move and for an arc smoothing makes of straight
+/// ones: fed as air past a block's flat face, two hundredths of a millimetre
+/// clear of the tool where it comes nearest, it finds the stock that far
+/// past the radius, and two hundredths inside, that far within it, to the
+/// pitch of the points it asks: up to that much further than it is.
+#[test]
+fn a_move_fed_as_air_past_a_block_is_found_as_near_as_it_goes() {
+    // Along `y` by the face, and round a circle 20 mm in radius whose
+    // furthest point along `x` is as near it: at x 20, both.
+    let straight = vec![dvec3(20.0, -8.0, -1.0), dvec3(20.0, 8.0, -1.0)];
+    let round = (-8..=8)
+        .map(|k| (f64::from(k) * 5.0).to_radians())
+        .map(|t| dvec3(20.0 * t.cos(), 20.0 * t.sin(), -1.0))
+        .collect();
+    let (set, pitch, band) = (1000.0, 0.01, 0.5);
+    for (name, points, arcs) in [("straight", straight, 0), ("an arc", round, 1)] {
+        for clear in [0.02, -0.02] {
+            let mut path = Toolpath::new();
+            for (k, &p) in points.iter().enumerate() {
+                if k == 0 {
+                    path.rapid_to(p).unwrap();
+                } else {
+                    path.feed_to(p, MoveRole::Transition, 2.0 * set).unwrap();
+                }
+            }
+            let face = 20.0 + R + clear;
+            let block = [(dvec2(face, -20.0), dvec2(face + 20.0, 20.0), 0.0)];
+            let (pieces, _) = finished(&path, set, R, Some(0.1));
+            let found = air_clearance(&pieces, &block, pitch, band);
+            eprintln!("{name}, {clear} mm clear: {found:?}");
+            assert_eq!((found.moves, found.arcs), (1, arcs), "{name}: {found:?}");
+            // Never further than it is by more than the points' pitch, nor
+            // nearer by more than an arc's sag; and a post's rounding, half
+            // a step of its grid on each axis.
+            let rounded = 0.0018;
+            assert!(
+                found.least > clear - SAG - rounded && found.least < clear + pitch + rounded,
+                "{name}: {clear} mm clear, found {found:?}"
+            );
+            assert_eq!(found.least >= 0.0, clear > 0.0, "{name}: {found:?}");
+        }
+    }
+}
+
 /// Fed from the cut, no move fed as air comes within the tool's radius of
 /// stock, as the run leaves the moves, smoothed to ten times the job's
 /// tolerance and not smoothed, asked of stock worked out from the finished
