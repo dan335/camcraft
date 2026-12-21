@@ -10,6 +10,8 @@ use super::*;
 pub(super) struct Sight<'a> {
     pub(super) stock: &'a LevelStock,
     pub(super) allowed: &'a Indexed,
+    /// Each heading tried is timed in it (decision 0126).
+    pub(super) tries: &'a std::cell::Cell<camcraft_geom::timer::Clock>,
 }
 
 // Where no reason is given, the value was set by trial when the steering
@@ -137,7 +139,6 @@ pub(super) fn choose(
     p: &LevelParams,
     tried: &mut Tried,
 ) -> Option<Step> {
-    let _in = super::clock::stage(super::clock::Stage::Steer);
     *tried = Tried::default();
     let seen = std::cell::Cell::new(Tried::default());
     let chosen = choose_seen(
@@ -173,8 +174,7 @@ fn choose_seen(
     };
     // Turned `t` toward the material: the step, and its engagement, or `None`
     // where it would leave where the tool may be, or cut mostly the wrong way.
-    let mut eval = |t: f64| -> Option<Step> {
-        super::clock::count(super::clock::Count::Tries, 1);
+    let try_heading = |t: f64| -> Option<Step> {
         let dir = DVec2::from_angle(side.toward() * t).rotate(heading);
         let next = at + dir * length;
         if !w.allowed.contains_segment(at, next) {
@@ -226,6 +226,15 @@ fn choose_seen(
             most,
             engaged: e,
         })
+    };
+    // Each heading tried, timed.
+    let mut eval = |t: f64| -> Option<Step> {
+        let began = std::time::Instant::now();
+        let step = try_heading(t);
+        let mut clock = w.tries.get();
+        clock.since(began);
+        w.tries.set(clock);
+        step
     };
     let load = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.load);
     let most = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.most);

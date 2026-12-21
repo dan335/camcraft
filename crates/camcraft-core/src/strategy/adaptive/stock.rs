@@ -100,6 +100,62 @@ pub(super) struct LevelStock {
 
 /// The lowest `n` bits of a word.
 #[inline]
+/// The arcs of a circle that are in both `a` and `b`, each its start angle
+/// and its counter-clockwise sweep, those that meet end to end joined.
+fn both(a: &[(f64, f64)], b: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    /// Arcs nearer end to end than this, in radians, are one.
+    const JOIN: f64 = 1e-9;
+    // Each as stretches of one turn from nought, an arc past the turn two.
+    let flat = |arcs: &[(f64, f64)]| {
+        let mut out: Vec<(f64, f64)> = Vec::with_capacity(arcs.len() + 1);
+        for &(start, sweep) in arcs {
+            if sweep >= TAU {
+                out.push((0.0, TAU));
+                continue;
+            }
+            let s = start.rem_euclid(TAU);
+            let e = s + sweep;
+            if e > TAU {
+                out.push((s, TAU));
+                out.push((0.0, e - TAU));
+            } else {
+                out.push((s, e));
+            }
+        }
+        out
+    };
+    let (a, b) = (flat(a), flat(b));
+    let mut met: Vec<(f64, f64)> = Vec::new();
+    for &(s0, e0) in &a {
+        for &(s1, e1) in &b {
+            let (s, e) = (s0.max(s1), e0.min(e1));
+            if e > s {
+                met.push((s, e));
+            }
+        }
+    }
+    met.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut joined: Vec<(f64, f64)> = Vec::with_capacity(met.len());
+    for (s, e) in met {
+        match joined.last_mut() {
+            Some(last) if s <= last.1 + JOIN => last.1 = last.1.max(e),
+            _ => joined.push((s, e)),
+        }
+    }
+    // One that ends at the turn and one that starts at it are one arc.
+    if joined.len() > 1
+        && let (Some(&first), Some(&last)) = (joined.first(), joined.last())
+        && first.0 <= JOIN
+        && last.1 >= TAU - JOIN
+    {
+        joined.pop();
+        if let Some(head) = joined.first_mut() {
+            *head = (last.0 - TAU, first.1);
+        }
+    }
+    joined.into_iter().map(|(s, e)| (s, e - s)).collect()
+}
+
 fn low(n: u32) -> u64 {
     if n >= 64 { u64::MAX } else { (1u64 << n) - 1 }
 }
@@ -450,6 +506,31 @@ impl LevelStock {
     /// with: the half behind is in what the move to there sweeps.
     pub(super) fn arcs(&self, centre: DVec2, radius: f64, ahead: Option<DVec2>) -> Engaged {
         self.arcs_after(centre, radius, ahead, &[], 0.0)
+    }
+
+    /// Where stock worth a pass touches a tool `radius` in radius standing
+    /// at `centre`: the arcs, each its start angle and its counter-clockwise
+    /// sweep, over which stock stands both `near` and `far` outside the
+    /// tool's edge, those shorter than `least` along that edge left out.
+    /// Stock thinner than from `near` to `far`, a film along a wall or
+    /// between two passes, stands on one of the two circles and not the
+    /// other, or on both over less than it is thick: it is not there to
+    /// touch.
+    pub(super) fn touching(
+        &self,
+        centre: DVec2,
+        radius: f64,
+        (near, far): (f64, f64),
+        least: f64,
+    ) -> Vec<(f64, f64)> {
+        let inner = self.arcs(centre, radius + near, None);
+        if inner.arcs().is_empty() {
+            return Vec::new();
+        }
+        let outer = self.arcs(centre, radius + far, None);
+        let mut out = both(inner.arcs(), outer.arcs());
+        out.retain(|a| a.1 * radius >= least);
+        out
     }
 
     /// [`LevelStock::arcs`], of the stock as it would stand were a tool
@@ -992,6 +1073,46 @@ mod tests {
                 assert!((got.width(heading, r) - want.width(heading, r)).abs() < 1e-7);
             }
         }
+    }
+
+    #[test]
+    fn arcs_in_both_are_joined_round_the_turn() {
+        let a = [(-0.5, 1.0), (2.0, 1.0)];
+        let b = [(-0.25, 0.5), (0.25, 0.1), (2.5, 3.0)];
+        let met = both(&a, &b);
+        assert_eq!(met.len(), 2, "{met:?}");
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-12;
+        // From -0.25 to 0.35, through nought; and from 2.5 to 3.
+        assert!(
+            met.iter()
+                .any(|&(s, w)| near(s.rem_euclid(TAU), TAU - 0.25) && near(w, 0.6)),
+            "{met:?}"
+        );
+        assert!(met.iter().any(|&(s, w)| near(s, 2.5) && near(w, 0.5)), "{met:?}");
+    }
+
+    #[test]
+    fn a_film_is_not_there_to_touch_and_a_wall_is() {
+        // A wall of stock to the right of x = 3.01, and a film 0.02 thick
+        // standing off it, at x from 2.98 to 3.0: a tool 3 in radius at the
+        // origin touches the wall and not the film.
+        let wall = Region::rectangle(DVec2::new(3.01, -10.0), DVec2::new(8.0, 10.0));
+        let film = Region::rectangle(DVec2::new(3.001, -10.0), DVec2::new(3.021, 10.0));
+        let (near, far, least) = (0.025, 0.075, 0.05);
+        let stock = LevelStock::of(&wall, 0.0625);
+        let touching = stock.touching(DVec2::ZERO, 3.0, (near, far), least);
+        assert_eq!(touching.len(), 1, "{touching:?}");
+        let (start, sweep) = touching.first().copied().unwrap();
+        // About straight to the right, as far either way as the nearer
+        // circle is past the wall.
+        let half = (3.01f64 / 3.025).acos();
+        assert!((start + half).abs() < 1e-9 && (sweep - 2.0 * half).abs() < 1e-9);
+        let stock = LevelStock::of(&film, 0.0625);
+        assert!(
+            stock
+                .touching(DVec2::ZERO, 3.0, (near, far), least)
+                .is_empty()
+        );
     }
 
     #[test]

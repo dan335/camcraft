@@ -73,6 +73,7 @@ use camcraft_geom::arc::Arc;
 use camcraft_geom::contour::{Contour, Indexed, Region, contour_above, polyline_length};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::steps::bounded_count;
+use camcraft_geom::timer::{Clock, Meter, Timer};
 use camcraft_sim::stock::Stock;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
@@ -625,9 +626,11 @@ pub fn adaptive_rough(
         all
     };
 
+    // Timed as the stages `reach` and `allowed` (decision 0126).
+    let timer = params.watch.timer();
+    let reaching = timer.start("reach");
     // Where the tool may not be at every level, all at once: each height
     // asked once, from the top, and the levels put together in parallel.
-    let began = std::time::Instant::now();
     let zs = levels_of(&slabs);
     let mut forbidden: Vec<(f64, Region)> =
         zs.iter().copied().zip(reach.forbidden_all(&zs)?).collect();
@@ -668,6 +671,8 @@ pub fn adaptive_rough(
         let zs: Vec<f64> = forbidden.iter().map(|(z, _)| *z).collect();
         reach.fixtures_all(&zs)?
     };
+    reaching.end();
+    let allowing = timer.start("allowed");
 
     // What that leaves of the area, each level's own, in parallel: a shallow
     // level's only where its terraces are wide, and as far again as the
@@ -690,7 +695,7 @@ pub fn adaptive_rough(
             Ok((z, blended(&room, blend, arc)?))
         })
         .collect::<Result<_, StrategyError>>()?;
-    clock::wall(clock::Wall::Reach, began);
+    allowing.end();
     clear_levels(
         Levels {
             slabs: &slabs,
@@ -782,6 +787,7 @@ fn clear_levels(
     params: &AdaptiveParams,
 ) -> Result<(Toolpath, AdaptiveReport), StrategyError> {
     let worked = worked_slabs(&levels, stocks, cutter, level, params)?;
+    let timer = params.watch.timer();
     let mut report = tallied(&worked, &levels, params);
     report.closest_levels = closest(params.top, levels.all);
     // Its slabs' depth, as the levels were spaced: the first below the top.
@@ -790,11 +796,10 @@ fn clear_levels(
         .map(|z| params.top - z);
     report.guards.target = level.target;
     report.guards.limit = level.limit;
-    let began = std::time::Instant::now();
-    let order = cut_order(&worked, &levels, params);
-    let path = written(&worked, &order, levels.slabs, level, params, &mut report)?;
-    clock::wall(clock::Wall::Written, began);
-    clock::tell();
+    let order = timer.time("order", || cut_order(&worked, &levels, params));
+    let path = timer.time("write", || {
+        written(&worked, &order, levels.slabs, level, params, &mut report)
+    })?;
     Ok((path, report))
 }
 
@@ -823,10 +828,11 @@ fn worked_slabs(
             .fold(f64::INFINITY, f64::min)
     };
     let carried = |z: f64| start.at(z, above(z), level.arc);
-    let began = std::time::Instant::now();
+    let timer = params.watch.timer();
     let rested = if params.before.is_empty() {
         Vec::new()
     } else {
+        let _rest = timer.start("rest");
         rest::material_at(
             stocks,
             all,
@@ -843,11 +849,9 @@ fn worked_slabs(
         }
     };
 
-    clock::wall(clock::Wall::Stock, began);
     // Each level an equal share of the work, told as it is done.
     let share = share(1, all.len());
-    // A slab, its own level starting nearest `seed` where that is known: its
-    // own level, then each flat and fine level over what the levels of the
+    // A slab: its own level, then each flat and fine level over what the levels of the
     // slab below it left, each rising from where they ended where it can.
     // The material at each slab's levels stands to the slab above's level,
     // or the top: where a ramp down into it starts.
@@ -858,7 +862,7 @@ fn worked_slabs(
             .filter(|s| *s > z + SAME_LEVEL)
             .fold(params.top, f64::min)
     };
-    let work = |(z, flats): &(f64, Vec<f64>), seed: Option<DVec2>, told: bool| {
+    let work = |(z, flats): &(f64, Vec<f64>)| {
         let mut cuts = Vec::with_capacity(1 + flats.len());
         let Some(region) = levels.allowed_at(*z) else {
             return Ok(cuts);
@@ -876,16 +880,14 @@ fn worked_slabs(
                 level_stock(&here, region, level)?,
             ),
             level,
-            seed,
+            None,
             Approach {
                 areas: pieces.clone(),
                 ..Approach::default()
             },
         )?);
-        if told {
-            show_level(&params.watch, cuts.last());
-            params.watch.add(share);
-        }
+        show_level(&params.watch, cuts.last());
+        params.watch.add(share);
         for &f in flats {
             let Some(region) = levels.allowed_at(f) else {
                 continue;
@@ -903,58 +905,27 @@ fn worked_slabs(
                 (cutter, level),
                 approach,
             )?;
-            if told {
-                show_level(&params.watch, Some(&cut));
-                params.watch.add(share);
-            }
+            show_level(&params.watch, Some(&cut));
+            params.watch.add(share);
             cuts.push(cut);
         }
         Ok::<_, StrategyError>(cuts)
     };
     // Slabs depend on nothing but their own regions, so they are worked in
     // parallel and emitted in order: the result is the same on any number of
-    // cores.
-    let began = std::time::Instant::now();
+    // cores. Where the tool is when it comes to a slab is where the one above
+    // ended, which is not known while they are worked side by side: a slab's
+    // first pass starts by a rule of its own shape alone, nearest the lower
+    // corner of where the tool may be, and no slab is worked twice
+    // (decision 0127).
+    // Timed as the stage `slabs`, each slab a piece of it (decision 0126).
+    let slabbing = timer.start("slabs");
     let worked: Vec<Result<Vec<LevelCut>, StrategyError>> = slabs
         .par_iter()
-        .map(|slab| work(slab, None, true))
+        .map(|slab| slabbing.busy(|| work(slab)))
         .collect();
-    let mut worked: Vec<Vec<LevelCut>> = worked.into_iter().collect::<Result<_, _>>()?;
-    clock::wall(clock::Wall::Slabs, began);
-    let began = std::time::Instant::now();
-    // Where the tool is when it comes to a slab is where the one above ended,
-    // which is not known while they are worked side by side. A slab whose own
-    // level starts from the side, rather than going down into material, is
-    // worked again, in turn, starting nearest there. One going down is not:
-    // a helix goes down where it has most room wherever the tool is, but a
-    // slot's ramp could start at the end of its line nearest the tool, and
-    // knowing where the tool is would need the slab above finished first,
-    // the slabs worked one after another rather than side by side: its
-    // first slot starts where its line does (decision 0066).
-    //
-    // Trial: a slab's first pass starts by a rule of its own shape alone,
-    // nearest the lower corner of where the tool may be, as it does worked
-    // side by side, and no slab is worked twice; `CAMCRAFT_TRIAL_AGAIN`
-    // works them again, for the measurement.
-    let again = std::env::var_os("CAMCRAFT_TRIAL_AGAIN").is_some();
-    for s in 1..worked.len() {
-        if !again {
-            break;
-        }
-        let from_side = worked
-            .get(s)
-            .and_then(|cuts| cuts.first())
-            .and_then(|cut| cut.passes.first())
-            .is_some_and(|p| !matches!(p.arrive, Arrive::Enter { .. } | Arrive::Ramp { .. }));
-        let seed = worked.get(s - 1).and_then(|cuts| last_end(cuts));
-        if let (true, Some(seed), Some(slab)) = (from_side, seed, slabs.get(s)) {
-            let again = work(slab, Some(seed), false)?;
-            if let Some(cuts) = worked.get_mut(s) {
-                *cuts = again;
-            }
-        }
-    }
-    clock::wall(clock::Wall::Again, began);
+    slabbing.end();
+    let worked: Vec<Vec<LevelCut>> = worked.into_iter().collect::<Result<_, _>>()?;
     Ok(worked)
 }
 
@@ -2124,6 +2095,8 @@ struct LevelParams {
     /// there is material in front of it, runs the wall exactly and the shank
     /// above the flutes rubs what the level above left.
     sliver: f64,
+    /// That, of the stock asked exactly: half the tolerance.
+    thin: f64,
     /// Arc tolerance for the regions derived from the model.
     arc: f64,
     /// Arc tolerance for what the tool has swept: coarser, as the material is
@@ -2166,11 +2139,10 @@ struct LevelParams {
     tolerance: f64,
     /// Asked whether to stop before each pass.
     watch: Watch,
+    /// What each level's kinds of work took is added to.
+    meters: Meters,
     /// The side of a cell of the stock's bits, in millimetres.
     pitch: f64,
-    /// How far outside the tool's edge a place is asked whether it touches
-    /// stock worth a pass to start, in millimetres.
-    touch: f64,
     /// How far a region traced from the bits may be from them.
     trace: f64,
     /// Moves shorter than this are read together for the width they take
@@ -2192,9 +2164,80 @@ const SLIVER_CELLS: f64 = 0.6;
 /// Moves are read together for the width they take along themselves up to
 /// this many cells' length.
 const JOINED_CELLS: f64 = 4.0;
-/// How many cells outside the tool's edge a place is asked whether it
-/// touches stock worth a pass to start.
-const TOUCH_CELLS: f64 = 1.5;
+
+/// What a level's kinds of work took, timed on its own thread as it is
+/// cleared, each a [`Clock`] (decision 0126): laying the stock it starts
+/// from, the steering (every heading tried for a step, and its halvings) and
+/// within it each heading tried, the widths of cut read along moves, each
+/// move swept out of the stock, the next start found along the lines the
+/// tool has stood clear on, the situation everywhere, the routes staying
+/// down, the entries, the passes whole and what is left told as the level
+/// ends. A kind timed within another, the steering within a pass, is in
+/// both.
+#[derive(Debug, Clone, Copy, Default)]
+struct Clocks {
+    setup: Clock,
+    steer: Clock,
+    tries: Clock,
+    width: Clock,
+    sweep: Clock,
+    starts: Clock,
+    everywhere: Clock,
+    routes: Clock,
+    entries: Clock,
+    passes: Clock,
+    ending: Clock,
+}
+
+/// The run's meters for [`Clocks`], within the stage `clearing`.
+#[derive(Debug, Clone, Default)]
+struct Meters {
+    setup: Meter,
+    steer: Meter,
+    tries: Meter,
+    width: Meter,
+    sweep: Meter,
+    starts: Meter,
+    everywhere: Meter,
+    routes: Meter,
+    entries: Meter,
+    passes: Meter,
+    ending: Meter,
+}
+
+impl Meters {
+    fn of(timer: &Timer) -> Self {
+        let t = timer.within("clearing");
+        Self {
+            setup: t.meter("setup"),
+            steer: t.meter("steer"),
+            tries: t.meter("steer/tries"),
+            width: t.meter("width_along"),
+            sweep: t.meter("sweep"),
+            starts: t.meter("starts"),
+            everywhere: t.meter("situation_everywhere"),
+            routes: t.meter("routes"),
+            entries: t.meter("entries"),
+            passes: t.meter("passes"),
+            ending: t.meter("ending"),
+        }
+    }
+
+    /// What one level's `clocks` timed, added.
+    fn add(&self, c: Clocks) {
+        self.setup.add(c.setup);
+        self.steer.add(c.steer);
+        self.tries.add(c.tries);
+        self.width.add(c.width);
+        self.sweep.add(c.sweep);
+        self.starts.add(c.starts);
+        self.everywhere.add(c.everywhere);
+        self.routes.add(c.routes);
+        self.entries.add(c.entries);
+        self.passes.add(c.passes);
+        self.ending.add(c.ending);
+    }
+}
 
 impl LevelParams {
     /// The width of cut a side cut takes where its arc in material is `arc`:
@@ -2237,7 +2280,6 @@ impl LevelParams {
             .max(radius / MOST_RADIUS_CELLS);
         Self {
             pitch,
-            touch: TOUCH_CELLS * pitch,
             trace: 0.5 * pitch,
             joined: (p.tolerance * SWEPT_ARC_TOLERANCES).max(JOINED_CELLS * pitch),
             radius,
@@ -2252,6 +2294,7 @@ impl LevelParams {
                 .max(p.tolerance * SHORTEST_TOLERANCES)
                 .min(radius * LONGEST_RADII),
             sliver: (p.tolerance * SLIVER_TOLERANCES).max(SLIVER_CELLS * pitch),
+            thin: p.tolerance * SLIVER_TOLERANCES,
             arc: p.tolerance * ARC_TOLERANCES,
             swept_arc: p.tolerance * SWEPT_ARC_TOLERANCES,
             coarse: (p.tolerance * COARSE_TOLERANCES).max(radius * COARSE_RADII),
@@ -2272,6 +2315,7 @@ impl LevelParams {
             feed_from_cut: p.feed_from_cut && p.machine.is_some(),
             tolerance: p.tolerance,
             watch: p.watch.clone(),
+            meters: Meters::of(p.watch.timer()),
         }
     }
 }

@@ -3,13 +3,15 @@
 
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::time::Instant;
 
 use camcraft_geom::arc::turn;
 use camcraft_geom::contour::simplify;
 use camcraft_geom::mesh::distance_to_segment;
+use camcraft_geom::timer::Clock;
 
 use super::bits::{AHEAD_CELLS, Bits};
-use super::clock::{self, Count, Stage};
+use super::clock;
 use super::steer::{Sight, Tried, choose, inside_by};
 use super::stock::LevelStock;
 use super::way::Lattice;
@@ -124,6 +126,9 @@ pub(super) struct Clearing<'a> {
     /// Where there was no room to go down, the room the tool's centre had:
     /// its area, widest width and middle line's length.
     no_room_room: (f64, f64, f64),
+    /// What its kinds of work took, timed as it goes, through `&self` too,
+    /// and given to the run's meters as the level ends (decision 0126).
+    clocks: Cell<Clocks>,
 }
 
 /// A line the tool's middle can stand anywhere along clear of the stock,
@@ -226,12 +231,13 @@ impl<'a> Clearing<'a> {
         from: Option<DVec2>,
         approach: Approach,
     ) -> Result<LevelCut, StrategyError> {
-        let setup = clock::stage(Stage::Setup);
+        let began = Instant::now();
         let mut c = Clearing::new(z, allowed, (stock, exact), p)?;
         c.may_stand = may_stand.filter(|_| p.feed_from_cut);
         c.top = top;
-        drop(setup);
+        c.clocked(|c| &mut c.setup, began);
         c.run(from, approach)?;
+        p.meters.add(c.clocks.get());
         Ok(LevelCut {
             z,
             passes: c.passes,
@@ -244,6 +250,26 @@ impl<'a> Clearing<'a> {
             guards: c.guards.get(),
             leftover: c.leftover,
         })
+    }
+
+    /// One call of the kind of work `which` picks, begun at `began` and
+    /// ending now, timed.
+    fn clocked(&self, which: impl FnOnce(&mut Clocks) -> &mut Clock, began: Instant) {
+        let mut c = self.clocks.get();
+        which(&mut c).since(began);
+        self.clocks.set(c);
+    }
+
+    /// `work`, one call of the kind of work `which` picks, timed.
+    fn timed<R>(
+        &mut self,
+        which: impl FnOnce(&mut Clocks) -> &mut Clock,
+        work: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let began = Instant::now();
+        let r = work(self);
+        self.clocked(which, began);
+        r
     }
 
     /// Count what `f` counts in the level's guards.
@@ -297,6 +323,7 @@ impl<'a> Clearing<'a> {
             guards: Cell::new(Guards::default()),
             leftover: None,
             no_room_room: (0.0, 0.0, 0.0),
+            clocks: Cell::new(Clocks::default()),
         })
     }
 
@@ -325,7 +352,6 @@ impl<'a> Clearing<'a> {
         // edges of where the tool stands clear of the stock, where they touch
         // it, are the first lines a pass may start along.
         let mut whole = {
-            let _in = clock::stage(Stage::StartEverywhere);
             let s = self.situation_everywhere()?;
             let runs = self.runs(&s, from)?;
             let (main, both) = (self.p.side, self.p.both_ways);
@@ -383,15 +409,16 @@ impl<'a> Clearing<'a> {
             }
             // The nearest place a line the tool has stood clear along first
             // touches stock, read from the bits.
-            let found = {
-                let _in = clock::stage(Stage::StartNear);
-                let found = self.next_start(at.or(from), &|_| true);
-                self.start_in_area(areas.as_deref(), &arrivals, at.or(from), found)
-                    .or(found)
-            };
+            let found = self.timed(
+                |c| &mut c.starts,
+                |c| {
+                    let found = c.next_start(at.or(from), &|_| true);
+                    c.start_in_area(areas.as_deref(), &arrivals, at.or(from), found)
+                        .or(found)
+                },
+            );
             let (start, arrive, entered) = match found {
                 Some(start) => {
-                    let _in = clock::stage(Stage::Arrive);
                     let arrive =
                         self.arrival(at, start.at, &mut arrivals, areas.as_deref(), level)?;
                     (start, arrive, false)
@@ -400,24 +427,20 @@ impl<'a> Clearing<'a> {
                     // No line touches stock: nothing is left, or what is left
                     // has no way in from the side. The level as regions says
                     // which, and may still see a start the lines did not.
-                    let s = {
-                        let _in = clock::stage(Stage::StartEverywhere);
-                        match whole.take() {
-                            Some(s) => s,
-                            None => self.situation_everywhere()?,
-                        }
+                    let s = match whole.take() {
+                        Some(s) => s,
+                        None => self.situation_everywhere()?,
                     };
                     if s.remaining.is_empty() {
                         break;
                     }
-                    let by_regions = {
-                        let _in = clock::stage(Stage::StartEverywhere);
-                        self.start_by_regions(&s, at.or(from))?
-                    };
+                    let by_regions = self.timed(
+                        |c| &mut c.everywhere,
+                        |c| c.start_by_regions(&s, at.or(from)),
+                    )?;
                     match by_regions {
                         Some(start) => {
                             self.hit(Guard::StartEverywhere, 1, Some(start.at));
-                            let _in = clock::stage(Stage::Arrive);
                             let arrive = self.arrival(
                                 at,
                                 start.at,
@@ -427,10 +450,7 @@ impl<'a> Clearing<'a> {
                             )?;
                             (start, arrive, false)
                         }
-                        None => match {
-                            let _in = clock::stage(Stage::Inward);
-                            self.inward(&s, at.or(from))?
-                        } {
+                        None => match self.inward(&s, at.or(from))? {
                             Inward::Cut(end) => {
                                 futile = 0;
                                 at = end;
@@ -456,16 +476,14 @@ impl<'a> Clearing<'a> {
                 side,
             } = start;
             let arrive_air = if self.p.feed_from_cut {
-                let _in = clock::stage(Stage::Vouch);
                 self.vouched(&arrive, at, first)?
             } else {
                 Vec::new()
             };
-            let (points, leads, widths) = {
-                let _in = clock::stage(Stage::Pass);
-                self.pass(first, heading, side, entered)?
-            };
-            clock::count(Count::Passes, u64::from(points.len() >= 2));
+            let (points, leads, widths) = self.timed(
+                |c| &mut c.passes,
+                |c| c.pass(first, heading, side, entered),
+            )?;
             // Trial: each start told, with what the pass from it came to.
             if clock::told_starts() {
                 let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
@@ -505,11 +523,10 @@ impl<'a> Clearing<'a> {
                 arrive_air,
             });
             if self.orbited {
-                let _in = clock::stage(Stage::Inward);
                 at = self.after_orbit(first, side, at)?;
             }
         }
-        let _in = clock::stage(Stage::Ending);
+        let ending = Instant::now();
         // What is left worth a pass, as a situation would have it: how much,
         // how wide at its widest, where, and why it was left. A piece no
         // thicker than the stock to leave on the part's sides is the finish's
@@ -549,6 +566,7 @@ impl<'a> Clearing<'a> {
             });
         }
         self.stand_off();
+        self.clocked(|c| &mut c.ending, ending);
         Ok(())
     }
 
@@ -627,7 +645,7 @@ impl<'a> Clearing<'a> {
         }
         let entry = match slot {
             Some(slot) => Some(slot),
-            None => self.enter(self.allowed, &wide)?,
+            None => self.timed(|c| &mut c.entries, |c| c.enter(c.allowed, &wide))?,
         };
         Ok(entry.map_or(Inward::NoRoom, Inward::Entered))
     }
@@ -710,11 +728,10 @@ impl<'a> Clearing<'a> {
     /// Where the next pass starts, which way, and with the stock on which
     /// side: the nearest to `from`, among the lines the tool can stand clear
     /// along ([`Curve`]), of the places where each first touches stock worth
-    /// a pass on its side, heading along it; only where `only` says. Each
-    /// line is asked point by point from where it was last found touching:
-    /// one reading of the tool's edge against the bits a point, a hair
-    /// further out than a step reads, so a row of single cells is not stock
-    /// to start on. `None` where no line touches any.
+    /// a pass on its side, heading along the stock's edge there
+    /// ([`LevelStock::touching`]); only where `only` says. Each line is
+    /// asked point by point from where it was last found touching. `None`
+    /// where no line touches any.
     ///
     /// Beginnings, not just anywhere along an edge: a pass started part way
     /// along runs into whatever ends the edge behind it, a wall or the part,
@@ -722,10 +739,12 @@ impl<'a> Clearing<'a> {
     fn next_start(&mut self, from: Option<DVec2>, only: &dyn Fn(DVec2) -> bool) -> Option<Start> {
         let from = from.or_else(|| self.allowed.bounds().map(|b| b.0));
         let stock = &self.stock;
-        // The tool's edge drawn that much wider, and how much of it must be
-        // in stock: a cell's length.
-        let wider = self.p.radius + self.p.touch;
-        let least = stock.pitch() / wider;
+        // Stock worth a pass: thicker than twice the sliver, so standing
+        // both one sliver and three outside the tool's edge, over at least
+        // as much of its length.
+        let thin = self.p.thin;
+        let (reach, least) = ((thin, 3.0 * thin), 2.0 * thin);
+        let (radius, target) = (self.p.radius, self.p.target);
         let same = self.p.radius * SAME_START_RADII;
         let dead = &self.dead;
         let mut best: Option<(f64, Start)> = None;
@@ -735,15 +754,28 @@ impl<'a> Clearing<'a> {
         for curve in &mut self.curves {
             let mut found = None;
             while let Some(&q) = curve.points.get(curve.next) {
-                // What a pass going its way would see on its side: stock
-                // ahead of the tool or beside it, not behind.
-                let touching = curve.heading(curve.next).filter(|&t| {
-                    let (right, left) = stock.arcs(q, wider, Some(t)).sides(t);
-                    let on = match curve.side {
-                        Side::Right => right,
-                        Side::Left => left,
-                    };
-                    on >= least
+                // The way a pass goes from here: along the edge of the
+                // stock that touches the tool, the stock on its side, with
+                // as much of what touches ahead of it as a cut at the load
+                // has in it; and the line's way more than back along it,
+                // so the first place found along a line is where a stretch
+                // of stock begins, not where it ends.
+                let touching = curve.heading(curve.next).and_then(|t| {
+                    stock
+                        .touching(q, radius, reach, least)
+                        .into_iter()
+                        .filter_map(|(start, sweep)| {
+                            let h = match curve.side {
+                                Side::Right => {
+                                    DVec2::from_angle(start + (sweep - target).max(0.0)).perp()
+                                }
+                                Side::Left => -DVec2::from_angle(start + sweep.min(target)).perp(),
+                            };
+                            let along = h.dot(t);
+                            (along > 0.0).then_some((along, h))
+                        })
+                        .max_by(|a, b| a.0.total_cmp(&b.0))
+                        .map(|(_, h)| h)
                 });
                 match touching {
                     Some(_) if curve.skip > 0 => curve.skip -= 1,
@@ -805,7 +837,7 @@ impl<'a> Clearing<'a> {
         level: usize,
     ) -> Result<Arrive, StrategyError> {
         if let Some(from) = at
-            && let Some(via) = self.stay_route(from, start)?
+            && let Some(via) = self.timed(|c| &mut c.routes, |c| c.stay_route(from, start))?
         {
             return Ok(Arrive::Stay { via });
         }
@@ -956,7 +988,9 @@ impl<'a> Clearing<'a> {
         let Some((pass, end)) = last else {
             return Ok(None);
         };
-        Ok(self.stay_route(end, start)?.map(|via| Arrive::Rise {
+        Ok(self
+            .timed(|c| &mut c.routes, |c| c.stay_route(end, start))?
+            .map(|via| Arrive::Rise {
             after: (level, pass),
             at: end,
             via,
@@ -981,7 +1015,7 @@ impl<'a> Clearing<'a> {
             let Some(&a) = arrivals.get(k) else {
                 continue;
             };
-            if let Some(via) = self.stay_route(a.at, start)? {
+            if let Some(via) = self.timed(|c| &mut c.routes, |c| c.stay_route(a.at, start))? {
                 arrivals.remove(k);
                 return Ok(Arrive::Rise {
                     after: a.after,
@@ -1072,6 +1106,7 @@ impl<'a> Clearing<'a> {
     /// Whole-level work, asked as the level begins and where no line the
     /// tool has stood clear along touches stock any more.
     fn situation_everywhere(&mut self) -> Result<Situation, StrategyError> {
+        let began = Instant::now();
         let uncut = self.stock();
         // Shrunk, so slivers a rounding error wide are not passes.
         let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
@@ -1081,6 +1116,7 @@ impl<'a> Clearing<'a> {
         let grown =
             remaining.grown_loosely(self.p.radius + self.p.sliver, self.p.coarse, self.p.coarse);
         let free = self.allowed.difference(&grown)?;
+        self.clocked(|c| &mut c.everywhere, began);
         Ok(Situation { remaining, free })
     }
 
@@ -1107,8 +1143,10 @@ impl<'a> Clearing<'a> {
     /// it newly takes, in square millimetres.
     fn cut_swept(&mut self, a: DVec2, b: DVec2) -> f64 {
         let area = self.area_along(a, b);
+        let began = Instant::now();
         self.stock.sweep(a, b, self.p.radius);
         self.bits.clear_swept(a, b, self.p.radius);
+        self.clocked(|c| &mut c.sweep, began);
         self.taken += area;
         area
     }
@@ -1120,6 +1158,7 @@ impl<'a> Clearing<'a> {
     /// step. Where it does not move, nothing: what stands in the tool's own
     /// disc is not asked.
     fn area_along(&self, a: DVec2, b: DVec2) -> f64 {
+        let began = Instant::now();
         let length = a.distance(b);
         let Some(h) = (b - a).try_normalize() else {
             return 0.0;
@@ -1142,6 +1181,7 @@ impl<'a> Clearing<'a> {
             sum += (from + 4.0 * half + to) / 6.0;
             from = to;
         }
+        self.clocked(|c| &mut c.width, began);
         sum * piece * length
     }
 
@@ -1384,10 +1424,7 @@ impl<'a> Clearing<'a> {
             None => Lattice::new(self.allowed, self.p.radius / WAY_STEPS),
         };
         let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
-        let found = {
-            let _in = clock::stage(Stage::Way);
-            lattice.way(&self.bits, (from, to), longest, &ends, keep, &clear)
-        };
+        let found = lattice.way(&self.bits, (from, to), longest, &ends, keep, &clear);
         self.ways = Some(lattice);
         Ok(match found {
             Ok(via) => {
@@ -2050,11 +2087,13 @@ impl<'a> Clearing<'a> {
         );
         while self.steps < MAX_STEPS {
             self.steps += 1;
-            clock::count(Count::Steps, 1);
+            let tries = Cell::new(Clock::default());
             let w = Sight {
                 stock: &self.stock,
                 allowed: &self.allowed_index,
+                tries: &tries,
             };
+            let steering = Instant::now();
             // A step that finds no way on is halved and tried again, down to
             // the shortest, before the pass ends, as a step is halved where it
             // turns. Lengthened where it ran straight, a step from the edge of
@@ -2133,6 +2172,12 @@ impl<'a> Clearing<'a> {
                     u64::from(!same),
                     Some(at.extend(self.z)),
                 );
+            }
+            self.clocked(|c| &mut c.steer, steering);
+            {
+                let mut c = self.clocks.get();
+                c.tries += tries.get();
+                self.clocks.set(c);
             }
             let Some(chosen) = found else {
                 self.overloads += 1;
@@ -2238,7 +2283,6 @@ impl<'a> Clearing<'a> {
             // where it ends. Half way matters where the move is a chord of a
             // way round: between its ends it bites deeper than at them.
             let lead = (behind && self.p.feed_from_cut).then(|| {
-                let _in = clock::stage(Stage::Lead);
                 let h = chosen.heading;
                 let lead = |p: DVec2| w.stock.arcs(p, self.p.radius, Some(h)).lead(h);
                 lead(at)
