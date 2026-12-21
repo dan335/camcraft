@@ -720,7 +720,7 @@ fn a_morph_across_copies_is_refused() {
 }
 
 /// A point on the wall of the plate's 8 mm hole.
-const HOLE_WALL: [f64; 3] = [4.0, 0.0, 2.5];
+pub(super) const HOLE_WALL: [f64; 3] = [4.0, 0.0, 2.5];
 
 /// The plate's 8 mm hole, picked by its wall and cut with a 6 mm flat end mill
 /// by `strategy`, a new operation of it.
@@ -906,7 +906,7 @@ fn a_hole_is_threaded_into_its_wall() {
 /// top, its ends' centres at (-8, 0) and (8, 0), 6 mm wide, its floor at 6 mm:
 /// faces named as a file would name them (top, bottom, outside, floor, the
 /// two straight walls and the two round ends), the round ends' edges circles.
-fn slotted_block() -> Body {
+pub(super) fn slotted_block() -> Body {
     use camcraft_geom::mesh::TriMesh;
     use std::f64::consts::TAU;
     let (half, r, floor, top) = (8.0, 3.0, 6.0, 10.0);
@@ -988,10 +988,10 @@ fn slotted_block() -> Body {
 const TOP: [f64; 3] = [15.0, 0.0, 10.0];
 
 /// The slotted block's slot's floor, at 6 mm.
-const FLOOR: [f64; 3] = [0.0, 0.0, 6.0];
+pub(super) const FLOOR: [f64; 3] = [0.0, 0.0, 6.0];
 
 /// The edges round the slotted block's slot's floor, by a point on each.
-const FLOOR_EDGES: [[f64; 3]; 4] = [
+pub(super) const FLOOR_EDGES: [[f64; 3]; 4] = [
     [0.0, 3.0, 6.0],
     [11.0, 0.0, 6.0],
     [0.0, -3.0, 6.0],
@@ -999,7 +999,7 @@ const FLOOR_EDGES: [[f64; 3]; 4] = [
 ];
 
 /// The slotted block's slot's top rim, by a point on each of its four edges.
-const RIM: [[f64; 3]; 4] = [
+pub(super) const RIM: [[f64; 3]; 4] = [
     [0.0, 3.0, 10.0],
     [11.0, 0.0, 10.0],
     [0.0, -3.0, 10.0],
@@ -1008,7 +1008,7 @@ const RIM: [[f64; 3]; 4] = [
 
 /// The slotted block's top outline, 40 by 20 at 10 mm, by a point on each
 /// side.
-const OUTLINE: [[f64; 3]; 4] = [
+pub(super) const OUTLINE: [[f64; 3]; 4] = [
     [0.0, 10.0, 10.0],
     [20.0, 0.0, 10.0],
     [0.0, -10.0, 10.0],
@@ -1016,7 +1016,11 @@ const OUTLINE: [[f64; 3]; 4] = [
 ];
 
 /// The faces and edges of `body` nearest each of `faces` and `edges`, picked.
-fn picks_at(body: &Body, faces: &[[f64; 3]], edges: &[[f64; 3]]) -> crate::job::Selection {
+pub(super) fn picks_at(
+    body: &Body,
+    faces: &[[f64; 3]],
+    edges: &[[f64; 3]],
+) -> crate::job::Selection {
     use crate::job::{FeatureRef, Selection};
     use crate::setup::features::{find_edge, find_face};
     let pick = |at: [f64; 3]| FeatureRef {
@@ -1243,7 +1247,7 @@ fn a_trace_follows_the_picked_edges() {
 
 /// A 6 mm 90° V-bit, its flutes long enough to stand through the 2 mm of
 /// stock over the block.
-fn vee() -> crate::job::ToolSpec {
+pub(super) fn vee() -> crate::job::ToolSpec {
     crate::job::ToolSpec {
         kind: crate::job::ToolKind::Cone,
         diameter: 6.0,
@@ -2995,7 +2999,7 @@ fn clearing_keeps_the_holder_off_the_part_by_the_region_it_clears() {
 }
 
 /// The test job, its stock a block exactly the size of the model it is run on.
-fn flush_stock() -> Job {
+pub(super) fn flush_stock() -> Job {
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
         models: vec![],
@@ -3009,7 +3013,7 @@ fn flush_stock() -> Job {
 type Change = Box<dyn FnOnce(&mut crate::job::Operation, &Body)>;
 
 /// A 90° V-bit 6 mm across: what a 2D chamfer cuts with.
-fn vbit() -> crate::job::ToolSpec {
+pub(super) fn vbit() -> crate::job::ToolSpec {
     crate::job::ToolSpec {
         kind: crate::job::ToolKind::Cone,
         angle: Some(90.0),

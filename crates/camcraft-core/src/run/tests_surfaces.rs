@@ -300,7 +300,7 @@ fn a_vbit_keeps_clear_of_faces_avoided_and_cuts_faces_machined_to_size() {
 /// A plate 16 across at Z0 with two ridges 2 wide and 1 high standing across
 /// it along Y, about X-3.5 and X3.5, with their faces named: the plate 0, the
 /// first ridge's top 1 and its sides 2, the second's top 3 and its sides 4.
-fn ridges() -> Body {
+pub(super) fn ridges() -> Body {
     let plate = synthetic::plane(0.0, 8.0);
     let ridge = |x: f64| {
         let r = synthetic::cuboid(dvec3(x - 1.0, -9.0, 0.0), dvec3(x + 1.0, 9.0, 1.0));
@@ -326,7 +326,7 @@ const SECOND_SIDE: [f64; 3] = [4.5, 0.0, 0.5];
 /// ridge machined and the rest of the part avoided half a millimetre each
 /// way; or, not `grouped`, all of it machined. A project runs along the long
 /// edges of both ridges' tops, and a morph between their outer ones.
-fn on_ridges(strategy: &str, grouped: bool) -> Job {
+pub(super) fn on_ridges(strategy: &str, grouped: bool) -> Job {
     let mut job = finishing(&[PLATE, SECOND_TOP, SECOND_SIDE], (0.5, 0.5));
     let op = &mut job.setups[0].operations[0];
     op.strategy = StrategySpec::named(strategy).unwrap();

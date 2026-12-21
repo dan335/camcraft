@@ -127,6 +127,11 @@ impl StrategyDetail {
 pub enum Made {
     /// Worked out in this run.
     Generated,
+    /// Its strategy's own paths kept from an earlier run, for what they are
+    /// made from (decision 0127), and its passes worked out again from them
+    /// and linked over this run's material: what changed since reaches only
+    /// its passes and after.
+    Replanned,
     /// Its passes kept from an earlier run, and linked again over this run's
     /// material: the operation and the part as they were, and the material
     /// before it not.
@@ -141,10 +146,13 @@ pub enum Made {
 }
 
 impl Made {
-    /// Whether it has paths: worked out now, linked again, or kept from
-    /// before.
+    /// Whether it has paths: worked out now, from its paths, or linked
+    /// again, or kept from before.
     pub fn has_paths(self) -> bool {
-        matches!(self, Made::Generated | Made::Relinked | Made::Kept)
+        matches!(
+            self,
+            Made::Generated | Made::Replanned | Made::Relinked | Made::Kept
+        )
     }
 }
 

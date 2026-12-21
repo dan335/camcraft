@@ -322,7 +322,7 @@ pub(super) fn group<'a, 'p>(
                     return Reach::Nowhere;
                 }
                 match (ready.get(i).and_then(Option::as_ref), plan) {
-                    (Some(Ok((tooled, planned))), _) => {
+                    (Some(Ok((tooled, planned, _))), _) => {
                         passes_reach(&grid, planned.passes(), top, tooled.tool.cutter_radius())
                     }
                     (Some(Err(_)), _) => Reach::Anywhere,

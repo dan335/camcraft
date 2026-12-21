@@ -10,7 +10,7 @@ use crate::job::{GRAIN_FINISH, HeldClear, Links};
 use crate::testing::JOB;
 
 /// Every strategy, by the name a job file gives it.
-const STRATEGIES: [&str; 27] = [
+pub(super) const STRATEGIES: [&str; 27] = [
     "parallel",
     "scallop",
     "3d-spiral",

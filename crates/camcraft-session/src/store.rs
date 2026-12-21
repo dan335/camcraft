@@ -252,7 +252,7 @@ impl SetupStore {
             match op.made {
                 Made::Skipped => break,
                 Made::Kept if fresh => break,
-                Made::Generated | Made::Relinked => fresh = true,
+                Made::Generated | Made::Replanned | Made::Relinked => fresh = true,
                 Made::Kept | Made::Disabled => {}
             }
             if let (Some(kept), Some(key)) = (kept, keys.linked(i)) {

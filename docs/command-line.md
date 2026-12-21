@@ -177,7 +177,7 @@ theirs, and the decision lists them.
 | `index` | Its place in the setup, from 0. |
 | `name` | Its name. |
 | `strategy` | Its strategy, as the job file names it. |
-| `made` | How its paths came to be: `generated`, `relinked`, `kept`, `skipped` or `disabled` (turned off). |
+| `made` | How its paths came to be: `generated` (worked out in this run), `replanned` (its strategy's own paths handed back as kept for what they are made from, its passes worked out again from them and linked), `relinked` (its passes handed back as kept, or kept from the last run, and linked again), `kept` (kept from the last run as it was), `skipped` or `disabled` (turned off). |
 | `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number`, `rpm` (the speed its run uses; 0 for an operation left out of the run that names no tool), `comment`. |
 | `passes` | Cutting passes. |
 | `moves` | Moves in its path. |

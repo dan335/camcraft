@@ -20,7 +20,9 @@ and adaptive for a changed clearance. Undoing a change keeps the operations
 as they were cut before it, rather than linking them again. Two operations
 that use the same tool on the same faces now share the work of reading the
 part. The app keeps this work in up to 1 GB of memory and lets the oldest
-go first. No program changes.
+go first. The JSON report says of an operation whose toolpaths were kept
+and whose passes were worked out again that it was `replanned`, and of one
+whose passes were kept that it was `relinked`. No program changes.
 
 **See where a run's time goes.** Every run now times its stages: laying
 the setup out, building the stock, each operation's planning, linking and

@@ -117,6 +117,9 @@ mod tests_surfaces;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_table;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_views;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -544,6 +547,8 @@ pub fn run_prepared_from(
         carried: carried.as_ref(),
         fixtures: &fixtures,
         tabs: &tabs,
+        #[cfg(test)]
+        whole: control.sees_whole(),
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
     // Cut tool by tool where the setup asks (decision 0122): every
@@ -760,7 +765,7 @@ fn pin_holes(prepared: &Prepared, r: &Resolved) -> Vec<crate::strategy::round::R
 }
 
 /// An operation's passes, worked out, with what they were worked out with.
-type Planning<'j> = Result<(Tooled<'j>, Arc<Planned>), RunError>;
+type Planning<'j> = Result<(Tooled<'j>, Arc<Planned>, Made), RunError>;
 
 /// What an operation is worked out and cut with, found once for it: its tool,
 /// as the job describes it and as it cuts, the part as its tool meets it,
@@ -809,6 +814,10 @@ struct Shared<'a> {
     /// Its tabs, which every operation leaves standing: none where its
     /// layouts ask for none.
     tabs: &'a tabs::SetupTabs,
+    /// Whether every stage of an operation's work is given all of its
+    /// settings ([`Control::see_whole`]).
+    #[cfg(test)]
+    whole: bool,
 }
 
 /// The material a run cuts into, the first cell and the pitch of the grid it
@@ -903,35 +912,64 @@ impl<'a> Shared<'a> {
         // Its picks, found once, however many of its settings read them.
         let picking = self.picking(op);
         let tooled = self.tooled(op, &picking)?;
-        let as_paths = tooled.resolved.seen_by(WorkStage::Paths);
-        let as_passes = tooled.resolved.seen_by(WorkStage::Passes);
-        let target = asked(
-            stages,
-            "target",
-            |s| s.target,
-            &watch,
-            || self.target(op, &picking, &tooled, &as_paths),
-        )?;
-        picking_span.end();
+        let as_paths = self.seen(&tooled.resolved, WorkStage::Paths);
+        let as_passes = self.seen(&tooled.resolved, WorkStage::Passes);
         let seeing = |resolved| Work {
             resolved,
             ..self.work(op, &tooled, before, watch.within("plan/passes"))
         };
-        let laid = asked(
-            stages,
-            "paths",
-            |s| s.paths,
-            &watch,
-            || lay_operation(&seeing(&as_paths), &target, stock, &timer),
-        )?;
-        let planned = asked(
+        // What it cuts and its strategy's own paths are asked for only where
+        // its passes are made: passes handed back are linked as they are.
+        let mut picking_span = Some(picking_span);
+        let mut paths_made = false;
+        let (planned, passes_made) = asked(
             stages,
             "passes",
             |s| s.passes,
             &watch,
-            || plan_laid(&seeing(&as_passes), &laid, &timer),
+            || {
+                let (target, _) = asked(
+                    stages,
+                    "target",
+                    |s| s.target,
+                    &watch,
+                    || self.target(op, &picking, &tooled, &as_paths),
+                )?;
+                if let Some(span) = picking_span.take() {
+                    span.end();
+                }
+                let (laid, made) = asked(
+                    stages,
+                    "paths",
+                    |s| s.paths,
+                    &watch,
+                    || lay_operation(&seeing(&as_paths), &target, stock, &timer),
+                )?;
+                paths_made = made;
+                plan_laid(&seeing(&as_passes), &laid, &timer)
+            },
         )?;
-        Ok((tooled, planned))
+        drop(picking_span);
+        // How it came to be, as the report says: worked out; its passes
+        // worked out again from its paths handed back; or its passes
+        // handed back, to be linked again.
+        let made = match (passes_made, paths_made) {
+            (true, true) => Made::Generated,
+            (true, false) => Made::Replanned,
+            (false, _) => Made::Relinked,
+        };
+        Ok((tooled, planned, made))
+    }
+
+    /// What stage `stage` of an operation's work is given of `resolved`, its
+    /// settings: its view of them ([`Resolved::seen_by`]); in a test that
+    /// asks, all of them ([`Control::see_whole`]).
+    fn seen(&self, resolved: &Resolved, stage: WorkStage) -> Resolved {
+        #[cfg(test)]
+        if self.whole {
+            return resolved.clone();
+        }
+        resolved.seen_by(stage)
     }
 
     /// What `op` cuts, with `tooled`, its settings as `r` has them: its
@@ -1243,10 +1281,11 @@ impl<'a> Shared<'a> {
                             })
                         }
                     };
-                    let (tooled, planned) = planned?;
+                    let (tooled, planned, how) = planned?;
                     progress(Progress::Stage(Stage::Cutting(i)));
-                    let (made, after) =
+                    let (mut made, after) =
                         self.cut(op, &tooled, &planned, stock, &watch.part(PLANNING, 1.0))?;
+                    made.made = how;
                     operations.push(made);
                     keyframes.push(after);
                     as_before = false;
@@ -1300,23 +1339,29 @@ fn staged<'p>(plan: &'p Plan, setup: &Setup) -> Option<&'p Stages> {
 /// A stage of an operation's work, named `what`: asked of the keep `stages`
 /// gives, by the key `key` picks of them, and made by `make` where the keep
 /// does not hold it; made and kept nowhere where `stages` is none. A make
-/// the run was stopped in leaves nothing kept, whatever it came to.
+/// the run was stopped in leaves nothing kept, whatever it came to. With
+/// whether it was made here, rather than handed back.
 fn asked<T: crate::keep::Kept>(
     stages: Option<&Stages>,
     what: &'static str,
     key: impl Fn(&Stages) -> crate::keep::Key,
     watch: &Watch,
     make: impl FnOnce() -> Result<T, RunError>,
-) -> Result<Arc<T>, RunError> {
+) -> Result<(Arc<T>, bool), RunError> {
     match stages {
-        Some(stages) => stages.keep.get_or_make(what, key(stages), || {
-            let made = make()?;
-            if watch.stopped() {
-                return Err(RunError::Stopped);
-            }
-            Ok(made)
-        }),
-        None => make().map(Arc::new),
+        Some(stages) => {
+            let mut made = false;
+            let it = stages.keep.get_or_make(what, key(stages), || {
+                made = true;
+                let it = make()?;
+                if watch.stopped() {
+                    return Err(RunError::Stopped);
+                }
+                Ok(it)
+            })?;
+            Ok((it, made))
+        }
+        None => make().map(|it| (Arc::new(it), true)),
     }
 }
 

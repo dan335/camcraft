@@ -778,7 +778,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
     match op.made {
         Made::Skipped => format!("{}: not generated", op.name),
         Made::Disabled => format!("{}: turned off", op.name),
-        Made::Generated | Made::Relinked | Made::Kept => format!(
+        Made::Generated | Made::Replanned | Made::Relinked | Made::Kept => format!(
             "{}: {} passes, {} links stayed down, {} ramped, {} down a helix, \
                  removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}{}{}{}",
             op.name,
@@ -808,6 +808,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
             op.detail.walls().map_or(String::new(), walls_line),
             match op.made {
                 Made::Kept => ", kept from before",
+                Made::Replanned => ", its paths kept from before",
                 Made::Relinked => ", its passes kept from before",
                 _ => "",
             },
