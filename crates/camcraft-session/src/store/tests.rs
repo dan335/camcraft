@@ -850,6 +850,65 @@ fn tabs_changed_keep_the_paths_of_what_does_not_plan_round_them() {
     assert_eq!(stages_made(&keep), [ops, ops, 2 * ops], "the tabs");
 }
 
+/// An operation that clears what the operations before it left, run alone
+/// while one before it is left out of the run, clears material that one has
+/// not cut: what it is worked out from then is not what its key says, so
+/// nothing of it is kept under its key, and the whole run after it works it
+/// out again over what the one before it left, as a run made afresh does.
+/// On the pocket of the held job whose setup clears it, a coarser clearing
+/// put before its own and then changed.
+#[test]
+fn what_is_left_cleared_alone_is_not_kept_for_the_whole_run() {
+    let path = repo("fixtures/jobs/passes.camcraft");
+    let mut job = read_job(&path).unwrap();
+    let at = job.setups.iter().position(|s| s.name == "pocket").unwrap();
+    let mut setup = job.setups.remove(at);
+    let clear = setup
+        .operations
+        .iter()
+        .find(|op| op.name == "clear")
+        .unwrap()
+        .clone();
+    assert!(clear.strategy.uses().rest, "it clears what is left");
+    let mut first = clear.clone();
+    first.name = "first".into();
+    first.passes.stepdown = Some(6.0);
+    first.passes.stock_to_leave.radial = 2.0;
+    setup.operations = vec![first, clear];
+    job.setups = vec![setup];
+    for output in &mut job.outputs {
+        output.setups.retain(|s| s.name == "pocket");
+    }
+    job.outputs.retain(|o| !o.setups.is_empty());
+    job.validate().unwrap();
+    let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+    let models = models_of(&loaded);
+    let machine = job.machines_of(0)[0].map(str::to_string);
+    let machine = machine.as_deref();
+    let mut store = SetupStore::default();
+    let (plans, full) = run_keeping(&mut store, &job, machine, &models);
+    assert_eq!(plans, ["make", "make"]);
+
+    // The first changed, and the second run alone: the first is left out,
+    // and the second clears the stock as it came.
+    job.setups[0].operations[0].passes.stock_to_leave.radial = 1.0;
+    let now = |m: Option<&str>| stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
+    let plans = store.plans(2, machine, Some(1), &now);
+    assert_eq!(kinds(&plans), ["skip", "generate"]);
+    let alone = run(&job, machine, &models, &plans);
+    assert_eq!(alone.result.operations[0].made, Made::Skipped);
+    assert_ne!(
+        alone.result.operations[1].path, full.result.operations[1].path,
+        "cleared alone, it clears more"
+    );
+    store.keep(&Arc::new(alone.keys.clone()), &alone.result);
+
+    // The whole run: both worked out, the second over what the first left,
+    // and the run is the run made afresh ([`run_keeping`] holds it to that).
+    let (plans, _) = run_keeping(&mut store, &job, machine, &models);
+    assert_eq!(plans, ["make", "make"]);
+}
+
 /// A run stopped while it works leaves nothing half made in the keep: the
 /// run after it, handed whatever the stopped one kept, is the run made
 /// afresh ([`run_keeping`] holds it to that).
