@@ -87,9 +87,9 @@
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
-    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Locate, Machine, Material,
-    ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec, Transform,
-    WorkStage,
+    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, LengthUnit, Locate, Machine,
+    Material, ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec,
+    Transform, WorkStage,
 };
 use camcraft_core::keep::{Key, Writer};
 use camcraft_core::run::{
@@ -104,12 +104,15 @@ use crate::Models;
 /// What every key's `what` begins with: changed with what goes into one, so
 /// no key made by an earlier build could be taken for one made now, were
 /// keys ever kept longer than a session.
-const WHAT: &str = "camcraft stage 2";
+const WHAT: &str = "camcraft stage 3";
 
 /// What shapes every cut of a setup ([`SetupKeys`]'s `ground`).
 #[derive(Debug, Serialize)]
 struct Ground<'a> {
     tolerance: f64,
+    /// The unit the run says lengths in: what an operation's work warns of
+    /// names them in it.
+    unit: LengthUnit,
     /// Whether its operations are cut tool by tool, which may cut each in
     /// other stock (decision 0122): left out where they are not, so the
     /// keys of every setup that does not are as they were.
@@ -712,6 +715,7 @@ fn given<'a>(job: &'a Job, index: usize, setup: &'a Setup, models: &Models<'_>) 
     } = setup;
     Ground {
         tolerance: job.tolerance,
+        unit: job.unit,
         group_by_tool: *group_by_tool,
         places: places
             .iter()

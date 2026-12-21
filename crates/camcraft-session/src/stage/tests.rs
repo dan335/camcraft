@@ -442,6 +442,12 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         ),
         // The rest of what a run is read from.
         ("job tolerance", |j| j.tolerance = 0.02, EVERY_CUT),
+        // What an operation's work warns of names lengths in it.
+        (
+            "job unit",
+            |j| j.unit = camcraft_core::job::LengthUnit::Inch,
+            EVERY_CUT,
+        ),
         (
             "layout name",
             |j| {
