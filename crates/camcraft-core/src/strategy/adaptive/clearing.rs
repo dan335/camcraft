@@ -10,8 +10,8 @@ use camcraft_geom::mesh::distance_to_segment;
 
 use super::bits::{AHEAD_CELLS, Bits};
 use super::clock::{self, Count, Stage};
-use super::steer::{Sight, Tried, choose, clear_of, inside_by};
-use super::tiles::Tiles;
+use super::steer::{Sight, Tried, choose, inside_by};
+use super::way::Lattice;
 use super::*;
 
 /// A pass as it was cut: its points, and point by point what was read of the
@@ -27,23 +27,26 @@ type Read = (Vec<DVec2>, Vec<Option<f64>>, Vec<Option<f64>>);
 /// the spot there twice, is not started again (decision 0036).
 const SAME_START_RADII: f64 = 0.25;
 
-/// How far each way of the tool, in tool radii, the next pass is looked for
-/// first, and then [`FURTHER_RADII`], before the whole level: every
-/// question between passes is asked near the tool first (decision 0007).
-const NEAR_RADII: f64 = 8.0;
+/// How many steps of the lattice a way round is looked for on the tool's
+/// radius is across ([`Lattice::way`]): a way the tool's middle has
+/// less room than a step and a half across is not found, and the link lifts.
+const WAY_STEPS: f64 = 6.0;
 
-/// How far each way of the tool, in tool radii, the next pass is looked for
-/// where it is not within [`NEAR_RADII`].
-const FURTHER_RADII: f64 = 32.0;
+/// How far apart, in tool radii, the points are that a line a pass may start
+/// along is asked at: no stretch of stock worth a pass is shorter.
+const ASKED_RADII: f64 = 0.25;
+
+/// How many points of a line on from a start that cut nothing are passed
+/// over though they touch stock: a tool radius of them.
+const DEAD_POINTS: usize = 4;
+
+/// How many samples of the ring a place must read in stock to be touching
+/// stock worth a pass: a cell's width.
+const TOUCH_SAMPLES: usize = 2;
 
 /// How many of a ring's first points are looked at for one off the
 /// material, to start the ring from where no stretch along it is split.
 const OFF_CORNERS: usize = 64;
-
-/// How many slivers, and arc tolerances, past the tool a region read about a
-/// point is taken for a margin: what is said of a point within the tool and
-/// it, and how far a tile's growth reads the material round it.
-const MARGIN: f64 = 4.0;
 
 /// A step turned more than this, in radians, halves the next, down to the
 /// shortest; one turned less than [`STRAIGHT`] lengthens it: short steps
@@ -69,20 +72,14 @@ pub(super) struct Clearing<'a> {
     /// starts.
     top: f64,
     allowed: &'a Region,
-    /// Where the tool may be, in tiles.
-    room: Tiles,
-    /// A little inside it, off its edges, in tiles: where the edge of the free
-    /// region is material's, not a wall's.
-    inner: Tiles,
-    /// All of `inner`, which never changes, put together once.
-    whole_inner: Region,
+    /// A little inside where the tool may be, off its edges: where the edge
+    /// of the free region is material's, not a wall's.
+    inner: Region,
     /// Where the tool may be, indexed: what every step is held inside,
     /// exactly.
     allowed_index: Indexed,
     /// The stock still standing, as rows of bits: cut as each step is taken.
     bits: Bits,
-    /// The squares the stock's growth is kept by ([`Clearing::grown`]).
-    squares: Tiles,
     /// Fed from the cut, the stock as it may stand, as bits: a cell is clear
     /// only where the tool, on a move the path keeps, swept the whole of it,
     /// so more than `bits`, never less than stands; what a move is vouched
@@ -90,15 +87,13 @@ pub(super) struct Clearing<'a> {
     /// the cut, or what stands as the level starts is not known so (rest
     /// machining).
     may_stand: Option<Bits>,
-    /// The material worth a pass grown by the tool's radius, where the tool
-    /// may not stand ([`Clearing::situation`]), square by square, each once
-    /// worked out and until a cut comes within reach of it: growing the
-    /// whole level's every time it is asked for is most of a large level's
-    /// work.
-    grown: Vec<Option<Region>>,
-    /// The box round where the tool has cut since the squares within reach
-    /// of it were last told ([`Clearing::settle`]).
-    cut_since: Option<(DVec2, DVec2)>,
+    /// The lines a pass may start along ([`Curve`]): where the tool stood
+    /// clear of the stock as the level began, and every line it has run
+    /// along since.
+    curves: Vec<Curve>,
+    /// The lattice a way round to a start is looked for over, made when one
+    /// is first asked for.
+    ways: Option<Lattice>,
     passes: Vec<Pass>,
     helixes: Vec<(DVec2, f64)>,
     /// Where passes have started that cut nothing.
@@ -131,25 +126,61 @@ pub(super) struct Clearing<'a> {
     no_room_room: (f64, f64, f64),
 }
 
-/// What a part of a level looks like, between passes.
+/// A line the tool's middle can stand anywhere along clear of the stock,
+/// gone a way that has stock it may touch on one side: the edge of where it
+/// stood clear as the level began, or a line it has run along since, which
+/// cut what was within its radius. A pass may start where the stock first
+/// touches it, heading along it: its points are the path's own, or the exact
+/// regions', never a cell's.
+#[derive(Debug, Clone)]
+struct Curve {
+    points: Vec<DVec2>,
+    /// The side of the way it goes that the stock would be on.
+    side: Side,
+    /// The first point not yet found clear of the stock on that side: stock
+    /// only ever goes, so those before it stay clear.
+    next: usize,
+    /// How many points on from there are passed over though they touch
+    /// stock: those just past a start that cut nothing.
+    skip: usize,
+}
+
+impl Curve {
+    /// Which way the line goes at point `k`: on to the next, or for the
+    /// last as it came from the one before.
+    fn heading(&self, k: usize) -> Option<DVec2> {
+        let at = *self.points.get(k)?;
+        match self.points.get(k + 1) {
+            Some(&next) => (next - at).try_normalize(),
+            None => (at - *self.points.get(k.checked_sub(1)?)?).try_normalize(),
+        }
+    }
+}
+
+/// `line` with points put in so none is further than `apart` from the next.
+fn asked_along(line: &[DVec2], apart: f64) -> Vec<DVec2> {
+    let mut out = Vec::with_capacity(line.len());
+    for (k, &p) in line.iter().enumerate() {
+        if let Some(&last) = k.checked_sub(1).and_then(|k| line.get(k)) {
+            // No line is so long as to ask for more than a million.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let n = (last.distance(p) / apart.max(1e-9)).ceil().clamp(1.0, 1e6) as usize;
+            for i in 1..n {
+                #[allow(clippy::cast_precision_loss)]
+                out.push(last.lerp(p, i as f64 / n as f64));
+            }
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// What a level looks like as regions, between passes.
 struct Situation {
-    /// The box it covers, and within which it is exact: what is further in than
-    /// the tool and a margin from its edges.
-    lo: DVec2,
-    hi: DVec2,
-    exact: f64,
-    /// Where the tool may be.
-    allowed: Region,
-    /// A little inside it.
-    inner: Region,
     /// Material still worth a pass.
     remaining: Region,
     /// Where the tool stands clear of it.
     free: Region,
-    /// `allowed` and `remaining`, indexed when first asked, for the legs of
-    /// a link staying down: the same answers as the regions give.
-    allowed_index: std::cell::OnceCell<Indexed>,
-    remaining_index: std::cell::OnceCell<Indexed>,
 }
 
 /// Where a pass starts, which way it heads, and the side of it its material
@@ -181,26 +212,6 @@ enum Inward {
     /// It is left: narrower than the tool and taken by no way along it, or,
     /// not to machine cavities, a closed area; as said.
     Left(LeftWhy),
-}
-
-impl Situation {
-    /// Where the tool may be, indexed.
-    fn allowed_index(&self) -> &Indexed {
-        self.allowed_index
-            .get_or_init(|| Indexed::of(&self.allowed))
-    }
-
-    /// Material still worth a pass, indexed.
-    fn remaining_index(&self) -> &Indexed {
-        self.remaining_index
-            .get_or_init(|| Indexed::of(&self.remaining))
-    }
-
-    /// Whether `p` is far enough inside for what is said of it to be so.
-    fn knows(&self, p: DVec2) -> bool {
-        p.cmpge(self.lo + DVec2::splat(self.exact)).all()
-            && p.cmple(self.hi - DVec2::splat(self.exact)).all()
-    }
 }
 
 impl<'a> Clearing<'a> {
@@ -258,33 +269,17 @@ impl<'a> Clearing<'a> {
         // What the tool cannot reach from where it may be, it never touches.
         let reach = allowed.offset(p.radius, p.arc);
         bits.keep_within(&reach);
-        let size = TILE_RADII * p.radius;
-        // Each in tiles on its own, in parallel.
-        let (room, inner) = rayon::join(
-            || Tiles::new(allowed, size),
-            || {
-                let inner = Tiles::new(&allowed.offset(-2.0 * p.sliver, p.coarse), size)?;
-                let whole = inner.whole()?;
-                Ok::<_, StrategyError>((inner, whole))
-            },
-        );
-        let (inner, whole_inner) = inner?;
-        let (lo, hi) = bits.bounds();
-        let squares = Tiles::empty(lo, hi, size)?;
         Ok(Self {
             p,
             z,
             top: z,
             allowed,
-            room: room?,
-            inner,
-            whole_inner,
+            inner: allowed.offset(-2.0 * p.sliver, p.coarse),
             allowed_index: Indexed::of(allowed),
-            grown: vec![None; squares.cells.len()],
-            squares,
             bits,
             may_stand: None,
-            cut_since: None,
+            curves: Vec::new(),
+            ways: None,
             passes: Vec::new(),
             helixes: Vec::new(),
             dead: Vec::new(),
@@ -325,7 +320,46 @@ impl<'a> Clearing<'a> {
         // Why the level ended, where it did not end with nothing left.
         let mut ended: Option<LeftWhy> = None;
         let mut ended_at: Option<DVec2> = None;
+        // The level as it stands before anything is cut, as regions: the
+        // edges of where the tool stands clear of the stock, where they touch
+        // it, are the first lines a pass may start along.
+        let mut whole = {
+            let _in = clock::stage(Stage::StartEverywhere);
+            let s = self.situation_everywhere()?;
+            let runs = self.runs(&s, from)?;
+            let (main, both) = (self.p.side, self.p.both_ways);
+            let apart = ASKED_RADII * self.p.radius;
+            for run in runs {
+                // Free is on a ring's left, so the stock is on the right
+                // going its way, and on the left going back.
+                let fore = asked_along(&run, apart);
+                let mut back = fore.clone();
+                back.reverse();
+                if main == Side::Right || both {
+                    self.curves.push(Curve {
+                        points: fore,
+                        side: Side::Right,
+                        next: 0,
+                        skip: 0,
+                    });
+                }
+                if main == Side::Left || both {
+                    self.curves.push(Curve {
+                        points: back,
+                        side: Side::Left,
+                        next: 0,
+                        skip: 0,
+                    });
+                }
+            }
+            Some(s)
+        };
         loop {
+            // The regions drawn before anything was cut serve the first
+            // round only.
+            if rounds > 0 {
+                whole = None;
+            }
             if rounds == MAX_PASSES {
                 self.hit(Guard::PassCap, 1, at.or(from));
                 ended = Some(LeftWhy::Bound);
@@ -346,75 +380,74 @@ impl<'a> Clearing<'a> {
                 ended_at = at.or(from);
                 break;
             }
-            // Near where the tool is, first, further, and only where nothing is
-            // near, everywhere.
-            let mut near = None;
-            if let Some(from) = at {
-                for (k, half) in [NEAR_RADII * self.p.radius, FURTHER_RADII * self.p.radius]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let _in = clock::stage(Stage::StartNear);
-                    let s = self.situation_near(from, half)?;
-                    if let Some(found) = self.next_start(&s, Some(from))? {
-                        if k > 0 {
-                            self.hit(Guard::StartFurther, 1, Some(from));
-                        }
-                        near = Some((s, found));
-                        break;
-                    }
-                }
-            }
-            let (s, found) = match near {
-                Some((s, found)) => (s, Some(found)),
-                None => {
-                    if at.is_some() {
-                        self.hit(Guard::StartEverywhere, 1, at);
-                    }
-                    let _in = clock::stage(Stage::StartEverywhere);
-                    let s = self.situation_everywhere()?;
-                    if s.remaining.is_empty() {
-                        break;
-                    }
-                    let found = self.next_start(&s, at.or(from))?;
-                    (s, found)
-                }
-            };
-            let (s, found) = {
-                let _in = clock::stage(Stage::StartEverywhere);
-                match self.start_in_area(areas.as_deref(), &arrivals, at.or(from), found)? {
-                    Some(there) => (self.situation_everywhere()?, Some(there)),
-                    None => (s, found),
-                }
+            // The nearest place a line the tool has stood clear along first
+            // touches stock, read from the bits.
+            let found = {
+                let _in = clock::stage(Stage::StartNear);
+                let found = self.next_start(at.or(from), &|_| true);
+                self.start_in_area(areas.as_deref(), &arrivals, at.or(from), found)
+                    .or(found)
             };
             let (start, arrive, entered) = match found {
                 Some(start) => {
                     let _in = clock::stage(Stage::Arrive);
                     let arrive =
-                        self.arrival(&s, at, start.at, &mut arrivals, areas.as_deref(), level)?;
+                        self.arrival(at, start.at, &mut arrivals, areas.as_deref(), level)?;
                     (start, arrive, false)
                 }
-                // What is left has no way in from the side.
-                None => match {
-                    let _in = clock::stage(Stage::Inward);
-                    self.inward(&s, at.or(from))?
-                } {
-                    Inward::Cut(end) => {
-                        futile = 0;
-                        at = end;
-                        continue;
-                    }
-                    Inward::Entered(Entry { start, arrive }) => (start, arrive, true),
-                    Inward::NoRoom => {
-                        self.no_room += 1;
-                        ended = Some(LeftWhy::NoRoom);
+                None => {
+                    // No line touches stock: nothing is left, or what is left
+                    // has no way in from the side. The level as regions says
+                    // which, and may still see a start the lines did not.
+                    let s = {
+                        let _in = clock::stage(Stage::StartEverywhere);
+                        match whole.take() {
+                            Some(s) => s,
+                            None => self.situation_everywhere()?,
+                        }
+                    };
+                    if s.remaining.is_empty() {
                         break;
                     }
-                    Inward::Left(why) => {
-                        ended = Some(why);
-                        break;
+                    let by_regions = {
+                        let _in = clock::stage(Stage::StartEverywhere);
+                        self.start_by_regions(&s, at.or(from))?
+                    };
+                    match by_regions {
+                        Some(start) => {
+                            self.hit(Guard::StartEverywhere, 1, Some(start.at));
+                            let _in = clock::stage(Stage::Arrive);
+                            let arrive = self.arrival(
+                                at,
+                                start.at,
+                                &mut arrivals,
+                                areas.as_deref(),
+                                level,
+                            )?;
+                            (start, arrive, false)
+                        }
+                        None => match {
+                            let _in = clock::stage(Stage::Inward);
+                            self.inward(&s, at.or(from))?
+                        } {
+                            Inward::Cut(end) => {
+                                futile = 0;
+                                at = end;
+                                continue;
+                            }
+                            Inward::Entered(Entry { start, arrive }) => (start, arrive, true),
+                            Inward::NoRoom => {
+                                self.no_room += 1;
+                                ended = Some(LeftWhy::NoRoom);
+                                break;
+                            }
+                            Inward::Left(why) => {
+                                ended = Some(why);
+                                break;
+                            }
+                        },
                     }
-                },
+                }
             };
             let Start {
                 at: first,
@@ -432,6 +465,24 @@ impl<'a> Clearing<'a> {
                 self.pass(first, heading, side, entered)?
             };
             clock::count(Count::Passes, u64::from(points.len() >= 2));
+            // Trial: each start told, with what the pass from it came to.
+            if clock::told_starts() {
+                let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
+                eprintln!(
+                    "start z {:.3} at {:.3} {:.3} heading {:.3} {:.3} side {:?} entered {} from {:?}: {} points, {:.2} mm, ends {:?}",
+                    self.z,
+                    first.x,
+                    first.y,
+                    heading.x,
+                    heading.y,
+                    side,
+                    entered,
+                    at.map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
+                    points.len(),
+                    length,
+                    points.last().map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
+                );
+            }
             if points.len() < 2 {
                 futile += 1;
                 self.dead.push(first);
@@ -462,7 +513,6 @@ impl<'a> Clearing<'a> {
         // how wide at its widest, where, and why it was left. A piece no
         // thicker than the stock to leave on the part's sides is the finish's
         // to take, and is told apart.
-        self.settle();
         let left = self.stock().offset(-self.p.sliver, self.p.coarse);
         let (mut widest, mut within): (Option<(DVec2, f64)>, (u64, f64)) = (None, (0, 0.0));
         self.left = 0.0;
@@ -554,7 +604,7 @@ impl<'a> Clearing<'a> {
         // tool's width, so there is nowhere in it clear of the material to
         // start from.
         let slot = if self.p.slot_clearing {
-            self.middle_slot(&s.allowed, &wide, near)?
+            self.middle_slot(self.allowed, &wide, near)?
         } else {
             None
         };
@@ -576,7 +626,7 @@ impl<'a> Clearing<'a> {
         }
         let entry = match slot {
             Some(slot) => Some(slot),
-            None => self.enter(&s.allowed, &wide)?,
+            None => self.enter(self.allowed, &wide)?,
         };
         Ok(entry.map_or(Inward::NoRoom, Inward::Entered))
     }
@@ -625,12 +675,117 @@ impl<'a> Clearing<'a> {
     /// Keep `pass` as the level's next, and say where it ended.
     fn keep(&mut self, pass: Pass) -> Option<DVec2> {
         let end = pass.points.last().copied();
+        if let Arrive::Ramp { way, .. } = &pass.arrive {
+            self.offer(&way.clone());
+        }
+        self.offer(&pass.points.clone());
         self.passes.push(pass);
         end
     }
 
+    /// Offer `line`, which the tool ran along, as one a pass may start along
+    /// ([`Curve`]): each way it goes, with stock on the side it cuts on, and
+    /// cutting both ways on the other too.
+    fn offer(&mut self, line: &[DVec2]) {
+        if line.len() < 2 {
+            return;
+        }
+        let fore = asked_along(line, ASKED_RADII * self.p.radius);
+        let mut back = fore.clone();
+        back.reverse();
+        let main = self.p.side;
+        for side in std::iter::once(main).chain(self.p.both_ways.then(|| main.opposite())) {
+            for points in [fore.clone(), back.clone()] {
+                self.curves.push(Curve {
+                    points,
+                    side,
+                    next: 0,
+                    skip: 0,
+                });
+            }
+        }
+    }
+
+    /// Where the next pass starts, which way, and with the stock on which
+    /// side: the nearest to `from`, among the lines the tool can stand clear
+    /// along ([`Curve`]), of the places where each first touches stock worth
+    /// a pass on its side, heading along it; only where `only` says. Each
+    /// line is asked point by point from where it was last found touching:
+    /// one reading of the tool's edge against the bits a point, a hair
+    /// further out than a step reads, so a row of single cells is not stock
+    /// to start on. `None` where no line touches any.
+    ///
+    /// Beginnings, not just anywhere along an edge: a pass started part way
+    /// along runs into whatever ends the edge behind it, a wall or the part,
+    /// and has nowhere to go.
+    fn next_start(&mut self, from: Option<DVec2>, only: &dyn Fn(DVec2) -> bool) -> Option<Start> {
+        let from = from.or_else(|| self.allowed.bounds().map(|b| b.0));
+        let (bits, touch) = (&self.bits, &self.p.touch);
+        let same = self.p.radius * SAME_START_RADII;
+        let dead = &self.dead;
+        let mut best: Option<(f64, Start)> = None;
+        // The nearest start passed over as a dead one's, to count where it
+        // changed the answer: it changes nothing found.
+        let mut nearest_dead: Option<(f64, DVec2)> = None;
+        for curve in &mut self.curves {
+            let mut found = None;
+            while let Some(&q) = curve.points.get(curve.next) {
+                // What a pass going its way would see on its side: stock
+                // ahead of the tool or beside it, not behind.
+                let touching = curve.heading(curve.next).filter(|&t| {
+                    let read = bits.read(touch, q, t);
+                    let on = match curve.side {
+                        Side::Right => read.on_right,
+                        Side::Left => read.on_left,
+                    };
+                    on >= TOUCH_SAMPLES
+                });
+                match touching {
+                    Some(_) if curve.skip > 0 => curve.skip -= 1,
+                    Some(_) if dead.iter().any(|d| d.distance(q) < same) => {
+                        let d = from.map_or(0.0, |f| f.distance(q));
+                        if nearest_dead.is_none_or(|n| d < n.0) {
+                            nearest_dead = Some((d, q));
+                        }
+                        // A start that cut nothing: what touches the line
+                        // for a radius on from it is the same stock.
+                        curve.skip = DEAD_POINTS;
+                    }
+                    Some(t) => {
+                        found = Some((q, t));
+                        break;
+                    }
+                    None => curve.skip = 0,
+                }
+                curve.next += 1;
+            }
+            if let Some((q, t)) = found
+                && only(q)
+            {
+                let d = from.map_or(0.0, |f| f.distance(q));
+                if best.as_ref().is_none_or(|b| d < b.0 - 1e-9) {
+                    best = Some((
+                        d,
+                        Start {
+                            at: q,
+                            heading: t,
+                            side: curve.side,
+                        },
+                    ));
+                }
+            }
+        }
+        self.curves.retain(|c| c.next < c.points.len());
+        if let Some((n, p)) = nearest_dead
+            && best.as_ref().is_none_or(|b| n < b.0 - 1e-9)
+        {
+            self.hit(Guard::DeadSkipped, 1, Some(p));
+        }
+        best.map(|b| b.1)
+    }
+
     /// How the tool comes to `start`, the first way it can: staying down from
-    /// where it is, `at`, through what `s` shows cleared; cut by area, back
+    /// where it is, `at`, through what is cleared; cut by area, back
     /// from where the level's last pass in `start`'s area ended
     /// ([`Clearing::back_in_area`]), this level being the slab's `level`th;
     /// rising from where a pass of a level below in the slab ended, the
@@ -638,14 +793,15 @@ impl<'a> Clearing<'a> {
     /// the linker sees fit.
     fn arrival(
         &mut self,
-        s: &Situation,
         at: Option<DVec2>,
         start: DVec2,
         arrivals: &mut Vec<Arrival>,
         areas: Option<&[Indexed]>,
         level: usize,
     ) -> Result<Arrive, StrategyError> {
-        if let Some(via) = at.and_then(|from| self.stay_route(s, from, start)) {
+        if let Some(from) = at
+            && let Some(via) = self.stay_route(from, start)?
+        {
             return Ok(Arrive::Stay { via });
         }
         if let Some(back) = self.back_in_area(areas, level, at, start)? {
@@ -654,9 +810,7 @@ impl<'a> Clearing<'a> {
         if arrivals.is_empty() {
             return Ok(Arrive::Link);
         }
-        // Where they ended may be far from where it is.
-        let all = self.situation_everywhere()?;
-        Ok(self.rise(&all, arrivals, start))
+        self.rise(arrivals, start)
     }
 
     /// What of the way `arrive` stays down by to `first`, the tool at `at`,
@@ -686,7 +840,6 @@ impl<'a> Clearing<'a> {
         if self.may_stand.is_none() {
             return Ok(Vec::new());
         }
-        self.settle();
         let way: Vec<DVec2> = std::iter::once(from)
             .chain(via.iter().copied())
             .chain(std::iter::once(first))
@@ -757,21 +910,16 @@ impl<'a> Clearing<'a> {
         arrivals: &[Arrival],
         tool: Option<DVec2>,
         found: Option<Start>,
-    ) -> Result<Option<Start>, StrategyError> {
+    ) -> Option<Start> {
         let (Some(areas), Some(tool), Some(start)) = (areas, tool, found) else {
-            return Ok(None);
+            return None;
         };
         let there = piece_at(areas, start.at);
         if piece_at(areas, tool) == there {
-            return Ok(None);
+            return None;
         }
-        let Some(last) = arrivals.iter().find(|a| piece_at(areas, a.at) == there) else {
-            return Ok(None);
-        };
-        let all = self.situation_everywhere()?;
-        Ok(self
-            .next_start(&all, Some(last.at))?
-            .filter(|s| piece_at(areas, s.at) == there))
+        let last = arrivals.iter().find(|a| piece_at(areas, a.at) == there)?;
+        self.next_start(Some(last.at), &|p| piece_at(areas, p) == there)
     }
 
     /// Cut by area, the way to `start` from where the level's last pass in
@@ -803,8 +951,7 @@ impl<'a> Clearing<'a> {
         let Some((pass, end)) = last else {
             return Ok(None);
         };
-        let all = self.situation_everywhere()?;
-        Ok(self.stay_route(&all, end, start).map(|via| Arrive::Rise {
+        Ok(self.stay_route(end, start)?.map(|via| Arrive::Rise {
             after: (level, pass),
             at: end,
             via,
@@ -814,7 +961,11 @@ impl<'a> Clearing<'a> {
     /// How the tool comes to `start` from the nearest of `arrivals` it can
     /// rise from and cross to staying down, that one taken out of them; or
     /// however the linker sees fit.
-    fn rise(&self, s: &Situation, arrivals: &mut Vec<Arrival>, start: DVec2) -> Arrive {
+    fn rise(
+        &mut self,
+        arrivals: &mut Vec<Arrival>,
+        start: DVec2,
+    ) -> Result<Arrive, StrategyError> {
         let mut near: Vec<(usize, f64)> = arrivals
             .iter()
             .enumerate()
@@ -825,16 +976,16 @@ impl<'a> Clearing<'a> {
             let Some(&a) = arrivals.get(k) else {
                 continue;
             };
-            if let Some(via) = self.stay_route(s, a.at, start) {
+            if let Some(via) = self.stay_route(a.at, start)? {
                 arrivals.remove(k);
-                return Arrive::Rise {
+                return Ok(Arrive::Rise {
                     after: a.after,
                     at: a.at,
                     via,
-                };
+                });
             }
         }
-        Arrive::Link
+        Ok(Arrive::Link)
     }
 
     /// Where the tool lifts to link to a pass, start it a little off the
@@ -911,118 +1062,37 @@ impl<'a> Clearing<'a> {
         self.hit(Guard::StandOffSkipped, skipped, skipped_at);
     }
 
-    /// The level as it stands everywhere.
+    /// The level as it stands, as regions: the stock traced from the bits,
+    /// what of it is worth a pass, and where the tool stands clear of that.
+    /// Whole-level work, asked as the level begins and where no line the
+    /// tool has stood clear along touches stock any more.
     fn situation_everywhere(&mut self) -> Result<Situation, StrategyError> {
-        self.settle();
         let uncut = self.stock();
-        let (lo, hi) = self
-            .allowed
-            .bounds()
-            .map_or((DVec2::ZERO, DVec2::ZERO), |(lo, hi)| {
-                let grow = DVec2::splat(self.p.radius + 1.0);
-                (lo - grow, hi + grow)
-            });
-        let inner = self.whole_inner.clone();
-        let grown = self.grown_whole()?;
-        self.situation(
-            (lo, hi),
-            self.allowed.clone(),
-            inner,
-            &uncut,
-            0.0,
-            Some(grown),
-        )
+        // Shrunk, so slivers a rounding error wide are not passes.
+        let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
+        // A radius clear of the material, grown back by what it was shrunk:
+        // to where passes start, which need only be near, so loosely, its
+        // outline simplified first.
+        let grown =
+            remaining.grown_loosely(self.p.radius + self.p.sliver, self.p.coarse, self.p.coarse);
+        let free = self.allowed.difference(&grown)?;
+        Ok(Situation { remaining, free })
     }
 
-    /// How far a tile's growth reads the material round it: the tool, the
-    /// sliver it is shrunk by and grown back, and the slack it is grown loosely
-    /// by, each to its arcs, and a margin.
-    fn grown_reach(&self) -> f64 {
-        self.p.radius + MARGIN * (self.p.sliver + self.p.coarse)
-    }
-
-    /// The material worth a pass grown by the tool's radius, over the whole
-    /// level: each tile's as kept, those since cut within its reach worked
-    /// out again, in parallel.
-    fn grown_whole(&mut self) -> Result<Region, StrategyError> {
-        let reach = self.grown_reach();
-        let missing: Vec<usize> = (0..self.grown.len())
-            .filter(|&k| self.grown.get(k).is_some_and(Option::is_none))
-            .collect();
-        let (squares, bits, p) = (&self.squares, &self.bits, self.p);
-        let made: Vec<(usize, Region)> = missing
-            .par_iter()
-            .map(|&k| {
-                let (lo, hi) = squares.square(k);
-                let around =
-                    bits.region_in(lo - DVec2::splat(reach), hi + DVec2::splat(reach), p.trace);
-                // Its own, and past the tiles where it is on their edge: the
-                // material grows beyond them by the tool.
-                let (own_lo, own_hi) = squares.square_beyond(k, reach);
-                let piece = around
-                    .offset(-p.sliver, p.coarse)
-                    .grown_loosely(p.radius + p.sliver, p.coarse, p.coarse)
-                    .intersection(&Region::rectangle(own_lo, own_hi))?;
-                Ok((k, piece))
-            })
-            .collect::<Result<_, StrategyError>>()?;
-        for (k, piece) in made {
-            if let Some(slot) = self.grown.get_mut(k) {
-                *slot = Some(piece);
-            }
-        }
-        let pieces: Vec<Region> = self
-            .grown
-            .iter()
-            .flatten()
-            .filter(|r| !r.is_empty())
-            .cloned()
-            .collect();
-        Ok(Region::union_all(&pieces)?)
-    }
-
-    /// Take `cut` out of the stock, and forget the growth of every square
-    /// within reach of it.
-    fn cut_out(&mut self, cut: &Region) -> Result<(), StrategyError> {
-        if let Some((lo, hi)) = cut.bounds() {
-            let reach = DVec2::splat(self.grown_reach());
-            for k in self.squares.within(lo - reach, hi + reach) {
-                if let Some(slot) = self.grown.get_mut(k) {
-                    *slot = None;
-                }
-            }
-        }
+    /// Take `cut` out of the stock.
+    fn cut_out(&mut self, cut: &Region) {
         #[allow(clippy::cast_precision_loss)]
         let area = self.bits.clear_region(cut) as f64 * self.bits.cell_area();
         self.taken += area;
-        Ok(())
     }
 
     /// Take what the tool sweeps from `a` to `b` out of the stock: the area
     /// it newly takes, in square millimetres.
     fn cut_swept(&mut self, a: DVec2, b: DVec2) -> f64 {
-        let (lo, hi) = (a.min(b), a.max(b));
-        self.cut_since = Some(match self.cut_since {
-            Some((l, h)) => (l.min(lo), h.max(hi)),
-            None => (lo, hi),
-        });
         #[allow(clippy::cast_precision_loss)]
         let area = self.bits.clear_swept(a, b, self.p.radius) as f64 * self.bits.cell_area();
         self.taken += area;
         area
-    }
-
-    /// Forget the growth of every square within reach of where the tool has
-    /// cut since this was last done.
-    fn settle(&mut self) {
-        if let Some((lo, hi)) = self.cut_since.take() {
-            let reach = DVec2::splat(self.grown_reach() + self.p.radius);
-            for k in self.squares.within(lo - reach, hi + reach) {
-                if let Some(slot) = self.grown.get_mut(k) {
-                    *slot = None;
-                }
-            }
-        }
     }
 
     /// The stock still standing, as a region traced from the bits: for what
@@ -1050,75 +1120,14 @@ impl<'a> Clearing<'a> {
         }
     }
 
-    /// The level as it stands in a box `half` each way of `at`.
-    fn situation_near(&mut self, at: DVec2, half: f64) -> Result<Situation, StrategyError> {
-        self.settle();
-        let (lo, hi) = (at - DVec2::splat(half), at + DVec2::splat(half));
-        let uncut = self.bits.region_in(lo, hi, self.p.trace);
-        let allowed = self.room.window(lo, hi)?;
-        let inner = self.inner.window(lo, hi)?;
-        // What lies within the tool and a margin of a point is all that is said
-        // of it.
-        let exact = self.p.radius + MARGIN * self.p.sliver + self.p.coarse;
-        self.situation((lo, hi), allowed, inner, &uncut, exact, None)
-    }
-
-    /// The level as it stands in the box from `lo` to `hi`, exact `exact`
-    /// in from its edges: where the tool may be there, `allowed`, a little
-    /// inside it, `inner`, and the material, `uncut`, `grown` by the tool's
-    /// radius where that is already known.
-    fn situation(
-        &self,
-        (lo, hi): (DVec2, DVec2),
-        allowed: Region,
-        inner: Region,
-        uncut: &Region,
-        exact: f64,
-        grown: Option<Region>,
-    ) -> Result<Situation, StrategyError> {
-        // Shrunk, so slivers a rounding error wide are not passes.
-        let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
-        // A radius clear of the material, grown back by what it was shrunk:
-        // to where passes start, which need only be near, so loosely, its
-        // outline simplified first.
-        let grown = match grown {
-            Some(grown) => grown,
-            None => {
-                remaining.grown_loosely(self.p.radius + self.p.sliver, self.p.coarse, self.p.coarse)
-            }
-        };
-        let free = allowed.difference(&grown)?;
-        Ok(Situation {
-            lo,
-            hi,
-            exact,
-            allowed,
-            inner,
-            remaining,
-            free,
-            allowed_index: std::cell::OnceCell::new(),
-            remaining_index: std::cell::OnceCell::new(),
-        })
-    }
-
-    /// Where the next pass starts, which way, and with the material on which
-    /// side: the nearest place the tool stands clear of the material and
-    /// touching it, where a stretch of the material's edge begins, heading along
-    /// it with the material on the cutting side. `None` where there is nowhere
-    /// so in what `s` knows of, and nearer `from` than it knows all round.
-    ///
-    /// Beginnings, not just anywhere along an edge: a pass started part way along
-    /// runs into whatever ends the edge behind it, a wall or the part, and has
-    /// nowhere to go.
-    fn next_start(
-        &self,
-        s: &Situation,
-        from: Option<DVec2>,
-    ) -> Result<Option<Start>, StrategyError> {
+    /// The stretches of the edge of where the tool stands clear of the stock
+    /// in `s` that touch it: each going with the stock on its right, opened
+    /// off the stock, or nearest `from`.
+    fn runs(&self, s: &Situation, from: Option<DVec2>) -> Result<Vec<Vec<DVec2>>, StrategyError> {
         // The free region's edge is where the tool may go no further, or where
         // it touches material: off the edge of where it may be, it is the
         // material's.
-        let touching = &s.inner;
+        let touching = &self.inner;
         // Each ring as a closed polyline, from a corner off the material where
         // it has one, so no stretch along it is split where it starts.
         let loops: Vec<Vec<DVec2>> = s
@@ -1155,16 +1164,23 @@ impl<'a> Clearing<'a> {
                 l
             })
             .collect();
-        let runs = touching.clip_polylines(&loops)?;
-        // Nearer than the edge of what it knows, the nearest it knows is the
-        // nearest there is.
-        let within = match from {
-            Some(f) if s.exact > 0.0 => {
-                let edge = (f - s.lo).min(s.hi - f).min_element();
-                Some(edge - s.exact)
-            }
-            _ => None,
-        };
+        Ok(touching.clip_polylines(&loops)?)
+    }
+
+    /// Where the next pass starts as the regions of `s` have it, which way,
+    /// and with the material on which side: the nearest place the tool
+    /// stands clear of the material and touching it, where a stretch of the
+    /// material's edge begins, heading along it with the material on the
+    /// cutting side. `None` where there is nowhere so in what `s` knows of,
+    /// and nearer `from` than it knows all round. Asked only where no line
+    /// the tool has stood clear along touches stock
+    /// ([`Clearing::next_start`]).
+    fn start_by_regions(
+        &self,
+        s: &Situation,
+        from: Option<DVec2>,
+    ) -> Result<Option<Start>, StrategyError> {
+        let runs = self.runs(s, from)?;
         let from = from.or_else(|| self.allowed.bounds().map(|b| b.0));
         let main = self.p.side;
         let other = main.opposite();
@@ -1173,9 +1189,6 @@ impl<'a> Clearing<'a> {
         // changed the answer: it changes nothing found.
         let mut nearest_dead: Option<(f64, DVec2)> = None;
         let mut consider = |p: DVec2, towards: DVec2, side: Side| {
-            if !s.knows(p) {
-                return;
-            }
             let dead = self
                 .dead
                 .iter()
@@ -1184,9 +1197,6 @@ impl<'a> Clearing<'a> {
                 return;
             };
             let d = from.map_or(0.0, |f| f.distance(p));
-            if within.is_some_and(|w| d > w) {
-                return;
-            }
             if dead {
                 if nearest_dead.is_none_or(|n| d < n.0) {
                     nearest_dead = Some((d, p));
@@ -1239,10 +1249,14 @@ impl<'a> Clearing<'a> {
     /// across and down again. Staying down through what is cleared is then
     /// no further than lifting, and nothing about it is odd; how much faster a
     /// rapid is than the feed is the machine's, not known here.
-    fn stay_route(&self, s: &Situation, from: DVec2, to: DVec2) -> Option<Vec<DVec2>> {
+    fn stay_route(
+        &mut self,
+        from: DVec2,
+        to: DVec2,
+    ) -> Result<Option<Vec<DVec2>>, StrategyError> {
         // None asked for, it always lifts.
         if self.p.stay_down <= 0.0 {
-            return None;
+            return Ok(None);
         }
         let straight = from.distance(to);
         let most = self
@@ -1251,38 +1265,34 @@ impl<'a> Clearing<'a> {
             .max(straight + 2.0 * (self.p.lift_to - self.z).max(0.0));
         if straight > most {
             self.hit(Guard::StayTooLong, 1, Some(from));
-            return None;
+            return Ok(None);
         }
-        if !s.knows(from) || !s.knows(to) {
-            self.hit(Guard::StayUnknown, 1, Some(from));
-            return None;
-        }
-        // It keeps the tool off the material: off what is left worth a pass
-        // by the tool's radius and the sliver that was shrunk off it to judge
-        // what is worth a pass, the material itself as near as the level
-        // knows it. A pass's end stands so far off it, having swept the
-        // tool's disc there, and most starts, where the tool stands clear of
-        // it (`Situation::free`, the same distance). Within the tool and the
-        // clearance of where it leaves a pass and comes to the next it comes
-        // no nearer than that end itself is: a way along thin material can
-        // start in it, where the tool cannot stand so far out, and a link to
-        // it comes no deeper than it starts. Between, it keeps the clearance
-        // off it too (decision 0066). Why a leg is refused, the first test it
+        // It keeps the tool off the stock: the middle of every cell of
+        // stock standing in a block of four, read from the bits, is outside
+        // the tool, which is what having cut along a line leaves; a row of
+        // single cells, not worth a pass, it may rub. A pass's end stands so
+        // far off it, having swept the tool's disc there, and most starts,
+        // where the tool stands clear of it. Within the tool and the clearance of
+        // where it leaves a pass and comes to the next it comes no nearer
+        // than that end itself is: a way along thin material can start in
+        // it, where the tool cannot stand so far out, and a link to it comes
+        // no deeper than it starts. Between, it keeps the clearance off it
+        // too (decision 0066). Why a leg is refused, the first test it
         // fails.
-        let off = self.p.radius + self.p.sliver;
+        let off = self.p.radius - 1e-9;
         let keep = off + self.p.stay_down_clearance;
         let reach = 2.0 * keep;
-        let own = |e: DVec2| segment_to_region(s.remaining_index(), e, e, reach);
+        let own = |e: DVec2| self.bits.near_solid(e, e, reach);
         let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
-        let refused = |a: DVec2, b: DVec2| {
-            if !s.allowed_index().contains_segment(a, b) {
+        let refused = |c: &Self, a: DVec2, b: DVec2| {
+            if !c.allowed_index.contains_segment(a, b) {
                 return Some(Refused::LeftRoom);
             }
             for (p, q, near) in zones(a, b, &ends, keep) {
                 // What its own end stands, less a rounding error: an end is
                 // as near as itself.
                 let least = near.map_or(keep, |n| n - 1e-9);
-                if !clear_of(s.remaining_index(), p, q, least) {
+                if c.bits.near_solid(p, q, least) < least {
                     return Some(if near.is_some() || least <= off {
                         Refused::Near
                     } else {
@@ -1293,22 +1303,22 @@ impl<'a> Clearing<'a> {
             None
         };
         // How near the material it comes, told: it changes nothing.
-        let told = |via: &[DVec2]| {
+        let told = |c: &Self, via: &[DVec2]| {
             let way: Vec<DVec2> = std::iter::once(from)
                 .chain(via.iter().copied())
                 .chain(std::iter::once(to))
                 .collect();
-            let (whole, between) = link_clearance(s.remaining_index(), &way, (from, to), keep);
-            let r = self.p.radius;
-            self.count(|g| {
+            let (whole, between) = link_clearance(&c.bits, &way, (from, to), keep);
+            let r = c.p.radius;
+            c.count(|g| {
                 g.link_least = g.link_least.min(whole - r);
                 g.link_least_between = g.link_least_between.min(between - r);
             });
         };
-        match refused(from, to) {
+        match refused(self, from, to) {
             None => {
-                told(&[]);
-                return Some(Vec::new());
+                told(self, &[]);
+                return Ok(Some(Vec::new()));
             }
             Some(Refused::LeftRoom) => self.hit(Guard::StraightLeftRoom, 1, Some(from)),
             Some(Refused::Near) => self.hit(Guard::StraightNear, 1, Some(from)),
@@ -1317,12 +1327,21 @@ impl<'a> Clearing<'a> {
         // Round what stands between, as much longer as the level allows.
         let longest = straight + self.p.stay_down_level * (most - straight);
         if longest <= straight + 1e-9 {
-            return None;
+            return Ok(None);
         }
-        let clear = |a: DVec2, b: DVec2| refused(a, b).is_none();
-        match route(&s.free, from, to, longest, self.p, |p| s.knows(p), clear) {
+        let mut lattice = match self.ways.take() {
+            Some(lattice) => lattice,
+            None => Lattice::new(self.allowed, self.p.radius / WAY_STEPS),
+        };
+        let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
+        let found = {
+            let _in = clock::stage(Stage::Way);
+            lattice.way(&self.bits, (from, to), longest, &ends, keep, &clear)
+        };
+        self.ways = Some(lattice);
+        Ok(match found {
             Ok(via) => {
-                told(&via);
+                told(self, &via);
                 Some(via)
             }
             Err(why) => {
@@ -1334,7 +1353,7 @@ impl<'a> Clearing<'a> {
                 self.hit(guard, 1, Some(from));
                 None
             }
-        }
+        })
     }
 
     /// Go down into material there is no way into from the side: a helix, or a
@@ -1418,9 +1437,20 @@ impl<'a> Clearing<'a> {
                 if let Some(may) = &mut self.may_stand {
                     may.clear_region(&d.offset(-AHEAD_CELLS * may.pitch(), self.p.arc));
                 }
-                self.cut_out(&d)?;
+                self.cut_out(&d);
             }
             self.helixes.push((centre, r));
+            // The circle the tool's middle goes down round is a line it has
+            // stood clear along too.
+            if r > 0.0
+                && let Some(circle) = disc(centre, r, self.p.arc)
+            {
+                let mut round = circle.points().to_vec();
+                if let Some(&first) = round.first() {
+                    round.push(first);
+                }
+                self.offer(&round);
+            }
             return Ok(Some(Entry {
                 start: Start {
                     at: start,
@@ -1458,7 +1488,7 @@ impl<'a> Clearing<'a> {
             std::slice::from_ref(&way),
             self.p.radius,
             self.p.swept_arc,
-        ))?;
+        ));
         self.inner_cut(&way);
         Ok(Some(Entry {
             start: Start {
@@ -1618,7 +1648,7 @@ impl<'a> Clearing<'a> {
         let Some(&start) = way.first() else {
             return Ok(None);
         };
-        self.cut_out(&sweep)?;
+        self.cut_out(&sweep);
         self.inner_cut(&way);
         // Along it from where the ramp ends, its first point.
         let heading = way
@@ -1661,7 +1691,6 @@ impl<'a> Clearing<'a> {
         tool: Option<DVec2>,
         side: Side,
     ) -> Result<Vec<Pass>, StrategyError> {
-        self.settle();
         let (r, load) = (self.p.radius, self.p.load);
         let uncut = self.stock();
         let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
@@ -1742,15 +1771,13 @@ impl<'a> Clearing<'a> {
                     self.count(|g| g.short_removed += gain);
                 }
                 let arrive = match (from, taken.first()) {
-                    (Some(from), Some(&b)) => {
-                        let s = self.situation_near(from, NEAR_RADII * r)?;
-                        self.stay_route(&s, from, b)
-                            .map_or(Arrive::Link, |via| Arrive::Stay { via })
-                    }
+                    (Some(from), Some(&b)) => self
+                        .stay_route(from, b)?
+                        .map_or(Arrive::Link, |via| Arrive::Stay { via }),
                     _ => Arrive::Link,
                 };
                 let widths = self.widths_along(&taken);
-                self.cut_out(&swept)?;
+                self.cut_out(&swept);
                 self.inner_cut(&taken);
                 material = material.difference(&swept)?;
                 from = taken.last().copied().or(from);
@@ -1877,7 +1904,6 @@ impl<'a> Clearing<'a> {
         side: Side,
         entered: bool,
     ) -> Result<Read, StrategyError> {
-        self.settle();
         self.taken = 0.0;
         // Where the tool stands as the pass starts is cut.
         self.cut_swept(start, start);
@@ -2144,10 +2170,12 @@ impl<'a> Clearing<'a> {
                 since = 0.0;
             }
         }
-        self.settle();
         took += self.taken();
-        // A pass that took no more than the tolerance is given up whole.
-        let dropped = took <= self.p.sliver * went_engaged;
+        // A pass that took no more than the tolerance is given up whole: the
+        // sliver over the length it went engaged, or over a tool radius where
+        // it went less. The bits cannot tell a few cells along a wall from
+        // stock, and a pass a step long that took them is no pass.
+        let dropped = took <= self.p.sliver * went_engaged.max(self.p.radius);
         if dropped {
             points.clear();
             leads.clear();
@@ -2368,7 +2396,7 @@ fn nearest_to(points: &[DVec2], from: Option<DVec2>) -> usize {
 /// where it leaves one pass and comes to the next. No more than twice `keep`
 /// is looked for: further is said as that.
 fn link_clearance(
-    material: &Indexed,
+    material: &Bits,
     way: &[DVec2],
     (from, to): (DVec2, DVec2),
     keep: f64,
@@ -2376,42 +2404,12 @@ fn link_clearance(
     let (mut whole, mut between) = (f64::INFINITY, f64::INFINITY);
     for w in way.windows(2) {
         let [a, b] = w else { continue };
-        whole = whole.min(segment_to_region(material, *a, *b, 2.0 * keep));
+        whole = whole.min(material.near_solid(*a, *b, 2.0 * keep));
         for (p, q) in away_from(*a, *b, &[from, to], keep) {
-            between = between.min(segment_to_region(material, p, q, 2.0 * keep));
+            between = between.min(material.near_solid(p, q, 2.0 * keep));
         }
     }
     (whole, between)
-}
-
-/// How near `region` the segment `a`–`b` comes, up to `reach`: nought where
-/// it crosses its edge or lies inside it, `reach` where nothing is nearer.
-fn segment_to_region(region: &Indexed, a: DVec2, b: DVec2, reach: f64) -> f64 {
-    use camcraft_geom::engagement::segment_distance2;
-    if region.contains(a) || region.contains(b) {
-        return 0.0;
-    }
-    let cross = |o: DVec2, p: DVec2, q: DVec2| (p - o).perp_dot(q - o);
-    let mut least = reach * reach;
-    let grow = DVec2::splat(reach);
-    let (lo, hi) = (a.min(b) - grow, a.max(b) + grow);
-    region.edges_in(lo, hi, &mut |c, d| {
-        if least <= 0.0 || c.max(d).cmplt(lo).any() || c.min(d).cmpgt(hi).any() {
-            return;
-        }
-        if (cross(a, b, c) > 0.0) != (cross(a, b, d) > 0.0)
-            && (cross(c, d, a) > 0.0) != (cross(c, d, b) > 0.0)
-        {
-            least = 0.0;
-            return;
-        }
-        least = least
-            .min(segment_distance2(c, a, b))
-            .min(segment_distance2(d, a, b))
-            .min(segment_distance2(a, c, d))
-            .min(segment_distance2(b, c, d));
-    });
-    least.sqrt()
 }
 
 /// The pieces of the segment `a`–`b`, each with how near the material it
@@ -2533,6 +2531,7 @@ pub(super) enum NoRoute {
 /// distance and the part make, and no more. The search is a shortest path
 /// over them, each leg asked only when it could make a way short enough, and
 /// ends because they are finitely many: each is settled once.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn route(
     free: &Region,
     from: DVec2,

@@ -97,6 +97,7 @@ mod levels;
 pub mod rest;
 mod steer;
 mod tiles;
+mod way;
 
 use clearing::Clearing;
 use feed::FromCut;
@@ -105,7 +106,6 @@ pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
 use bits::{AHEAD_CELLS, Bits, Ring};
-use tiles::TILE_RADII;
 
 /// The most a pass turns in one step, toward or away from the material, in
 /// radians.
@@ -2132,6 +2132,9 @@ struct LevelParams {
     pitch: f64,
     /// The ring the tool's edge is read on.
     ring: Ring,
+    /// The ring a place is asked on whether it touches stock worth a pass
+    /// to start: further out, past a row of single cells.
+    touch: Ring,
     /// How far a region traced from the bits may be from them.
     trace: f64,
     /// Moves shorter than this are read together for the width they take
@@ -2153,6 +2156,9 @@ const SLIVER_CELLS: f64 = 0.6;
 /// Moves are read together for the width they take along themselves up to
 /// this many cells' length.
 const JOINED_CELLS: f64 = 4.0;
+/// How many cells outside the tool's edge a place is asked whether it
+/// touches stock worth a pass to start.
+const TOUCH_CELLS: f64 = 1.5;
 
 impl LevelParams {
     /// The width of cut a side cut takes where its arc in material is `arc`:
@@ -2200,6 +2206,7 @@ impl LevelParams {
         Self {
             pitch,
             ring: Ring::new(radius, pitch),
+            touch: Ring::ahead_by(radius, pitch, TOUCH_CELLS),
             trace: 0.5 * pitch,
             joined: (p.tolerance * SWEPT_ARC_TOLERANCES).max(JOINED_CELLS * pitch),
             radius,

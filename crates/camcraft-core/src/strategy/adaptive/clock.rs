@@ -18,8 +18,8 @@ pub(super) enum Stage {
     Width,
     /// The chip ahead half way along a move, fed from the cut.
     Lead,
-    /// Making the window a pass reads again.
-    Window,
+    /// Looking for the way round to a start over the lattice.
+    Way,
     /// Taking what was swept out of the stock.
     Flush,
     /// Looking for the next start near the tool.
@@ -44,7 +44,7 @@ const ALL: [Stage; 13] = [
     Stage::Steer,
     Stage::Width,
     Stage::Lead,
-    Stage::Window,
+    Stage::Way,
     Stage::Flush,
     Stage::StartNear,
     Stage::StartEverywhere,
@@ -162,6 +162,13 @@ pub(super) fn wall(what: Wall, since: Instant) {
     if let Some(slot) = WALLS.get(what as usize) {
         slot.fetch_add(nanos, Ordering::Relaxed);
     }
+}
+
+/// Whether each start is to be told on standard error
+/// (`CAMCRAFT_TRIAL_STARTS`).
+pub(super) fn told_starts() -> bool {
+    static TOLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TOLD.get_or_init(|| std::env::var_os("CAMCRAFT_TRIAL_STARTS").is_some())
 }
 
 /// Tell every timer on standard error, and start them again.

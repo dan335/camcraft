@@ -1,0 +1,326 @@
+//! The way round from where a pass ends to where the next starts, staying
+//! down (trial): a field finds it and exact questions pass it.
+//!
+//! The field is a lattice of places a few to the tool's radius apart. A
+//! place is open where the tool's middle may be there, which never changes
+//! at a level and is kept as bits, and the tool there is off the stock as
+//! far as a link keeps, read from the stock's bits; a place once found so
+//! stays so, as stock only ever goes, and that is kept as bits too. The
+//! shortest way over open places, each to its eight neighbours, is found
+//! best first, only through places that could be on a way short enough. That
+//! way is then drawn taut: from each corner kept, straight to the furthest
+//! place on that the exact test of a leg lets it go straight to. Every leg of
+//! what comes back has passed that test, the same one a straight link passes;
+//! its corners are places of the lattice, so it is taut to within a step of
+//! the lattice, and a way the tool's middle has less room than a step and a
+//! half across is not found: the link lifts.
+
+use std::collections::BinaryHeap;
+
+use camcraft_geom::contour::Region;
+use glam::DVec2;
+
+use super::bits::Bits;
+use super::clearing::NoRoute;
+
+/// The most places of the lattice a way round is looked for among: past
+/// them the link lifts.
+const PLACES: usize = 16_000_000;
+
+/// The most places a way round is looked for through before the link lifts.
+const SPENT: usize = 400_000;
+
+/// How far clear of the stock past what a link keeps, in the lattice's
+/// steps, a place is asked to be at most: the places within what it is clear
+/// by need not be asked.
+const SPARE_STEPS: f64 = 6.0;
+
+/// A level's lattice of places a way round is looked for over.
+pub(super) struct Lattice {
+    /// The places the tool's middle may be at, their middles the lattice's.
+    room: Bits,
+    /// The places found off the stock as far as a link keeps: only ever more.
+    clear: Vec<u64>,
+    nx: usize,
+    ny: usize,
+    /// How far apart the places are.
+    step: f64,
+    /// Where the place (0, 0) is.
+    base: DVec2,
+}
+
+/// A place a way round is looked for through, with the least a way through
+/// it could be long: the least first, and of two as short the one put in the
+/// lattice first, so the way found is the same however it is run.
+struct Front(f64, usize);
+
+impl PartialEq for Front {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == std::cmp::Ordering::Equal
+    }
+}
+
+impl Eq for Front {}
+
+impl PartialOrd for Front {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Front {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // The heap gives its greatest: the shortest is that.
+        other.0.total_cmp(&self.0).then(other.1.cmp(&self.1))
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_wrap
+)]
+impl Lattice {
+    /// The lattice over `allowed`, where the tool's middle may be, its
+    /// places `step` apart.
+    pub(super) fn new(allowed: &Region, step: f64) -> Self {
+        let room = Bits::of(allowed, step);
+        let (nx, ny) = room.dims();
+        Self {
+            base: room.middle(0, 0),
+            clear: vec![0; (nx * ny).div_ceil(64)],
+            room,
+            nx,
+            ny,
+            step,
+        }
+    }
+
+    /// The way from `from` to `to` round what stands between, no longer than
+    /// `longest`, as the corners it turns at; or why there is none. The tool
+    /// keeps `keep` off the middle of every cell of `stock` standing in a
+    /// block, or within that of one of `ends` what that end stands off it;
+    /// `clear` is the exact test of a leg.
+    pub(super) fn way(
+        &mut self,
+        stock: &Bits,
+        (from, to): (DVec2, DVec2),
+        longest: f64,
+        ends: &[(DVec2, f64); 2],
+        keep: f64,
+        clear: &dyn Fn(DVec2, DVec2) -> bool,
+    ) -> Result<Vec<DVec2>, NoRoute> {
+        const DECIDED: u8 = 1;
+        const OPEN: u8 = 2;
+        let Self {
+            room,
+            clear: known,
+            nx,
+            ny,
+            step,
+            base,
+        } = self;
+        let (nx, ny, c, base) = (*nx, *ny, *step, *base);
+        let straight = from.distance(to);
+        // Every place on a way so short is within the ellipse about the two
+        // ends, and that within this box.
+        let half = 0.5 * (longest * longest - straight * straight).max(0.0).sqrt() + 2.0 * c;
+        let lo = ((from.min(to) - DVec2::splat(half) - base) / c)
+            .floor()
+            .max(DVec2::ZERO);
+        let hi = ((from.max(to) + DVec2::splat(half) - base) / c)
+            .ceil()
+            .min(DVec2::new(nx as f64 - 1.0, ny as f64 - 1.0));
+        if hi.x < lo.x || hi.y < lo.y {
+            return Err(NoRoute::NoCorner);
+        }
+        let (i0, j0) = (lo.x as usize, lo.y as usize);
+        let (bw, bh) = ((hi.x - lo.x) as usize + 1, (hi.y - lo.y) as usize + 1);
+        if bw.saturating_mul(bh) > PLACES {
+            return Err(NoRoute::Other);
+        }
+        let place =
+            |k: usize| base + DVec2::new((i0 + k % bw) as f64, (j0 + k / bw) as f64) * c;
+        let mut state = vec![0u8; bw * bh];
+        let spare_most = SPARE_STEPS * c;
+        let mut open = |k: usize| -> bool {
+            let was = state.get(k).copied().unwrap_or(DECIDED);
+            if was & DECIDED != 0 {
+                return was & OPEN != 0;
+            }
+            let (i, j) = (i0 + k % bw, j0 + k / bw);
+            let p = place(k);
+            let mut ok = room.stands(i, j) && from.distance(p) + p.distance(to) <= longest;
+            let g = j * nx + i;
+            if ok && !known.get(g / 64).is_some_and(|w| w >> (g % 64) & 1 == 1) {
+                let least = ends
+                    .iter()
+                    .filter(|(e, _)| e.distance(p) < keep)
+                    .map(|&(_, near)| near)
+                    .fold(keep, f64::min)
+                    - 1e-9;
+                let off = stock.near_solid(p, p, keep + spare_most);
+                ok = off >= least;
+                // Every place within what this one is clear by is clear too,
+                // and stays so.
+                let spare = off - keep;
+                if spare >= 0.0 {
+                    let n = (spare / c).floor() as i64;
+                    for dj in -n..=n {
+                        for di in -n..=n {
+                            let (x, y) = (i as i64 + di, j as i64 + dj);
+                            if ((di * di + dj * dj) as f64) * c * c <= spare * spare
+                                && x >= 0
+                                && y >= 0
+                                && (x as usize) < nx
+                                && (y as usize) < ny
+                            {
+                                let g = y as usize * nx + x as usize;
+                                if let Some(w) = known.get_mut(g / 64) {
+                                    *w |= 1 << (g % 64);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(s) = state.get_mut(k) {
+                *s = DECIDED | if ok { OPEN } else { 0 };
+            }
+            ok
+        };
+        // The four places about a point, of those in the box.
+        let about = |p: DVec2| {
+            let q = ((p - base) / c).floor();
+            [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
+                .into_iter()
+                .filter_map(move |(di, dj)| {
+                    let (x, y) = (q.x + di - lo.x, q.y + dj - lo.y);
+                    (x >= 0.0 && y >= 0.0 && (x as usize) < bw && (y as usize) < bh)
+                        .then(|| y as usize * bw + x as usize)
+                })
+        };
+        let mut best = vec![f64::INFINITY; bw * bh];
+        let mut came = vec![usize::MAX; bw * bh];
+        let mut front = BinaryHeap::new();
+        let mut any = false;
+        for k in about(from) {
+            if open(k) {
+                any = true;
+                let g = from.distance(place(k));
+                if let Some(b) = best.get_mut(k) {
+                    *b = g;
+                }
+                front.push(Front(g + place(k).distance(to), k));
+            }
+        }
+        let goals: Vec<usize> = about(to).collect();
+        if !any || !goals.iter().any(|&k| open(k)) {
+            return Err(NoRoute::NoCorner);
+        }
+        let mut reached = None;
+        let mut spent = 0;
+        while let Some(Front(f, k)) = front.pop() {
+            let at = place(k);
+            let g = best.get(k).copied().unwrap_or(f64::INFINITY);
+            // One put in before a shorter way to it was found.
+            if f > g + at.distance(to) + 1e-9 {
+                continue;
+            }
+            if goals.contains(&k) {
+                reached = Some(k);
+                break;
+            }
+            spent += 1;
+            if f > longest || spent > SPENT {
+                break;
+            }
+            let (i, j) = ((k % bw) as i64, (k / bw) as i64);
+            for (di, dj) in [
+                (1, 0),
+                (1, 1),
+                (0, 1),
+                (-1, 1),
+                (-1, 0),
+                (-1, -1),
+                (0, -1),
+                (1, -1),
+            ] {
+                let (x, y) = (i + di, j + dj);
+                if x < 0 || y < 0 || x as usize >= bw || y as usize >= bh {
+                    continue;
+                }
+                let w = y as usize * bw + x as usize;
+                let through = g + if di != 0 && dj != 0 {
+                    c * std::f64::consts::SQRT_2
+                } else {
+                    c
+                };
+                let on = place(w).distance(to);
+                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0)
+                    || through + on > longest
+                    || !open(w)
+                {
+                    continue;
+                }
+                if let Some(b) = best.get_mut(w) {
+                    *b = through;
+                }
+                if let Some(from) = came.get_mut(w) {
+                    *from = k;
+                }
+                front.push(Front(through + on, w));
+            }
+        }
+        let Some(mut k) = reached else {
+            return Err(NoRoute::Other);
+        };
+        // The way found, end to end.
+        let mut way = vec![to, place(k)];
+        while let Some(&before) = came.get(k)
+            && before != usize::MAX
+        {
+            way.push(place(before));
+            k = before;
+        }
+        way.push(from);
+        way.reverse();
+        // Drawn taut: from each corner kept, straight to the furthest place
+        // on that it can go straight to, found by halving, as what can be
+        // gone straight to mostly comes before what cannot.
+        let at = |k: usize| way.get(k).copied().unwrap_or(to);
+        let last = way.len() - 1;
+        let mut via = Vec::new();
+        let mut i = 0;
+        let mut length = 0.0;
+        while i < last {
+            let mut j = last;
+            if !clear(at(i), at(j)) {
+                // The next place is a step off, and must be clear to go on.
+                let (mut near, mut far) = (i + 1, last);
+                if !clear(at(i), at(near)) {
+                    return Err(NoRoute::LegRefused);
+                }
+                while far - near > 1 {
+                    let mid = near + (far - near) / 2;
+                    if clear(at(i), at(mid)) {
+                        near = mid;
+                    } else {
+                        far = mid;
+                    }
+                }
+                j = near;
+            }
+            length += at(i).distance(at(j));
+            if j < last {
+                via.push(at(j));
+            }
+            i = j;
+        }
+        if length > longest {
+            return Err(NoRoute::Other);
+        }
+        Ok(via)
+    }
+}

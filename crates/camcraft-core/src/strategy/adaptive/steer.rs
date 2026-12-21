@@ -33,6 +33,7 @@ const KEPT_WITHIN: (f64, f64) = (0.2, 0.8);
 /// Whether every point of the segment `a`–`b` is further than `distance` from
 /// `region`, its edges indexed, and outside it: only the edges near the
 /// segment are asked, the same answer as asking them all.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn clear_of(region: &Indexed, a: DVec2, b: DVec2, distance: f64) -> bool {
     !region.contains(a) && !region.contains(b) && apart(region, a, b, distance)
 }

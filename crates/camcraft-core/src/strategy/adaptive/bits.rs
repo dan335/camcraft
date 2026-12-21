@@ -89,6 +89,10 @@ pub(super) struct Reading {
     /// (`Engaged::lead`): the cosine of the angle in stock nearest straight
     /// ahead.
     pub(super) lead: f64,
+    /// How many of the ring's samples are in stock right of the way it
+    /// goes, and left.
+    pub(super) on_right: usize,
+    pub(super) on_left: usize,
 }
 
 impl Ring {
@@ -99,7 +103,18 @@ impl Ring {
         clippy::cast_precision_loss
     )]
     pub(super) fn new(radius: f64, h: f64) -> Self {
-        let ahead = AHEAD_CELLS * h;
+        Self::ahead_by(radius, h, AHEAD_CELLS)
+    }
+
+    /// The ring of a tool `radius` in radius over cells `h` on a side, so
+    /// many `cells` outside its edge.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    pub(super) fn ahead_by(radius: f64, h: f64, cells: f64) -> Self {
+        let ahead = cells * h;
         let ring = radius + ahead;
         // A whole number of coarse strides, so the last sample is one of
         // those read first.
@@ -248,6 +263,22 @@ impl Bits {
         let mut bits = Self::new(lo, hi, h);
         bits.fill(region);
         bits
+    }
+
+    /// How many cells it is across, and up.
+    pub(super) fn dims(&self) -> (usize, usize) {
+        (self.nx, self.ny)
+    }
+
+    /// The middle of cell (`i`, `j`).
+    #[allow(clippy::cast_precision_loss)]
+    pub(super) fn middle(&self, i: usize, j: usize) -> DVec2 {
+        self.lo + DVec2::new(i as f64 + 0.5, j as f64 + 0.5) * self.h
+    }
+
+    /// Whether cell (`i`, `j`) is set; none is outside the grid.
+    pub(super) fn stands(&self, i: usize, j: usize) -> bool {
+        self.cell(i, j)
     }
 
     /// The box the cells cover: its lower and upper corner.
@@ -455,6 +486,59 @@ impl Bits {
         count
     }
 
+    /// Whether the cell (`i`, `j`) is stock in a block of four: one of a
+    /// square of two cells by two all standing. A cell alone, or a row of
+    /// single cells, such as a cut leaves along its edge, is not.
+    fn solid(&self, i: usize, j: usize) -> bool {
+        let at = |di: usize, dj: usize| {
+            // One less than nought is no cell.
+            match ((i + di).checked_sub(1), (j + dj).checked_sub(1)) {
+                (Some(x), Some(y)) => self.cell(x, y),
+                _ => false,
+            }
+        };
+        // The cell is (1, 1) of a three by three; each of the four squares
+        // it is a corner of.
+        at(1, 1)
+            && ((at(0, 0) && at(1, 0) && at(0, 1))
+                || (at(1, 0) && at(2, 0) && at(2, 1))
+                || (at(0, 1) && at(0, 2) && at(1, 2))
+                || (at(2, 1) && at(1, 2) && at(2, 2)))
+    }
+
+    /// How near the segment `a`–`b` comes to the middle of a cell of stock
+    /// in a block of four ([`Bits::solid`]), up to `reach`: `reach` where
+    /// nothing is nearer.
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    pub(super) fn near_solid(&self, a: DVec2, b: DVec2, reach: f64) -> f64 {
+        use camcraft_geom::engagement::segment_distance2;
+        let mut least = reach * reach;
+        self.frame.swept_rows(a, b, reach, |j, i0, i1| {
+            let y = self.lo.y + (j as f64 + 0.5) * self.h;
+            let mut i = i0;
+            while i < i1 {
+                // A word at a time: most hold nothing.
+                let word = self.row_word(j, i as i64);
+                let width = (i1 - i).min(64);
+                let mut bits = if width == 64 {
+                    word
+                } else {
+                    word & ((1u64 << width) - 1)
+                };
+                while bits != 0 {
+                    let k = i + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    if self.solid(k, j) {
+                        let x = self.lo.x + (k as f64 + 0.5) * self.h;
+                        least = least.min(segment_distance2(DVec2::new(x, y), a, b));
+                    }
+                }
+                i += 64;
+            }
+        });
+        least.sqrt()
+    }
+
     /// How many cells of stock stand in all.
     pub(super) fn count(&self) -> u64 {
         self.words.iter().map(|w| u64::from(w.count_ones())).sum()
@@ -485,6 +569,7 @@ impl Bits {
             // what reaches an end of the ring stands beside the tool there,
             // clear of its edge.
             if from < half {
+                reading.on_right += to.min(half) - from;
                 let right = angle(to.min(half)) - angle(from);
                 reading.right += if from == 0 {
                     (right - ring.beside).max(0.0)
@@ -493,6 +578,7 @@ impl Bits {
                 };
             }
             if to > half {
+                reading.on_left += to - from.max(half);
                 let left = angle(to) - angle(from.max(half));
                 reading.left += if to == n {
                     (left - ring.beside).max(0.0)
@@ -821,9 +907,10 @@ mod tests {
         // A window of it holds only what is in the window.
         let part = bits.region_in(DVec2::new(0.0, 0.0), DVec2::new(4.0, 4.0), 0.5 * h);
         assert!((part.area() - 16.0).abs() < 0.5, "{}", part.area());
-        // Back to bits, it is the same cells but those on its edge.
+        // Back to bits, it is the same cells but some of those on its edge,
+        // which the thinning may leave outside by up to half a cell.
         let again = Bits::of(&traced, h);
         let moved = (again.count() as f64 - bits.count() as f64).abs() * bits.cell_area();
-        assert!(moved < area * 0.01, "{moved}");
+        assert!(moved < area * 0.02, "{moved}");
     }
 }
