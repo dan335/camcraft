@@ -23,30 +23,35 @@
 //! are then read on the band's own triangles, the ones its lines are drawn
 //! on, and counted there ([`critical`]).
 //!
-//! The system is solved by conjugate gradients preconditioned by its
-//! incomplete Cholesky factor on its own pattern, in the order of its
-//! unknowns, made and applied on one thread; its products and updates
-//! shared among threads row by row and every sum over the unknowns taken on
-//! one in their order, so
-//! the same band gives the same values on any number of threads and any
+//! The system is solved by conjugate gradients, preconditioned by one
+//! multigrid cycle where it is large and by its incomplete Cholesky factor
+//! on its own pattern where it is small (`multigrid`, `solve`); the
+//! levels, the factor and the sweeps are made and applied on one thread in
+//! the order of the unknowns, the products and updates shared among threads
+//! row by row and every sum over the unknowns taken on one in their order,
+//! so the same band gives the same values on any number of threads and any
 //! machine with the same floating point; bounded, and it says when it stops
 //! at its bound.
 //!
+//! Round a disc's peak the turns are nearer each other than the triangles a
+//! coarse surface has there are wide: there the band's triangles are cut
+//! finer, with no more asked of the surface, and the blend solved again
+//! over them alone ([`finer_round_peak`]).
+//!
 //! # Turns
 //!
-//! [`turns`] chooses the levels of the field whose lines are the turns: from
-//! one border, each next level the largest for which no place on the new
-//! line is farther than the stepover from the last ([`gap`]), first
-//! estimated from the field's gradient where it is least along the last
-//! line, then measured and closed in on.
+//! [`slope_turns`] finds the count of turns as a function of the field:
+//! rising by one where the field's lines are a stepover apart at their
+//! widest, which is where its slope is least along them, worked out in one
+//! sweep over the band's triangles with no line drawn to find it; a whole
+//! number of turns to a band, so the stepover is a maximum.
 //!
 //! Between two turns the spiral follows the field's line at a level between
 //! theirs, and where the step from one turn to the next changes quickly
 //! that line can be farther from the spiral a revolution before than either
 //! pair of turns is apart. So the spiral is measured too, every point
-//! against the line a revolution before it ([`behind`]), the steps that make
-//! it too wide found ([`blame`]) and held within a share of the stepover,
-//! and the turns chosen again from there ([`tightened`]).
+//! against the line a revolution before it ([`behind`]), and the count made
+//! steeper where that finds it too wide ([`steeper`], [`retimed`]).
 //!
 //! # One spiral
 //!
@@ -62,21 +67,27 @@ use glam::DVec3;
 use crate::intrinsic::{self, Flipped, Intrinsic};
 use crate::isoline::{self, IsoLine, Lies, Mark};
 use crate::surface::SurfaceMesh;
+use crate::timer::Timer;
 use crate::trigrid::TriSurface;
 
 mod critical;
+mod finer;
+mod multigrid;
 mod near;
+mod slope;
 mod solve;
 mod spiral;
 mod turns;
 
 pub use critical::{Critical, critical, highest};
+pub use finer::{Fineness, Finer, Over, finer_round_peak};
 pub use near::{Near, behind, gap, gap_within};
+pub use slope::{KNOTS_A_TURN, least_slopes, retimed, slope_turns, steeper};
 pub use spiral::{
-    Count, Point, Smoothed, Spiral, Step, blame, chain, counted, fraction, rise, smoothed, spiral,
-    step_at,
+    Count, Point, Smoothed, Spiral, chain, chain_of_knots, counted, fraction, rise, smoothed,
+    spiral,
 };
-pub use turns::{End, Turns, WITHIN, tightened, turns};
+pub use turns::{End, Turns, WITHIN};
 
 /// What is wrong with a band that cannot be blended.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -364,8 +375,14 @@ const TESTS_A_HALF_EDGE: u64 = 100;
 const TESTS_MORE: u64 = 1000;
 
 /// The blend `kind` over `band`, its system solved in at most
-/// `max_iterations` steps.
-pub fn blend(band: &SpiralBand, kind: Kind, max_iterations: u32) -> Result<Blend, Fault> {
+/// `max_iterations` steps. Its triangles' joining again and its system's
+/// solving are metered on `timer` as `delaunay` and `system`.
+pub fn blend(
+    band: &SpiralBand,
+    kind: Kind,
+    max_iterations: u32,
+    timer: &Timer,
+) -> Result<Blend, Fault> {
     let shape_fault = || Fault::Shape {
         borders: band.borders.len(),
         euler: band.euler,
@@ -393,30 +410,57 @@ pub fn blend(band: &SpiralBand, kind: Kind, max_iterations: u32) -> Result<Blend
             }
         }
     }
-    let mut tri = Intrinsic::new(
-        u32::try_from(count).unwrap_or(0),
+    let (solved, flipped) = solved_on(
         &band.faces,
         |a, b| band.place(a).distance(band.place(b)),
-        MOLLIFIED,
-    )?;
-    let flipped = tri.delaunay(TESTS_A_HALF_EDGE * 3 * band.faces.len() as u64 + TESTS_MORE);
-    let weights = tri.weights();
-    let source = match kind {
-        Kind::Source { .. } => Some(tri.vertex_areas()),
-        Kind::Between { .. } => None,
-    };
-    let solved = solve::solve(
-        &weights,
         &pinned,
-        source.as_deref(),
-        (TOLERANCE, max_iterations),
-    );
+        matches!(kind, Kind::Source { .. }),
+        max_iterations,
+        timer,
+    )?;
     Ok(Blend {
         values: solved.values,
         flipped,
         iterations: solved.iterations,
         converged: solved.converged,
     })
+}
+
+/// The field over `faces`, each side `length(a, b)` long, held at each
+/// vertex `pinned` to what it gives and, at the rest, harmonic, or with a
+/// uniform source, `−Δu = 1`, where `source`: solved with cotangent weights
+/// on the faces joined again until every edge inside is Delaunay, in at
+/// most `max_iterations` steps; and what the flips did. The joining again
+/// and the solving are metered on `timer` as `delaunay` and `system`.
+fn solved_on(
+    faces: &[[u32; 3]],
+    length: impl Fn(u32, u32) -> f64,
+    pinned: &[Option<f64>],
+    source: bool,
+    max_iterations: u32,
+    timer: &Timer,
+) -> Result<(solve::Solved, Flipped), Fault> {
+    let (tri, flipped) = timer.meter("delaunay").time(|| {
+        let mut tri = Intrinsic::new(
+            u32::try_from(pinned.len()).unwrap_or(0),
+            faces,
+            length,
+            MOLLIFIED,
+        )?;
+        let flipped = tri.delaunay(TESTS_A_HALF_EDGE * 3 * faces.len() as u64 + TESTS_MORE);
+        Ok::<_, Fault>((tri, flipped))
+    })?;
+    let solved = timer.meter("system").time(|| {
+        let weights = tri.weights();
+        let source = source.then(|| tri.vertex_areas());
+        solve::solve(
+            &weights,
+            pinned,
+            source.as_deref(),
+            (TOLERANCE, max_iterations),
+        )
+    });
+    Ok((solved, flipped))
 }
 
 /// The field `values`, one a vertex of a triangle with corners at `p`, its

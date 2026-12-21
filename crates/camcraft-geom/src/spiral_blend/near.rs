@@ -10,7 +10,7 @@ use crate::mesh::closest_point_on_segment;
 
 /// How many rings of cells round a point's are searched before every
 /// segment is: the turns' cells are half a stepover across, so twelve
-/// stepovers, past any gap the turns' search asks of (two); the distance
+/// stepovers, past any gap asked of (two); the distance
 /// found is the same either way, every segment searched where the rings
 /// find none surely nearest.
 const RINGS: i64 = 24;

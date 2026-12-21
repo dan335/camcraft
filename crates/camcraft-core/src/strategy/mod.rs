@@ -48,6 +48,7 @@ pub(crate) mod nesting;
 pub mod projected;
 pub mod reach;
 pub(crate) mod slope;
+mod sparse;
 pub(crate) mod tool_surface;
 
 use camcraft_geom::contour::Region;

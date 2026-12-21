@@ -1,17 +1,15 @@
 //! The spiral over the chain of bands, smoothed, laid on the part and cut.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use camcraft_geom::isoline::{self, IsoLine, Lies, Mark};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::spiral_blend as gb;
-use camcraft_geom::timer::Span;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::{
     Key, Link, ROUNDS, Refusal, SHARP, Solved, Spiral3dParams, SpiralFound, WITHIN, count, key,
-    turned,
 };
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
@@ -62,13 +60,7 @@ pub(super) fn cut(
     // Timed as the stages `draw` and `lay` (decision 0126).
     let timer = params.watch.timer();
     let (drawn, apart, rounds) = timer.time("draw", || {
-        drawn_within(
-            &surface,
-            grounds,
-            (chain, solved),
-            (&fraction, &sense),
-            params,
-        )
+        drawn_within(&surface, (chain, solved), (&fraction, &sense), params)
     })?;
     report.rounds = rounds;
     let finite = || apart.iter().copied().filter(|g| !g.is_nan());
@@ -141,21 +133,20 @@ fn centre(chain: &[Link], solved: &[Solved]) -> Result<(Option<DVec3>, DVec2), S
 }
 
 /// The spiral over `surface`, drawn, measured a revolution back all along,
-/// and where it is farther than the stepover from itself there the steps of
-/// the turns of `chain`'s bands `solved` that make it so tightened and it is
-/// drawn again, until it is within a hundredth, in [`ROUNDS`] rounds at the
-/// most: the spiral, how far it is from itself a revolution back at each
-/// point, and the rounds it took.
+/// and where it is farther than the stepover from itself there the count of
+/// turns of `chain`'s bands `solved` made steeper where it is so
+/// ([`gb::steeper`]) and it is drawn again, until it is within a hundredth,
+/// in [`ROUNDS`] rounds at the most: the spiral, how far it is from itself a
+/// revolution back at each point, and the rounds it took.
 fn drawn_within(
     surface: &Merged,
-    grounds: &[&Ground],
     (chain, solved): (&[Link], &mut [Solved]),
     (fraction, sense): (&[f64], &impl Fn(DVec3) -> f64),
     params: &Spiral3dParams,
 ) -> Result<(Drawn, Vec<f64>, u32), StrategyError> {
     let mut rounds = 0;
     // Each round within the stage `draw`: drawn, measured a revolution
-    // back, and its turns tightened, each counted.
+    // back, and its count of turns made steeper, each counted.
     let timer = params.watch.timer().within("draw");
     loop {
         let drawn = timer.time("spiral", || {
@@ -174,19 +165,26 @@ fn drawn_within(
             return Ok((drawn, apart, rounds));
         }
         let turn: Vec<f64> = drawn.revolutions.iter().map(|r| r - drawn.start).collect();
-        let blamed = gb::blame(&drawn.counts, (&turn, &apart), params.stepover);
-        if blamed.is_empty() {
+        // The count made steeper where the spiral is too wide, once for
+        // every place found, with no turn chosen again.
+        let factors = gb::steeper(&drawn.counts, (&turn, &apart), params.stepover);
+        if factors.iter().all(Vec::is_empty) {
             return Ok((drawn, apart, rounds));
         }
-        let tightening = timer.start("tighten");
-        retightened(
-            grounds,
-            (chain, solved),
-            &blamed,
-            params.stepover,
-            &tightening,
-        )?;
-        tightening.end();
+        timer.time("steeper", || {
+            for (s, factor) in solved.iter_mut().zip(&factors) {
+                if factor.is_empty() {
+                    continue;
+                }
+                let t = &mut s.turns;
+                t.levels = gb::retimed(&t.levels, t.per_turn.max(1), factor);
+                // Its first and last turns are where they were; those
+                // between are not drawn again, and nothing reads them.
+                if t.lines.len() > 2 {
+                    t.lines.drain(1..t.lines.len() - 1);
+                }
+            }
+        });
         rounds += 1;
     }
 }
@@ -198,7 +196,8 @@ struct Merged {
     /// Each vertex's band and its number there.
     whose: Vec<(usize, usize)>,
     faces: Vec<[u32; 3]>,
-    /// Each face's band and its triangle of that band's ground's mesh.
+    /// Each face's band and the triangle of that band's ground's mesh it
+    /// lies in.
     owner: Vec<(usize, u32)>,
 }
 
@@ -237,7 +236,7 @@ impl Merged {
             for (f, &t) in band.faces.iter().zip(&band.triangles) {
                 out.faces
                     .push(f.map(|v| map.get(v as usize).copied().unwrap_or(u32::MAX)));
-                out.owner.push((k, t));
+                out.owner.push((k, link.on_ground(t)));
             }
         }
         Ok(out)
@@ -276,11 +275,11 @@ fn draw(
 ) -> Result<Drawn, Refusal> {
     // The count of turns over the whole chain: nought at the middle, the
     // disc crossed against its levels, from its last turn out to its border.
-    let counts = gb::chain(
+    let counts = gb::chain_of_knots(
         chain
             .iter()
             .zip(solved)
-            .map(|(l, s)| (s.turns.levels.clone(), l.is_disc()))
+            .map(|(l, s)| (s.turns.levels.clone(), l.is_disc(), s.turns.per_turn.max(1)))
             .collect(),
     );
     let turn: Vec<f64> = surface
@@ -311,8 +310,8 @@ fn draw(
         .zip(solved.last())
         .and_then(|(l, s)| end_turn(l, s, false));
     let mut path: Vec<Tagged> = Vec::new();
-    if let Some((line, ground)) = inner {
-        path.extend(round(line, (start.at, ground), sense));
+    if let Some((line, link)) = inner {
+        path.extend(round(line, (start.at, link), sense));
         path.pop();
     }
     for p in &spiral.points {
@@ -326,8 +325,8 @@ fn draw(
             tri,
         });
     }
-    if let Some((line, ground)) = outer {
-        path.extend(round(line, (end.at, ground), sense).into_iter().skip(1));
+    if let Some((line, link)) = outer {
+        path.extend(round(line, (end.at, link), sense).into_iter().skip(1));
     }
     path.dedup_by(|b, a| a.at.distance(b.at) < 1e-9);
 
@@ -376,68 +375,17 @@ fn draw(
 /// The turn of band `link`, its turns `solved`, at the chain's middle where
 /// `inner`, else at its outside, and the ground it is on: the disc's turns
 /// run from its border in to its peak, a ring's from its inner border out.
-fn end_turn<'a>(link: &Link, solved: &'a Solved, inner: bool) -> Option<(&'a IsoLine, usize)> {
+fn end_turn<'a>(
+    link: &'a Link,
+    solved: &'a Solved,
+    inner: bool,
+) -> Option<(&'a IsoLine, &'a Link)> {
     let lines = if link.is_disc() == inner {
         solved.turns.lines.last()
     } else {
         solved.turns.lines.first()
     };
-    Some((lines?.first()?, link.ground))
-}
-
-/// The turns of `chain`'s bands `solved` chosen again, from the first step
-/// `blamed` names in each on, each step it names held within the share it
-/// gives of what it was held within ([`gb::blame`]), each band a piece of
-/// `timed`.
-fn retightened(
-    grounds: &[&Ground],
-    (chain, solved): (&[Link], &mut [Solved]),
-    blamed: &BTreeMap<(usize, usize), f64>,
-    stepover: f64,
-    timed: &Span,
-) -> Result<(), StrategyError> {
-    let mut from: BTreeMap<usize, usize> = BTreeMap::new();
-    for (&(band, step), &by) in blamed {
-        let Some(s) = solved.get_mut(band) else {
-            continue;
-        };
-        if s.tight.len() <= step {
-            s.tight.resize(step + 1, 1.0);
-        }
-        if let Some(t) = s.tight.get_mut(step) {
-            *t *= by;
-        }
-        let f = from.entry(band).or_insert(step);
-        *f = (*f).min(step);
-    }
-    let again: Vec<(usize, gb::Turns)> = from
-        .par_iter()
-        .map(|(&band, &step)| {
-            timed.busy(|| {
-                let (Some(link), Some(s)) = (chain.get(band), solved.get(band)) else {
-                    return Err(StrategyError::Fault(format!(
-                        "band {} of a 3D spiral's {} was blamed",
-                        band + 1,
-                        chain.len()
-                    )));
-                };
-                let turns = turned(
-                    grounds,
-                    (link, band + 1),
-                    &s.values,
-                    stepover,
-                    Some((&s.turns, &s.tight, step)),
-                )?;
-                Ok((band, turns))
-            })
-        })
-        .collect::<Result<_, _>>()?;
-    for (band, turns) in again {
-        if let Some(s) = solved.get_mut(band) {
-            s.turns = turns;
-        }
-    }
-    Ok(())
+    Some((lines?.first()?, link))
 }
 
 /// The middle of closed `line`, seen from above: the centroid of what it
@@ -461,13 +409,14 @@ fn middle(line: &IsoLine) -> DVec2 {
     }
 }
 
-/// Closed `line`, on ground `ground`, once round the way the fraction
+/// Closed `line`, a line of `link`'s band, once round the way the fraction
 /// `sense` rises, from `from` back to it: placed on its nearest piece.
 fn round(
     line: &IsoLine,
-    (from, ground): (DVec3, usize),
+    (from, link): (DVec3, &Link),
     sense: &impl Fn(DVec3) -> f64,
 ) -> Vec<Tagged> {
+    let ground = link.ground;
     let mut m: Vec<Mark> = line.points.clone();
     let n = m.len();
     let total: f64 = (0..n)
@@ -483,7 +432,9 @@ fn round(
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map_or(0, |(i, _)| i);
-    let tri = m.get(nearest).map_or(u32::MAX, |k| k.onward);
+    let tri = m
+        .get(nearest)
+        .map_or(u32::MAX, |k| link.on_ground(k.onward));
     let mut out = vec![Tagged {
         at: from,
         ground,
@@ -494,7 +445,7 @@ fn round(
         Some(Tagged {
             at: mark.at,
             ground,
-            tri: mark.onward,
+            tri: link.on_ground(mark.onward),
         })
     }));
     out.push(Tagged {

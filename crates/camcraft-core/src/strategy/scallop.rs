@@ -371,6 +371,7 @@ fn asked(params: &ScallopParams) -> ground::Asked<'_> {
         // Scallop's fields read the area's boundary themselves, from the
         // nodes beside it.
         to_boundary: false,
+        coarse: None,
     }
 }
 

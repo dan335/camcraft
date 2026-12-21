@@ -68,6 +68,9 @@ fn surface(f: Drop, n: u32, pitch: f64, spacing: f64) -> (ToolSurface, Vec<f64>,
         domain: &domain,
         bottom: lowest - 0.1,
         close: CLOSE,
+        triangles: None,
+        plain: None,
+        moves: None,
     };
     let s = ToolSurface::build(
         &lattice,
@@ -163,6 +166,70 @@ fn a_slope() {
         let p = s.point(n).unwrap();
         assert!((p.z - f(p.truncate()).unwrap()).abs() < 1e-9, "{p}");
     }
+}
+
+/// A slope whose left half is given as plain triangles: each of those is one
+/// triangle from drop to drop, but beside the half cut at the levels, where
+/// it has that half's level vertices on the side they share; the mesh is
+/// closed, every vertex is on the plane, and it has far fewer vertices than
+/// the same slope cut at the levels all over.
+#[test]
+fn plain_triangles_are_left_whole_and_meet_those_cut_at_the_levels() {
+    let f: Drop = |p| Some(0.3 + 0.7 * p.x + 0.2 * p.y);
+    let (n, pitch, spacing) = (12u32, 0.5, 0.125);
+    let (all_cut, drops, grid) = surface(f, n, pitch, spacing);
+    let triangles: Vec<(u32, [u32; 3])> = (0..grid.triangle_slots())
+        .filter_map(|t| grid.slot(t).map(|c| (t, c)))
+        .collect();
+    let plain: Vec<bool> = triangles
+        .iter()
+        .map(|(_, c)| c.iter().all(|&m| m % n <= 6))
+        .collect();
+    let domain = vec![true; drops.len()];
+    let classes = vec![0; drops.len()];
+    let lattice = Lattice {
+        grid: &grid,
+        drops: &drops,
+        classes: &classes,
+        domain: &domain,
+        bottom: 0.2,
+        close: CLOSE,
+        triangles: Some(&triangles),
+        plain: Some(&plain),
+        moves: None,
+    };
+    let s = ToolSurface::build(
+        &lattice,
+        spacing,
+        |a, b| level_move(f, a, b),
+        &Timer::default(),
+    )
+    .unwrap();
+    closed(&s);
+    for v in 0..s.nodes() {
+        let p = s.point(v).unwrap();
+        assert!((p.z - f(p.truncate()).unwrap()).abs() < 1e-9, "{p}");
+    }
+    // Left of the last plain column but one, nothing but the nodes' own
+    // vertices; the plain triangles there one triangle each.
+    let inner = f64::from(5u32) * pitch;
+    for v in 0..s.nodes() {
+        let p = s.point(v).unwrap();
+        if p.x < inner - 1e-9 {
+            assert!(matches!(s.vertex(v), Some(Vertex::Node(_))), "{p}");
+        }
+    }
+    let whole = s
+        .triangles()
+        .filter(|(_, k)| k.iter().all(|&v| s.point(v).unwrap().x <= inner + 1e-9))
+        .count();
+    assert_eq!(whole, 2 * 5 * (n as usize - 1));
+    assert!(
+        s.nodes() < all_cut.nodes(),
+        "{} of {}",
+        s.nodes(),
+        all_cut.nodes()
+    );
 }
 
 /// A step: the wall between two lattice nodes is upright in the mesh, every
@@ -668,6 +735,9 @@ fn classed(f: Drop, (node, entry): Classes, (n, pitch, spacing): (u32, f64, f64)
         domain: &domain,
         bottom: lowest - 0.1,
         close: CLOSE,
+        triangles: None,
+        plain: None,
+        moves: None,
     };
     ToolSurface::build(
         &lattice,
@@ -870,6 +940,9 @@ fn a_lattice_short_of_classes_is_refused() {
         domain: &domain,
         bottom: -1.0,
         close: CLOSE,
+        triangles: None,
+        plain: None,
+        moves: None,
     };
     let refused =
         ToolSurface::build(&lattice, 1.0, |_, _| Crossing::Never, &Timer::default()).unwrap_err();

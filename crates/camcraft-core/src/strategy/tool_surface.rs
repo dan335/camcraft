@@ -41,20 +41,61 @@ pub(crate) fn close(tolerance: f64) -> f64 {
 /// levels a lattice pitch apart up from the Bottom, `bottom`, where it is cut;
 /// with no Bottom, `tolerance` under the lowest drop. A wall's foot nearer
 /// a node's vertex than [`close`] is that vertex.
+///
+/// Where `coarse` is given, the lattice is sampled only as finely as the
+/// surface needs, flat to that error across each square kept whole
+/// ([`crate::strategy::sparse`]), and the surface is built over its triangles.
 pub(crate) fn over(
     seat: &Seat<'_>,
     area: &Region,
     bounds: (DVec2, DVec2),
     (stepover, tolerance, bottom): (f64, f64, f64),
-    (max_nodes, watch): (u32, &Watch),
+    (max_nodes, watch, coarse): (u32, &Watch, Option<f64>),
     class_of: impl Fn(bool, bool) -> u32 + Sync,
 ) -> Result<(AreaGrid, Vec<u32>, ToolSurface), StrategyError> {
-    let (on, classes) = AreaGrid::sampled(
+    let radius = seat.tool().max_radius();
+    let pitch = field::pitch(stepover, radius);
+    let sweep = Sweep::new(seat);
+    // Where a level move goes in with nothing found holding the tool there,
+    // the least such place by its coordinates, the same on any number of
+    // threads: by the search, none does.
+    let unheld = std::sync::Mutex::new(None::<DVec3>);
+    let cross = |a: DVec3, b: DVec3| match sweep.first_entry_held(a, b) {
+        (Touch::At { t, tip, .. }, Some(moved)) => {
+            let (machined, rolling) = held_at(seat, tip, moved, &mut Vec::new());
+            Crossing::At {
+                t,
+                class: class_of(machined, rolling),
+            }
+        }
+        (Touch::At { tip, .. }, None) => {
+            if let Ok(mut least) = unheld.lock() {
+                let lower = |p: DVec3, q: DVec3| {
+                    p.x.total_cmp(&q.x)
+                        .then(p.y.total_cmp(&q.y))
+                        .then(p.z.total_cmp(&q.z))
+                        .is_lt()
+                };
+                if least.is_none_or(|q| lower(tip, q)) {
+                    *least = Some(tip);
+                }
+            }
+            Crossing::Never
+        }
+        (Touch::StartsIn, _) => Crossing::StartsIn,
+        (Touch::Never, _) => Crossing::Never,
+    };
+    // Walls are kept whole where the levels are known before the drops: with
+    // a Bottom.
+    let walls: Option<field::WallsBy<'_>> =
+        bottom
+            .is_finite()
+            .then_some((bottom, close(tolerance), &cross));
+    let (on, classes, triangles) = AreaGrid::sampled_as(
         area,
         bounds,
-        field::pitch(stepover, seat.tool().max_radius()),
-        stepover / 2.0,
-        max_nodes,
+        (pitch, stepover / 2.0, max_nodes),
+        (coarse.map(|error| (radius, error, bottom)), walls),
         watch,
         |x, y, scratch| {
             let (r, rolling) = seat.rest_in(x, y, scratch)?;
@@ -71,11 +112,6 @@ pub(crate) fn over(
             .fold(f64::INFINITY, f64::min)
             - tolerance
     };
-    let sweep = Sweep::new(seat);
-    // Where a level move goes in with nothing found holding the tool there,
-    // the least such place by its coordinates, the same on any number of
-    // threads: by the search, none does.
-    let unheld = std::sync::Mutex::new(None::<DVec3>);
     let lattice = Lattice {
         grid: &on.grid,
         drops: &on.heights,
@@ -83,6 +119,9 @@ pub(crate) fn over(
         domain: on.asked(),
         bottom,
         close: close(tolerance),
+        triangles: triangles.as_ref().map(|(t, ..)| t.as_slice()),
+        plain: triangles.as_ref().map(|(_, p, ..)| p.as_slice()),
+        moves: triangles.as_ref().map(|(.., moves)| moves),
     };
     // Timed as the stage `surface`, each level move a piece of its
     // `levels` (decision 0126).
@@ -90,31 +129,7 @@ pub(crate) fn over(
     let surface = ToolSurface::build(
         &lattice,
         on.grid.pitch(),
-        |a, b| match sweep.first_entry_held(a, b) {
-            (Touch::At { t, tip, .. }, Some(moved)) => {
-                let (machined, rolling) = held_at(seat, tip, moved, &mut Vec::new());
-                Crossing::At {
-                    t,
-                    class: class_of(machined, rolling),
-                }
-            }
-            (Touch::At { tip, .. }, None) => {
-                if let Ok(mut least) = unheld.lock() {
-                    let lower = |p: DVec3, q: DVec3| {
-                        p.x.total_cmp(&q.x)
-                            .then(p.y.total_cmp(&q.y))
-                            .then(p.z.total_cmp(&q.z))
-                            .is_lt()
-                    };
-                    if least.is_none_or(|q| lower(tip, q)) {
-                        *least = Some(tip);
-                    }
-                }
-                Crossing::Never
-            }
-            (Touch::StartsIn, _) => Crossing::StartsIn,
-            (Touch::Never, _) => Crossing::Never,
-        },
+        cross,
         &watch.timer().within("surface"),
     )?;
     surface_span.end();
@@ -238,7 +253,7 @@ mod tests {
                 &area,
                 bounds,
                 (stepover, 0.01, f64::NEG_INFINITY),
-                (1 << 20, &Watch::default()),
+                (1 << 20, &Watch::default(), None),
                 |_, _| 0,
             )
             .unwrap();
@@ -331,7 +346,7 @@ mod tests {
             &area,
             bounds,
             (0.6, 0.01, f64::NEG_INFINITY),
-            (1 << 20, &Watch::default()),
+            (1 << 20, &Watch::default(), None),
             class_of,
         )
         .unwrap();
@@ -385,7 +400,7 @@ mod tests {
                 &area,
                 bounds,
                 (0.6, 0.01, -1.0),
-                (1 << 20, &Watch::default()),
+                (1 << 20, &Watch::default(), None),
                 class_of,
             )
             .unwrap();

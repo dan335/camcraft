@@ -267,6 +267,44 @@ fn a_round_dish_centred_is_one_spiral() {
     }
 }
 
+/// The lattice is made coarser by the drops the surface needs, not by its
+/// own nodes: a budget the dish's lattice has more nodes than, and its
+/// surface needs fewer drops than, changes nothing; one the surface needs
+/// more drops than makes the lattice coarser; and a lattice that would have
+/// to be coarser than half a stepover is refused.
+#[test]
+fn the_lattice_is_made_coarser_only_by_the_drops_it_needs() {
+    let mesh = round_dish(8.0);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(1.5)).unwrap();
+    let with = |max_nodes: u32| {
+        let p = Spiral3dParams {
+            stepover: 0.5,
+            tolerance: 0.05,
+            bottom: -7.0,
+            max_nodes,
+            ..Default::default()
+        };
+        spiral_3d_finish(&seat, &square(16.4), &p)
+    };
+    let (path, report) = with(Spiral3dParams::default().max_nodes).unwrap();
+    assert!(!report.coarsened, "{report:?}");
+    // The lattice's own nodes: no fewer than the area's.
+    let own = (2.0 * 16.4 / report.pitch).powi(2);
+    let needs = u32::try_from(report.nodes).unwrap();
+    assert!(f64::from(needs) < 0.8 * own, "{needs} drops, {own} nodes");
+    let (same, as_before) = with(needs).unwrap();
+    assert!(!as_before.coarsened && as_before.nodes == report.nodes);
+    assert_eq!(same.moves(), path.moves());
+    let fewer = needs / 5 * 4;
+    let (_, coarser) = with(fewer).unwrap();
+    assert!(
+        coarser.coarsened && coarser.nodes <= u64::from(fewer) && coarser.pitch > report.pitch,
+        "{coarser:?}"
+    );
+    assert!(matches!(with(50), Err(StrategyError::FieldTooLarge { .. })));
+}
+
 /// Two raised squares apart: two floors, each a disc and a piece of ground
 /// of its own, are two spirals, each one pass round its own peak, nothing
 /// off either or going back; the one nearer the area's least corner first,

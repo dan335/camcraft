@@ -145,7 +145,7 @@ fn a_bowl_is_cut_in_one_spiral() {
     let r = only(op);
     assert_eq!((r.passes, r.bands, r.flats), (1, 3, 1), "{r:?}");
     assert_eq!((r.off_spiral, r.backward, r.sharp), (0, 0, 0), "{r:?}");
-    assert!(r.widest <= 1.01 * STEPOVER, "{r:?}");
+    assert!(r.apart.1 <= 1.01 * STEPOVER, "{r:?}");
     let all = passes(&op.path);
     assert_eq!(all.len(), 1, "{} passes", all.len());
     let pass = &all[0];
@@ -505,10 +505,7 @@ fn a_plain_hollow((a, b): (f64, f64), (hx, hy): (f64, f64), floor: f64) {
     let r = only(op);
     assert_eq!(r.passes, 1, "{r:?}");
     assert_eq!((r.off_spiral, r.backward, r.sharp), (0, 0, 0), "{r:?}");
-    assert!(
-        r.widest <= STEPOVER && r.apart.1 <= 1.01 * STEPOVER,
-        "{r:?}"
-    );
+    assert!(r.apart.1 <= 1.01 * STEPOVER, "{r:?}");
     assert!(r.peak.unwrap().truncate().length() < 1.0, "{r:?}");
     let all = passes(&op.path);
     assert_eq!(all.len(), 1, "{} passes", all.len());

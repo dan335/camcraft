@@ -185,6 +185,52 @@ pub struct Lattice<'a> {
     /// resolves the surface's places to. A level vertex this near the vertex
     /// of either end of its lattice edge is that vertex.
     pub close: f64,
+    /// The lattice triangles to mesh, each a slot of the grid that names it
+    /// and its nodes, anticlockwise seen from above, where they are not the
+    /// grid's own: a lattice sampled coarsely, its triangles any size, their
+    /// corners nodes of the grid, together covering each place once with
+    /// every side inside two triangles'. `None` meshes the grid's own
+    /// triangles, each where all three of its nodes are of the domain.
+    pub triangles: Option<&'a [(u32, [u32; 3])]>,
+    /// Whether each of `triangles` is plain: one the caller knows the surface
+    /// to be flat across, to what it asked, all its nodes on the part above
+    /// the Bottom. It is meshed as it is, one triangle from drop to drop,
+    /// with no level cut across it and no level move made for it; on a side
+    /// it shares with a triangle that is not plain it has that one's level
+    /// vertices, so the two still meet along the whole side. `None` where
+    /// none is.
+    pub plain: Option<&'a [bool]>,
+    /// Level moves already made, each by the lattice edge's ends, the lower
+    /// numbered first, and the level's bits: one found here is not made
+    /// again. `None` where none was.
+    pub moves: Option<&'a Moves>,
+}
+
+/// Level moves made, each by the lattice edge's ends, the lower numbered
+/// first, and the level's bits ([`Lattice::moves`]).
+pub type Moves = HashMap<(u32, u32, u64), Crossing>;
+
+/// The heights the lattice edge from a node whose drop is `low`, `None`
+/// where it is off the part, up to one whose drop is `high` is crossed at,
+/// lowest first, on levels `levels` (the lowest and their spacing): the
+/// lower node's own drop, its foot, then every level above that and below
+/// `high`; from a node off the part, every level from the lowest below
+/// `high`. What [`ToolSurface::build`] makes a level move for along it.
+#[must_use]
+pub fn edge_levels(low: Option<f64>, high: f64, levels: (f64, f64)) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut k = match low {
+        Some(low) => {
+            out.push(low);
+            prism::floor_level(low, levels) + 1
+        }
+        None => 0,
+    };
+    while prism::level(k, levels) < high {
+        out.push(prism::level(k, levels));
+        k += 1;
+    }
+    out
 }
 
 /// Between the two ends of a side of a prism's polygon, the measurements of
@@ -316,6 +362,29 @@ pub struct Built {
     pub creases: u64,
     /// Polygons with three feet or more, each joined to the next round it.
     pub many_feet: u64,
+}
+
+impl Built {
+    /// `other`'s counts added to these.
+    pub(crate) fn add(&mut self, other: &Self) {
+        for (mine, theirs) in self.cases.iter_mut().zip(other.cases) {
+            *mine += theirs;
+        }
+        self.prisms += other.prisms;
+        self.level_moves += other.level_moves;
+        self.starts_in += other.starts_in;
+        self.never += other.never;
+        self.feet += other.feet;
+        self.feet_at_node += other.feet_at_node;
+        self.at_node += other.at_node;
+        self.merged += other.merged;
+        self.odd += other.odd;
+        self.collapsed += other.collapsed;
+        self.pinched += other.pinched;
+        self.one_foot += other.one_foot;
+        self.creases += other.creases;
+        self.many_feet += other.many_feet;
+    }
 }
 
 /// What [`ToolSurface::check`] found of its edges and triangles.

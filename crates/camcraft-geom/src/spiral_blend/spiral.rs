@@ -30,7 +30,7 @@
 //! each point with its neighbours along it, no point moving further than a
 //! bound from where it was on the line.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 use glam::{DVec2, DVec3};
@@ -72,17 +72,20 @@ pub struct Count {
     /// Whether the chain crosses the band against its levels, from its last
     /// to its first.
     pub against: bool,
+    /// How many of its levels there are to a turn: one where each is a
+    /// turn, more where they are the knots of a count of turns.
+    pub per_turn: usize,
 }
 
 impl Count {
     /// How many steps between turns the band holds.
     pub fn steps(&self) -> f64 {
-        usize_f64(self.levels.len().saturating_sub(1))
+        usize_f64(self.levels.len().saturating_sub(1)) / usize_f64(self.per_turn.max(1))
     }
 
     /// The chain's count at blend value `value` of the band.
     pub fn at(&self, value: f64) -> f64 {
-        let c = counted(&self.levels, value);
+        let c = counted(&self.levels, value) / usize_f64(self.per_turn.max(1));
         if self.against {
             self.from + self.steps() - c
         } else {
@@ -97,115 +100,26 @@ impl Count {
 /// count is continuous across the borders they share, nought at the first
 /// band's start.
 pub fn chain(bands: Vec<(Vec<f64>, bool)>) -> Vec<Count> {
+    chain_of_knots(bands.into_iter().map(|(l, a)| (l, a, 1)).collect())
+}
+
+/// [`chain`] of bands whose levels are knots of their counts of turns, each
+/// with how many there are to a turn.
+pub fn chain_of_knots(bands: Vec<(Vec<f64>, bool, usize)>) -> Vec<Count> {
     let mut from = 0.0;
     bands
         .into_iter()
-        .map(|(levels, against)| {
+        .map(|(levels, against, per_turn)| {
             let c = Count {
                 levels,
                 from,
                 against,
+                per_turn,
             };
             from += c.steps();
             c
         })
         .collect()
-}
-
-/// Where a count of turns lies among a chain's steps ([`step_at`]).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Step {
-    /// Which band, in the chain's order.
-    pub band: usize,
-    /// Which of its steps, from its turn `step` to the next in the order of
-    /// its levels.
-    pub step: usize,
-    /// How far into the step the count is, from where the chain's count
-    /// enters it, from 0 to 1.
-    pub along: f64,
-}
-
-/// Which step of `counts`, a chain's ([`chain`]), count `c` lies in; `None`
-/// before the chain's first turn or past its last.
-pub fn step_at(counts: &[Count], c: f64) -> Option<Step> {
-    if !c.is_finite() {
-        return None;
-    }
-    counts.iter().enumerate().find_map(|(band, k)| {
-        let steps = k.levels.len().checked_sub(1).filter(|&s| s > 0)?;
-        let local = c - k.from;
-        if local < 0.0 || local > usize_f64(steps) {
-            return None;
-        }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let i = (local.floor() as usize).min(steps - 1);
-        let along = local - usize_f64(i);
-        let step = if k.against { steps - 1 - i } else { i };
-        Some(Step { band, step, along })
-    })
-}
-
-/// How far under the stepover a step is tightened to bring the spiral, as a
-/// share of it: half a hundredth.
-const UNDER: f64 = 0.005;
-
-/// The least share of a gap a step is taken to hold: a point barely into its
-/// step asks it to take the whole excess over so little of it, and at a
-/// quarter it asks four times the excess at the most. On the bowl in the
-/// tests an eighth posts the same programs, and a half leaves the spiral as
-/// cut 2.4% wider than the stepover where the test allows 2%.
-const LEAST_SHARE: f64 = 0.25;
-
-/// The most a step is tightened in one round, as a share of what it was held
-/// within: by half, also where nothing a revolution before is near enough to
-/// measure, so the rounds close in on the stepover rather than past it.
-const MOST: f64 = 0.5;
-
-/// The steps of a chain's turns to tighten where the spiral over them is
-/// farther than `stepover` from itself a revolution before: `counts` the
-/// chain's ([`chain`]), `turn` the count of turns at each point of the
-/// spiral, and `apart` how far each is from it a revolution before, NaN
-/// where nothing is. Each step by its band and number, and the share of
-/// what it is held within it is to be held within now, the least any point
-/// asks.
-///
-/// A point a count of turns `c` out lies between two turns, the spiral a
-/// revolution before it at `c − 1` between the two before them, and the gap
-/// spans the end of the inner step and the start of the outer. Of the two,
-/// the one tightened is the one whose turn is chosen later, the outer where
-/// a band's turns are chosen out from its inner border, the inner where the
-/// chain crosses a band against its levels, as a disc's are chosen in from
-/// its border, and the outer band's where the two are in two bands; its
-/// share of the gap is how far into it the point, or the spiral a
-/// revolution before, lies. Tightened by the excess over that share, to
-/// half a hundredth under the stepover, and by half at most.
-pub fn blame(
-    counts: &[Count],
-    (turn, apart): (&[f64], &[f64]),
-    stepover: f64,
-) -> BTreeMap<(usize, usize), f64> {
-    let target = (1.0 - UNDER) * stepover;
-    let mut out: BTreeMap<(usize, usize), f64> = BTreeMap::new();
-    for (&g, &c) in apart.iter().zip(turn) {
-        if g.is_nan() || g <= stepover {
-            continue;
-        }
-        let (outer, inner) = (step_at(counts, c), step_at(counts, c - 1.0));
-        let (step, share) = match (outer, inner) {
-            (Some(o), Some(i)) if o.band == i.band && i.step > o.step => (i, 1.0 - i.along),
-            (Some(o), _) => (o, o.along),
-            (None, Some(i)) => (i, 1.0 - i.along),
-            (None, None) => continue,
-        };
-        let by = if g.is_finite() {
-            1.0 - (g - target) / (share.max(LEAST_SHARE) * g)
-        } else {
-            MOST
-        };
-        let at = out.entry((step.band, step.step)).or_insert(1.0);
-        *at = at.min(by.clamp(MOST, 1.0));
-    }
-    out
 }
 
 /// The fraction of a revolution about `centre`, seen from above, at which

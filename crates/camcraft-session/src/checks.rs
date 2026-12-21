@@ -1978,7 +1978,7 @@ fn ground_faults(f: &GroundFaults, out: &mut Vec<Finding>) {
 /// (CC228); pieces of its turns left off it (CC229) and its going back round
 /// its middle (CC231), each at the move nearest the first and saying where
 /// that is; the pieces the check of its moves broke it into (CC230); and its
-/// searches stopped at their bound (CC234, CC235). Where the operation has
+/// flips to Delaunay stopped at their bound (CC235). Where the operation has
 /// more than one spiral, each finding says which: "spiral k of n", after
 /// `whose`, the steep ring a grain finish's spirals are of.
 fn spiral_3d(
@@ -2010,20 +2010,6 @@ fn spiral_3d(
                     None => f,
                 },
             );
-        }
-        if s.steps_bounded > 0 {
-            out.push(finding(
-                Level::Note,
-                "CC234",
-                format!(
-                    "{named}{} between the spiral's turns {} found only roughly.",
-                    many(s.steps_bounded, "step", "steps"),
-                    if s.steps_bounded == 1 { "was" } else { "were" }
-                ),
-                "Each is within the stepover but closer than it need be, so there are more \
-                 turns than needed."
-                    .into(),
-            ));
         }
         if s.flips_bounded > 0 {
             out.push(finding(

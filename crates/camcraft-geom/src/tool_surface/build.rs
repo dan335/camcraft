@@ -3,7 +3,7 @@
 //! their level moves, near ones made one, what each vertex is on, and the
 //! polygons cut into triangles.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
@@ -31,6 +31,11 @@ type EdgeTris = HashMap<(u32, u32), u32>;
 /// vertices share a cell; a hundred times and a hundred thousand times post
 /// every held program the same.
 const MERGE_CELL: f64 = ROUNDING * 1e3;
+
+/// How many lattice triangles, or polygons, a thread takes at a time: fixed,
+/// so what each piece of work holds is the same on any number of threads,
+/// and the pieces are put together in their order.
+const CHUNK: usize = 4096;
 
 /// A vertex as placed: where it is, where it came from, and its class.
 type Laid = (DVec3, Vertex, u32);
@@ -100,10 +105,13 @@ impl Nodes<'_, '_> {
     /// each lattice edge is of.
     fn triangles(&self) -> (Vec<Slot>, EdgeTris) {
         let grid = self.lattice.grid;
-        let tris: Vec<Slot> = (0..grid.triangle_slots())
-            .filter_map(|t| grid.slot(t).map(|c| (t, c)))
-            .filter(|(_, c)| c.iter().all(|&n| self.of_domain(n)))
-            .collect();
+        let tris: Vec<Slot> = match self.lattice.triangles {
+            Some(given) => given.to_vec(),
+            None => (0..grid.triangle_slots())
+                .filter_map(|t| grid.slot(t).map(|c| (t, c)))
+                .filter(|(_, c)| c.iter().all(|&n| self.of_domain(n)))
+                .collect(),
+        };
         let mut edge_tris: EdgeTris = HashMap::new();
         for (_, c) in &tris {
             for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
@@ -119,35 +127,115 @@ impl Nodes<'_, '_> {
     /// Bottom; each crossing with the faces of the prism it lies in.
     fn polygons(&self, tris: &[Slot], built: &mut Built) -> Vec<Prism> {
         let levels = self.levels;
-        let mut polygons: Vec<Prism> = Vec::new();
-        for (slot, c) in tris {
-            let h = c.map(|n| self.drop(n));
-            let Some(top) = h.iter().flatten().copied().reduce(f64::max) else {
-                continue;
-            };
-            let mut k = 0;
-            if h.iter().all(Option::is_some) {
-                let low = h.iter().flatten().copied().fold(f64::INFINITY, f64::min);
-                k = floor_level(low, levels);
-                if level(k, levels) >= low {
-                    k -= 1;
-                }
-                k = k.max(0);
-            }
-            let k_top = floor_level(top, levels) + 1;
-            while k < k_top {
-                let (zb, zt) = (level(k, levels), level(k + 1, levels));
-                k += 1;
-                if let Some(poly) = prism(*c, h, (zb, zt), self.lattice.grid, built) {
-                    let poly = poly
-                        .into_iter()
-                        .map(|k| (k, faces_of(k, *c, (zb, zt))))
-                        .collect();
-                    polygons.push((*slot, poly));
+        let plain = self.lattice.plain.filter(|p| p.len() == tris.len());
+        let is_plain = |i: usize| plain.is_some_and(|p| p.get(i).copied().unwrap_or(false));
+        // The sides of the triangles cut at the levels: a plain triangle has
+        // their level vertices on a side it shares with one.
+        let mut cut_sides: HashSet<(u32, u32)> = HashSet::new();
+        if plain.is_some() {
+            for (i, (_, c)) in tris.iter().enumerate() {
+                if !is_plain(i) {
+                    for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
+                        cut_sides.insert((a.min(b), a.max(b)));
+                    }
                 }
             }
         }
+        // Each chunk of triangles on a thread of its own, its polygons and
+        // its counts put together in the triangles' order.
+        let chunks: Vec<(Vec<Prism>, Built)> = tris
+            .par_chunks(CHUNK)
+            .enumerate()
+            .map(|(chunk, tris)| {
+                let mut built = Built::default();
+                let mut polygons: Vec<Prism> = Vec::new();
+                for (i, (slot, c)) in (chunk * CHUNK..).zip(tris) {
+                    let h = c.map(|n| self.drop(n));
+                    if is_plain(i)
+                        && let [Some(h0), Some(h1), Some(h2)] = h
+                    {
+                        polygons.push((*slot, self.plain_polygon(*c, [h0, h1, h2], &cut_sides)));
+                        continue;
+                    }
+                    let Some(top) = h.iter().flatten().copied().reduce(f64::max) else {
+                        continue;
+                    };
+                    let mut k = 0;
+                    if h.iter().all(Option::is_some) {
+                        let low = h.iter().flatten().copied().fold(f64::INFINITY, f64::min);
+                        k = floor_level(low, levels);
+                        if level(k, levels) >= low {
+                            k -= 1;
+                        }
+                        k = k.max(0);
+                    }
+                    let k_top = floor_level(top, levels) + 1;
+                    while k < k_top {
+                        let (zb, zt) = (level(k, levels), level(k + 1, levels));
+                        k += 1;
+                        if let Some(poly) = prism(*c, h, (zb, zt), self.lattice.grid, &mut built) {
+                            let poly = poly
+                                .into_iter()
+                                .map(|k| (k, faces_of(k, *c, (zb, zt))))
+                                .collect();
+                            polygons.push((*slot, poly));
+                        }
+                    }
+                }
+                (polygons, built)
+            })
+            .collect();
+        let mut polygons: Vec<Prism> = Vec::with_capacity(chunks.iter().map(|c| c.0.len()).sum());
+        for (found, counted) in chunks {
+            polygons.extend(found);
+            built.add(&counted);
+        }
         polygons
+    }
+
+    /// The polygon of the plain triangle of nodes `c`, their drops `h`: its
+    /// three nodes' vertices, anticlockwise seen from above, and between two
+    /// of them on a side among `cut_sides`, one a triangle cut at the levels
+    /// has too, the level vertices that triangle's prisms have there, in
+    /// order: the foot at the lower node's own drop, then each level above it
+    /// and below the higher one's.
+    fn plain_polygon(
+        &self,
+        c: [u32; 3],
+        h: [f64; 3],
+        cut_sides: &HashSet<(u32, u32)>,
+    ) -> Vec<(Key, Faces)> {
+        let xy = c.map(|n| self.xy(n));
+        let turn = (xy[1] - xy[0]).perp_dot(xy[2] - xy[0]);
+        let (c, h) = if turn < 0.0 {
+            ([c[0], c[2], c[1]], [h[0], h[2], h[1]])
+        } else {
+            (c, h)
+        };
+        let mut out = Vec::with_capacity(3);
+        let ([c0, c1, c2], [h0, h1, h2]) = (c, h);
+        let sides = [(c0, c1, h0, h1), (c1, c2, h1, h2), (c2, c0, h2, h0)];
+        for (i, (a, b, ha, hb)) in sides.into_iter().enumerate() {
+            let face: Faces = 1 << i;
+            out.push((Key::Node(a), face | 1 << ((i + 2) % 3)));
+            let ends = (a.min(b), a.max(b));
+            if ha.to_bits() == hb.to_bits() || !cut_sides.contains(&ends) {
+                continue;
+            }
+            let (lo, hi) = (ha.min(hb), ha.max(hb));
+            let key = |z: f64| (Key::Level(ends.0, ends.1, z.to_bits()), face);
+            let mut on = vec![key(lo)];
+            let mut k = floor_level(lo, self.levels) + 1;
+            while level(k, self.levels) < hi {
+                on.push(key(level(k, self.levels)));
+                k += 1;
+            }
+            if hb < ha {
+                on.reverse();
+            }
+            out.extend(on);
+        }
+        out
     }
 
     /// The vertices, in the order the polygons first name them, each by
@@ -186,7 +274,13 @@ impl Nodes<'_, '_> {
                     Key::Level(a, b, bits) => {
                         let (clear, blocked, z) = self.ends(a, b, bits);
                         let (from, to) = (self.xy(clear).extend(z), self.xy(blocked).extend(z));
-                        let (at, how, class) = match pieces.time(|| cross(from, to)) {
+                        // A move made judging the lattice is not made again.
+                        let made = self
+                            .lattice
+                            .moves
+                            .and_then(|m| m.get(&(a, b, bits)).copied());
+                        let crossing = made.unwrap_or_else(|| pieces.time(|| cross(from, to)));
+                        let (at, how, class) = match crossing {
                             Crossing::At { t, class } => (from.lerp(to, t), Placed::Entered, class),
                             Crossing::StartsIn => (from, Placed::StartsIn, self.class_of(clear)),
                             Crossing::Never => (to, Placed::Never, self.class_of(blocked)),
@@ -383,6 +477,39 @@ struct Merged {
 /// triangles.
 fn cut_polygons(
     polygons: &[Prism],
+    new_of: impl Fn(&Key) -> u32 + Sync,
+    (points, is_foot): (&[DVec3], impl Fn(u32) -> bool + Copy + Sync),
+    built: &mut Built,
+) -> (Vec<Polygon>, Vec<[u32; 3]>) {
+    // Each chunk of polygons on a thread of its own, its triangles numbered
+    // from nought; put together in the polygons' order, each chunk's
+    // triangles after the ones before.
+    let chunks: Vec<(Vec<Polygon>, Vec<[u32; 3]>, Built)> = polygons
+        .par_chunks(CHUNK)
+        .map(|polygons| {
+            let mut built = Built::default();
+            let (kept, corners) = cut_chunk(polygons, &new_of, (points, is_foot), &mut built);
+            (kept, corners, built)
+        })
+        .collect();
+    let mut kept = Vec::with_capacity(polygons.len());
+    let mut corners = Vec::with_capacity(chunks.iter().map(|c| c.1.len()).sum());
+    for (mut found, cut, counted) in chunks {
+        let before = u32::try_from(corners.len()).unwrap_or(u32::MAX);
+        for polygon in &mut found {
+            polygon.cut = (polygon.cut.0 + before, polygon.cut.1 + before);
+        }
+        kept.extend(found);
+        corners.extend(cut);
+        built.add(&counted);
+    }
+    (kept, corners)
+}
+
+/// [`cut_polygons`] for one chunk of them, its triangles numbered from
+/// nought.
+fn cut_chunk(
+    polygons: &[Prism],
     new_of: impl Fn(&Key) -> u32,
     (points, is_foot): (&[DVec3], impl Fn(u32) -> bool + Copy),
     built: &mut Built,
@@ -413,11 +540,13 @@ fn cut_polygons(
                 2 => {}
                 _ => built.many_feet += 1,
             }
+            let from = u32::try_from(corners.len()).unwrap_or(u32::MAX);
             corners.extend(cut(&ring, faces, is_foot, place));
             kept.push(Polygon {
                 slot: *slot,
                 faces: ring.iter().map(|&n| faces(n)).collect(),
                 ring,
+                cut: (from, u32::try_from(corners.len()).unwrap_or(u32::MAX)),
             });
         }
     }
