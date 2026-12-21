@@ -1578,14 +1578,14 @@ impl<'a> Clearing<'a> {
             // same on any machine.
             let heading = DVec2::X;
             let start = centre - side.away(heading) * r;
-            if let Some(d) = disc(centre, r + self.p.radius, self.p.arc) {
-                // Its corners on the circle: within what is swept.
-                let d = Region::union_of(&[d])?;
+            // What its last turn, level at the depth, sweeps: the disc, or the
+            // ring round a core where it is wider than the tool.
+            if let Some(d) = round_swept(centre, r, self.p.radius, self.p.arc)? {
                 self.cut_out(&d);
             }
-            self.stock.sweep(centre, centre, r + self.p.radius);
+            self.stock.sweep_round(centre, r, self.p.radius, self.p.arc);
             if let Some(sure) = &mut self.sure {
-                sure.sweep(centre, centre, r + self.p.radius);
+                sure.sweep_round(centre, r, self.p.radius, self.p.arc);
             }
             self.helixes.push((centre, r));
             // The circle the tool's middle goes down round is a line it has

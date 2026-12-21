@@ -691,6 +691,40 @@ impl LevelStock {
         }
     }
 
+    /// Take what a tool `wide` in radius sweeps going once round the circle
+    /// `r` in radius about `centre` out of the stock, as a helix's last turn,
+    /// level at the depth it goes down to, does. Where `r` is no more than
+    /// `wide` that is the whole disc of `r + wide`, taken exactly. Where it is
+    /// more, a core `r - wide` in radius stands within the ring the tool
+    /// sweeps: the ring is taken as legs whose ends are on the circle and
+    /// which fall short of it by no more than `eps`, the tool drawn `eps`
+    /// narrower, so a point taken is within `wide` of the circle (within
+    /// `wide - eps` of a leg, whose nearest point is within `eps` of the
+    /// circle), and the stock holds no less than stands either side of the
+    /// ring, the core included.
+    pub(super) fn sweep_round(&mut self, centre: DVec2, r: f64, wide: f64, eps: f64) {
+        if !(r >= 0.0 && wide > 0.0 && eps > 0.0) {
+            return;
+        }
+        if r <= wide {
+            self.sweep(centre, centre, r + wide);
+            return;
+        }
+        let narrower = wide - eps;
+        if narrower <= 0.0 {
+            return;
+        }
+        // Legs a turn of `step` round, each falling short of the circle by
+        // r (1 - cos(step / 2)), no more than `eps`.
+        let half = (1.0 - (eps / r).min(1.0)).acos();
+        let n = camcraft_geom::steps::bounded_count((PI / half.max(1e-6)).ceil().clamp(8.0, 65_536.0));
+        let at = |k: u32| centre + DVec2::from_angle(TAU * f64::from(k % n) / f64::from(n)) * r;
+        for k in 0..n {
+            self.sweep(at(k), at(k + 1), narrower);
+        }
+    }
+
+    /// Take what a tool `r` in radius sweeps from `a` to `b` out of the
     /// stock: what that made of the cells.
     pub(super) fn sweep(&mut self, a: DVec2, b: DVec2, r: f64) -> Swept {
         self.settle();
@@ -1946,6 +1980,48 @@ mod tests {
             found += usize::from(want < reach);
         }
         assert!(found > 100 && inside > 10, "{found} found, {inside} in stock");
+    }
+
+    /// Once round a circle wider than the tool, as a helix ends, the tool
+    /// takes a ring and leaves its core: the stock holds the core, and holds
+    /// no less than stands anywhere, nor more than a ring `2 eps` wide either
+    /// side of what was swept; round a circle no wider than the tool, the
+    /// whole disc goes.
+    #[test]
+    fn once_round_a_circle_wider_than_the_tool_the_core_stands() {
+        let (centre, wide, eps) = (DVec2::new(10.0, 8.0), 3.0, 0.001);
+        let region = Region::rectangle(DVec2::new(0.0, 0.0), DVec2::new(20.0, 16.0));
+        for r in [4.5, 3.0, 2.7] {
+            let mut stock = LevelStock::of(&region, 0.0625);
+            stock.sweep_round(centre, r, wide, eps);
+            let core = r - wide;
+            if core > 0.0 {
+                assert!(stock.stands(centre), "r {r}: the middle of the core");
+                assert!(stock.nearest(centre, centre, 5.0, 0.0) < 1e-12);
+            } else {
+                assert!(!stock.stands(centre), "r {r}");
+            }
+            // On rays out from the middle, 0.0005 apart: a point is truly
+            // swept where it is within `wide` of the circle.
+            let mut asked = 0;
+            for k in 0..64 {
+                let along = DVec2::from_angle(TAU * (f64::from(k) + 0.37) / 64.0);
+                let mut d = 0.0_f64;
+                while d < r + wide + 0.5 {
+                    let p = centre + along * d;
+                    let swept = (d - r).abs() <= wide;
+                    let stands = stock.stands(p);
+                    assert!(stands || swept, "r {r}: {p} at {d} is gone, but was never swept");
+                    assert!(
+                        !stands || (d - r).abs() > wide - 2.0 * eps,
+                        "r {r}: {p} at {d} stands, well inside what was swept"
+                    );
+                    asked += 1;
+                    d += 0.0005;
+                }
+            }
+            assert!(asked > 64 * 10_000, "{asked}");
+        }
     }
 
     #[test]

@@ -1614,13 +1614,14 @@ fn clear_flat(
             }
         }
         for &(c, r) in &cut.helixes {
-            // Its corners on the circle: within what was swept.
-            exact.sweep(c, c, r + wide);
+            // What its last turn, level at its depth, swept, the tool as wide
+            // as it is here.
+            exact.sweep_round(c, r, wide, p.arc);
             if let Some(may) = &mut may {
-                may.sweep(c, c, r + wide);
+                may.sweep_round(c, r, wide, p.arc);
             }
-            if let Some(d) = disc(c, r + wide, p.arc) {
-                stock.clear_region(&Region::union_of(&[d])?);
+            if let Some(d) = round_swept(c, r, wide, p.arc)? {
+                stock.clear_region(&d);
             }
         }
     }
@@ -2001,6 +2002,27 @@ fn disc(centre: DVec2, radius: f64, tolerance: f64) -> Option<Contour> {
             .map(|k| centre + DVec2::from_angle(TAU * f64::from(k) / f64::from(n)) * radius)
             .collect(),
     )
+}
+
+/// Within what a tool `wide` in radius sweeps going once round the circle `r`
+/// in radius about `centre`, as a region: the disc of `r + wide`, drawn with
+/// its corners on its circle, less, where `r` is more than `wide`, the core
+/// the ring stands round, drawn round a circle `tolerance` larger so its
+/// chords stand outside the core. `None` where it sweeps nothing.
+fn round_swept(
+    centre: DVec2,
+    r: f64,
+    wide: f64,
+    tolerance: f64,
+) -> Result<Option<Region>, StrategyError> {
+    let Some(outer) = disc(centre, r + wide, tolerance) else {
+        return Ok(None);
+    };
+    let outer = Region::union_of(&[outer])?;
+    match disc(centre, r - wide + tolerance, tolerance).filter(|_| r > wide) {
+        Some(core) => Ok(Some(outer.difference(&Region::union_of(&[core])?)?)),
+        None => Ok(Some(outer)),
+    }
 }
 
 /// Show `cut`'s passes, at its level, to `watch` ([`Watch::show`]).

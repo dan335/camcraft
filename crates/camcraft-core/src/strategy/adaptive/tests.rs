@@ -290,6 +290,36 @@ fn a_closed_pocket_is_entered_down_a_helix_and_cleared() {
     }
 }
 
+/// A closed pocket entered down a helix wider than the tool: the core its
+/// last turn leaves standing is cleared by the passes after it, never taken
+/// as gone, so no step from the helix on takes more than the limit, measured
+/// on a raster that leaves the core standing, and nothing is left.
+#[test]
+fn a_helix_wider_than_the_tool_leaves_a_core_the_passes_clear() {
+    let mut p = params();
+    p.helix_radius = 4.5;
+    let level = LevelParams::new(&p, R);
+    let block = rect(-10.0, -10.0, 60.0, 50.0);
+    let allowed = rect(3.0, 3.0, 37.0, 27.0);
+    let cut = clear_level(-6.0, &allowed, &block, &level).unwrap();
+    assert_eq!(cut.helixes.len(), 1, "{:?}", cut.helixes);
+    let (c, r) = cut.helixes[0];
+    assert!((r - 4.5).abs() < 1e-9, "{r}");
+    let reachable = block.intersection(&allowed.offset(R, 1e-3)).unwrap();
+    let (most, _, raster) = measured(&cut, &reachable, level.target);
+    assert!(most <= level.limit + 0.12, "a step took {most} rad");
+    assert!(cut.left < 1.0, "left {}", cut.left);
+    // The core is gone at the end, passes went through it: of all the
+    // raster has standing, the slivers along the pocket's walls, none is
+    // within what the helix's last turn swept round it.
+    let near = (0..raster.ny)
+        .flat_map(|j| (0..raster.nx).map(move |i| (i, j)))
+        .filter(|&(i, j)| raster.standing[j * raster.nx + i])
+        .map(|(i, j)| Raster::centre_of(raster.lo, raster.cell, i, j).distance(c))
+        .fold(f64::INFINITY, f64::min);
+    assert!(near > r + R, "stock stands {near} from the helix's middle");
+}
+
 #[test]
 fn an_island_is_cut_round_and_never_into() {
     let p = params();
