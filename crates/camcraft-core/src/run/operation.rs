@@ -73,7 +73,7 @@ use crate::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use crate::strategy::project::{ProjectCurvesParams, project_curves};
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
 use crate::strategy::ramp::{RampParams, ramp};
-use crate::strategy::reach::{LevelReach, PieceReach};
+use crate::strategy::reach::{LevelReach, PieceReach, RestOfTool};
 use crate::strategy::round::{Round, RoundReport};
 use crate::strategy::scallop::{ScallopParams, scallop_finish};
 use crate::strategy::slope::steep_ground;
@@ -359,7 +359,7 @@ impl<'a> Work<'a> {
     /// to `tolerance`.
     fn reach(&self, tolerance: f64) -> Result<LevelReach<'a>, RunError> {
         self.world
-            .level(self.surfaces, self.tool, tolerance)
+            .level(self.surfaces, self.tool, tolerance, None)
             .map_err(in_op(self.name))
     }
 
@@ -391,20 +391,25 @@ impl<'a> Work<'a> {
             .filter(|b| !b.is_empty())
     }
 
-    /// `reach`, where a level may be, kept off the part by the rest of the
-    /// tool too where the operation asks: at a level, the region it may clear
-    /// shrinks, which is trimming, the only way to keep clear at a fixed
-    /// height ([decision 0021]).
+    /// Where at a level its tool may not be, as [`Work::reach`] has it,
+    /// kept off the part by the rest of the tool too where the operation
+    /// asks: at a level, the region it may clear shrinks, which is trimming,
+    /// the only way to keep clear at a fixed height ([decision 0021]).
     ///
     /// [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
-    fn held<'m>(&self, reach: LevelReach<'m>) -> LevelReach<'m> {
+    fn held_reach(&self, tolerance: f64) -> Result<LevelReach<'a>, RunError> {
         let asked = &self.resolved.passes.holder;
         // Kept clear by its clearance, and by a quarter of it more at most.
         let slack = 0.25 * asked.shank_clearance.min(asked.holder_clearance);
-        match self.held_body() {
-            Some(body) => reach.with_body(&body.cylinders(self.job.tolerance), slack),
-            None => reach,
-        }
+        let cylinders = self
+            .held_body()
+            .map(|body| body.cylinders(self.job.tolerance));
+        let rest = cylinders
+            .as_deref()
+            .map(|cylinders| RestOfTool { cylinders, slack });
+        self.world
+            .level(self.surfaces, self.tool, tolerance, rest)
+            .map_err(in_op(self.name))
     }
 
     /// The rest of its tool as it keeps every fixture's clearance: its shank
@@ -844,7 +849,7 @@ fn held_clear(
     // How each keeps clear: a finish over the part as asked; one at levels
     // by trimming, a fixed height being all it has; a hole by not being
     // drilled. Clearing has kept off the part already, by the region each
-    // level may clear ([`Work::held`]), and is trimmed here where the levels
+    // level may clear ([`Work::held_reach`]), and is trimmed here where the levels
     // above it left material over it that it would meet. Failing, any of
     // them that would meet it stops.
     // Which its strategy's row says ([`HeldClear`]).

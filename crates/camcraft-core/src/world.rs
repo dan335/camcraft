@@ -40,7 +40,7 @@ use crate::keep::{Keep, Key, Writer};
 use crate::run::{RunError, in_op};
 use crate::setup::features::group_faces;
 use crate::setup::{Bodies, Prepared};
-use crate::strategy::reach::{LevelReach, ReachError};
+use crate::strategy::reach::{LevelReach, ReachError, RestOfTool};
 
 /// A setup as laid out, asked what its operations read of the part (see the
 /// module).
@@ -178,15 +178,18 @@ impl<'w> World<'w> {
         part.under(tool)
     }
 
-    /// Where at a level `tool` may not be, against `part`, to `tolerance`:
-    /// exact, from the part's shadows, each region asked for kept.
+    /// Where at a level `tool` may not be, against `part`, to `tolerance`,
+    /// kept off it by the rest of the tool too where `rest` gives it
+    /// ([`RestOfTool`]): exact, from the part's shadows, each region asked for
+    /// kept.
     pub fn level<'s>(
         &self,
         part: &'s PartSurfaces<'_>,
         tool: &EffectiveTool,
         tolerance: f64,
+        rest: Option<RestOfTool<'_>>,
     ) -> Result<LevelReach<'s>, ReachError> {
-        part.reach(tool, tolerance)
+        part.reach(tool, tolerance, rest)
     }
 
     /// `seat`'s tool asked whether moves keep out of the part it is held

@@ -81,8 +81,8 @@ fn the_same_tool_on_the_same_part_is_handed_each_level_worked_out_once() {
     let rough = world.part(&ops[0].surfaces, &ops[0].name).unwrap();
     let finish = world.part(&ops[1].surfaces, &ops[1].name).unwrap();
     let levels = [4.0, 3.0, 2.0];
-    let mut first = world.level(&rough, &tool, job.tolerance).unwrap();
-    let mut second = world.level(&finish, &tool, job.tolerance).unwrap();
+    let mut first = world.level(&rough, &tool, job.tolerance, None).unwrap();
+    let mut second = world.level(&finish, &tool, job.tolerance, None).unwrap();
     let one = first.forbidden_all(&levels).unwrap();
     let two = second.forbidden_all(&levels).unwrap();
     assert_eq!(one, two);
@@ -98,11 +98,13 @@ fn the_same_tool_on_the_same_part_is_handed_each_level_worked_out_once() {
     assert_eq!((counts.made, counts.kept), (2, 2));
     // A level asked alone is not the levels asked together: its points may
     // differ, so it is worked out for itself.
-    let mut alone = world.level(&rough, &tool, job.tolerance).unwrap();
+    let mut alone = world.level(&rough, &tool, job.tolerance, None).unwrap();
     alone.forbidden(4.0).unwrap();
     assert_eq!(world.keep().counts("level").made, 3);
     // Another tolerance draws other regions.
-    let mut finer = world.level(&rough, &tool, 0.5 * job.tolerance).unwrap();
+    let mut finer = world
+        .level(&rough, &tool, 0.5 * job.tolerance, None)
+        .unwrap();
     finer.forbidden_all(&levels).unwrap();
     assert_eq!(world.keep().counts("level").made, 4);
 }
@@ -120,7 +122,7 @@ fn a_level_handed_back_as_kept_is_the_one_worked_out() {
     let fresh = |levels: &dyn Fn(&mut LevelReach<'_>) -> Vec<Region>| {
         let world = World::alone(&job, &prepared, &bodies);
         let part = world.part(&ops[0].surfaces, &ops[0].name).unwrap();
-        let mut reach = world.level(&part, &tool, job.tolerance).unwrap();
+        let mut reach = world.level(&part, &tool, job.tolerance, None).unwrap();
         levels(&mut reach)
     };
     let all = |reach: &mut LevelReach<'_>| {
@@ -135,10 +137,10 @@ fn a_level_handed_back_as_kept_is_the_one_worked_out() {
     // whose shadows must stand where they would had it worked that out.
     let world = World::alone(&job, &prepared, &bodies);
     let part = world.part(&ops[0].surfaces, &ops[0].name).unwrap();
-    let mut first = world.level(&part, &tool, job.tolerance).unwrap();
+    let mut first = world.level(&part, &tool, job.tolerance, None).unwrap();
     assert_eq!(all(&mut first), worked_out);
     let made = world.keep().counts("level").made;
-    let mut again = world.level(&part, &tool, job.tolerance).unwrap();
+    let mut again = world.level(&part, &tool, job.tolerance, None).unwrap();
     assert_eq!(all(&mut again), worked_out);
     assert_eq!(world.keep().counts("level").made, made);
     let turning = |reach: &mut LevelReach<'_>| {
@@ -147,7 +149,7 @@ fn a_level_handed_back_as_kept_is_the_one_worked_out() {
         out.push(reach.forbidden(low).unwrap());
         out
     };
-    let mut third = world.level(&part, &tool, job.tolerance).unwrap();
+    let mut third = world.level(&part, &tool, job.tolerance, None).unwrap();
     assert_eq!(turning(&mut third), fresh(&turning));
     assert_eq!(world.keep().counts("level").made, made + 2);
 }

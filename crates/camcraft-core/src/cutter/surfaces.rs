@@ -43,7 +43,7 @@ use crate::cutter::placed::Placed;
 use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key};
 use crate::setup::{Flatness, flat_heights_said, merged_highest};
-use crate::strategy::reach::{LevelReach, ReachError};
+use crate::strategy::reach::{LevelReach, ReachError, RestOfTool};
 
 /// The part as an operation's tool meets it: what the tool comes to rest on,
 /// dropped anywhere, and what keeps it off at a level.
@@ -208,17 +208,19 @@ impl<'a> PartSurfaces<'a> {
         Ok(Seat { tool: *tool, on })
     }
 
-    /// Where at a level `tool` may not be, against the part, to `tolerance`
-    /// ([`LevelReach::new`]): against each group, grown by its offsets too,
-    /// wherever any of them forbids it ([`LevelReach::grouped`]); a tool
-    /// grown as pieces, against the group by each of them.
+    /// Where at a level `tool` may not be, against the part, to `tolerance`,
+    /// kept off it by the rest of the tool too where `rest` gives it
+    /// ([`LevelReach::grouped`]): against each group, grown by its offsets
+    /// too, wherever any of them forbids it; a tool grown as pieces, against
+    /// the group by each of them.
     pub fn reach(
         &self,
         tool: &EffectiveTool,
         tolerance: f64,
+        rest: Option<RestOfTool<'_>>,
     ) -> Result<LevelReach<'_>, ReachError> {
         let reach = match &self.form {
-            Form::Whole(cutter) => LevelReach::new(cutter.mesh(), tool, tolerance),
+            Form::Whole(cutter) => LevelReach::grouped([(cutter.mesh(), *tool)], tolerance, rest),
             Form::Grouped(groups) => {
                 let meshes = groups
                     .0
@@ -230,6 +232,7 @@ impl<'a> PartSurfaces<'a> {
                         .iter()
                         .flat_map(|(mesh, tool)| tool.pieces().iter().map(|piece| (*mesh, *piece))),
                     tolerance,
+                    rest,
                 )
             }
         }?;
