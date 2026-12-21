@@ -4,8 +4,9 @@
 //!
 //! A run's work is split by what each piece is worked out from ([decision
 //! 0017]), and each piece stands while that is unchanged. Each key here is a
-//! SHA-256, with its own `what`, over what one piece is worked out from,
-//! written out as the fingerprint writes a job ([`crate::fingerprint`]):
+//! SHA-256 ([`Key`], written by the engine's [`Writer`]), with its own `what`,
+//! over what one piece is worked out from, written out as the fingerprint
+//! writes a job ([`crate::fingerprint`]):
 //!
 //! - `ground`: what shapes every cut of the setup: the tolerance; how each
 //!   of its places holds its layout, which of the parts it machines, where
@@ -58,87 +59,20 @@
 //! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 //! [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
 
-use std::fmt;
-
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
     Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Locate, Machine, Material,
     ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec, Transform,
 };
+use camcraft_core::keep::{Key, Writer};
 use camcraft_core::run::{
     grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
 };
 use camcraft_core::setup::frame::Orientation;
 use camcraft_post::profile::Profile;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::Models;
-
-/// A SHA-256 over what one stage of a run is worked out from.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Key([u8; 32]);
-
-impl fmt::Debug for Key {
-    /// Its first eight bytes, in hex: enough to tell keys apart in a test's
-    /// message.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for b in self.0.iter().take(8) {
-            write!(f, "{b:02x}")?;
-        }
-        Ok(())
-    }
-}
-
-/// A key being written: its `what`, then each part in turn, each told from
-/// the next by its length.
-struct Writer(Sha256);
-
-impl Writer {
-    fn new(what: &str) -> Self {
-        let mut w = Self(Sha256::new());
-        w.bytes(what.as_bytes());
-        w
-    }
-
-    fn bytes(&mut self, bytes: &[u8]) -> &mut Self {
-        self.0.update((bytes.len() as u64).to_le_bytes());
-        self.0.update(bytes);
-        self
-    }
-
-    fn key(&mut self, key: &Key) -> &mut Self {
-        self.bytes(&key.0)
-    }
-
-    /// Whether what follows is there: written for each part that may be
-    /// left out, so a key with it is never a key without it.
-    fn flag(&mut self, on: bool) -> &mut Self {
-        self.bytes(&[u8::from(on)])
-    }
-
-    fn count(&mut self, n: usize) -> &mut Self {
-        self.bytes(&(n as u64).to_le_bytes())
-    }
-
-    /// `it`, written out canonically as the fingerprint writes a job: as
-    /// TOML. Anything TOML cannot hold is written as Rust shows it, marked
-    /// so, rather than left out.
-    fn text<T: Serialize + fmt::Debug>(&mut self, it: &T) -> &mut Self {
-        #[derive(Serialize)]
-        struct Wrapped<'a, T> {
-            it: &'a T,
-        }
-        match toml::to_string(&Wrapped { it }) {
-            Ok(text) => self.bytes(text.as_bytes()),
-            Err(_) => self.bytes(b"debug").bytes(format!("{it:?}").as_bytes()),
-        }
-    }
-
-    fn done(&self) -> Key {
-        Key(self.0.clone().finalize().into())
-    }
-}
 
 /// What every key's `what` begins with: changed with what goes into one, so
 /// no key made by an earlier build could be taken for one made now, were

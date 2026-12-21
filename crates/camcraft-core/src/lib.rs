@@ -40,6 +40,7 @@ pub mod control;
 pub mod cutter;
 pub mod fixtures;
 pub mod job;
+pub mod keep;
 pub mod load;
 pub mod path;
 pub mod run;

@@ -9,6 +9,7 @@ use std::time::Instant;
 use camcraft_core::arrange::{Arrangement, Stand};
 use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError, Operation, Origin};
+use camcraft_core::keep::Key;
 use camcraft_core::path::tabs::TabBar;
 use camcraft_core::run::{
     Made, Plan, SetupTabs, Stage, machine_shapes, reaches_passes, standing_of,
@@ -17,7 +18,7 @@ use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
-use camcraft_session::stage::{self, Key, SetupKeys};
+use camcraft_session::stage::{self, SetupKeys};
 use camcraft_session::{
     LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, reads_alone,
     start_machine,

@@ -6,10 +6,11 @@ use std::time::Instant;
 
 use camcraft_core::control::Control;
 use camcraft_core::job::Job;
+use camcraft_core::keep::Key;
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
-use camcraft_session::stage::{Key, SetupKeys};
+use camcraft_session::stage::SetupKeys;
 use camcraft_session::{Ran, SetupStore};
 
 use super::run::ShadowKey;

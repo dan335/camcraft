@@ -32,7 +32,9 @@ use std::sync::Arc;
 
 use camcraft_core::run::{Kept, Plan, Planned, SetupResult};
 
-use crate::stage::{Key, SetupKeys};
+use camcraft_core::keep::Key;
+
+use crate::stage::SetupKeys;
 
 /// How many operations' passes a setup keeps for each machine beyond one
 /// for each of its operations: enough for an edit or two undone, and never
