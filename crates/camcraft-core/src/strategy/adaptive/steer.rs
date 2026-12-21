@@ -127,6 +127,7 @@ pub(super) fn choose(
     p: &LevelParams,
     tried: &mut Tried,
 ) -> Option<Step> {
+    let _in = super::clock::stage(super::clock::Stage::Steer);
     *tried = Tried::default();
     let seen = std::cell::Cell::new(Tried::default());
     let chosen = choose_seen(
@@ -168,6 +169,7 @@ fn choose_seen(
     // Turned `t` toward the material: the step, and its engagement, or `None`
     // where it would leave where the tool may be, or cut mostly the wrong way.
     let mut eval = |t: f64| -> Option<Step> {
+        super::clock::count(super::clock::Count::Tries, 1);
         let dir = DVec2::from_angle(side.toward() * t).rotate(heading);
         let next = at + dir * length;
         if !w.allowed_index.contains_segment(at, next) {
