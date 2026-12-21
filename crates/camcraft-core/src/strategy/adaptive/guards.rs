@@ -198,6 +198,9 @@ guards! {
     SmallTouchesOther = "small_touches_other", true, "a way along thin stock was refused for touching another piece";
     /// A way along such material refused as it would take none of it.
     SmallTakesNone = "small_takes_none", false, "a way along thin stock was refused, as it took none";
+    /// A way along thin stock that would have taken more than the limit
+    /// somewhere, counted before it is cut, went no further than there.
+    SmallOverLimit = "small_over_limit", true, "a way along thin stock was ended where it would take more than the limit";
     /// A pass, steered or along thin material, shorter than the tool is
     /// across.
     ShortPasses = "short_passes", false, "a pass was shorter than the tool is wide";

@@ -1754,6 +1754,21 @@ impl<'a> Clearing<'a> {
                 if taken.len() < 2 {
                     continue;
                 }
+                // A way is a move like any other: what it would take along
+                // itself is counted before it is cut, and it goes no further
+                // than where that is over the limit. The room's edge can lie
+                // nearer the material than the way was asked to (the way
+                // then runs along that edge), and what a slot left beside
+                // itself can be a strip on its sides and millimetres wide at
+                // its corners.
+                let within = self.within_limit_along(&taken);
+                if within < taken.len() {
+                    self.hit(Guard::SmallOverLimit, 1, taken.get(within).copied());
+                    taken.truncate(within);
+                    if taken.len() < 2 {
+                        continue;
+                    }
+                }
                 let swept =
                     Region::around_polylines(std::slice::from_ref(&taken), r, self.p.swept_arc);
                 let length = polyline_length(&taken);
@@ -1848,6 +1863,40 @@ impl<'a> Clearing<'a> {
             })
             .filter(|way| way.len() >= 2)
             .collect())
+    }
+
+    /// How many points of `way` the tool may go along before a stretch of it
+    /// would take more than the limit along itself, less what the count may
+    /// be out by: all of them where none would. Counted on a copy of the
+    /// stock, cut as the way goes, each stretch a few cells long at least, as
+    /// a shorter one cannot be told from the row of cells it crosses.
+    fn within_limit_along(&self, way: &[DVec2]) -> usize {
+        let Some(&first) = way.first() else {
+            return 0;
+        };
+        let h = self.bits.pitch();
+        let limit = self.p.wide(self.p.limit) - super::steer::COUNT_ERROR_CELLS * h;
+        let mut bits = self.bits.clone();
+        bits.clear_swept(first, first, self.p.radius);
+        // The stretch being read: where it starts, its area and its length.
+        let (mut from, mut area, mut length) = (0, 0.0, 0.0);
+        for (k, m) in way.windows(2).enumerate() {
+            let &[a, b] = m else { continue };
+            #[allow(clippy::cast_precision_loss)]
+            let took = bits.clear_swept(a, b, self.p.radius) as f64 * bits.cell_area();
+            area += took;
+            length += a.distance(b);
+            if length >= super::steer::COUNT_PAST_CELLS * h {
+                if area > limit * length {
+                    return from + 1;
+                }
+                (from, area, length) = (k + 1, 0.0, 0.0);
+            }
+        }
+        if length > 0.0 && area > limit * length.max(super::steer::COUNT_PAST_CELLS * h) {
+            return from + 1;
+        }
+        way.len()
     }
 
     /// The width along itself of each move of `way`, a way along material
