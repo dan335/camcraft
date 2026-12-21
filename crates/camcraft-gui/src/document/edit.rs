@@ -805,13 +805,20 @@ impl Document {
         self.select(Selection::Operation(setup.to_string(), index + 1));
     }
 
-    /// Remove an operation.
+    /// Delete an operation. One boring pin holes takes the pins with it: the
+    /// setup located on them is located by the edges (decision 0125), or the
+    /// job would add the holes again.
     pub fn remove_operation(&mut self, setup: &str, index: usize) {
         if let Some(s) = self.setup_mut(setup)
             && index < s.operations.len()
         {
             let gone = s.operations.remove(index);
             self.job.remove_operation_refs(setup, &gone.name);
+            if let Some(located) = gone.locates.as_deref()
+                && let Some(l) = self.setup_mut(located)
+            {
+                l.locate = camcraft_core::job::Locate::Edges;
+            }
         }
         self.select(Selection::Setup(setup.to_string()));
     }

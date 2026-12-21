@@ -35,13 +35,13 @@ of work are [not planned](#not-planned).
 | [Shared settings](#shared-settings)           |   12 |       3 |
 | [Linking and entries](#linking-and-entries)   |    4 |       1 |
 | [Models](#models)                             |    6 |       2 |
-| [Setups and stock](#setups-and-stock)         |    7 |       4 |
+| [Setups and stock](#setups-and-stock)         |    7 |       5 |
 | [Tools](#tools)                               |    9 |       1 |
 | [Simulation and checks](#simulation-and-checks) |  7 |     1 |
 | [Posts and programs](#posts-and-programs)     |    8 |       2 |
 | [App](#app)                                   |    9 |       2 |
 | [Project](#project)                           |    5 |       1 |
-| **All**                                       |   73 |      43 |
+| **All**                                       |   73 |      44 |
 
 ## What is next
 
@@ -464,6 +464,7 @@ operations.
 | Orientation                            | partial     | The 24 square ways a part sits. |
 | Layouts at places                      | done        | A layout holds its models and stocks; a setup holds layouts at places on the bed, each its own way up and position, the same one more than once; a setup turned over starts each place from what was cut at it; blocks apart are each cut whole, nearest next, a rapid at the clearance height between them, a 2D operation from each block's own top; held by `fixtures/jobs/two-layouts.camcraft` and `fixtures/jobs/four-places.camcraft` ([0091](docs/decisions/0091-layouts.md)). In the app a setup's Position tab lists its places (layout, way up, position, Add place, Duplicate, Remove), layouts are made, duplicated and removed, a model is put into several, and a model or a layout chosen is shown alone. A place's position takes no formula. A layout lays one model any number of times, each with its own transform, a pick on the model cut on each; Duplicate on a layout's model adds another clear of the rest, shown as *bowl (2)*; two that overlap seen from above are refused; a model off a sheet repeats in a row or a grid (`repeat`, *Copies across*, *Copies down*, *Gap*), held by `fixtures/jobs/repeated.camcraft` ([0114](docs/decisions/0114-a-model-in-a-layout-more-than-once.md)). |
 | Group operations by tool               | partial     | A setup's switch, off by default (`group_by_tool`): its operations cut tool by tool where the order does not matter, each tool's in the order listed, an operation kept after any whose stock it reads or that may cut where it cuts, seen from above, and the order taken only where it changes tools fewer times; said in CC262, the tree listing them in the order cut ([0122](docs/decisions/0122-group-operations-by-tool.md)). Tested on `ops_2d` and `ops_3d`: the stock left is the order listed's. A grouped setup is run whole after any change in the app; the check for files in the way before posting names per-tool files in the order listed. |
+| Locating a block turned over           | partial     | A setup turned over is lined up by the edges, as any setup is touched off, or on two dowel pins: the setup it starts from bores two holes through the block into the spoilboard on the line the block turns about, clear of every model, as far apart as fits, with one of its own tools down a helix; the pin from the common metric and inch sizes, a fit and a depth into the spoilboard; the holes an operation the job keeps, worked out each time the setup is laid out; the turned setup's X and Y zero where the pins put the block; no room or holes deeper than the flutes fail (CC122), a hole or pin under a fixture warns (CC263); drawn in the view ([0125](docs/decisions/0125-locating-a-block-turned-over.md)). One block at one place, turned end over end about X or Y; not yet cut on a machine. |
 
 ## Tools
 

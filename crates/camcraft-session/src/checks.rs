@@ -272,8 +272,13 @@ pub fn check(
                 .and_then(|t| t.build().ok())
                 .and_then(|t| EffectiveTool::of(&t, Allowance::none()).ok());
             let mut findings = operation_findings(op, tool.as_ref(), &cutter, job.tolerance, u);
-            // CC256, where it goes below the stock's bottom unasked.
+            // CC256, where it goes below the stock's bottom unasked: pin
+            // holes go into the spoilboard as their pins ask.
             let floor = crate::below_stock::floor(op, &heights);
+            let floor = match (spec, &prepared.pins) {
+                (Some(s), Some(pins)) if s.locates.is_some() => floor.min(pins.bottom),
+                _ => floor,
+            };
             findings.extend(crate::below_stock::finding_of(
                 &op.path,
                 (floor, heights.stock_bottom),

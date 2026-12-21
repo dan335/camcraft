@@ -215,6 +215,17 @@ pub(super) fn show(
     if !op.strategy.reviewed() {
         widgets::hint(ui, &crate::browser::untested_note());
     }
+    // Kept by the setup located on the pins whose holes it bores.
+    if let Some(located) = &op.locates {
+        widgets::hint(
+            ui,
+            &format!(
+                "This operation bores the holes for the dowel pins that '{located}' is \
+                 located on. Where the holes go, how wide and how deep follow that setup's \
+                 Locate by settings. Deleting it locates '{located}' by the edges."
+            ),
+        );
+    }
     // In a metal, what its settings go back to is the metal's.
     let made_for = doc.made_for(setup);
     // What stands in for a preset where the tool has none: the metal's.

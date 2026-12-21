@@ -109,6 +109,13 @@ entries! {
     PRESET = Entry::other("preset", Kind::Name, LeftOut::Off("none")).on(Tab::Tool);
     /// Whether it runs.
     ENABLED = Entry::switch("enabled").is(Value::Switch(true));
+    /// The setup turned over onto dowel pins whose holes it bores, which
+    /// keeps it (decision 0125).
+    LOCATES = Entry::other(
+        "locates",
+        Kind::Name,
+        LeftOut::Off("none: it bores no pin holes"),
+    );
     /// The formulas kept for its numbers.
     EXPRESSIONS = Entry::other("expressions", Kind::Formulas, LeftOut::Is(Value::Nothing));
 

@@ -121,6 +121,7 @@ mod heights;
 mod layout;
 pub mod limits;
 mod linking;
+mod locate;
 mod machine;
 mod material;
 pub mod migrate;
@@ -169,6 +170,9 @@ mod tests_fixtures;
 )]
 mod tests_layouts;
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_locate;
+#[cfg(test)]
 #[allow(
     clippy::unwrap_used,
     clippy::float_cmp,
@@ -216,6 +220,10 @@ pub use geometry::{
 pub use heights::{Height, HeightContext, HeightRef, Heights, Picks};
 pub use layout::{Layout, LayoutPart, LayoutPlace, Repeat, TabShape, Tabs};
 pub use linking::{Entry, LeadSizes, Leads, Linking, Retraction, SLOT_RAMP_STEPDOWN};
+pub use locate::{
+    FIT, INTO_SPOILBOARD, Locate, PIN_SIZES, PinRole, PinSize, Pins, TurnAbout, cannot_bore,
+    turn_about,
+};
 pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
@@ -668,8 +676,9 @@ impl Job {
     }
 
     /// Everything that names setup `from` names setup `to` instead, for when
-    /// a setup is renamed: each NC program's entry for it, and each setup
-    /// that starts from it.
+    /// a setup is renamed: each NC program's entry for it, each setup
+    /// that starts from it, and the operation boring the pin holes it is
+    /// located on.
     pub fn rename_setup_refs(&mut self, from: &str, to: &str) {
         for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
             if s.name == from {
@@ -680,12 +689,18 @@ impl Job {
             if s.starts_from.as_deref() == Some(from) {
                 s.starts_from = Some(to.to_string());
             }
+            for op in &mut s.operations {
+                if op.locates.as_deref() == Some(from) {
+                    op.locates = Some(to.to_string());
+                }
+            }
         }
     }
 
     /// Remove setup `name`, and take it out of everything that names it: every
     /// NC program, and every setup that starts from it, which starts from
-    /// fresh blocks instead. The setups that started from it, or `None` where
+    /// fresh blocks instead, located by its edges, and the pin holes bored for
+    /// it. The setups that started from it, or `None` where
     /// the job has no such setup.
     pub fn remove_setup(&mut self, name: &str) -> Option<Vec<String>> {
         let i = self.setups.iter().position(|s| s.name == name)?;
@@ -699,9 +714,13 @@ impl Job {
             .filter(|s| s.starts_from.as_deref() == Some(name))
             .map(|s| {
                 s.starts_from = None;
+                // Nothing turned over now, to be located on pins.
+                s.locate = Locate::Edges;
                 s.name.clone()
             })
             .collect();
+        // The holes bored for it, which nothing is located on now.
+        self.keep_pin_holes();
         Some(started)
     }
 

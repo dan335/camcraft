@@ -100,6 +100,15 @@ pub struct Operation {
     /// cut, checked or posted.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub enabled: bool,
+    /// The setup, by name, located on the dowel pins whose holes this
+    /// operation bores ([decision 0125]): set only on the operation its
+    /// setup's Locate by keeps ([`Job::keep_pin_holes`]), whose holes are
+    /// where the pins go and are worked out from them, not picked. Unset,
+    /// the default, for every other operation.
+    ///
+    /// [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locates: Option<String>,
     /// Settings worked out from expressions, each by its place in the job file
     /// (`passes.stepover = "tool_diameter * 0.4"`): worked out again whenever
     /// what they read changes ([`Job::work_out_expressions`](super::Job::work_out_expressions)).
@@ -145,6 +154,7 @@ impl Operation {
                 ..Linking::default()
             },
             enabled: true,
+            locates: None,
             // The stepdown's expression comes with the levels: with none, it
             // would put them back.
             expressions: strategy

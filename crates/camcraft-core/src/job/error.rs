@@ -286,6 +286,24 @@ pub enum JobError {
         /// to generate.
         from: String,
     },
+    /// A setup located on dowel pins cannot be ([decision 0125]).
+    ///
+    /// [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
+    #[error("setup '{setup}' cannot be located on pins: {why}")]
+    Pins {
+        /// The setup.
+        setup: String,
+        /// Why not, and what to change.
+        why: String,
+    },
+    /// An operation that bores pin holes cannot bore them as it says.
+    #[error("operation '{op}' cannot bore pin holes: {why}")]
+    PinHoles {
+        /// The operation, as `setup/operation`.
+        op: String,
+        /// Why not, and what to change.
+        why: String,
+    },
     /// A fixture of a setup has no name, so nothing can say which it is.
     #[error(
         "a fixture of setup '{setup}' has no name: give it one, so that what is said of it \

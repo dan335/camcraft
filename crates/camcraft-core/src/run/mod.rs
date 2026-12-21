@@ -88,6 +88,14 @@ mod tests_groups;
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_machines;
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+mod tests_pins;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests_slotted;
 #[cfg(test)]
@@ -672,6 +680,30 @@ pub fn run_prepared_from(
     })
 }
 
+/// The pin holes `prepared` bores for the setup located on them
+/// ([`Prepared::pins`], decision 0125), each from the stock's top to its
+/// bottom, which the operation's stock to leave down, as it resolved in `r`,
+/// raises: none where there is no room for them, which the checks say
+/// (CC122), or the setup bores none.
+fn pin_holes(prepared: &Prepared, r: &Resolved) -> Vec<crate::strategy::round::Round> {
+    let Some(pins) = &prepared.pins else {
+        return Vec::new();
+    };
+    let Some(centres) = pins.centres() else {
+        return Vec::new();
+    };
+    centres
+        .iter()
+        .map(|&at| crate::strategy::round::Round {
+            at,
+            radius: 0.5 * pins.hole,
+            top: pins.top,
+            bottom: pins.bottom + r.passes.stock_to_leave.axial,
+            boss: false,
+        })
+        .collect()
+}
+
 /// An operation's passes, worked out, with what they were worked out with.
 type Planning<'j> = Result<(Tooled<'j>, Planned), RunError>;
 
@@ -807,7 +839,11 @@ impl<'a> Shared<'a> {
         // and the area it is kept to are read of the operation itself; every
         // value of its settings, as it resolves.
         let (named, r, uses) = (Named::of(op), &resolved, resolved.uses);
-        let target = if uses.boundary {
+        let target = if op.locates.is_some() {
+            // The pin holes its setup's Locate by asks for, where they go
+            // (decision 0125): none where there is no room for them.
+            Target::Rounds(pin_holes(self.prepared, r))
+        } else if uses.boundary {
             let limit = picking
                 .machining_boundary(&op.boundary, tool.cutter_radius())
                 .map_err(in_op(&op.name))?;

@@ -520,6 +520,13 @@ fn read_off(
     ) {
         checks.add_to(op, found);
     }
+    // CC122 and CC263: the dowel pins it bores the holes for or is located
+    // on.
+    for (op, found) in
+        crate::pins::findings(job, index, &prepared, camcraft_core::say::Lengths(job.unit))
+    {
+        checks.add_to(op, found);
+    }
     // CC116: what it starts from passed, or it is not to be run.
     if !started.is_empty() {
         let failed: Vec<&str> = started

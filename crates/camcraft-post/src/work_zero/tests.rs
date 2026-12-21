@@ -2,7 +2,7 @@ use camcraft_core::job::{Along, BoxOf, Origin, PointRef, Snap};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec3, dvec3};
 
-use super::{Corner, Earlier, Face, StockAround, WorkZero, lines};
+use super::{Corner, Earlier, Face, OnPins, StockAround, WorkZero, lines};
 use crate::op::{Op, ProgramSpec, lower, lower_all};
 use crate::profile::{Profile, ProgramUnits};
 use crate::render::render;
@@ -34,6 +34,7 @@ fn bare(origin: Origin) -> WorkZero {
     WorkZero {
         origin,
         stock: None,
+        pins: None,
     }
 }
 
@@ -42,6 +43,7 @@ fn in_block(origin: Origin, min: DVec3, max: DVec3) -> WorkZero {
     WorkZero {
         origin,
         stock: StockAround::of(&[(min, max)], 0.05),
+        pins: None,
     }
 }
 
@@ -191,6 +193,7 @@ fn blocks_of_other_heights_are_named_by_the_highest_and_the_lowest() {
         let zero = WorkZero {
             origin: Origin::default(),
             stock: StockAround::of(blocks, 0.05),
+            pins: None,
         };
         lines(54, &zero, false)[1].clone()
     };
@@ -373,6 +376,7 @@ fn a_zero_on_a_top_cut_away_says_how_to_set_it() {
         let zero = WorkZero {
             origin: Origin::default(),
             stock: Some(stock),
+            pins: None,
         };
         lines(54, &zero, inches)[1].clone()
     };
@@ -420,6 +424,7 @@ fn a_zero_off_the_top_is_measured_against_the_top_as_it_now_stands() {
         let zero = WorkZero {
             origin: Origin::default(),
             stock: Some(stock),
+            pins: None,
         };
         lines(54, &zero, false)[1].clone()
     };
@@ -439,9 +444,77 @@ fn a_zero_off_the_top_is_measured_against_the_top_as_it_now_stands() {
             &WorkZero {
                 origin: Origin::default(),
                 stock: Some(between),
+                pins: None,
             },
             false
         )[1],
         "Z0 is 10 mm above the bed and 8 mm below the top of the stock as it now stands."
+    );
+}
+
+/// A setup set on dowel pins says to set the block on them, to keep X and
+/// Y as the setup that bored the holes zeroed them, copied where it was on
+/// another offset, and to touch off only Z; never to find X or Y on the
+/// block. The setup that bores them says to leave the spoilboard in place
+/// (decision 0125).
+#[test]
+fn a_setup_on_pins_says_to_touch_off_only_z() {
+    use Along::{Max, Min};
+    let on = |offset| WorkZero {
+        pins: Some(OnPins::On {
+            from: "top".into(),
+            offset,
+        }),
+        ..in_block(
+            box_point(BoxOf::Stock, Min, Min, Max, [0.0; 3]),
+            dvec3(0.0, 0.0, -20.0),
+            dvec3(100.0, 60.0, 0.0),
+        )
+    };
+    assert_eq!(
+        lines(55, &on(Some(54)), false),
+        [
+            "Work zero G55: X and Y as setup top left them, the block on the two pins",
+            "Set the block on the two pins. Do not touch off X or Y.",
+            "Copy X and Y from G54 to G55.",
+            "Z0 is the top of the stock, 20 mm above the bed. Touch off Z on the top of the stock.",
+        ]
+    );
+    // On the same offset, or one not known: nothing to copy.
+    for offset in [Some(55), None] {
+        let said = lines(55, &on(offset), false);
+        assert_eq!(said.len(), 3, "{said:?}");
+        assert!(!said.iter().any(|l| l.contains("Copy")), "{said:?}");
+    }
+    // Without the stock, where Z is touched off, from the origin.
+    let bare = WorkZero {
+        stock: None,
+        ..on(None)
+    };
+    assert_eq!(
+        lines(55, &bare, false)[2],
+        "Touch off only Z, on the top of the stock."
+    );
+    // Nothing says where X or Y is on the block.
+    for line in lines(55, &on(Some(54)), false) {
+        assert!(!line.contains("corner"), "{line}");
+    }
+
+    let bores = WorkZero {
+        pins: Some(OnPins::Bores {
+            located: "bottom".into(),
+        }),
+        ..in_block(
+            box_point(BoxOf::Stock, Min, Min, Max, [0.0; 3]),
+            dvec3(0.0, 0.0, -20.0),
+            dvec3(100.0, 60.0, 0.0),
+        )
+    };
+    let said = lines(54, &bores, false);
+    assert_eq!(said[0], "Work zero G54: stock, front left corner, top");
+    assert_eq!(
+        said[2],
+        "The pin holes go into the spoilboard. Leave the spoilboard in place until setup bottom \
+         is cut."
     );
 }

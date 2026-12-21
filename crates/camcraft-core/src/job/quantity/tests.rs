@@ -117,6 +117,9 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         // A place takes no formulas yet: this build holds it where its
         // layout is (decision 0091).
         "A setup's place" => None,
+        // A setup's pins take no formulas: a pin is one of a few sizes,
+        // chosen from a list (decision 0125).
+        "How a setup is located, on pins" => None,
         "A stock" | "stock kind around-models" => Some((Scope::Stock, vec![""], AROUND.into())),
         "stock kind fixed-box" | "fixed box place center" => Some((
             Scope::Stock,

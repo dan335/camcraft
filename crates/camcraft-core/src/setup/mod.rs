@@ -49,6 +49,7 @@ pub mod features;
 mod fixtures;
 pub mod frame;
 mod memo;
+pub mod pins;
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -609,6 +610,10 @@ pub struct Prepared {
     /// them. A run keeps every move clear of them
     /// ([`Fixtures`](crate::fixtures::Fixtures), decision 0080).
     pub fixtures: Vec<PlacedFixture>,
+    /// The dowel pins it bores the holes for, or is located on, in its frame
+    /// ([`pins::Pinning`], decision 0125): `None` for a setup that does
+    /// neither.
+    pub pins: Option<pins::Pinning>,
     /// The part's shadow, once cast ([`Prepared::shadow`]).
     shadow: OnceLock<Shadow>,
     /// The part's spatial index, once built ([`Prepared::drop_cutter`]).
@@ -1127,35 +1132,15 @@ pub fn prepare_standing(
     bodies: &Bodies<'_>,
     standing: Option<&[Option<Aabb>]>,
 ) -> Result<Prepared, PrepareError> {
-    let setup: &Setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
-    if setup.places.is_empty() {
-        return Err(JobError::NoLayout(setup.name.clone()).into());
-    }
-    let mut at: Vec<At<'_>> = Vec::with_capacity(setup.places.len());
-    for place in &setup.places {
-        let layout = job
-            .layout(&place.layout)
-            .ok_or_else(|| JobError::UnknownLayout {
-                setup: setup.name.clone(),
-                layout: place.layout.clone(),
-            })?;
-        place.orientation.check()?;
-        let machined: Vec<String> = setup
-            .machined(layout)
-            .into_iter()
-            .map(str::to_string)
-            .collect();
-        let blocks = blocks_of(layout, setup, bodies)?;
-        at.push(At {
-            place,
-            layout,
-            machined,
-            blocks,
-        });
-    }
-    if at.iter().all(|a| a.machined.is_empty()) {
-        return Err(JobError::NoModels(setup.name.clone()).into());
-    }
+    let Laid {
+        setup,
+        at,
+        given,
+        origin,
+        places,
+        stocks,
+        standing,
+    } = laid(job, index, bodies, standing)?;
 
     // Each copy of each part it machines, place by place, in the setup's
     // order, each model's copies numbered across its parts, in its layout's
@@ -1187,6 +1172,113 @@ pub fn prepare_standing(
         }
     }
 
+    // Each copy is taken into the frame alone, then they are merged: each point
+    // is moved the same either way, so a model standing once where it is lays
+    // out exactly as it would merged first and moved after.
+    let frame_of = |piece: &Piece| places.get(piece.place).map(|p| p.frame).unwrap_or_default();
+    let laid: Vec<TriMesh> = pieces
+        .iter()
+        .map(|(piece, body)| {
+            let frame = frame_of(piece);
+            body.mesh().mapped(|p| frame.to_setup_as(&piece.stand, p))
+        })
+        .collect::<Result<_, _>>()?;
+    let faces = PartFaces::new(pieces.iter().map(|(piece, body)| {
+        let frame = frame_of(piece);
+        (
+            *body,
+            faces::affine_of(|p| frame.to_setup_as(&piece.stand, p)),
+        )
+    }));
+    let part = match <[TriMesh; 1]>::try_from(laid) {
+        Ok([one]) => one,
+        Err(laid) => TriMesh::merged(&laid.iter().collect::<Vec<_>>())?,
+    };
+    let pieces = pieces.into_iter().map(|(piece, _)| piece).collect();
+    let model_bounds = part
+        .bounds()
+        .ok_or_else(|| PrepareError::EmptyModel(setup.name.clone()))?;
+    let pins = pinning_of(job, index, (&places, &stocks, &standing), bodies)?;
+    let mut prepared = Prepared {
+        part,
+        pieces,
+        faces,
+        model_bounds,
+        stocks,
+        standing,
+        stood_on: given.map(<[Option<Aabb>]>::to_vec),
+        places,
+        origin,
+        fixtures: Vec::new(),
+        pins,
+        shadow: OnceLock::new(),
+        bvh: OnceLock::new(),
+        surface: Memo::new(),
+        flats: Memo::new(),
+        start: Memo::new(),
+    };
+    // Placed against the stock and heights laid out without them.
+    prepared.fixtures = fixtures::place(job, setup, &prepared, bodies)?;
+    Ok(prepared)
+}
+
+/// A setup's places laid out on the bed, before its part is: what
+/// [`prepare_standing`] lays its part out in, and all that a setup located
+/// on pins needs of the setup it starts from.
+struct Laid<'j, 's> {
+    setup: &'j Setup,
+    at: Vec<At<'j>>,
+    /// What it stands on, where every block was given.
+    given: Option<&'s [Option<Aabb>]>,
+    /// The work zero on the bed.
+    origin: DVec3,
+    places: Vec<Placed>,
+    stocks: Vec<Aabb>,
+    standing: Vec<Option<Aabb>>,
+}
+
+/// Setup `index` of `job` laid out on the bed, its blocks standing as
+/// `standing` has them where it is given ([`prepare_standing`]): each
+/// place's layout, blocks and parts turned its way and moved to where it
+/// stands, the work zero found among them, and each place's frame. A setup
+/// located on pins ([`Job::pinned_from`]) has its work zero's X and Y where
+/// the setup it starts from, laid out from fresh blocks as it is, has the
+/// holes ([`pins::pinned_zero`]).
+fn laid<'j, 's>(
+    job: &'j Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+    standing: Option<&'s [Option<Aabb>]>,
+) -> Result<Laid<'j, 's>, PrepareError> {
+    let setup: &Setup = job.setups.get(index).ok_or(JobError::NoSetups)?;
+    if setup.places.is_empty() {
+        return Err(JobError::NoLayout(setup.name.clone()).into());
+    }
+    let mut at: Vec<At<'_>> = Vec::with_capacity(setup.places.len());
+    for place in &setup.places {
+        let layout = job
+            .layout(&place.layout)
+            .ok_or_else(|| JobError::UnknownLayout {
+                setup: setup.name.clone(),
+                layout: place.layout.clone(),
+            })?;
+        place.orientation.check()?;
+        let machined: Vec<String> = setup
+            .machined(layout)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let blocks = blocks_of(layout, setup, bodies)?;
+        at.push(At {
+            place,
+            layout,
+            machined,
+            blocks,
+        });
+    }
+    if at.iter().all(|a| a.machined.is_empty()) {
+        return Err(JobError::NoModels(setup.name.clone()).into());
+    }
     // Each block as it stands, turned its place's way: where it was bought
     // wherever a face is within the tolerance of it.
     let count: usize = at.iter().map(|a| a.blocks.len()).sum();
@@ -1253,7 +1345,7 @@ pub fn prepare_standing(
     } else {
         &standing_on_bed
     };
-    let origin = work_zero(
+    let mut origin = work_zero(
         job,
         setup,
         (&at, &on_bed_places),
@@ -1261,6 +1353,11 @@ pub fn prepare_standing(
         stock_on_bed,
         model_on_bed,
     )?;
+    // Located on pins: X and Y where the setup it starts from has the holes.
+    if let Some([x, y]) = pinned_zero(job, index, &at, bodies)? {
+        origin.x = x;
+        origin.y = y;
+    }
 
     // Each place's frame: the work zero less where the place stands.
     let mut places: Vec<Placed> = Vec::with_capacity(at.len());
@@ -1285,53 +1382,116 @@ pub fn prepare_standing(
         places.push(a.placed(frame, first..stocks.len()));
     }
     apart(setup, &places, &stocks)?;
-
-    // Each copy is taken into the frame alone, then they are merged: each point
-    // is moved the same either way, so a model standing once where it is lays
-    // out exactly as it would merged first and moved after.
-    let frame_of = |piece: &Piece| places.get(piece.place).map(|p| p.frame).unwrap_or_default();
-    let laid: Vec<TriMesh> = pieces
-        .iter()
-        .map(|(piece, body)| {
-            let frame = frame_of(piece);
-            body.mesh().mapped(|p| frame.to_setup_as(&piece.stand, p))
-        })
-        .collect::<Result<_, _>>()?;
-    let faces = PartFaces::new(pieces.iter().map(|(piece, body)| {
-        let frame = frame_of(piece);
-        (
-            *body,
-            faces::affine_of(|p| frame.to_setup_as(&piece.stand, p)),
-        )
-    }));
-    let part = match <[TriMesh; 1]>::try_from(laid) {
-        Ok([one]) => one,
-        Err(laid) => TriMesh::merged(&laid.iter().collect::<Vec<_>>())?,
-    };
-    let pieces = pieces.into_iter().map(|(piece, _)| piece).collect();
-    let model_bounds = part
-        .bounds()
-        .ok_or_else(|| PrepareError::EmptyModel(setup.name.clone()))?;
-    let mut prepared = Prepared {
-        part,
-        pieces,
-        faces,
-        model_bounds,
+    Ok(Laid {
+        setup,
+        at,
+        given,
+        origin,
+        places,
         stocks,
         standing,
-        stood_on: given.map(<[Option<Aabb>]>::to_vec),
-        places,
-        origin,
-        fixtures: Vec::new(),
-        shadow: OnceLock::new(),
-        bvh: OnceLock::new(),
-        surface: Memo::new(),
-        flats: Memo::new(),
-        start: Memo::new(),
+    })
+}
+
+/// Where setup `index` of `job`, located on pins, has its work zero's X and
+/// Y on the bed, its places `at`: where the setup it starts from, laid out
+/// from fresh blocks, has the holes ([`pins::pinned_zero`]). `None` for a
+/// setup located by its edges, or one that is not the one block of the
+/// setup it starts from turned end over end about X or Y, which the job's
+/// check refuses ([`Job::check_locate`]).
+fn pinned_zero(
+    job: &Job,
+    index: usize,
+    at: &[At<'_>],
+    bodies: &Bodies<'_>,
+) -> Result<Option<[f64; 2]>, PrepareError> {
+    let Some(from) = job.pinned_from(index) else {
+        return Ok(None);
     };
-    // Placed against the stock and heights laid out without them.
-    prepared.fixtures = fixtures::place(job, setup, &prepared, bodies)?;
-    Ok(prepared)
+    // The setup it starts from starts from fresh blocks (`check_locate`),
+    // and is never itself located on pins, so this goes one setup deep.
+    if job.pinned_from(from).is_some() {
+        return Ok(None);
+    }
+    let earlier = laid(job, from, bodies, None)?;
+    let (Some(e), [here], Some(ea)) = (earlier.places.first(), at, earlier.at.first()) else {
+        return Ok(None);
+    };
+    let (Some(block), 1, 1) = (ea.blocks.first(), ea.blocks.len(), here.blocks.len()) else {
+        return Ok(None);
+    };
+    Ok(pins::pinned_zero(
+        &e.frame,
+        block,
+        here.turned(),
+        here.position(),
+    ))
+}
+
+/// The pins setup `index` of `job` bores the holes for, or is located on,
+/// in its frame, laid out at `places` with its blocks as bought `stocks` and
+/// as they stand `standing` ([`pins::Pinning`]). The holes are found where
+/// the setup that bores them has them, laid out from fresh blocks: for the
+/// setup located on them, they are at the same X and Y in its own frame
+/// ([`pins::pinned_zero`]), the top and bottom its own.
+fn pinning_of(
+    job: &Job,
+    index: usize,
+    (places, stocks, standing): (&[Placed], &[Aabb], &[Option<Aabb>]),
+    bodies: &Bodies<'_>,
+) -> Result<Option<pins::Pinning>, PrepareError> {
+    let top_of = |stocks: &[Aabb], standing: &[Option<Aabb>]| {
+        standing
+            .first()
+            .copied()
+            .flatten()
+            .or_else(|| stocks.first().copied())
+            .map(|b| b.max.z)
+    };
+    // The holes it bores.
+    if let Some((_, located)) = job.pin_holes_of(index)
+        && job.pinned_from(located) == Some(index)
+    {
+        let (Some(&block), Some(top)) = (stocks.first(), top_of(stocks, standing)) else {
+            return Ok(None);
+        };
+        return Ok(pins::pinning(
+            job,
+            (index, located),
+            places,
+            (block, top),
+            bodies,
+        ));
+    }
+    // The pins it is located on, as the setup that bores them has them.
+    let Some(from) = job.pinned_from(index) else {
+        return Ok(None);
+    };
+    if job.pinned_from(from).is_some() {
+        return Ok(None);
+    }
+    let earlier = laid(job, from, bodies, None)?;
+    let (Some(&block), Some(&own), Some(top)) = (
+        earlier.stocks.first(),
+        stocks.first(),
+        top_of(stocks, standing),
+    ) else {
+        return Ok(None);
+    };
+    let Some(mut found) = pins::pinning(
+        job,
+        (from, index),
+        &earlier.places,
+        (block, block.max.z),
+        bodies,
+    ) else {
+        return Ok(None);
+    };
+    let into = found.stock_bottom - found.bottom;
+    found.top = top;
+    found.stock_bottom = own.min.z;
+    found.bottom = own.min.z - into;
+    Ok(Some(found))
 }
 
 /// How far two blocks of two places may reach into each other, seen from

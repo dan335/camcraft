@@ -23,3 +23,42 @@ fn the_words_say_where_to_touch_off() {
         "{models}"
     );
 }
+
+/// A setup set on dowel pins tells the operator to set the block on the
+/// pins, keep the X and Y zero the setup that bored the holes left, copied
+/// across where the two are cut on different work offsets, and touch off
+/// only Z; never to touch off X or Y on the block. The setup that bores the
+/// holes says to leave the spoilboard in place (decision 0125).
+#[test]
+fn a_setup_on_pins_is_told_to_touch_off_only_z() {
+    let top = Origin::BoxPoint {
+        of: BoxOf::Stock,
+        x: Along::Min,
+        y: Along::Min,
+        z: Along::Max,
+        offset: [0.0; 3],
+    };
+    assert_eq!(
+        pinned_words(&top, "top", Some((55, 54))),
+        "Set the block on the two pins. Keep the X and Y zero that 'top' set on G54. This setup \
+         is cut on G55, so copy X and Y from G54 to G55. Do not touch off X or Y on the block. \
+         Touch off only Z, on the stock's top."
+    );
+    let same = pinned_words(&top, "top", Some((54, 54)));
+    assert!(
+        same.contains("Keep the X and Y zero that 'top' set on G54. Do not touch"),
+        "{same}"
+    );
+    assert!(!same.contains("copy"), "{same}");
+    let unknown = pinned_words(&Origin::default(), "top", None);
+    assert!(
+        unknown.contains("Keep the X and Y zero that 'top' set. "),
+        "{unknown}"
+    );
+    assert!(!unknown.contains("corner"), "{unknown}");
+    assert_eq!(
+        bores_words("bottom"),
+        "This setup bores the pin holes for 'bottom' through the stock and into the spoilboard. \
+         Leave the spoilboard in place until 'bottom' is cut."
+    );
+}

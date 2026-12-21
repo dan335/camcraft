@@ -827,7 +827,22 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     the setup's models have loaded, since the blocks must be measured. Where
     two places' blocks overlap seen from above, the setup is not laid out,
     the tab is flagged and the reason, naming both places, is said under the
-    cards. Each change is one step to undo. Then work zero, chosen from a
+    cards. Each change is one step to undo. A setup that starts from
+    another has **Locate by** next
+    ([decision 0125](decisions/0125-locating-a-block-turned-over.md)):
+    *Edges*, touched off as any setup, or *Dowel pins*. On pins it asks
+    **Pin**, the pins' diameter from the common sizes, those of the job's
+    unit first, each said in the job's unit (*1/4 in (6.35 mm)* in a job
+    in millimetres); **Fit**, how much wider the holes are; and **Into the
+    spoilboard**, how far below the block they go. A line under them says
+    which setup bores the holes, in which operation and how wide, and to
+    touch off only Z, as the pins set X and Y; where the job refuses the
+    pins, why, and where there is no room for the holes, how far apart they
+    must be. The setup it starts from gets the operation boring them, first
+    in its order, tagged *pins* in the tree; its panel says what it is for
+    and that deleting it locates the turned setup by the edges. Both
+    setups' views draw the line the block turns about and each hole, with
+    the fixtures. Then work zero, chosen from a
     small top view of the box with a height, or picked on a model, with its
     offset folded away: one for the setup, on the bed; a point picked on a
     model that stands at more than one place is refused, and says so.
@@ -837,8 +852,13 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     touch the tool off on the bed. The work zero goes back to that corner
     too when you change it from a picked point or the model's zero to the
     stock. Under the small top view, a line says where the zero is and where
-    to touch off. Check the Height before you touch off, because the two
-    mistakes are not alike:
+    to touch off. For a setup set on dowel pins, the line says instead to
+    set the block on the two pins, to keep the X and Y zero the setup that
+    bored the holes left (and to copy it to this setup's work offset where
+    the two differ), and to touch off only Z; the setup that bores the holes
+    adds that they go into the spoilboard, so leave it in place until the
+    turned setup is cut. Check the Height before you touch off, because the
+    two mistakes are not alike:
     - A program zeroed on the bottom but touched off on the stock's top
       cuts in the air, a stock's thickness too high. Nothing is harmed.
     - A program zeroed on the top but touched off on the bed cuts a stock's
@@ -850,7 +870,10 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     Every program posted says, under its header, where its work zero is and
     where Z0 is against the bed and the top of the stock, the same words the
     command line's post writes, for example `(Z0 is on the bed, under the
-    stock. Touch off Z on the bed.)`.
+    stock. Touch off Z on the bed.)`. A setup set on dowel pins says
+    instead that X and Y stay as the setup that bored the holes left them,
+    and to touch off only Z; the setup that bores them says to leave the
+    spoilboard in place.
 
   Above the tabs, a line names the NC programs that write it, each a link to
   its panel, or says that none does, with a link to NC programs; and, where

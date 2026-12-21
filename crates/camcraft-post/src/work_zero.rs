@@ -26,6 +26,29 @@ pub struct WorkZero {
     pub origin: Origin,
     /// The stock, measured from the zero; none says nothing of it.
     pub stock: Option<StockAround>,
+    /// What the setup has to do with dowel pins, where it has anything
+    /// (decision 0125).
+    pub pins: Option<OnPins>,
+}
+
+/// What a setup has to do with dowel pins, as its programs say it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OnPins {
+    /// It bores the pin holes into the spoilboard for setup `located`, so
+    /// the spoilboard must stay where it is until that setup is cut.
+    Bores {
+        /// The setup set on the pins, by name.
+        located: String,
+    },
+    /// Its block is set on the pins in the holes setup `from` bores. X and Y
+    /// stay where that setup zeroed them, on offset `G<offset>` where it is
+    /// known; only Z is touched off.
+    On {
+        /// The setup that bores the holes, by name.
+        from: String,
+        /// The work offset that setup is cut at, where it is known.
+        offset: Option<u8>,
+    },
 }
 
 /// The stock a setup cuts, measured from its work zero, in millimetres
@@ -142,7 +165,15 @@ impl StockAround {
 ///
 /// `Work zero G54: stock, front left corner, bottom`, then
 /// `Z0 is on the bed, under the stock. Touch off Z on the bed.`
+///
+/// A setup set on dowel pins says instead that X and Y stay as the setup
+/// that bored the holes zeroed them, and that only Z is touched off; one
+/// that bores them says that the spoilboard must stay where it is
+/// (decision 0125).
 pub fn lines(wcs: u8, zero: &WorkZero, inches: bool) -> Vec<String> {
+    if let Some(OnPins::On { from, offset }) = &zero.pins {
+        return pinned_lines(wcs, zero, from, *offset, inches);
+    }
     let unit = if inches { "in" } else { "mm" };
     let origin = &zero.origin;
     let [dx, dy, dz] = origin.offset().map(|mm| amount(mm, inches));
@@ -179,6 +210,58 @@ pub fn lines(wcs: u8, zero: &WorkZero, inches: bool) -> Vec<String> {
     let mut out = vec![format!("Work zero G{wcs}: {place}")];
     if let Some(s) = &zero.stock {
         out.push(z_line(s, inches));
+    }
+    if let Some(OnPins::Bores { located }) = &zero.pins {
+        let located = unbracketed(located);
+        out.push(format!(
+            "The pin holes go into the spoilboard. Leave the spoilboard in place until setup \
+             {located} is cut."
+        ));
+    }
+    out
+}
+
+/// The lines for a setup whose block is set on dowel pins in the holes
+/// setup `from` bores, cut at offset `G<wcs>`: X and Y stay as that setup
+/// zeroed them, on its offset `G<offset>` where it is known, copied to this
+/// one where the two differ; only Z is touched off, where the setup's
+/// origin puts it.
+fn pinned_lines(
+    wcs: u8,
+    zero: &WorkZero,
+    from: &str,
+    offset: Option<u8>,
+    inches: bool,
+) -> Vec<String> {
+    let from = unbracketed(from);
+    let mut out = vec![
+        format!("Work zero G{wcs}: X and Y as setup {from} left them, the block on the two pins"),
+        "Set the block on the two pins. Do not touch off X or Y.".to_string(),
+    ];
+    if let Some(o) = offset.filter(|&o| o != wcs) {
+        out.push(format!("Copy X and Y from G{o} to G{wcs}."));
+    }
+    match &zero.stock {
+        Some(s) => out.push(z_line(s, inches)),
+        None => out.push(match &zero.origin {
+            Origin::BoxPoint { of, z, .. } => {
+                let of = match of {
+                    BoxOf::Stock => "stock",
+                    BoxOf::Model => "models' box",
+                };
+                let at = match z {
+                    Along::Max => format!("on the top of the {of}"),
+                    Along::Center => format!("halfway up the {of}"),
+                    Along::Min => format!("at the bottom of the {of}"),
+                };
+                format!("Touch off only Z, {at}.")
+            }
+            Origin::ModelOrigin { .. } => "Touch off only Z, at the model's own zero.".into(),
+            Origin::Point { point, .. } => format!(
+                "Touch off only Z, at the point picked on model {}.",
+                unbracketed(&point.model)
+            ),
+        }),
     }
     out
 }

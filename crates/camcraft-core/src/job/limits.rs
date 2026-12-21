@@ -128,6 +128,13 @@ pub mod setup {
 
     /// How far its work zero is moved from where it is put, each way.
     pub const OFFSET: Range = Range::FINITE;
+    /// The diameter of the dowel pins it is located on (decision 0125): a
+    /// pin is a few millimetres across, and never a bar.
+    pub const PIN: Range = range(End::At(1.0), End::At(50.0), "from 1 to 50 mm");
+    /// How much wider than a pin its holes are bored.
+    pub const FIT: Range = range(End::At(0.0), End::At(2.0), "from 0 to 2 mm");
+    /// How far the pin holes go into the spoilboard under the stock.
+    pub const INTO_SPOILBOARD: Range = range(End::At(0.0), End::At(100.0), "from 0 to 100 mm");
 }
 
 /// A setup's fixture's.

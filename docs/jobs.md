@@ -2009,6 +2009,98 @@ group_by_tool = true
   report and the programs list the operations in the order cut. The stock
   it leaves is the stock the order listed leaves.
 
+### Locating a block turned over
+
+A setup that starts from another and turns the block over says how it is
+lined up with where the block was, under `locate`
+([decision 0125](decisions/0125-locating-a-block-turned-over.md)). Left
+out, it is by the edges: the block is touched off as for any setup, at the
+work zero its `origin` says. On dowel pins, the setup it starts from bores
+two holes through the block and into the spoilboard, and the block is
+turned over onto two pins put in them:
+
+```toml
+[[setup]]
+name = "bottom"
+starts_from = "top"
+
+[[setup.place]]
+layout = "board"
+orientation = { z = "-z", x = "+x" }
+
+[setup.locate]
+by = "pins"
+pin = 6.0
+fit = 0.1
+into_spoilboard = 6.0
+```
+
+- `by`: `"edges"`, the default, or `"pins"`. Only `"pins"` takes the keys
+  below; each is in millimetres, as every number a job file holds.
+- `pin`, the pins' diameter: from 1 to 50 mm, 6 when left out. The app
+  offers the common sizes, 6, 8 and 10 mm and 1/4, 5/16 and 3/8 in,
+  each said in the job's unit; a file may give any.
+- `fit`, how much wider than a pin its holes are bored, so it goes in by
+  hand: from 0 to 2 mm, 0.1 when left out.
+- `into_spoilboard`, how far the holes go below the block into the
+  spoilboard, so the pins stand in it while the block is turned: from 0 to
+  100 mm, 6 when left out. Through a common 19 mm board that is 25 mm in
+  all, what a common 6 mm or 1/4 in end mill's flutes reach.
+- In a job in inches the app starts them at 1/4 in, four thousandths and
+  1/4 in, written in millimetres.
+- Refused: pins on a setup that starts from fresh stock, or from a setup
+  that itself starts from another's stock; a setup or the setup it starts
+  from holding its layout at more than one place, or a layout with more
+  than one stock; and a turn that is not end over end about X or Y, as
+  `{ z = "-z", x = "+x" }` (about X) or `{ z = "-z", x = "-x" }` (about
+  Y) are. Each refusal says which it is.
+
+The holes are an operation of the setup that starts the block, first in its
+order, a bore whose `locates` names the setup located on them:
+
+```toml
+[[setup.operation]]
+name = "Pin holes"
+strategy = "bore"
+tool = "flat-6"
+locates = "bottom"
+```
+
+The app adds it when the setup is set on pins and keeps it so: it deletes it
+when the setup goes back to the edges, is deleted or starts from another,
+and takes it out of the NC programs then; it adds it to every NC program
+that lists that setup's operations. Deleting it in the app locates the
+setup by the edges. A file written by hand must have it; a setup on pins
+whose setup has none is refused, saying so. Its tool is one of that setup's
+own: the widest flat or bull-nose end mill its other operations name that
+is wider than half the hole and narrower than it, with the feeds and speed
+of the first operation that uses it; with none, the job is refused, saying
+which tool would do. It bores down a helix 1 mm a turn, without leads, and
+picks nothing: where the holes go, how wide and how deep are worked out
+when the setup is laid out, from the pins, so they never fall behind:
+
+- They go on the line the block turns about, through the middle of the
+  block along the setup's X for a turn about X, or its Y for one about Y.
+  Turned about it, the block covers the same ground, and a point on it
+  comes down where it was, so the holes are over the same two holes after.
+- Each is at least its radius and 3 mm inside the block's ends, and its
+  radius, the reach of the widest tool either setup cuts with and 2 mm from
+  every model of the layout, seen from above. Of the places left, the two
+  nearest the ends, as far apart as they can be, so a pin's play turns the
+  block as little as it can. They must be four holes' widths apart at the
+  least; where there is no such room, the operation cuts nothing and CC122
+  fails the setup.
+- They go from the top of the block through it, and `into_spoilboard`
+  below it; CC256 does not warn of that.
+- Cut tool by tool (`group_by_tool`, [Cutting tool by
+  tool](#cutting-tool-by-tool)), the holes, listed first and depending on
+  nothing, are cut first; moved down the list, they are grouped as any
+  other operation.
+- The setup located on them has its work zero's X and Y where the two
+  pins put the block: where its `origin` would put them on the block, as
+  the setup that bored them has the block, turned about the line. So only
+  its Z is touched off. Its Z, its fixtures and its stock are its own.
+
 ### Fixtures
 
 A setup may list its fixtures: the clamps, screws, fences, vises and jigs
@@ -2557,6 +2649,7 @@ to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 | `tool` | every strategy | a name | none: it cannot run | (Tool) |
 | `preset` | every strategy | a name | none | (Tool) |
 | `enabled` | every strategy | `true` or `false` | `true` |  |
+| `locates` | every strategy | a name | none: it bores no pin holes |  |
 | `expressions` | every strategy | formulas, by setting | none |  |
 | `selection` | every strategy | a table | given, each of its settings as left out | (Geometry) |
 | `selection.faces` | every strategy | faces or edges picked | none | (Geometry) |
@@ -3406,6 +3499,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC119 | fail | The tool turns counter-clockwise on a spindle that cannot reverse |
 | CC120 | fail | The operation goes straight down into the stock with a tool that does not cut at its centre: where first, how deep at most, what to change |
 | CC121 | fail | An operation cuts a model loose from the stock, and nothing holds it then: no tab, no web, no fixture; a note instead where the setup says its stock is held down from below. Names the operation, the models and where |
+| CC122 | fail | There is no room on the line a block turns about for the two pin holes a setup turned over is located on, or the holes are deeper than the tool's flutes: how far apart they must be and what is free, or how deep |
 | CC201 | warn | In places, the toolpath could not follow the model as closely as the tolerance asks |
 | CC202 | warn | Plunges that do not start above the surface |
 | CC203 | note | Passes stop at a sudden step in the model's surface, as they do at upright walls |
@@ -3468,6 +3562,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC260 | warn | An outline is too short for a tab, so no tab holds it: how many |
 | CC261 | warn | A fixture stands where the stock under it was cut away, by an earlier setup this one starts from or by an operation: how much of it presses on nothing, and how much on stock thinner than half the stock's thickness |
 | CC262 | note | The setup's operations are cut tool by tool in an order other than listed: each moved up, the one it now comes after, how many fewer tool changes, and the whole order |
+| CC263 | warn | A pin hole, or a pin a setup turned over is located on, would meet a fixture: where |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3612,6 +3707,24 @@ already loose when the setup starts, freed by an earlier setup and held now
 by whatever holds the stock. Where the setup says its stock is held down
 from below (`held_from_below`, [Fixtures](#fixtures)), the same is a note,
 and the program passes.
+
+**CC122** fails the operation boring the holes for the dowel pins a setup
+turned over is located on
+([decision 0125](decisions/0125-locating-a-block-turned-over.md),
+[Locating a block turned over](#locating-a-block-turned-over)) where
+there is no room for them on the line the block turns about, saying how far
+apart they must be and which stretches of the line are free; or where they
+are deeper, through the block and into the spoilboard, than the flutes of
+the tool boring them (`flute_length`), where the tool says. The holes are
+never put on a model: where no place on the line is clear of every model,
+it is this. The setup located on them fails CC116 as it starts from one
+that failed.
+
+**CC263** warns of a pin hole that would meet a fixture of the setup that
+bores it, coming within the fixture's clearance of it seen from above, said
+of the operation boring it; and of a pin standing where a fixture of the
+setup located on it is, said of that setup. Move the fixture clear of the
+line the block turns about.
 
 **CC257** warns of a setup posted on its machine as one program for each
 operation or each tool, where a later program is zeroed on the top of the
@@ -4245,6 +4358,23 @@ second line says how to set Z on what is left:
 
 The setup's CC257 warns of such programs. Across, nothing is measured again:
 X and Y are set once, before anything is cut.
+
+A setup set on dowel pins ([Locating a block turned over](#locating-a-block-turned-over))
+says no place for X and Y, since the pins set them. Its first line names the
+setup that bored the holes, and the lines after it say what to do; the
+second of these is there only where that setup was cut on another work
+offset, and the last is the Z line above:
+
+```text
+(Work zero G55: X and Y as setup top left them, the block on the two pins)
+(Set the block on the two pins. Do not touch off X or Y.)
+(Copy X and Y from G54 to G55.)
+(Z0 is the top of the stock, 20 mm above the bed. Touch off Z on the top of the stock.)
+```
+
+The setup that bores the holes adds, after its own lines, `The pin holes go
+into the spoilboard. Leave the spoilboard in place until setup bottom is
+cut.`
 
 A program holding more than one operation says it again
 before one cut at another offset or zero, which no posting makes today (one

@@ -242,14 +242,15 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         paths: &paths,
         stock_boxes: &standing,
         fixtures: &ran.prepared.fixtures,
+        pins: ran.prepared.pins.as_ref(),
         caption: &caption,
         grain: grained.as_ref(),
     };
     // Stock and paths when nothing is asked for, and the fixtures where the
-    // setup has some.
+    // setup has some or dowel pins.
     let show = if args.show.is_empty() {
         let mut show = vec![picture::Show::Stock, picture::Show::Paths];
-        if !ran.prepared.fixtures.is_empty() {
+        if !ran.prepared.fixtures.is_empty() || ran.prepared.pins.is_some() {
             show.push(picture::Show::Fixtures);
         }
         show

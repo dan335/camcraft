@@ -51,6 +51,9 @@ pub enum OutlineKind {
     /// How near a fixture any move may come: its footprint grown by its
     /// clearance, at its top.
     Fixture,
+    /// The dowel pins a block turned over is located on, and the line it
+    /// turns about (decision 0125).
+    Pin,
     /// An edge of one of the layout's tabs, the bars of stock left holding
     /// each model to the stock (decision 0120).
     Tab,

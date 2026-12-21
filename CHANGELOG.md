@@ -6,6 +6,27 @@ the same notes at more length.
 
 ## Unreleased
 
+**Turn a block over onto dowel pins.** A setup that turns the block over
+can now be lined up on two dowel pins instead of by its edges: choose
+*Dowel pins* under *Locate by* on its Position tab. The setup it starts
+from then bores two holes through the block and into the spoilboard, on
+the line the block turns about, clear of every model and as far apart as
+they fit. Put a pin in each, turn the block over onto them, and touch off
+only Z: the turned setup's X and Y zero follow the pins. Its work zero card
+and its programs' headers say so: set the block on the pins, keep the X and
+Y zero the first setup left (copied from G54 to G55 where the two setups
+use different work offsets), and touch off only Z. The first setup's card
+and programs say to leave the spoilboard in place until the turned setup is
+cut, as the holes go into it. Pick the pin from
+the common sizes (6, 8 and 10 mm, 1/4, 5/16 and 3/8 in); the fit and how
+far the holes go into the spoilboard have defaults. The holes are an
+operation camcraft adds and keeps up to date, bored with one of the
+setup's own tools; the view draws the pins and the line. CC122 fails when
+there is no room for the holes or they are deeper than the tool's flutes,
+and CC263 warns when a hole or a pin would meet a fixture. In the job
+file it is `[setup.locate]` with `by = "pins"`. Setups located by the
+edges, as every setup was before, are unchanged, and no program changes.
+
 **A part cut loose with nothing to hold it fails.** A cut that frees a
 model from the stock, with no tab, no web of stock and no fixture left to
 hold it, now fails the program with CC121, naming the operation and the

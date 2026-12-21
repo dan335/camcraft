@@ -46,6 +46,7 @@ fn check(profile_name: &str) {
         work_zero: Some(WorkZero {
             origin: Origin::stock_corner(),
             stock: StockAround::of(&[(DVec3::ZERO, DVec3::new(100.0, 60.0, 20.0))], 0.05),
+            pins: None,
         }),
         ..spec()
     };

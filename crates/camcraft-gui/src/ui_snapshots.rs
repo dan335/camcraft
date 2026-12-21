@@ -1556,6 +1556,104 @@ fn setup_starts_from() {
     assert_eq!(doc.job.setups[1].starts_from, None);
 }
 
+/// The two-sided fixture with its block 25 mm longer each side along X and
+/// its bottom setup located on 6 mm dowel pins ([decision 0125]): the
+/// bottom's Position tab with Locate by, the top's view with the line the
+/// block turns about and the two holes, the operation boring them, tagged
+/// in the tree and saying what it is for, and the bottom's view, the pins
+/// where the top bored them.
+///
+/// [decision 0125]: ../../../docs/decisions/0125-locating-a-block-turned-over.md
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn setup_locate_by_pins() {
+    use crate::document::Selection;
+    use camcraft_core::job::{Locate, Pins, StockSpec};
+
+    let dir = output_dir().join("locate-by-pins");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("fixtures/jobs/two-sides.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/lego_4x2_01.step").display().to_string();
+    for stock in &mut job.layouts[0].stocks {
+        if let StockSpec::AroundModels { margin, .. } = &mut stock.spec {
+            margin[0] = 25.0;
+        }
+    }
+    job.setups[1].locate = Locate::Pins(Pins::default());
+    assert!(job.keep_pin_holes());
+    let path = dir.join("locate-by-pins.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+
+    let mut h = harness();
+    h.run_steps(2);
+    let ctx = h.ctx.clone();
+    h.state_mut().open_job(&ctx, path);
+    settle(&mut h);
+    let show = |h: &mut Harness<'_, App>, what: Selection, setup: &str| {
+        if let Some(doc) = h.state_mut().doc_for_snapshot() {
+            doc.select(what);
+            doc.active = Some(setup.into());
+        }
+    };
+    show(&mut h, Selection::Setup("bottom".into()), "bottom");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
+    settle(&mut h);
+    h.run_steps(3);
+    shoot(&mut h, "locate_by_pins_bottom");
+    let says = |h: &Harness<'_, App>, said: &str| {
+        assert!(
+            h.query_all_by(|n| n.value().is_some_and(|v| v.starts_with(said)))
+                .next()
+                .is_some(),
+            "{said}"
+        );
+    };
+    says(&h, "'top' bores two holes 6.1 mm across");
+    // The work zero card says what to do at the machine: the block on the
+    // pins, X and Y kept from the top's G54 and copied to the bottom's G55,
+    // only Z touched off; nothing of finding X or Y on the block.
+    says(
+        &h,
+        "Set the block on the two pins. Keep the X and Y zero that 'top' set on G54. This setup \
+         is cut on G55, so copy X and Y from G54 to G55. Do not touch off X or Y on the block. \
+         Touch off",
+    );
+    assert!(
+        h.query_all_by(|n| n
+            .value()
+            .is_some_and(|v| v.starts_with("The work zero is at")))
+            .next()
+            .is_none(),
+        "the card should not say where X and Y are on the block"
+    );
+    let grid = |h: &Harness<'_, App>| {
+        h.query_all_by(|n| n.label().as_deref() == Some("Work zero, seen from above"))
+            .count()
+    };
+    assert_eq!(grid(&h), 0, "no X and Y corner to choose on pins");
+
+    show(&mut h, Selection::Setup("top".into()), "top");
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("setup-tab"), 2_usize));
+    settle(&mut h);
+    h.run_steps(3);
+    shoot(&mut h, "locate_by_pins_top_setup");
+    says(
+        &h,
+        "This setup bores the pin holes for 'bottom' through the stock and into the spoilboard.",
+    );
+    assert_eq!(grid(&h), 1, "the top setup chooses its X and Y corner");
+
+    show(&mut h, Selection::Operation("top".into(), 0), "top");
+    settle(&mut h);
+    h.run_steps(3);
+    shoot(&mut h, "locate_by_pins_top");
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert_eq!(
+        doc.job.setups[0].operations[0].locates.as_deref(),
+        Some("bottom")
+    );
+}
+
 /// Two-sides with every operation of the top turned off: the bottom, which
 /// starts from what the top left, says in the tree that the top has nothing
 /// to generate, and its panel says why it cannot be generated, rather than

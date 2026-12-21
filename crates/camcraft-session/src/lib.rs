@@ -50,6 +50,7 @@ pub mod library;
 mod machines;
 mod model;
 pub mod on_disk;
+mod pins;
 mod plunge;
 mod post;
 pub mod power;

@@ -530,6 +530,7 @@ impl Job {
         }
         self.check_starts(index)?;
         self.check_fixtures(index)?;
+        self.check_locate(index)?;
         // Its chips are read against one material, of one grade, whichever
         // place a block is at.
         let mut stocks = layouts.iter().flat_map(|l| l.stocks.iter());

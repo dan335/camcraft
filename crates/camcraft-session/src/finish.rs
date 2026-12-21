@@ -126,6 +126,7 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
             ..Linking::default()
         },
         enabled: true,
+        locates: None,
         expressions: BTreeMap::new(),
     }];
     Job {

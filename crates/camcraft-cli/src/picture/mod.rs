@@ -32,6 +32,7 @@ use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::path::walls::WallCount;
 use camcraft_core::setup::PlacedFixture;
+use camcraft_core::setup::pins::Pinning;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, Openings, PartSurface, Stock, classify, leftover_shade};
 use glam::{DVec2, DVec3, dvec3};
@@ -212,6 +213,9 @@ pub struct Scene<'a> {
     pub stock_boxes: &'a [Aabb],
     /// The setup's fixtures, where it stands each in its frame.
     pub fixtures: &'a [PlacedFixture],
+    /// The dowel pins it bores the holes for or is located on, and the line
+    /// the block turns about, where it does either (decision 0125).
+    pub pins: Option<&'a Pinning>,
     /// The legend's first line: what the picture is of.
     pub caption: &'a str,
     /// How the paths meet the grain, where they are coloured by it.
@@ -527,6 +531,9 @@ pub fn draw(scene: &Scene<'_>, options: &Options) -> Result<Canvas, String> {
     }
     if options.shown.fixtures {
         draw_clearances(&mut canvas, &frame, scene.fixtures, thin);
+        if let Some(pins) = scene.pins {
+            draw_pins(&mut canvas, &frame, pins, 2 * thin);
+        }
     }
     if options.shown.paths {
         // From above every path is seen; from anywhere else what is behind
@@ -785,6 +792,41 @@ fn draw_clearances(canvas: &mut Canvas, frame: &Frame, fixtures: &[PlacedFixture
                 pen,
                 0.0,
             );
+        }
+    }
+}
+
+/// How many sides a pin's circle is drawn with.
+const PIN_SIDES: u32 = 32;
+
+/// The dowel pins and the line the block turns about, in the fixtures'
+/// colour, twice as wide as a clearance: the line across the stock's top,
+/// each hole a circle at the top and at its bottom, hidden where what is
+/// drawn stands in front of them, as a clearance is.
+fn draw_pins(canvas: &mut Canvas, frame: &Frame, pins: &Pinning, width: u32) {
+    let pen = Pen {
+        color: FIXTURE,
+        width,
+        hidden: Some(HIDDEN_BY),
+        dash: None,
+    };
+    let [a, b] = pins.line();
+    canvas.line(
+        frame.screen(a.extend(pins.top)),
+        frame.screen(b.extend(pins.top)),
+        pen,
+        0.0,
+    );
+    let r = 0.5 * pins.hole;
+    for c in pins.centres().into_iter().flatten() {
+        let at = |k: u32, z: f64| {
+            let t = std::f64::consts::TAU * f64::from(k) / f64::from(PIN_SIDES);
+            frame.screen((c + r * glam::DVec2::new(t.cos(), t.sin())).extend(z))
+        };
+        for z in [pins.top, pins.bottom] {
+            for k in 0..PIN_SIDES {
+                canvas.line(at(k, z), at(k + 1, z), pen, 0.0);
+            }
         }
     }
 }
@@ -1236,7 +1278,10 @@ fn draw_legend(canvas: &mut Canvas, frame: &Frame, scene: &Scene<'_>, options: &
         x = swatch(canvas, x, y, OUTLINE, "stock box");
     }
     if options.shown.fixtures && !scene.fixtures.is_empty() {
-        swatch(canvas, x, y, FIXTURE, "fixture, its clearance");
+        x = swatch(canvas, x, y, FIXTURE, "fixture, its clearance");
+    }
+    if options.shown.fixtures && scene.pins.is_some() {
+        swatch(canvas, x, y, FIXTURE, "dowel pins, the line turned about");
     }
     if let Some(g) = grained.filter(|_| options.shown.paths) {
         for (name, f, eased, ways) in &g.figures {

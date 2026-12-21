@@ -82,6 +82,7 @@ fn each_view_puts_a_corner_where_it_should() {
         paths: &[],
         stock_boxes: &[block()],
         fixtures: &[],
+        pins: None,
         caption: "corner",
         grain: None,
     };
@@ -180,6 +181,7 @@ fn material_is_drawn_as_the_verifier_judges_it() {
         paths: &paths,
         stock_boxes: &[block()],
         fixtures: &[],
+        pins: None,
         caption: "hollow",
         grain: None,
     };
@@ -233,6 +235,7 @@ fn a_fixture_is_drawn_with_its_clearance_where_it_is_seen() {
         paths: &[],
         stock_boxes: &[block()],
         fixtures: &fixtures,
+        pins: None,
         caption: "clamp",
         grain: None,
     };
@@ -302,6 +305,7 @@ fn a_picture_too_low_to_draw_in_is_refused() {
         paths: &[],
         stock_boxes: &[block()],
         fixtures: &[],
+        pins: None,
         caption: "low",
         grain: None,
     };

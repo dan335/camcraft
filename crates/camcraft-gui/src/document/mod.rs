@@ -684,8 +684,12 @@ impl Document {
     /// changed since they last were, as each frame does before anything reads
     /// them: so a setting follows its tool, and what it reads, as soon as they
     /// change. What could not be worked out is kept for its panel
-    /// ([`Document::expression_faults`]).
+    /// ([`Document::expression_faults`]). The operations boring pin holes
+    /// are kept to the setups located on them first, as each frame keeps
+    /// them (decision 0125): one added, taken away or given a tool as the
+    /// pins ask.
     pub fn work_out_expressions(&mut self) {
+        self.job.keep_pin_holes();
         if !self.job.has_expressions() {
             // Worked out afresh if they come back, as by undoing.
             self.expression_faults.clear();

@@ -282,6 +282,7 @@ fn record() -> Record {
     );
     r.probe::<super::Setup>("A setup", "name = \"s\"");
     r.probe::<super::LayoutPlace>("A setup's place", "layout = \"l\"");
+    r.probe::<super::Locate>("How a setup is located, on pins", "by = \"pins\"");
     r.probe::<FixtureDef>(
         "A setup's fixture",
         "name = \"f\"\nshape = \"model\"\nmodel = \"m\"",

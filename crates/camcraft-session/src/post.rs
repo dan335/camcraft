@@ -31,8 +31,8 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
-    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PostedFile, PostedOperation,
-    Setup, file_safe,
+    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PinRole, PostedFile,
+    PostedOperation, Setup, file_safe,
 };
 use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail, TopStands};
 use camcraft_geom::mesh::Aabb;
@@ -40,7 +40,7 @@ use camcraft_post::op::{DrillCycles, ProgramSpec, Source, lower_traced};
 use camcraft_post::profile::{Profile, ProfileError};
 use camcraft_post::readback;
 use camcraft_post::render::{RenderReport, render_traced, written_by_camcraft};
-use camcraft_post::work_zero::{Corner, Earlier, Face, StockAround, WorkZero};
+use camcraft_post::work_zero::{Corner, Earlier, Face, OnPins, StockAround, WorkZero};
 use glam::{DVec2, DVec3};
 
 use crate::checks::{Finding, Level, finding};
@@ -228,7 +228,23 @@ fn work_zero_of(job: &Job, setup: &Setup, r: &SetupResult, first: usize) -> Work
     WorkZero {
         origin: setup.origin.clone(),
         stock,
+        pins: on_pins(job, setup, None),
     }
+}
+
+/// What `setup` of `job` has to do with dowel pins, as its programs say it
+/// (decision 0125): the work offset of the setup that bored the holes taken
+/// from NC program `output` where one is given, else from the first that
+/// writes both setups.
+fn on_pins(job: &Job, setup: &Setup, output: Option<&str>) -> Option<OnPins> {
+    let index = job.setups.iter().position(|s| s.name == setup.name)?;
+    Some(match job.pin_role(index)? {
+        PinRole::Bores { located } => OnPins::Bores { located },
+        PinRole::On { from } => OnPins::On {
+            from,
+            offset: job.pinned_offsets(index, output).map(|(_, from)| from),
+        },
+    })
 }
 
 /// CC257: a setup posted in several programs on `machine`, of which a later
@@ -1032,7 +1048,7 @@ pub fn plan_posting_with<'r>(
             {
                 let (text, report, _) = one_of_setup(
                     (job, setup, ran),
-                    (output.files, entry.wcs, &loaded),
+                    (output.files, entry.wcs, &loaded, Some(&output.name)),
                     (&name, &ops, &places),
                 )
                 .map_err(in_setup)?;
@@ -1183,18 +1199,22 @@ pub(crate) fn setup_programs<'r>(
 
 /// One program of setup `setup` as `ran` made it, named `name`, of its
 /// operations `ops` at their `places` in the setup, posted for `profile` at
-/// work offset `wcs` as an NC program writing `files` posts it, with each
-/// line's source, its operation by its place in the setup: zeroed against
-/// the stock as it stands when its first starts. A program of one operation
+/// work offset `wcs` as NC program `output` (none: as the app shows it)
+/// writing `files` posts it, with each line's source, its operation by its
+/// place in the setup: zeroed against the stock as it stands when its first
+/// starts. A program of one operation
 /// is that operation's own, but for the one program of a whole setup, which
 /// is held to what one program of several is held to whatever it holds.
 fn one_of_setup(
     (job, setup, ran): (&Job, &Setup, &Ran),
-    (files, wcs, profile): (Files, u8, &Profile),
+    (files, wcs, profile, output): (Files, u8, &Profile, Option<&str>),
     (name, ops, places): (&str, &[&OperationResult], &[usize]),
 ) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
     let first = places.first().copied().unwrap_or(0);
-    let zero = work_zero_at(job, setup, ran, first);
+    let zero = WorkZero {
+        pins: on_pins(job, setup, output),
+        ..work_zero_at(job, setup, ran, first)
+    };
     let (text, report, mut lines) = match ops {
         [op] if files != Files::PerSetup => program_traced(op, wcs, &zero, profile, name),
         _ => setup_program_traced(ops, wcs, &zero, profile, name),
@@ -1257,7 +1277,12 @@ pub fn listing(
     for (name, _, ops, places) in setup_programs(shown.files, setup, &shown.entry, &shown.made) {
         let (text, _, lines) = one_of_setup(
             (job, setup, ran),
-            (shown.files, shown.entry.wcs, &shown.profile),
+            (
+                shown.files,
+                shown.entry.wcs,
+                &shown.profile,
+                shown.output.map(|o| o.name.as_str()),
+            ),
             (&name, &ops, &places),
         )?;
         programs.push(Listed {

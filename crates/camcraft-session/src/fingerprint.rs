@@ -106,6 +106,13 @@ struct Decides<'a> {
     /// fingerprint taken before setups could start from others as it was.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     starts_from: Vec<Earlier<'a>>,
+    /// The setup turned over onto dowel pins whose holes this setup bores
+    /// (decision 0125), as it decides where they go and how far they keep
+    /// from the models: whole, with the tools it names. None for a setup
+    /// that bores none, which leaves every fingerprint taken before pins as
+    /// it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    located: Option<Earlier<'a>>,
 }
 
 /// A setup the setup starts from, as it decides the material the setup
@@ -233,6 +240,26 @@ pub fn fingerprint_with(
             })
         })
         .collect::<Result<_, SessionError>>()?;
+    let located = match job.pin_holes_of(index) {
+        Some((op, l)) if op < last => match job.setups.get(l) {
+            Some(later) => {
+                let (tools, layouts, models) =
+                    what_it_uses(job, (l, later), None, job_dir, contents)?;
+                Some(Earlier {
+                    machine: None,
+                    setup: Setup {
+                        held_from_below: false,
+                        ..later.clone()
+                    },
+                    tools,
+                    layouts,
+                    models,
+                })
+            }
+            None => None,
+        },
+        _ => None,
+    };
     let post = job.post_of(output)?;
     let post = match Profile::builtin(post) {
         Some(p) => match p.map_or(1, |p| p.revision) {
@@ -260,6 +287,7 @@ pub fn fingerprint_with(
         layouts,
         models,
         starts_from,
+        located,
     };
     let text = toml::to_string(&decides)?;
     Ok(hex(&Sha256::digest(text.as_bytes())))

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{FixtureDef, Layout, LayoutPlace, Operation, PointRef, is_default};
+use super::{FixtureDef, Layout, LayoutPlace, Locate, Operation, PointRef, is_default};
 
 /// How a part is held and machined from one side.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -72,6 +72,15 @@ pub struct Setup {
     /// [decision 0123]: ../../../../docs/decisions/0123-workholding-checks.md
     #[serde(default, skip_serializing_if = "is_default")]
     pub held_from_below: bool,
+    /// How it is lined up on the machine where it starts from another setup
+    /// with the block turned over: by the block's edges, the default, or on
+    /// two dowel pins in holes that setup bores ([`Locate`],
+    /// [decision 0125]). Located on pins, its work zero's X and Y are where
+    /// that setup's are on the machine.
+    ///
+    /// [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub locate: Locate,
     /// Operations, in the order they run.
     #[serde(default, rename = "operation")]
     pub operations: Vec<Operation>,
@@ -90,6 +99,7 @@ impl Setup {
             expressions: BTreeMap::new(),
             fixtures: Vec::new(),
             held_from_below: false,
+            locate: Locate::Edges,
             operations: Vec::new(),
         }
     }

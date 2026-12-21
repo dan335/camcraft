@@ -12,7 +12,10 @@
 //!   its work zero is and its fixtures; each layout it holds, its parts as
 //!   they are placed, laid and stand, and its stocks by name and shape; and
 //!   each model as the job defines it but for where its file is, with what
-//!   its file said when it was loaded.
+//!   its file said when it was loaded; and, where it bores the holes for
+//!   dowel pins or is located on them, the pins, how both setups hold the
+//!   block and where the first has its work zero, and how far their tools
+//!   reach (decision 0125).
 //! - `ready`: the setup laid out: `ground`, its name and the setup it says
 //!   it starts from.
 //! - `starts`: the material it starts from: what each setup it starts from
@@ -59,8 +62,8 @@ use std::fmt;
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
-    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Machine, Material, ModelDef,
-    Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec, Transform,
+    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Locate, Machine, Material,
+    ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec, Transform,
 };
 use camcraft_core::run::{
     grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
@@ -157,6 +160,67 @@ struct Ground<'a> {
     fixtures: &'a [FixtureDef],
     layouts: Vec<LayoutGiven<'a>>,
     model_defs: Vec<ModelGiven>,
+    /// The dowel pins it bores the holes for or is located on, where it does
+    /// either (decision 0125).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pins: Option<PinsGiven<'a>>,
+}
+
+/// What the pin holes a setup bores, or the pins it is located on, are
+/// worked out from (decision 0125): the pins, how the setup that bores
+/// them and the one located on them each hold the block and where the
+/// first has its work zero, which the second's X and Y follow, and how far
+/// the tools either cuts with reach beside a model.
+#[derive(Debug, Serialize)]
+struct PinsGiven<'a> {
+    locate: &'a Locate,
+    bored: SetupGiven<'a>,
+    located: SetupGiven<'a>,
+    reach: f64,
+}
+
+/// How a setup holds its block, as the pins read it.
+#[derive(Debug, Serialize)]
+struct SetupGiven<'a> {
+    places: Vec<PlaceGiven<'a>>,
+    models: &'a [String],
+    origin: &'a Origin,
+}
+
+impl<'a> SetupGiven<'a> {
+    fn of(setup: &'a Setup) -> Self {
+        Self {
+            places: setup
+                .places
+                .iter()
+                .map(|p| PlaceGiven {
+                    orientation: &p.orientation,
+                    position: &p.position,
+                })
+                .collect(),
+            models: &setup.models,
+            origin: &setup.origin,
+        }
+    }
+}
+
+/// What the pins setup `index` of `job` bores the holes for, or is located
+/// on, are worked out from: `None` where it does neither.
+fn pins_given(job: &Job, index: usize) -> Option<PinsGiven<'_>> {
+    let (bored, located) = match job.pinned_from(index) {
+        Some(from) => (from, index),
+        None => {
+            let (_, located) = job.pin_holes_of(index)?;
+            (job.pinned_from(located).filter(|&f| f == index)?, located)
+        }
+    };
+    let (b, l) = (job.setups.get(bored)?, job.setups.get(located)?);
+    Some(PinsGiven {
+        locate: &l.locate,
+        bored: SetupGiven::of(b),
+        located: SetupGiven::of(l),
+        reach: job.pin_reach(bored, located),
+    })
 }
 
 /// How a setup holds a layout at one of its places: the layout's own is in
@@ -589,6 +653,8 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
         fixtures,
         // Read only by the checks (CC121): `read`'s.
         held_from_below: _,
+        // Where the block stands, located on pins: `pins`.
+        locate: _,
         // Each its own key's.
         operations: _,
     } = setup;
@@ -616,6 +682,7 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
                 .into_iter()
                 .map(|m| ModelGiven::of(m, models))
                 .collect(),
+            pins: pins_given(job, index),
         })
         .done()
 }

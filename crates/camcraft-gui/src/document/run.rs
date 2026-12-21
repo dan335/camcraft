@@ -1924,9 +1924,46 @@ fn tab_lines(job: &Job, index: usize, p: &Prepared) -> Vec<Outline> {
         .unwrap_or_default()
 }
 
+/// How many sides a pin's circle is drawn with.
+const PIN_SIDES: u32 = 32;
+
+/// The dowel pins the setup bores the holes for or is located on, where it
+/// does either (decision 0125): the line the block turns about, across the
+/// stock's top, and each hole as a circle at the top and at its bottom,
+/// joined at four points round it.
+fn pin_lines(p: &Prepared) -> Vec<Outline> {
+    let Some(pins) = &p.pins else {
+        return Vec::new();
+    };
+    let line = |a: DVec3, b: DVec3| Outline {
+        a,
+        b,
+        kind: OutlineKind::Pin,
+    };
+    let [a, b] = pins.line();
+    let mut out = vec![line(a.extend(pins.top), b.extend(pins.top))];
+    let r = 0.5 * pins.hole;
+    for c in pins.centres().into_iter().flatten() {
+        let at = |k: u32, z: f64| {
+            let t = std::f64::consts::TAU * f64::from(k) / f64::from(PIN_SIDES);
+            (c + r * DVec2::new(t.cos(), t.sin())).extend(z)
+        };
+        for z in [pins.top, pins.bottom] {
+            out.extend((0..PIN_SIDES).map(|k| line(at(k, z), at(k + 1, z))));
+        }
+        out.extend(
+            (0..4)
+                .map(|q| q * PIN_SIDES / 4)
+                .map(|k| line(at(k, pins.top), at(k, pins.bottom))),
+        );
+    }
+    out
+}
+
 /// The stock's edges as it stands when the setup starts, its grain on its
 /// underside where `grain` says which way it runs in the setup's level, each fixture's clearance round it at its top
-/// ([`crate::view::fixtures::clearance_lines`]), and the zero marked as
+/// ([`crate::view::fixtures::clearance_lines`]), its dowel pins
+/// ([`pin_lines`]), and the zero marked as
 /// `zero` says, sized to the stock.
 fn outline(p: &Prepared, zero: Zero, grain: Option<DVec2>) -> Vec<Outline> {
     // The stock as it stands when the setup starts (decision 0108).
@@ -1954,6 +1991,7 @@ fn outline(p: &Prepared, zero: Zero, grain: Option<DVec2>) -> Vec<Outline> {
             kind: OutlineKind::Fixture,
         });
     let mut out: Vec<Outline> = edges.chain(grained).chain(clear).collect();
+    out.extend(pin_lines(p));
     let size = p.stock_bounds().extent().length();
     match zero {
         Zero::Unmarked => return out,

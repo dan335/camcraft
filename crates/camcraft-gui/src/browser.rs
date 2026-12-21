@@ -1726,6 +1726,12 @@ fn operation_row(
     if !op.strategy.reviewed() {
         row = row.rank(Piece::new(Rank::Pill(UNTESTED_TAG.into())).hover(untested_hover()));
     }
+    // Kept by the setup located on its pins (decision 0125).
+    if let Some(located) = &op.locates {
+        row = row.rank(Piece::new(Rank::Pill("pins".into())).hover(format!(
+            "bores the holes for the pins '{located}' is located on"
+        )));
+    }
     if op.tool.is_none() {
         row =
             row.rank(Piece::new(Rank::Warn("no tool".into())).hover("choose a tool in its panel"));

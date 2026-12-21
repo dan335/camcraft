@@ -1,6 +1,6 @@
 # The defaults of job format 6
 
-What a job file of format 6 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 349 keys in all may be left out.
+What a job file of format 6 means where it leaves a setting out: each probe is the least a file may say of one thing, and what it reads as, every field of it. 354 keys in all may be left out.
 
 Written by `CAMCRAFT_RECORD_DEFAULTS=1 cargo test -p camcraft-core --lib job::defaults`, and held to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.
 
@@ -516,7 +516,7 @@ The file:
 
     name = "s"
 
-Its keys: name, place, models, starts_from, group_by_tool, origin, expressions, fixture, held_from_below, operation
+Its keys: name, place, models, starts_from, group_by_tool, origin, expressions, fixture, held_from_below, locate, operation
 
 Reads as:
 
@@ -536,6 +536,7 @@ Setup {
     expressions: {},
     fixtures: [],
     held_from_below: false,
+    locate: Edges,
     operations: [],
 }
 
@@ -561,6 +562,24 @@ LayoutPlace {
         0.0,
     ],
 }
+
+## How a setup is located, on pins
+
+The file:
+
+    by = "pins"
+
+Its keys: pin, fit, into_spoilboard
+
+Reads as:
+
+Pins(
+    Pins {
+        pin: 6.0,
+        fit: 0.1,
+        into_spoilboard: 6.0,
+    },
+)
 
 ## A setup's fixture
 
@@ -997,7 +1016,7 @@ The file:
     name = "o"
     strategy = "parallel"
 
-Its keys: name, strategy, tool, preset, selection, surfaces, boundary, outline, heights, passes, linking, enabled, expressions
+Its keys: name, strategy, tool, preset, selection, surfaces, boundary, outline, heights, passes, linking, enabled, locates, expressions
 
 Reads as:
 
@@ -1083,6 +1102,7 @@ Operation {
         ramp_stepdown: None,
     },
     enabled: true,
+    locates: None,
     expressions: {},
 }
 

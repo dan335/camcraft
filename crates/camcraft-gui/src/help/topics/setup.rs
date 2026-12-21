@@ -14,6 +14,14 @@ topics! {
         "A fresh block, or what another setup left of it. Simulation, checks and playback start from there, and this setup is generated after that one.";
     GROUP_BY_TOOL: "Group by tool",
         "Cut tool by tool where the order does not matter, to change tools fewer times. An operation stays after any whose stock it reads or that cuts where it cuts.";
+    LOCATE_BY: "Locate by",
+        "How the turned block is lined up. Edges: touch off as usual. Dowel pins: two holes bored first take two pins, and X and Y follow them.";
+    PIN: "Pin",
+        "The diameter of the dowel pins, from the common millimetre and inch sizes. The holes are bored wider than the pin by Fit.";
+    FIT: "Fit",
+        "How much wider than the pin the holes are, so the pin goes in by hand. 0.1 mm suits most wood; more if the pins bind.";
+    INTO_SPOILBOARD: "Into the spoilboard",
+        "How far the holes go below the stock into the spoilboard, so the pins stand there while the block is turned over.";
     UP_Z: "Up (Z)",
         "Which face of the layout is on top, towards the spindle: Z+ as drawn, Z- upside down, or a side.";
     ALONG_X: "Along X",

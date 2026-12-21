@@ -9,7 +9,7 @@
 
 use camcraft_core::job::limits::model as limits;
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{LayoutPlace, Setup};
+use camcraft_core::job::{LayoutPlace, LengthUnit, Locate, PIN_SIZES, Pins, Setup};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
@@ -153,6 +153,13 @@ pub(super) fn show(
     let formulas = doc
         .setup(name)
         .map(|s| crate::ui::formulas::of(doc, &of, s, None, m))?;
+    // How it is located, where it starts from another setup, and what of
+    // that the job refuses or the layout finds no room for.
+    let pinned = pinned(doc, name, ready.and_then(|l| l.prepared.as_ref().ok()), m);
+    let on_pins = doc
+        .setup_index(name)
+        .and_then(|i| work_zero::OnPins::of(&doc.job, i));
+    let unit = doc.job.unit;
     // The setups it may start from: those the job would take.
     let offered = doc.starts_offered(name);
     let s = doc.setup_mut(name)?;
@@ -309,8 +316,33 @@ pub(super) fn show(
                 ui.add_space(theme::SPACE_2);
                 widgets::diagnostic(ui, widgets::Level::Err, why, |_| {});
             }
+            if s.starts_from.is_some() {
+                ui.add_space(theme::SPACE_4);
+                form(ui, "locate", |ui| {
+                    locate(ui, &mut d, m, &mut s.locate, unit);
+                });
+                if let Some((level, said)) = &pinned {
+                    ui.add_space(theme::SPACE_2);
+                    match level {
+                        Some(level) => {
+                            widgets::diagnostic(ui, *level, said, |_| {});
+                        }
+                        None => {
+                            hint(ui, said);
+                        }
+                    }
+                }
+            }
             ui.add_space(theme::SPACE_4);
-            work_zero::show(ui, &mut d, m, name, &mut s.origin, picks, actions);
+            work_zero::show(
+                ui,
+                &mut d,
+                m,
+                (name, on_pins.as_ref()),
+                &mut s.origin,
+                picks,
+                actions,
+            );
         }
     }
     d.apply(s);
@@ -335,6 +367,137 @@ pub(super) fn show(
         return None;
     }
     fixtures::show(ui, doc, m, (name, chosen), (picks, why_not), actions)
+}
+
+/// How setup `name` of `doc` is located, as its Position tab says it under
+/// Locate by, laid out as `prepared` where it is: on pins, where they are
+/// and what bores them, or why it cannot be; `None` by the edges, which
+/// says nothing. A level where it is a fault to show as one.
+fn pinned(
+    doc: &Document,
+    name: &str,
+    prepared: Option<&std::sync::Arc<camcraft_core::setup::Prepared>>,
+    m: Measure,
+) -> Option<(Option<widgets::Level>, String)> {
+    let index = doc.setup_index(name)?;
+    let setup = doc.job.setups.get(index)?;
+    let pins = setup.locate.pins()?;
+    let refused = doc
+        .job
+        .check_locate(index)
+        .and_then(|()| match doc.job.pinned_from(index) {
+            Some(from) => doc.job.check_locate(from),
+            None => Ok(()),
+        });
+    if let Err(e) = refused {
+        return Some((Some(widgets::Level::Err), e.to_string()));
+    }
+    let from = setup.starts_from.as_deref()?;
+    let op = doc
+        .job
+        .pinned_from(index)
+        .and_then(|f| Some((f, doc.job.pin_holes_of(f)?.0)))
+        .and_then(|(f, i)| doc.job.setups.get(f)?.operations.get(i))
+        .map_or("its first operation", |o| o.name.as_str());
+    if let Some(no) = prepared
+        .and_then(|p| p.pins.as_ref())
+        .and_then(|p| p.holes.as_ref().err())
+    {
+        return Some((
+            Some(widgets::Level::Warn),
+            format!(
+                "There is no room for the holes on the line the block turns about: they must be \
+                 {} apart and keep clear of every model. Make the stock longer along that line, \
+                 or choose a smaller pin.",
+                m.length(no.apart, 1)
+            ),
+        ));
+    }
+    Some((
+        None,
+        format!(
+            "'{from}' bores two holes {} across through the block and into the spoilboard, in its \
+             operation '{op}', on the line the block turns about. Put a pin in each hole, then \
+             turn the block over onto them. This setup's X and Y zero follow the pins: touch off \
+             only its Z.",
+            m.length(pins.hole(), 2)
+        ),
+    ))
+}
+
+/// How a setup turned over is lined up, `value`, in a job in `unit`: by the
+/// edges, or on dowel pins of a size chosen from the common ones, a fit
+/// and how far into the spoilboard.
+fn locate(
+    ui: &mut egui::Ui,
+    d: &mut Form<Setup>,
+    m: Measure,
+    value: &mut Locate,
+    unit: LengthUnit,
+) {
+    d.row(ui, &topics::LOCATE_BY, "locate", |ui| {
+        let mut on_pins = value.pins().is_some();
+        choice::segmented(ui, &mut on_pins, &[(false, "Edges"), (true, "Dowel pins")]);
+        match (on_pins, &*value) {
+            (true, Locate::Edges) => *value = Locate::Pins(Pins::fresh(unit)),
+            (false, Locate::Pins(_)) => *value = Locate::Edges,
+            _ => {}
+        }
+    });
+    let Locate::Pins(pins) = value else {
+        return;
+    };
+    use camcraft_core::job::limits::setup::{FIT, INTO_SPOILBOARD};
+    d.row(ui, &topics::PIN, "locate.pin", |ui| {
+        pin_choice(ui, &mut pins.pin, m, unit);
+    });
+    d.row(ui, &topics::FIT, "locate.fit", |ui| {
+        ui.add(m.field(&mut pins.fit, Quantity::Length).within(FIT));
+    });
+    d.row(
+        ui,
+        &topics::INTO_SPOILBOARD,
+        "locate.into_spoilboard",
+        |ui| {
+            ui.add(
+                m.field(&mut pins.into_spoilboard, Quantity::Length)
+                    .within(INTO_SPOILBOARD),
+            );
+        },
+    );
+}
+
+/// A pin's diameter, `pin`, chosen among the common sizes, those of the
+/// job's `unit` first, each said as it is sold and, where that is in the
+/// other unit, in the job's; one a file gives that is none of them shows as
+/// its length.
+fn pin_choice(ui: &mut egui::Ui, pin: &mut f64, m: Measure, unit: LengthUnit) {
+    let inch = |name: &str| name.ends_with(" in");
+    let said = |name: &str, diameter: f64| {
+        if inch(name) == (unit == LengthUnit::Inch) {
+            name.to_string()
+        } else {
+            format!("{name} ({})", m.length(diameter, 2))
+        }
+    };
+    let near = |d: f64| (d - *pin).abs() < 1e-6;
+    let shown = PIN_SIZES
+        .iter()
+        .find(|p| near(p.diameter))
+        .map_or_else(|| m.length(*pin, 2), |p| said(p.name, p.diameter));
+    let mut sizes: Vec<_> = PIN_SIZES.iter().collect();
+    sizes.sort_by_key(|p| inch(p.name) != (unit == LengthUnit::Inch));
+    let mut chosen = None;
+    choice::Select::new("pin-size", shown).show(ui, |list| {
+        for p in sizes {
+            if list.option(near(p.diameter), said(p.name, p.diameter)) {
+                chosen = Some(p.diameter);
+            }
+        }
+    });
+    if let Some(d) = chosen {
+        *pin = d;
+    }
 }
 
 /// Which layout the setup cuts, a row of its own above its tabs ([`places`]

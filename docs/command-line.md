@@ -1014,8 +1014,12 @@ writes nothing else.
   `iso`. A setup that starts from another has an underside worth seeing.
 - `--show part,stock,paths,outline,fixtures`: any of the part, the stock
   as cut, the paths, each block's box, and the setup's fixtures with their
-  clearances; `stock,paths` when not given, and `fixtures` too where the
-  setup has some.
+  clearances, and with them the dowel pins it bores the holes for or is
+  located on and the line the block turns about
+  ([decision 0125](decisions/0125-locating-a-block-turned-over.md)), drawn
+  as the line across the stock's top and each hole as a circle at the top
+  and at its bottom; `stock,paths` when not given, and `fixtures` too where
+  the setup has fixtures or pins.
 - `--size W` or `WxH`: in pixels, 64 to 8192 a side, the legend under the
   drawing included; 1600 wide when not given, and as high as the setup's
   shape asks when no height is. A height that leaves no room to draw in
