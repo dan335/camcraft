@@ -117,7 +117,7 @@
 //! than that can be laid in the other order, a step back of a few hundredths
 //! of a millimetre that the run warns of (CC231): on a part with square
 //! bosses, at six stepovers, at three such places against the uniform
-//! lattice's one (decision 0127).
+//! lattice's one (decision 0128).
 
 use camcraft_geom::timer::Meter;
 use camcraft_geom::tool_surface::{Crossing, Moves, edge_levels};
@@ -283,8 +283,13 @@ fn probes(wanted: &[Wanted]) -> Vec<Wanted> {
 type Along = Vec<(f64, f64, bool)>;
 
 /// A side of a square: the node it starts at, its step from node to node,
-/// and the cell across each half of it, where there is one.
-type Side = ((usize, usize), (isize, isize), [Option<(usize, usize)>; 2]);
+/// and the cell across its `j`th lattice cell's side from the start, where
+/// there is one.
+type Side<'a> = (
+    (usize, usize),
+    (isize, isize),
+    &'a dyn Fn(usize) -> Option<(usize, usize)>,
+);
 
 /// A lattice triangle to mesh: a slot of the lattice that names it, and its
 /// nodes, anticlockwise seen from above.
@@ -1362,19 +1367,18 @@ impl Sampled {
             cell.and_then(|(x, y)| Some((x, y, self.level_at(x, y)?)))
                 .is_some_and(|(x, y, l)| spacing(l) < mine && !none(x, y, l))
         };
-        // Each side as its start, its step, and the cell across each half.
+        // Each side as its start, its step, and the cell across its `j`th
+        // lattice cell's side from the start.
         let (x1, y1) = (x0 + size, y0 + size);
-        let below = |x: usize| y0.checked_sub(1).map(|y| (x, y));
-        let left = |y: usize| x0.checked_sub(1).map(|x| (x, y));
-        let sides: [Side; 4] = [
-            ((x0, y0), (1, 0), [below(x0), below(x0 + half)]),
-            ((x1, y0), (0, 1), [Some((x1, y0)), Some((x1, y0 + half))]),
-            (
-                (x1, y1),
-                (-1, 0),
-                [Some((x1 - 1, y1)), Some((x0 + half - 1, y1))],
-            ),
-            ((x0, y1), (0, -1), [left(y1 - 1), left(y0 + half - 1)]),
+        let below = |j: usize| y0.checked_sub(1).map(|y| (x0 + j, y));
+        let right = |j: usize| Some((x1, y0 + j));
+        let above = |j: usize| Some((x1 - j - 1, y1));
+        let left = |j: usize| x0.checked_sub(1).map(|x| (x, y1 - j - 1));
+        let sides: [Side<'_>; 4] = [
+            ((x0, y0), (1, 0), &below),
+            ((x1, y0), (0, 1), &right),
+            ((x1, y1), (-1, 0), &above),
+            ((x0, y1), (0, -1), &left),
         ];
         let mut out = Vec::with_capacity(16);
         for ((sx, sy), (dx, dy), across) in sides {
@@ -1383,9 +1387,13 @@ impl Sampled {
                 let y = sy.wrapping_add_signed(dy * isize::try_from(k).unwrap_or(0));
                 y * nx + x
             };
-            for (h, cell) in across.into_iter().enumerate() {
+            for h in 0..2 {
                 out.push(at(h * half));
-                if quarter > 0 && finer(cell) {
+                // Every cell across the half asked, not only its first:
+                // lattice cells across a leaf of the least level, two to a
+                // half, can be one with a triangle and one with none, and
+                // the one with a triangle has the middle node on its side.
+                if quarter > 0 && (h * half..(h + 1) * half).any(|j| finer(across(j))) {
                     out.push(at(h * half + quarter));
                 }
             }
@@ -1826,6 +1834,52 @@ mod tests {
         sound(&found, &triangles);
         assert_eq!(found.level_at(35, 35), Some(0));
         assert!(found.counts.leaves.iter().sum::<u64>() > 0);
+    }
+
+    /// Where the area's edge is round, a square of the least level can lie
+    /// beside two lattice cells across half its side, one with a triangle
+    /// and one with none. The middle node on that half is a corner of the
+    /// cell's triangle, so it is the square's too: no node of a triangle
+    /// lies inside another's side. Were it not, the mesh would be split
+    /// along that half, the ground's border would run in to the node and
+    /// out again, and a turn along the border with it (a sharp turn 0.1 mm
+    /// deep on a dish's steep ring once).
+    #[test]
+    fn no_node_lies_inside_a_side_where_the_areas_edge_is_round() {
+        let n = 65;
+        let at = |v: u32| (i64::from(v % n), i64::from(v / n));
+        let gcd = |mut a: i64, mut b: i64| {
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            a
+        };
+        for k in 0..16 {
+            let k = f64::from(k);
+            let (centre, radius) = (
+                DVec2::new(6.4 + 0.037 * k, 6.4 - 0.023 * k),
+                3.5 + 0.13 * k,
+            );
+            let (_, triangles, _) = over_area(n, |p| p.distance(centre) < radius);
+            let used: std::collections::HashSet<u32> =
+                triangles.iter().flat_map(|(_, c)| *c).collect();
+            for (_, c) in &triangles {
+                for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
+                    let ((ax, ay), (bx, by)) = (at(a), at(b));
+                    let (dx, dy) = (bx - ax, by - ay);
+                    let g = gcd(dx.abs(), dy.abs());
+                    // The nodes of the lattice strictly between its ends.
+                    for i in 1..g {
+                        let (x, y) = (ax + i * dx / g, ay + i * dy / g);
+                        let v = u32::try_from(y * i64::from(n) + x).unwrap();
+                        assert!(
+                            !used.contains(&v),
+                            "circle {k}: node ({x}, {y}) lies inside the side {a} to {b}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
