@@ -280,7 +280,7 @@ out either way, cut first and from the top down.
 ## Sampled as coarsely as the surface allows (2026-12-21)
 
 For the 3D Spiral the lattice is now asked only where the surface needs it
-([decision 0127](0127-the-tools-surface-sampled-as-coarsely-as-it-allows.md)):
+([decision 0128](0128-the-tools-surface-sampled-as-coarsely-as-it-allows.md)):
 its cells are gathered into squares kept whole where the surface is flat or
 a straight wall. A square kept plain has no level cut across it, a wall
 square is cut at the levels only along the sides of its eight triangles,

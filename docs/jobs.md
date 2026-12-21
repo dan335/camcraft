@@ -3533,7 +3533,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC231 | warn | A 3D spiral goes back round its middle, and where it first does |
 | CC232 | warn | The surface a scallop's or 3D spiral's tool tip follows has a hole in it |
 | CC233 | note | Places where the edge of a scallop's or 3D spiral's ground was found only roughly |
-| CC234 | note | No longer raised: a 3D spiral's turns are found from its blend's slope, with no search that can stop short (decision 0127) |
+| CC234 | note | No longer raised: a 3D spiral's turns are found from its blend's slope, with no search that can stop short (decision 0128) |
 | CC235 | note | Bands of a 3D spiral blended before its surface was fully tidied (every edge flipped to Delaunay) |
 | CC236 | note | The cuts go well under the feed they ask for on the machine, and how much of them at under half of it |
 | CC237 | note | Moves that ask for a feed faster than the machine can go, timed at its top speed |

@@ -47,7 +47,7 @@ run's time to be seen, and what is the measure a change is judged by?
      a piece; `solve/blend` and `solve/turns` metered), `draw` (`spiral`,
      counted once a round of tightening and once more, `behind`, `tighten`,
      `smooth`) and `lay` (each stretch a piece). Since
-     [decision 0127](0127-the-tools-surface-sampled-as-coarsely-as-it-allows.md)
+     [decision 0128](0128-the-tools-surface-sampled-as-coarsely-as-it-allows.md)
      the 3D Spiral's `ground/drops` has the lattice's rounds within it
      (`squares`, `even`, `cells`, and metered `node`, `move` and
      `between`), `ground` has `area`, `solve` has the blend's `delaunay`

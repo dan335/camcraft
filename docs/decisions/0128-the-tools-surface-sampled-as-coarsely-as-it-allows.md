@@ -1,4 +1,4 @@
-# 0127 — The tool's surface, sampled as coarsely as it allows
+# 0128 — The tool's surface, sampled as coarsely as it allows
 
 **Status:** decided by the owner, 2026-12-20, as part of the plan to make
 generation faster ("implement entire plan"); tried first on a branch and

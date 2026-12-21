@@ -493,7 +493,7 @@ measured and closed in on. The count of turns is one function of the blend,
 found from its slope in one sweep over the band's triangles, and fitted to
 the spiral as it is measured a revolution back: made gentler where it is
 nearer itself than the stepover all across a step, then steeper where it is
-farther ([decision 0127](0127-the-tools-surface-sampled-as-coarsely-as-it-allows.md)).
+farther ([decision 0128](0128-the-tools-surface-sampled-as-coarsely-as-it-allows.md)).
 The stepover is a maximum as before, and the spiral is held to it by the
 same measurement. CC234, the note that the search stopped at its bound, is
 no longer raised. The blend is solved with a multigrid cycle from 4,096
