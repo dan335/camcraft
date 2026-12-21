@@ -64,6 +64,15 @@ cell, and smoothing added to hide one.
      the store holds, are held by them as well, so the keep never lets
      those go, and letting go of the rest loses nothing shown. A process
      holds at most the bound more than it did.
+     A command that runs a job once holds its operations' paths to the end
+     though little can ask for them again: 33.5 MB on the bench's bowl
+     Adaptive, whose passes and linked paths, 33.5 and 33.6 MB, are the
+     run's own, shared with the keep. The peak working set of that run, in
+     three runs of each, was 459 to 518 MB, against 422 to 466 MB before
+     this record with the same allocator, and 403 to 472 MB with a keep
+     that holds nothing. Not kept for such a run, they would be freed once
+     its passes are made; nothing else would change but that two operations
+     alike up to their passes would each work their paths out.
    - It counts, by kind, what it made, handed back and let go: what the
      tests of this record count.
 2. **One world.** `camcraft_core::world::World` is a setup as laid out, and
