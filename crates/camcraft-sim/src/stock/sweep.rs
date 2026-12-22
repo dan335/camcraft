@@ -7,6 +7,7 @@ use camcraft_geom::steps::bounded_count;
 use glam::{DVec2, DVec3, dvec2};
 use rayon::prelude::*;
 
+pub(super) use self::making::MOST_WAITING;
 use self::making::Making;
 use super::under::{Beneath, Solid};
 use super::{
@@ -268,7 +269,7 @@ struct On<'t, T, B> {
     floor: f64,
 }
 
-/// A straight piece of a move ready to cut the material, a row at a time.
+/// A straight piece of a move ready to cut the stock, a row at a time.
 struct Laid {
     /// The cells it could reach.
     rect: CellRect,
@@ -460,24 +461,26 @@ impl Stock {
         tool: &T,
         watch: &mut dyn Watcher,
     ) -> Swept {
-        self.sweep_looking(moves, tool, None::<&mut Guard<'_, T>>, watch)
+        self.sweep_looking(moves, tool, None::<&mut Guard<'_, T>>, watch, MOST_WAITING)
             .0
     }
 
     /// As [`Stock::sweep_watched`], `guard`'s body, where there is one, riding
-    /// with the tool: every move where material stood within its reach told.
+    /// with the tool: every move where stock stood within its reach told. No more
+    /// than `most` waits to cut together ([`MOST_WAITING`]).
     pub(super) fn sweep_looking<T: SweptTool, G: SweptTool>(
         &mut self,
         moves: &[SimMove],
         tool: &T,
         guard: Option<&mut Guard<'_, G>>,
         watch: &mut dyn Watcher,
+        most: usize,
     ) -> (Swept, Vec<Collision>) {
         // What lies beneath is chosen once, here: with nothing beneath, every
         // cell is cut by the loop as it always was.
         match self.under.clone() {
-            None => self.sweep_beneath(moves, (tool, &Solid), guard, watch),
-            Some(under) => self.sweep_beneath(moves, (tool, &*under), guard, watch),
+            None => self.sweep_beneath(moves, (tool, &Solid), guard, watch, most),
+            Some(under) => self.sweep_beneath(moves, (tool, &*under), guard, watch, most),
         }
     }
 
@@ -489,9 +492,10 @@ impl Stock {
         (tool, beneath): (&T, &B),
         guard: Option<&mut Guard<'_, G>>,
         watch: &mut dyn Watcher,
+        most: usize,
     ) -> (Swept, Vec<Collision>) {
         let mut met = Vec::new();
-        let mut making = Making::new(self, (tool, beneath), guard, watch);
+        let mut making = Making::new(self, (tool, beneath), guard, watch, most);
         let mut from: Option<DVec3> = None;
         for (i, m) in moves.iter().enumerate() {
             let Some(at) = from.replace(m.to) else {
@@ -636,7 +640,7 @@ impl Stock {
     /// The tool, its radius `r`, stamped at each of `tips` in their order,
     /// laid on the grid: `None` where none reaches a cell.
     ///
-    /// Each cell is lowered by the stamps in their order, so the material and
+    /// Each cell is lowered by the stamps in their order, so the stock and
     /// what is said of the cut are what stamping them one after another makes.
     /// The cells are taken a row at a time, every stamp over a row before the
     /// next row, rather than a stamp at a time: samples of a move half a cell
@@ -645,7 +649,7 @@ impl Stock {
     /// disc again for each.
     ///
     /// The footprints' bounds are inclusive. An exclusive upper bound leaves the
-    /// cell exactly at the cutter's rim unstamped, which under-removes material
+    /// cell exactly at the cutter's rim unstamped, which under-removes stock
     /// -- and under-removal is the dangerous direction, because it can hide a
     /// gouge.
     fn stamps(&self, tips: impl IntoIterator<Item = DVec3>, r: f64) -> Option<Laid> {

@@ -18,6 +18,7 @@
 use camcraft_geom::mesh::distance_to_segment;
 use glam::{DVec2, DVec3, dvec2};
 
+use super::sweep::MOST_WAITING;
 use super::{CellRect, SimMove, Stock, Swept, SweptTool, Watcher};
 
 /// How far material must stand into the body to count, in millimetres:
@@ -116,7 +117,7 @@ pub struct Guard<'b, B> {
     body: &'b B,
     pyramid: Pyramid,
     /// The cells cut since the maxima were worked out ([`Guard::catch_up`]),
-    /// which so are, till then, no lower than the material.
+    /// which so are, till then, no lower than the stock.
     stale: Vec<CellRect>,
     /// How far a sloping move may drop before it is looked at again: each
     /// piece of it is taken at its lowest, so the body is checked no more
@@ -147,7 +148,7 @@ impl<'b, B: SweptTool> Guard<'b, B> {
         }
     }
 
-    /// Work the maxima out anew where `stock`, the material the guard is kept
+    /// Work the maxima out anew where `stock`, the one the guard is kept
     /// to, has been cut since they were.
     pub(super) fn catch_up(&mut self, stock: &Stock) {
         let all = CellRect::all(stock.field.nx(), stock.field.ny());
@@ -289,7 +290,7 @@ impl Stock {
         guard: &mut Guard<'_, B>,
         watch: &mut dyn Watcher,
     ) -> (Swept, Vec<Collision>) {
-        self.sweep_looking(moves, tool, Some(guard), watch)
+        self.sweep_looking(moves, tool, Some(guard), watch, MOST_WAITING)
     }
 
     /// The deepest the material stands into the guard's body along a move

@@ -86,7 +86,7 @@ impl PlungeWatch {
         })
     }
 
-    /// Whether it looks at the material before move `i` of `moves`: only where
+    /// Whether it looks at the stock before move `i` of `moves`: only where
     /// it goes straight down.
     pub(crate) fn looks(&self, moves: &[Move], i: usize) -> bool {
         straight_down(moves, i).is_some()

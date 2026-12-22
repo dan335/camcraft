@@ -1,9 +1,9 @@
-//! A sweep under way: moves the material has not been cut by yet, waiting to
-//! cut it together, and the material, which cannot be looked at past them.
+//! A sweep under way: moves the stock has not been cut by yet, waiting to
+//! cut it together, and the stock, which cannot be looked at past them.
 //!
 //! A finish makes hundreds of thousands of short moves, each lowering a few
 //! thousand cells: too little for one move to be worth handing to several
-//! threads. So where nothing looks at the material between moves, they wait,
+//! threads. So where nothing looks at the stock between moves, they wait,
 //! in order, and cut it together, a band of rows a thread, each row cut by the
 //! moves that reach it in their order. Rows are independent, so every cell and
 //! what is said of every move come out as cutting move by move makes them.
@@ -28,11 +28,10 @@ use super::{Laid, On, PARALLEL_CELLS, Piece, RowCut, gathered, lower_rows};
 /// for each piece of a move that reaches the row. What each holds until it is
 /// told, and the pieces themselves, come to some ten megabytes at the most, and
 /// a finish's tool a hundred cells across waits a few thousand moves, a turn or
-/// so of a spiral, enough to give every thread rows of its own. Fewer in tests,
-/// so that their short paths come to it.
-const MOST_WAITING: usize = if cfg!(test) { 1 << 14 } else { 1 << 18 };
+/// so of a spiral, enough to give every thread rows of its own.
+pub(in crate::stock) const MOST_WAITING: usize = 1 << 18;
 
-/// The rows one band of them holds: few enough to share the material out evenly
+/// The rows one band of them holds: few enough to share the stock out evenly
 /// among threads, enough that a piece falls in a few bands only.
 const BAND: usize = 16;
 
@@ -50,18 +49,21 @@ pub(super) struct Making<'s, 'g, 'b, T: SweptTool, B: Beneath, G: SweptTool> {
     /// What waits, counted as [`MOST_WAITING`] says, and the cells it works out.
     waiting: usize,
     work: u64,
+    /// The most that may wait before it cuts, counted so.
+    most: usize,
     swept: Swept,
 }
 
 impl<'s, 'g, 'b, T: SweptTool, B: Beneath, G: SweptTool> Making<'s, 'g, 'b, T, B, G> {
     /// Nothing waiting to cut `stock` with `tool`, `beneath` lying under its
     /// tops; `watch` to be told of each move, and `guard`'s body, where there is
-    /// one, riding with the tool.
+    /// one, riding with the tool. No more than `most` waits.
     pub(super) fn new(
         stock: &'s mut Stock,
         (tool, beneath): (&'s T, &'s B),
         guard: Option<&'g mut Guard<'b, G>>,
         watch: &'s mut dyn Watcher,
+        most: usize,
     ) -> Self {
         Self {
             on: stock.on(tool, beneath),
@@ -72,6 +74,7 @@ impl<'s, 'g, 'b, T: SweptTool, B: Beneath, G: SweptTool> Making<'s, 'g, 'b, T, B
             moves: Vec::new(),
             waiting: 0,
             work: 0,
+            most,
             swept: Swept::default(),
         }
     }
@@ -85,7 +88,7 @@ impl<'s, 'g, 'b, T: SweptTool, B: Beneath, G: SweptTool> Making<'s, 'g, 'b, T, B
         }
     }
 
-    /// How far the material, as every move given so far leaves it, stands into
+    /// How far the stock, as every move given so far leaves it, stands into
     /// the body riding with the tool along move `m` from `from`, and how far from
     /// the axis: `None` where it does not, or nothing rides.
     ///
@@ -126,7 +129,7 @@ impl<'s, 'g, 'b, T: SweptTool, B: Beneath, G: SweptTool> Making<'s, 'g, 'b, T, B
             a = b;
         }
         self.moves.push((i, m.class, self.pieces.len()));
-        if self.waiting >= MOST_WAITING {
+        if self.waiting >= self.most {
             self.make();
         }
     }
@@ -181,7 +184,8 @@ impl<'s, 'g, 'b, T: SweptTool, B: Beneath, G: SweptTool> Making<'s, 'g, 'b, T, B
         }
     }
 
-    /// Every move given made: what they did.
+    /// Every move given made: what they did. Letting go of it then finds nothing
+    /// waiting and nothing stale.
     pub(super) fn finish(mut self) -> Swept {
         self.end();
         self.swept

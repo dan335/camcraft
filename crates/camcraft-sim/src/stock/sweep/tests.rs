@@ -84,7 +84,7 @@ fn a_column_cut_through_empties_to_the_floor() {
     assert_eq!(s.intervals(3, 0).collect::<Vec<_>>(), [(3.0, 10.0)]);
 }
 
-/// Looks at the material before some of the moves, keeping what it sees, and what
+/// Looks at the stock before some of the moves, keeping what it sees, and what
 /// it is told each move cut; the moves it looks at chosen by `at`.
 struct Looks<'f> {
     at: &'f dyn Fn(usize) -> bool,
@@ -127,11 +127,12 @@ impl Watcher for Looks<'_> {
     }
 }
 
-/// Moves that wait and cut together leave the material as each cutting at once
+/// Moves that wait and cut together leave the stock as each cutting at once
 /// does, bit for bit, and what is said of each cut, what a rapid or the rest of
 /// the tool met, and what is seen between moves are the same: however often
-/// something looks, on any number of threads, with a ball and a flat, over
-/// something beneath and over nothing, with a shank that meets it and without.
+/// something looks and however few may wait, on any number of threads, with a
+/// ball and a flat, over something beneath and over nothing, with a shank that
+/// meets it and without.
 #[test]
 fn moves_that_wait_cut_as_each_at_once() {
     let mut seed = 0x9e37_79b9_7f4a_7c15u64;
@@ -206,26 +207,34 @@ fn moves_that_wait_cut_as_each_at_once() {
         let none = |_: usize| false;
         let some = |i: usize| i.is_multiple_of(97) || (700..720).contains(&i);
         for shank in [None, Some(Shank(1.4, 2.5)), Some(Shank(1.0, 60.0))] {
-            let sweep = |at: &dyn Fn(usize) -> bool| {
+            let sweep = |at: &dyn Fn(usize) -> bool, most: usize| {
                 let mut s = stock.clone();
                 let mut watch = Looks::new(at);
                 let said = match &shank {
-                    None => (s.sweep_watched(moves, tool, &mut watch), Vec::new()),
+                    None => {
+                        let none = None::<&mut Guard<'_, Shank>>;
+                        s.sweep_looking(moves, tool, none, &mut watch, most)
+                    }
                     Some(b) => {
                         let mut guard = Guard::new(&s, b, 0.05);
-                        s.sweep_guarded(moves, tool, &mut guard, &mut watch)
+                        s.sweep_looking(moves, tool, Some(&mut guard), &mut watch, most)
                     }
                 };
                 (s, said, watch.seen, watch.cuts)
             };
-            let at_once = sweep(&each);
+            let at_once = sweep(&each, MOST_WAITING);
             for threads in [1, 8, 12] {
                 let pool = rayon::ThreadPoolBuilder::new()
                     .num_threads(threads)
                     .build()
                     .unwrap();
-                for at in [&none as &(dyn Fn(usize) -> bool + Sync), &some] {
-                    let got = pool.install(|| sweep(at));
+                // As many waiting as ship, fewer, and none: every move at once.
+                let seen = [&none as &(dyn Fn(usize) -> bool + Sync), &some];
+                for (at, most) in seen
+                    .into_iter()
+                    .flat_map(|at| [MOST_WAITING, 1 << 14, 1].map(|most| (at, most)))
+                {
+                    let got = pool.install(|| sweep(at, most));
                     assert!(tops(&got.0) == tops(&at_once.0) && got.0 == at_once.0);
                     assert_eq!(got.1, at_once.1, "{threads} threads");
                     assert!(got.3 == at_once.3, "{threads} threads: the cuts told");
@@ -265,7 +274,7 @@ fn a_sweep_let_go_of_early_has_cut_all_it_was_given() {
         moves: &[SimMove],
         watch: &mut Looks<'_>,
     ) -> Option<()> {
-        let mut making = Making::new(s, (tool, &Solid), Some(body), watch);
+        let mut making = Making::new(s, (tool, &Solid), Some(body), watch, MOST_WAITING);
         for (i, pair) in moves.windows(2).enumerate() {
             making.add(i + 1, pair[0].to, &pair[1]);
         }

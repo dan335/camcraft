@@ -100,10 +100,10 @@ pub struct MoveCut {
 }
 
 /// What watches a sweep move by move ([`Stock::sweep_watched`]): shown the
-/// material before each move it looks at cuts, and told what every move cut,
+/// stock before each move it looks at cuts, and told what every move cut,
 /// in order. It only looks: what it is shown it cannot change.
 pub trait Watcher {
-    /// Whether it looks at the material before move `i` cuts. Where it does not,
+    /// Whether it looks at the stock before move `i` cuts. Where it does not,
     /// [`Watcher::before`] is not called for the move, and the moves before it
     /// may cut together, sooner told of: a sweep nothing looks at is made on
     /// several threads.
