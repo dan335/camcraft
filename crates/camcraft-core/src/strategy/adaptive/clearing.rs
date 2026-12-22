@@ -106,9 +106,6 @@ pub(super) struct Clearing<'a> {
     /// clear of the stock as the level began, and every line it has run
     /// along since.
     curves: Vec<Curve>,
-    /// The last start found along one of them, and that line back from there:
-    /// where the tool can come to it along.
-    led: Vec<DVec2>,
     /// The lattice a way round to a start is looked for over, made when one
     /// is first asked for.
     ways: Option<Lattice>,
@@ -279,11 +276,15 @@ struct Situation {
 
 /// Where a pass starts, which way it heads, and the side of it its material
 /// is on.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Start {
     at: DVec2,
     heading: DVec2,
     side: Side,
+    /// The line it was found on ([`Curve`]), from there back to where that
+    /// begins: what the tool can come to it along. Empty where it was found on
+    /// none.
+    back: Vec<DVec2>,
 }
 
 /// How material with no way in from the side is gone into: where the first
@@ -392,7 +393,6 @@ impl<'a> Clearing<'a> {
             stock,
             sure: None,
             curves: Vec::new(),
-            led: Vec::new(),
             ways: None,
             passes: Vec::new(),
             helixes: Vec::new(),
@@ -498,14 +498,14 @@ impl<'a> Clearing<'a> {
                 |c| &mut c.starts,
                 |c| {
                     let found = c.next_start(at.or(from), &|_| true);
-                    c.start_in_area(areas.as_deref(), &arrivals, at.or(from), found)
+                    c.start_in_area(areas.as_deref(), &arrivals, at.or(from), found.as_ref())
                         .or(found)
                 },
             );
             let (mut start, mut arrive, entered) = match found {
                 Some(start) => {
                     let arrive =
-                        self.arrival(at, start.at, &mut arrivals, areas.as_deref(), level)?;
+                        self.arrival(at, &start, &mut arrivals, areas.as_deref(), level)?;
                     (start, arrive, false)
                 }
                 None => {
@@ -527,7 +527,7 @@ impl<'a> Clearing<'a> {
                         Some(start) => {
                             self.hit(Guard::StartEverywhere, 1, Some(start.at));
                             let arrive =
-                                self.arrival(at, start.at, &mut arrivals, areas.as_deref(), level)?;
+                                self.arrival(at, &start, &mut arrivals, areas.as_deref(), level)?;
                             (start, arrive, false)
                         }
                         None => match self.inward(&s, at.or(from))? {
@@ -556,8 +556,8 @@ impl<'a> Clearing<'a> {
             if matches!(arrive, Arrive::Link | Arrive::Rise { .. }) {
                 let here = self.come_down(start.at, start.side.away(start.heading));
                 let Some((from, by)) = here
-                    .map(|down| (start, down))
-                    .or_else(|| self.back_to_clear(start))
+                    .map(|down| (start.clone(), down))
+                    .or_else(|| self.back_to_clear(&start))
                 else {
                     futile += 1;
                     self.dead.push(found);
@@ -574,6 +574,7 @@ impl<'a> Clearing<'a> {
                 at: first,
                 heading,
                 side,
+                ..
             } = start;
             let arrive_air = if self.p.feed_from_cut {
                 self.vouched(&arrive, at, first)?
@@ -942,15 +943,19 @@ impl<'a> Clearing<'a> {
             {
                 let d = from.map_or(0.0, |f| f.distance(q));
                 if best.as_ref().is_none_or(|b| d < b.0 - 1e-9) {
-                    self.led = std::iter::once(q)
-                        .chain(curve.points.iter().take(curve.next).rev().copied())
-                        .collect();
                     best = Some((
                         d,
                         Start {
                             at: q,
                             heading: t,
                             side: curve.side,
+                            back: curve
+                                .points
+                                .iter()
+                                .take(curve.next)
+                                .rev()
+                                .copied()
+                                .collect(),
                         },
                     ));
                 }
@@ -975,7 +980,7 @@ impl<'a> Clearing<'a> {
     fn arrival(
         &mut self,
         at: Option<DVec2>,
-        start: DVec2,
+        start: &Start,
         arrivals: &mut Vec<Arrival>,
         areas: Option<&[Indexed]>,
         level: usize,
@@ -986,7 +991,10 @@ impl<'a> Clearing<'a> {
                     .passes
                     .last()
                     .map_or_else(Vec::new, |p| p.points.clone());
-                self.timed(|c| &mut c.routes, |c| c.stay_route(from, start, &pass))?
+                self.timed(
+                    |c| &mut c.routes,
+                    |c| c.stay_route(from, start.at, (&pass, &start.back)),
+                )?
             }
         {
             return Ok(Arrive::Stay { via });
@@ -1116,7 +1124,7 @@ impl<'a> Clearing<'a> {
         areas: Option<&[Indexed]>,
         arrivals: &[Arrival],
         tool: Option<DVec2>,
-        found: Option<Start>,
+        found: Option<&Start>,
     ) -> Option<Start> {
         let (Some(areas), Some(tool), Some(start)) = (areas, tool, found) else {
             return None;
@@ -1139,12 +1147,12 @@ impl<'a> Clearing<'a> {
         areas: Option<&[Indexed]>,
         level: usize,
         at: Option<DVec2>,
-        start: DVec2,
+        start: &Start,
     ) -> Result<Option<Arrive>, StrategyError> {
         let (Some(areas), Some(at)) = (areas, at) else {
             return Ok(None);
         };
-        let there = piece_at(areas, start);
+        let there = piece_at(areas, start.at);
         if piece_at(areas, at) == there {
             return Ok(None);
         }
@@ -1159,7 +1167,10 @@ impl<'a> Clearing<'a> {
             return Ok(None);
         };
         Ok(self
-            .timed(|c| &mut c.routes, |c| c.stay_route(end, start, &points))?
+            .timed(
+                |c| &mut c.routes,
+                |c| c.stay_route(end, start.at, (&points, &start.back)),
+            )?
             .map(|via| Arrive::Rise {
                 after: (level, pass),
                 at: end,
@@ -1170,18 +1181,25 @@ impl<'a> Clearing<'a> {
     /// How the tool comes to `start` from the nearest of `arrivals` it can
     /// rise from and cross to staying down, that one taken out of them; or
     /// however the linker sees fit.
-    fn rise(&mut self, arrivals: &mut Vec<Arrival>, start: DVec2) -> Result<Arrive, StrategyError> {
+    fn rise(
+        &mut self,
+        arrivals: &mut Vec<Arrival>,
+        start: &Start,
+    ) -> Result<Arrive, StrategyError> {
         let mut near: Vec<(usize, f64)> = arrivals
             .iter()
             .enumerate()
-            .map(|(k, a)| (k, a.at.distance(start)))
+            .map(|(k, a)| (k, a.at.distance(start.at)))
             .collect();
         near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
         for (k, _) in near {
             let Some(&a) = arrivals.get(k) else {
                 continue;
             };
-            if let Some(via) = self.timed(|c| &mut c.routes, |c| c.stay_route(a.at, start, &[]))? {
+            if let Some(via) = self.timed(
+                |c| &mut c.routes,
+                |c| c.stay_route(a.at, start.at, (&[], &start.back)),
+            )? {
                 arrivals.remove(k);
                 return Ok(Arrive::Rise {
                     after: a.after,
@@ -1234,22 +1252,20 @@ impl<'a> Clearing<'a> {
 
     /// Where to start instead of `start`, lifted to, where the tool would come
     /// down into stock there: at the first point back along the line it was
-    /// found on ([`Clearing::led`]) with nothing under the tool, on along that
+    /// found on ([`Start::back`]) with nothing under the tool, on along that
     /// line, and how it comes down there. The way along it to `start` is then
     /// the pass's own, steered and held to the limit as all of it is.
-    fn back_to_clear(&self, start: Start) -> Option<(Start, DVec2)> {
-        if self.led.first() != Some(&start.at) {
-            return None;
-        }
-        self.led.windows(2).find_map(|leg| {
-            let &[on, at] = leg else { return None };
+    fn back_to_clear(&self, start: &Start) -> Option<(Start, DVec2)> {
+        let on = std::iter::once(&start.at).chain(&start.back);
+        on.zip(&start.back).enumerate().find_map(|(k, (&on, &at))| {
             let heading = (on - at).try_normalize()?;
             let down = self.come_down(at, start.side.away(heading))?;
             Some((
                 Start {
                     at,
                     heading,
-                    ..start
+                    side: start.side,
+                    back: start.back.iter().skip(k + 1).copied().collect(),
                 },
                 down,
             ))
@@ -1542,7 +1558,12 @@ impl<'a> Clearing<'a> {
         {
             self.hit(Guard::DeadSkipped, 1, Some(p));
         }
-        Ok(best.map(|(_, at, heading, side)| Start { at, heading, side }))
+        Ok(best.map(|(_, at, heading, side)| Start {
+            at,
+            heading,
+            side,
+            back: Vec::new(),
+        }))
     }
 
     /// The way from `from` to `to` at the level without lifting, through what
@@ -1562,13 +1583,13 @@ impl<'a> Clearing<'a> {
     /// it to go round by: the way then goes back along the pass, which the
     /// tool has been along and stock has not come back to, to the first point
     /// it can go round from. Where the next pass's start, `to`, is walled in so,
-    /// the way comes to it along the line it was found on
-    /// ([`Clearing::led`]).
+    /// the way comes to it along `back`, the line it was found on
+    /// ([`Start::back`]).
     fn stay_route(
         &mut self,
         from: DVec2,
         to: DVec2,
-        pass: &[DVec2],
+        (pass, back): (&[DVec2], &[DVec2]),
     ) -> Result<Option<Vec<DVec2>>, StrategyError> {
         // None asked for, it always lifts.
         if self.p.stay_down <= 0.0 {
@@ -1682,9 +1703,9 @@ impl<'a> Clearing<'a> {
         };
         if found == Err(NoRoute::NoPlace) && pass.last() == Some(&from) {
             found = out_along(from, to, &mut pass.iter().rev().skip(1).copied());
-        } else if found == Err(NoRoute::NoCorner) && self.led.first() == Some(&to) {
+        } else if found == Err(NoRoute::NoCorner) {
             // The same way, found from the start.
-            found = out_along(to, from, &mut self.led.iter().skip(1).copied()).map(|mut via| {
+            found = out_along(to, from, &mut back.iter().copied()).map(|mut via| {
                 via.reverse();
                 via
             });
@@ -1876,6 +1897,7 @@ impl<'a> Clearing<'a> {
                     at: start,
                     heading,
                     side,
+                    back: Vec::new(),
                 },
                 arrive: Arrive::Enter { centre },
             }));
@@ -1911,6 +1933,7 @@ impl<'a> Clearing<'a> {
                 at: start,
                 heading,
                 side,
+                back: Vec::new(),
             },
             arrive: Arrive::Ramp { way, slot: false },
         }))
@@ -2076,6 +2099,7 @@ impl<'a> Clearing<'a> {
                 at: start,
                 heading,
                 side: self.p.side,
+                back: Vec::new(),
             },
             arrive: Arrive::Ramp { way, slot: true },
         }))
@@ -2208,12 +2232,11 @@ impl<'a> Clearing<'a> {
                     self.hit(Guard::ShortPasses, 1, taken.first().copied());
                     self.count(|g| g.short_removed += gain);
                 }
+                let pass = out.last().or_else(|| self.passes.last());
+                let pass = pass.map_or_else(Vec::new, |p: &Pass| p.points.clone());
                 let arrive = match (from, taken.first()) {
                     (Some(from), Some(&b)) => self
-                        .stay_route(from, b, &{
-                            let pass = out.last().or_else(|| self.passes.last());
-                            pass.map_or_else(Vec::new, |p: &Pass| p.points.clone())
-                        })?
+                        .stay_route(from, b, (&pass, &[]))?
                         .map_or(Arrive::Link, |via| Arrive::Stay { via }),
                     _ => Arrive::Link,
                 };

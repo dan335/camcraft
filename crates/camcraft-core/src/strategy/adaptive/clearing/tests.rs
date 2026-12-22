@@ -364,13 +364,13 @@ fn finds_its_way_out(after: &[DVec2]) {
             c.stock.sweep(w[0], w[1], R);
         }
         // Without the pass it is walled in.
-        assert_eq!(c.stay_route(end, to, &[]).unwrap(), None);
-        assert_eq!(c.stay_route(to, end, &[]).unwrap(), None);
-        let via = c.stay_route(end, to, &pass).unwrap().unwrap();
+        assert_eq!(c.stay_route(end, to, (&[], &[])).unwrap(), None);
+        assert_eq!(c.stay_route(to, end, (&[], &[])).unwrap(), None);
+        let via = c.stay_route(end, to, (&pass, &[])).unwrap().unwrap();
         // To a pass that starts there, along the line it was found on.
         if after.is_empty() {
-            c.led = pass.iter().rev().copied().collect();
-            let mut back = c.stay_route(to, end, &[]).unwrap().unwrap();
+            let on: Vec<DVec2> = pass.iter().rev().skip(1).copied().collect();
+            let mut back = c.stay_route(to, end, (&[], &on)).unwrap().unwrap();
             back.reverse();
             assert_eq!(back, via);
         }
@@ -478,18 +478,18 @@ fn the_tool_comes_down_only_where_nothing_stands_under_it() {
     let right = rect(R, -5.0, 10.0, 5.0);
     let left = |x: f64| rect(-10.0, -5.0, x, 5.0);
     let start = DVec2::ZERO;
-    let down = |stock: &Region, led: &[DVec2]| {
-        let mut c = clearing(&allowed, stock, &p);
-        c.led = led.to_vec();
+    let down = |stock: &Region, back: &[DVec2]| {
+        let c = clearing(&allowed, stock, &p);
         let start = Start {
             at: start,
             heading: -DVec2::Y,
             side: Side::Left,
+            back: back.to_vec(),
         };
         let here = c.come_down(start.at, -DVec2::X);
         let found = here
-            .map(|down| (start, down))
-            .or_else(|| c.back_to_clear(start));
+            .map(|down| (start.clone(), down))
+            .or_else(|| c.back_to_clear(&start));
         found.map(|(s, down)| {
             assert!(c.nothing_under(down), "{down}");
             (s.at, down)
@@ -503,11 +503,9 @@ fn the_tool_comes_down_only_where_nothing_stands_under_it() {
     assert_eq!(down(&both(-R - 0.5), &[]), Some((start, start)));
     // The tool stands in it at the start too, and clear of it only past the
     // stock's end.
-    let line = [start, dvec2(0.0, 4.0), dvec2(0.0, 7.0), dvec2(0.0, 9.0)];
-    assert_eq!(down(&both(0.2 - R), &line), Some((line[2], line[2])));
+    let line = [dvec2(0.0, 4.0), dvec2(0.0, 7.0), dvec2(0.0, 9.0)];
+    assert_eq!(down(&both(0.2 - R), &line), Some((line[1], line[1])));
     assert_eq!(down(&both(0.2 - R), &[]), None);
-    // A line some other start was found on.
-    assert_eq!(down(&both(0.2 - R), &line[1..]), None);
 }
 
 /// Lifted from where a pass ends, the tool steps to the side only where that
