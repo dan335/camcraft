@@ -22,7 +22,7 @@
 //! does not depend on the order candidates are visited. That is what makes this
 //! deterministic under `rayon`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use camcraft_geom::bvh::MeshBvh;
@@ -32,6 +32,8 @@ use glam::{DVec2, DVec3, dvec2, dvec3};
 use crate::cutter::contact::{
     APART, Contact, Feature, Holder, Kind, Resting, feature_of, resting_normal,
 };
+pub use ball_over::BallOver;
+
 use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
 
 /// Triangles smaller than this in squared normal length are treated as degenerate
@@ -86,6 +88,20 @@ pub trait DropTest: ToolProfile {
     fn above_contact(&self) -> f64 {
         0.0
     }
+
+    /// Whether [`DropTest::drop_triangle`] gives a height concave along any
+    /// straight line within reach of the triangle, to rounding, so that what
+    /// two drops say bounds the rest: as it is for a convex tool dropped
+    /// exactly. False unless a shape says so.
+    fn drops_concave(&self) -> bool {
+        false
+    }
+
+    /// The tool held over `tri`, where it is a ball: for dropping it there over
+    /// and over, to the same heights [`DropTest::drop_triangle`] gives.
+    fn ball_over(&self, _tri: &[DVec3; 3]) -> Option<BallOver> {
+        None
+    }
 }
 
 /// A tip height, the point of the triangle touched there, and which part of
@@ -123,6 +139,27 @@ impl<'a> DropCutter<'a> {
         let pad = DVec2::splat(r);
         self.bvh
             .candidates_in_box(a.min(b) - pad, a.max(b) + pad, low, out);
+        out.sort_unstable();
+    }
+
+    /// As [`DropCutter::candidates_along`], `r` and `low` those of `tool`, less
+    /// those it can rest no higher on than `most`, dropped anywhere in the box
+    /// round the move ([`ceiling`]).
+    pub(crate) fn candidates_over<T: DropTest>(
+        &self,
+        tool: &T,
+        (a, b): (DVec2, DVec2),
+        (r, low, most): (f64, f64, f64),
+        out: &mut Vec<u32>,
+    ) {
+        let (min, max) = (a.min(b), a.max(b));
+        let pad = DVec2::splat(r);
+        self.bvh.candidates_worth(
+            (min - pad, max + pad),
+            low,
+            |lo, hi| ceiling_over(tool, (min, max), (lo, hi)).is_some_and(|c| c > most),
+            out,
+        );
         out.sort_unstable();
     }
 
@@ -183,65 +220,189 @@ impl<'a> DropCutter<'a> {
         scratch: &mut Vec<u32>,
         mut holding: Option<&mut Vec<u32>>,
     ) -> Option<f64> {
-        self.bvh
-            .candidates_in_column(x, y, tool.max_radius(), scratch);
-
         thread_local! {
-            /// The triangles looked at, each with its highest point: one list
-            /// a thread, kept between drops.
-            static HIGHEST: RefCell<Vec<(f64, u32)>> = const { RefCell::new(Vec::new()) };
+            /// The triangles looked at: one list a thread, kept between drops.
+            static LOOKED: RefCell<Vec<Looked>> = const { RefCell::new(Vec::new()) };
+            /// A triangle that held the tool at this thread's last drop, over
+            /// whichever mesh: a guess at what holds it at this one, most drops
+            /// being made near the last.
+            static HELD: Cell<u32> = const { Cell::new(0) };
         }
         let lift = tool.above_contact();
-        let mut drop = |order: &mut Vec<(f64, u32)>| {
-            order.clear();
-            order.extend(scratch.iter().filter_map(|&i| {
-                let tri = self.mesh.triangle(i as usize)?;
-                Some((tri.iter().map(|v| v.z).fold(f64::MIN, f64::max), i))
+        let at = dvec2(x, y);
+        let held = holding.is_some();
+        // The least a triangle's own drop may be and still matter, over a
+        // drop `b` found: with what holds the tool asked, as high to rounding.
+        let least = |b: f64| if held { b - rounding(b) } else { b };
+        // The tool rests no lower than on any one triangle: so what cannot be as
+        // high as on the one guessed is not looked at. A bad guess rules out
+        // less; what is found is the same.
+        let guess = self
+            .triangle(HELD.get())
+            .and_then(|tri| tool.drop_triangle(x, y, &tri))
+            .map_or(f64::NEG_INFINITY, least);
+        let reach = DVec2::splat(tool.max_radius());
+        self.bvh.candidates_worth(
+            (at - reach, at + reach),
+            f64::NEG_INFINITY,
+            |min, max| ceiling_over(tool, (at, at), (min, max)).is_some_and(|c| c >= guess),
+            scratch,
+        );
+        let drop = |looked: &mut Vec<Looked>| {
+            // Each triangle within reach, with the most its own drop can be.
+            looked.clear();
+            looked.extend(scratch.iter().filter_map(|&index| {
+                let tri = self.mesh.triangle(index as usize)?;
+                Some(Looked {
+                    ceiling: ceiling(tool, (at, at), &tri)?,
+                    top: highest_of(&tri),
+                    index,
+                    z: None,
+                })
             }));
-            // Highest first: the tip is the tool's lowest point, so it never
-            // rests above the highest point it touches, and once the best so far
-            // is at or above a triangle's highest, it is above every one after.
-            // The highest contact is the same in any order.
-            order.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+            // Dropped onto the most hopeful first; then, of the rest, only
+            // those that can still be as high as the best found.
             let mut best: Option<f64> = None;
-            let mut touched: Vec<(f64, u32)> = Vec::new();
-            for &(top, index) in order.iter() {
-                let past = |b: f64| match holding {
-                    Some(_) => top + lift < b - rounding(b),
-                    None => top + lift <= b,
+            let dropped = |l: &mut Looked, best: &mut Option<f64>| {
+                let tri = self.mesh.triangle(l.index as usize);
+                l.z = tri.and_then(|tri| tool.drop_triangle(x, y, &tri));
+                if l.z.is_some_and(|z| best.is_none_or(|b| z > b)) {
+                    *best = l.z;
+                }
+            };
+            if let Some(l) = looked
+                .iter_mut()
+                .max_by(|a, b| a.ceiling.total_cmp(&b.ceiling))
+            {
+                dropped(l, &mut best);
+            }
+            if let Some(b) = best {
+                looked.retain(|l| l.ceiling >= least(b));
+            }
+            looked.sort_unstable_by(|a, b| b.ceiling.total_cmp(&a.ceiling));
+            for l in looked.iter_mut() {
+                if best.is_some_and(|b| l.ceiling < least(b)) {
+                    break;
+                }
+                if l.z.is_none() {
+                    dropped(l, &mut best);
+                }
+            }
+            // The drops found, read highest triangle first. The tip is the
+            // tool's lowest point, so it never rests above the highest point
+            // it touches, and once the best so far is at or above a
+            // triangle's highest, it is above every one after. The highest
+            // contact is the same in any order but for its last bit, where
+            // rounding puts a drop a hair above the triangle's highest point,
+            // and the sign of a nought: the order is kept for those.
+            looked.retain(|l| l.z.is_some());
+            looked.sort_unstable_by(|a, b| b.top.total_cmp(&a.top).then(a.index.cmp(&b.index)));
+            let mut best: Option<f64> = None;
+            let mut read = 0;
+            for l in looked.iter() {
+                let past = |b: f64| {
+                    if held {
+                        l.top + lift < least(b)
+                    } else {
+                        l.top + lift <= b
+                    }
                 };
                 if best.is_some_and(past) {
                     break;
                 }
-                let Some(tri) = self.mesh.triangle(index as usize) else {
-                    continue;
+                read += 1;
+                best = match (best, l.z) {
+                    (Some(b), Some(z)) if b >= z => Some(b),
+                    (b, z) => z.or(b),
                 };
-                if let Some(z) = tool.drop_triangle(x, y, &tri) {
-                    if holding.is_some() {
-                        touched.push((z, index));
-                    }
-                    best = Some(match best {
-                        Some(b) if b >= z => b,
-                        _ => z,
-                    });
-                }
             }
+            looked.truncate(read);
+            let holds = looked.iter().find(|l| l.z == best);
+            if let Some(l) = holds {
+                HELD.set(l.index);
+            }
+            best
+        };
+        let mut found = |looked: &mut Vec<Looked>| {
+            let best = drop(looked);
             if let (Some(out), Some(b)) = (holding.as_deref_mut(), best) {
                 out.clear();
                 out.extend(
-                    touched
+                    looked
                         .iter()
-                        .filter(|(z, _)| *z >= b - rounding(b))
-                        .map(|&(_, i)| i),
+                        .filter(|l| l.z.is_some_and(|z| z >= b - rounding(b)))
+                        .map(|l| l.index),
                 );
             }
             best
         };
-        HIGHEST.with(|h| match h.try_borrow_mut() {
-            Ok(mut order) => drop(&mut order),
-            Err(_) => drop(&mut Vec::new()),
+        LOOKED.with(|l| match l.try_borrow_mut() {
+            Ok(mut looked) => found(&mut looked),
+            Err(_) => found(&mut Vec::new()),
         })
     }
+}
+
+/// A triangle a drop looks at.
+struct Looked {
+    /// The most its own drop can be ([`ceiling`]).
+    ceiling: f64,
+    /// Its highest point.
+    top: f64,
+    index: u32,
+    /// Its own drop, once made.
+    z: Option<f64>,
+}
+
+/// The height of `tri`'s highest point.
+fn highest_of(tri: &[DVec3; 3]) -> f64 {
+    tri.iter().map(|v| v.z).fold(f64::MIN, f64::max)
+}
+
+/// How much room [`ceiling`] leaves for rounding, in millimetres either way
+/// and up, for each millimetre the numbers it is worked out from are large.
+/// A drop's arithmetic is out by some units in the last place of its
+/// coordinates, a few parts in 1e16, and takes a contact outside the triangle
+/// by up to [`IN_TRI_EPS`] of its size for one in it: ten times the larger.
+const ROOM: f64 = 10.0 * IN_TRI_EPS;
+
+/// The most `tool`'s tip can come to rest at, dropped onto `tri` alone
+/// anywhere in the box `places` seen from above: `None` where it reaches it
+/// from nowhere in it. A bound, never less than the drop itself as
+/// [`DropTest::drop_triangle`] works it out, and more by [`ROOM`] at the least.
+///
+/// The point touched is on the triangle, so no higher than its highest point,
+/// and no nearer the axis than the triangle's own box is to `places`. The
+/// tool's surface only rises away from its axis, so at the point touched it
+/// stands at least as far above the tip as at that distance; and the tip is
+/// that far under the point touched. A profile that is not one height at each
+/// distance is taken as nowhere above its tip, which bounds any.
+pub(crate) fn ceiling<T: DropTest>(
+    tool: &T,
+    places: (DVec2, DVec2),
+    tri: &[DVec3; 3],
+) -> Option<f64> {
+    let [a, b, c] = *tri;
+    ceiling_over(tool, places, (a.min(b).min(c), a.max(b).max(c)))
+}
+
+/// [`ceiling`], over any triangle in the box from `min` to `max`.
+fn ceiling_over<T: DropTest>(
+    tool: &T,
+    places: (DVec2, DVec2),
+    (min, max): (DVec3, DVec3),
+) -> Option<f64> {
+    let size = min.abs().max_element().max(max.abs().max_element());
+    let room = ROOM * (1.0 + size);
+    let gap = (min.truncate() - places.1)
+        .max(places.0 - max.truncate())
+        .max(DVec2::ZERO);
+    let apart = gap.length() - room;
+    if apart > tool.max_radius() {
+        return None;
+    }
+    let risen = tool.height_at(apart.max(0.0)).unwrap_or(0.0);
+    Some(max.z + tool.above_contact() - risen + room)
 }
 
 impl DropCutter<'_> {
@@ -444,6 +605,10 @@ impl DropTest for Flat {
     fn slopes(&self, d: f64) -> (f64, f64) {
         flat_slopes(self.max_radius(), d)
     }
+
+    fn drops_concave(&self) -> bool {
+        true
+    }
 }
 
 /// [`Flat::drop_triangle`] for a flat mill of radius `r`.
@@ -502,6 +667,10 @@ impl DropTest for Ball {
         ball_drop(self.max_radius(), x, y, tri)
     }
 
+    fn ball_over(&self, tri: &[DVec3; 3]) -> Option<BallOver> {
+        Some(BallOver::new(self.max_radius(), tri))
+    }
+
     fn touch_triangle(&self, x: f64, y: f64, tri: &[DVec3; 3]) -> Option<Touched> {
         let r = self.max_radius();
         let mut s = Touches::default();
@@ -513,88 +682,15 @@ impl DropTest for Ball {
         let g = ball_slope(self.max_radius(), d);
         (g, g)
     }
+
+    fn drops_concave(&self) -> bool {
+        true
+    }
 }
 
 /// [`Ball::drop_triangle`] for a ball mill of radius `r`.
 fn ball_drop(r: f64, x: f64, y: f64, tri: &[DVec3; 3]) -> Option<f64> {
-    let c = dvec2(x, y);
-    let mut centre: Option<f64> = None;
-
-    // Vertex: |centre - v| = R.
-    for v in tri {
-        let d2 = (v.truncate() - c).length_squared();
-        if d2 <= r * r {
-            raise(&mut centre, v.z + (r * r - d2).sqrt());
-        }
-    }
-
-    // Facet: the centre lies on the plane offset by R, and the contact point —
-    // the centre projected back down the normal — must be inside the triangle.
-    if let Some(n) = normal(tri) {
-        let n = if n.z < 0.0 { -n } else { n }; // We always approach from above.
-        let n = n.normalize();
-        if n.z > 0.0 {
-            let zc = (r + n.dot(tri[0]) - n.x * x - n.y * y) / n.z;
-            let contact = dvec3(x, y, zc) - n * r;
-            if point_in_triangle(contact, tri, n) {
-                raise(&mut centre, zc);
-            }
-        }
-    }
-
-    // Edge: distance from the centre to the segment equals R.
-    for (p0, p1) in edges(tri) {
-        if let Some(zc) = ball_edge_contact(p0, p1, x, y, r) {
-            raise(&mut centre, zc);
-        }
-    }
-
-    centre.map(|zc| zc - r)
-}
-
-/// Height of a ball centre of radius `r` on the vertical line through `(x, y)` at
-/// which it touches the segment `p0 -> p1`.
-///
-/// With `w = C - p0`, `e = p1 - p0` and `u = z_c - p0.z`, requiring the
-/// point-to-line distance to equal `r` gives
-///
-/// ```text
-/// u^2 (E - ez^2) - 2 A ez u + (E|a|^2 - A^2 - r^2 E) = 0
-/// ```
-///
-/// where `a` is the horizontal part of `w`, `A = a . e` and `E = |e|^2`. A vertical
-/// edge makes the leading coefficient vanish; such an edge can only be touched at its
-/// endpoints, which the vertex test already covers.
-fn ball_edge_contact(p0: DVec3, p1: DVec3, x: f64, y: f64, r: f64) -> Option<f64> {
-    let e = p1 - p0;
-    let ee = e.length_squared();
-    let qa = ee - e.z * e.z; // horizontal length squared
-    if qa < DEGENERATE || ee < DEGENERATE {
-        return None;
-    }
-
-    let a = dvec3(x - p0.x, y - p0.y, 0.0);
-    let aa = a.length_squared();
-    let ae = a.dot(e);
-
-    let qb = -2.0 * ae * e.z;
-    let qc = ee * aa - ae * ae - r * r * ee;
-    let disc = qb * qb - 4.0 * qa * qc;
-    if disc < 0.0 {
-        return None;
-    }
-    let root = disc.sqrt();
-
-    // Prefer the higher contact, but fall back to the lower root if only that one
-    // lands on the segment rather than past an end.
-    let mut best: Option<f64> = None;
-    for u in [(-qb + root) / (2.0 * qa), (-qb - root) / (2.0 * qa)] {
-        let t = (ae + u * e.z) / ee;
-        if (0.0..=1.0).contains(&t) {
-            raise(&mut best, p0.z + u);
-        }
-    }
-    best
+    BallOver::new(r, tri).drop(x, y)
 }
 
 // ---------------------------------------------------------------------------
@@ -664,6 +760,15 @@ impl DropTest for Bullnose {
         }
 
         best
+    }
+
+    fn drops_concave(&self) -> bool {
+        true
+    }
+
+    fn ball_over(&self, tri: &[DVec3; 3]) -> Option<BallOver> {
+        (self.flat_radius() == 0.0 && self.corner() != 0.0)
+            .then(|| BallOver::new(self.corner(), tri))
     }
 
     fn touch_triangle(&self, x: f64, y: f64, tri: &[DVec3; 3]) -> Option<Touched> {
@@ -902,6 +1007,24 @@ impl DropTest for Cutter {
         }
     }
 
+    fn ball_over(&self, tri: &[DVec3; 3]) -> Option<BallOver> {
+        match self {
+            Cutter::Bullnose(t) => t.ball_over(tri),
+            Cutter::Cone(t) => t.ball_over(tri),
+        }
+    }
+
+    /// Not a cone's: where the highest contact is at its rim, on an edge, the
+    /// edge's end within reach may round to a hair past it and the contact be
+    /// missed, so one triangle's drop can come out lower than the line
+    /// between its neighbours.
+    fn drops_concave(&self) -> bool {
+        match self {
+            Cutter::Bullnose(t) => t.drops_concave(),
+            Cutter::Cone(t) => t.drops_concave(),
+        }
+    }
+
     fn slopes(&self, d: f64) -> (f64, f64) {
         match self {
             Cutter::Bullnose(t) => t.slopes(d),
@@ -1055,7 +1178,7 @@ fn ball_touch(r: f64, x: f64, y: f64, tri: &[DVec3; 3], sink: &mut Touches) {
     }
 }
 
-/// As [`ball_edge_contact`], with how far along the segment it touches.
+/// As a [`BallOver`] touches an edge, with how far along it that is.
 fn ball_edge_touch(p0: DVec3, p1: DVec3, x: f64, y: f64, r: f64) -> Option<(f64, f64)> {
     let e = p1 - p0;
     let ee = e.length_squared();
@@ -1262,6 +1385,10 @@ fn cone_touch(cone: &Cone, x: f64, y: f64, tri: &[DVec3; 3], sink: &mut Touches)
     }
 }
 
+mod ball_over;
+
+#[cfg(test)]
+pub(crate) mod as_it_was;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod tests;

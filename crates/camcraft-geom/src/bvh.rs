@@ -109,6 +109,32 @@ impl MeshBvh {
         out.extend(self.bvh.intersect_aabb(&aabb));
     }
 
+    /// As [`MeshBvh::candidates_in_box`], leaving out those that no triangle
+    /// within a box `worth` says no to can matter to: asked of the box round
+    /// each group of triangles, given as its least and greatest corners, and of
+    /// each triangle's own, so a no leaves out all the group.
+    pub fn candidates_worth(
+        &self,
+        (min, max): (DVec2, DVec2),
+        low: f64,
+        worth: impl Fn(DVec3, DVec3) -> bool,
+        out: &mut Vec<u32>,
+    ) {
+        out.clear();
+        if !min.is_finite() || !max.is_finite() || low.is_nan() {
+            return;
+        }
+        out.extend(self.bvh.leaves(|node| {
+            let (lo, hi) = (node.mins(), node.maxs());
+            lo.x <= max.x
+                && lo.y <= max.y
+                && hi.x >= min.x
+                && hi.y >= min.y
+                && hi.z >= low
+                && worth(lo, hi)
+        }));
+    }
+
     /// The first triangle of `mesh` that the ray `origin + t * dir` meets, from
     /// either side, with `0 <= t <= max_t`.
     ///

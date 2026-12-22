@@ -167,3 +167,27 @@ fn handles_a_degenerate_single_point_mesh() {
     bvh.candidates_in_column(0.0, 0.0, 1.0, &mut out);
     assert_eq!(out, vec![0]);
 }
+
+/// Of what a box holds, those worth it: all, where every box is; and those
+/// reaching a height, where a box is worth it by its top.
+#[test]
+fn the_triangles_worth_it_are_those_of_the_box_that_are() {
+    let mesh = synthetic::uv_sphere(10.0, 24, 48);
+    let bvh = MeshBvh::new(&mesh);
+    let (min, max, low) = (DVec2::new(-4.0, -9.0), DVec2::new(7.0, 3.0), -2.0);
+    let sorted = |mut v: Vec<u32>| {
+        v.sort_unstable();
+        v
+    };
+    let mut boxed = Vec::new();
+    bvh.candidates_in_box(min, max, low, &mut boxed);
+    let mut all = vec![7];
+    bvh.candidates_worth((min, max), low, |_, _| true, &mut all);
+    assert_eq!(sorted(all), sorted(boxed.clone()));
+    let mut high = Vec::new();
+    bvh.candidates_worth((min, max), low, |_, hi| hi.z >= 6.0, &mut high);
+    let reach = |&i: &u32| mesh.triangle_bounds(i as usize).unwrap().max.z >= 6.0;
+    let want: Vec<u32> = boxed.iter().copied().filter(reach).collect();
+    assert!(!want.is_empty() && want.len() < boxed.len());
+    assert_eq!(sorted(high), sorted(want));
+}

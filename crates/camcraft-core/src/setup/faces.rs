@@ -404,7 +404,7 @@ mod tests {
         for body in [&exact, &curved] {
             let faces = PartFaces::new([(body, DAffine3::IDENTITY)]);
             let said = |t| faces.flatness(t);
-            assert_eq!(flat_heights_said(&mesh, said, 0.01, false), []);
+            assert_eq!(flat_heights_said(&mesh, said, 0.01, false), [0.0; 0]);
             assert_eq!(flat_heights_said(&mesh, said, 0.01, true), alone);
         }
     }

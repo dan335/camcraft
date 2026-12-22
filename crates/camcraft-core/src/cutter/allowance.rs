@@ -101,7 +101,7 @@
 //! the simulator sweeps [`EffectiveTool::base`], or the stock left on a wall would
 //! be swept away with the grown tool's extra width.
 
-use crate::cutter::dropcutter::{DropTest, Touched};
+use crate::cutter::dropcutter::{BallOver, DropTest, Touched};
 use crate::cutter::tool::{Bullnose, BullnoseFamily, Cone, Cutter, ToolError, ToolProfile};
 use glam::DVec3;
 
@@ -435,6 +435,14 @@ impl DropTest for EffectiveTool {
 
     fn above_contact(&self) -> f64 {
         self.shape.above_contact() + self.offset
+    }
+
+    fn drops_concave(&self) -> bool {
+        self.shape.drops_concave()
+    }
+
+    fn ball_over(&self, tri: &[DVec3; 3]) -> Option<BallOver> {
+        self.shape.ball_over(tri).map(|b| b.raised(self.offset))
     }
 }
 

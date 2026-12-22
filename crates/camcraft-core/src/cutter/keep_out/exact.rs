@@ -1,12 +1,12 @@
 //! How far a tool moved straight along a line goes into the part, exactly,
 //! one triangle at a time: the module's docs, "Along a straight move".
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use glam::{DVec2, DVec3};
 
 use crate::cutter::allowance::EffectiveTool;
-use crate::cutter::dropcutter::{DropCutter, DropTest};
+use crate::cutter::dropcutter::{DropCutter, DropTest, ceiling};
 use crate::cutter::tool::ToolProfile;
 
 /// How far past the slack a tool must come to rest to be in the part, in
@@ -195,17 +195,43 @@ fn entry_with(
         let lift = f.tool.above_contact() - f.lower;
         let r = f.tool.max_radius();
         let reach = r + ROUNDING;
-        f.cutter
-            .candidates_along(flat, reach, lowest - lift - ROUNDING, scratch);
+        // Those it is certainly nowhere in along the whole move left out.
+        let least = (reach, lowest - lift - ROUNDING, lowest + hair + f.lower);
+        f.cutter.candidates_over(&f.tool, flat, least, scratch);
         for &i in scratch.iter() {
             let Some(tri) = f.cutter.triangle(i) else {
                 continue;
             };
+            // As far as a first entry found already: nothing past it is first.
+            let hi = first.as_ref().map_or(1.0, |(t, _)| (t + TIE).min(1.0));
+            let end = a.lerp(b, hi);
+            let low = a.z.min(end.z);
+            // Certainly nowhere in on the way there, its start included: out
+            // of the triangle's reach, or too low under it ([`ceiling`]).
+            let (p, q) = (flat.0, end.truncate());
+            if ceiling(&f.tool, (p.min(q), p.max(q)), &tri)
+                .is_none_or(|most| most - f.lower <= low + hair)
+            {
+                continue;
+            }
+            // A ball's drop is asked of the ball held over the triangle: the
+            // same heights, what the triangle makes of them worked out once.
+            let ball = f.tool.ball_over(&tri);
             let g = |t: f64| {
                 let p = a.lerp(b, t);
-                f.tool
-                    .drop_triangle(p.x, p.y, &tri)
-                    .map_or(f64::NEG_INFINITY, |z| z - f.lower - p.z)
+                match &ball {
+                    Some(ball) => ball.drop(p.x, p.y),
+                    None => f.tool.drop_triangle(p.x, p.y, &tri),
+                }
+                .map_or(f64::NEG_INFINITY, |z| z - f.lower - p.z)
+            };
+            let last = Cell::new(0);
+            let is_in = |t: f64| match &ball {
+                Some(ball) => {
+                    let p = a.lerp(b, t);
+                    ball.over((p.x, p.y), |z| z - f.lower - p.z > hair, &last)
+                }
+                None => g(t) > hair,
             };
             // In at the start: inside the triangle's reach and below where it
             // would rest on it. Only touching it with its side there, at the
@@ -219,12 +245,9 @@ fn entry_with(
                 enter(&mut first, 0.0, (face, i));
                 continue;
             }
-            let hi = first.as_ref().map_or(1.0, |(t, _)| (t + TIE).min(1.0));
             if hi <= 0.0 {
                 continue;
             }
-            let end = a.lerp(b, hi);
-            let low = a.z.min(end.z);
             let top = tri[0].z.max(tri[1].z).max(tri[2].z);
             if top + lift - low <= hair {
                 continue;
@@ -245,22 +268,9 @@ fn entry_with(
             let Some((_, s1)) = greatest((&gs, &rim), (near, hair), true, &mut found) else {
                 continue;
             };
-            // Not in at the start, in at `s1`: in between, where it is in is
-            // an interval reaching `s1`, so its near end is where a halving
-            // closes on.
-            let (mut lo, mut up) = (0.0, s1);
-            for _ in 0..HALVES {
-                let m = 0.5 * (lo + up);
-                if m <= lo || m >= up {
-                    break;
-                }
-                found.tests += 1;
-                if gs(m) > hair {
-                    up = m;
-                } else {
-                    lo = m;
-                }
-            }
+            let place = ROUNDING_PLACE / flat.0.distance(end.truncate());
+            let concave = f.tool.drops_concave();
+            let lo = entered((&gs, &|s| is_in(s * hi)), (g0, s1), (hair, place), concave);
             enter(&mut first, lo * hi, (face, i));
         }
     }
@@ -286,6 +296,150 @@ fn enter(first: &mut Option<(f64, Vec<(usize, u32)>)>, t: f64, at: (usize, u32))
 /// The most halvings closing in on where a touch starts: past rounding on
 /// any move.
 const HALVES: u32 = 64;
+
+/// How far past the height it is asked against a drop must stand, either way,
+/// for the drops on one side of it to be told without being made
+/// ([`entered`]), in millimetres.
+const SURE: f64 = 1e-9;
+
+/// How far along a move, in millimetres, a drop may be from the one its
+/// arithmetic makes exactly ([`entered`]).
+const ROUNDING_PLACE: f64 = 1e-10;
+
+/// The most drops made to find where a tool goes in before the halving
+/// ([`entered`]).
+const PROBES: u32 = 8;
+
+/// Where a tool goes into one triangle along a move: the last place found not
+/// in by halving between the move's start, `g0` there and not in, and `s1`, in,
+/// `g` the drop onto the triangle less the tip's height, in where that is above
+/// `hair`, which is what `is_in` says. Exactly what halving with a drop at every place gives, but places
+/// whose answer is certain are told without one.
+///
+/// # What is certain
+///
+/// Along a straight move, `g` is concave wherever the tool reaches the triangle,
+/// and what it reaches it from is one stretch. The tool, with its shank carried
+/// up from its rim, is convex, and so is the triangle with everything under it;
+/// the tip's places at or under where it rests on the triangle are the triangle
+/// and all under it, spread by the tool turned about: the sum of two convex
+/// shapes, so convex. Its upper side, the height the tool rests at, is so
+/// concave over the stretch where there is one, and stays so with the tip's
+/// height, straight along the move, taken away. That holds of a flat mill (a
+/// cylinder), a ball (a half ball under one) and a bullnose (a disc spread by
+/// a ball, under one), and of each grown or shrunk by stock to leave, which is
+/// one of the same ([`EffectiveTool`]). A cone is convex too, but its drop onto
+/// one triangle as worked out is not always the exact one
+/// ([`DropTest::drops_concave`]), and a tool undercut would not be convex: for
+/// those `convex` is false, and every place is dropped at.
+///
+/// So with `p` found below `hair` and `s1` above it, the line through the two
+/// carried back is above `g` everywhere before `p`, and is itself below `g(p)`:
+/// the tool is not in anywhere before `p`. And with `q` found above it, `g` is
+/// nowhere between `q` and `s1` under the line between them, so in.
+///
+/// # What rounding can do to it
+///
+/// A drop as worked out is the exact one at a place, and over a triangle, a
+/// little off, some units in the last place of their coordinates, and then
+/// rounded itself. Where the height changes fast, as near the edge of a ball's
+/// reach, the first is what counts; so both are allowed for. A place is told
+/// only where it is [`ROUNDING_PLACE`] or more beyond `p` or `q` (`place` is
+/// that as a share of the move) and `g` there is [`SURE`] or more past `hair`.
+/// The worst a drop is off the line its neighbours hold it by, over the parts
+/// and tools of the tests, is 1.2e-11 mm (`the_lines_bound_the_drops`), an
+/// eightieth of [`SURE`]. As a halving goes on to about 1e-16 of the move, the
+/// last half of it falls within the margins and is dropped at as ever.
+///
+/// Where the height leaps, at the edge of the tool's reach, no place before
+/// is found at a height, and the halving is done by drops alone.
+fn entered(
+    (g, is_in): (&impl Fn(f64) -> f64, &impl Fn(f64) -> bool),
+    (g0, s1): (f64, f64),
+    (hair, place): (f64, f64),
+    convex: bool,
+) -> f64 {
+    let (mut lo, mut up) = (0.0, s1);
+    // Every place up to `out` is not in, and every one from `past` on is.
+    let (mut out, mut past) = (f64::NEG_INFINITY, f64::INFINITY);
+    if convex && place.is_finite() {
+        (out, past) = known(g, (g0, s1), (hair, place));
+    }
+    for _ in 0..HALVES {
+        let m = 0.5 * (lo + up);
+        if m <= lo || m >= up {
+            break;
+        }
+        let inside = if m <= out {
+            false
+        } else if m >= past {
+            true
+        } else {
+            is_in(m)
+        };
+        if inside {
+            up = m;
+        } else {
+            lo = m;
+        }
+    }
+    lo
+}
+
+/// The places [`entered`] need not drop at: up to the first, not in; from the
+/// second on, in. Found by looking for where `g` comes to `hair` with a few
+/// drops, by the line through the two nearest it so far, and then a little
+/// either side of it.
+fn known(g: &impl Fn(f64) -> f64, (g0, s1): (f64, f64), (hair, place): (f64, f64)) -> (f64, f64) {
+    let none = (f64::NEG_INFINITY, f64::INFINITY);
+    let over = |t: f64| g(t) - hair;
+    let at_s1 = over(s1);
+    if !(at_s1.is_finite() && at_s1 >= SURE) {
+        return none;
+    }
+    let (mut p, mut q) = ((0.0, g0 - hair), (s1, at_s1));
+    // The last two places looked at: the line through them finds the next.
+    let (mut before, mut last) = (p, q);
+    for _ in 0..PROBES {
+        // Near enough: a little either side of it.
+        let slope = (last.1 - before.1) / (last.0 - before.0);
+        let next = last.0 - last.1 / slope;
+        let t = if slope.is_finite() && slope > 0.0 && next > p.0 && next < q.0 {
+            next
+        } else {
+            0.5 * (p.0 + q.0)
+        };
+        let v = over(t);
+        (before, last) = (last, (t, v));
+        if v > 0.0 {
+            q = last;
+        } else {
+            p = last;
+        }
+        if v.abs() < SURE {
+            break;
+        }
+    }
+    let slope = (last.1 - before.1) / (last.0 - before.0);
+    if !(slope.is_finite() && slope > 0.0) {
+        return none;
+    }
+    let root = last.0 - last.1 / slope;
+    let off = (2.0 * SURE / slope).max(3.0 * place);
+    let (a, b) = (root - off, root + off);
+    let out = if a > 0.0 && over(a) <= -SURE {
+        a - 2.0 * place
+    } else {
+        none.0
+    };
+    let inside = if b < s1 && over(b) >= SURE {
+        b + 2.0 * place
+    } else {
+        none.1
+    };
+    (out, inside)
+}
+
 /// The greatest of `g`, concave where it is finite, on 0 to 1, where it is
 /// above `level`, and where; `None` where it is not. `near` is a point where
 /// `g` is finite if anywhere, and on a stretch from `t0` to `t1` it is
@@ -589,6 +743,15 @@ fn crossing((a, b): (DVec2, DVec2), (p, q): (DVec2, DVec2)) -> Option<f64> {
     let u = (p - a).perp_dot(d) / den;
     ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::indexing_slicing,
+    clippy::cast_precision_loss
+)]
+pub(super) mod same;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
