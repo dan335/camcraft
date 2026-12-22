@@ -51,6 +51,9 @@ struct Tile {
     /// The stock in it as it stood after so many of them, a whole number of
     /// [`TOGETHER`], drawn to an arc: none until first asked.
     region: Option<(Region, usize, f64)>,
+    /// The stock in it less all of them, as last asked for, how many they
+    /// were and the arc it is drawn to: what it is until another comes.
+    now: Option<(Region, usize, f64)>,
 }
 
 /// How many of a tile's moves are taken out of its region together. A region
@@ -1040,6 +1043,9 @@ impl LevelStock {
         // The mixed cells that may hold stock nearer than the full ones, each
         // with how near its square comes.
         let mut mixed: Vec<(f64, usize, usize)> = Vec::new();
+        // One found to hold no stock is no nearer than any.
+        let settled = self.settled.borrow();
+        let empty = |at: usize, bit: u64| settled.found.get(at).is_some_and(|word| word & bit != 0);
         if a == b {
             // From a point: the rows outward from its own, and along each
             // outward from its column each way, as far as anything can
@@ -1107,7 +1113,7 @@ impl LevelStock {
                                 best = best.min(d);
                                 break;
                             }
-                            if d < best && self.state(i, jk) == Cell::Mixed {
+                            if d < best && self.state(i, jk) == Cell::Mixed && !empty(at, bit) {
                                 mixed.push((d, iu, j));
                             }
                             i += if right { 1 } else { -1 };
@@ -1118,6 +1124,7 @@ impl LevelStock {
                     }
                 }
             }
+            drop(settled);
             return self.nearest_mixed(&mut mixed, (a, b), best, enough);
         }
         // Along a segment: every cell within reach that is not empty, the
@@ -1150,7 +1157,8 @@ impl LevelStock {
             }
             let base = j * stride;
             for (w, m) in Self::words(o0, o1) {
-                let mut bits = self.mixed.words.get(base + w).copied().unwrap_or(0) & m;
+                let known = settled.found.get(base + w).copied().unwrap_or(0);
+                let mut bits = self.mixed.words.get(base + w).copied().unwrap_or(0) & m & !known;
                 while bits != 0 {
                     let i = w * 64 + bits.trailing_zeros() as usize;
                     bits &= bits - 1;
@@ -1161,6 +1169,7 @@ impl LevelStock {
                 }
             }
         });
+        drop(settled);
         self.nearest_mixed(&mut mixed, (a, b), best, enough)
     }
 
@@ -1407,7 +1416,7 @@ impl LevelStock {
 
     /// The stock in tile `k` as a region, brought up to date: the region as
     /// it began within the tile, less what the moves noted in it swept
-    /// since it was last asked ([`LevelStock::swept`]).
+    /// ([`LevelStock::swept`]), [`TOGETHER`] at a time and then the rest.
     fn tile_region(&self, k: usize, arc: f64) -> Result<Region, RegionError> {
         if !self.tile_has_stock(k) {
             return Ok(Region::default());
@@ -1416,6 +1425,13 @@ impl LevelStock {
         let Some(tile) = tiles.get_mut(k) else {
             return Ok(Region::default());
         };
+        #[allow(clippy::float_cmp)]
+        if let Some((now, of, to)) = &tile.now
+            && *of == tile.moves.len()
+            && *to == arc
+        {
+            return Ok(now.clone());
+        }
         #[allow(clippy::float_cmp)]
         let kept = tile.region.take().filter(|&(_, _, to)| to == arc);
         let (mut region, mut done) = match kept {
@@ -1447,6 +1463,7 @@ impl LevelStock {
         }
         let now = less(&region, last)?;
         tile.region = Some((region, done, arc));
+        tile.now = Some((now.clone(), tile.moves.len(), arc));
         Ok(now)
     }
 
@@ -2367,7 +2384,8 @@ mod tests {
         // Passes side by side round a block, as a tool clears one, each a
         // little further in: every answer asked of the tool's own edge and
         // just past it, at every step, and the stock as a region, are to the
-        // bit those of a stock cut the same way that nobody asked before.
+        // bit those of a stock cut the same way that nobody ever asked: only
+        // its copies are.
         let (h, r, arc) = (0.0625, 3.0, 0.001);
         let region = Region::rectangle(DVec2::ZERO, DVec2::new(14.0, 9.0));
         let mut moves = Vec::new();
@@ -2403,14 +2421,29 @@ mod tests {
                 asked.nearest(p, p, 2.0 * r, 0.0);
                 asked.nearest(b, p, 2.0 * r, r);
             }
-            assert_eq!(ask(&asked, b, ahead), ask(&never, b, ahead), "step {n}");
-            // Round the way ahead too, at steps no cell's side divides, of
-            // the one stock only where the other is not yet asked.
+            assert_eq!(
+                ask(&asked, b, ahead),
+                ask(&never.clone(), b, ahead),
+                "step {n}"
+            );
+            // Round the way ahead too, at steps no cell's side divides, and
+            // how near the stock is, which passes over cells found empty.
             for k in 0..12 {
                 let turn = DVec2::from_angle(0.13 * f64::from(k - 6));
                 let q = b + ahead.rotate(turn) * (0.17 + 0.031 * f64::from(k));
                 let first = ask(&asked, q, ahead);
                 assert_eq!(first, ask(&never.clone(), q, ahead), "step {n} at {q}");
+                assert_eq!(
+                    (
+                        asked.nearest(q, q, 2.0 * r, 0.0),
+                        asked.nearest(b, q, 2.0 * r, r)
+                    ),
+                    (
+                        never.clone().nearest(q, q, 2.0 * r, 0.0),
+                        never.clone().nearest(b, q, 2.0 * r, r)
+                    ),
+                    "how near, step {n} at {q}"
+                );
             }
             if n % 23 == 0 {
                 asked.region(arc).unwrap();
