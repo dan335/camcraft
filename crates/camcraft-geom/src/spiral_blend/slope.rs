@@ -393,9 +393,9 @@ const LEAST_FACTOR: f64 = 0.1;
 /// How many knots, `per_turn` a turn, a count of `total` knots is as whole
 /// turns: rounded up, one turn at the least; `None` past the most turns a
 /// band holds.
-fn whole_knots(total: f64, per_turn: usize) -> Option<usize> {
+fn whole_knots(total: f64, per_turn: usize, most: usize) -> Option<usize> {
     let per = count_f64(per_turn);
-    whole_count((total / per - 1e-9).ceil().max(1.0), MAX_TURNS)?.checked_mul(per_turn)
+    whole_count((total / per - 1e-9).ceil().max(1.0), most)?.checked_mul(per_turn)
 }
 
 /// The knots `levels` of a count of turns, `per_turn` a turn, fitted: the
@@ -403,8 +403,8 @@ fn whole_knots(total: f64, per_turn: usize) -> Option<usize> {
 /// `factor`, one where it has none, and the knots laid again evenly in the
 /// new count, which is rounded up to whole turns, every turn that much
 /// closer. The first and last levels stay. `None` where the new count
-/// would pass the most turns a band holds.
-pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Option<Vec<f64>> {
+/// would pass `most` turns, [`MAX_TURNS`] for all a band holds.
+pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64], most: usize) -> Option<Vec<f64>> {
     let steps = levels.len().saturating_sub(1);
     if steps == 0 || per_turn == 0 {
         return Some(levels.to_vec());
@@ -417,7 +417,7 @@ pub fn retimed(levels: &[f64], per_turn: usize, factor: &[f64]) -> Option<Vec<f6
         count += factor.get(i).copied().unwrap_or(1.0).max(LEAST_FACTOR);
     }
     let total = counts.last().map_or(0.0, |&(_, c)| c);
-    let knots = whole_knots(total, per_turn)?;
+    let knots = whole_knots(total, per_turn, most)?;
     let mut piece = 0;
     let fitted = (0..=knots)
         .map(|k| {
@@ -540,7 +540,7 @@ pub fn fitted(
                 // Neither past the most turns a band holds: the count as it
                 // is was made within it, and one eased to more saves nothing.
                 matches!(
-                    (whole_knots(eased, per), whole_knots(count_f64(asked.len()), per)),
+                    (whole_knots(eased, per, MAX_TURNS), whole_knots(count_f64(asked.len()), per, MAX_TURNS)),
                     (Some(eased), Some(now)) if eased < now
                 )
             };
@@ -641,7 +641,7 @@ mod tests {
     fn retimed_keeps_its_ends_and_closes_up_where_asked() {
         let levels: Vec<f64> = (0..=16).map(|k| k as f64 / 16.0).collect();
         // Untouched, the same knots.
-        let same = retimed(&levels, 8, &[]).unwrap();
+        let same = retimed(&levels, 8, &[], MAX_TURNS).unwrap();
         for (a, b) in same.iter().zip(&levels) {
             assert!((a - b).abs() < 1e-12);
         }
@@ -649,7 +649,7 @@ mod tests {
         // over what was the first.
         let mut factor = vec![1.0; 16];
         factor[..8].fill(2.0);
-        let closer = retimed(&levels, 8, &factor).unwrap();
+        let closer = retimed(&levels, 8, &factor, MAX_TURNS).unwrap();
         assert_eq!(closer.len(), 3 * 8 + 1);
         assert_eq!((closer[0], closer[24]), (0.0, 1.0));
         assert!((closer[16] - 0.5).abs() < 1e-12, "{}", closer[16]);
@@ -662,10 +662,10 @@ mod tests {
     #[test]
     fn retimed_refuses_a_count_past_the_most_turns() {
         let levels = [0.0, 1.0];
-        assert!(retimed(&levels, 1, &[1e6]).is_none());
-        assert!(retimed(&levels, 1, &[f64::INFINITY]).is_none());
-        assert!(retimed(&levels, 4, &[1e6]).is_none());
-        let most = retimed(&levels, 1, &[MAX_TURNS as f64]).unwrap();
+        assert!(retimed(&levels, 1, &[1e6], MAX_TURNS).is_none());
+        assert!(retimed(&levels, 1, &[f64::INFINITY], MAX_TURNS).is_none());
+        assert!(retimed(&levels, 4, &[1e6], MAX_TURNS).is_none());
+        let most = retimed(&levels, 1, &[MAX_TURNS as f64], MAX_TURNS).unwrap();
         assert_eq!(most.len(), MAX_TURNS + 1);
         assert_eq!((most[0], most[MAX_TURNS]), (0.0, 1.0));
     }

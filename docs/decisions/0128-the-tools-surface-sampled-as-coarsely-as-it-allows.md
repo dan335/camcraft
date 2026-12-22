@@ -139,7 +139,10 @@ what may then be missed?
    steeper there and the spiral drawn and laid again, within the same eight
    rounds. A round is kept only if it lowers that measure: the first that
    does not is thrown away and ends them, the count put back as it was and
-   the spiral drawn and laid from it once more. Points that laying takes
+   the spiral drawn and laid from it once more. A round that asks more
+   turns than a band may have (20,000) cannot be drawn, and ends them with
+   the spiral it was asked of: a job is not refused for a round that only
+   the laid spiral asked for. Points that laying takes
    farther off the drawn line are left out of what the count is fitted to,
    as more turns do not bring them back, but not out of the warning: CC228
    is raised from the widest gap over all the laid points, and says whether

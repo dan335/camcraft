@@ -2227,7 +2227,7 @@ mod tests {
     #[test]
     fn a_3d_spiral_too_wide_says_how_wide_and_why() {
         let ran = run_small();
-        let said = |apart: f64, held: f64| {
+        let said = |apart: f64, held: f64, rounds: u32| {
             let report = Spiral3dReport {
                 passes: 1,
                 stepover: 0.8,
@@ -2235,7 +2235,7 @@ mod tests {
                     passes: 1,
                     apart: (0.1, apart),
                     held,
-                    rounds: 8,
+                    rounds,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2250,16 +2250,18 @@ mod tests {
         };
         let closer = "Its turns were drawn closer 8 times and are still that far apart in \
                       places. A smaller stepover leaves less.";
+        let never = "Its turns could not be brought closer together there.";
         let left = "This happens where the tool cannot follow the surface evenly, as at the \
                     bottom of a narrow slot. A smaller stepover does not change it.";
         let wide =
             "The 3D spiral's turns are up to 1.183 mm apart, more than its 0.800 mm stepover.";
         let far = "The 3D spiral's turns are more than 1.600 mm apart in places, and its \
                    stepover is 0.800 mm.";
-        assert_eq!(said(0.808, 0.808), None);
-        assert_eq!(said(1.183, 0.9), Some((wide.into(), closer.into())));
-        assert_eq!(said(1.183, 0.8), Some((wide.into(), left.into())));
-        assert_eq!(said(f64::INFINITY, 0.8), Some((far.into(), left.into())));
+        assert_eq!(said(0.808, 0.808, 8), None);
+        assert_eq!(said(1.183, 0.9, 8), Some((wide.into(), closer.into())));
+        assert_eq!(said(1.183, 0.9, 0), Some((wide.into(), never.into())));
+        assert_eq!(said(1.183, 0.8, 8), Some((wide.into(), left.into())));
+        assert_eq!(said(f64::INFINITY, 0.8, 8), Some((far.into(), left.into())));
     }
 
     /// Two whole spirals, one for each separate piece of ground, are two

@@ -70,7 +70,8 @@ pub(super) fn cut(
     // rounds left of the most there are. A round is kept only where it brings
     // the widest gap asked down; the first that does not ends the rounds, the
     // counts put back as they were before it and the spiral drawn and laid
-    // from them once more. Asked only where it lies, there and a
+    // from them once more. One that asks more turns than a band may have ends
+    // them too, with the spiral it was asked of. Asked only where it lies, there and a
     // revolution back, within what the surface it was drawn on may be out by
     // ([`FLAT_SHARE`]): a point farther off is where laying left the drawn
     // spiral, which no closer turn mends. The drawn spiral's own gaps are
@@ -111,8 +112,6 @@ pub(super) fn cut(
         if !worse && factors.iter().all(Vec::is_empty) {
             break (pieces, apart, found);
         }
-        // Let go before the next is drawn.
-        drop((pieces, points, revolutions, apart, held, drawn));
         if let Some((_, counts)) = before.take().filter(|_| worse) {
             for (s, levels) in solved.iter_mut().zip(counts) {
                 s.turns.levels = levels;
@@ -121,10 +120,20 @@ pub(super) fn cut(
             ended = true;
         } else {
             let counts = solved.iter().map(|s| s.turns.levels.clone()).collect();
+            // A round that asks more turns than a band may have cannot be
+            // drawn: the spiral stays as it is laid, and how wide it is is
+            // said.
+            if within
+                .time("fit", || refit(solved, &factors, params.most_turns))
+                .is_err()
+            {
+                break (pieces, apart, found);
+            }
             before = Some((report.held, counts));
-            within.time("fit", || refit(solved, &factors))?;
             rounds += 1;
         }
+        // Let go before the next is drawn.
+        drop((pieces, points, revolutions, apart, held, drawn));
         params.watch.check()?;
         drawn = within.time("spiral", || {
             draw(&surface, (chain, solved), (&fraction, &sense), params)
@@ -237,7 +246,7 @@ fn drawn_within(
         if factors.iter().all(Vec::is_empty) {
             return Ok((drawn, apart, rounds));
         }
-        timer.time("fit", || refit(solved, &factors))?;
+        timer.time("fit", || refit(solved, &factors, params.most_turns))?;
         // A round that only made it gentler drew nothing closer.
         if wide {
             rounds += 1;
@@ -254,15 +263,27 @@ fn widest(apart: &[f64]) -> f64 {
 }
 
 /// The count of turns of each band `solved` multiplied by its `factors`
-/// ([`gb::retimed`]), where it has any.
-fn refit(solved: &mut [Solved], factors: &[Vec<f64>]) -> Result<(), Refusal> {
-    for (i, (s, factor)) in solved.iter_mut().zip(factors).enumerate() {
+/// ([`gb::retimed`]), where it has any: every band's, or, where one would
+/// have more than `most` turns, none.
+fn refit(solved: &mut [Solved], factors: &[Vec<f64>], most: usize) -> Result<(), Refusal> {
+    let fitted = |(i, (s, factor)): (usize, (&Solved, &Vec<f64>))| {
         if factor.is_empty() {
-            continue;
+            return Ok(None);
         }
+        gb::retimed(&s.turns.levels, s.turns.per_turn.max(1), factor, most)
+            .map(Some)
+            .ok_or(Refusal::TooManyTurns { band: i + 1 })
+    };
+    let levels: Vec<Option<Vec<f64>>> = solved
+        .iter()
+        .zip(factors)
+        .enumerate()
+        .map(fitted)
+        .collect::<Result<_, _>>()?;
+    for (s, levels) in solved.iter_mut().zip(levels) {
+        let Some(levels) = levels else { continue };
         let t = &mut s.turns;
-        t.levels = gb::retimed(&t.levels, t.per_turn.max(1), factor)
-            .ok_or(Refusal::TooManyTurns { band: i + 1 })?;
+        t.levels = levels;
         // Its first and last turns are where they were; those between are
         // not drawn again, and nothing reads them.
         if t.lines.len() > 2 {

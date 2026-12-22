@@ -13,7 +13,7 @@ use crate::trigrid::TriSurface;
 pub const WITHIN: f64 = 0.01;
 
 /// How many turns a band holds at the most.
-pub(super) const MAX_TURNS: usize = 20_000;
+pub const MAX_TURNS: usize = 20_000;
 
 /// Triangles whose smallest angle is less than this, in radians, are not
 /// asked their gradient where a better shaped one is crossed: 20°.

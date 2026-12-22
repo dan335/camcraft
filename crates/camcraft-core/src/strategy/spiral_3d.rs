@@ -123,6 +123,8 @@ pub struct Spiral3dParams {
     pub max_nodes: u32,
     /// The most rounds a spiral's count of turns is made steeper in.
     pub rounds: u32,
+    /// The most turns a band's count is fitted to.
+    pub most_turns: usize,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
 }
@@ -139,6 +141,7 @@ impl Default for Spiral3dParams {
             bottom: f64::NEG_INFINITY,
             max_nodes: 1 << 23,
             rounds: ROUNDS,
+            most_turns: gb::MAX_TURNS,
             watch: Watch::default(),
         }
     }
@@ -285,7 +288,9 @@ impl SpiralFound {
                         u.len(stepover, 3)
                     )
                 },
-                &if self.held > (1.0 + WITHIN) * stepover {
+                &if self.held > (1.0 + WITHIN) * stepover && self.rounds == 0 {
+                    "Its turns could not be brought closer together there.".into()
+                } else if self.held > (1.0 + WITHIN) * stepover {
                     format!(
                         "Its turns were drawn closer {} and are still that far apart in places. \
                          A smaller stepover leaves less.",

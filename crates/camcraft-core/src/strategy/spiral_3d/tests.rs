@@ -945,3 +945,40 @@ fn a_round_that_brings_the_spiral_no_nearer_is_not_kept() {
     assert!(path == stopped, "not the spiral of the one round");
     assert_eq!(report, told);
 }
+
+/// A round the laid spiral asks for that would give a band more turns than
+/// it may have ends the rounds, and refuses nothing: on the dish of
+/// [`the_spiral_as_laid_is_within_the_stepover_of_itself`], whose laid round
+/// adds a turn, a band let have no more than the spiral as drawn was fitted
+/// to is cut as that, the same bit for bit as with no round left for the
+/// laid spiral, and is said to be as wide as it is.
+#[test]
+fn a_laid_round_of_too_many_turns_is_not_made() {
+    let mesh = cap_dish(15.0, 6.0, 8.0, (80, 360));
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(3.0)).unwrap();
+    let cut = |rounds: u32, most_turns: usize| {
+        let p = Spiral3dParams {
+            stepover: 0.6,
+            tolerance: 0.1,
+            bottom: 1.0,
+            rounds,
+            most_turns,
+            ..Default::default()
+        };
+        let (path, report) = spiral_3d_finish(&seat, &square(21.0), &p).unwrap();
+        (path.moves().to_vec(), report)
+    };
+    // As drawn it is fitted in one round, to 42 turns; as laid it asks for
+    // one more of each.
+    let (drawn, told) = cut(1, gb::MAX_TURNS);
+    let turns = told.spirals[0].revolutions;
+    assert!((turns - 42.0).abs() < 1e-6, "{told:?}");
+    let (_, free) = cut(ROUNDS, gb::MAX_TURNS);
+    assert_eq!(free.spirals[0].rounds, 2, "{free:?}");
+    assert!(free.spirals[0].revolutions > turns + 0.5, "{free:?}");
+    let (path, report) = cut(ROUNDS, 42);
+    assert!(path == drawn, "not the spiral as drawn was fitted");
+    assert_eq!(report, told);
+    assert!(report.spirals[0].too_wide(0.6), "{report:?}");
+}

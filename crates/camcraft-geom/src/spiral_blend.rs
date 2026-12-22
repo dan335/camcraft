@@ -89,7 +89,7 @@ pub use spiral::{
     Count, Point, Smoothed, Spiral, chain, chain_of_knots, counted, fraction, rise, smoothed,
     spiral,
 };
-pub use turns::{End, Turns, WITHIN};
+pub use turns::{End, MAX_TURNS, Turns, WITHIN};
 
 /// What is wrong with a band that cannot be blended.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
