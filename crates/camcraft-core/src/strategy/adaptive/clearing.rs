@@ -78,6 +78,15 @@ pub(super) struct Clearing<'a> {
     /// A little inside where the tool may be, off its edges: where the edge
     /// of the free region is material's, not a wall's.
     inner: Region,
+    /// Where the tool may be, three of the clipper's ticks in from its edge:
+    /// what a way is cut to, so that every point of it is where the tool may
+    /// be. A point of a cut goes through three roundings to the nearest tick,
+    /// each moving it up to half a tick's diagonal, 0.71 of a tick: the room's
+    /// edge as it is given to the clipper, that edge moved in, and the cut
+    /// itself: 2.12 ticks at the most. (What a round corner's chords fall
+    /// short by, [`Region::offset`] adds.) Rounded outward, a way's end would
+    /// be where no link may start or end.
+    within: Region,
     /// Where the tool may be, indexed: what every step is held inside,
     /// exactly.
     allowed_index: Indexed,
@@ -375,6 +384,7 @@ impl<'a> Clearing<'a> {
             top: z,
             allowed,
             inner: allowed.offset(-2.0 * p.sliver, p.coarse),
+            within: allowed.offset(-3.0 * TICK, TICK),
             allowed_index: Indexed::of(allowed),
             stock,
             sure: None,
@@ -2156,10 +2166,8 @@ impl<'a> Clearing<'a> {
     /// by `off` cut to the room: where one lies along the room's edge, as round
     /// a strip a slot left that only that edge reaches, it crosses the edge at
     /// every chord and is cut into pieces a few millimetres long, each a pass
-    /// of its own with a link to it (decision 0062). Cut to the room less two
-    /// of the ticks the cut rounds its corners to: along the room's edge a
-    /// corner rounded outward is where the tool may not be, and no link may
-    /// start or end there.
+    /// of its own with a link to it (decision 0062). Cut to the room a few
+    /// ticks in from its edge ([`Clearing::within`]).
     fn ways_round(
         &self,
         material: &Region,
@@ -2169,7 +2177,7 @@ impl<'a> Clearing<'a> {
         // The material on the left of each ring round it.
         let room = material
             .offset(off, self.p.arc)
-            .intersection(&self.allowed.offset(-2.0 * TICK, self.p.arc))?;
+            .intersection(&self.within)?;
         Ok(room
             .rings()
             .iter()
