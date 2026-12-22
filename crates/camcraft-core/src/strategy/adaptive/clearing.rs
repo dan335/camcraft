@@ -43,6 +43,11 @@ const ASKED_RADII: f64 = 0.25;
 /// over though they touch stock: a tool radius of them.
 const DEAD_POINTS: usize = 4;
 
+/// A place is moved up to the stock ([`placed`]) in no more goes than this:
+/// straight at it, one does; at a slant, each leaves one less the slant's
+/// cosine of what there was, under a third at half a right angle.
+const PLACED_MOVES: usize = 8;
+
 /// How many of a ring's first points are looked at for one off the
 /// material, to start the ring from where no stretch along it is split.
 const OFF_CORNERS: usize = 64;
@@ -150,6 +155,10 @@ struct Curve {
     /// How many points on from there are passed over though they touch
     /// stock: those just past a start that cut nothing.
     skip: usize,
+    /// How far off the stock its points may stand from where the tool just
+    /// touches it, each placed there before it is asked ([`placed`]): nought
+    /// for a line the tool ran along, which is exact.
+    loose: f64,
 }
 
 impl Curve {
@@ -162,6 +171,33 @@ impl Curve {
             None => (at - *self.points.get(k.checked_sub(1)?)?).try_normalize(),
         }
     }
+}
+
+/// Where a tool `radius` in radius just touches `stock`, on its edge to
+/// within `near`, moved from `q` along `toward`, a unit vector, or back from
+/// it: never further than `reach`, and `None` where it touches none so near.
+/// It goes each time by as much as the stock then stands off its edge, so it
+/// comes up to the stock and does not go past.
+fn placed(
+    stock: &LevelStock,
+    q: DVec2,
+    toward: DVec2,
+    radius: f64,
+    (near, reach): (f64, f64),
+) -> Option<DVec2> {
+    let mut gone = 0.0;
+    for _ in 0..PLACED_MOVES {
+        let p = q + toward * gone;
+        let off = stock.nearest(p, p, radius + 2.0 * reach, 0.0) - radius;
+        if off.abs() <= near {
+            return Some(p);
+        }
+        gone += off;
+        if gone.abs() > reach {
+            return None;
+        }
+    }
+    None
 }
 
 /// `line` with points put in so none is further than `apart` from the next.
@@ -329,6 +365,47 @@ impl<'a> Clearing<'a> {
         })
     }
 
+    /// The first lines a pass of the level may start along: the edges of where
+    /// the tool stands clear of the stock as the level stands, where they
+    /// touch it. The tool is at `from`, where that is known.
+    fn open(&mut self, from: Option<DVec2>) -> Result<Situation, StrategyError> {
+        let s = self.situation_everywhere()?;
+        let runs = self.runs(&s, from)?;
+        let (main, both) = (self.p.side, self.p.both_ways);
+        let apart = ASKED_RADII * self.p.radius;
+        // The regions are traced from the stock to within `trace`, then
+        // shrunk, simplified and grown, each to within `coarse`, and a corner
+        // of the stock stands out from what it is shrunk and grown back to by
+        // less than the sliver.
+        let loose = self.p.trace + 3.0 * self.p.coarse + self.p.sliver;
+        for run in runs {
+            // Free is on a ring's left, so the stock is on the right
+            // going its way, and on the left going back.
+            let fore = asked_along(&run, apart);
+            let mut back = fore.clone();
+            back.reverse();
+            if main == Side::Right || both {
+                self.curves.push(Curve {
+                    points: fore,
+                    side: Side::Right,
+                    next: 0,
+                    skip: 0,
+                    loose,
+                });
+            }
+            if main == Side::Left || both {
+                self.curves.push(Curve {
+                    points: back,
+                    side: Side::Left,
+                    next: 0,
+                    skip: 0,
+                    loose,
+                });
+            }
+        }
+        Ok(s)
+    }
+
     /// Clear the level, its first pass starting nearest `from`, where the
     /// tool is when it comes to it, if that is known. A pass the tool cannot
     /// come to staying down from the last may rise to it from one of the
@@ -350,39 +427,8 @@ impl<'a> Clearing<'a> {
         // Why the level ended, where it did not end with nothing left.
         let mut ended: Option<LeftWhy> = None;
         let mut ended_at: Option<DVec2> = None;
-        // The level as it stands before anything is cut, as regions: the
-        // edges of where the tool stands clear of the stock, where they touch
-        // it, are the first lines a pass may start along.
-        let mut whole = {
-            let s = self.situation_everywhere()?;
-            let runs = self.runs(&s, from)?;
-            let (main, both) = (self.p.side, self.p.both_ways);
-            let apart = ASKED_RADII * self.p.radius;
-            for run in runs {
-                // Free is on a ring's left, so the stock is on the right
-                // going its way, and on the left going back.
-                let fore = asked_along(&run, apart);
-                let mut back = fore.clone();
-                back.reverse();
-                if main == Side::Right || both {
-                    self.curves.push(Curve {
-                        points: fore,
-                        side: Side::Right,
-                        next: 0,
-                        skip: 0,
-                    });
-                }
-                if main == Side::Left || both {
-                    self.curves.push(Curve {
-                        points: back,
-                        side: Side::Left,
-                        next: 0,
-                        skip: 0,
-                    });
-                }
-            }
-            Some(s)
-        };
+        // The level as it stands before anything is cut, as regions.
+        let mut whole = Some(self.open(from)?);
         loop {
             // The regions drawn before anything was cut serve the first
             // round only.
@@ -717,6 +763,7 @@ impl<'a> Clearing<'a> {
                     side,
                     next: 0,
                     skip: 0,
+                    loose: 0.0,
                 });
             }
         }
@@ -726,7 +773,9 @@ impl<'a> Clearing<'a> {
     /// side: the nearest to `from`, among the lines the tool can stand clear
     /// along ([`Curve`]), of the places where each first touches stock worth
     /// a pass on its side, heading along the stock's edge there
-    /// ([`LevelStock::touching`]); only where `only` says. Each line is
+    /// ([`LevelStock::touching`]); only where `only` says. A point of a line
+    /// the regions gave is moved up to the stock before it is asked
+    /// ([`placed`]). Each line is
     /// asked point by point from where it was last found touching. `None`
     /// where no line touches any.
     ///
@@ -744,6 +793,7 @@ impl<'a> Clearing<'a> {
         let (radius, target) = (self.p.radius, self.p.target);
         let same = self.p.radius * SAME_START_RADII;
         let dead = &self.dead;
+        let (near, allowed) = (self.p.arc, self.allowed);
         let mut best: Option<(f64, Start)> = None;
         // The nearest start passed over as a dead one's, to count where it
         // changed the answer: it changes nothing found.
@@ -751,13 +801,29 @@ impl<'a> Clearing<'a> {
         for curve in &mut self.curves {
             let mut found = None;
             while let Some(&q) = curve.points.get(curve.next) {
+                // A line of the regions says only where a place may be: the
+                // place is where the tool touches the stock itself.
+                let heading = curve.heading(curve.next);
+                let at = match heading {
+                    Some(t) if curve.loose > 0.0 => {
+                        let toward = -curve.side.away(t);
+                        placed(stock, q, toward, radius, (near, curve.loose))
+                            .filter(|p| allowed.contains(*p))
+                    }
+                    _ => Some(q),
+                };
+                let Some(q) = at else {
+                    curve.skip = 0;
+                    curve.next += 1;
+                    continue;
+                };
                 // The way a pass goes from here: along the edge of the
                 // stock that touches the tool, the stock on its side, with
                 // as much of what touches ahead of it as a cut at the load
                 // has in it; and the line's way more than back along it,
                 // so the first place found along a line is where a stretch
                 // of stock begins, not where it ends.
-                let touching = curve.heading(curve.next).and_then(|t| {
+                let touching = heading.and_then(|t| {
                     stock
                         .touching(q, radius, reach, least)
                         .into_iter()
@@ -1206,6 +1272,9 @@ impl<'a> Clearing<'a> {
         // it touches material: off the edge of where it may be, it is the
         // material's.
         let touching = &self.inner;
+        // Where the tool is not known to be, its room's corner, as where the
+        // next pass starts has it.
+        let from = from.or_else(|| self.allowed.bounds().map(|b| b.0));
         // Each ring as a closed polyline, from a corner off the material where
         // it has one, so no stretch along it is split where it starts.
         let loops: Vec<Vec<DVec2>> = s
@@ -3006,3 +3075,7 @@ pub(super) fn stretched(reads: &[Option<(f64, f64)>], resolution: f64) -> Vec<Op
     close(&mut stretch, &mut area, &mut length);
     widths
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests;

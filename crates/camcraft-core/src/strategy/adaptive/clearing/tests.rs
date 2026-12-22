@@ -1,0 +1,177 @@
+//! Where a level's passes start: the lines it opens with, their places put
+//! on the stock itself, and which of them is taken.
+
+use super::super::tests::{R, params, rect};
+use super::*;
+use glam::dvec2;
+
+/// The stock's own place that a place near it is moved to, by the flat side
+/// and the corner of a block 20 mm square, from further off and from nearer.
+#[test]
+fn a_place_near_the_stock_is_moved_to_touch_it() {
+    let level = LevelParams::new(&params(), R);
+    let block = rect(0.0, 0.0, 20.0, 20.0);
+    let stock = level_stock(&block, &rect(-20.0, -20.0, 40.0, 40.0), &level).unwrap();
+    let (near, reach) = (level.arc, 3.0 * level.coarse + level.sliver);
+    let place = |q: DVec2, toward: DVec2| placed(&stock, q, toward, R, (near, reach));
+    let slant = DVec2::from_angle(0.5);
+    let corner = DVec2::from_angle(0.7);
+    // Off the stock, on it, and with the tool over it.
+    for off in [0.0, 0.004, 0.03, 0.8 * reach, -0.004, -0.03] {
+        let side = dvec2(-R - off, 10.0);
+        for (what, q, toward) in [
+            ("a side", side, DVec2::X),
+            ("a side at a slant", side, slant),
+            ("a corner", -corner * (R + off), corner),
+        ] {
+            let p = place(q, toward).unwrap_or_else(|| panic!("{what}, {off} off: nowhere"));
+            // How far the tool's edge then stands off the block.
+            let stands = p.distance(p.clamp(DVec2::ZERO, DVec2::splat(20.0))) - R;
+            assert!(stands.abs() <= near + 1e-6, "{what}, {off} off: {stands}");
+            assert!((p - q).perp_dot(toward).abs() < 1e-9, "{what}, {off} off");
+        }
+    }
+    // Nothing within reach.
+    assert_eq!(place(dvec2(-R - 1.1 * reach, 10.0), DVec2::X), None);
+}
+
+/// Stock only on the far side of a line, the side its passes would not have
+/// it on: a place that stands off the stock, or whose tool is over it, is
+/// moved nowhere, and one that touches it already stays where it is and no
+/// pass starts there. With the stock on its own side, one does.
+#[test]
+fn no_pass_starts_by_stock_on_the_far_side_of_its_line() {
+    let level = LevelParams::new(&params(), R);
+    let block = rect(0.0, 0.0, 20.0, 20.0);
+    let allowed = rect(-20.0, -20.0, 40.0, 40.0);
+    let reach = 3.0 * level.coarse + level.sliver;
+    for off in [0.0, 0.03, -0.03] {
+        // Up beside the block's left side: the stock is on the right.
+        let points = vec![dvec2(-R - off, 8.0), dvec2(-R - off, 12.0)];
+        let stock = level_stock(&block, &allowed, &level).unwrap();
+        let far = placed(&stock, points[0], -DVec2::X, R, (level.arc, reach));
+        let touches = off == 0.0;
+        assert_eq!(far, touches.then_some(points[0]), "{off} off");
+        for (side, starts) in [(Side::Right, true), (Side::Left, false)] {
+            let mut c = Clearing::new(
+                -6.0,
+                &allowed,
+                (
+                    Bits::of(&block, level.pitch),
+                    level_stock(&block, &allowed, &level).unwrap(),
+                ),
+                &level,
+            )
+            .unwrap();
+            c.curves = vec![Curve {
+                points: points.clone(),
+                side,
+                next: 0,
+                skip: 0,
+                loose: reach,
+            }];
+            let start = c.next_start(None, &|_| true);
+            assert_eq!(start.is_some(), starts, "{off} off, {side:?}: {start:?}");
+        }
+    }
+}
+
+/// Two round rooms, one the lower left of the other, where the tool's middle
+/// may be 6 mm from the middle of each, the stock a ring round each room's
+/// wall it touches from 5 mm out: a level up a drafted wall, as it is risen
+/// to.
+fn rooms(p: &LevelParams) -> (Region, Region) {
+    let ring = |c: DVec2, r: f64| disc(c, r, p.arc).unwrap();
+    let mut stock = Vec::new();
+    let mut allowed = Vec::new();
+    for c in ROOMS {
+        let mut hole = ring(c, 5.0 + R).points().to_vec();
+        hole.reverse();
+        stock.extend([ring(c, 6.0 + R), Contour::new(hole).unwrap()]);
+        allowed.push(ring(c, 6.0));
+    }
+    (Region::new(allowed), Region::new(stock))
+}
+
+const ROOMS: [DVec2; 2] = [dvec2(16.0, 16.0), dvec2(44.0, 20.0)];
+
+/// The level of [`rooms`], ready to clear.
+fn clearing<'a>(allowed: &'a Region, stock: &Region, p: &'a LevelParams) -> Clearing<'a> {
+    let exact = level_stock(stock, allowed, p).unwrap();
+    Clearing::new(-6.0, allowed, (Bits::of(stock, p.pitch), exact), p).unwrap()
+}
+
+/// A level is started in the room the tool is in, by the stock nearest it,
+/// and risen to from there, however finely the regions its first lines come
+/// from are drawn: every place along those lines is put on the stock itself.
+/// Asked where the regions had them, few or none touched it, and which did,
+/// by a few thousandths, said which room came first.
+#[test]
+fn a_level_starts_by_the_tool_however_its_regions_are_drawn() {
+    let shipped = LevelParams::new(&params(), R);
+    for trace in [shipped.trace, shipped.swept_arc, shipped.arc] {
+        let mut p = shipped.clone();
+        p.trace = trace;
+        let (allowed, stock) = rooms(&p);
+        for (room, c) in ROOMS.into_iter().enumerate() {
+            let from = c + DVec2::from_angle(1.0) * 4.0;
+            let what = format!("drawn to {trace}, in room {room}");
+            let mut level = clearing(&allowed, &stock, &p);
+            level.open(Some(from)).unwrap();
+            assert_eq!(level.curves.len(), 2, "{what}");
+            for line in &level.curves {
+                for (k, &q) in line.points.iter().enumerate() {
+                    let toward = -line.side.away(line.heading(k).unwrap());
+                    let at = placed(&level.stock, q, toward, R, (p.arc, line.loose));
+                    assert!(at.is_some(), "{what}: {q} touches nothing");
+                }
+            }
+            let start = level.next_start(Some(from), &|_| true).unwrap();
+            // The stock is a millimetre from it, and a line is asked at its
+            // corners and a quarter of the tool's radius apart.
+            let most = 1.0f64.hypot(0.5 * R * ASKED_RADII) + 0.05;
+            assert!(start.at.distance(from) < most, "{what}: {start:?}");
+
+            let approach = Approach {
+                arrivals: vec![Arrival {
+                    at: from,
+                    after: (0, 0),
+                }],
+                areas: None,
+                level: 1,
+            };
+            let mut level = clearing(&allowed, &stock, &p);
+            level.run(Some(from), approach).unwrap();
+            let first = level.passes.first().unwrap();
+            assert!(
+                matches!(first.arrive, Arrive::Rise { .. }),
+                "{what}: {:?}",
+                first.arrive
+            );
+        }
+    }
+}
+
+/// Where nothing says where the tool is, a level is started nearest its
+/// room's lower left corner: a line that touches all the way round is opened
+/// there, and it is the place taken, whichever line is asked first.
+#[test]
+fn a_level_come_to_from_nowhere_starts_by_its_lower_left_corner() {
+    let p = LevelParams::new(&params(), R);
+    let (allowed, stock) = rooms(&p);
+    let corner = allowed.bounds().unwrap().0;
+    let starts = [false, true].map(|turned| {
+        let mut level = clearing(&allowed, &stock, &p);
+        level.open(None).unwrap();
+        assert_eq!(level.curves.len(), 2);
+        if turned {
+            level.curves.reverse();
+        }
+        level.next_start(None, &|_| true).unwrap()
+    });
+    assert_eq!(starts[0], starts[1]);
+    // The place on the stock's rings nearest the corner.
+    let nearest = ROOMS[0] + (corner - ROOMS[0]).normalize() * 5.0;
+    let off = starts[0].at.distance(nearest);
+    assert!(off < 0.5 * R * ASKED_RADII + 0.05, "{off}: {starts:?}");
+}

@@ -3,7 +3,7 @@ use camcraft_geom::engagement::engaged;
 use glam::dvec2;
 
 /// A 6 mm tool at a tenth of its width, climbing with a clockwise spindle.
-fn params() -> AdaptiveParams {
+pub(super) fn params() -> AdaptiveParams {
     AdaptiveParams {
         stepdown: 6.0,
         optimal_load: 0.6,
@@ -45,7 +45,7 @@ fn params() -> AdaptiveParams {
     }
 }
 
-const R: f64 = 3.0;
+pub(super) const R: f64 = 3.0;
 
 /// One level cleared on its own, from nowhere in particular.
 fn clear_level(
@@ -68,7 +68,7 @@ fn clear_level(
     )
 }
 
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
+pub(super) fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
     Region::rectangle(dvec2(x0, y0), dvec2(x1, y1))
 }
 
