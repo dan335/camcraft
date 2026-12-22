@@ -173,6 +173,60 @@ fn a_level_come_to_from_nowhere_starts_by_its_lower_left_corner() {
     assert!(off < 0.5 * R * ASKED_RADII + 0.05, "{off}: {starts:?}");
 }
 
+/// A pass that comes at a slant to the edge of where the tool may be, stock
+/// on its inner side, turns and goes on along the edge, though each way away
+/// from the stock leaves the room: it takes more there than the load, and
+/// less than the limit.
+#[test]
+fn a_pass_that_meets_the_edge_of_its_room_goes_on_along_it() {
+    let level = LevelParams::new(&params(), R);
+    let (load, limit) = (level.band().0, level.wide(level.limit));
+    let slant = 20f64.to_radians();
+    // The tool's middle stays at or above y = 0. The stock's lower side comes
+    // down at a slant, a load over the way to the origin, then lies level,
+    // where the tool on the room's edge cuts half as much again.
+    let low = R - 1.5 * load;
+    let side = |x: f64| (R - load) / slant.cos() + x * slant.tan();
+    let kink = (low - side(0.0)) / slant.tan();
+    let stock = Region::union_of(&[Contour::new(vec![
+        dvec2(-30.0, low),
+        dvec2(kink, low),
+        dvec2(14.0, side(14.0)),
+        dvec2(14.0, 25.0),
+        dvec2(-30.0, 25.0),
+    ])
+    .unwrap()])
+    .unwrap();
+    let allowed = rect(-40.0, 0.0, 40.0, 40.0);
+    let mut c = clearing(&allowed, &stock, &level);
+    let heading = -DVec2::from_angle(slant);
+    let start = -heading * 12.0;
+    let (points, _, _) = c.pass(start, heading, Side::Right, false).unwrap();
+    // From where it meets the edge, near the origin, to near the stock's end.
+    let along: Vec<f64> = points
+        .iter()
+        .take_while(|q| q.y < 5.0)
+        .filter(|q| q.y < 0.05)
+        .map(|q| q.x)
+        .collect();
+    let (from, to) = (along[0], along[along.len() - 1]);
+    eprintln!(
+        "along the edge from {from:.2} to {to:.2}, by {} points",
+        along.len()
+    );
+    assert!(from.abs() < 3.0, "it came to the edge at {from}");
+    assert!(
+        to < -20.0,
+        "it left the edge at {to}, the stock going on to -30"
+    );
+    assert!(
+        along.windows(2).all(|w| w[0] - w[1] < 3.0 && w[0] >= w[1]),
+        "it went along it off and on"
+    );
+    assert!(points.iter().all(|q| q.y >= -1e-9), "it left its room");
+    assert!(1.5 * load < limit);
+}
+
 /// Asking the stock about every place along the lines a level opens with,
 /// before each pass, changes no pass: they are the same to the bit as where
 /// nobody asked.

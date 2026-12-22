@@ -122,9 +122,20 @@ pub(super) struct Tried {
     pub(super) spent: bool,
 }
 
+/// Why a heading is no way to go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum No {
+    /// It would leave where the tool may be.
+    LeftRoom,
+    /// It would cut mostly the wrong way.
+    WrongWay,
+}
+
 /// The step from `at`, heading along `heading`, `length` long, turned toward or
 /// away from the material on `side` until its engagement is as asked; `None`
-/// where every way would overload the tool or leave where it may be. Each
+/// where every way would overload the tool or leave where it may be, which
+/// are not the same: a heading that leaves says nothing of the load to
+/// either side of it. Each
 /// way tried is asked once, where it would end, which arcs of the tool's
 /// edge stand in stock ([`LevelStock::arcs`]), the stock cut as far as `at`. What
 /// it ran into is said in `tried`, afresh.
@@ -163,14 +174,14 @@ fn choose_seen(
         f(&mut t);
         seen.set(t);
     };
-    // Turned `t` toward the material: the step, and its engagement, or `None`
-    // where it would leave where the tool may be, or cut mostly the wrong way.
-    let try_heading = |t: f64| -> Option<Step> {
+    // Turned `t` toward the material: the step, and its engagement, or why it
+    // is no way to go on.
+    let try_heading = |t: f64| -> Result<Step, No> {
         let dir = DVec2::from_angle(side.toward() * t).rotate(heading);
         let next = at + dir * length;
         if !w.allowed.contains_segment(at, next) {
             note(&|t| t.left_room = true);
-            return None;
+            return Err(No::LeftRoom);
         }
         // The half of the tool's edge ahead of it going that way: the half
         // behind is in what the step itself sweeps.
@@ -203,12 +214,12 @@ fn choose_seen(
         // halves are even.
         if against > with + WRONG_WAY && against > p.air && !lenient {
             note(&|t| t.wrong_way += 1);
-            return None;
+            return Err(No::WrongWay);
         }
         if most > p.wide(p.limit) {
             note(&|t| t.over_limit = true);
         }
-        Some(Step {
+        Ok(Step {
             at: next,
             heading: dir,
             turn: t,
@@ -219,7 +230,7 @@ fn choose_seen(
         })
     };
     // Each heading tried, timed.
-    let mut eval = |t: f64| -> Option<Step> {
+    let mut eval = |t: f64| -> Result<Step, No> {
         let began = std::time::Instant::now();
         let step = try_heading(t);
         let mut clock = w.tries.get();
@@ -227,58 +238,138 @@ fn choose_seen(
         w.tries.set(clock);
         step
     };
-    let load = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.load);
-    let most = |s: &Option<Step>| s.as_ref().map_or(f64::INFINITY, |s| s.most);
     // Each arc the steering held, carried over as the width a side cut that
     // arc deep takes: a plain side cut is steered as it was.
     let band = p.band();
     let (target, under, over) = band;
     let limit = p.wide(p.limit);
-    let straight = eval(0.0);
-    let g0 = load(&straight);
+    let can_take = |s: &Step| s.most <= limit || lenient;
+    let straight = match eval(0.0) {
+        Err(No::LeftRoom) => {
+            // Straight on leaves where the tool may be, which says nothing of
+            // how much it would take: a way on may be to either side. Of the
+            // best to each, the one whose load is nearest the target.
+            let away = turned_away(None, &mut eval, band, &can_take, &note, seen);
+            let toward = turned_toward(None, &mut eval, band, &can_take, &note, seen);
+            let off = |s: &Step| (s.load - target).abs();
+            return match (away, toward) {
+                (Some(a), Some(b)) => Some(if off(&b) < off(&a) { b } else { a }),
+                (a, b) => a.or(b),
+            };
+        }
+        found => found.ok(),
+    };
+    let g0 = straight.as_ref().map_or(f64::INFINITY, |s| s.load);
     if g0 >= under && g0 <= over {
         return straight;
     }
-    // The bracket: `lo` under the target, `hi` over it.
-    let (lo, hi) = if g0 < target {
-        let most = eval(MAX_TURN);
-        if load(&most) <= over {
-            // Not enough even turned hard in: take what there is.
-            note(&|t| t.turned_most = most.is_some());
-            return most;
-        }
-        ((0.0, straight), (MAX_TURN, most))
+    if g0 < target {
+        turned_toward(straight, &mut eval, band, &can_take, &note, seen)
     } else {
-        let away = eval(-MAX_TURN);
-        let ga = load(&away);
-        if ga >= under {
-            // Too much even turned hard away: further, back the way it came if
-            // need be, to anything the tool can take.
-            if most(&away) <= limit || (lenient && ga.is_finite()) {
-                note(&|t| t.over_target = ga > over);
-                return away;
-            }
-            for t in HARDER_AWAY {
-                let s = eval(t);
-                let g = load(&s);
-                if g < under {
-                    note(&|t| t.harder_away = true);
-                    return bisect((t, s), (-MAX_TURN, away), &mut eval, band, seen);
-                }
-                if most(&s) <= limit || (lenient && g.is_finite()) {
-                    note(&|t| {
-                        t.harder_away = true;
-                        t.over_target = g > over;
-                    });
-                    return s;
-                }
-            }
-            return None;
+        turned_away(straight, &mut eval, band, &can_take, &note, seen)
+    }
+}
+
+/// The best of the headings turned toward the stock, up to the most a
+/// step turns: `straight` the step straight on, under the target, or none
+/// where that leaves where the tool may be.
+fn turned_toward(
+    straight: Option<Step>,
+    eval: &mut impl FnMut(f64) -> Result<Step, No>,
+    band: (f64, f64, f64),
+    can_take: &impl Fn(&Step) -> bool,
+    note: &impl Fn(&dyn Fn(&mut Tried)),
+    seen: &std::cell::Cell<Tried>,
+) -> Option<Step> {
+    let over = band.2;
+    let most = eval(MAX_TURN).ok();
+    if most.as_ref().is_some_and(|s| s.load <= over) {
+        // Not enough even turned hard in: take what there is.
+        note(&|t| t.turned_most = true);
+        return most;
+    }
+    if straight.is_some() {
+        return bisect((0.0, straight), (MAX_TURN, most), eval, band, seen);
+    }
+    // Too much turned hard in, and out of the room straight on.
+    inward((MAX_TURN, most?), 0.0, eval, band, seen).filter(|s| can_take(s))
+}
+
+/// The best of the headings turned away from the stock: `straight` the
+/// step straight on, over the target, or none where that is no way to go on.
+fn turned_away(
+    straight: Option<Step>,
+    eval: &mut impl FnMut(f64) -> Result<Step, No>,
+    band: (f64, f64, f64),
+    can_take: &impl Fn(&Step) -> bool,
+    note: &impl Fn(&dyn Fn(&mut Tried)),
+    seen: &std::cell::Cell<Tried>,
+) -> Option<Step> {
+    let (_, under, over) = band;
+    let away = match eval(-MAX_TURN) {
+        Ok(s) if s.load < under => {
+            return bisect((-MAX_TURN, Some(s)), (0.0, straight), eval, band, seen);
         }
-        ((-MAX_TURN, away), (0.0, straight))
+        // Too much even turned hard away: further, back the way it came if
+        // need be, to anything the tool can take.
+        Ok(s) if can_take(&s) => {
+            note(&|t| t.over_target = s.load > over);
+            return Some(s);
+        }
+        Ok(s) => Some(s),
+        // The way there is less far round than that, if there is one.
+        Err(No::LeftRoom) => {
+            if let Some(s) = straight
+                && let Some(found) = inward((0.0, s), -MAX_TURN, eval, band, seen)
+                && can_take(&found)
+            {
+                note(&|t| t.over_target = found.load > over);
+                return Some(found);
+            }
+            None
+        }
+        Err(No::WrongWay) => None,
     };
-    lo.1.as_ref()?;
-    bisect(lo, hi, &mut eval, band, seen)
+    for t in HARDER_AWAY {
+        let Ok(s) = eval(t) else { continue };
+        if s.load < under {
+            note(&|t| t.harder_away = true);
+            return bisect((t, Some(s)), (-MAX_TURN, away), eval, band, seen);
+        }
+        if can_take(&s) {
+            note(&|t| {
+                t.harder_away = true;
+                t.over_target = s.load > over;
+            });
+            return Some(s);
+        }
+    }
+    None
+}
+
+/// Between `hi`, a heading that stays where the tool may be and is over the
+/// target, and `out`, one that leaves it: a step whose engagement is within
+/// reach of the target where there is one, else the nearest to `out` found
+/// that stays, which takes the least.
+fn inward(
+    hi: (f64, Step),
+    out: f64,
+    eval: &mut impl FnMut(f64) -> Result<Step, No>,
+    band: (f64, f64, f64),
+    seen: &std::cell::Cell<Tried>,
+) -> Option<Step> {
+    let (_, under, over) = band;
+    let (mut hi, mut out) = (hi, out);
+    for _ in 0..SEARCH_ITERATIONS {
+        let t = 0.5 * (hi.0 + out);
+        match eval(t) {
+            Err(_) => out = t,
+            Ok(s) if s.load > over => hi = (t, s),
+            Ok(s) if s.load >= under => return Some(s),
+            Ok(s) => return bisect((t, Some(s)), (hi.0, Some(hi.1)), eval, band, seen),
+        }
+    }
+    Some(hi.1)
 }
 
 /// Refine between `lo`, under the target, and `hi`, over it (or not a way at
@@ -287,7 +378,7 @@ fn choose_seen(
 fn bisect(
     lo: (f64, Option<Step>),
     hi: (f64, Option<Step>),
-    eval: &mut impl FnMut(f64) -> Option<Step>,
+    eval: &mut impl FnMut(f64) -> Result<Step, No>,
     (target, under, over): (f64, f64, f64),
     seen: &std::cell::Cell<Tried>,
 ) -> Option<Step> {
@@ -303,7 +394,7 @@ fn bisect(
             0.5
         };
         let t = lo.0 + (hi.0 - lo.0) * f;
-        let s = eval(t);
+        let s = eval(t).ok();
         let g = load(&s);
         if g >= under && g <= over {
             return s;
