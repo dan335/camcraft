@@ -214,6 +214,16 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
   X-3.92 Y-19.72, where main's slopes down 0.62 mm over 0.09 mm. Safe (nothing is cut too deep), but not as it should be:
   laying should follow the drawn line across a floor narrower than its own
   steps, not wander off it.
+- **How many rounds a 3D Spiral keeps can turn on a rounding.** The spiral is
+  drawn again with closer turns while that brings the widest gap down, and
+  the first round that does not ends it. A trial that moved where a level
+  move of the tool enters the part by a billionth of a millimetre changed
+  which round that was: on two-layouts' finish 5 rounds were kept where it
+  is 3 today, and the widest gap was 1.216 mm where it is 1.472, at a
+  0.8 mm stepover. The dish's spiral moved too, not yet shown to be for the
+  same reason. The same job still gives the same program every time; but a
+  small change to the program or the part can change the turns, and today's
+  choice is not always the better one. No fix is chosen.
 
 ## Found 2026-12-19 with tabs on the layout, for later
 
