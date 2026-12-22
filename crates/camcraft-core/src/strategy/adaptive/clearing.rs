@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::time::Instant;
 
 use camcraft_geom::arc::turn;
-use camcraft_geom::contour::simplify;
+use camcraft_geom::contour::{TICK, simplify};
 use camcraft_geom::mesh::distance_to_segment;
 use camcraft_geom::timer::Clock;
 
@@ -2156,7 +2156,10 @@ impl<'a> Clearing<'a> {
     /// by `off` cut to the room: where one lies along the room's edge, as round
     /// a strip a slot left that only that edge reaches, it crosses the edge at
     /// every chord and is cut into pieces a few millimetres long, each a pass
-    /// of its own with a link to it (decision 0062).
+    /// of its own with a link to it (decision 0062). Cut to the room less two
+    /// of the ticks the cut rounds its corners to: along the room's edge a
+    /// corner rounded outward is where the tool may not be, and no link may
+    /// start or end there.
     fn ways_round(
         &self,
         material: &Region,
@@ -2166,7 +2169,7 @@ impl<'a> Clearing<'a> {
         // The material on the left of each ring round it.
         let room = material
             .offset(off, self.p.arc)
-            .intersection(self.allowed)?;
+            .intersection(&self.allowed.offset(-2.0 * TICK, self.p.arc))?;
         Ok(room
             .rings()
             .iter()

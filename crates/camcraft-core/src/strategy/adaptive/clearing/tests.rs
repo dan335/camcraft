@@ -387,3 +387,31 @@ fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
         assert!(length <= 80.0, "{length}");
     }
 }
+
+/// A strip that only the edge of where the tool may be reaches is taken along
+/// that edge, whichever way it runs: every place of the way is one the tool
+/// may be at, so a link can start and end there.
+#[test]
+fn a_way_along_the_edge_of_the_tools_room_stays_in_it() {
+    let p = LevelParams::new(&params(), R);
+    for turn in 0..40 {
+        let along = DVec2::from_angle(0.013 + 0.157 * f64::from(turn));
+        let block = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            let at = |x: f64, y: f64| along * x + along.perp() * y;
+            Region::new(vec![
+                Contour::new(vec![at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)]).unwrap(),
+            ])
+        };
+        let allowed = block(-10.0, -10.0, 10.0, 0.0);
+        let strip = block(-6.0, R - 0.4, 6.0, R + 1.0);
+        let level = clearing(&allowed, &strip, &p);
+        let ways = level.ways_round(&strip, R - 0.2, Side::Right).unwrap();
+        assert!(!ways.is_empty(), "turned {along}");
+        for leg in ways.iter().flat_map(|way| way.windows(2)) {
+            assert!(
+                allowed.contains_segment(leg[0], leg[1]),
+                "turned {along}: {leg:?}"
+            );
+        }
+    }
+}
