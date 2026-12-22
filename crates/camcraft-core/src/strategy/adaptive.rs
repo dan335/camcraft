@@ -101,7 +101,6 @@ mod stock;
 mod tiles;
 mod way;
 
-use bits::Bits;
 use clearing::Clearing;
 use feed::FromCut;
 pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
@@ -882,11 +881,7 @@ fn worked_slabs(
             region,
             {
                 let stock = level_stock(&here, region, level)?;
-                (
-                    Bits::of(&here, level.pitch),
-                    (known && level.feed_from_cut).then(|| stock.clone()),
-                    stock,
-                )
+                ((known && level.feed_from_cut).then(|| stock.clone()), stock)
             },
             level,
             None,
@@ -1574,19 +1569,11 @@ fn clear_flat(
     (cutter, p): (&Cutter, &LevelParams),
     approach: Approach,
 ) -> Result<LevelCut, StrategyError> {
-    let mut stock = Bits::of(standing, p.pitch);
     let mut exact = level_stock(standing, allowed, p)?;
     // Fed from the cut, the stock as it may stand too, where what stands as
     // it starts is known: less only what the levels below are sure to cut
     // (decision 0070).
     let mut may = (p.feed_from_cut && known).then(|| exact.clone());
-    let sweep = |bits: &mut Bits, line: &[DVec2], wide: f64| {
-        for leg in line.windows(2) {
-            if let &[a, b] = leg {
-                bits.clear_swept(a, b, wide);
-            }
-        }
-    };
     let sweep_exact = |stock: &mut LevelStock, line: &[DVec2], wide: f64| {
         if let &[only] = line {
             stock.sweep(only, only, wide);
@@ -1604,7 +1591,6 @@ fn clear_flat(
             continue;
         }
         cut.swept(|line| {
-            sweep(&mut stock, line, wide);
             sweep_exact(&mut exact, line, wide);
             Ok(())
         })?;
@@ -1626,16 +1612,13 @@ fn clear_flat(
             if let Some(may) = &mut may {
                 may.sweep_round(c, r, wide, p.arc);
             }
-            if let Some(d) = round_swept(c, r, wide, p.arc)? {
-                stock.clear_region(&d);
-            }
         }
     }
     // Where the tool is when it comes to it: where the level below ended.
     Clearing::cut_level(
         (f, top),
         allowed,
-        (stock, may, exact),
+        (may, exact),
         p,
         last_end(below),
         approach,
@@ -2010,27 +1993,6 @@ fn disc(centre: DVec2, radius: f64, tolerance: f64) -> Option<Contour> {
     )
 }
 
-/// Within what a tool `wide` in radius sweeps going once round the circle `r`
-/// in radius about `centre`, as a region: the disc of `r + wide`, drawn with
-/// its corners on its circle, less, where `r` is more than `wide`, the core
-/// the ring stands round, drawn round a circle `tolerance` larger so its
-/// chords stand outside the core. `None` where it sweeps nothing.
-fn round_swept(
-    centre: DVec2,
-    r: f64,
-    wide: f64,
-    tolerance: f64,
-) -> Result<Option<Region>, StrategyError> {
-    let Some(outer) = disc(centre, r + wide, tolerance) else {
-        return Ok(None);
-    };
-    let outer = Region::union_of(&[outer])?;
-    match disc(centre, r - wide + tolerance, tolerance).filter(|_| r > wide) {
-        Some(core) => Ok(Some(outer.difference(&Region::union_of(&[core])?)?)),
-        None => Ok(Some(outer)),
-    }
-}
-
 /// Show `cut`'s passes, at its level, to `watch` ([`Watch::show`]).
 fn show_level(watch: &Watch, cut: Option<&LevelCut>) {
     let Some(cut) = cut.filter(|_| watch.showing()) else {
@@ -2118,6 +2080,8 @@ struct LevelParams {
     thin: f64,
     /// Arc tolerance for the regions derived from the model.
     arc: f64,
+    /// How far a region drawn from the stock may be from it.
+    trace: f64,
     /// Arc tolerance for what the tool has swept: coarser, as the material is
     /// only ever measured against it, and a finer one makes every region after
     /// it slower to work with.
@@ -2165,8 +2129,6 @@ struct LevelParams {
     meters: Meters,
     /// The side of a cell of the stock's bits, in millimetres.
     pitch: f64,
-    /// How far a region traced from the bits may be from them.
-    trace: f64,
     /// Moves shorter than this are read together for the width they take
     /// along themselves.
     joined: f64,
@@ -2308,7 +2270,6 @@ impl LevelParams {
             .max(radius / MOST_RADIUS_CELLS);
         Self {
             pitch,
-            trace: 0.5 * pitch,
             joined: (p.tolerance * SWEPT_ARC_TOLERANCES).max(JOINED_CELLS * pitch),
             radius,
             load: p.optimal_load.min(2.0 * radius),
@@ -2324,6 +2285,7 @@ impl LevelParams {
             sliver: (p.tolerance * SLIVER_TOLERANCES).max(SLIVER_CELLS * pitch),
             thin: p.tolerance * SLIVER_TOLERANCES,
             arc: p.tolerance * ARC_TOLERANCES,
+            trace: p.tolerance * ARC_TOLERANCES,
             swept_arc: p.tolerance * SWEPT_ARC_TOLERANCES,
             smoothing: p.smoothing.unwrap_or(0.0).max(0.0),
             coarse: (p.tolerance * COARSE_TOLERANCES).max(radius * COARSE_RADII),

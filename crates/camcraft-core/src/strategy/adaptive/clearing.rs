@@ -10,7 +10,6 @@ use camcraft_geom::contour::simplify;
 use camcraft_geom::mesh::distance_to_segment;
 use camcraft_geom::timer::Clock;
 
-use super::bits::Bits;
 use super::clock;
 use super::steer::{Sight, Tried, choose, inside_by};
 use super::stock::LevelStock;
@@ -85,8 +84,6 @@ pub(super) struct Clearing<'a> {
     /// The stock still standing, exactly: cut as each step is taken, and
     /// asked which arcs of the tool's edge stand in it.
     stock: LevelStock,
-    /// The stock still standing, as rows of bits: cut as each step is taken.
-    bits: Bits,
     /// Fed from the cut, the stock as it may stand, exactly: the stock as
     /// the level began, less only the moves the path is sure to keep, each
     /// pass and the way down to it, not the ways it stays down by, which a
@@ -264,13 +261,13 @@ impl<'a> Clearing<'a> {
     pub(super) fn cut_level(
         (z, top): (f64, f64),
         allowed: &Region,
-        (stock, sure, exact): (Bits, Option<LevelStock>, LevelStock),
+        (sure, stock): (Option<LevelStock>, LevelStock),
         p: &LevelParams,
         from: Option<DVec2>,
         approach: Approach,
     ) -> Result<LevelCut, StrategyError> {
         let began = Instant::now();
-        let mut c = Clearing::new(z, allowed, (stock, exact), p)?;
+        let mut c = Clearing::new(z, allowed, stock, p)?;
         c.sure = sure.filter(|_| p.feed_from_cut);
         c.top = top;
         c.clocked(|c| &mut c.setup, began);
@@ -327,12 +324,9 @@ impl<'a> Clearing<'a> {
     fn new(
         z: f64,
         allowed: &'a Region,
-        (mut bits, stock): (Bits, LevelStock),
+        stock: LevelStock,
         p: &'a LevelParams,
     ) -> Result<Self, StrategyError> {
-        // What the tool cannot reach from where it may be, it never touches.
-        let reach = allowed.offset(p.radius, p.arc);
-        bits.keep_within(&reach);
         Ok(Self {
             p,
             z,
@@ -341,7 +335,6 @@ impl<'a> Clearing<'a> {
             inner: allowed.offset(-2.0 * p.sliver, p.coarse),
             allowed_index: Indexed::of(allowed),
             stock,
-            bits,
             sure: None,
             curves: Vec::new(),
             ways: None,
@@ -373,7 +366,7 @@ impl<'a> Clearing<'a> {
         let runs = self.runs(&s, from)?;
         let (main, both) = (self.p.side, self.p.both_ways);
         let apart = ASKED_RADII * self.p.radius;
-        // The regions are traced from the stock to within `trace`, then
+        // The regions are drawn from the stock to within `trace`, then
         // shrunk, simplified and grown, each to within `coarse`, and a corner
         // of the stock stands out from what it is shrunk and grown back to by
         // less than the sliver.
@@ -574,7 +567,7 @@ impl<'a> Clearing<'a> {
         // how wide at its widest, where, and why it was left. A piece no
         // thicker than the stock to leave on the part's sides is the finish's
         // to take, and is told apart.
-        let left = self.stock().offset(-self.p.sliver, self.p.coarse);
+        let left = self.stock()?.offset(-self.p.sliver, self.p.coarse);
         let (mut widest, mut within): (Option<(DVec2, f64)>, (u64, f64)) = (None, (0, 0.0));
         self.left = 0.0;
         for piece in left.pieces() {
@@ -1180,13 +1173,13 @@ impl<'a> Clearing<'a> {
         self.hit(Guard::StandOffSkipped, skipped, skipped_at);
     }
 
-    /// The level as it stands, as regions: the stock traced from the bits,
+    /// The level as it stands, as regions: the stock itself,
     /// what of it is worth a pass, and where the tool stands clear of that.
     /// Whole-level work, asked as the level begins and where no line the
     /// tool has stood clear along touches stock any more.
     fn situation_everywhere(&mut self) -> Result<Situation, StrategyError> {
         let began = Instant::now();
-        let uncut = self.stock();
+        let uncut = self.stock()?;
         // Shrunk, so slivers a rounding error wide are not passes.
         let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
         // A radius clear of the material, grown back by what it was shrunk:
@@ -1197,13 +1190,6 @@ impl<'a> Clearing<'a> {
         let free = self.allowed.difference(&grown)?;
         self.clocked(|c| &mut c.everywhere, began);
         Ok(Situation { remaining, free })
-    }
-
-    /// Take `cut` out of the stock.
-    fn cut_out(&mut self, cut: &Region) {
-        #[allow(clippy::cast_precision_loss)]
-        let area = self.bits.clear_region(cut) as f64 * self.bits.cell_area();
-        self.taken += area;
     }
 
     /// Take what the tool sweeps along `way` out of the stock, exactly.
@@ -1224,7 +1210,6 @@ impl<'a> Clearing<'a> {
         let area = self.area_along(a, b);
         let began = Instant::now();
         self.stock.sweep(a, b, self.p.radius);
-        self.bits.clear_swept(a, b, self.p.radius);
         self.clocked(|c| &mut c.sweep, began);
         self.taken += area;
         area
@@ -1239,13 +1224,44 @@ impl<'a> Clearing<'a> {
         area
     }
 
-    /// The stock still standing, as a region traced from the bits: for what
-    /// asks regions of it between passes.
-    fn stock(&self) -> Region {
-        if self.bits.count() == 0 {
-            return Region::default();
+    /// The stock still standing, as a region ([`LevelStock::region`]): for
+    /// what asks regions of it between passes.
+    fn stock(&self) -> Result<Region, StrategyError> {
+        Ok(self.stock.region(self.p.trace)?)
+    }
+
+    /// The stock still standing about `at`, as a region, in a window grown
+    /// until the piece of it that `keep` picks, and the margin about that
+    /// piece, are inside it, or the window holds the whole of the stock: the
+    /// window as a box, and what of the stock is in it. `keep` is told the
+    /// stock in the window and gives the box of what it wants.
+    fn stock_about(
+        &self,
+        at: DVec2,
+        margin: f64,
+        keep: impl Fn(&Region) -> Result<Option<(DVec2, DVec2)>, StrategyError>,
+    ) -> Result<Region, StrategyError> {
+        let (lo, hi) = self.stock.bounds();
+        let mut half = 2.0 * margin;
+        loop {
+            let (a, b) = (at - DVec2::splat(half), at + DVec2::splat(half));
+            let whole = a.x <= lo.x && a.y <= lo.y && b.x >= hi.x && b.y >= hi.y;
+            let here = self.stock.region_in(a.max(lo), b.min(hi), self.p.arc)?;
+            if whole {
+                return Ok(here);
+            }
+            match keep(&here)? {
+                Some((p, q))
+                    if p.x - margin >= a.x.max(lo.x)
+                        && p.y - margin >= a.y.max(lo.y)
+                        && q.x + margin <= b.x.min(hi.x)
+                        && q.y + margin <= b.y.min(hi.y) =>
+                {
+                    return Ok(here);
+                }
+                _ => half *= 2.0,
+            }
         }
-        self.bits.region(self.p.trace)
     }
 
     /// Take what the tool sweeps along `line`, moves the path is sure to
@@ -1635,9 +1651,6 @@ impl<'a> Clearing<'a> {
             let start = centre - side.away(heading) * r;
             // What its last turn, level at the depth, sweeps: the disc, or the
             // ring round a core where it is wider than the tool.
-            if let Some(d) = round_swept(centre, r, self.p.radius, self.p.arc)? {
-                self.cut_out(&d);
-            }
             self.stock.sweep_round(centre, r, self.p.radius, self.p.arc);
             if let Some(sure) = &mut self.sure {
                 sure.sweep_round(centre, r, self.p.radius, self.p.arc);
@@ -1687,11 +1700,6 @@ impl<'a> Clearing<'a> {
             return Ok(None);
         };
         let heading = (next - start).try_normalize().unwrap_or(DVec2::X);
-        self.cut_out(&Region::around_polylines(
-            std::slice::from_ref(&way),
-            self.p.radius,
-            self.p.swept_arc,
-        ));
         self.cut_way(&way);
         self.sure_cut(&way);
         Ok(Some(Entry {
@@ -1852,7 +1860,6 @@ impl<'a> Clearing<'a> {
         let Some(&start) = way.first() else {
             return Ok(None);
         };
-        self.cut_out(&sweep);
         self.cut_way(&way);
         self.sure_cut(&way);
         // Along it from where the ramp ends, its first point.
@@ -1897,18 +1904,25 @@ impl<'a> Clearing<'a> {
         side: Side,
     ) -> Result<Vec<Pass>, StrategyError> {
         let (r, load) = (self.p.radius, self.p.load);
-        let uncut = self.stock();
-        let remaining = uncut.offset(-self.p.sliver, self.p.coarse);
         // The piece about `at`: the one it is in, or nearest, within the
         // tool's reach.
-        let Some(piece) = remaining
-            .pieces()
-            .into_iter()
-            .map(|piece| (piece.depth_at(at), piece))
-            .filter(|(d, _)| *d > -2.0 * r)
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, piece)| piece)
-        else {
+        let piece_about = |remaining: &Region| {
+            remaining
+                .pieces()
+                .into_iter()
+                .map(|piece| (piece.depth_at(at), piece))
+                .filter(|(d, _)| *d > -2.0 * r)
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, piece)| piece)
+        };
+        // Asked of a window about it, as all a way round it comes to, and
+        // what it may touch of other pieces, is within two radii of it.
+        let shrunk = |uncut: &Region| uncut.offset(-self.p.sliver, self.p.coarse);
+        let uncut = self.stock_about(at, 4.0 * r, |here| {
+            Ok(piece_about(&shrunk(here)).and_then(|piece| piece.bounds()))
+        })?;
+        let remaining = shrunk(&uncut);
+        let Some(piece) = piece_about(&remaining) else {
             return Ok(Vec::new());
         };
         if self.holds_the_tool(&piece) {
@@ -1997,7 +2011,6 @@ impl<'a> Clearing<'a> {
                     _ => Arrive::Link,
                 };
                 let widths = self.widths_along(&taken);
-                self.cut_out(&swept);
                 self.sure_cut(&taken);
                 material = material.difference(&swept)?;
                 from = taken.last().copied().or(from);
@@ -2386,20 +2399,6 @@ impl<'a> Clearing<'a> {
                     if tried.left_room { " left_room" } else { "" },
                     if parted { " PARTED" } else { "" },
                 );
-                if std::env::var_os("CAMCRAFT_TRIAL_WALK_PICTURES").is_some()
-                    && (parted || points.len() <= 3)
-                {
-                    eprintln!(
-                        "{}",
-                        self.bits.picture(
-                            chosen.at,
-                            chosen.heading,
-                            self.p.radius,
-                            1.5 * self.p.radius,
-                            61
-                        )
-                    );
-                }
             }
             g.largest = g.largest.max(chosen.engagement);
             // Fed from the cut, the chip along the move: the most of what is
@@ -2423,17 +2422,8 @@ impl<'a> Clearing<'a> {
                 g.hit(Guard::Orbits, 1, Some(chosen.at.extend(self.z)));
                 if clock::told_walk() {
                     eprintln!(
-                        "walk z {:.3} orbit closed at {:.4} {:.4}\n{}",
-                        self.z,
-                        chosen.at.x,
-                        chosen.at.y,
-                        self.bits.picture(
-                            chosen.at,
-                            chosen.heading,
-                            self.p.radius,
-                            1.5 * self.p.radius,
-                            61
-                        )
+                        "walk z {:.3} orbit closed at {:.4} {:.4}",
+                        self.z, chosen.at.x, chosen.at.y,
                     );
                 }
                 break;

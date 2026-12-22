@@ -56,10 +56,7 @@ fn no_pass_starts_by_stock_on_the_far_side_of_its_line() {
             let mut c = Clearing::new(
                 -6.0,
                 &allowed,
-                (
-                    Bits::of(&block, level.pitch),
-                    level_stock(&block, &allowed, &level).unwrap(),
-                ),
+                level_stock(&block, &allowed, &level).unwrap(),
                 &level,
             )
             .unwrap();
@@ -98,7 +95,7 @@ const ROOMS: [DVec2; 2] = [dvec2(16.0, 16.0), dvec2(44.0, 20.0)];
 /// The level of [`rooms`], ready to clear.
 fn clearing<'a>(allowed: &'a Region, stock: &Region, p: &'a LevelParams) -> Clearing<'a> {
     let exact = level_stock(stock, allowed, p).unwrap();
-    Clearing::new(-6.0, allowed, (Bits::of(stock, p.pitch), exact), p).unwrap()
+    Clearing::new(-6.0, allowed, exact, p).unwrap()
 }
 
 /// A level is started in the room the tool is in, by the stock nearest it,

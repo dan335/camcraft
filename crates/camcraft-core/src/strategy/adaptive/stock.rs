@@ -36,6 +36,20 @@ use super::bits::Bits;
 /// A bucket is a square of two to this power cells a side.
 const BUCKET: u32 = 3;
 
+/// A tile of the stock as a region is a square of two to this power cells a
+/// side: a whole number of words of a row of cells.
+const TILE: u32 = 9;
+
+/// The stock in a tile as a region, brought up to date only when asked
+/// ([`LevelStock::region_in`]).
+#[derive(Debug, Clone, Default)]
+struct Tile {
+    /// The stock in it but for the moves `pending`: none until first asked.
+    region: Option<Region>,
+    /// The moves that changed a cell near it since it was last asked.
+    pending: Vec<u32>,
+}
+
 /// The edge of a sweep, to this share of its radius, counts as outside it:
 /// the circle ahead of a tool is the edge of what it has swept, and is where
 /// it cuts (as [`camcraft_geom::engagement::engaged`] counts a trail's).
@@ -194,7 +208,7 @@ pub(super) struct LevelStock {
     mixed: Bits,
     /// The level's region as it began.
     region: Indexed,
-    /// Every move that touched a cell not empty.
+    /// Every move that changed a cell.
     moves: Vec<Move>,
     /// Each bucket's place in `near`, one more than it: nought for none.
     slots: Vec<u32>,
@@ -205,6 +219,10 @@ pub(super) struct LevelStock {
     whole: Region,
     /// Mixed cells a question found hold no stock, not yet made empty.
     settled: std::cell::RefCell<Settled>,
+    /// The stock as a region, in tiles, each brought up to date only when
+    /// asked, and how many tiles across.
+    tiles: std::cell::RefCell<Vec<Tile>>,
+    tiles_across: usize,
 }
 
 /// The rows of a grid of cells `h` on a side from `lo` (`inv` is one over
@@ -534,6 +552,8 @@ impl LevelStock {
         let mixed = full.blank();
         let across = (full.nx >> BUCKET) + 1;
         let up = (full.ny >> BUCKET) + 1;
+        let tiles_across = (full.nx >> TILE) + 1;
+        let tiles_up = (full.ny >> TILE) + 1;
         // A cell the edge crosses is mixed, whichever side its middle is.
         let mut stock = Self {
             slots: vec![0; across * up],
@@ -541,6 +561,8 @@ impl LevelStock {
             near: Vec::new(),
             settled: std::cell::RefCell::default(),
             whole: region.clone(),
+            tiles: std::cell::RefCell::new(vec![Tile::default(); tiles_across * tiles_up]),
+            tiles_across,
             region: Indexed::of(region),
             moves: Vec::new(),
             mixed,
@@ -556,11 +578,6 @@ impl LevelStock {
     /// A cell's side.
     pub(super) fn pitch(&self) -> f64 {
         self.full.h
-    }
-
-    /// A cell's area.
-    pub(super) fn cell_area(&self) -> f64 {
-        self.full.h * self.full.h
     }
 
     /// Make mixed each cell the edge `a`–`b` of the region crosses, taking
@@ -660,6 +677,7 @@ impl LevelStock {
 
     /// Whether `p` is in the stock, asked of what bounds it near: the
     /// region's edge, where it comes near, and each sweep.
+    #[cfg(test)]
     fn exactly(&self, p: DVec2, near: Option<&Near>) -> bool {
         let Some(near) = near else {
             return true;
@@ -681,6 +699,7 @@ impl LevelStock {
     }
 
     /// Whether stock stands at `p`.
+    #[cfg(test)]
     pub(super) fn stands(&self, p: DVec2) -> bool {
         if !((p - self.full.lo) * self.full.inv).is_finite() {
             return false;
@@ -757,7 +776,9 @@ impl LevelStock {
                 }
             }
         });
-        if noted {
+        // Kept where it changed a cell: in the buckets of the cells its edge
+        // crosses, and in each tile it reaches, for the stock as a region.
+        if noted || swept.full > 0 || swept.mixed > 0 {
             let inside = r * (1.0 - EDGE);
             self.moves.push(Move {
                 a,
@@ -765,6 +786,14 @@ impl LevelStock {
                 r,
                 inside2: inside * inside,
             });
+            let reach = DVec2::splat(r);
+            let tiles = self.tiles_over(a.min(b) - reach, a.max(b) + reach);
+            let mut held = self.tiles.borrow_mut();
+            for k in tiles {
+                if let Some(t) = held.get_mut(k) {
+                    t.pending.push(id);
+                }
+            }
         }
         swept
     }
@@ -1306,31 +1335,116 @@ impl LevelStock {
     }
 
     /// The stock within the box from `lo` to `hi`, as a region: the region
-    /// it was less what every move that reaches the box swept, each drawn
-    /// within its sweep by no more than `arc` and two ticks, so more than
-    /// stands by no more than that, never less.
+    /// it was less what every move swept, each drawn within its sweep by no
+    /// more than `arc` and two ticks, so more than stands by no more than
+    /// that, never less. Asked of the tiles the box touches, each brought up
+    /// to date with the moves that changed a cell near it since it was last
+    /// asked: a tile nobody asks costs nothing, and one with no cell that is
+    /// not empty is none at once.
     pub(super) fn region_in(&self, lo: DVec2, hi: DVec2, arc: f64) -> Result<Region, RegionError> {
-        let here = self.whole.intersection(&Region::rectangle(lo, hi))?;
-        if here.is_empty() {
-            return Ok(here);
+        let box_ = Region::rectangle(lo, hi);
+        let mut pieces = Vec::new();
+        for k in self.tiles_over(lo, hi) {
+            let here = self.tile_region(k, arc)?;
+            if !here.is_empty() {
+                pieces.push(here.intersection(&box_)?);
+            }
         }
-        let ids: Vec<u32> = self
-            .moves
-            .iter()
-            .zip(0u32..)
-            .filter(|(m, _)| {
-                let (a, b) = (
-                    m.a.min(m.b) - DVec2::splat(m.r),
-                    m.a.max(m.b) + DVec2::splat(m.r),
-                );
-                a.x <= hi.x && a.y <= hi.y && b.x >= lo.x && b.y >= lo.y
+        Region::union_all(&pieces)
+    }
+
+    /// The whole of the stock as a region ([`LevelStock::region_in`]).
+    pub(super) fn region(&self, arc: f64) -> Result<Region, RegionError> {
+        let n = self.tiles.borrow().len();
+        let mut pieces = Vec::new();
+        for k in 0..n {
+            let here = self.tile_region(k, arc)?;
+            if !here.is_empty() {
+                pieces.push(here);
+            }
+        }
+        Region::union_all(&pieces)
+    }
+
+    /// The box the cells cover: its lower and upper corner.
+    pub(super) fn bounds(&self) -> (DVec2, DVec2) {
+        let (lo, h) = (self.full.lo, self.full.h);
+        (
+            lo,
+            lo + DVec2::new(real_of(self.full.nx), real_of(self.full.ny)) * h,
+        )
+    }
+
+    /// The tiles the box from `lo` to `hi` overlaps, each its place in
+    /// `tiles`.
+    fn tiles_over(&self, lo: DVec2, hi: DVec2) -> Vec<usize> {
+        let (nx, ny) = (self.full.nx, self.full.ny);
+        if nx == 0 || ny == 0 || !(lo.is_finite() && hi.is_finite()) || hi.x < lo.x || hi.y < lo.y {
+            return Vec::new();
+        }
+        // The cell, held to the grid, and its tile.
+        let tile = |c: i64, n: usize| usize::try_from(c.max(0)).unwrap_or(0).min(n - 1) >> TILE;
+        let ((i0, j0), (i1, j1)) = (self.cell_of(lo), self.cell_of(hi));
+        let across = self.tiles_across;
+        (tile(j0, ny)..=tile(j1, ny))
+            .flat_map(|tj| (tile(i0, nx)..=tile(i1, nx)).map(move |ti| tj * across + ti))
+            .collect()
+    }
+
+    /// Whether any cell of tile `k` is not empty.
+    fn tile_has_stock(&self, k: usize) -> bool {
+        let across = self.tiles_across.max(1);
+        let (ti, tj) = (k % across, k / across);
+        let words = 1usize << (TILE - 6);
+        let stride = self.full.stride;
+        let (w0, w1) = ((ti * words).min(stride), ((ti + 1) * words).min(stride));
+        let (j0, j1) = (
+            (tj << TILE).min(self.full.ny),
+            ((tj + 1) << TILE).min(self.full.ny),
+        );
+        (j0..j1).any(|j| {
+            (w0..w1).any(|w| {
+                let at = j * stride + w;
+                self.full.words.get(at).is_some_and(|x| *x != 0)
+                    || self.mixed.words.get(at).is_some_and(|x| *x != 0)
             })
-            .map(|(_, id)| id)
-            .collect();
-        if ids.is_empty() {
-            return Ok(here);
+        })
+    }
+
+    /// The stock in tile `k` as a region, brought up to date: the region as
+    /// it began within the tile, less what the moves noted in it swept
+    /// since it was last asked ([`LevelStock::swept`]).
+    fn tile_region(&self, k: usize, arc: f64) -> Result<Region, RegionError> {
+        if !self.tile_has_stock(k) {
+            if let Some(t) = self.tiles.borrow_mut().get_mut(k) {
+                t.region = Some(Region::default());
+                t.pending = Vec::new();
+            }
+            return Ok(Region::default());
         }
-        here.difference(&self.swept(&ids, arc)?)
+        let (old, pending) = match self.tiles.borrow_mut().get_mut(k) {
+            Some(t) => (t.region.take(), std::mem::take(&mut t.pending)),
+            None => return Ok(Region::default()),
+        };
+        let mut region = match old {
+            Some(r) => r,
+            None => {
+                let across = self.tiles_across.max(1);
+                let h = self.full.h;
+                let lo = self.full.lo
+                    + DVec2::new(real_of((k % across) << TILE), real_of((k / across) << TILE)) * h;
+                let side = real_of(1 << TILE) * h;
+                self.whole
+                    .intersection(&Region::rectangle(lo, lo + DVec2::splat(side)))?
+            }
+        };
+        if !pending.is_empty() && !region.is_empty() {
+            region = region.difference(&self.swept(&pending, arc)?)?;
+        }
+        if let Some(t) = self.tiles.borrow_mut().get_mut(k) {
+            t.region = Some(region.clone());
+        }
+        Ok(region)
     }
 
     /// What the moves `ids`, in the order they were made, swept, as a region
@@ -1384,6 +1498,7 @@ impl LevelStock {
     /// The cells whose middles are in stock, as bits: the full ones, and
     /// each mixed one whose middle is, asked exactly.
     #[allow(clippy::cast_precision_loss)]
+    #[cfg(test)]
     pub(super) fn middles(&self) -> Bits {
         let mut bits = self.full.clone();
         let stride = self.full.stride;
@@ -1405,16 +1520,15 @@ impl LevelStock {
     }
 
     /// How many cells are full, and how many mixed.
+    #[cfg(test)]
     pub(super) fn cells(&self) -> (u64, u64) {
-        (self.full.count(), self.mixed.count())
-    }
-
-    /// How many moves it holds, and how many places in its buckets' lists.
-    pub(super) fn held(&self) -> (usize, usize) {
-        (
-            self.moves.len(),
-            self.near.iter().map(|n| n.moves.len()).sum(),
-        )
+        let count = |b: &Bits| {
+            b.words
+                .iter()
+                .map(|w| u64::from(w.count_ones()))
+                .sum::<u64>()
+        };
+        (count(&self.full), count(&self.mixed))
     }
 }
 
@@ -2243,6 +2357,63 @@ mod tests {
         assert_eq!(af, nf);
         assert_eq!(amx + emptied, nmx);
         assert!(emptied > 0, "no cell was made empty, so nothing was tested");
+    }
+
+    #[test]
+    fn the_stock_as_a_region_is_the_region_less_the_sweeps() {
+        // Cells so small the L is several tiles across, asked part way and
+        // at the end, so tiles are brought up to date more than once.
+        let (h, r, arc) = (0.02, 2.0, 0.002);
+        let region = l_region();
+        let mut seed = 31;
+        let (paths, moves) = trails(&mut seed);
+        let mut stock = LevelStock::of(&region, h);
+        assert!(
+            stock.tiles.borrow().len() >= 6,
+            "{} tiles",
+            stock.tiles.borrow().len()
+        );
+        let half = moves.len() / 2;
+        for &(a, b) in &moves[..half] {
+            stock.sweep(a, b, r);
+        }
+        let early = stock.region(arc).unwrap();
+        let window = (DVec2::new(4.0, 3.0), DVec2::new(19.0, 14.0));
+        let early_window = stock.region_in(window.0, window.1, arc).unwrap();
+        for &(a, b) in &moves[half..] {
+            stock.sweep(a, b, r);
+        }
+        let whole = stock.region(arc).unwrap();
+        let part = stock.region_in(window.0, window.1, arc).unwrap();
+        assert!(early.area() > whole.area() && whole.area() > 50.0);
+        assert!(early_window.area() >= part.area());
+        // At points not within the arc of an edge, as the stock stands.
+        let (mut near_edge, mut asked) = (0, 0);
+        for _ in 0..20_000 {
+            let p = DVec2::new(next(&mut seed) * 34.0 - 2.0, next(&mut seed) * 29.0 - 2.0);
+            let stands_now = stands(&region, &paths, r, p);
+            // How near the edge of a sweep it is: the region's own edges
+            // are drawn as they are, a sweep's within the arc.
+            let edge = paths
+                .iter()
+                .flat_map(|t| t.windows(2))
+                .map(|w| (segment_distance2(p, w[0], w[1]).sqrt() - r).abs())
+                .fold(f64::INFINITY, f64::min);
+            if edge < 2.0 * arc + 1e-3 {
+                near_edge += 1;
+                continue;
+            }
+            asked += 1;
+            assert_eq!(whole.contains(p), stands_now, "at {p}");
+            let in_window =
+                p.x > window.0.x && p.y > window.0.y && p.x < window.1.x && p.y < window.1.y;
+            assert_eq!(
+                part.contains(p),
+                stands_now && in_window,
+                "at {p} in the window"
+            );
+        }
+        assert!(asked > 15_000, "{asked} asked, {near_edge} near an edge");
     }
 
     #[test]
