@@ -2496,8 +2496,11 @@ impl<'a> Clearing<'a> {
             );
         }
         self.taken = 0.0;
-        // Where the tool stands as the pass starts is cut.
+        // Where the tool stands as the pass starts is cut; and how the stock
+        // stood before, and as each point was come to, to go back to.
+        let before = self.stock.hold();
         self.cut_swept(start, start);
+        let mut stood = vec![self.stock.swept_so_far()];
         let mut points = vec![start];
         let mut leads: Vec<Option<f64>> = vec![None];
         let mut reads: Vec<Option<(f64, f64)>> = vec![None];
@@ -2758,6 +2761,7 @@ impl<'a> Clearing<'a> {
             points.push(at);
             leads.push(lead);
             reads.push(Some((area, length)));
+            stood.push(self.stock.swept_so_far());
             behind = true;
             orbit.mark(at);
             gone += step;
@@ -2830,9 +2834,10 @@ impl<'a> Clearing<'a> {
         points.truncate(last_cut + 1);
         leads.truncate(last_cut + 1);
         reads.truncate(last_cut + 1);
-        // What the path keeps is out of the stock as it may stand; the steps
-        // cut off swept the stock all the same, and it may still stand
-        // anywhere they swept, so those are not taken out of it.
+        // What the path does not keep is not cut: the stock goes back to how it
+        // stood where the pass now ends, or, given up whole, as it began.
+        let kept = stood.get(last_cut).filter(|_| points.len() >= 2);
+        self.stock.rewind(kept.copied().unwrap_or(before));
         if points.len() >= 2 {
             self.sure_cut(&points);
         }

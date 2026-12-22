@@ -614,3 +614,38 @@ fn a_pass_that_ends_rubbing_keeps_the_last_move_that_took_stock() {
         assert!(left <= p.sliver * p.longest, "{long} long: {left} mm2 left");
     }
 }
+
+/// What a level counts as cut is what the passes it keeps cut, to the cell:
+/// not what a pass went over and gave up, past where it ends or as one
+/// that is no pass. Between posts, where many are cut back and some dropped.
+#[test]
+fn a_level_counts_as_cut_only_what_its_passes_cut() {
+    let mut p = params();
+    p.optimal_load = 1.5;
+    let p = LevelParams::new(&p, R);
+    let posts: Vec<Region> = (0..9)
+        .map(|k| {
+            let (x, y) = (11.0 * f64::from(k % 3), 11.0 * f64::from(k / 3));
+            rect(x, y, x + 4.0, y + 4.0)
+        })
+        .collect();
+    let posts = Region::union_all(&posts).unwrap();
+    let allowed = rect(-12.0, -12.0, 38.0, 38.0)
+        .difference(&posts.offset(R, 1e-3))
+        .unwrap();
+    let block = rect(-6.0, -6.0, 32.0, 32.0);
+    let mut c = clearing(&allowed, &block, &p);
+    c.run(None, Approach::default()).unwrap();
+    assert!(c.passes.len() > 20 && c.helixes.is_empty());
+    let mut cut = level_stock(&block, &allowed, &p).unwrap();
+    for pass in &c.passes {
+        cut.sweep(pass.points[0], pass.points[0], R);
+        for leg in pass.points.windows(2) {
+            cut.sweep(leg[0], leg[1], R);
+        }
+    }
+    assert_eq!(c.stock.cells(), cut.cells());
+    let (told, left) = (c.stock().unwrap(), cut.region(p.trace).unwrap());
+    let apart = told.difference(&left).unwrap().area() + left.difference(&told).unwrap().area();
+    assert!(apart < 1e-3, "{apart} mm2 apart");
+}

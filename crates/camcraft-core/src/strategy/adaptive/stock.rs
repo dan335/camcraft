@@ -91,6 +91,24 @@ struct Near {
     moves: Vec<u32>,
 }
 
+/// What the moves since [`LevelStock::hold`] changed of the cells and their
+/// buckets, in order, so they can be put back ([`LevelStock::rewind`]).
+#[derive(Debug, Clone, Default)]
+struct Held {
+    /// How many moves had been swept when it was begun.
+    from: usize,
+    /// How many of each of the lists below there were as each move since
+    /// came: of `words`, of `noted` and of `made`.
+    before: Vec<(usize, usize, usize)>,
+    /// Each word of the cells a move changed: its place, and the full cells
+    /// and the mixed ones in it before.
+    words: Vec<(usize, u64, u64)>,
+    /// Each bucket a move was noted in, its place in `slots`.
+    noted: Vec<usize>,
+    /// Each bucket made for a move, its place in `slots`.
+    made: Vec<usize>,
+}
+
 /// A cell's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Cell {
@@ -225,6 +243,8 @@ pub(super) struct LevelStock {
     moves: Vec<Move>,
     /// Each bucket's place in `near`, one more than it: nought for none.
     slots: Vec<u32>,
+    /// What the moves since it was last held changed: none until it is.
+    held: Option<Held>,
     /// Buckets across.
     across: usize,
     near: Vec<Near>,
@@ -570,6 +590,7 @@ impl LevelStock {
         // A cell the edge crosses is mixed, whichever side its middle is.
         let mut stock = Self {
             slots: vec![0; across * up],
+            held: None,
             across,
             near: Vec::new(),
             settled: std::cell::RefCell::default(),
@@ -643,6 +664,9 @@ impl LevelStock {
         let at = j * self.across + i;
         let slot = self.slots.get(at).copied().unwrap_or(0);
         let k = if slot == 0 {
+            if let Some(held) = &mut self.held {
+                held.made.push(at);
+            }
             self.near.push(Near::default());
             if let Some(s) = self.slots.get_mut(at) {
                 *s = self.near.len() as u32;
@@ -778,6 +802,8 @@ impl LevelStock {
             self.full.ny,
         );
         let id = u32::try_from(self.moves.len()).unwrap_or(u32::MAX);
+        let counts = |h: &Held| (h.words.len(), h.noted.len(), h.made.len());
+        let before = self.held.as_ref().map(counts);
         let mut noted = false;
         stadium_rows(grid, a, b, r, |j, (o0, o1), (i0, i1)| {
             if i0 < i1 {
@@ -793,6 +819,9 @@ impl LevelStock {
         // crosses, and in each tile it reaches, for the stock as a region.
         if noted || swept.full > 0 || swept.mixed > 0 {
             let inside = r * (1.0 - EDGE);
+            if let (Some(held), Some(before)) = (&mut self.held, before) {
+                held.before.push(before);
+            }
             self.moves.push(Move {
                 a,
                 b,
@@ -809,6 +838,96 @@ impl LevelStock {
             }
         }
         swept
+    }
+
+    /// Hold the stock as it stands: how many moves have changed it. What is
+    /// swept from here on can be put back ([`LevelStock::rewind`]), and what
+    /// was before cannot any more.
+    pub(super) fn hold(&mut self) -> usize {
+        self.held = Some(Held {
+            from: self.moves.len(),
+            ..Held::default()
+        });
+        self.moves.len()
+    }
+
+    /// How many moves have changed the stock.
+    pub(super) fn swept_so_far(&self) -> usize {
+        self.moves.len()
+    }
+
+    /// Put the stock back to how it stood after its first `k` moves, no fewer
+    /// than when it was last held ([`LevelStock::hold`]): every question it is
+    /// asked is answered as if the moves since had never been swept.
+    pub(super) fn rewind(&mut self, k: usize) {
+        let Some(mut held) = self.held.take() else {
+            return;
+        };
+        let k = k.max(held.from);
+        let since = k - held.from;
+        if let Some(&(words, noted, made)) = held.before.get(since) {
+            // The latest change first, so each word ends as it was before them
+            // all.
+            for (at, full, mixed) in held.words.drain(words..).rev() {
+                if let Some(w) = self.full.words.get_mut(at) {
+                    *w = full;
+                }
+                if let Some(w) = self.mixed.words.get_mut(at) {
+                    *w = mixed;
+                }
+            }
+            for at in held.noted.drain(noted..) {
+                self.forget(at, k);
+            }
+            // Made in order, so the last made is the last there is.
+            for at in held.made.drain(made..).rev() {
+                self.near.pop();
+                if let Some(slot) = self.slots.get_mut(at) {
+                    *slot = 0;
+                }
+            }
+            held.before.truncate(since);
+        }
+        self.held = Some(held);
+        self.settled.get_mut().shapes.clear();
+        self.moves.truncate(k);
+        for tile in self.tiles.get_mut() {
+            let had = tile.moves.len();
+            while tile.moves.last().is_some_and(|&id| id as usize >= k) {
+                tile.moves.pop();
+            }
+            let kept = tile.moves.len();
+            if kept < had {
+                tile.now = None;
+                if tile
+                    .region
+                    .as_ref()
+                    .is_some_and(|&(_, done, _)| done > kept)
+                {
+                    tile.region = None;
+                }
+            }
+        }
+    }
+
+    /// Take the moves from the `k`th on off the bucket at `at` in `slots`, and
+    /// forget which of its cells were found to hold no stock, as one of them
+    /// may have emptied it.
+    fn forget(&mut self, at: usize, k: usize) {
+        let slot = self.slots.get(at).copied().unwrap_or(0) as usize;
+        if let Some(near) = slot.checked_sub(1).and_then(|n| self.near.get_mut(n)) {
+            while near.moves.last().is_some_and(|&id| id as usize >= k) {
+                near.moves.pop();
+            }
+        }
+        let (i, j) = ((at % self.across) << BUCKET, (at / self.across) << BUCKET);
+        let cells = low(1 << BUCKET) << (i % 64);
+        let found = &mut self.settled.get_mut().found;
+        for row in j..j + (1 << BUCKET) {
+            if let Some(f) = found.get_mut(row * self.full.stride + i / 64) {
+                *f &= !cells;
+            }
+        }
     }
 
     /// Each word of a row that holds any of the cells `i0..i1`, with the
@@ -832,6 +951,12 @@ impl LevelStock {
                 self.full.words.get_mut(base + w),
                 self.mixed.words.get_mut(base + w),
             ) {
+                if (*f | *x) & m == 0 {
+                    continue;
+                }
+                if let Some(held) = &mut self.held {
+                    held.words.push((base + w, *f, *x));
+                }
                 swept.full += u64::from((*f & m).count_ones());
                 swept.mixed += u64::from((*x & m).count_ones());
                 *f &= !m;
@@ -860,18 +985,27 @@ impl LevelStock {
                 continue;
             }
             any = true;
-            swept.touched += u64::from((*f & m).count_ones());
-            *x |= *f & m;
-            *f &= !m;
+            if *f & m != 0 {
+                if let Some(held) = &mut self.held {
+                    held.words.push((base + w, *f, *x));
+                }
+                swept.touched += u64::from((*f & m).count_ones());
+                *x |= *f & m;
+                *f &= !m;
+            }
             // Each bucket with one of them, once.
             let span = (1usize << BUCKET) - 1;
             while stands != 0 {
                 let k = stands.trailing_zeros() as usize;
                 let from = k & !span;
                 stands &= !(low(1 << BUCKET) << from);
-                let near = self.near_mut((w * 64 + from) >> BUCKET, j >> BUCKET);
+                let (i, j) = ((w * 64 + from) >> BUCKET, j >> BUCKET);
+                let near = self.near_mut(i, j);
                 if near.moves.last() != Some(&id) {
                     near.moves.push(id);
+                    if let Some(held) = &mut self.held {
+                        held.noted.push(j * self.across + i);
+                    }
                 }
             }
         }
@@ -2376,6 +2510,95 @@ mod tests {
             found_empty > 0,
             "no cell was found empty, so nothing was tested"
         );
+    }
+
+    #[test]
+    fn put_back_the_stock_is_as_if_the_moves_since_were_never_swept() {
+        // Runs of moves swept, asked about, put back to some point of the run
+        // and gone on from: every answer, to the bit, how near, the arcs, the
+        // area a move takes, the cells and the stock as a region, is what a
+        // stock cut by the moves kept alone gives.
+        let (h, r, arc) = (0.11, 2.0, 0.001);
+        let region = l_region();
+        let mut seed = 77;
+        let point = |seed: &mut u64| DVec2::new(next(seed) * 34.0 - 2.0, next(seed) * 29.0 - 2.0);
+        let asks: Vec<(DVec2, DVec2)> = (0..80)
+            .map(|k| {
+                let a = point(&mut seed);
+                let to = DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 3.0);
+                (a, if k % 3 == 0 { a } else { a + to })
+            })
+            .collect();
+        let answers = |s: &LevelStock, at: &[(DVec2, DVec2)]| -> Vec<String> {
+            asks.iter()
+                .chain(at)
+                .map(|&(a, b)| {
+                    format!(
+                        "{:?} {:?} {:?} {:?}",
+                        s.nearest(a, b, 1.5, 0.0).to_bits(),
+                        s.arcs(a, r, None),
+                        s.arcs(b, r + 0.005, Some(DVec2::X)),
+                        s.area_along(a, b, r, 4.0).to_bits(),
+                    )
+                })
+                .collect()
+        };
+        let mut stock = LevelStock::of(&region, h);
+        let mut kept: Vec<(DVec2, DVec2)> = Vec::new();
+        let (mut put_back, mut emptied) = (0, 0);
+        for round in 0..60 {
+            // A pass: some moves end to end, asked about as each is swept.
+            let began = stock.hold();
+            let mut at = point(&mut seed);
+            let mut ends = vec![began];
+            let mut moves = Vec::new();
+            for _ in 0..12 {
+                let b = at + DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 2.5);
+                let swept = stock.sweep(at, b, r);
+                emptied += swept.full + swept.mixed;
+                moves.push((at, b));
+                ends.push(stock.swept_so_far());
+                stock.nearest(at, b, 1.5, 0.0);
+                stock.arcs(b, r, None);
+                at = b;
+            }
+            if round % 7 == 0 {
+                stock.region(arc).unwrap();
+            }
+            // Kept whole, in part, or not at all.
+            let n = match round % 4 {
+                0 => moves.len(),
+                1 => 0,
+                _ => 1 + (round * 5) % 11,
+            };
+            stock.rewind(ends[n]);
+            put_back += moves.len() - n;
+            kept.extend(&moves[..n]);
+            let mut only = LevelStock::of(&region, h);
+            for &(a, b) in &kept {
+                only.sweep(a, b, r);
+            }
+            assert_eq!(
+                answers(&stock, &moves),
+                answers(&only, &moves),
+                "round {round}"
+            );
+            assert_eq!(stock.cells(), only.cells(), "round {round}");
+            assert_eq!(stock.swept_so_far(), only.swept_so_far(), "round {round}");
+            if round % 5 == 0 || round == 59 {
+                assert_eq!(
+                    format!("{:?}", stock.region(arc).unwrap()),
+                    format!("{:?}", only.region(arc).unwrap()),
+                    "the region after round {round}"
+                );
+            }
+        }
+        assert!(
+            put_back > 200 && kept.len() > 200,
+            "{put_back} {}",
+            kept.len()
+        );
+        assert!(emptied > 0);
     }
 
     #[test]
