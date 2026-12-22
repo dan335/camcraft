@@ -66,6 +66,14 @@ pub struct PlungeWatch {
     read: Plunges,
 }
 
+/// Where move `i` of `moves` starts, and the move, where it goes straight down
+/// other than at a rapid.
+fn straight_down(moves: &[Move], i: usize) -> Option<(DVec3, &Move)> {
+    let (m, from) = (moves.get(i)?, moves.get(i.checked_sub(1)?)?.to);
+    (m.role != MoveRole::Rapid && steep(from.z - m.to.z, m.flat_length(from), PLUNGE_RATIO))
+        .then_some((from, m))
+}
+
 impl PlungeWatch {
     /// A watch for an operation cutting with `spec`, as `tool`, where `spec`
     /// says it does not cut at its centre: none for a tool that cuts there,
@@ -78,18 +86,19 @@ impl PlungeWatch {
         })
     }
 
+    /// Whether it looks at the material before move `i` of `moves`: only where
+    /// it goes straight down.
+    pub(crate) fn looks(&self, moves: &[Move], i: usize) -> bool {
+        straight_down(moves, i).is_some()
+    }
+
     /// Move `i` of `moves`, the first of them move `first` of the path, read
     /// against `stock` as it stands before the move cuts, where it goes
     /// straight down.
     pub(crate) fn read(&mut self, stock: &Stock, moves: &[Move], first: usize, i: usize) {
-        let (Some(m), Some(from)) = (moves.get(i), i.checked_sub(1).and_then(|k| moves.get(k)))
-        else {
+        let Some((from, m)) = straight_down(moves, i) else {
             return;
         };
-        let from = from.to;
-        if m.role == MoveRole::Rapid || !steep(from.z - m.to.z, m.flat_length(from), PLUNGE_RATIO) {
-            return;
-        }
         self.read.straight_down += 1;
         let depth = self.through(stock, m.to.truncate(), (m.to.z, from.z));
         if depth > IN_MATERIAL {
