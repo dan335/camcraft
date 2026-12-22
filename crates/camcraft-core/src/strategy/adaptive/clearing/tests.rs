@@ -365,7 +365,15 @@ fn finds_its_way_out(after: &[DVec2]) {
         }
         // Without the pass it is walled in.
         assert_eq!(c.stay_route(end, to, &[]).unwrap(), None);
+        assert_eq!(c.stay_route(to, end, &[]).unwrap(), None);
         let via = c.stay_route(end, to, &pass).unwrap().unwrap();
+        // To a pass that starts there, along the line it was found on.
+        if after.is_empty() {
+            c.led = pass.iter().rev().copied().collect();
+            let mut back = c.stay_route(to, end, &[]).unwrap().unwrap();
+            back.reverse();
+            assert_eq!(back, via);
+        }
         let way = [vec![end], via, vec![to]].concat();
         let near = |a: DVec2, b: DVec2| c.stock.nearest(a, b, 2.0 * keep, 0.0);
         let mut out = false;

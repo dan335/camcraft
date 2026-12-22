@@ -106,6 +106,9 @@ pub(super) struct Clearing<'a> {
     /// clear of the stock as the level began, and every line it has run
     /// along since.
     curves: Vec<Curve>,
+    /// The last start found along one of them, and that line back from there:
+    /// where the tool can come to it along.
+    led: Vec<DVec2>,
     /// The lattice a way round to a start is looked for over, made when one
     /// is first asked for.
     ways: Option<Lattice>,
@@ -389,6 +392,7 @@ impl<'a> Clearing<'a> {
             stock,
             sure: None,
             curves: Vec::new(),
+            led: Vec::new(),
             ways: None,
             passes: Vec::new(),
             helixes: Vec::new(),
@@ -912,6 +916,9 @@ impl<'a> Clearing<'a> {
             {
                 let d = from.map_or(0.0, |f| f.distance(q));
                 if best.as_ref().is_none_or(|b| d < b.0 - 1e-9) {
+                    self.led = std::iter::once(q)
+                        .chain(curve.points.iter().take(curve.next).rev().copied())
+                        .collect();
                     best = Some((
                         d,
                         Start {
@@ -1478,7 +1485,9 @@ impl<'a> Clearing<'a> {
     /// `from`, in a channel as wide as the tool, there may be no place beside
     /// it to go round by: the way then goes back along the pass, which the
     /// tool has been along and stock has not come back to, to the first point
-    /// it can go round from.
+    /// it can go round from. Where the next pass's start, `to`, is walled in so,
+    /// the way comes to it along the line it was found on
+    /// ([`Clearing::led`]).
     fn stay_route(
         &mut self,
         from: DVec2,
@@ -1559,39 +1568,50 @@ impl<'a> Clearing<'a> {
         };
         let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
         let mut found = lattice.way(&self.stock, (from, to), longest, &ends, keep, &clear);
-        if found == Err(NoRoute::NoPlace) && pass.last() == Some(&from) {
-            // Back along the pass: at its own points, each leg of it in the
-            // tool's room and off the stock as far as a pass's end is.
+        // Out from an end `e` that is walled in, on to the other, `on`: back
+        // along the line the tool has been along there, at its own points from
+        // `e`, each leg of it in the tool's room and off the stock as far as a
+        // pass's end is.
+        let mut out_along = |e: DVec2, on: DVec2, line: &mut dyn Iterator<Item = DVec2>| {
             let along = |a: DVec2, b: DVec2| {
                 self.allowed_index.contains_segment(a, b)
                     && self.stock.nearest(a, b, off, off) >= off - 1e-9
             };
-            let mut way = vec![from];
-            let (mut last, mut gone) = (from, 0.0);
-            for &p in pass.iter().rev().skip(1) {
+            let mut way = vec![e];
+            let (mut last, mut gone) = (e, 0.0);
+            for p in line {
                 gone += last.distance(p);
-                if gone + p.distance(to) > longest || !along(last, p) {
+                if gone + p.distance(on) > longest || !along(last, p) {
                     break;
                 }
                 way.push(p);
                 last = p;
-                // It leaves the pass there as it would from the pass's end.
+                // It leaves the line there as it would from the end itself.
                 let ends = [ends[0], ends[1], (p, off.min(own(p)))];
                 let clear = |a: DVec2, b: DVec2| refused_by(self, (a, b), &ends).is_none();
-                let on = lattice.way(&self.stock, (p, to), longest, &ends, keep, &clear);
-                if on == Err(NoRoute::NoPlace) {
+                let found = lattice.way(&self.stock, (p, on), longest, &ends, keep, &clear);
+                if found == Err(NoRoute::NoPlace) {
                     continue;
                 }
-                found = on.and_then(|via| {
+                return found.and_then(|via| {
                     let back = way.len() - 1;
                     way.extend(via);
-                    way.push(to);
+                    way.push(on);
                     let (via, length) =
                         taut(&way, &clear, &|k| k < back).ok_or(NoRoute::LegRefused)?;
                     (length <= longest).then_some(via).ok_or(NoRoute::Other)
                 });
-                break;
             }
+            Err(NoRoute::NoPlace)
+        };
+        if found == Err(NoRoute::NoPlace) && pass.last() == Some(&from) {
+            found = out_along(from, to, &mut pass.iter().rev().skip(1).copied());
+        } else if found == Err(NoRoute::NoCorner) && self.led.first() == Some(&to) {
+            // The same way, found from the start.
+            found = out_along(to, from, &mut self.led.iter().skip(1).copied()).map(|mut via| {
+                via.reverse();
+                via
+            });
         }
         self.ways = Some(lattice);
         Ok(match found {

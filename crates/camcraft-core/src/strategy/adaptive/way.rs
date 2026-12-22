@@ -22,7 +22,9 @@
 //! half across is not found. Where a link starts in such, a channel as wide
 //! as the tool that its pass has just cut, or where that is its only way
 //! out, it goes back along the pass to where there is a way on
-//! ([`NoRoute::NoPlace`]); else the link lifts.
+//! ([`NoRoute::NoPlace`]), and where the next pass's start has no place
+//! beside it, it comes to it along the line that start was found on; else
+//! the link lifts.
 
 use std::collections::BinaryHeap;
 
