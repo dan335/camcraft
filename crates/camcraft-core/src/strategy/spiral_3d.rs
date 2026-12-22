@@ -121,6 +121,8 @@ pub struct Spiral3dParams {
     /// The most grid nodes the ground may have; past it the grid is
     /// coarsened.
     pub max_nodes: u32,
+    /// The most rounds a spiral's count of turns is made steeper in.
+    pub rounds: u32,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
 }
@@ -136,6 +138,7 @@ impl Default for Spiral3dParams {
             anticlockwise: true,
             bottom: f64::NEG_INFINITY,
             max_nodes: 1 << 23,
+            rounds: ROUNDS,
             watch: Watch::default(),
         }
     }
@@ -190,14 +193,21 @@ pub struct SpiralFound {
     pub flats: u64,
     /// How many revolutions the spiral makes.
     pub revolutions: f64,
-    /// How far the spiral as laid out, smoothed, is from itself a revolution
+    /// How far the spiral as laid on the part is from itself a revolution
     /// before, the nearest and the farthest, in millimetres: the farthest no
     /// more than the stepover, to a hundredth of it, but where the count of
-    /// turns could not be made steep enough in [`ROUNDS`] rounds.
+    /// turns could not be made steep enough in [`ROUNDS`] rounds, or where
+    /// laying left the spiral as drawn, which no closer turn mends; infinite
+    /// where a place has none of it within [`FAR`] stepovers.
     pub apart: (f64, f64),
+    /// The farthest of those only where the spiral as laid lies on the
+    /// spiral as drawn, and of the spiral as drawn: what the count of turns
+    /// answers for.
+    pub held: f64,
     /// How many times the count of turns was made steeper where the spiral
     /// was farther than the stepover from itself a revolution before, and
-    /// it was drawn again.
+    /// it was drawn again: those kept, one that brought it no nearer thrown
+    /// away.
     pub rounds: u32,
     /// Where the floor's peak is, the spiral's centre; none where the chain
     /// ends in a ring.
@@ -261,16 +271,31 @@ impl SpiralFound {
         if self.too_wide(stepover) {
             say(
                 Saying::TooWide,
-                format!(
-                    "The 3D spiral's turns are up to {} apart, more than its {} stepover.",
-                    u.len(self.apart.1, 3),
-                    u.len(stepover, 3)
-                ),
-                &format!(
-                    "Its turns were drawn closer {} and are still that far apart in places. A \
-                     smaller stepover leaves less.",
-                    crate::say::times(self.rounds)
-                ),
+                if self.apart.1.is_finite() {
+                    format!(
+                        "The 3D spiral's turns are up to {} apart, more than its {} stepover.",
+                        u.len(self.apart.1, 3),
+                        u.len(stepover, 3)
+                    )
+                } else {
+                    format!(
+                        "The 3D spiral's turns are more than {} apart in places, and its \
+                         stepover is {}.",
+                        u.len(FAR * stepover, 3),
+                        u.len(stepover, 3)
+                    )
+                },
+                &if self.held > (1.0 + WITHIN) * stepover {
+                    format!(
+                        "Its turns were drawn closer {} and are still that far apart in places. \
+                         A smaller stepover leaves less.",
+                        crate::say::times(self.rounds)
+                    )
+                } else {
+                    "This happens where the tool cannot follow the surface evenly, as at the \
+                     bottom of a narrow slot. A smaller stepover does not change it."
+                        .into()
+                },
                 None,
             );
         }
@@ -608,6 +633,10 @@ pub fn spiral_3d_finish(
     params.watch.report(1.0);
     Ok((path, report))
 }
+
+/// How many stepovers from a place the spiral a revolution before is looked
+/// for within.
+const FAR: f64 = 2.0;
 
 /// The share of the stepover the surface is flat to across a square of the
 /// lattice kept whole.

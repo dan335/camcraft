@@ -730,3 +730,43 @@ fn a_fine_disc_is_not_cut_and_a_cut_is_the_same_on_any_threads() {
     assert!(one == on(8));
     assert!(one == on(1));
 }
+
+/// A line laid from a drawn one is measured from itself a revolution back at
+/// every point, and held to it only where it lies near the drawn line at its
+/// own revolution: not at a point moved off it, nor at one whose nearest
+/// place a revolution back is there, though the point was moved to lie on
+/// the turn before its own.
+#[test]
+fn a_laid_line_is_held_where_it_lies_on_the_drawn_one() {
+    let revolutions: Vec<f64> = (0..=400).map(|i| f64::from(i) / 100.0).collect();
+    let drawn: Vec<DVec3> = revolutions
+        .iter()
+        .map(|r| {
+            let (s, c) = (r * std::f64::consts::TAU).sin_cos();
+            DVec3::new((5.0 + r) * c, (5.0 + r) * s, 0.0)
+        })
+        .collect();
+    let mut laid = drawn.clone();
+    laid[250] *= 6.5 / 7.5;
+    let (all, held) = behind_held((&laid, &revolutions), (&drawn, &revolutions), 0.05, 2.0);
+    assert_eq!(all[..100].iter().filter(|g| !g.is_nan()).count(), 0);
+    assert!(all[100..].iter().all(|g| g.is_finite()));
+    assert!(
+        all[250] < 0.01 && all[350] > 1.05,
+        "{} {}",
+        all[250],
+        all[350]
+    );
+    for (i, (a, h)) in all.iter().zip(&held).enumerate() {
+        let left = i < 100 || i == 250 || (345..=355).contains(&i) && h.is_nan();
+        assert!(
+            if left {
+                h.is_nan()
+            } else {
+                a.to_bits() == h.to_bits()
+            },
+            "{i}: {a} {h}"
+        );
+    }
+    assert!(held[350].is_nan());
+}

@@ -83,7 +83,7 @@ mod turns;
 
 pub use critical::{Critical, critical, highest};
 pub use finer::{Fineness, Finer, Over, finer_round_peak};
-pub use near::{Near, behind, gap, gap_within};
+pub use near::{Near, Wound, behind, behind_held, gap, gap_within};
 pub use slope::{KNOTS_A_TURN, fitted, least_slopes, retimed, slope_turns};
 pub use spiral::{
     Count, Point, Smoothed, Spiral, chain, chain_of_knots, counted, fraction, rise, smoothed,

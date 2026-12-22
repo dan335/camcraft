@@ -180,6 +180,11 @@ pub fn gap_within(a: &[Vec<DVec3>], b: &[Vec<DVec3>], step: f64, limit: f64) -> 
 /// revolutions: a sixth.
 const ROUND: f64 = 1.0 / 6.0;
 
+/// A line and the revolutions made to each point of it from its first,
+/// increasing. A point whose revolutions are NaN is a break in the line: it
+/// is not measured, and no segment to or from it is of the line.
+pub type Wound<'a> = (&'a [DVec3], &'a [f64]);
+
 /// How far each point of open line `points` is from the line a revolution
 /// before it: `revolutions` the revolutions made to each point from the
 /// first, increasing, the distance to the nearest segment of the line
@@ -188,6 +193,60 @@ const ROUND: f64 = 1.0 / 6.0;
 /// within `limit`. Each point measured on its own, in parallel, so the same
 /// on any number of threads.
 pub fn behind(points: &[DVec3], revolutions: &[f64], limit: f64) -> Vec<f64> {
+    let line = (points, revolutions);
+    back(line, limit).into_iter().map(|(g, _)| g).collect()
+}
+
+/// How far each point of line `laid` is from it a revolution before, as
+/// [`behind`] measures it, and the same with NaN for each point that is, or
+/// whose nearest place a revolution before is, farther than `allowed` from
+/// line `drawn` at its own revolution: a line laid from `drawn` that has
+/// departed from it there. The revolutions of both are counted alike.
+pub fn behind_held(
+    laid: Wound<'_>,
+    drawn: Wound<'_>,
+    allowed: f64,
+    limit: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let off = nearest(laid, drawn, 0.0, limit);
+    let on = |i: usize| off.get(i).is_some_and(|&(d, _)| d <= allowed);
+    let measured = back(laid, limit);
+    let held = measured
+        .iter()
+        .enumerate()
+        .map(|(i, &(g, before))| {
+            if on(i) && before.is_some_and(|s| on(s) && on(s + 1)) {
+                g
+            } else {
+                f64::NAN
+            }
+        })
+        .collect();
+    (measured.into_iter().map(|(g, _)| g).collect(), held)
+}
+
+/// [`nearest`] on `line` itself a revolution before, NaN for a point less
+/// than a revolution from its first.
+fn back(line: Wound<'_>, limit: f64) -> Vec<(f64, Option<usize>)> {
+    let first = line.1.first().copied().unwrap_or(0.0);
+    let mut out = nearest(line, line, 1.0, limit);
+    for (o, r) in out.iter_mut().zip(line.1) {
+        if r - first < 1.0 {
+            *o = (f64::NAN, None);
+        }
+    }
+    out
+}
+
+/// How far each point of `of` is from `line` at `before` revolutions before
+/// its own, to a sixth of one either side, and the segment of `line` nearest
+/// it; infinite, with none, where none is within `limit`.
+fn nearest(
+    of: Wound<'_>,
+    (points, revolutions): Wound<'_>,
+    before: f64,
+    limit: f64,
+) -> Vec<(f64, Option<usize>)> {
     let cell = if limit.is_finite() && limit > 0.0 {
         limit
     } else {
@@ -209,17 +268,13 @@ pub fn behind(points: &[DVec3], revolutions: &[f64], limit: f64) -> Vec<f64> {
             }
         }
     }
-    let first = revolutions.first().copied().unwrap_or(0.0);
-    let at = |i: usize| -> f64 {
-        let (Some(&p), Some(&r)) = (points.get(i), revolutions.get(i)) else {
-            return f64::NAN;
-        };
-        if r - first < 1.0 {
-            return f64::NAN;
+    let at = |(&p, &r): (&DVec3, &f64)| -> (f64, Option<usize>) {
+        if r.is_nan() {
+            return (f64::NAN, None);
         }
         let k = key(p, cell);
-        let (from, to) = (r - 1.0 - ROUND, r - 1.0 + ROUND);
-        let mut best = f64::INFINITY;
+        let (from, to) = (r - before - ROUND, r - before + ROUND);
+        let mut best = (f64::INFINITY, None);
         for x in -1..=1 {
             for y in -1..=1 {
                 for z in -1..=1 {
@@ -229,20 +284,27 @@ pub fn behind(points: &[DVec3], revolutions: &[f64], limit: f64) -> Vec<f64> {
                         else {
                             continue;
                         };
-                        if ra.max(rb) < from || ra.min(rb) > to {
+                        if ra.is_nan() || rb.is_nan() || ra.max(rb) < from || ra.min(rb) > to {
                             continue;
                         }
                         let (Some(&a), Some(&b)) = (points.get(s), points.get(s + 1)) else {
                             continue;
                         };
-                        best = best.min(closest_point_on_segment(p, a, b).distance(p));
+                        let d = closest_point_on_segment(p, a, b).distance(p);
+                        if d < best.0 {
+                            best = (d, Some(s));
+                        }
                     }
                 }
             }
         }
-        if best <= limit { best } else { f64::INFINITY }
+        if best.0 <= limit {
+            best
+        } else {
+            (f64::INFINITY, None)
+        }
     };
-    (0..n).into_par_iter().map(at).collect()
+    of.0.par_iter().zip(of.1).map(at).collect()
 }
 
 /// The segments filed in cell `k` of `cells`; none where it has none.

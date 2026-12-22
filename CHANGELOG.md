@@ -35,6 +35,15 @@ cut is still placed on the part exactly and every move still passes the
 same checks. A Grain finish's steep rings, which are 3D Spirals, are
 faster the same way.
 
+**The 3D Spiral's stepover is held on the path it cuts.** The distance
+between turns used to be measured on the spiral before it was placed on the
+part, which can move it a little. It is now measured on the path as cut,
+and turns are added where they are too far apart. The warning for turns
+further apart than the stepover (CC228) is measured the same way, so it can
+now appear on a job that did not have it, and it says whether a smaller
+stepover would help. Where the tool cannot follow the surface evenly, as at
+the bottom of a slot hardly wider than the tool, it would not.
+
 The 3D Spiral's programs change, and so does a Grain finish's where it has
 steep rings: the turns lie in slightly different places and their number
 can differ by one or two. A large part at a fine stepover is no longer

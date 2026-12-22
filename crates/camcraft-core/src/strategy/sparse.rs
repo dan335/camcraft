@@ -1856,10 +1856,7 @@ mod tests {
         };
         for k in 0..16 {
             let k = f64::from(k);
-            let (centre, radius) = (
-                DVec2::new(6.4 + 0.037 * k, 6.4 - 0.023 * k),
-                3.5 + 0.13 * k,
-            );
+            let (centre, radius) = (DVec2::new(6.4 + 0.037 * k, 6.4 - 0.023 * k), 3.5 + 0.13 * k);
             let (_, triangles, _) = over_area(n, |p| p.distance(centre) < radius);
             let used: std::collections::HashSet<u32> =
                 triangles.iter().flat_map(|(_, c)| *c).collect();

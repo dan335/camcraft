@@ -209,7 +209,9 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
   0.795, 0.8, 0.805 and 0.81 main broke its passes 10, 6, 5, 12 and 13
   times. At the tip of the plate's V-shaped pocket (X-3.8 Y-19.9) the same
   thing leaves three cut points of a pass 0.07 to 0.22 mm above the floor
-  before a break. Safe (nothing is cut too deep), but not as it should be:
+  before a break. The laid line can also drop straight down there: the
+  branch's program goes from Z8.27 to Z7.42, 0.85 mm, at the one point
+  X-3.92 Y-19.72, where main's slopes down 0.62 mm over 0.09 mm. Safe (nothing is cut too deep), but not as it should be:
   laying should follow the drawn line across a floor narrower than its own
   steps, not wander off it.
 

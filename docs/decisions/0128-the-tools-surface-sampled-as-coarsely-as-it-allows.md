@@ -129,7 +129,22 @@ what may then be missed?
    steps of the same band the spiral was measured nearer itself across,
    each by the same share of what it has to spare and none past the
    stepover: a band's count is whole turns, so a round adds a turn only to
-   a band with no such room. The search for the
+   a band with no such room.
+   The last measurement is made on the spiral as it is laid on the part,
+   not only as it is drawn. Each laid point is measured against the laid
+   line a revolution back, and counts where it and the point it is measured
+   to both lie within a twentieth of the stepover of the drawn line; the
+   drawn line's own widest gap is asked beside them. Where the greater of
+   the two is more than a hundredth over the stepover, the count is made
+   steeper there and the spiral drawn and laid again, within the same eight
+   rounds. A round is kept only if it lowers that measure: the first that
+   does not is thrown away and ends them, the count put back as it was and
+   the spiral drawn and laid from it once more. Points that laying takes
+   farther off the drawn line are left out of what the count is fitted to,
+   as more turns do not bring them back, but not out of the warning: CC228
+   is raised from the widest gap over all the laid points, and says whether
+   a smaller stepover would lessen it.
+   The search for the
    steps is gone, with its bound and the note that it was reached: **CC234
    is no longer raised.** The report's widest gap between two turns and its
    count of bounded steps are gone with it; the widest gap of the spiral
@@ -216,7 +231,13 @@ what may then be missed?
   cross. At stepovers of 0.79, 0.795, 0.8, 0.805 and 0.81 mm, main breaks
   its passes 10, 6, 5, 12 and 13 times (CC204; its pieces, CC230, 11, 7,
   6, 13 and 14) and this branch 7, 8, 10, 9 and 7 (pieces 8, 8, 10, 9 and
-  7). At the job's own 0.8 mm main is at its fewest. Not changed here:
+  7). At the job's own 0.8 mm main is at its fewest. In the pictures every
+  turn that crosses the slot's long edge steps down about half a millimetre
+  there, and in each program one turn just passes the 0.5 mm limit and is
+  broken, a different turn in each. At the tip of the V-shaped pocket this
+  branch's laid line runs out sideways, comes back and drops straight down
+  0.85 mm, where main's slopes down 0.62 mm in the same place. Not changed
+  here:
   laying that wanders off the drawn line over a floor narrower than its own
   steps is a fault of main's too, in TODO.md.
 - **More than one knot of the count a turn** followed the slope more
@@ -253,31 +274,50 @@ turns 1.7 s; the peaks 0.3 s), three drawings of the spiral 4.8 s, laying
 3.9 s in the same set. On 1, 8 and 12 threads the dish's and the ops-3d
 job's programs are the same byte for byte, and the bowl's on 4 and 12.
 
-What the held programs show against main's: the dish's spiral is one
-revolution longer (4,799 mm fed against 4,768), the Grain finish's 0.3%
-shorter, two-layouts' 0.3% longer with fewer sharp turns (223 against 251),
-the ops-3d spiral's 0.8% longer, the bowl's 0.1% shorter. Nothing gouges
-in any of them. Measured a revolution back from the second revolution on,
-the dish's spiral is never wider than 0.794 mm at a 0.8 mm stepover (main's
-0.809), the cone's in two-layouts 0.794 (main's 0.798). The bowl's is
-wider than its 0.6 mm stepover: 0.614 mm at the most, and more than a
-hundredth over it at 1,710 of its 481,295 points, between 150 and 190 mm
-from the middle; main's is 0.603 at the most, none a hundredth over. The
-spiral as drawn, before it is laid, is 0.600 at the most there: laying
-moves the points of those turns up to 0.011 mm off it (half of them more
-than 0.006 mm, against 0.0008 mm for half of all the spiral's points), and
-every one of those places lies on a plain square (see Not solved). The count of
+Those times were taken before the count was fitted to the spiral as laid.
+That costs the bowl one more round, drawn, laid and measured, 3.7 and 4.7 s
+in two runs beside other work; its peak memory was 1,376 MB.
+
+What the programs show against main's, the spiral as laid measured a
+revolution back over all its points, and how many of them are more than a
+hundredth over the stepover:
+
+| Job (stepover) | Main: widest, points over, fed | Count fitted to the drawn spiral | This branch: fitted to the laid spiral |
+|---|---:|---:|---:|
+| bowl (0.6 mm) | 0.603 mm, 0, 231,886 mm | 0.614 mm, 1,710, 231,597 mm | 0.600 mm, 0, 232,497 mm (+0.26%) |
+| dish (0.8 mm) | 0.809 mm, not counted, 4,768 mm | 0.794 mm, 0, 4,799 mm | the same program (+0.66%) |
+| Grain finish (0.8 mm) | 0.805 mm, 0, 5,320 mm | 0.791 mm, 0, 5,304 mm | the same program (-0.31%) |
+| two-layouts, the plate (0.8 mm) | 1.556 mm, 37, 21,035 mm | 1.472 mm, 49, 21,107 mm | the same program (+0.34%) |
+| ops-3d (1.0 mm) | 1.178 mm, 59, 10,461 mm | 1.060 mm, 55, 10,544 mm | 1.067 mm, 6, 10,563 mm (+0.97%) |
+
+Fitted to the drawn spiral alone, the bowl's was up to 0.014 mm too wide
+between 150 and 190 mm from the middle: laying moves the points of those
+turns up to 0.011 mm off the drawn line. One round on the laid spiral
+closes it. The ops-3d spiral takes three, each lower than the last (1.038,
+1.021, 1.015, then 1.0002 mm where the points are held); the six points
+still over are where laying leaves the drawn line. On the two-layouts plate
+a further round makes the held gap wider, 0.915 mm against 0.829, so it is
+thrown away. The two-layouts finish has fewer sharp turns than main's (223
+against 251) and is broken more often (CC204 10 against 5, CC230 10 against
+6; see the slot above). Nothing gouges in the bowl, the dish, ops-3d or
+two-layouts.
+
+CC228 is newly raised on ops-3d (1.067 mm at a 1.0 mm stepover) and on
+two-layouts' plate (1.472 mm at 0.8 mm). Their spirals are not wider than
+main's, whose own laid lines reach 1.178 and 1.556 mm: main measures only
+the drawn line, and does not see it.
+
+The count of
 [`fitted`] is still a little over what the stepover asks: each step is
 given the most any point within two turns of it measures.
 
 ## Not solved
 
-- The count is fitted to the spiral as drawn on the sampled surface, and
-  laid on the part exactly it moves off that: on the bowl's plain squares
-  up to 0.011 mm, so the spiral as cut is up to 0.014 mm wider than the
-  stepover in two bands of its outer wall. Why laying moves it most there
-  is not yet measured.
-
+- Where laying leaves the drawn line, as over a floor narrower than its own
+  steps, the turns can still be farther apart than the stepover, and no
+  count of turns mends it. The run warns of it (CC228).
+- Why laying moves the bowl's turns most on the plain squares of its outer
+  wall, up to 0.011 mm, is not measured; the count now allows for it.
 - A ridge or a point lower than the bound above is not seen by the field,
   so the turns over it are where they would be on the plain surface, each
   point lifted onto it.

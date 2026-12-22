@@ -2220,6 +2220,48 @@ mod tests {
         assert!(!off.message.contains("spiral 1 of"), "{off:?}");
     }
 
+    /// A 3D spiral wider than its stepover (CC228) says how wide, and why by
+    /// what is so: its turns still too far apart where they were drawn, or
+    /// only where the tool left them; and where a turn has nothing near
+    /// enough to measure, how far that is, not an infinite width.
+    #[test]
+    fn a_3d_spiral_too_wide_says_how_wide_and_why() {
+        let ran = run_small();
+        let said = |apart: f64, held: f64| {
+            let report = Spiral3dReport {
+                passes: 1,
+                stepover: 0.8,
+                spirals: vec![SpiralFound {
+                    passes: 1,
+                    apart: (0.1, apart),
+                    held,
+                    rounds: 8,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let checks = crate::test_support::recheck_as(&ran, StrategyDetail::Spiral3d(report));
+            checks
+                .groups
+                .iter()
+                .flat_map(|g| &g.findings)
+                .find(|f| f.code == "CC228")
+                .map(|f| (f.message.clone(), f.detail.clone()))
+        };
+        let closer = "Its turns were drawn closer 8 times and are still that far apart in \
+                      places. A smaller stepover leaves less.";
+        let left = "This happens where the tool cannot follow the surface evenly, as at the \
+                    bottom of a narrow slot. A smaller stepover does not change it.";
+        let wide =
+            "The 3D spiral's turns are up to 1.183 mm apart, more than its 0.800 mm stepover.";
+        let far = "The 3D spiral's turns are more than 1.600 mm apart in places, and its \
+                   stepover is 0.800 mm.";
+        assert_eq!(said(0.808, 0.808), None);
+        assert_eq!(said(1.183, 0.9), Some((wide.into(), closer.into())));
+        assert_eq!(said(1.183, 0.8), Some((wide.into(), left.into())));
+        assert_eq!(said(f64::INFINITY, 0.8), Some((far.into(), left.into())));
+    }
+
     /// Two whole spirals, one for each separate piece of ground, are two
     /// passes but no spiral cut in pieces (no CC230); what the second found
     /// names it.

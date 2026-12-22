@@ -180,11 +180,13 @@ fn a_bowl_is_cut_in_one_spiral() {
     assert!(looked > 1000, "{looked} looked at");
     // Where the step from one turn to the next changes quickly, as across
     // the foot of this bowl's inside wall, 87° steep, the spiral between two
-    // turns, at levels between theirs, was farther from itself a revolution
-    // before than the stepover, 7.4% at the most, and the steps there are
-    // tightened until it is within a hundredth, as drawn: measured, in one
-    // round. As cut, laid on the part, at most 1.0% over.
-    assert!(r.rounds >= 1 && r.apart.1 <= 1.01 * STEPOVER, "{r:?}");
+    // turns, at levels between theirs, is no farther from itself a revolution
+    // before than the stepover, to a hundredth: the count of turns, taken
+    // from the least slope of its blend, holds it there as first drawn, and
+    // as cut, laid on the part. Counts that have to be made steeper are held
+    // by `strategy::spiral_3d`'s
+    // `the_spiral_as_laid_is_within_the_stepover_of_itself`.
+    assert!(r.apart.1 <= 1.01 * STEPOVER, "{r:?}");
     assert!(
         widest.0 <= 1.02 * STEPOVER,
         "turns {widest:?} apart; {} of {looked} over 3%, the first few {:?}",

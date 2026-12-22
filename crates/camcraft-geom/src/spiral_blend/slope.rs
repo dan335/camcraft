@@ -66,9 +66,7 @@ use glam::DVec3;
 use rayon::prelude::*;
 
 use super::turns::{MAX_TURNS, SHAPED, left_inside, points};
-use super::{
-    End, SpiralBand, Turns, count_f64, gradient, lines_at, smallest_angle, whole_count,
-};
+use super::{End, SpiralBand, Turns, count_f64, gradient, lines_at, smallest_angle, whole_count};
 use crate::isoline::IsoLine;
 use crate::trigrid::TriSurface;
 
