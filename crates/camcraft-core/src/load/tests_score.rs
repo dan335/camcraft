@@ -10,7 +10,9 @@ use camcraft_geom::mesh::TriMesh;
 use camcraft_sim::stock::{CellRect, Stock};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
-use super::score::{CUTS, Cut, Inputs, Scorecard, Target, WORKS, Work, raster_pitch, width};
+use super::score::{
+    BITE_CELLS, CUTS, Cut, Inputs, Scorecard, Target, WORKS, Work, raster_pitch, width,
+};
 use super::skin::{self, Skin};
 use super::*;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
@@ -170,6 +172,69 @@ fn a_pass_at_the_load_and_the_stepdown_is_at_the_target() {
         card.arc
     );
     assert!(card.cuts[Cut::Full.index()].seconds > 0.99 * (all - air));
+}
+
+/// A pass at the load, half as wide as its limit, that ends in a move
+/// shorter than a cell: whatever cells that move happens to be counted, it
+/// is never told as over the limit, as it is not.
+#[test]
+fn a_pass_ending_in_less_than_a_cell_is_not_told_over_its_limit() {
+    let t = target();
+    let limit = t.limit_section() + PITCH * t.stepdown;
+    let mut most = 0.0f64;
+    for k in 0..24 {
+        // One whole bite, then what is left of the way: a ninth of a cell
+        // to most of one, its end elsewhere in a cell each time.
+        let last = PITCH * (0.11 + 0.035 * f64::from(k));
+        let whole = BITE_CELLS * PITCH * 1.001;
+        let from = 1.0 + 0.0137 * f64::from(k);
+        let mut path = Toolpath::new();
+        path.rapid_to(dvec3(from, 0.0, -STEPDOWN)).unwrap();
+        for x in [from + whole, from + whole + last] {
+            path.feed_to(dvec3(x, 0.0, -STEPDOWN), MoveRole::Cut, FEED)
+                .unwrap();
+        }
+        path.rapid_to(dvec3(from + whole + last, 0.0, 20.0))
+            .unwrap();
+        let (_, _, card) = scored(
+            stock(|p| {
+                let swept = p.x < from || p.distance(dvec2(from, 0.0)) <= R;
+                if p.y <= R - LOAD || swept {
+                    -STEPDOWN
+                } else {
+                    0.0
+                }
+            }),
+            &path,
+        );
+        let section = card.section.unwrap().value;
+        most = most.max(section / limit);
+        assert_eq!(
+            card.over_limit, 0,
+            "a last move of {last:.4}: {section:.2} against {limit:.2}"
+        );
+    }
+    eprintln!(
+        "the most of the limit told {most:.3}, cut {:.3}",
+        t.section() / limit
+    );
+}
+
+/// A slot four cells long, twice as wide as the limit, is told as over it,
+/// short as it is.
+#[test]
+fn a_slot_a_few_cells_long_is_told_over_the_limit() {
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(0.0, 0.0, -STEPDOWN)).unwrap();
+    path.feed_to(dvec3(4.0 * PITCH, 0.0, -STEPDOWN), MoveRole::Cut, FEED)
+        .unwrap();
+    let (_, _, card) = scored(
+        stock(|p| if p.length() <= R { -STEPDOWN } else { 0.0 }),
+        &path,
+    );
+    assert_eq!(card.over_limit, 1, "{:?}", card.section);
+    // Told no wider than it is.
+    assert!(card.section.unwrap().value <= 2.0 * R * STEPDOWN * 1.001);
 }
 
 /// The same pass at half the stepdown takes half the target removal rate:
