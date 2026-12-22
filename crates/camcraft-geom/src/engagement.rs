@@ -313,9 +313,8 @@ fn near_trail(p: DVec2, trail: &[DVec2], swept: f64) -> bool {
 /// an end, it meets the sweep where the sides run into it, square to the
 /// segment.
 pub fn sweep_cuts(c: DVec2, r: f64, a: DVec2, b: DVec2, swept: f64, out: &mut Vec<f64>) {
-    let same = |p: DVec2| {
-        p.distance_squared(c) <= (r * 1e-9).powi(2) && (r - swept).abs() <= r * 1e-9
-    };
+    let same =
+        |p: DVec2| p.distance_squared(c) <= (r * 1e-9).powi(2) && (r - swept).abs() <= r * 1e-9;
     let d = (b - a).try_normalize();
     for (p, away) in [(a, d), (b, d.map(|d| -d))] {
         if same(p) {
