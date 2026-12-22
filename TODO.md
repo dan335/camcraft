@@ -296,6 +296,15 @@ is reasoned from the code and wants a test or a measurement first.
      are crossed with a corner; faces to machine or avoid; the height along
      the path rises and falls by a few hundredths on the floor (facets, or
      the part: not established).
+   - The same part on a sheet is sampled from the corner of the whole
+     sheet's area, so two copies of it can be cut with a turn's difference
+     (found 2026-12-22). The made-up dish at a 0.8 mm stepover, its lattice
+     moved to 16 places a quarter of a cell apart, is cut in 52 turns at 11
+     of them and 51 at 5, each within a hundredth of its stepover; before
+     the count was fitted both ways it was the same at all 16. Sampling each
+     piece of ground from its own corner, its squares too, would make the
+     copies alike; the pieces would have to be known before the sampling
+     ([0128](docs/decisions/0128-the-tools-surface-sampled-as-coarsely-as-it-allows.md)).
    - 3D spiral, 2026-11-25, three faults found on Dan's jobs and mended at
      their causes (local main). CC231 on his job was rounding in the line
      drawn before smoothing, a millionth of a millimetre; the check reads the

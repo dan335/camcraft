@@ -326,4 +326,14 @@ given the most any point within two turns of it measures.
   point lifted onto it.
 - A groove in a wall narrower than a wall square's side is long is not
   followed where the nodes and the drops between do not see it.
+- Two copies of a part on a sheet can be cut with a turn's difference. A
+  turn is saved only where the count as measured fits in one fewer whole
+  turns (item 9), and what is measured moves by a few hundredths of a turn
+  with where the nodes and the squares fall, which are laid from the corner
+  of the whole area. On the held dish the floor asks 30.05 turns of one
+  copy, which keeps 31, and 29.99 of the other, which gets 30: 52 and 51 in
+  all, 0.794 and 0.808 mm wide at a stepover of 0.8. Alone, its lattice at
+  16 places a quarter of a cell apart, it is cut in 52 turns at 11 and 51 at
+  5. Sampling each piece of ground from its own corner would make copies
+  alike, but the pieces are known only once the ground is sampled.
 - The solve of one band is still one thread's work but for its products.
