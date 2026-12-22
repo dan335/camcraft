@@ -24,6 +24,34 @@ go first. The JSON report says of an operation whose toolpaths were kept
 and whose passes were worked out again that it was `replanned`, and of one
 whose passes were kept that it was `relinked`. No program changes.
 
+**The 3D Spiral works out many times faster.** On a 380 mm bowl with a
+6 mm ball at a 0.6 mm stepover it took over twelve minutes to work out and
+now takes about half a minute, in less memory. The surface the spiral is
+laid on used to be sampled a third of a stepover apart everywhere. It is
+now sampled that finely only where the part needs it (along edges, bends
+and the feet of walls) and coarsely over smooth ground, and the turns are
+found in one pass and then fitted to the spiral as measured. Every point
+cut is still placed on the part exactly and every move still passes the
+same checks. A Grain finish's steep rings, which are 3D Spirals, are
+faster the same way.
+
+**The 3D Spiral's stepover is held on the path it cuts.** The distance
+between turns used to be measured on the spiral before it was placed on the
+part, which can move it a little. It is now measured on the path as cut,
+and turns are added where they are too far apart. The warning for turns
+further apart than the stepover (CC228) is measured the same way, so it can
+now appear on a job that did not have it, and it says whether a smaller
+stepover would help. Where the tool cannot follow the surface evenly, as at
+the bottom of a slot hardly wider than the tool, it would not.
+
+The 3D Spiral's programs change, and so does a Grain finish's where it has
+steep rings: the turns lie in slightly different places and their number
+can differ by one or two. A large part at a fine stepover is no longer
+sampled more coarsely as soon (CC210), as the memory limit now counts the
+samples made. CC234 is no longer raised, as the search it reported is gone. A spiral
+whose turns, fitted, would be more than a band can hold is refused, saying
+which band.
+
 **See where a run's time goes.** Every run now times its stages: laying
 the setup out, building the stock, each operation's planning, linking and
 cutting into the stock, and the checks, and within an operation the

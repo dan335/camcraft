@@ -267,6 +267,169 @@ fn a_round_dish_centred_is_one_spiral() {
     }
 }
 
+/// The lattice is made coarser by the drops the surface needs, not by its
+/// own nodes: a budget the dish's lattice has more nodes than, and its
+/// surface needs fewer drops than, changes nothing; one the surface needs
+/// more drops than makes the lattice coarser; and a lattice that would have
+/// to be coarser than half a stepover is refused.
+#[test]
+fn the_lattice_is_made_coarser_only_by_the_drops_it_needs() {
+    let mesh = round_dish(8.0);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(1.5)).unwrap();
+    let with = |max_nodes: u32| {
+        let p = Spiral3dParams {
+            stepover: 0.5,
+            tolerance: 0.05,
+            bottom: -7.0,
+            max_nodes,
+            ..Default::default()
+        };
+        spiral_3d_finish(&seat, &square(16.4), &p)
+    };
+    let (path, report) = with(Spiral3dParams::default().max_nodes).unwrap();
+    assert!(!report.coarsened, "{report:?}");
+    // The lattice's own nodes: no fewer than the area's.
+    let own = (2.0 * 16.4 / report.pitch).powi(2);
+    let needs = u32::try_from(report.nodes).unwrap();
+    assert!(f64::from(needs) < 0.8 * own, "{needs} drops, {own} nodes");
+    let (same, as_before) = with(needs).unwrap();
+    assert!(!as_before.coarsened && as_before.nodes == report.nodes);
+    assert_eq!(same.moves(), path.moves());
+    let fewer = needs / 5 * 4;
+    let (_, coarser) = with(fewer).unwrap();
+    assert!(
+        coarser.coarsened && coarser.nodes <= u64::from(fewer) && coarser.pitch > report.pitch,
+        "{coarser:?}"
+    );
+    assert!(matches!(with(50), Err(StrategyError::FieldTooLarge { .. })));
+}
+
+/// A plate 17 either way of the origin with a ridge 0.07 high and 0.2 wide
+/// along `ridge`, 4 either way of the origin's row and closed to a point
+/// 0.2 past each end, and a groove 1 deep and 0.6 wide along `groove`, the
+/// plate's whole length: a few long triangles, the ridge standing on the
+/// plate.
+fn plate_with(ridge: f64, groove: f64) -> TriMesh {
+    let across = [
+        (-17.0, 0.0),
+        (groove - 0.3, 0.0),
+        (groove, -1.0),
+        (groove + 0.3, 0.0),
+        (17.0, 0.0),
+    ];
+    let mut v: Vec<DVec3> = across
+        .iter()
+        .flat_map(|&(x, z)| [dvec3(x, -17.0, z), dvec3(x, 17.0, z)])
+        .collect();
+    let mut t: Vec<[u32; 3]> = (0..4)
+        .flat_map(|i| [[2 * i, 2 * i + 2, 2 * i + 3], [2 * i, 2 * i + 3, 2 * i + 1]])
+        .collect();
+    // The ridge: its two ends' points, then each end's left foot, top and
+    // right foot.
+    v.extend([dvec3(ridge, -4.2, 0.0), dvec3(ridge, 4.2, 0.0)]);
+    for y in [-4.0, 4.0] {
+        v.extend([
+            dvec3(ridge - 0.1, y, 0.0),
+            dvec3(ridge, y, 0.07),
+            dvec3(ridge + 0.1, y, 0.0),
+        ]);
+    }
+    let [low, high, l0, t0, r0, l1, t1, r1] = [10, 11, 12, 13, 14, 15, 16, 17];
+    t.extend([
+        [l0, t0, t1],
+        [l0, t1, l1],
+        [t0, r0, r1],
+        [t0, r1, t1],
+        [low, t0, l0],
+        [low, r0, t0],
+        [l1, t1, high],
+        [t1, r1, high],
+    ]);
+    TriMesh::new(v, t).unwrap()
+}
+
+/// What the lattice cannot see moves no point off the part. Under a 4 mm
+/// ball at a stepover of 0.6 the largest squares' nodes are 1.6 apart, the
+/// smallest's on a plate 0.8, and the error a square is flat to is 0.03. A
+/// ridge 0.07 high lifts the ball only within 0.75 of it, so one midway
+/// between two columns of the largest squares' nodes lifts it at none of
+/// them; a groove 0.6 wide lets it down a hundredth, and touches it only
+/// within 0.3 of its middle, so one midway between two columns of any
+/// square's nodes is touched at none. The lattice then drops the tool at no
+/// more nodes than on the plate without them, where a ridge along a column
+/// of nodes is found and followed on finer squares; and the spiral over the
+/// unseen ridge and groove is still one pass, every point of it the exact
+/// drop at its place, up over the ridge and down into the groove, no
+/// farther from itself a revolution back than the stepover; the same on one
+/// thread and on eight.
+#[test]
+fn a_ridge_and_a_groove_between_the_nodes_move_no_point_off_the_part() {
+    let p = Spiral3dParams {
+        stepover: 0.6,
+        tolerance: 0.05,
+        bottom: -5.0,
+        ..Default::default()
+    };
+    let over = |mesh: &TriMesh| {
+        let part = PartSurfaces::whole(DropCutter::new(mesh));
+        let seat = part.under(&ball(4.0)).unwrap();
+        let (path, report) = crate::threads::same_on_one_and_eight(|| {
+            let (path, report) = spiral_3d_finish(&seat, &disc(12.0), &p).unwrap();
+            (path.moves().to_vec(), report)
+        });
+        let cut: Vec<DVec3> = path
+            .iter()
+            .filter(|m| m.role == MoveRole::Cut)
+            .map(|m| m.to)
+            .collect();
+        // Every point cut is the tool resting on the part there.
+        let off = cut
+            .iter()
+            .map(|c| (seat.drop_at(c.x, c.y).unwrap() - c.z).abs())
+            .fold(0.0, f64::max);
+        assert!(off < 1e-9, "a point {off} off the part");
+        (cut, report)
+    };
+    // The lattice's first column is 18 pitches before the area's least
+    // side, at -15.6; the largest squares' nodes are every 1.6 from it and
+    // the smallest's every 0.8: -2.8 is a column of the largest's, -3.6
+    // midway between two of them, and 2.4 midway between two of any.
+    let (_, plain) = over(&plate_with(40.0, 50.0));
+    let (cut, unseen) = over(&plate_with(-3.6, 2.4));
+    let (_, seen) = over(&plate_with(-2.8, 2.4));
+    assert!((unseen.pitch - 0.2).abs() < 1e-12 && !unseen.coarsened);
+    assert_eq!(
+        unseen.nodes, plain.nodes,
+        "the ridge or the groove was seen"
+    );
+    assert!(
+        seen.nodes > unseen.nodes + 100,
+        "{} drops with the ridge on a column, {} with it between two",
+        seen.nodes,
+        unseen.nodes
+    );
+    let [s] = &unseen.spirals[..] else {
+        panic!("{unseen:?}")
+    };
+    assert_eq!(unseen.passes, 1, "{unseen:?}");
+    assert_eq!(s.off_spiral + s.backward, 0, "{unseen:?}");
+    assert!(
+        !s.too_wide(p.stepover) && s.apart.1 <= 1.01 * p.stepover,
+        "{s:?}"
+    );
+    let (lowest, highest) = cut
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+            (lo.min(c.z), hi.max(c.z))
+        });
+    assert!(highest > 0.05 && highest <= 0.07 + 1e-9, "{highest}");
+    // A hundredth down at the groove's middle: its half width squared over
+    // twice the ball's radius.
+    let deepest = -0.3 * 0.3 / 8.0;
+    assert!((deepest - 1e-6..-0.005).contains(&lowest), "{lowest}");
+}
+
 /// Two raised squares apart: two floors, each a disc and a piece of ground
 /// of its own, are two spirals, each one pass round its own peak, nothing
 /// off either or going back; the one nearer the area's least corner first,
@@ -605,4 +768,217 @@ fn it_goes_back_where_the_path_as_laid_does() {
     let stepover = 0.8;
     let smooth = gb::smoothed(&seam, stepover / 5.0, 20, stepover / 50.0);
     assert!(path::going_back(&[smooth.points], &sense).is_empty());
+}
+
+/// A round block whose top is a spherical dish `radius` across in plan,
+/// sunk `depth` into a rim at `rim`, in `rings` rings of `segments` points,
+/// its side straight down to nought.
+fn cap_dish(radius: f64, depth: f64, rim: f64, (rings, segments): (u32, u32)) -> TriMesh {
+    let sphere = (radius * radius + depth * depth) / (2.0 * depth);
+    let top = |r: f64| rim - depth + sphere - (sphere * sphere - r * r).max(0.0).sqrt();
+    let at = |r: f64, k: u32, z: f64| {
+        let a = std::f64::consts::TAU * f64::from(k) / f64::from(segments);
+        dvec3(r * a.cos(), r * a.sin(), z)
+    };
+    let mut v = vec![dvec3(0.0, 0.0, top(0.0))];
+    for i in 1..=rings {
+        let r = radius * f64::from(i) / f64::from(rings);
+        v.extend((0..segments).map(|k| at(r, k, top(r))));
+    }
+    v.extend((0..segments).map(|k| at(radius, k, 0.0)));
+    let foot = u32::try_from(v.len()).unwrap();
+    v.push(dvec3(0.0, 0.0, 0.0));
+    let id = |i: u32, k: u32| 1 + (i - 1) * segments + k % segments;
+    let mut t = Vec::new();
+    for k in 0..segments {
+        t.push([0, id(1, k), id(1, k + 1)]);
+    }
+    for i in 1..=rings {
+        for k in 0..segments {
+            t.push([id(i, k), id(i + 1, k), id(i + 1, k + 1)]);
+            t.push([id(i, k), id(i + 1, k + 1), id(i, k + 1)]);
+        }
+    }
+    for k in 0..segments {
+        t.push([foot, id(rings + 1, k + 1), id(rings + 1, k)]);
+    }
+    TriMesh::new(v, t).unwrap()
+}
+
+/// The spiral is fitted to the stepover as drawn on the tool's surface,
+/// whose squares are kept whole where it is plain, and laid on the part. On
+/// a dish 30 across and 6 deep, at a tolerance of 0.1, where the ball rolls
+/// over its sharp rim the drawn surface is off the part enough that the
+/// spiral as laid was found up to 0.6115 from itself a revolution back at a
+/// stepover of 0.6, 100 points farther than a hundredth over it. As cut, no
+/// point of it is farther than the stepover from the path a revolution back,
+/// to a hundredth of it, and its count was made steeper for it.
+#[test]
+fn the_spiral_as_laid_is_within_the_stepover_of_itself() {
+    let mesh = cap_dish(15.0, 6.0, 8.0, (80, 360));
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(3.0)).unwrap();
+    let p = Spiral3dParams {
+        stepover: 0.6,
+        tolerance: 0.1,
+        bottom: 1.0,
+        ..Default::default()
+    };
+    let (path, report) = spiral_3d_finish(&seat, &square(21.0), &p).unwrap();
+    assert_eq!(report.passes, 1, "{report:?}");
+    let (measured, cut) = laid_apart(&path, p.stepover);
+    assert!(measured.len() > cut / 2, "{} of {cut}", measured.len());
+    let limit = (1.0 + WITHIN) * p.stepover;
+    let over = measured.iter().filter(|&&g| g > limit).count();
+    let widest = measured.iter().copied().fold(0.0, f64::max);
+    assert_eq!(
+        over, 0,
+        "{over} points over {limit}, the widest {widest}; {report:?}"
+    );
+    assert!(report.spirals[0].rounds >= 1, "{report:?}");
+}
+
+/// How far each cut point of `path`, a spiral about the origin, is from
+/// the path a revolution back, where anything is; and how many cut points
+/// there are.
+fn laid_apart(path: &Toolpath, stepover: f64) -> (Vec<f64>, usize) {
+    let cut: Vec<DVec3> = path
+        .moves()
+        .iter()
+        .filter(|m| m.role == MoveRole::Cut)
+        .map(|m| m.to)
+        .collect();
+    // The revolutions made about the dish's centre, from the first point.
+    let mut revolutions = vec![0.0];
+    for w in cut.windows(2) {
+        let made = revolutions.last().copied().unwrap_or(0.0);
+        let (a, b) = (w[0].y.atan2(w[0].x), w[1].y.atan2(w[1].x));
+        let turned =
+            (b - a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        revolutions.push(made + turned / std::f64::consts::TAU);
+    }
+    let apart = gb::behind(&cut, &revolutions, 2.0 * stepover);
+    let measured = apart.into_iter().filter(|g| !g.is_nan()).collect();
+    (measured, cut.len())
+}
+
+/// A laid line's revolutions are the drawn line's after a break too, however
+/// much of a turn it skips: laid with seven tenths of a revolution missing,
+/// in one break or with a dive off the drawn line between, and the second
+/// piece starting over on another turn, every point of it that lies on the
+/// drawn line is held to it, a stepover from the turn before, and nothing is
+/// measured to the breaks.
+#[test]
+fn a_laid_line_is_held_after_a_break_longer_than_half_a_turn() {
+    let drawn = even_spiral(0, 1440);
+    let made: Vec<f64> = (0..1440).map(|i| f64::from(i) / 180.0).collect();
+    // The second piece starts over on the turn after its own.
+    let mut second = drawn[826..].to_vec();
+    second[0] = drawn[826 + 180];
+    let sense = |p: DVec3| gb::fraction(p, DVec2::ZERO);
+    let first = drawn[..700].to_vec();
+    // One of a dive, nowhere on the drawn line.
+    let dive = vec![drawn[760] - DVec3::Z, drawn[761] - DVec3::Z];
+    for pieces in [
+        vec![first.clone(), second.clone()],
+        vec![first.clone(), dive, second.clone()],
+    ] {
+        let (laid, revolutions) = path::wound(&pieces, (&drawn, &made), &sense, 0.05);
+        // The breaks between the pieces, and where the second starts.
+        let from = laid.len() - second.len();
+        let breaks: Vec<usize> = (0..laid.len())
+            .filter(|&i| revolutions[i].is_nan())
+            .collect();
+        assert_eq!(breaks.len(), pieces.len() - 1);
+        assert_eq!((breaks[0], breaks.last()), (700, Some(&(from - 1))));
+        // A sample's worth from the drawn line's at the most, where the
+        // piece was placed.
+        let on = (0..700).chain((from..laid.len()).map(|i| i - from + 826));
+        for (i, is) in (0..700).chain(from..laid.len()).zip(on) {
+            let (r, is) = (revolutions[i], made[is]);
+            assert!((r - is).abs() < 0.01, "{i}: {r}, drawn {is}");
+        }
+        let (_, held) = gb::behind_held((&laid, &revolutions), (&drawn, &made), 0.05, 2.0);
+        let after: Vec<f64> = held[1000..]
+            .iter()
+            .copied()
+            .filter(|g| !g.is_nan())
+            .collect();
+        assert!(after.len() > 300, "{} held", after.len());
+        assert!(after.iter().all(|g| (g - 1.0).abs() < 0.02), "{after:?}");
+        assert!(held[700..=from].iter().all(|g| g.is_nan()), "{breaks:?}");
+    }
+}
+
+/// A round that brings a spiral no nearer itself is not kept, and ends the
+/// rounds. Over two slots 4.4 wide meeting in a corner, a 4 mm ball at a
+/// stepover of 0.5, laying leaves the spiral 0.534 from itself after one
+/// round, and the next makes it 0.549: with rounds left and the spiral still
+/// over the stepover, it ends as the one round left it, the same bit for bit
+/// as where one is all it may take.
+#[test]
+fn a_round_that_brings_the_spiral_no_nearer_is_not_kept() {
+    let slots = |x: f64, y: f64| {
+        let along = (y - 3.0).abs() < 2.2 && x < 6.0;
+        let across = (x - 4.0).abs() < 2.2 && y > 1.0;
+        if along || across { -3.0 } else { 0.0 }
+    };
+    let mesh = field(slots, 17.0, 340);
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(2.0)).unwrap();
+    let cut = |rounds: u32| {
+        let p = Spiral3dParams {
+            stepover: 0.5,
+            tolerance: 0.05,
+            bottom: -5.0,
+            rounds,
+            ..Default::default()
+        };
+        let (path, report) = spiral_3d_finish(&seat, &disc(12.0), &p).unwrap();
+        (path.moves().to_vec(), report)
+    };
+    let (path, report) = cut(ROUNDS);
+    let (stopped, told) = cut(1);
+    let s = &report.spirals[0];
+    assert_eq!(s.rounds, 1, "{report:?}");
+    assert!(s.held > (1.0 + WITHIN) * 0.5, "{report:?}");
+    assert!(path == stopped, "not the spiral of the one round");
+    assert_eq!(report, told);
+}
+
+/// A round the laid spiral asks for that would give a band more turns than
+/// it may have ends the rounds, and refuses nothing: on the dish of
+/// [`the_spiral_as_laid_is_within_the_stepover_of_itself`], whose laid round
+/// adds a turn, a band let have no more than the spiral as drawn was fitted
+/// to is cut as that, the same bit for bit as with no round left for the
+/// laid spiral, and is said to be as wide as it is.
+#[test]
+fn a_laid_round_of_too_many_turns_is_not_made() {
+    let mesh = cap_dish(15.0, 6.0, 8.0, (80, 360));
+    let part = PartSurfaces::whole(DropCutter::new(&mesh));
+    let seat = part.under(&ball(3.0)).unwrap();
+    let cut = |rounds: u32, most_turns: usize| {
+        let p = Spiral3dParams {
+            stepover: 0.6,
+            tolerance: 0.1,
+            bottom: 1.0,
+            rounds,
+            most_turns,
+            ..Default::default()
+        };
+        let (path, report) = spiral_3d_finish(&seat, &square(21.0), &p).unwrap();
+        (path.moves().to_vec(), report)
+    };
+    // As drawn it is fitted in one round, to 42 turns; as laid it asks for
+    // one more of each.
+    let (drawn, told) = cut(1, gb::MAX_TURNS);
+    let turns = told.spirals[0].revolutions;
+    assert!((turns - 42.0).abs() < 1e-6, "{told:?}");
+    let (_, free) = cut(ROUNDS, gb::MAX_TURNS);
+    assert_eq!(free.spirals[0].rounds, 2, "{free:?}");
+    assert!(free.spirals[0].revolutions > turns + 0.5, "{free:?}");
+    let (path, report) = cut(ROUNDS, 42);
+    assert!(path == drawn, "not the spiral as drawn was fitted");
+    assert_eq!(report, told);
+    assert!(report.spirals[0].too_wide(0.6), "{report:?}");
 }

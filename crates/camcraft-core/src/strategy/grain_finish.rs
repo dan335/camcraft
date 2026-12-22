@@ -242,6 +242,7 @@ pub fn grain_finish(
                 0.3 + 0.7 * share(k) / count,
                 0.3 + 0.7 * share(k + 1) / count,
             ),
+            ..Default::default()
         };
         let (turns, r) = spiral_3d_finish(seat, ring, &spiral)?;
         path.append_path(&turns)?;

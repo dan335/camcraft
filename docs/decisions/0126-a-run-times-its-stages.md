@@ -46,7 +46,13 @@ run's time to be seen, and what is the measure a change is judged by?
      (`flat`, `rest`, each a cut of the ground), `chains`, `solve` (each band
      a piece; `solve/blend` and `solve/turns` metered), `draw` (`spiral`,
      counted once a round of tightening and once more, `behind`, `tighten`,
-     `smooth`) and `lay` (each stretch a piece).
+     `smooth`) and `lay` (each stretch a piece). Since
+     [decision 0128](0128-the-tools-surface-sampled-as-coarsely-as-it-allows.md)
+     the 3D Spiral's `ground/drops` has the lattice's rounds within it
+     (`squares`, `even`, `cells`, and metered `node`, `move` and
+     `between`), `ground` has `area`, `solve` has the blend's `delaunay`
+     and `system`, `finer` and `peaks`, and `draw/fit` stands where
+     `draw/tighten` did.
    - Adaptive: `reach`, `allowed`, `rest`, `slabs` (each slab a piece),
      `slabs/again` (a slab worked a second time from where the one above
      ended), the metered `clearing/tiles`, `windows`, `steer`,

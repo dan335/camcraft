@@ -201,6 +201,20 @@ impl ToolSurface {
             let lattice = ring
                 .iter()
                 .all(|&n| matches!(self.vertices.get(n as usize), Some(Vertex::Node(_))));
+            // All of it ground: the triangles it was cut into when the
+            // surface was built, the same polygon cut the same way.
+            if all
+                && let Some(cut) = self
+                    .corners
+                    .get(polygon.cut.0 as usize..polygon.cut.1 as usize)
+            {
+                for c in cut {
+                    corners.push(*c);
+                    whole.push(lattice);
+                    slots.push(slot);
+                }
+                continue;
+            }
             let side_crossing = |a: u32, b: u32| crossing.get(&(a.min(b), a.max(b))).copied();
             let pieces = if all {
                 vec![ring.clone()]

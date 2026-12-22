@@ -25,11 +25,12 @@
 //!   false peak, and refused. What is inside the disc's last turn, where its
 //!   turns are each one closed loop, is its one peak, however many highest
 //!   points its vertices make of it there.
-//! - **The turns** ([`camcraft_geom::spiral_blend::turns`]): the levels of each
-//!   blend, from its inner border out, each next the largest for which no
-//!   point of the new line is farther than the stepover from the last, so
-//!   the stepover is a maximum and where a band is narrow the turns close up.
-//!   Each must be one closed loop.
+//! - **The turns** ([`camcraft_geom::spiral_blend::slope_turns`]): the count
+//!   of turns as a function of each blend, rising by one where the blend's
+//!   lines are a stepover apart at their widest, which is where its slope is
+//!   least along them, found in one sweep over the band's triangles; a whole
+//!   number of turns to a band, so the stepover is a maximum and where a
+//!   band is narrow the turns close up. Each must be one closed loop.
 //! - **One spiral** ([`camcraft_geom::spiral_blend::spiral`]). The levels relabelled
 //!   count turns, joined across the chain at the borders the bands share;
 //!   less the fraction of a revolution round the floor's peak, seen from
@@ -42,11 +43,15 @@
 //!   to the next changes quickly, as at the foot of a steep wall, it can be
 //!   farther from itself a revolution before than any two turns are. Every
 //!   point of it, smoothed, is measured against it a revolution before, and
-//!   where it is farther than the stepover the step whose turn was chosen
-//!   last of the two it lies between is held to less of the stepover, the
-//!   turns chosen again from there and the spiral drawn again, until it is
-//!   within a hundredth of the stepover everywhere, in [`ROUNDS`] rounds at
-//!   the most: the levels' own rule, measured on what is cut.
+//!   where it is farther than the stepover the count of turns is made
+//!   steeper there, by as much as it is too wide, and the spiral drawn
+//!   again, until it is within a hundredth of the stepover everywhere, in
+//!   [`ROUNDS`] rounds at the most: the levels' own rule, measured on what
+//!   is cut. Before that the count is made gentler where the spiral is
+//!   nearer itself than the stepover all across a step between two turns
+//!   and its band is saved a whole turn by it, [`EASINGS`] times at the
+//!   most: the slope's count is a bound, a few hundredths over what the
+//!   stepover asks.
 //! - **Smoothed and laid.** The spiral, straight within each triangle of the
 //!   surface and turning where it crosses an edge, is smoothed within a
 //!   fiftieth of the stepover of where it lay, then laid on the part as
@@ -77,7 +82,7 @@ use std::collections::HashMap;
 use camcraft_geom::contour::Region;
 use camcraft_geom::isoline::IsoLine;
 use camcraft_geom::spiral_blend::{self as gb, End, Kind, Shape, SpiralBand};
-use camcraft_geom::timer::Timer;
+use camcraft_geom::trigrid::TriSurface;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
@@ -116,6 +121,10 @@ pub struct Spiral3dParams {
     /// The most grid nodes the ground may have; past it the grid is
     /// coarsened.
     pub max_nodes: u32,
+    /// The most rounds a spiral's count of turns is made steeper in.
+    pub rounds: u32,
+    /// The most turns a band's count is fitted to.
+    pub most_turns: usize,
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
 }
@@ -131,6 +140,8 @@ impl Default for Spiral3dParams {
             anticlockwise: true,
             bottom: f64::NEG_INFINITY,
             max_nodes: 1 << 23,
+            rounds: ROUNDS,
+            most_turns: gb::MAX_TURNS,
             watch: Watch::default(),
         }
     }
@@ -185,17 +196,21 @@ pub struct SpiralFound {
     pub flats: u64,
     /// How many revolutions the spiral makes.
     pub revolutions: f64,
-    /// The widest gap measured between two neighbouring turns, in
-    /// millimetres: no more than the stepover.
-    pub widest: f64,
-    /// How far the spiral as laid out, smoothed, is from itself a revolution
+    /// How far the spiral as laid on the part is from itself a revolution
     /// before, the nearest and the farthest, in millimetres: the farthest no
-    /// more than the stepover, to a hundredth of it, but where the turns
-    /// could not be tightened enough in [`ROUNDS`] rounds.
+    /// more than the stepover, to a hundredth of it, but where the count of
+    /// turns could not be made steep enough in [`ROUNDS`] rounds, or where
+    /// laying left the spiral as drawn, which no closer turn mends; infinite
+    /// where a place has none of it within [`FAR`] stepovers.
     pub apart: (f64, f64),
-    /// How many times the turns were tightened where the spiral was farther
-    /// than the stepover from itself a revolution before, and it was drawn
-    /// again.
+    /// The farthest of those only where the spiral as laid lies on the
+    /// spiral as drawn, and of the spiral as drawn: what the count of turns
+    /// answers for.
+    pub held: f64,
+    /// How many times the count of turns was made steeper where the spiral
+    /// was farther than the stepover from itself a revolution before, and
+    /// it was drawn again: those kept, one that brought it no nearer thrown
+    /// away.
     pub rounds: u32,
     /// Where the floor's peak is, the spiral's centre; none where the chain
     /// ends in a ring.
@@ -216,9 +231,6 @@ pub struct SpiralFound {
     pub sharp: u64,
     /// The sharpest, in degrees, and where.
     pub sharpest: Option<(f64, DVec3)>,
-    /// Steps between turns whose search stopped at its bound short of the
-    /// stepover, so closer than they need be.
-    pub steps_bounded: u64,
     /// Bands whose flips to Delaunay stopped at their bound, the blend
     /// solved on a triangulation not every edge of which is Delaunay.
     pub flips_bounded: u64,
@@ -262,16 +274,33 @@ impl SpiralFound {
         if self.too_wide(stepover) {
             say(
                 Saying::TooWide,
-                format!(
-                    "The 3D spiral's turns are up to {} apart, more than its {} stepover.",
-                    u.len(self.apart.1, 3),
-                    u.len(stepover, 3)
-                ),
-                &format!(
-                    "Its turns were drawn closer {} and are still that far apart in places. A \
-                     smaller stepover leaves less.",
-                    crate::say::times(self.rounds)
-                ),
+                if self.apart.1.is_finite() {
+                    format!(
+                        "The 3D spiral's turns are up to {} apart, more than its {} stepover.",
+                        u.len(self.apart.1, 3),
+                        u.len(stepover, 3)
+                    )
+                } else {
+                    format!(
+                        "The 3D spiral's turns are more than {} apart in places, and its \
+                         stepover is {}.",
+                        u.len(FAR * stepover, 3),
+                        u.len(stepover, 3)
+                    )
+                },
+                &if self.held > (1.0 + WITHIN) * stepover && self.rounds == 0 {
+                    "Its turns could not be brought closer together there.".into()
+                } else if self.held > (1.0 + WITHIN) * stepover {
+                    format!(
+                        "Its turns were drawn closer {} and are still that far apart in places. \
+                         A smaller stepover leaves less.",
+                        crate::say::times(self.rounds)
+                    )
+                } else {
+                    "This happens where the tool cannot follow the surface evenly, as at the \
+                     bottom of a narrow slot. A smaller stepover does not change it."
+                        .into()
+                },
                 None,
             );
         }
@@ -345,9 +374,14 @@ pub struct Said {
     pub at: Option<DVec3>,
 }
 
-/// How many times at the most the turns are tightened and the spiral drawn
-/// again.
+/// How many times at the most the count of turns is made steeper and the
+/// spiral drawn again.
 pub const ROUNDS: u32 = 8;
+
+/// How many times at the most the count of turns is made gentler, where
+/// that saves a band a whole turn, and the spiral drawn again, before it is
+/// made steeper at all.
+pub const EASINGS: u32 = 2;
 
 /// How far past the stepover, as a share of it, the spiral may be measured
 /// from itself a revolution before: what the turns are closed in on to, a
@@ -471,6 +505,15 @@ pub enum Refusal {
         /// The last turn found.
         turn: usize,
     },
+    /// The count of turns, fitted to the spiral as drawn, would pass the
+    /// most turns a band holds.
+    #[error(
+        "the turns of band {band}, fitted to the spiral as drawn, would be more than a band can hold"
+    )]
+    TooManyTurns {
+        /// Which band, from the middle out, from one.
+        band: usize,
+    },
     /// The count's lines have no end to follow.
     #[error("the count of turns makes no spiral: none of its lines has an end")]
     NoSpiral,
@@ -527,6 +570,7 @@ pub fn spiral_3d_finish(
         // Its outermost turn follows the ground's edge, so the edge is the
         // boundary's own line where the boundary crosses the part.
         to_boundary: true,
+        coarse: Some(FLAT_SHARE * params.stepover),
     };
     // Its stages timed on its watch's timer (decision 0126).
     let timer = params.watch.timer();
@@ -538,27 +582,36 @@ pub fn spiral_3d_finish(
         report.pitch,
         report.coarsened,
     ) = (s.nodes, s.vertices, s.pitch, s.coarsened);
+    params.watch.check()?;
     let flats = timer.time("flats", || sampled.flats());
+    params.watch.check()?;
     let (flat, rest) = sampled.split(seat, area, &asked, &flats)?;
-    drop(sampled);
     report.faults = GroundFaults {
         halvings_bounded: flat.faults().halvings_bounded + rest.faults().halvings_bounded,
         ..flat.faults()
     };
     params.watch.report(0.35);
     let grounds = [&flat, &rest];
-    let chains = timer.time("chains", || chains(&grounds))?;
+    let mut chains = timer.time("chains", || chains(&grounds))?;
+    params.watch.check()?;
+    // Round a spiral's middle its band is cut as fine as the turns there
+    // need, down to the lattice's own triangles.
+    let fineness = asked.coarse.map(|error| gb::Fineness {
+        error,
+        least: (1.0 + 1e-9) * std::f64::consts::SQRT_2 * s.pitch,
+    });
     let share = |k: usize| f64::from(u32::try_from(k).unwrap_or(u32::MAX));
     let n = share(chains.len());
     let mut cut: Vec<Spiral> = Vec::with_capacity(chains.len());
-    for (i, chain) in chains.iter().enumerate() {
+    for (i, chain) in chains.iter_mut().enumerate() {
         let mut found = SpiralFound {
             bands: count(chain.len()),
             flats: count(chain.iter().filter(|l| l.ground == 0).count()),
             ..Default::default()
         };
         params.watch.check()?;
-        let mut solved = solved(&grounds, chain, params.stepover, timer)?;
+        let mut solved = solved(&grounds, chain, (params.stepover, &params.watch), fineness)?;
+        let chain = &*chain;
         params.watch.check()?;
         params.watch.report(0.35 + (0.65 * share(i) + 0.35) / n);
         let (path, centre) = path::cut(
@@ -568,17 +621,6 @@ pub fn spiral_3d_finish(
             params,
             (&mut found, &mut report.sweep),
         )?;
-        found.widest = solved
-            .iter()
-            .flat_map(|s| s.turns.gaps.iter().copied())
-            .fold(0.0, f64::max);
-        found.steps_bounded = count(
-            solved
-                .iter()
-                .flat_map(|s| &s.turns.bounded)
-                .filter(|&&b| b)
-                .count(),
-        );
         found.flips_bounded = count(solved.iter().filter(|s| s.flips_bounded).count());
         cut.push(Spiral {
             path,
@@ -596,6 +638,14 @@ pub fn spiral_3d_finish(
     params.watch.report(1.0);
     Ok((path, report))
 }
+
+/// How many stepovers from a place the spiral a revolution before is looked
+/// for within.
+const FAR: f64 = 2.0;
+
+/// The share of the stepover the surface is flat to across a square of the
+/// lattice kept whole.
+const FLAT_SHARE: f64 = 0.05;
 
 /// One spiral as cut: its path, what was found of it, and the centre it goes
 /// round, seen from above.
@@ -653,9 +703,18 @@ struct Link {
     ground: usize,
     band: SpiralBand,
     zero: usize,
+    /// What was cut finer of its ground's mesh round its blend's peak, the
+    /// band then a band of the mesh so cut ([`gb::finer_round_peak`]).
+    finer: Option<gb::Finer>,
 }
 
 impl Link {
+    /// The triangle of its ground's mesh that triangle `t` of its band lies
+    /// in: itself, but where the band was cut finer.
+    fn on_ground(&self, t: u32) -> u32 {
+        self.finer.as_ref().map_or(t, |f| f.within(t))
+    }
+
     /// Whether its band is the disc at the chain's middle.
     fn is_disc(&self) -> bool {
         self.band.shape() == Shape::Disc
@@ -700,8 +759,10 @@ fn key(p: DVec3) -> Key {
 fn chains(grounds: &[&Ground]) -> Result<Vec<Vec<Link>>, Refusal> {
     let mut bands: Vec<(usize, SpiralBand)> = Vec::new();
     for (g, ground) in grounds.iter().enumerate() {
-        for band in gb::bands_of(&ground.mesh) {
-            let band = band.map_err(|e| Refusal::Unblended(e.to_string()))?;
+        for band in ground.bands() {
+            let band = band
+                .clone()
+                .map_err(|e| Refusal::Unblended(e.to_string()))?;
             if band.shape() == Shape::Other {
                 return Err(Refusal::Band {
                     borders: band.borders.len(),
@@ -782,7 +843,12 @@ fn chained(bands: Vec<(usize, SpiralBand)>) -> Result<Vec<Vec<Link>>, Refusal> {
                 .into_iter()
                 .filter_map(|(i, zero)| {
                     let (ground, band) = taken.get_mut(i)?.take()?;
-                    Some(Link { ground, band, zero })
+                    Some(Link {
+                        ground,
+                        band,
+                        zero,
+                        finer: None,
+                    })
                 })
                 .collect()
         })
@@ -878,33 +944,40 @@ struct Solved {
     values: Vec<f64>,
     /// Its turns from its inner border.
     turns: gb::Turns,
-    /// The share of the stepover each step between them is held within,
-    /// where the spiral was found too wide between them; the whole where it
-    /// has none.
-    tight: Vec<f64>,
     /// Whether its flips to Delaunay stopped at their bound.
     flips_bounded: bool,
 }
 
 /// Each band of `chain` blended, its blend counted and its turns found at
 /// `stepover`, each band on its own thread: nothing between them is shared,
-/// so the same on any number. Timed on `timer` as the stage `solve`, each
-/// band a piece of it, its blends and its turns metered within it.
+/// so the same on any number. A disc is cut finer round its blend's peak
+/// first, as `fineness` asks, where it is given. `watch` is asked whether
+/// to stop before each band's blend, its finer cut and its turns, and the
+/// stage `solve` is timed on its timer, each band a piece of it, its
+/// blends (`blend`, with its `delaunay` and `system`), its finer cuts
+/// (`finer`, with the same two), the count of its peaks (`peaks`) and its
+/// turns (`turns`) metered within it.
 fn solved(
     grounds: &[&Ground],
-    chain: &[Link],
-    stepover: f64,
-    timer: &Timer,
+    chain: &mut [Link],
+    (stepover, watch): (f64, &Watch),
+    fineness: Option<gb::Fineness>,
 ) -> Result<Vec<Solved>, StrategyError> {
+    let timer = watch.timer();
     let span = timer.start("solve");
-    let (blends, turning) = (timer.meter("solve/blend"), timer.meter("solve/turns"));
+    let (blends, finer_cuts, peaks, turning) = (
+        timer.meter("solve/blend"),
+        timer.meter("solve/finer"),
+        timer.meter("solve/peaks"),
+        timer.meter("solve/turns"),
+    );
+    let (in_blend, in_finer) = (timer.within("solve/blend"), timer.within("solve/finer"));
     chain
-        .par_iter()
+        .par_iter_mut()
         .enumerate()
         .map(|(i, link)| {
             span.busy(|| {
                 let band_no = i + 1;
-                let band = &link.band;
                 let disc = link.is_disc();
                 let kind = if disc {
                     Kind::Source { zero: link.zero }
@@ -914,25 +987,48 @@ fn solved(
                         one: link.far(),
                     }
                 };
-                let blend = blends
-                    .time(|| gb::blend(band, kind, MAX_ITERATIONS))
+                watch.check()?;
+                let mut blend = blends
+                    .time(|| gb::blend(&link.band, kind, MAX_ITERATIONS, &in_blend))
                     .map_err(|e| Refusal::Unblended(e.to_string()))?;
+                watch.check()?;
+                let unsettled = |iterations: u32| Refusal::Unsettled {
+                    band: band_no,
+                    iterations,
+                };
                 if !blend.converged {
-                    return Err(Refusal::Unsettled {
-                        band: band_no,
-                        iterations: blend.iterations,
-                    }
-                    .into());
+                    return Err(unsettled(blend.iterations).into());
                 }
+                if let (true, Some(fineness)) = (disc, fineness) {
+                    let mesh = &ground_of(grounds, link, band_no)?.mesh;
+                    link.finer = finer_cuts
+                        .time(|| {
+                            gb::finer_round_peak(
+                                mesh,
+                                &mut link.band,
+                                &mut blend.values,
+                                (fineness, MAX_ITERATIONS),
+                                &in_finer,
+                            )
+                        })
+                        .map_err(|e| Refusal::Unblended(e.to_string()))?;
+                    if link.finer.as_ref().is_some_and(|finer| !finer.settled) {
+                        return Err(unsettled(MAX_ITERATIONS).into());
+                    }
+                }
+                watch.check()?;
+                let link = &*link;
+                let band = &link.band;
                 let on_border = band.on_border();
                 let shape = (&band.faces[..], &band.places[..], &on_border[..]);
-                let counted = shaped_as_asked(shape, (disc, None), &blend.values, band_no);
+                let counted =
+                    peaks.time(|| shaped_as_asked(shape, (disc, None), &blend.values, band_no));
                 let turns = turning.time(|| match counted {
-                    Ok(()) => turned(grounds, (link, band_no), &blend.values, stepover, None),
+                    Ok(()) => turned(grounds, (link, band_no), &blend.values, stepover),
                     // On the floor, counted again with its last turn, where its
                     // turns are each one loop.
                     Err(refusal) if disc => {
-                        let turns = drawn(grounds, (link, band_no), &blend.values, stepover, None)?;
+                        let turns = drawn(grounds, (link, band_no), &blend.values, stepover)?;
                         let last = turns.levels.last().copied();
                         if turns.stuck || one_loop_each(&turns, band_no).is_err() {
                             return Err(refusal.into());
@@ -946,7 +1042,6 @@ fn solved(
                 Ok(Solved {
                     values: blend.values,
                     turns,
-                    tight: Vec::new(),
                     flips_bounded: blend.flipped.bounded,
                 })
             })
@@ -955,17 +1050,14 @@ fn solved(
 }
 
 /// The turns of `link`'s band, the `band_no`th from the middle, its blend
-/// `values`, at `stepover`; or, `again`, chosen again from a turn on, each
-/// step held within its share of the stepover ([`gb::tightened`]). Each must
-/// be one closed loop.
+/// `values`, at `stepover`. Each must be one closed loop.
 fn turned(
     grounds: &[&Ground],
     (link, band_no): (&Link, usize),
     values: &[f64],
     stepover: f64,
-    again: Option<(&gb::Turns, &[f64], usize)>,
 ) -> Result<gb::Turns, StrategyError> {
-    let turns = drawn(grounds, (link, band_no), values, stepover, again)?;
+    let turns = drawn(grounds, (link, band_no), values, stepover)?;
     if turns.stuck {
         return Err(Refusal::Stuck {
             band: band_no,
@@ -984,35 +1076,56 @@ fn drawn(
     (link, band_no): (&Link, usize),
     values: &[f64],
     stepover: f64,
-    again: Option<(&gb::Turns, &[f64], usize)>,
 ) -> Result<gb::Turns, StrategyError> {
-    let band = &link.band;
-    let mesh = grounds.get(link.ground).map(|g| &g.mesh).ok_or_else(|| {
+    let mesh = &ground_of(grounds, link, band_no)?.mesh;
+    match &link.finer {
+        Some(finer) => drawn_on(
+            &gb::Over { base: mesh, finer },
+            (link, band_no),
+            values,
+            stepover,
+        ),
+        None => drawn_on(mesh, (link, band_no), values, stepover),
+    }
+}
+
+/// The ground `link`, the `band_no`th band from the middle, is of.
+fn ground_of<'g>(
+    grounds: &[&'g Ground],
+    link: &Link,
+    band_no: usize,
+) -> Result<&'g Ground, StrategyError> {
+    grounds.get(link.ground).copied().ok_or_else(|| {
         StrategyError::Fault(format!(
             "band {band_no} is of ground {}, and there are {}",
             link.ground,
             grounds.len()
         ))
-    })?;
+    })
+}
+
+/// [`drawn`] on `mesh`, the surface `link`'s band is a band of.
+fn drawn_on(
+    mesh: &(impl TriSurface + Sync),
+    (link, band_no): (&Link, usize),
+    values: &[f64],
+    stepover: f64,
+) -> Result<gb::Turns, StrategyError> {
+    let band = &link.band;
     let end = if link.is_disc() {
         End::Peak
     } else {
         End::Border(link.border_line(link.far(), band_no)?)
     };
     let spread = band.spread(mesh, values);
-    Ok(match again {
-        None => gb::turns(
-            mesh,
-            &spread,
-            band,
-            link.border_line(link.zero, band_no)?,
-            &end,
-            stepover,
-        ),
-        Some((prior, tight, from)) => {
-            gb::tightened(mesh, &spread, band, &end, (stepover, tight), (prior, from))
-        }
-    })
+    Ok(gb::slope_turns(
+        mesh,
+        &spread,
+        band,
+        link.border_line(link.zero, band_no)?,
+        &end,
+        stepover,
+    ))
 }
 
 /// Whether `values`, a blend over a band, the `band_no`th from the middle,

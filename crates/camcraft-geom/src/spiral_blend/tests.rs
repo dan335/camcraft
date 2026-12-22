@@ -183,6 +183,7 @@ fn on_a_flat_ring_the_blend_is_the_logarithm() {
             one: 1 - inner,
         },
         10_000,
+        &Timer::default(),
     )
     .unwrap();
     assert!(b.converged, "{}", b.iterations);
@@ -201,7 +202,7 @@ fn on_a_flat_disc_the_blend_with_a_source_is_the_paraboloid() {
     let r = 20.0;
     let d = disc(r, 24);
     let band = SpiralBand::of(&d, d.all()).unwrap();
-    let b = blend(&band, Kind::Source { zero: 0 }, 10_000).unwrap();
+    let b = blend(&band, Kind::Source { zero: 0 }, 10_000, &Timer::default()).unwrap();
     assert!(b.converged);
     let peak = r * r / 4.0;
     for (n, &u) in b.values.iter().enumerate() {
@@ -220,7 +221,13 @@ fn on_a_flat_disc_the_blend_with_a_source_is_the_paraboloid() {
 fn a_ring_s_blend_has_no_peak_or_saddle() {
     let ring = annulus(5.0, 25.0, 12, 60);
     let band = SpiralBand::of(&ring, ring.all()).unwrap();
-    let b = blend(&band, Kind::Between { zero: 0, one: 1 }, 10_000).unwrap();
+    let b = blend(
+        &band,
+        Kind::Between { zero: 0, one: 1 },
+        10_000,
+        &Timer::default(),
+    )
+    .unwrap();
     assert!(critical(&band.faces, &b.values, &band.on_border()).is_none());
 }
 
@@ -289,6 +296,14 @@ fn the_gap_between_two_circles_is_their_distance() {
     assert!(gap_within(&a, &b, 0.1, 0.5).is_infinite());
 }
 
+/// How far apart each two neighbouring turns of `t` are at their widest.
+fn gaps(t: &Turns) -> Vec<f64> {
+    t.lines
+        .windows(2)
+        .map(|w| gap(&turns::points(&w[0]), &turns::points(&w[1]), 0.125))
+        .collect()
+}
+
 #[test]
 fn turns_on_a_flat_ring_are_a_stepover_apart_and_land_on_its_far_border() {
     let ring = annulus(10.0, 30.0, 40, 240);
@@ -301,22 +316,26 @@ fn turns_on_a_flat_ring_are_a_stepover_apart_and_land_on_its_far_border() {
             one: 1 - inner,
         },
         20_000,
+        &Timer::default(),
     )
     .unwrap();
     let d = band.spread(&ring, &b.values);
     let start = band.border_line(inner).unwrap();
     let far = band.border_line(1 - inner).unwrap();
-    let t = turns(&ring, &d, &band, start, &End::Border(far), 1.0);
+    let t = slope_turns(&ring, &d, &band, start, &End::Border(far), 1.0);
     assert!(!t.stuck);
     assert_eq!(t.levels.first(), Some(&0.0));
     assert_eq!(t.levels.last(), Some(&1.0));
     // Twenty millimetres across at a millimetre: twenty steps, or one more
     // where each falls a hair short of it.
     assert!((21..=22).contains(&t.levels.len()), "{:?}", t.levels);
-    for (g, lines) in t.gaps.iter().zip(&t.lines) {
-        assert!(*g <= 1.0 && *g > 0.5, "{g}");
+    assert_eq!(t.lines.len(), t.levels.len());
+    for lines in &t.lines {
         assert_eq!(lines.len(), 1);
         assert!(lines[0].closed);
+    }
+    for g in gaps(&t) {
+        assert!(g <= 1.0 + 1e-6 && g > 0.85, "{g}");
     }
 }
 
@@ -324,16 +343,14 @@ fn turns_on_a_flat_ring_are_a_stepover_apart_and_land_on_its_far_border() {
 fn turns_on_a_flat_disc_close_in_on_its_peak() {
     let d = disc(10.0, 30);
     let band = SpiralBand::of(&d, d.all()).unwrap();
-    let b = blend(&band, Kind::Source { zero: 0 }, 20_000).unwrap();
+    let b = blend(&band, Kind::Source { zero: 0 }, 20_000, &Timer::default()).unwrap();
     let field = band.spread(&d, &b.values);
     let start = band.border_line(0).unwrap();
-    let t = turns(&d, &field, &band, start, &End::Peak, 1.0);
+    let t = slope_turns(&d, &field, &band, start, &End::Peak, 1.0);
     assert!(!t.stuck);
-    // Ten millimetres to the centre at a millimetre: the turn a millimetre
-    // round it is the last, the next one being a speck; what is left inside
-    // is that millimetre.
-    assert!(t.small);
-    assert!(t.left <= 1.1, "{}", t.left);
+    // Ten millimetres to the centre at a millimetre: the last turn is
+    // within half a millimetre of everything inside it, and no speck.
+    assert!(t.left <= 0.5 + 1e-9, "{}", t.left);
     assert!((10..=11).contains(&t.levels.len()), "{:?}", t.levels);
     let last = t.lines.last().unwrap();
     let r = last[0]
@@ -341,10 +358,12 @@ fn turns_on_a_flat_disc_close_in_on_its_peak() {
         .iter()
         .map(|m| m.at.length())
         .fold(0.0, f64::max);
-    assert!(r >= 0.5, "{r}");
-    for (g, lines) in t.gaps.iter().zip(&t.lines) {
-        assert!(*g <= 1.0, "{g}");
+    assert!((0.25..=0.75).contains(&r), "{r}");
+    for lines in &t.lines {
         assert_eq!(lines.len(), 1);
+    }
+    for g in gaps(&t) {
+        assert!(g <= 1.0 + 1e-6, "{g}");
     }
 }
 
@@ -352,11 +371,14 @@ fn turns_on_a_flat_disc_close_in_on_its_peak() {
 /// does inside it, the step between the turns either side of 20.5 changes
 /// at once, and the spiral between them, at levels between theirs, is
 /// farther than the stepover from itself a revolution before, though no two
-/// turns are. Tightened where it is, and drawn again, it is within a
-/// hundredth of the stepover in a few rounds; the steps tightened are those
-/// beside the change, and the turns no more than one more.
+/// turns are. The count of turns made steeper where it is, and the spiral
+/// drawn again, it is within a hundredth of the stepover in a few rounds,
+/// with no more than a turn more for each; and inside the change, where
+/// nothing was made steeper, the spiral is nearer itself than the stepover
+/// only by those turns' share of the whole, under a tenth, the knots being
+/// laid again evenly.
 #[test]
-fn the_spiral_is_tightened_where_the_step_between_turns_changes_quickly() {
+fn the_count_is_made_steeper_where_the_step_between_turns_changes_quickly() {
     let ring = annulus(10.0, 30.0, 40, 360);
     let band = SpiralBand::of(&ring, ring.all()).unwrap();
     let inner = usize::from(band.place(band.borders[0][0]).length() > 20.0);
@@ -380,10 +402,16 @@ fn the_spiral_is_tightened_where_the_step_between_turns_changes_quickly() {
         .iter()
         .map(|&p| fraction(p, glam::DVec2::ZERO))
         .collect();
-    // The spiral at `t`'s turns: the chain's count, and each of its points'
-    // count and how far it is from itself a revolution before.
-    let drawn = |t: &Turns| {
-        let counts = chain(vec![(t.levels.clone(), false)]);
+    let t = slope_turns(&ring, &d, &band, start, &end, 1.0);
+    assert!(!t.stuck);
+    for g in gaps(&t) {
+        assert!(g <= 1.0 + 1e-6, "{g}");
+    }
+    let per_turn = t.per_turn.max(1);
+    // The spiral at a count's knots: the chain's count, and each of its
+    // points' count and how far it is from itself a revolution before.
+    let drawn = |levels: &[f64]| {
+        let counts = chain_of_knots(vec![(levels.to_vec(), false, per_turn)]);
         let turn: Vec<f64> = d.iter().map(|&v| counts[0].at(v)).collect();
         let s = spiral(&ring.points, &ring.tris, &turn, &fractions, 0.0).unwrap();
         let at: Vec<DVec3> = s.points.iter().map(|p| p.at).collect();
@@ -397,61 +425,348 @@ fn the_spiral_is_tightened_where_the_step_between_turns_changes_quickly() {
             .filter(|g| !g.is_nan())
             .fold(0.0, f64::max)
     };
-    let mut t = turns(&ring, &d, &band, start, &end, 1.0);
-    assert!(t.gaps.iter().all(|&g| g <= 1.0), "{:?}", t.gaps);
-    let whole = t.levels.len();
-    let (_, _, apart) = drawn(&t);
-    let before = widest(&apart);
+    let mut levels = t.levels.clone();
+    let whole = levels.len();
+    let before = widest(&drawn(&levels).2);
     assert!(before > 1.1, "{before}");
-    let mut tight: Vec<f64> = Vec::new();
     let mut rounds = 0;
     loop {
-        let (counts, turn, apart) = drawn(&t);
+        let (counts, turn, apart) = drawn(&levels);
         if widest(&apart) <= 1.01 {
             break;
         }
         rounds += 1;
         assert!(rounds <= 4, "{} after {rounds} rounds", widest(&apart));
-        let blamed = blame(&counts, (&turn, &apart), 1.0);
-        let mut from = usize::MAX;
-        for (&(b, step), &by) in &blamed {
-            assert_eq!(b, 0);
-            if tight.len() <= step {
-                tight.resize(step + 1, 1.0);
-            }
-            tight[step] *= by;
-            from = from.min(step);
-        }
-        t = tightened(&ring, &d, &band, &end, (1.0, &tight), (&t, from));
+        let factors = fitted(&counts, (&turn, &apart), 1.0, false);
+        assert!(!factors[0].is_empty());
+        levels = retimed(&levels, per_turn, &factors[0], MAX_TURNS).unwrap();
     }
     assert!(rounds >= 1);
-    for (k, &share) in tight.iter().enumerate() {
-        if share < 1.0 {
-            let u = t.levels[k] * top;
-            let r = if u <= 10.5 {
-                u + 10.0
-            } else {
-                20.5 + 4.0 * (u - 10.5)
-            };
-            assert!(
-                (19.0..=22.5).contains(&r),
-                "step {k} from {r} held to {share}"
-            );
-        }
-    }
     assert!(
-        t.levels.len() <= whole + 1,
-        "{} turns, {whole} before",
-        t.levels.len()
+        levels.len() <= whole + rounds,
+        "{} turns after {rounds} rounds, {whole} before",
+        levels.len()
     );
-    // Inside the change, where nothing was tightened, the spiral is still
-    // the stepover from itself.
-    let (_, turn, apart) = drawn(&t);
+    let (_, turn, apart) = drawn(&levels);
     let inside: Vec<f64> = turn
         .iter()
         .zip(&apart)
         .filter(|(c, g)| **c > 2.0 && **c < 8.0 && !g.is_nan())
         .map(|(_, g)| *g)
         .collect();
-    assert!(inside.iter().all(|&g| g > 0.98), "{inside:?}");
+    assert!(inside.iter().all(|&g| g > 0.9), "{inside:?}");
+}
+
+/// On a flat ring 20 wide whose count has 25 turns, each 0.8 from the
+/// last, at a stepover of 0.97 the spiral is nearer itself than the
+/// stepover everywhere. Nothing is made steeper; asked to ease, every step
+/// is made gentler by what was measured across it, and the band has the 21
+/// turns the stepover asks, the spiral still within it, with nothing more
+/// to save.
+#[test]
+fn the_count_is_made_gentler_where_that_saves_a_whole_turn() {
+    let ring = annulus(10.0, 30.0, 40, 360);
+    let d: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|p| (p.truncate().length() - 10.0) / 20.0)
+        .collect();
+    let fractions: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|&p| fraction(p, glam::DVec2::ZERO))
+        .collect();
+    let drawn = |levels: &[f64]| {
+        let counts = chain_of_knots(vec![(levels.to_vec(), false, 1)]);
+        let turn: Vec<f64> = d.iter().map(|&v| counts[0].at(v)).collect();
+        let s = spiral(&ring.points, &ring.tris, &turn, &fractions, 0.0).unwrap();
+        let at: Vec<DVec3> = s.points.iter().map(|p| p.at).collect();
+        let turn: Vec<f64> = s.points.iter().map(|p| p.turn).collect();
+        let apart = behind(&at, &turn, 2.0);
+        (counts, turn, apart)
+    };
+    let widest = |g: &[f64]| {
+        g.iter()
+            .copied()
+            .filter(|g| !g.is_nan())
+            .fold(0.0, f64::max)
+    };
+    let levels: Vec<f64> = (0..=25).map(|k| f64::from(k) / 25.0).collect();
+    let (counts, turn, apart) = drawn(&levels);
+    let before = widest(&apart);
+    assert!(before > 0.78 && before < 0.82, "{before}");
+    assert!(fitted(&counts, (&turn, &apart), 0.97, false)[0].is_empty());
+    let factors = fitted(&counts, (&turn, &apart), 0.97, true);
+    assert_eq!(factors[0].len(), 25);
+    let eased = retimed(&levels, 1, &factors[0], MAX_TURNS).unwrap();
+    assert_eq!(eased.len(), 22, "{eased:?}");
+    let (counts, turn, apart) = drawn(&eased);
+    let after = widest(&apart);
+    assert!(after > 0.93 && after <= 0.97, "{after}");
+    assert!(fitted(&counts, (&turn, &apart), 0.97, true)[0].is_empty());
+}
+
+/// On a flat ring 20 wide whose count has 22 turns, one 1.05 from the last
+/// and the others 0.9, at a stepover of 1 the spiral is wider than the
+/// stepover across the one. Made steeper there, the band keeps its 22
+/// turns: what the steeper steps add is taken from the others, which have
+/// a tenth to spare each, and the spiral is within the stepover.
+#[test]
+fn a_step_made_steeper_adds_no_turn_where_its_band_has_room() {
+    let ring = annulus(10.0, 30.0, 40, 360);
+    let d: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|p| (p.truncate().length() - 10.0) / 20.0)
+        .collect();
+    let fractions: Vec<f64> = ring
+        .points
+        .iter()
+        .map(|&p| fraction(p, glam::DVec2::ZERO))
+        .collect();
+    let drawn = |levels: &[f64]| {
+        let counts = chain_of_knots(vec![(levels.to_vec(), false, 1)]);
+        let turn: Vec<f64> = d.iter().map(|&v| counts[0].at(v)).collect();
+        let s = spiral(&ring.points, &ring.tris, &turn, &fractions, 0.0).unwrap();
+        let at: Vec<DVec3> = s.points.iter().map(|p| p.at).collect();
+        let turn: Vec<f64> = s.points.iter().map(|p| p.turn).collect();
+        let apart = behind(&at, &turn, 2.0);
+        (counts, turn, apart)
+    };
+    let widest = |g: &[f64]| {
+        g.iter()
+            .copied()
+            .filter(|g| !g.is_nan())
+            .fold(0.0, f64::max)
+    };
+    let others = (20.0 - 1.05) / 21.0;
+    let mut levels = vec![0.0];
+    let mut at = 0.0;
+    for k in 0..22 {
+        at += if k == 10 { 1.05 } else { others };
+        levels.push(if k == 21 { 1.0 } else { at / 20.0 });
+    }
+    let (counts, turn, apart) = drawn(&levels);
+    let before = widest(&apart);
+    assert!(before > 1.03 && before < 1.06, "{before}");
+    let factors = fitted(&counts, (&turn, &apart), 1.0, false);
+    assert_eq!(factors[0].len(), 22);
+    assert!(factors[0].iter().any(|&f| f > 1.03), "{factors:?}");
+    assert!(factors[0].iter().all(|&f| f > 0.9), "{factors:?}");
+    let total: f64 = factors[0].iter().sum();
+    assert!((total - 22.0).abs() < 1e-9, "{total}");
+    let steeper = retimed(&levels, 1, &factors[0], MAX_TURNS).unwrap();
+    assert_eq!(steeper.len(), 23, "{steeper:?}");
+    let after = widest(&drawn(&steeper).2);
+    assert!(after <= 1.01, "{after}");
+}
+
+/// A disc of triangles a millimetre and a quarter across, cut finer round
+/// the peak of its blend, with what was cut.
+fn cut_finer(least: f64) -> (Soup, SpiralBand, Vec<f64>, Option<Finer>) {
+    let d = disc(20.0, 16);
+    let mut band = SpiralBand::of(&d, d.all()).unwrap();
+    let mut values = blend(&band, Kind::Source { zero: 0 }, 10_000, &Timer::default())
+        .unwrap()
+        .values;
+    let fineness = Fineness { error: 0.03, least };
+    let finer = finer_round_peak(
+        &d,
+        &mut band,
+        &mut values,
+        (fineness, 10_000),
+        &Timer::default(),
+    )
+    .unwrap();
+    (d, band, values, finer)
+}
+
+/// Round its peak a coarse disc is cut down to the least length asked, and
+/// less and less finely further out, by the rule; its border is as it was,
+/// it is still a disc, and its blend is still the paraboloid, nearer it
+/// than the coarse one was at the peak.
+#[test]
+fn a_coarse_disc_is_cut_finer_round_its_peak() {
+    let d = disc(20.0, 16);
+    let before = SpiralBand::of(&d, d.all()).unwrap();
+    let (_, band, values, finer) = cut_finer(0.3);
+    let finer = finer.unwrap();
+    assert!(finer.settled);
+    assert!(finer.nodes_added() > 100, "{}", finer.nodes_added());
+    assert_eq!(band.places.len(), before.places.len() + finer.nodes_added());
+    assert_eq!(band.borders, before.borders);
+    assert_eq!(band.euler, 1);
+    assert_eq!(values.len(), band.places.len());
+    // The band is the band of its triangles on the surface as cut.
+    let over = Over {
+        base: &d,
+        finer: &finer,
+    };
+    let again = SpiralBand::of(&over, band.triangles.clone()).unwrap();
+    assert_eq!(again, band);
+    assert_eq!(again.shape(), Shape::Disc);
+    // The rule: every side is as short as its distance from the peak asks,
+    // the peak known to the side of the coarse triangles round it, a
+    // millimetre and a quarter.
+    let unsure = 1.24;
+    for c in &band.faces {
+        let p = c.map(|n| band.place(n));
+        let side = p[0]
+            .distance(p[1])
+            .max(p[1].distance(p[2]))
+            .max(p[2].distance(p[0]));
+        let r = p.iter().map(|q| q.length()).fold(f64::INFINITY, f64::min);
+        let allowed = (8.0 * 0.03 * (r - unsure).max(0.0)).sqrt().max(0.3);
+        assert!(
+            side <= allowed + 1e-9,
+            "a side {side} long {r} from the peak"
+        );
+    }
+    // Far from the peak nothing was cut.
+    let far = |b: &SpiralBand| {
+        b.faces
+            .iter()
+            .filter(|c| c.iter().all(|&n| b.place(n).length() > 15.0))
+            .count()
+    };
+    assert_eq!(far(&band), far(&before));
+    // The paraboloid, and one peak.
+    let peak = 100.0;
+    for (n, &u) in values.iter().enumerate() {
+        let want = (400.0 - band.places[n].truncate().length_squared()) / 4.0;
+        assert!((u - want).abs() < 0.01 * peak, "{u} {want}");
+    }
+    let c = critical(&band.faces, &values, &band.on_border());
+    assert_eq!(c.maxima.len(), 1);
+    assert!(c.minima.is_empty() && c.saddles.is_empty() && c.irregular.is_empty());
+    let top = band.places[highest(&values).unwrap() as usize];
+    assert!(top.length() < 0.3, "{top}");
+}
+
+/// The surface as cut is one surface: each triangle is found at each of
+/// its corners and nowhere else, the triangle across each side inside is
+/// the one other with that side, and each new triangle lies in the triangle
+/// it was cut from.
+#[test]
+fn the_surface_cut_finer_is_whole() {
+    let (d, band, _, finer) = cut_finer(0.3);
+    let finer = finer.unwrap();
+    let over = Over {
+        base: &d,
+        finer: &finer,
+    };
+    assert_eq!(over.nodes() as usize, band.places.len());
+    let all: Vec<(u32, [u32; 3])> = over.triangles().collect();
+    assert_eq!(all.len(), band.faces.len());
+    let mut area = 0.0;
+    for &(t, c) in &all {
+        assert_eq!(over.triangle(t), Some(c));
+        let p = c.map(|n| over.point(n).unwrap());
+        area += 0.5 * (p[1] - p[0]).cross(p[2] - p[0]).z;
+        for &n in &c {
+            assert!(over.triangles_at(n).any(|(u, cu)| u == t && cu == c));
+        }
+        for (a, b) in sides(&c) {
+            let across: Vec<u32> = all
+                .iter()
+                .filter(|&&(u, cu)| u != t && cu.contains(&a) && cu.contains(&b))
+                .map(|&(u, _)| u)
+                .collect();
+            assert!(across.len() <= 1);
+            assert_eq!(
+                over.beyond(t, a, b).map(|(u, _)| u),
+                across.first().copied()
+            );
+        }
+        // In the triangle it was cut from.
+        let parent = d
+            .triangle(finer.within(t))
+            .unwrap()
+            .map(|n| d.point(n).unwrap());
+        let centre = (p[0] + p[1] + p[2]) / 3.0;
+        for k in 0..3 {
+            let (a, b) = (parent[k], parent[(k + 1) % 3]);
+            assert!((b - a).cross(centre - a).z > 0.0, "triangle {t}");
+        }
+    }
+    for n in 0..over.nodes() {
+        for (t, c) in over.triangles_at(n) {
+            assert!(c.contains(&n) && over.triangle(t) == Some(c));
+        }
+        let count = all.iter().filter(|(_, c)| c.contains(&n)).count();
+        assert_eq!(over.triangles_at(n).count(), count, "node {n}");
+    }
+    // The disc's area, as before.
+    let whole: f64 = d
+        .triangles()
+        .map(|(_, c)| {
+            let p = c.map(|n| d.point(n).unwrap());
+            0.5 * (p[1] - p[0]).cross(p[2] - p[0]).z
+        })
+        .sum();
+    assert!((area - whole).abs() < 1e-9 * whole, "{area} {whole}");
+}
+
+/// A disc already as fine as the least length is left as it was; and the
+/// cut is the same made again, and on one thread and on eight.
+#[test]
+fn a_fine_disc_is_not_cut_and_a_cut_is_the_same_on_any_threads() {
+    let (_, band, _, finer) = cut_finer(5.0);
+    assert!(finer.is_none());
+    let d = disc(20.0, 16);
+    assert_eq!(band, SpiralBand::of(&d, d.all()).unwrap());
+    let on = |threads: usize| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .unwrap()
+            .install(|| {
+                let (_, band, values, finer) = cut_finer(0.3);
+                let bits: Vec<u64> = values.iter().map(|v| v.to_bits()).collect();
+                (band, bits, finer)
+            })
+    };
+    let one = on(1);
+    assert!(one == on(8));
+    assert!(one == on(1));
+}
+
+/// A line laid from a drawn one is measured from itself a revolution back at
+/// every point, and held to it only where it lies near the drawn line at its
+/// own revolution: not at a point moved off it, nor at one whose nearest
+/// place a revolution back is there, though the point was moved to lie on
+/// the turn before its own.
+#[test]
+fn a_laid_line_is_held_where_it_lies_on_the_drawn_one() {
+    let revolutions: Vec<f64> = (0..=400).map(|i| f64::from(i) / 100.0).collect();
+    let drawn: Vec<DVec3> = revolutions
+        .iter()
+        .map(|r| {
+            let (s, c) = (r * std::f64::consts::TAU).sin_cos();
+            DVec3::new((5.0 + r) * c, (5.0 + r) * s, 0.0)
+        })
+        .collect();
+    let mut laid = drawn.clone();
+    laid[250] *= 6.5 / 7.5;
+    let (all, held) = behind_held((&laid, &revolutions), (&drawn, &revolutions), 0.05, 2.0);
+    assert_eq!(all[..100].iter().filter(|g| !g.is_nan()).count(), 0);
+    assert!(all[100..].iter().all(|g| g.is_finite()));
+    assert!(
+        all[250] < 0.01 && all[350] > 1.05,
+        "{} {}",
+        all[250],
+        all[350]
+    );
+    for (i, (a, h)) in all.iter().zip(&held).enumerate() {
+        let left = i < 100 || i == 250 || (345..=355).contains(&i) && h.is_nan();
+        assert!(
+            if left {
+                h.is_nan()
+            } else {
+                a.to_bits() == h.to_bits()
+            },
+            "{i}: {a} {h}"
+        );
+    }
+    assert!(held[350].is_nan());
 }

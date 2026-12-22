@@ -3,6 +3,13 @@
 
 use rayon::prelude::*;
 
+use super::multigrid::{Csr, Hierarchy};
+
+/// The fewest unknowns a system has for its preconditioner to be a
+/// multigrid cycle: below it the incomplete factor is as quick, and small
+/// systems are solved as they were.
+const MULTIGRID_FROM: usize = 4096;
+
 /// How many rows a thread multiplies at once: fixed, so the work is cut the
 /// same on any number, though each row's sum is its own either way.
 const ROWS: usize = 4096;
@@ -36,6 +43,41 @@ impl Rows {
         )
     }
 
+    /// The whole matrix by rows, its diagonal among each row's entries.
+    fn whole(&self) -> Csr {
+        let n = self.diagonal.len();
+        let mut start = Vec::with_capacity(n + 1);
+        let (mut cols, mut vals) = (
+            Vec::with_capacity(self.cols.len() + n),
+            Vec::with_capacity(self.cols.len() + n),
+        );
+        start.push(0);
+        for (i, &d) in self.diagonal.iter().enumerate() {
+            let own = u32::try_from(i).unwrap_or(u32::MAX);
+            let (c, v) = self.row(i);
+            let below = c.partition_point(|&j| j < own);
+            for (k, (&j, &x)) in c.iter().zip(v).enumerate() {
+                if k == below {
+                    cols.push(own);
+                    vals.push(d);
+                }
+                cols.push(j);
+                vals.push(x);
+            }
+            if below == c.len() {
+                cols.push(own);
+                vals.push(d);
+            }
+            start.push(cols.len());
+        }
+        Csr {
+            columns: n,
+            start,
+            cols,
+            vals,
+        }
+    }
+
     /// `out = A v`, its rows shared among threads, each summed in its own
     /// order.
     fn times(&self, v: &[f64], out: &mut [f64]) {
@@ -64,6 +106,41 @@ pub(super) fn solve(
     source: Option<&[f64]>,
     (tolerance, max_iterations): (f64, u32),
 ) -> Solved {
+    let count = pinned.len();
+    let mut unknown = vec![u32::MAX; count];
+    let mut free = 0u32;
+    for (u, p) in unknown.iter_mut().zip(pinned) {
+        if p.is_none() {
+            *u = free;
+            free += 1;
+        }
+    }
+    let un = |v: u32| unknown.get(v as usize).copied().unwrap_or(u32::MAX);
+    let pin = |v: u32| pinned.get(v as usize).copied().flatten();
+    let (a, rhs) = system(weights, pinned, source);
+    let mut x = vec![0.0; rhs.len()];
+    let pre = Pre::of(&a);
+    let (iterations, _, converged) = pcg(&a, &pre, &rhs, &mut x, (tolerance, max_iterations));
+    let values = (0..count)
+        .map(|v| {
+            let v = u32::try_from(v).unwrap_or(u32::MAX);
+            pin(v).unwrap_or_else(|| x.get(un(v) as usize).copied().unwrap_or(f64::NAN))
+        })
+        .collect();
+    Solved {
+        values,
+        iterations,
+        converged,
+    }
+}
+
+/// The system [`solve`] solves: its matrix over the vertices not `pinned`,
+/// in their order, and its right-hand side.
+fn system(
+    weights: &[(u32, u32, f64)],
+    pinned: &[Option<f64>],
+    source: Option<&[f64]>,
+) -> (Rows, Vec<f64>) {
     let count = pinned.len();
     // Each free vertex's unknown.
     let mut unknown = vec![u32::MAX; count];
@@ -125,20 +202,7 @@ pub(super) fn solve(
         cols,
         vals,
     };
-    let mut x = vec![0.0; n];
-    let pre = Pre::of(&a);
-    let (iterations, _, converged) = pcg(&a, &pre, &rhs, &mut x, (tolerance, max_iterations));
-    let values = (0..count)
-        .map(|v| {
-            let v = u32::try_from(v).unwrap_or(u32::MAX);
-            pin(v).unwrap_or_else(|| x.get(un(v) as usize).copied().unwrap_or(f64::NAN))
-        })
-        .collect();
-    Solved {
-        values,
-        iterations,
-        converged,
-    }
+    (a, rhs)
 }
 
 /// The preconditioner.
@@ -147,6 +211,8 @@ enum Pre {
     Diagonal(Vec<f64>),
     /// An incomplete Cholesky factor.
     Factor(Factor),
+    /// A multigrid cycle.
+    Multigrid(Hierarchy),
 }
 
 impl Pre {
@@ -154,6 +220,11 @@ impl Pre {
     /// breaks down, which on a matrix whose entries off the diagonal are none
     /// of them positive, as the Delaunay weights make it, it does not.
     fn of(a: &Rows) -> Self {
+        if a.diagonal.len() >= MULTIGRID_FROM
+            && let Some(h) = Hierarchy::of(a.whole())
+        {
+            return Self::Multigrid(h);
+        }
         if let Some(f) = Factor::of(a) {
             return Self::Factor(f);
         }
@@ -179,6 +250,7 @@ impl Pre {
                     });
             }
             Self::Factor(f) => f.apply(r, z),
+            Self::Multigrid(h) => h.apply(r, z),
         }
     }
 }
@@ -377,6 +449,121 @@ mod tests {
         assert!(s.converged && s.iterations <= 1, "{} steps", s.iterations);
         for (i, v) in s.values.iter().enumerate() {
             assert!((v - i as f64).abs() < 1e-12, "{v} at {i}");
+        }
+    }
+
+    /// A square lattice `n` vertices a side, each joined to its four
+    /// neighbours with weight one and, across each cell, by a diagonal of
+    /// weight `across`: the weights, in order of their pair.
+    fn lattice(n: u32, across: f64) -> Vec<(u32, u32, f64)> {
+        let at = |x: u32, y: u32| y * n + x;
+        let mut weights = Vec::new();
+        for y in 0..n {
+            for x in 0..n {
+                if x + 1 < n {
+                    weights.push((at(x, y), at(x + 1, y), 1.0));
+                }
+                if y + 1 < n {
+                    weights.push((at(x, y), at(x, y + 1), 1.0));
+                }
+                if x + 1 < n && y + 1 < n && across > 0.0 {
+                    weights.push((at(x, y), at(x + 1, y + 1), across));
+                }
+            }
+        }
+        weights.sort_by_key(|&(a, b, _)| (a, b));
+        weights
+    }
+
+    /// On a lattice of forty thousand vertices, its left side held at nought
+    /// and its right at one, the answer rises evenly from side to side; a
+    /// multigrid cycle brings conjugate gradients there in a few dozen
+    /// steps, and to the values the incomplete factor does in hundreds.
+    #[test]
+    fn a_large_system_is_solved_in_few_steps_by_multigrid() {
+        let n = 200u32;
+        let weights = lattice(n, 0.0);
+        let pinned: Vec<Option<f64>> = (0..n * n)
+            .map(|v| match v % n {
+                0 => Some(0.0),
+                x if x == n - 1 => Some(1.0),
+                _ => None,
+            })
+            .collect();
+        let s = solve(&weights, &pinned, None, (1e-10, 10_000));
+        assert!(s.converged, "not solved in {} steps", s.iterations);
+        assert!(s.iterations <= 40, "{} steps", s.iterations);
+        for (v, u) in s.values.iter().enumerate() {
+            let want = f64::from(u32::try_from(v).unwrap() % n) / f64::from(n - 1);
+            assert!((u - want).abs() < 1e-8, "{u} at {v}, not {want}");
+        }
+    }
+
+    /// With a source at every vertex and the lattice's whole rim held at
+    /// nought, its cells crossed by diagonals too, multigrid's answer is the
+    /// incomplete factor's, to what both are solved to.
+    #[test]
+    fn multigrid_and_the_incomplete_factor_agree() {
+        let n = 90u32;
+        let weights = lattice(n, 0.25);
+        let rim = |v: u32| v.is_multiple_of(n) || v % n == n - 1 || v / n == 0 || v / n == n - 1;
+        let pinned: Vec<Option<f64>> = (0..n * n).map(|v| rim(v).then_some(0.0)).collect();
+        let source = vec![1.0; (n * n) as usize];
+        let s = solve(&weights, &pinned, Some(&source), (1e-11, 10_000));
+        assert!(s.converged && s.iterations <= 40, "{} steps", s.iterations);
+        // The same system with the incomplete factor alone.
+        let (a, rhs) = system(&weights, &pinned, Some(&source));
+        let factor = Pre::Factor(Factor::of(&a).unwrap());
+        let mut x = vec![0.0; rhs.len()];
+        let (steps, _, converged) = pcg(&a, &factor, &rhs, &mut x, (1e-11, 10_000));
+        assert!(converged && steps > s.iterations, "{steps} steps");
+        let free: Vec<f64> = s
+            .values
+            .iter()
+            .zip(&pinned)
+            .filter(|(_, p)| p.is_none())
+            .map(|(v, _)| *v)
+            .collect();
+        let top = x.iter().copied().fold(0.0, f64::max);
+        for (u, v) in free.iter().zip(&x) {
+            assert!((u - v).abs() < 1e-8 * top, "{u} and {v}");
+        }
+    }
+
+    /// On small systems, under the size multigrid is used from, and with
+    /// weights a thousand to one apart from edge to edge, as slivers beside
+    /// good triangles make them, a multigrid cycle and the incomplete factor
+    /// bring conjugate gradients to the same answer.
+    #[test]
+    fn on_small_uneven_systems_multigrid_and_the_factor_agree() {
+        for n in [24u32, 37, 60] {
+            let mut weights = lattice(n, 0.5);
+            for (k, w) in weights.iter_mut().enumerate() {
+                let uneven = [1.0, 30.0, 0.001, 4.0, 1000.0, 0.2, 7.0];
+                w.2 *= uneven[(k * 5 + 3) % uneven.len()];
+            }
+            // One corner region held at nought, one vertex at one.
+            let pinned: Vec<Option<f64>> = (0..n * n)
+                .map(|v| match (v % n, v / n) {
+                    (x, y) if x + y < 3 => Some(0.0),
+                    (x, y) if x == n - 2 && y == n - 3 => Some(1.0),
+                    _ => None,
+                })
+                .collect();
+            let (a, rhs) = system(&weights, &pinned, None);
+            assert!(a.diagonal.len() < MULTIGRID_FROM);
+            let solved_by = |pre: &Pre| {
+                let mut x = vec![0.0; rhs.len()];
+                let (steps, _, converged) = pcg(&a, pre, &rhs, &mut x, (1e-12, 20_000));
+                assert!(converged, "{n}: not solved in {steps} steps");
+                x
+            };
+            let by_factor = solved_by(&Pre::Factor(Factor::of(&a).unwrap()));
+            let by_multigrid = solved_by(&Pre::Multigrid(Hierarchy::of(a.whole()).unwrap()));
+            for (u, v) in by_factor.iter().zip(&by_multigrid) {
+                assert!((u - v).abs() < 1e-7, "{n}: {u} and {v}");
+                assert!((-1e-9..=1.0 + 1e-9).contains(v), "{n}: {v}");
+            }
         }
     }
 }

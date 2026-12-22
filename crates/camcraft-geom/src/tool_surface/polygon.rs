@@ -51,6 +51,9 @@ pub(super) struct Polygon {
     pub(super) slot: u32,
     pub(super) ring: Vec<u32>,
     pub(super) faces: Vec<Faces>,
+    /// Which of the surface's triangles it was cut into: from the first to
+    /// before the second.
+    pub(super) cut: (u32, u32),
 }
 
 impl Polygon {

@@ -49,6 +49,7 @@ use camcraft_geom::timer::Timer;
 use camcraft_geom::tool_surface::{Along, Change, ToolSurface, Vertex};
 use camcraft_geom::trigrid::TriSurface;
 use glam::{DVec2, DVec3};
+use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -112,12 +113,17 @@ pub(crate) struct Asked<'w> {
     /// surface ([`BEYOND`]); else it runs on over the lattice's triangles to
     /// the nodes beside the area, a step of the lattice at a time.
     pub(crate) to_boundary: bool,
+    /// Where given, the lattice is sampled only as finely as the surface
+    /// needs, flat to this error, in millimetres, across each square kept
+    /// whole ([`crate::strategy::sparse`]); else at every node.
+    pub(crate) coarse: Option<f64>,
 }
 
 /// How the ground was sampled.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct Sampling {
-    /// Lattice nodes the tool was dropped at: what the node budget counts.
+    /// What the node budget counted: the lattice's nodes, or, sampled
+    /// coarsely, those of them the tool was dropped at.
     pub(crate) nodes: u64,
     /// Vertices of the surface built over them.
     pub(crate) vertices: u64,
@@ -187,6 +193,11 @@ pub(crate) struct Ground {
     unfolded: OnceLock<Unfolded>,
     /// Whether each node of the mesh is inside the area.
     inside: Vec<bool>,
+    /// Whether each vertex of the surface is inside the area, seen from
+    /// above: asked once, for every ground cut from the surface.
+    in_area: Arc<Vec<bool>>,
+    /// The mesh's bands, found the first time they are asked for.
+    bands: OnceLock<Vec<Result<SpiralBand, spiral_blend::Fault>>>,
     /// The class of each vertex of the surface, the strips' [`ROLLING`]:
     /// what the mesh is cut by.
     classes: Vec<u32>,
@@ -264,11 +275,11 @@ impl Ground {
             (params.stepover, params.tolerance, params.bottom),
             // The drops are most of the field's work; the field, a third of
             // the whole.
-            (params.max_nodes, &within.part(0.0, 0.3)),
+            (params.max_nodes, &within.part(0.0, 0.3), params.coarse),
             class_of,
         )?;
         let sampling = Sampling {
-            nodes: u64::from(on.grid.nodes()),
+            nodes: on.counted,
             vertices: u64::from(places.nodes()),
             pitch: on.grid.pitch(),
             coarsened: on.coarsened,
@@ -279,22 +290,28 @@ impl Ground {
             .map(|n| places.class(n).unwrap_or(OFF_PART))
             .collect();
         keep_ring_shaped(&on, &lattice, &places, &mut classes);
+        ringed.end();
+        // Each vertex asked of the area on its own, so shared among
+        // threads, and once for every ground cut from the surface: timed as
+        // the stage `area`.
+        let asked = within.timer().start("area");
+        let in_area: Vec<bool> = (0..places.nodes())
+            .into_par_iter()
+            .map(|n| places.point(n).is_some_and(|p| area.contains(p.truncate())))
+            .collect();
         if params.to_boundary {
-            for (n, class) in (0u32..).zip(classes.iter_mut()) {
-                let outside = places
-                    .point(n)
-                    .is_some_and(|p| !area.contains(p.truncate()));
-                if outside && *class != OFF_PART {
+            for (n, (class, &inside)) in (0u32..).zip(classes.iter_mut().zip(&in_area)) {
+                if !inside && *class != OFF_PART && places.point(n).is_some() {
                     *class = BEYOND;
                 }
             }
         }
-        ringed.end();
+        asked.end();
         let _cut = within.timer().start("cut");
         Self::cut(
             seat,
             (Arc::new(on), Arc::new(places), sampling),
-            classes,
+            (classes, Arc::new(in_area)),
             area,
             (params, &within.timer().within("cut")),
         )
@@ -308,7 +325,7 @@ impl Ground {
     fn cut(
         seat: &Seat<'_>,
         (on, places, sampling): (Arc<AreaGrid>, Arc<ToolSurface>, Sampling),
-        classes: Vec<u32>,
+        (classes, in_area): (Vec<u32>, Arc<Vec<bool>>),
         area: &Region,
         (params, timer): (&Asked<'_>, &Timer),
     ) -> Result<Self, StrategyError> {
@@ -343,7 +360,7 @@ impl Ground {
         params.watch.check()?;
         Ok(Self::of_mesh(
             (on, places, sampling),
-            classes,
+            (classes, in_area),
             (mesh, flank),
             area,
             bounded.into_inner(),
@@ -351,22 +368,30 @@ impl Ground {
     }
 
     /// The ground that is `mesh`, cut from `places` by `classes`, with
-    /// `flank` each of its nodes', inside `area`.
+    /// `flank` each of its nodes', inside `area`, `in_area` whether each
+    /// vertex of the surface is.
     fn of_mesh(
         (on, places, sampling): (Arc<AreaGrid>, Arc<ToolSurface>, Sampling),
-        classes: Vec<u32>,
+        (classes, in_area): (Vec<u32>, Arc<Vec<bool>>),
         (mesh, flank): (SurfaceMesh, Vec<bool>),
         area: &Region,
         halvings_bounded: u64,
     ) -> Self {
+        // A vertex of the surface keeps its number in the mesh and its
+        // place, so what was asked of it stands; a place found where the
+        // ground ends is asked.
         let inside = (0..mesh.nodes())
+            .into_par_iter()
             .map(|n| match mesh.origin(n) {
                 Some(Origin::Sampled(i)) => usize::try_from(i)
                     .ok()
                     .and_then(|i| on.inside.get(i))
                     .copied()
                     .unwrap_or(false),
-                _ => mesh.place(n).is_some_and(|p| area.contains(p.truncate())),
+                _ => match in_area.get(n as usize) {
+                    Some(&w) => w,
+                    None => mesh.place(n).is_some_and(|p| area.contains(p.truncate())),
+                },
             })
             .collect();
         Self {
@@ -375,11 +400,19 @@ impl Ground {
             places,
             unfolded: OnceLock::new(),
             inside,
+            in_area,
+            bands: OnceLock::new(),
             classes,
             flank,
             sampling,
             halvings_bounded,
         }
+    }
+
+    /// The mesh's bands ([`spiral_blend::bands_of`]), found once.
+    pub(crate) fn bands(&self) -> &[Result<SpiralBand, spiral_blend::Fault>] {
+        self.bands
+            .get_or_init(|| spiral_blend::bands_of(&self.mesh))
     }
 
     /// What went wrong building the surface it was cut from and cutting it.
@@ -410,9 +443,10 @@ impl Ground {
                 2 * rolling > ring.len()
             })
         };
-        let flat_bands: Vec<u32> = spiral_blend::bands_of(mesh)
-            .into_iter()
-            .filter_map(Result::ok)
+        let flat_bands: Vec<u32> = self
+            .bands()
+            .iter()
+            .filter_map(|b| b.as_ref().ok())
             .filter(|b| b.shape() == Shape::Ring && against_a_strip(b, 0) && against_a_strip(b, 1))
             .filter_map(|b| b.nodes.first().map(|&n| mesh.band(n)))
             .collect();
@@ -431,10 +465,16 @@ impl Ground {
     /// Each crossing of a side with an end on a flat is found from that end,
     /// where the tool starts rolling, and the same in both, so that the two
     /// share their borders exactly, point for point; where none is found it
-    /// is at the flat's end. Timed as the stage `split`, each ground cut
-    /// within it.
+    /// is at the flat's end.
+    ///
+    /// The two are cut at once, each on the threads it finds free. Where
+    /// there is no flat and no strip the rest is this ground as it is cut
+    /// already, vertex for vertex, and is not cut again.
+    ///
+    /// Timed as the stage `split`, each ground cut within it: cut at once,
+    /// the two together take more than the split does.
     pub(crate) fn split(
-        &self,
+        self,
         seat: &Seat<'_>,
         area: &Region,
         params: &Asked<'_>,
@@ -451,8 +491,7 @@ impl Ground {
                 c => c,
             })
             .collect();
-        let bounded = AtomicU64::new(0);
-        let find = |change: &Change| -> Option<DVec3> {
+        let find = |bounded: &AtomicU64, change: &Change| -> Option<DVec3> {
             let from_flat = is_flat(change.ground.0) || is_flat(change.other.0);
             let change = if from_flat && !is_flat(change.ground.0) {
                 change.reversed()
@@ -485,13 +524,13 @@ impl Ground {
         let _split = params.watch.timer().start("split");
         let within = params.watch.timer().within("split");
         let cut = |ground: u32, stage: &str| {
-            bounded.store(0, Ordering::Relaxed);
             let _cut = within.start(stage);
+            let bounded = AtomicU64::new(0);
             let cut = self.places.ground_and_flank(
                 &classes,
                 |c| c == ground,
                 OFF_PART,
-                find,
+                |change| find(&bounded, change),
                 &within.within(stage),
             );
             Self::of_mesh(
@@ -500,16 +539,26 @@ impl Ground {
                     Arc::clone(&self.places),
                     self.sampling,
                 ),
-                classes.clone(),
+                (classes.clone(), Arc::clone(&self.in_area)),
                 cut,
                 area,
-                bounded.load(Ordering::Relaxed),
+                bounded.into_inner(),
             )
         };
+        if flat.iter().any(|&f| f) || self.has_strips() {
+            let (flats, rest) = rayon::join(|| cut(FLAT, "flat"), || cut(REST, "rest"));
+            params.watch.check()?;
+            return Ok((flats, rest));
+        }
+        // No flat and no strip: every side the rest would be cut at is one
+        // this ground was, the same search made from the same end, so the
+        // rest is this mesh with its machined vertices named the rest's.
         let flats = cut(FLAT, "flat");
         params.watch.check()?;
-        let rest = cut(REST, "rest");
-        params.watch.check()?;
+        let mut rest = self;
+        rest.mesh
+            .map_classes(|c| if c == MACHINED { REST } else { c });
+        rest.classes = classes;
         Ok((flats, rest))
     }
 
@@ -541,7 +590,7 @@ impl Ground {
                 Arc::clone(&self.places),
                 self.sampling,
             ),
-            classes,
+            (classes, Arc::clone(&self.in_area)),
             area,
             (params, &params.watch.timer().within("unstripped")),
         )

@@ -3533,7 +3533,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC231 | warn | A 3D spiral goes back round its middle, and where it first does |
 | CC232 | warn | The surface a scallop's or 3D spiral's tool tip follows has a hole in it |
 | CC233 | note | Places where the edge of a scallop's or 3D spiral's ground was found only roughly |
-| CC234 | note | Steps between a 3D spiral's turns found only roughly, closer than need be |
+| CC234 | note | No longer raised: a 3D spiral's turns are found from its blend's slope, with no search that can stop short (decision 0128) |
 | CC235 | note | Bands of a 3D spiral blended before its surface was fully tidied (every edge flipped to Delaunay) |
 | CC236 | note | The cuts go well under the feed they ask for on the machine, and how much of them at under half of it |
 | CC237 | note | Moves that ask for a feed faster than the machine can go, timed at its top speed |
@@ -3631,7 +3631,7 @@ and says how many fewer times the tool is changed; its detail gives every
 operation in the order cut. A setup cut as listed, with the key or without,
 gets no CC262.
 
-**CC227** to **CC231**, **CC234** and **CC235** are each of one spiral. Where
+**CC227** to **CC231** and **CC235** are each of one spiral. Where
 a 3D spiral cuts more than one, one for each separate piece of ground, each
 finding says which, "spiral 2 of 3: …", in the order they are cut; a grain
 finish's say which steep ring too where it has more than one. CC230 counts

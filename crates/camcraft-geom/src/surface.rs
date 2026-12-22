@@ -18,6 +18,7 @@
 //! `V − E + F`, pieces less holes, nought for a piece running round one hole.
 
 use glam::DVec3;
+use rayon::prelude::*;
 
 use crate::cut::{Chain, NO_BAND};
 use crate::trigrid::{FromAbove, TriSurface};
@@ -132,13 +133,48 @@ impl SurfaceMesh {
             }
         }
         // Each side, by its ends lower first, and the triangles it is of.
-        let mut sides: std::collections::HashMap<(u32, u32), Vec<u32>> =
-            std::collections::HashMap::new();
-        for (t, c) in (0u32..).zip(&corners) {
-            for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
-                sides.entry((a.min(b), a.max(b))).or_default().push(t);
+        // Sorted by their ends, then by triangle, so each side's triangles
+        // lie together in order; and for each triangle's side, where they
+        // lie: one sort and no table of lists, which on a large surface took
+        // longer than all the rest.
+        let mut sides: Vec<(u32, u32, u32)> = (0u32..)
+            .zip(&corners)
+            .flat_map(|(t, c)| {
+                [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])]
+                    .into_iter()
+                    .zip(0u32..)
+                    .map(move |((a, b), k)| (a.min(b), a.max(b), 3 * t + k))
+            })
+            .collect();
+        sides.par_sort_unstable();
+        let mut shared = vec![(0u32, 0u32); sides.len()];
+        let mut from = 0;
+        while from < sides.len() {
+            let ends = sides.get(from).map(|s| (s.0, s.1));
+            let mut to = from + 1;
+            while to < sides.len() && sides.get(to).map(|s| (s.0, s.1)) == ends {
+                to += 1;
             }
+            let range = (
+                u32::try_from(from).unwrap_or(u32::MAX),
+                u32::try_from(to).unwrap_or(u32::MAX),
+            );
+            for s in sides.get(from..to).into_iter().flatten() {
+                if let Some(r) = shared.get_mut(s.2 as usize) {
+                    *r = range;
+                }
+            }
+            from = to;
         }
+        // The triangles of side `k` of triangle `t`, in order.
+        let of_side = |t: usize, k: usize| {
+            let (from, to) = shared.get(3 * t + k).copied().unwrap_or((0, 0));
+            sides
+                .get(from as usize..to as usize)
+                .into_iter()
+                .flatten()
+                .map(|s| s.2 / 3)
+        };
         // The bands: triangles joined across the sides they share.
         let mut tri_band = vec![NONE; corners.len()];
         let mut bands = 0u32;
@@ -151,9 +187,8 @@ impl SurfaceMesh {
                 *s = bands;
             }
             while let Some(t) = stack.pop() {
-                let Some(c) = corners.get(t) else { continue };
-                for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
-                    for &u in sides.get(&(a.min(b), a.max(b))).into_iter().flatten() {
+                for k in 0..3 {
+                    for u in of_side(t, k) {
                         if let Some(s) = tri_band.get_mut(u as usize)
                             && *s == NONE
                         {
@@ -184,10 +219,11 @@ impl SurfaceMesh {
             std::collections::BTreeMap::new();
         let mut into = vec![0u32; count];
         for (t, c) in (0u32..).zip(&corners) {
-            for (a, b) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])] {
-                let one = sides
-                    .get(&(a.min(b), a.max(b)))
-                    .is_some_and(|s| s.len() == 1);
+            for (k, (a, b)) in [(c[0], c[1]), (c[1], c[2]), (c[2], c[0])]
+                .into_iter()
+                .enumerate()
+            {
+                let one = of_side(t as usize, k).count() == 1;
                 if one && border(a) && border(b) {
                     onward.entry(a).or_default().push((b, t));
                     if let Some(s) = into.get_mut(b as usize) {
@@ -325,6 +361,13 @@ impl SurfaceMesh {
     /// Where node `n` came from.
     pub fn origin(&self, n: u32) -> Option<Origin> {
         self.origin.get(usize::try_from(n).ok()?).copied()
+    }
+
+    /// Every node's class made what `to` makes of it.
+    pub fn map_classes(&mut self, to: impl Fn(u32) -> u32) {
+        for class in &mut self.class {
+            *class = to(*class);
+        }
     }
 
     /// Node `n`'s class; a border node's is what lies past it.

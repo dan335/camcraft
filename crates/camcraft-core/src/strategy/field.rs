@@ -12,12 +12,42 @@ use camcraft_geom::cut::UNKNOWN;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::isoline::{IsoLine, crossings, lines};
 use camcraft_geom::mesh::closest_point_on_segment;
+use camcraft_geom::tool_surface::{Crossing, Moves};
 use camcraft_geom::trigrid::{TriGrid, TriSurface};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use crate::control::Watch;
 use crate::strategy::StrategyError;
+use crate::strategy::sparse::{self, Coarse, Counts, Slot};
+
+/// What a wall is found by ([`AreaGrid::sampled_as`]): the Bottom, how near
+/// a place is to be the same as another, and a level move from a place to
+/// another.
+pub(crate) type WallsBy<'a> = (f64, f64, &'a (dyn Fn(DVec3, DVec3) -> Crossing + Sync));
+
+/// What a lattice is sampled coarsely by ([`AreaGrid::sampled_as`]): the
+/// tool's widest radius, how far a square kept whole may be from flat, and
+/// the Bottom ([`Coarse::for_tool`]).
+pub(crate) type CoarseBy = (f64, f64, f64);
+
+/// A grid sampled ([`AreaGrid::sampled_as`]): the grid, each node's class,
+/// and, sampled coarsely, its lattice triangles to mesh, whether each is
+/// plain, what the sampling did and the level moves it made.
+pub(crate) type Sampled = (
+    AreaGrid,
+    Vec<u32>,
+    Option<(Vec<Slot>, Vec<bool>, Counts, Moves)>,
+);
+
+/// How many nodes a lattice sampled coarsely may have for each the tool may
+/// be dropped at. A node dropped at is a vertex of the surface, with its
+/// triangles and all that is worked out on them, some hundreds of bytes; a
+/// node of the lattice nothing is asked at is its address, some thirty. So
+/// the lattice may be twice as fine each way as one dropped at everywhere
+/// before it is made coarser to keep within the memory its budget stands
+/// for.
+const ADDRESSES: u64 = 4;
 
 /// The pitch of a grid that places passes `stepover` apart for a tool
 /// `max_radius` wide: a third of a stepover, and fine enough for the tool's own
@@ -67,6 +97,9 @@ pub(crate) struct AreaGrid {
     asked: Vec<bool>,
     /// Whether it was coarsened to stay within its budget.
     pub(crate) coarsened: bool,
+    /// The nodes its budget counted: every one, or, sampled coarsely, those
+    /// the tool was dropped at.
+    pub(crate) counted: u64,
 }
 
 impl AreaGrid {
@@ -94,32 +127,97 @@ impl AreaGrid {
     /// was not asked and [`OFF_PART`] where it has no height.
     pub(crate) fn sampled(
         area: &Region,
-        (lo, hi): (DVec2, DVec2),
-        mut pitch: f64,
+        bounds: (DVec2, DVec2),
+        pitch: f64,
         coarsest: f64,
         max_nodes: u32,
         watch: &Watch,
         sample: impl Fn(f64, f64, &mut Vec<u32>) -> Option<(f64, u32)> + Sync,
     ) -> Result<(Self, Vec<u32>), StrategyError> {
-        let size = |pitch: f64| {
-            let span = hi - lo + DVec2::splat(4.0 * pitch);
-            let nx = count((span.x / pitch).ceil() + 1.0)?;
-            let ny = count((span.y / pitch).ceil() + 1.0)?;
-            Some((nx, ny, u64::from(nx) * u64::from(ny)))
-        };
+        Self::sampled_as(
+            area,
+            bounds,
+            (pitch, coarsest, max_nodes),
+            (None, None),
+            watch,
+            sample,
+        )
+        .map(|(on, class, _)| (on, class))
+    }
+
+    /// As [`sampled`](Self::sampled), and, where `coarse` is given, only as
+    /// finely as the surface needs ([`sparse`]): a node is then asked only
+    /// where a lattice cell or a square kept whole has it for a corner, the
+    /// rest have no height, and the lattice triangles to mesh come with it,
+    /// whether each is plain, what the sampling did and the level moves it
+    /// made. `walls`, where given, is the Bottom, how near a place is to be
+    /// the same as another, and a level move: with them a square is kept
+    /// whole as a wall too.
+    ///
+    /// Sampled coarsely, it is the nodes the tool is dropped at that
+    /// `max_nodes` bounds, the lattice's own being no more than an address
+    /// ([`ADDRESSES`]): the lattice is made coarser only where the surface
+    /// needs more drops than that.
+    pub(crate) fn sampled_as(
+        area: &Region,
+        bounds: (DVec2, DVec2),
+        (mut pitch, coarsest, max_nodes): (f64, f64, u32),
+        (coarse, walls): (Option<CoarseBy>, Option<WallsBy<'_>>),
+        watch: &Watch,
+        sample: impl Fn(f64, f64, &mut Vec<u32>) -> Option<(f64, u32)> + Sync,
+    ) -> Result<Sampled, StrategyError> {
         // Coarser until it fits; bounded, as the pitch grows past the coarsest.
         let mut coarsened = false;
-        let (nx, ny, total) = loop {
+        loop {
             if pitch > coarsest {
                 return Err(StrategyError::FieldTooLarge { pitch });
             }
-            if let Some(shape) = size(pitch).filter(|&(_, _, n)| n <= u64::from(max_nodes)) {
-                break shape;
+            let coarse = coarse
+                .and_then(|(radius, error, bottom)| Coarse::for_tool(pitch, radius, error, bottom));
+            let fit = Self::at_pitch(
+                area,
+                bounds,
+                (pitch, max_nodes, coarsened),
+                (coarse, walls),
+                watch,
+                &sample,
+            )?;
+            if let Some(found) = fit {
+                return Ok(found);
             }
             pitch *= 1.1;
             coarsened = true;
+        }
+    }
+
+    /// [`sampled_as`](Self::sampled_as) at one pitch: `None` where the
+    /// lattice has more nodes there than it may, or the surface needs the
+    /// tool dropped at more.
+    fn at_pitch(
+        area: &Region,
+        (lo, hi): (DVec2, DVec2),
+        (pitch, max_nodes, coarsened): (f64, u32, bool),
+        (coarse, walls): (Option<Coarse>, Option<WallsBy<'_>>),
+        watch: &Watch,
+        sample: &(impl Fn(f64, f64, &mut Vec<u32>) -> Option<(f64, u32)> + Sync),
+    ) -> Result<Option<Sampled>, StrategyError> {
+        // Nodes beyond the bounds each way: two, and with walls as many as
+        // the largest square is across, so that one may lie across the
+        // area's edge where it is the bounds' own.
+        let margin = match (&coarse, &walls) {
+            (Some(coarse), Some(_)) => 2.0 + f64::from(1u32 << coarse.top.min(8)),
+            _ => 2.0,
         };
-        let origin = lo - DVec2::splat(2.0 * pitch);
+        let most = u64::from(max_nodes) * if coarse.is_some() { ADDRESSES } else { 1 };
+        let span = hi - lo + DVec2::splat(2.0 * margin * pitch);
+        let shape = count((span.x / pitch).ceil() + 1.0)
+            .zip(count((span.y / pitch).ceil() + 1.0))
+            .map(|(nx, ny)| (nx, ny, u64::from(nx) * u64::from(ny)))
+            .filter(|&(_, _, n)| n <= most);
+        let Some((nx, ny, total)) = shape else {
+            return Ok(None);
+        };
+        let origin = lo - DVec2::splat(margin * pitch);
         let (wide, count_nodes) = (
             usize::try_from(nx).unwrap_or(0),
             usize::try_from(total).unwrap_or(0),
@@ -167,6 +265,57 @@ impl AreaGrid {
                 }
             });
 
+        if let Some(coarse) = coarse {
+            // Only where the surface needs them (the sparse module).
+            let drop_at = |at: DVec2, scratch: &mut Vec<u32>| sample(at.x, at.y, scratch);
+            let inside_area = |at: DVec2| area.contains(at);
+            let walls = walls.map(|(bottom, close, cross)| sparse::Walls {
+                levels: (bottom, pitch),
+                origin,
+                close,
+                cross,
+                drop_at: &drop_at,
+                inside: &inside_area,
+            });
+            // Timed as the stage `drops`, as the drops at every node are,
+            // its rounds within it (decision 0126).
+            let drops = watch.timer().start("drops");
+            let found = sparse::sampled(
+                (nx, ny, pitch),
+                (&inside, &asked),
+                (coarse, walls, u64::from(max_nodes)),
+                UNKNOWN,
+                &watch.within("drops"),
+                |ix, iy, scratch| {
+                    let at = origin + DVec2::new(f64::from(ix), f64::from(iy)) * pitch;
+                    sample(at.x, at.y, scratch)
+                },
+            )?;
+            drops.end();
+            let Some(found) = found else {
+                return Ok(None);
+            };
+            let z = found.heights.iter().map(|&v| narrow(v)).collect();
+            let grid = TriGrid::new(origin, pitch, nx, ny, z).ok_or_else(|| {
+                StrategyError::Region("the field's grid could not be made".into())
+            })?;
+            let (triangles, plain) = found.triangles(&grid, &asked);
+            let counts = found.counts.clone();
+            let moves = found.moves;
+            return Ok(Some((
+                Self {
+                    grid,
+                    heights: found.heights,
+                    inside,
+                    asked,
+                    coarsened,
+                    counted: counts.sampled,
+                },
+                found.classes,
+                Some((triangles, plain, counts, moves)),
+            )));
+        }
+
         // The height and class at each, row by row in parallel: timed as
         // the stage `drops`, each row a piece of it (decision 0126).
         let drops = watch.timer().start("drops");
@@ -205,16 +354,18 @@ impl AreaGrid {
         // A node not beside the area was given no height, so takes no part.
         let grid = TriGrid::new(origin, pitch, nx, ny, z)
             .ok_or_else(|| StrategyError::Region("the field's grid could not be made".into()))?;
-        Ok((
+        Ok(Some((
             Self {
                 grid,
                 heights,
                 inside,
                 asked,
                 coarsened,
+                counted: total,
             },
             class,
-        ))
+            None,
+        )))
     }
 
     /// Whether each node was asked its height: inside the area or beside it.

@@ -521,8 +521,8 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref 
 
 /// Two copies of the dish on an arranged sheet, 12 mm apart: its ground is
 /// two pieces, and each is cut as its own spiral, as the dish alone is: its
-/// bands and flat, one pass, as many revolutions to within one, within the
-/// stepover of itself; nothing gouged; each pass over its own dish; the one
+/// bands and flat, one pass, as many revolutions to within one turn, within
+/// the stepover of itself to a hundredth as laid; nothing gouged; each pass over its own dish; the one
 /// link between them, from one part to the other, across at the retract
 /// height, and the second spiral come down onto as the first is.
 #[test]
@@ -553,8 +553,13 @@ fn two_dishes_are_two_spirals() {
             "{s:?}"
         );
         assert_eq!((s.off_spiral, s.backward), (0, 0), "{s:?}");
+        // One turn more or less than alone, no more: a turn is saved only
+        // where the count as measured fits in one fewer whole turns. What is
+        // measured moves by a few hundredths of a turn with where the
+        // surface is sampled, from the corner of the whole area, which each
+        // dish lies apart from differently (decision 0128).
         assert!(
-            (s.revolutions - one.revolutions).abs() < 1.0,
+            (s.revolutions - one.revolutions).abs() < 1.0 + 1e-6,
             "{} revolutions, alone {}",
             s.revolutions,
             one.revolutions
