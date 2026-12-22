@@ -141,6 +141,11 @@ pub(super) struct Clearing<'a> {
 /// cut what was within its radius. A pass may start where the stock first
 /// touches it, heading along it: its points are the path's own, or the exact
 /// regions', never a cell's.
+///
+/// One that closes on itself has no first point: stock that touches it all
+/// round begins nowhere, and a pass may start along it nearest where the tool
+/// is; stock that does not begins past a place found clear, and it is a line
+/// from there on.
 #[derive(Debug, Clone)]
 struct Curve {
     points: Vec<DVec2>,
@@ -156,9 +161,46 @@ struct Curve {
     /// touches it, each placed there before it is asked ([`placed`]): nought
     /// for a line the tool ran along, which is exact.
     loose: f64,
+    /// Whether it closes on itself and no place along it has been found clear
+    /// of the stock yet.
+    ring: bool,
 }
 
 impl Curve {
+    /// The line through `points`, none asked yet.
+    fn new(points: Vec<DVec2>, side: Side, loose: f64) -> Self {
+        let ring = points.len() > 2 && points.first() == points.last();
+        Self {
+            points,
+            side,
+            next: 0,
+            skip: 0,
+            loose,
+            ring,
+        }
+    }
+
+    /// Of a ring, start it at its point `clear`, where the stock does not
+    /// touch it, for good, as stock only ever goes; where it touches all
+    /// round, at the point nearest `from`, for this once.
+    fn open(&mut self, clear: Option<usize>, from: Option<DVec2>) {
+        let nearest = || {
+            let from = from?;
+            (0..self.points.len()).min_by(|&a, &b| {
+                let d = |k: usize| self.points.get(k).map_or(f64::MAX, |p| p.distance(from));
+                d(a).total_cmp(&d(b))
+            })
+        };
+        let first = clear.or_else(nearest).unwrap_or(0);
+        // The point it closes on is there twice.
+        self.points.pop();
+        let around = self.points.len().max(1);
+        self.points.rotate_left(first % around);
+        self.points.extend(self.points.first().copied());
+        (self.next, self.skip) = (0, 0);
+        self.ring = clear.is_none();
+    }
+
     /// Which way the line goes at point `k`: on to the next, or for the
     /// last as it came from the one before.
     fn heading(&self, k: usize) -> Option<DVec2> {
@@ -378,22 +420,10 @@ impl<'a> Clearing<'a> {
             let mut back = fore.clone();
             back.reverse();
             if main == Side::Right || both {
-                self.curves.push(Curve {
-                    points: fore,
-                    side: Side::Right,
-                    next: 0,
-                    skip: 0,
-                    loose,
-                });
+                self.curves.push(Curve::new(fore, Side::Right, loose));
             }
             if main == Side::Left || both {
-                self.curves.push(Curve {
-                    points: back,
-                    side: Side::Left,
-                    next: 0,
-                    skip: 0,
-                    loose,
-                });
+                self.curves.push(Curve::new(back, Side::Left, loose));
             }
         }
         Ok(s)
@@ -755,13 +785,7 @@ impl<'a> Clearing<'a> {
         let main = self.p.side;
         for side in std::iter::once(main).chain(self.p.both_ways.then(|| main.opposite())) {
             for points in [fore.clone(), back.clone()] {
-                self.curves.push(Curve {
-                    points,
-                    side,
-                    next: 0,
-                    skip: 0,
-                    loose: 0.0,
-                });
+                self.curves.push(Curve::new(points, side, 0.0));
             }
         }
     }
@@ -795,48 +819,65 @@ impl<'a> Clearing<'a> {
         // The nearest start passed over as a dead one's, to count where it
         // changed the answer: it changes nothing found.
         let mut nearest_dead: Option<(f64, DVec2)> = None;
+        // Where the tool touches a line at its point `k`, and which way a pass
+        // goes from there, where stock touches it.
+        let asked = |curve: &Curve, k: usize| {
+            let q = *curve.points.get(k)?;
+            let heading = curve.heading(k);
+            // A line of the regions says only where a place may be: the
+            // place is where the tool touches the stock itself.
+            let q = match heading {
+                Some(t) if curve.loose > 0.0 => {
+                    let toward = -curve.side.away(t);
+                    placed(stock, q, toward, radius, (near, curve.loose))
+                        .filter(|p| allowed.contains(*p))?
+                }
+                _ => q,
+            };
+            // The way a pass goes from here: along the edge of the
+            // stock that touches the tool, the stock on its side, with
+            // as much of what touches ahead of it as a cut at the load
+            // has in it; and the line's way more than back along it,
+            // so the first place found along a line is where a stretch
+            // of stock begins, not where it ends.
+            let touching = heading.and_then(|t| {
+                stock
+                    .touching(q, radius, reach, least)
+                    .into_iter()
+                    .filter_map(|(start, sweep)| {
+                        let h = match curve.side {
+                            Side::Right => {
+                                DVec2::from_angle(start + (sweep - target).max(0.0)).perp()
+                            }
+                            Side::Left => -DVec2::from_angle(start + sweep.min(target)).perp(),
+                        };
+                        let along = h.dot(t);
+                        (along > 0.0).then_some((along, h))
+                    })
+                    .max_by(|a, b| a.0.total_cmp(&b.0))
+                    .map(|(_, h)| h)
+            });
+            Some((q, touching))
+        };
         for curve in &mut self.curves {
+            if curve.ring {
+                // Clear is with no stock thicker than a film by it: a corner of
+                // the stock, which the tool goes round touching a point, has too
+                // little of it near the tool's edge to head along, and is no
+                // place where the stock ends.
+                let far = radius + reach.1;
+                let off = |q: DVec2| stock.arcs(q, far, None).angle() * radius < least;
+                let clear = (0..curve.points.len())
+                    .find(|&k| asked(curve, k).is_none_or(|(q, t)| t.is_none() && off(q)));
+                curve.open(clear, from);
+            }
             let mut found = None;
-            while let Some(&q) = curve.points.get(curve.next) {
-                // A line of the regions says only where a place may be: the
-                // place is where the tool touches the stock itself.
-                let heading = curve.heading(curve.next);
-                let at = match heading {
-                    Some(t) if curve.loose > 0.0 => {
-                        let toward = -curve.side.away(t);
-                        placed(stock, q, toward, radius, (near, curve.loose))
-                            .filter(|p| allowed.contains(*p))
-                    }
-                    _ => Some(q),
-                };
-                let Some(q) = at else {
+            while curve.next < curve.points.len() {
+                let Some((q, touching)) = asked(curve, curve.next) else {
                     curve.skip = 0;
                     curve.next += 1;
                     continue;
                 };
-                // The way a pass goes from here: along the edge of the
-                // stock that touches the tool, the stock on its side, with
-                // as much of what touches ahead of it as a cut at the load
-                // has in it; and the line's way more than back along it,
-                // so the first place found along a line is where a stretch
-                // of stock begins, not where it ends.
-                let touching = heading.and_then(|t| {
-                    stock
-                        .touching(q, radius, reach, least)
-                        .into_iter()
-                        .filter_map(|(start, sweep)| {
-                            let h = match curve.side {
-                                Side::Right => {
-                                    DVec2::from_angle(start + (sweep - target).max(0.0)).perp()
-                                }
-                                Side::Left => -DVec2::from_angle(start + sweep.min(target)).perp(),
-                            };
-                            let along = h.dot(t);
-                            (along > 0.0).then_some((along, h))
-                        })
-                        .max_by(|a, b| a.0.total_cmp(&b.0))
-                        .map(|(_, h)| h)
-                });
                 match touching {
                     Some(_) if curve.skip > 0 => curve.skip -= 1,
                     Some(_) if dead.iter().any(|d| d.distance(q) < same) => {

@@ -60,13 +60,7 @@ fn no_pass_starts_by_stock_on_the_far_side_of_its_line() {
                 &level,
             )
             .unwrap();
-            c.curves = vec![Curve {
-                points: points.clone(),
-                side,
-                next: 0,
-                skip: 0,
-                loose: reach,
-            }];
+            c.curves = vec![Curve::new(points.clone(), side, reach)];
             let start = c.next_start(None, &|_| true);
             assert_eq!(start.is_some(), starts, "{off} off, {side:?}: {start:?}");
         }
@@ -276,5 +270,70 @@ fn asking_the_stock_changes_no_pass() {
     assert_eq!(never.len(), asked.len());
     for (n, (a, b)) in never.iter().zip(&asked).enumerate() {
         assert_eq!(a, b, "pass {n}");
+    }
+}
+
+/// Stock that touches a ring all round begins nowhere along it: a pass starts
+/// nearest where the tool is, wherever the ring's own first point lies, and
+/// though it only touches the block's corners in passing them. Once
+/// a place along it is clear, it starts where the stock then begins.
+#[test]
+fn a_ring_that_touches_all_round_is_begun_nearest_the_tool() {
+    let level = LevelParams::new(&params(), R);
+    let (allowed, block) = (
+        rect(-40.0, -40.0, 40.0, 40.0),
+        rect(-10.0, -10.0, 10.0, 10.0),
+    );
+    // Round the block, the block on its right going its way: clockwise, from
+    // a corner of its left side.
+    let off = 10.0 + R;
+    let ring = |first: usize| {
+        let c = [(-off, -8.0), (-off, 8.0), (-8.0, off), (8.0, off)];
+        let d = [(off, 8.0), (off, -8.0), (8.0, -off), (-8.0, -off)];
+        // Round each corner of the block the tool turns about the corner.
+        let arc = |k: usize| {
+            let a = [2.0, 1.0, 0.0, -1.0][k] * std::f64::consts::FRAC_PI_2;
+            let corner = [(-10.0, 10.0), (10.0, 10.0), (10.0, -10.0), (-10.0, -10.0)][k];
+            (0..=8)
+                .map(move |i| {
+                    let t = a - f64::from(i) / 8.0 * std::f64::consts::FRAC_PI_2;
+                    dvec2(corner.0, corner.1) + DVec2::from_angle(t) * R
+                })
+                .collect::<Vec<_>>()
+        };
+        let side = |k: usize| {
+            let e = [c[0], c[1], c[2], c[3], d[0], d[1], d[2], d[3]];
+            vec![
+                dvec2(e[2 * k].0, e[2 * k].1),
+                dvec2(e[2 * k + 1].0, e[2 * k + 1].1),
+            ]
+        };
+        let mut points: Vec<DVec2> = (0..4).flat_map(|k| [side(k), arc(k)].concat()).collect();
+        points.rotate_left(first);
+        points.push(points[0]);
+        asked_along(&points, ASKED_RADII * R)
+    };
+    let mut clear = clearing(&allowed, &block, &level);
+    for first in [0, 11, 22, 33] {
+        for tool in [dvec2(20.0, 0.0), dvec2(-20.0, 1.0), dvec2(0.0, -20.0)] {
+            clear.curves = vec![Curve::new(ring(first), Side::Right, 0.0)];
+            let at = clear.next_start(Some(tool), &|_| true).unwrap().at;
+            assert!(
+                at.distance(tool) < 7.0 + 0.5,
+                "from {first}: {at} for {tool}"
+            );
+        }
+    }
+    // The left side cut away: the stock begins past it, whatever is nearest.
+    clear
+        .stock
+        .sweep(dvec2(-off + 1.5, -30.0), dvec2(-off + 1.5, 30.0), R);
+    for first in [0, 11, 22, 33] {
+        clear.curves = vec![Curve::new(ring(first), Side::Right, 0.0)];
+        let at = clear
+            .next_start(Some(dvec2(0.0, -20.0)), &|_| true)
+            .unwrap()
+            .at;
+        assert!(at.x < -7.0 && at.y > 12.0, "from {first}: {at}");
     }
 }
