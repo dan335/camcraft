@@ -864,9 +864,10 @@ fn laid_apart(path: &Toolpath, stepover: f64) -> (Vec<f64>, usize) {
 
 /// A laid line's revolutions are the drawn line's after a break too, however
 /// much of a turn it skips: laid with seven tenths of a revolution missing,
-/// a dive off the drawn line between, and the second piece starting over on
-/// another turn, every point of it that lies on the drawn line is held to it,
-/// a stepover from the turn before, and nothing is measured to the breaks.
+/// in one break or with a dive off the drawn line between, and the second
+/// piece starting over on another turn, every point of it that lies on the
+/// drawn line is held to it, a stepover from the turn before, and nothing is
+/// measured to the breaks.
 #[test]
 fn a_laid_line_is_held_after_a_break_longer_than_half_a_turn() {
     let drawn = even_spiral(0, 1440);
@@ -875,36 +876,38 @@ fn a_laid_line_is_held_after_a_break_longer_than_half_a_turn() {
     let mut second = drawn[826..].to_vec();
     second[0] = drawn[826 + 180];
     let sense = |p: DVec3| gb::fraction(p, DVec2::ZERO);
-    // Between them one of a dive, nowhere on the drawn line.
+    let first = drawn[..700].to_vec();
+    // One of a dive, nowhere on the drawn line.
     let dive = vec![drawn[760] - DVec3::Z, drawn[761] - DVec3::Z];
-    let pieces = [drawn[..700].to_vec(), dive, second];
-    let (laid, revolutions) = path::wound(&pieces, (&drawn, &made), &sense, 0.05);
-    assert_eq!(laid.len(), 700 + 1 + 2 + 1 + 614);
-    assert!(revolutions[700].is_nan() && revolutions[703].is_nan());
-    // How many of the drawn line's points were left out before each.
-    let skipped = |i: usize| {
-        if i < 700 {
-            0
-        } else if i < 703 {
-            59
-        } else {
-            122
+    for pieces in [
+        vec![first.clone(), second.clone()],
+        vec![first.clone(), dive, second.clone()],
+    ] {
+        let (laid, revolutions) = path::wound(&pieces, (&drawn, &made), &sense, 0.05);
+        // The breaks between the pieces, and where the second starts.
+        let from = laid.len() - second.len();
+        let breaks: Vec<usize> = (0..laid.len())
+            .filter(|&i| revolutions[i].is_nan())
+            .collect();
+        assert_eq!(breaks.len(), pieces.len() - 1);
+        assert_eq!((breaks[0], breaks.last()), (700, Some(&(from - 1))));
+        // A sample's worth from the drawn line's at the most, where the
+        // piece was placed.
+        let on = (0..700).chain((from..laid.len()).map(|i| i - from + 826));
+        for (i, is) in (0..700).chain(from..laid.len()).zip(on) {
+            let (r, is) = (revolutions[i], made[is]);
+            assert!((r - is).abs() < 0.01, "{i}: {r}, drawn {is}");
         }
-    };
-    // A sample's worth apart at the most, where the piece was placed.
-    for (i, r) in revolutions.iter().enumerate().filter(|(_, r)| !r.is_nan()) {
-        let is = made[i + skipped(i)];
-        assert!((r - is).abs() < 0.01, "{i}: {r}, drawn {is}");
+        let (_, held) = gb::behind_held((&laid, &revolutions), (&drawn, &made), 0.05, 2.0);
+        let after: Vec<f64> = held[1000..]
+            .iter()
+            .copied()
+            .filter(|g| !g.is_nan())
+            .collect();
+        assert!(after.len() > 300, "{} held", after.len());
+        assert!(after.iter().all(|g| (g - 1.0).abs() < 0.02), "{after:?}");
+        assert!(held[700..=from].iter().all(|g| g.is_nan()), "{breaks:?}");
     }
-    let (_, held) = gb::behind_held((&laid, &revolutions), (&drawn, &made), 0.05, 2.0);
-    let after: Vec<f64> = held[1000..]
-        .iter()
-        .copied()
-        .filter(|g| !g.is_nan())
-        .collect();
-    assert!(after.len() > 300, "{} held", after.len());
-    assert!(after.iter().all(|g| (g - 1.0).abs() < 0.02), "{after:?}");
-    assert!(held[700..705].iter().all(|g| g.is_nan()));
 }
 
 /// A round that brings a spiral no nearer itself is not kept, and ends the
