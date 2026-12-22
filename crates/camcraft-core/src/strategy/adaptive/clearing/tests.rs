@@ -338,16 +338,18 @@ fn a_ring_that_touches_all_round_is_begun_nearest_the_tool() {
     }
 }
 
-/// The tool at the end of a channel its own width, cut on a slant so that no
-/// place of the lattice lies along its middle: it goes back along the pass
-/// that cut it and round the block to the next, never lifting, and every leg
-/// passes the exact test; with a clearance asked for, all but the way back
-/// up the channel keeps it.
-#[test]
-fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
+/// Where the channel of [`finds_its_way_out`] ends.
+const CHANNEL_END: DVec2 = dvec2(-1.41, 0.17);
+
+/// A pass cuts a channel the tool's own width into a block, on a slant so
+/// that no place of the lattice lies along its middle, and on by `after`. From
+/// its end the tool goes back along it and round the block to the next,
+/// never lifting, and every leg passes the exact test; with a clearance asked
+/// for, all but the way back up the channel keeps it.
+fn finds_its_way_out(after: &[DVec2]) {
     let allowed = rect(-60.0, -40.0, 60.0, 60.0);
     let block = rect(-15.0, -10.0, 15.0, 15.0);
-    let (mouth, end) = (dvec2(2.13, 25.0), dvec2(-1.41, 0.17));
+    let mouth = dvec2(2.13, 25.0);
     let to = dvec2(-15.0 - R - 1.0, 3.0);
     for clearance in [0.0, 0.4] {
         let mut p = params();
@@ -356,7 +358,8 @@ fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
         let level = LevelParams::new(&p, R);
         let (off, keep) = (R - level.thin, R - level.thin + clearance);
         let mut c = clearing(&allowed, &block, &level);
-        let pass = asked_along(&[mouth, end], 0.6);
+        let pass = asked_along(&[&[mouth, CHANNEL_END], after].concat(), 0.6);
+        let end = *pass.last().unwrap();
         for w in pass.windows(2) {
             c.stock.sweep(w[0], w[1], R);
         }
@@ -386,6 +389,20 @@ fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
         let length = camcraft_geom::contour::polyline_length(&way);
         assert!(length <= 80.0, "{length}");
     }
+}
+
+/// There is no place of the lattice beside the channel's end.
+#[test]
+fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
+    finds_its_way_out(&[]);
+}
+
+/// The pass went round a little at the channel's end: there are places beside
+/// it there, and none of them leads out.
+#[test]
+fn the_tool_finds_its_way_out_of_room_only_a_channel_its_own_width_leads_from() {
+    let round = [(1.2, 0.0), (1.2, 1.2), (0.0, 1.2), (0.3, 0.3)];
+    finds_its_way_out(&round.map(|(x, y)| CHANNEL_END + dvec2(x, y)));
 }
 
 /// A strip that only the edge of where the tool may be reaches is taken along

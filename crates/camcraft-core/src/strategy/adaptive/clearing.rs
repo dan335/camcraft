@@ -2940,8 +2940,8 @@ enum Refused {
 pub(super) enum NoRoute {
     /// No corner lay within the length allowed.
     NoCorner,
-    /// No place beside where it starts was one the tool may go to
-    /// ([`Lattice::way`]).
+    /// No place beside where it starts was one the tool may go to, or none it
+    /// could go on to from there led out, however long ([`Lattice::way`]).
     NoPlace,
     /// None was found, and some leg tried, but the straight one, was refused.
     LegRefused,

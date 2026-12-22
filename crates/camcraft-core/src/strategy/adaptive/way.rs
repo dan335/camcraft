@@ -20,9 +20,9 @@
 //! its corners are places of the lattice, so it is taut to within a step of
 //! the lattice, and a way the tool's middle has less room than a step and a
 //! half across is not found. Where a link starts in such, a channel as wide
-//! as the tool that its pass has just cut, it goes back along the pass to
-//! where there is a place beside it ([`NoRoute::NoPlace`]); else the link
-//! lifts.
+//! as the tool that its pass has just cut, or where that is its only way
+//! out, it goes back along the pass to where there is a way on
+//! ([`NoRoute::NoPlace`]); else the link lifts.
 
 use std::collections::BinaryHeap;
 
@@ -261,6 +261,8 @@ impl Lattice {
         }
         let mut reached = None;
         let mut spent = 0;
+        // Whether a way was given up only as it was too long.
+        let mut too_long = false;
         while let Some(Front(f, k)) = front.pop() {
             let at = place(k);
             let g = best.get(k).copied().unwrap_or(f64::INFINITY);
@@ -275,6 +277,7 @@ impl Lattice {
             }
             spent += 1;
             if f > over || spent > SPENT {
+                too_long = true;
                 break;
             }
             let off_k = open(k).unwrap_or(0.0);
@@ -291,6 +294,7 @@ impl Lattice {
             ] {
                 let (x, y) = (i + di, j + dj);
                 if x < 0 || y < 0 || x as usize >= bw || y as usize >= bh {
+                    too_long = true;
                     continue;
                 }
                 let w = y as usize * bw + x as usize;
@@ -300,7 +304,11 @@ impl Lattice {
                     c
                 };
                 let on = place(w).distance(to);
-                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0) || through + on > over {
+                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0) {
+                    continue;
+                }
+                if through + on > over || from.distance(place(w)) + on > wide {
+                    too_long = true;
                     continue;
                 }
                 let Some(off_w) = open(w) else {
@@ -319,7 +327,13 @@ impl Lattice {
             }
         }
         let Some(mut k) = reached else {
-            return Err(NoRoute::Other);
+            // Been everywhere it could go from there, none of it the end: it
+            // stands walled in.
+            return Err(if too_long {
+                NoRoute::Other
+            } else {
+                NoRoute::NoPlace
+            });
         };
         // The way found, end to end.
         let mut way = vec![to, place(k)];
