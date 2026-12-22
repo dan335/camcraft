@@ -527,6 +527,18 @@ fn the_tool_comes_down_only_where_nothing_stands_under_it() {
     )
     .unwrap();
     assert!((by + DVec2::X * 1e-3).length() < 1e-5, "{by}");
+    // Where the other stock stands as far in the tool as may be with none told
+    // under it, just where the way in from the side begins.
+    let two = rect(R - 1e-3, -5.0, 10.0, 5.0)
+        .union(&left(-R - 2e-3))
+        .unwrap();
+    let c = clearing(&allowed, &two, &p);
+    let start = DVec2::X * 0.9e-6;
+    let from = start - DVec2::X * (2.0 * c.stands_in(start));
+    let least = c.stock.nearest(from, from, R, 0.0);
+    assert!(c.nothing_under(from) && least < R - 0.8e-6, "{least}");
+    let by = c.come_down(start, -DVec2::X).unwrap();
+    assert!(c.nothing_under(by), "{by}: {}", c.stands_in(by));
     // The tool stands in the stock on both sides.
     assert_eq!(down(&both(0.2 - R)), None);
 }

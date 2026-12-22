@@ -1246,8 +1246,14 @@ impl<'a> Clearing<'a> {
     /// How far into the tool at `p` stock stands, but for a rounding error.
     fn stands_in(&self, p: DVec2) -> f64 {
         let r = self.p.radius;
-        let deep = r - self.stock.nearest(p, p, r, 0.0);
-        if deep > 1e-6 { deep } else { 0.0 }
+        let near = self.stock.nearest(p, p, r, 0.0);
+        if near < self.clear() { r - near } else { 0.0 }
+    }
+
+    /// How near the middle of the tool stock may stand with none of it told to
+    /// be under the tool: its radius, but for a rounding error.
+    fn clear(&self) -> f64 {
+        self.p.radius - 1e-6
     }
 
     /// Whether going from `a` to `b` the tool comes no nearer the stock than it
@@ -1334,7 +1340,7 @@ impl<'a> Clearing<'a> {
     /// the last with nothing of it under the tool, where nothing is at `clear`.
     fn last_clear(&self, clear: DVec2, meets: DVec2) -> DVec2 {
         let r = self.p.radius;
-        let near = self.stock.nearest(clear, clear, r, 0.0).min(r) - 1e-6;
+        let near = self.stock.nearest(clear, clear, r, 0.0).min(self.clear());
         // To a millionth of the way.
         const HALVINGS: u32 = 20;
         let (mut stays, mut goes) = (0.0, 1.0);
