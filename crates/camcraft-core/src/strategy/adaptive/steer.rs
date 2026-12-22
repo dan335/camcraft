@@ -174,7 +174,7 @@ fn choose_seen(
         f(&mut t);
         seen.set(t);
     };
-    // Turned `t` toward the material: the step, and its engagement, or why it
+    // Turned `t` toward the stock: the step, and its engagement, or why it
     // is no way to go on.
     let try_heading = |t: f64| -> Result<Step, No> {
         let dir = DVec2::from_angle(side.toward() * t).rotate(heading);
@@ -291,8 +291,9 @@ fn turned_toward(
     if straight.is_some() {
         return bisect((0.0, straight), (MAX_TURN, most), eval, band, seen);
     }
-    // Too much turned hard in, and out of the room straight on.
-    inward((MAX_TURN, most?), 0.0, eval, band, seen).filter(|s| can_take(s))
+    // Too much turned hard in, or no way to go on, and out of the room
+    // straight on: a way on may be between.
+    inward((MAX_TURN, most), 0.0, eval, band, seen).filter(|s| can_take(s))
 }
 
 /// The best of the headings turned away from the stock: `straight` the
@@ -320,7 +321,7 @@ fn turned_away(
         // The way there is less far round than that, if there is one.
         Err(No::LeftRoom) => {
             if let Some(s) = straight
-                && let Some(found) = inward((0.0, s), -MAX_TURN, eval, band, seen)
+                && let Some(found) = inward((0.0, Some(s)), -MAX_TURN, eval, band, seen)
                 && can_take(&found)
             {
                 note(&|t| t.over_target = found.load > over);
@@ -347,12 +348,12 @@ fn turned_away(
     None
 }
 
-/// Between `hi`, a heading that stays where the tool may be and is over the
-/// target, and `out`, one that leaves it: a step whose engagement is within
+/// Between `hi`, a heading over the target, or none where it cuts mostly the
+/// wrong way, and `out`, one that leaves where the tool may be: a step whose engagement is within
 /// reach of the target where there is one, else the nearest to `out` found
 /// that stays, which takes the least.
 fn inward(
-    hi: (f64, Step),
+    hi: (f64, Option<Step>),
     out: f64,
     eval: &mut impl FnMut(f64) -> Result<Step, No>,
     band: (f64, f64, f64),
@@ -363,13 +364,16 @@ fn inward(
     for _ in 0..SEARCH_ITERATIONS {
         let t = 0.5 * (hi.0 + out);
         match eval(t) {
+            // Cutting the wrong way is being turned too far in, until a way
+            // is found.
+            Err(No::WrongWay) if hi.1.is_none() => hi.0 = t,
             Err(_) => out = t,
-            Ok(s) if s.load > over => hi = (t, s),
+            Ok(s) if s.load > over => hi = (t, Some(s)),
             Ok(s) if s.load >= under => return Some(s),
-            Ok(s) => return bisect((t, Some(s)), (hi.0, Some(hi.1)), eval, band, seen),
+            Ok(s) => return bisect((t, Some(s)), hi, eval, band, seen),
         }
     }
-    Some(hi.1)
+    hi.1
 }
 
 /// Refine between `lo`, under the target, and `hi`, over it (or not a way at
@@ -409,4 +413,53 @@ fn bisect(
     t.spent = lo.1.is_some();
     seen.set(t);
     lo.1
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// What [`turned_toward`] finds where straight on, and any turn under
+    /// `out`, leaves the room, a turn over `wrong` cuts mostly the wrong
+    /// way, and one between takes `least` more by three a radian.
+    fn found(out: f64, wrong: f64, least: f64, limit: f64) -> Option<Step> {
+        let mut eval = |t: f64| {
+            if t < out {
+                return Err(No::LeftRoom);
+            }
+            if t > wrong {
+                return Err(No::WrongWay);
+            }
+            let load = 3.0f64.mul_add(t - out, least);
+            Ok(Step {
+                at: DVec2::ZERO,
+                heading: DVec2::X,
+                turn: t,
+                engagement: 1.0,
+                load,
+                most: load,
+                engaged: Engaged::default(),
+            })
+        };
+        let can_take = |s: &Step| s.most <= limit;
+        let seen = std::cell::Cell::new(Tried::default());
+        turned_toward(None, &mut eval, (1.2, 1.1, 1.3), &can_take, &|_| {}, &seen)
+    }
+
+    /// Where straight on leaves the room and the hardest turn toward the
+    /// stock cuts mostly the wrong way, a way between them is found: at the
+    /// load where one is, else the one that takes least, within the limit or
+    /// not at all.
+    #[test]
+    fn a_way_on_is_looked_for_between_the_rooms_edge_and_the_wrong_way() {
+        let at_the_load = found(0.2, 0.5, 0.9, 2.4).unwrap();
+        assert!((1.1..=1.3).contains(&at_the_load.load), "{at_the_load:?}");
+        let over_it = found(0.2, 0.5, 1.6, 2.4).unwrap();
+        assert!(
+            over_it.turn >= 0.2 && over_it.load < 1.61,
+            "not the least: {over_it:?}"
+        );
+        assert!(found(0.2, 0.5, 2.5, 2.4).is_none(), "over the limit");
+    }
 }
