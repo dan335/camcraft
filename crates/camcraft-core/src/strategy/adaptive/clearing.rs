@@ -502,7 +502,7 @@ impl<'a> Clearing<'a> {
                         .or(found)
                 },
             );
-            let (start, arrive, entered) = match found {
+            let (mut start, mut arrive, entered) = match found {
                 Some(start) => {
                     let arrive =
                         self.arrival(at, start.at, &mut arrivals, areas.as_deref(), level)?;
@@ -550,6 +550,26 @@ impl<'a> Clearing<'a> {
                     }
                 }
             };
+            // Where it is lifted to, or may be, the way down is found on the
+            // stock as it stands now.
+            let (found, mut down) = (start.at, None);
+            if matches!(arrive, Arrive::Link | Arrive::Rise { .. }) {
+                let here = self.come_down(start.at, start.side.away(start.heading));
+                let Some((from, by)) = here
+                    .map(|down| (start, down))
+                    .or_else(|| self.back_to_clear(start))
+                else {
+                    futile += 1;
+                    self.dead.push(found);
+                    self.hit(Guard::NoWayDown, 1, Some(found));
+                    continue;
+                };
+                if from.at != found {
+                    // The way across was to the start.
+                    arrive = Arrive::Link;
+                }
+                (start, down) = (from, Some(by));
+            }
             let Start {
                 at: first,
                 heading,
@@ -589,6 +609,9 @@ impl<'a> Clearing<'a> {
             if points.len() < 2 {
                 futile += 1;
                 self.dead.push(first);
+                if first != found {
+                    self.dead.push(found);
+                }
                 self.hit(Guard::EmptyPasses, 1, Some(first));
                 self.hit(Guard::EmptyEntries, u64::from(entered), Some(first));
                 if entered {
@@ -598,7 +621,10 @@ impl<'a> Clearing<'a> {
                 continue;
             }
             futile = 0;
+            let up = self.go_up(&points, side);
             at = self.keep(Pass {
+                down,
+                up,
                 arrive,
                 points,
                 side,
@@ -1167,13 +1193,81 @@ impl<'a> Clearing<'a> {
         Ok(Arrive::Link)
     }
 
-    /// Where the tool lifts to link to a pass, start it a little off the
-    /// material, and where it lifts after one, end it so: the linker comes down
-    /// at rapid, and goes up, only where the tool is clear of material, and a
-    /// pass starts and ends against it. A third of the tool is clear of any
-    /// cell the simulator has, whose pitch is at most a quarter of it.
+    /// A third of the tool from `at` to the side, `away`, where the tool may
+    /// be there and stands and goes clear of the stock as it is: there, with
+    /// none of it under the tool, and on the way between no nearer than at `at`
+    /// itself. A third of the tool is clear of any cell the simulator has, whose
+    /// pitch is at most a quarter of it, so the linker comes down there, and
+    /// goes up, at rapid.
+    fn beside(&self, at: DVec2, away: DVec2) -> Option<DVec2> {
+        let p = at + away * (self.p.radius / 3.0);
+        (self.allowed_index.contains_segment(p, at)
+            && self.nothing_under(p)
+            && self.clear_as_ends(p, at))
+        .then_some(p)
+    }
+
+    /// Whether none of the stock stands under the tool at `p`, to a rounding
+    /// error.
+    fn nothing_under(&self, p: DVec2) -> bool {
+        let r = self.p.radius;
+        self.stock.nearest(p, p, r, r - 1e-6) >= r - 1e-6
+    }
+
+    /// Whether going from `a` to `b` the tool comes no nearer the stock than it
+    /// is at one of them.
+    fn clear_as_ends(&self, a: DVec2, b: DVec2) -> bool {
+        let r = self.p.radius;
+        let own = |e: DVec2| self.stock.nearest(e, e, r, 0.0);
+        let least = own(a).min(own(b)) - 1e-9;
+        self.stock.nearest(a, b, r, least) >= least
+    }
+
+    /// Where the tool comes down to go to `start`, lifted, the stock as it
+    /// stands now to the other side of `away`: beside it
+    /// ([`Clearing::beside`]); or at it, where nothing stands under the tool
+    /// there. `None` where it would come down into stock.
+    fn come_down(&self, start: DVec2, away: DVec2) -> Option<DVec2> {
+        self.beside(start, away)
+            .or_else(|| self.nothing_under(start).then_some(start))
+    }
+
+    /// Where to start instead of `start`, lifted to, where the tool would come
+    /// down into stock there: at the first point back along the line it was
+    /// found on ([`Clearing::led`]) with nothing under the tool, on along that
+    /// line, and how it comes down there. The way along it to `start` is then
+    /// the pass's own, steered and held to the limit as all of it is.
+    fn back_to_clear(&self, start: Start) -> Option<(Start, DVec2)> {
+        if self.led.first() != Some(&start.at) {
+            return None;
+        }
+        self.led.windows(2).find_map(|leg| {
+            let &[on, at] = leg else { return None };
+            let heading = (on - at).try_normalize()?;
+            let down = self.come_down(at, start.side.away(heading))?;
+            Some((
+                Start {
+                    at,
+                    heading,
+                    ..start
+                },
+                down,
+            ))
+        })
+    }
+
+    /// Where the tool steps to from the end of a pass along `points` with the
+    /// stock on `side`, as it stands with the pass cut, to be lifted.
+    fn go_up(&self, points: &[DVec2], side: Side) -> Option<DVec2> {
+        let &[.., a, b] = points else { return None };
+        self.beside(b, side.away((b - a).try_normalize()?))
+    }
+
+    /// Where the tool lifts to link to a pass, start it where it can come down
+    /// clear of the stock, and where it lifts after one, end it so: found as
+    /// the pass was made, on the stock as it stood then
+    /// ([`Clearing::come_down`], [`Clearing::go_up`]).
     fn stand_off(&mut self) {
-        let off = self.p.radius / 3.0;
         let n = self.passes.len();
         let (mut made, mut skipped) = (0, 0);
         let (mut made_at, mut skipped_at) = (None, None);
@@ -1182,58 +1276,40 @@ impl<'a> Clearing<'a> {
                 .passes
                 .get(k + 1)
                 .is_none_or(|p| !matches!(p.arrive, Arrive::Stay { .. }));
-            let Some(Pass {
-                arrive,
-                points,
-                side,
-                leads,
-                widths,
-                arrive_air,
-            }) = self.passes.get_mut(k)
-            else {
+            let Some(pass) = self.passes.get_mut(k) else {
                 continue;
             };
-            let side = *side;
+            // Neither a step off nor the move after it was read.
+            let steps = pass.points.len() >= 2;
             // A pass risen to may be lifted to instead, where it does not
             // follow the pass it rises from.
-            if matches!(arrive, Arrive::Link | Arrive::Rise { .. })
-                && let (Some(&a), Some(&b)) = (points.first(), points.get(1))
-                && let Some(d) = (b - a).try_normalize()
-            {
-                let before = a + side.away(d) * off;
-                if self.allowed.contains_segment(before, a) {
-                    // Neither the step onto the material nor the move after
-                    // it, the pass's first, was read.
-                    points.insert(0, before);
-                    leads.insert(0, None);
-                    widths.insert(0, None);
+            if matches!(pass.arrive, Arrive::Link | Arrive::Rise { .. }) && steps {
+                let first = pass.points.first().copied();
+                if let Some(down) = pass.down.filter(|&down| Some(down) != first) {
+                    pass.points.insert(0, down);
+                    pass.leads.insert(0, None);
+                    pass.widths.insert(0, None);
                     // Its way was vouched to where the pass started, not to
                     // here.
-                    arrive_air.clear();
+                    pass.arrive_air.clear();
                     made += 1;
-                    made_at = made_at.or(Some(a));
+                    made_at = made_at.or(first);
                 } else {
                     skipped += 1;
-                    skipped_at = skipped_at.or(Some(a));
+                    skipped_at = skipped_at.or(first);
                 }
             }
-            if lifts_after
-                && let (Some(&b), Some(&a)) = (
-                    points.last(),
-                    points.len().checked_sub(2).and_then(|i| points.get(i)),
-                )
-                && let Some(d) = (b - a).try_normalize()
-            {
-                let after = b + side.away(d) * off;
-                if self.allowed.contains_segment(b, after) {
-                    points.push(after);
-                    leads.push(None);
-                    widths.push(None);
+            if lifts_after && steps {
+                let last = pass.points.last().copied();
+                if let Some(up) = pass.up {
+                    pass.points.push(up);
+                    pass.leads.push(None);
+                    pass.widths.push(None);
                     made += 1;
-                    made_at = made_at.or(Some(b));
+                    made_at = made_at.or(last);
                 } else {
                     skipped += 1;
-                    skipped_at = skipped_at.or(Some(b));
+                    skipped_at = skipped_at.or(last);
                 }
             }
         }
@@ -2141,11 +2217,27 @@ impl<'a> Clearing<'a> {
                         .map_or(Arrive::Link, |via| Arrive::Stay { via }),
                     _ => Arrive::Link,
                 };
+                let mut down = None;
+                if arrive == Arrive::Link
+                    && let &[a, b, ..] = taken.as_slice()
+                {
+                    let away = side.away((b - a).normalize_or_zero());
+                    down = self.come_down(a, away);
+                    if down.is_none() {
+                        self.hit(Guard::NoWayDown, 1, Some(a));
+                        continue;
+                    }
+                }
                 let widths = self.widths_along(&taken);
                 self.sure_cut(&taken);
                 material = material.difference(&swept)?;
                 from = taken.last().copied().or(from);
-                out.push(Pass::read(arrive, taken, side, widths));
+                let up = self.go_up(&taken, side);
+                out.push(Pass {
+                    down,
+                    up,
+                    ..Pass::read(arrive, taken, side, widths)
+                });
                 took = true;
                 break;
             }

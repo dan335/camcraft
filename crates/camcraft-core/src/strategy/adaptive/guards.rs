@@ -164,8 +164,13 @@ guards! {
     /// A pass started or ended a third of the tool off the material, where
     /// the linker lifts.
     StandOffs = "stand_offs", false, "a stand-off was made";
-    /// A stand-off not made, as it would leave where the tool may be.
+    /// A stand-off not made, as it would leave where the tool may be or bring
+    /// the tool into stock.
     StandOffSkipped = "stand_off_skipped", true, "a lifted pass end was left against the stock, with no room to stand off";
+    /// A start left, as lifted to it the tool had nowhere clear of the stock to
+    /// come down: neither beside it, nor at it, nor back along the line it was
+    /// found on.
+    NoWayDown = "no_way_down", true, "a pass was left out, as the tool could not come down to it clear of the stock";
 
     // Where a ring of where the tool stands clear is opened.
     /// A ring opened at its point nearest the tool, as none of its first

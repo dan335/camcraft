@@ -1,7 +1,7 @@
 //! Where a level's passes start: the lines it opens with, their places put
 //! on the stock itself, and which of them is taken.
 
-use super::super::tests::{R, params, rect};
+use super::super::tests::{R, clear_level, params, rect};
 use super::*;
 use glam::dvec2;
 
@@ -464,4 +464,77 @@ fn a_pass_keeps_the_move_that_takes_the_last_of_the_stock_between_its_ends() {
             "{long} long: {left} mm2 left, {told} told"
         );
     }
+}
+
+/// A pass the tool is lifted to is come down to where nothing of the stock
+/// stands under the tool: a third of the tool to the side where that is
+/// clear; else at its start itself; else it starts further back along the line
+/// the start was found on; and where there is nowhere, it is not made.
+#[test]
+fn the_tool_comes_down_only_where_nothing_stands_under_it() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-30.0, -30.0, 30.0, 30.0);
+    // Stock along the right of the way, up, and what stands on the left of it.
+    let right = rect(R, -5.0, 10.0, 5.0);
+    let left = |x: f64| rect(-10.0, -5.0, x, 5.0);
+    let start = DVec2::ZERO;
+    let down = |stock: &Region, led: &[DVec2]| {
+        let mut c = clearing(&allowed, stock, &p);
+        c.led = led.to_vec();
+        let start = Start {
+            at: start,
+            heading: -DVec2::Y,
+            side: Side::Left,
+        };
+        let here = c.come_down(start.at, -DVec2::X);
+        let found = here
+            .map(|down| (start, down))
+            .or_else(|| c.back_to_clear(start));
+        found.map(|(s, down)| {
+            assert!(c.nothing_under(down), "{down}");
+            (s.at, down)
+        })
+    };
+    let both = |x: f64| right.union(&left(x)).unwrap();
+    let beside = |p: DVec2| p - DVec2::X * (R / 3.0);
+    // Nothing on the left.
+    assert_eq!(down(&right, &[]), Some((start, beside(start))));
+    // Something there, which a step to the side would come down into.
+    assert_eq!(down(&both(-R - 0.5), &[]), Some((start, start)));
+    // The tool stands in it at the start too, and clear of it only past the
+    // stock's end.
+    let line = [start, dvec2(0.0, 4.0), dvec2(0.0, 7.0), dvec2(0.0, 9.0)];
+    assert_eq!(down(&both(0.2 - R), &line), Some((line[2], line[2])));
+    assert_eq!(down(&both(0.2 - R), &[]), None);
+    // A line some other start was found on.
+    assert_eq!(down(&both(0.2 - R), &line[1..]), None);
+}
+
+/// Lifted from where a pass ends, the tool steps to the side only where that
+/// brings it into no stock.
+#[test]
+fn the_tool_steps_off_the_end_of_a_pass_only_into_clear_space() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-30.0, -30.0, 30.0, 30.0);
+    let way = [dvec2(0.0, -8.0), DVec2::ZERO];
+    let right = rect(R, -5.0, 10.0, 5.0);
+    let up = |stock: &Region| clearing(&allowed, stock, &p).go_up(&way, Side::Right);
+    assert_eq!(up(&right), Some(dvec2(-R / 3.0, 0.0)));
+    let left = rect(-10.0, -5.0, -R - 0.5, 5.0);
+    assert_eq!(up(&right.union(&left).unwrap()), None);
+}
+
+/// A strip the tool can only be fed straight down onto, as it stands within the
+/// tool's reach everywhere the tool may be: it is left, and told, not gone
+/// down into.
+#[test]
+fn a_strip_with_nowhere_to_come_down_by_it_is_left() {
+    let p = LevelParams::new(&params(), R);
+    // The room is a line's breadth, and the strip stands along all of it.
+    let allowed = rect(-10.0, 0.0, 10.0, 0.2);
+    let strip = rect(-14.0, R - 0.4, 14.0, R + 0.3);
+    let cut = clear_level(-6.0, &allowed, &strip, &p).unwrap();
+    assert!(cut.passes.is_empty(), "{:?}", cut.passes);
+    assert!(cut.guards.count(Guard::NoWayDown) > 0);
+    assert!(cut.leftover.is_some());
 }

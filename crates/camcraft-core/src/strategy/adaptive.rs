@@ -2385,6 +2385,11 @@ struct Pass {
     /// steering's books vouch is in air ([`Clearing::vouched`]), where it is
     /// fed from the cut: empty otherwise.
     arrive_air: Vec<AirStretch>,
+    /// Lifted to, where the tool comes down clear of the stock and goes to its
+    /// first point from, or that point itself ([`Clearing::come_down`]).
+    down: Option<DVec2>,
+    /// Lifted after, where it steps to clear of the stock first, if it can.
+    up: Option<DVec2>,
 }
 
 impl Pass {
@@ -2405,6 +2410,8 @@ impl Pass {
             leads,
             widths,
             arrive_air: Vec::new(),
+            down: None,
+            up: None,
         }
     }
 }

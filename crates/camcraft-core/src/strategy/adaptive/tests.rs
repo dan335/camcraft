@@ -48,7 +48,7 @@ pub(super) fn params() -> AdaptiveParams {
 pub(super) const R: f64 = 3.0;
 
 /// One level cleared on its own, from nowhere in particular.
-fn clear_level(
+pub(super) fn clear_level(
     z: f64,
     allowed: &Region,
     uncut: &Region,
