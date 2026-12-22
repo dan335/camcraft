@@ -432,3 +432,28 @@ fn a_way_along_the_edge_of_the_tools_room_stays_in_it() {
         }
     }
 }
+
+/// What a pass took out of the stock its path cuts, to where it ends: a strip
+/// that ends between two of its points, a move past it taking nothing where
+/// it stops, is cut to its end, not left standing and told as gone.
+#[test]
+fn a_pass_keeps_the_move_that_takes_the_last_of_the_stock_between_its_ends() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-10.0, -10.0, 40.0, 10.0);
+    // Narrower than the load, along the tool's right side.
+    let deep = 0.4;
+    for long in [10.0, 10.1, 10.2, 10.3, 10.4, 10.5] {
+        let strip = rect(0.0, -R, long, deep - R);
+        let mut level = clearing(&allowed, &strip, &p);
+        let start = dvec2(-(R * R - (R - deep).powi(2)).sqrt(), 0.0);
+        let (points, _, _) = level.pass(start, DVec2::X, Side::Right, false).unwrap();
+        assert!(points.len() > 2, "{long} long: {points:?}");
+        let swept = Region::around_polylines(&[points], R, 1e-4);
+        let left = strip.difference(&swept).unwrap().area();
+        let told = level.stock().unwrap().area();
+        assert!(
+            left <= told + p.thin * p.longest,
+            "{long} long: {left} mm2 left, {told} told"
+        );
+    }
+}

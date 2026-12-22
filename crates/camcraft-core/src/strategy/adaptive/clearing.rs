@@ -2553,7 +2553,9 @@ impl<'a> Clearing<'a> {
             orbit.mark(at);
             gone += step;
             lenient -= step;
-            if chosen.most < air_width {
+            // Air is a move that takes nothing at its points or between them: a
+            // piece shorter than the move can stand clear of both.
+            if chosen.most < air_width && area <= air_width * length {
                 air += step;
                 if air > self.p.radius {
                     g.hit(Guard::AirEnds, 1, Some(at.extend(self.z)));
