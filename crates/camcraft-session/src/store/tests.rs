@@ -917,6 +917,54 @@ fn a_run_is_made_from_the_first_stage_a_change_reaches() {
     assert_eq!(stages_made(&keep), [3, 3, 5], "the stepover");
 }
 
+/// What a 3D spiral found of itself, and a Grain finish of its steep rings,
+/// comes back whole with the paths kept: how far the spiral as laid is from
+/// itself among it, which CC228 is raised by. On the held dish and grain
+/// jobs' finishes alone: smoothed or not, the paths handed back and the
+/// passes made again; then only linked again; each time the report is the
+/// fresh run's, figure for figure.
+#[test]
+fn a_spirals_report_is_kept_with_its_paths() {
+    use camcraft_core::run::StrategyDetail;
+    for (file, name) in [("dish", "spiral"), ("grain", "grain")] {
+        let path = repo(&format!("fixtures/jobs/{file}.camcraft"));
+        let mut job = read_job(&path).unwrap();
+        job.setups[0].operations.retain(|op| op.name == name);
+        assert_eq!(job.setups[0].operations.len(), 1, "{file}");
+        let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+        let models = models_of(&loaded);
+        let mut store = SetupStore::new(Arc::default());
+        let keep = Arc::clone(store.kept_in());
+        let told = |ran: &Ran| ran.result.operations[0].detail.clone();
+        let (_, first) = run_keeping(&mut store, &job, None, &models);
+        assert_eq!(stages_made(&keep), [1, 1, 1], "{file}");
+        let held: Vec<f64> = match told(&first) {
+            StrategyDetail::Spiral3d(r) => r.spirals.iter().map(|s| s.held).collect(),
+            StrategyDetail::GrainFinish(r) => {
+                let rings = r.rings.iter();
+                rings
+                    .flat_map(|ring| ring.spirals.iter().map(|s| s.held))
+                    .collect()
+            }
+            other => panic!("{other:?}"),
+        };
+        assert!(!held.is_empty(), "{file}");
+        assert!(held.iter().all(|&h| h > 0.0), "{file}: {held:?}");
+
+        job.setups[0].operations[0].passes.smoothing ^= true;
+        let (_, smoothed) = run_keeping(&mut store, &job, None, &models);
+        assert_eq!(stages_made(&keep), [1, 1, 2], "{file}: smoothing");
+        assert_eq!(told(&smoothed), told(&first), "{file}: smoothing");
+        let fresh = run(&job, None, &models, &[]);
+        assert_eq!(told(&smoothed), told(&fresh), "{file}: made afresh");
+
+        job.setups[0].operations[0].heights.clearance.offset += 2.0;
+        let (plans, linked) = run_keeping(&mut store, &job, None, &models);
+        assert_eq!(plans, ["relink"], "{file}");
+        assert_eq!(told(&linked), told(&first), "{file}: linked again");
+    }
+}
+
 /// A layout's tabs changed: every operation is made again, since each cuts
 /// what the ones before it left, but the paths of one that does not plan
 /// round the tabs are handed back, and only its passes, which are lifted
