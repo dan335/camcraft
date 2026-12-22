@@ -446,15 +446,13 @@ mod tests {
     /// The lattice a finish samples, its level moves and its drops told with
     /// fewer drops onto the triangles, is the one it was when every one was
     /// made: each node's height and class, each square kept, plain or cut at
-    /// the levels, and each level move, to the last bit. On the bowl, the dish
-    /// and a part of pockets and bosses, under a ball and a bullnose.
-    #[test]
-    fn the_lattice_is_square_for_square_as_it_was() {
-        for (name, mesh) in crate::cutter::keep_out::test_parts() {
+    /// the levels, and each level move, to the last bit. Over `most` of a quarter
+    /// of each part, under a ball and a bullnose.
+    fn the_lattice_is_as_it_was(parts: Vec<(&str, TriMesh)>, most: f64) {
+        for (name, mesh) in parts {
             let on = mesh.bounds().unwrap();
             let (lo, hi) = (on.min.truncate(), on.max.truncate());
-            // A quarter of the part, up to 120 mm of it.
-            let far = lo + (0.5 * (hi - lo)).min(DVec2::splat(120.0));
+            let far = lo + (0.5 * (hi - lo)).min(DVec2::splat(most));
             let area = Region::rectangle(lo, far);
             let bounds = area.bounds().unwrap();
             for c in [
@@ -522,5 +520,18 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A corner of the dish.
+    #[test]
+    fn the_lattice_is_square_for_square_as_it_was() {
+        the_lattice_is_as_it_was(crate::cutter::keep_out::test_dish(), 20.0);
+    }
+
+    /// The bowl, the dish and a part of pockets and bosses.
+    #[test]
+    #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+    fn the_lattice_is_square_for_square_as_it_was_everywhere() {
+        the_lattice_is_as_it_was(crate::cutter::keep_out::test_parts(), 120.0);
     }
 }

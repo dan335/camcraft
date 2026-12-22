@@ -104,9 +104,13 @@ pub(crate) fn first_as_it_was(faces: &[Faces<'_>], m: (DVec3, DVec3)) -> First {
     entry_as_it_was(faces, m, ABOVE, &mut Vec::new())
 }
 
+/// The path of a part of the fixtures.
+fn at(name: &str) -> String {
+    format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
 /// The bowl, the dish and a part of pockets, bosses and walls.
 pub(crate) fn parts() -> Vec<(&'static str, TriMesh)> {
-    let at = |name: &str| format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     let step = |name: &str| {
         camcraft_import::step::load_step(at(name), 0.0175)
             .unwrap()
@@ -114,17 +118,19 @@ pub(crate) fn parts() -> Vec<(&'static str, TriMesh)> {
             .mesh()
             .clone()
     };
-    let mm = camcraft_import::stl::Units::Millimetres;
-    vec![
+    let mut parts = vec![
         ("bowl", step("step/bowl_01.step")),
         ("ops-3d", step("step/ops_3d.step")),
-        (
-            "dish",
-            camcraft_import::stl::load_stl(at("stl/dish.stl"), mm)
-                .unwrap()
-                .0,
-        ),
-    ]
+    ];
+    parts.extend(dish());
+    parts
+}
+
+/// The dish alone, for the runs made every day.
+pub(crate) fn dish() -> Vec<(&'static str, TriMesh)> {
+    let mm = camcraft_import::stl::Units::Millimetres;
+    let (mesh, _) = camcraft_import::stl::load_stl(at("stl/dish.stl"), mm).unwrap();
+    vec![("dish", mesh)]
 }
 
 /// Every shape of cutter offered, as it is, grown by stock to leave and
@@ -241,13 +247,15 @@ fn each_triangle(
     }
 }
 
+/// How many moves a tool makes over each part.
 const MOVES: usize = 4000;
+/// How many it makes in the runs made every day, over the dish alone.
+const FEW: usize = 60;
 
 /// Each move says what it said when each of its places was a drop, to the
 /// last bit, and by the same triangles in the same order.
-#[test]
-fn a_move_says_what_it_said() {
-    for (name, mesh) in parts() {
+fn a_move_says_what_it_said_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
         for (n, tool) in tools().into_iter().enumerate() {
             let faces = [Faces {
@@ -255,7 +263,7 @@ fn a_move_says_what_it_said() {
                 tool,
                 lower: 0.0,
             }];
-            let asked = moves(&cutter, &tool, 0x9e37_79b9 + n as u64, MOVES);
+            let asked = moves(&cutter, &tool, 0x9e37_79b9 + n as u64, count);
             let entered: usize = asked
                 .par_iter()
                 .map(|&m| {
@@ -272,16 +280,28 @@ fn a_move_says_what_it_said() {
                     usize::from(matches!(new, First::At { .. }))
                 })
                 .sum();
-            assert!(entered > MOVES / 100, "{name} {tool:?}: {entered} went in");
+            assert!(entered > count / 100, "{name} {tool:?}: {entered} went in");
         }
     }
 }
 
-/// Every halving told without a drop is what a drop there says.
+/// [`a_move_says_what_it_said_over`], over the dish.
 #[test]
-fn no_place_is_told_wrong() {
+fn a_move_says_what_it_said() {
+    a_move_says_what_it_said_over(dish(), FEW);
+}
+
+/// [`a_move_says_what_it_said_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_move_says_what_it_said_everywhere() {
+    a_move_says_what_it_said_over(parts(), MOVES);
+}
+
+/// Every halving told without a drop is what a drop there says.
+fn no_place_is_told_wrong_over(parts: Vec<(&str, TriMesh)>, count: usize) {
     let (mut told, mut dropped, mut wrong) = (0u64, 0u64, 0u64);
-    for (name, mesh) in parts() {
+    for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
         for (n, tool) in concave().into_iter().enumerate() {
             let f = Faces {
@@ -289,7 +309,7 @@ fn no_place_is_told_wrong() {
                 tool,
                 lower: 0.0,
             };
-            let asked = moves(&cutter, &tool, 0x51ed_270b + n as u64, MOVES);
+            let asked = moves(&cutter, &tool, 0x51ed_270b + n as u64, count);
             let counted = asked
                 .par_iter()
                 .map(|&(a, b)| {
@@ -336,12 +356,24 @@ fn no_place_is_told_wrong() {
     assert!(told > dropped / 10, "{told} told, {dropped} dropped at");
 }
 
+/// [`no_place_is_told_wrong_over`], over the dish.
+#[test]
+fn no_place_is_told_wrong() {
+    no_place_is_told_wrong_over(dish(), FEW);
+}
+
+/// [`no_place_is_told_wrong_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn no_place_is_told_wrong_everywhere() {
+    no_place_is_told_wrong_over(parts(), MOVES);
+}
+
 /// A triangle's drop is concave along a move, to rounding: never under the
 /// line between two others, nor over it past them.
-#[test]
-fn the_lines_bound_the_drops() {
+fn the_lines_bound_the_drops_over(parts: Vec<(&str, TriMesh)>, count: usize) {
     let mut worst = 0.0f64;
-    for (name, mesh) in parts() {
+    for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
         for (n, tool) in concave().into_iter().enumerate() {
             let f = Faces {
@@ -349,7 +381,7 @@ fn the_lines_bound_the_drops() {
                 tool,
                 lower: 0.0,
             };
-            let asked = moves(&cutter, &tool, 0x2545_f491 + n as u64, MOVES);
+            let asked = moves(&cutter, &tool, 0x2545_f491 + n as u64, count);
             let off = asked
                 .par_iter()
                 .enumerate()
@@ -379,11 +411,23 @@ fn the_lines_bound_the_drops() {
     assert!(worst < SURE / 10.0, "{worst:e}");
 }
 
+/// [`the_lines_bound_the_drops_over`], over the dish.
+#[test]
+fn the_lines_bound_the_drops() {
+    the_lines_bound_the_drops_over(dish(), FEW);
+}
+
+/// [`the_lines_bound_the_drops_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_lines_bound_the_drops_everywhere() {
+    the_lines_bound_the_drops_over(parts(), MOVES);
+}
+
 /// The bound a triangle's box gives is over its drop, everywhere in the box
 /// of places it is asked for, and out of reach only where the drop is.
-#[test]
-fn a_box_bounds_the_drop() {
-    for (name, mesh) in parts() {
+fn a_box_bounds_the_drop_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
         for (n, tool) in tools().into_iter().enumerate() {
             let f = Faces {
@@ -391,7 +435,7 @@ fn a_box_bounds_the_drop() {
                 tool,
                 lower: 0.0,
             };
-            moves(&cutter, &tool, 0x0dd_ba11 + n as u64, MOVES)
+            moves(&cutter, &tool, 0x0dd_ba11 + n as u64, count)
                 .par_iter()
                 .for_each(|&(a, b)| {
                     let level = (a, b.truncate().extend(a.z));
@@ -411,14 +455,26 @@ fn a_box_bounds_the_drop() {
     }
 }
 
+/// [`a_box_bounds_the_drop_over`], over the dish.
+#[test]
+fn a_box_bounds_the_drop() {
+    a_box_bounds_the_drop_over(dish(), FEW);
+}
+
+/// [`a_box_bounds_the_drop_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_box_bounds_the_drop_everywhere() {
+    a_box_bounds_the_drop_over(parts(), MOVES);
+}
+
 /// A drop, and what holds the tool there, are what they were when every
 /// triangle under it was dropped onto, to the last bit.
-#[test]
-fn a_drop_says_what_it_said() {
-    for (name, mesh) in parts() {
+fn a_drop_says_what_it_said_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
         for (n, tool) in tools().into_iter().enumerate() {
-            let asked = moves(&cutter, &tool, 0x1234_5678 + n as u64, 4 * MOVES);
+            let asked = moves(&cutter, &tool, 0x1234_5678 + n as u64, 4 * count);
             let held: usize = asked
                 .par_iter()
                 .map(|&(p, _)| {
@@ -435,21 +491,33 @@ fn a_drop_says_what_it_said() {
                     usize::from(z.is_some())
                 })
                 .sum();
-            assert!(held > MOVES / 10, "{name} {tool:?}: {held}");
+            assert!(held > count / 10, "{name} {tool:?}: {held}");
         }
     }
+}
+
+/// [`a_drop_says_what_it_said_over`], over the dish.
+#[test]
+fn a_drop_says_what_it_said() {
+    a_drop_says_what_it_said_over(dish(), FEW);
+}
+
+/// [`a_drop_says_what_it_said_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_drop_says_what_it_said_everywhere() {
+    a_drop_says_what_it_said_over(parts(), MOVES);
 }
 
 /// A ball's drop onto one triangle is what it was when everything was worked
 /// out at each drop, to the last bit, and it stands past a height exactly where
 /// the ball over the triangle says so, whatever it is asked to look at first.
-#[test]
-fn a_ball_over_a_triangle_drops_as_it_did() {
-    let (mut touched, mut past) = (0u64, 0u64);
-    for (name, mesh) in parts() {
+fn a_ball_over_a_triangle_drops_as_it_did_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    let (mut touched, mut past) = (0usize, 0usize);
+    for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
         for (n, tool) in concave().into_iter().enumerate() {
-            let asked = moves(&cutter, &tool, 0x6a09_e667 + n as u64, MOVES);
+            let asked = moves(&cutter, &tool, 0x6a09_e667 + n as u64, count);
             for &(a, b) in &asked {
                 let mut scratch = Vec::new();
                 let flat = (a.truncate(), b.truncate());
@@ -476,7 +544,7 @@ fn a_ball_over_a_triangle_drops_as_it_did() {
                                 let last = std::cell::Cell::new(first);
                                 let says = ball.over((p.x, p.y), |h| h > level, &last);
                                 assert_eq!(says, z > level, "{name} {tool:?} {level}");
-                                past += u64::from(says);
+                                past += usize::from(says);
                             }
                         }
                     }
@@ -484,5 +552,19 @@ fn a_ball_over_a_triangle_drops_as_it_did() {
             }
         }
     }
-    assert!(touched > 100_000 && past > 100_000, "{touched} {past}");
+    let least = 20 * count;
+    assert!(touched > least && past > least, "{touched} {past}");
+}
+
+/// [`a_ball_over_a_triangle_drops_as_it_did_over`], over the dish.
+#[test]
+fn a_ball_over_a_triangle_drops_as_it_did() {
+    a_ball_over_a_triangle_drops_as_it_did_over(dish(), FEW);
+}
+
+/// [`a_ball_over_a_triangle_drops_as_it_did_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_ball_over_a_triangle_drops_as_it_did_everywhere() {
+    a_ball_over_a_triangle_drops_as_it_did_over(parts(), MOVES);
 }

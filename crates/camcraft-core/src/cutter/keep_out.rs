@@ -96,7 +96,7 @@
 
 mod exact;
 #[cfg(test)]
-pub(crate) use exact::same::parts as test_parts;
+pub(crate) use exact::same::{dish as test_dish, parts as test_parts};
 
 use glam::{DVec2, DVec3};
 
