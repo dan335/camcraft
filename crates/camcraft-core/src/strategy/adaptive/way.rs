@@ -19,7 +19,10 @@
 //! what comes back has passed that test, the same one a straight link passes;
 //! its corners are places of the lattice, so it is taut to within a step of
 //! the lattice, and a way the tool's middle has less room than a step and a
-//! half across is not found: the link lifts.
+//! half across is not found. Where a link starts in such, a channel as wide
+//! as the tool that its pass has just cut, it goes back along the pass to
+//! where there is a place beside it ([`NoRoute::NoPlace`]); else the link
+//! lifts.
 
 use std::collections::BinaryHeap;
 
@@ -122,7 +125,7 @@ impl Lattice {
         stock: &LevelStock,
         (from, to): (DVec2, DVec2),
         longest: f64,
-        ends: &[(DVec2, f64); 2],
+        ends: &[(DVec2, f64)],
         keep: f64,
         clear: &dyn Fn(DVec2, DVec2) -> bool,
     ) -> Result<Vec<DVec2>, NoRoute> {
@@ -236,23 +239,25 @@ impl Lattice {
                         .then(|| y as usize * bw + x as usize)
                 })
         };
+        let goals: Vec<usize> = about(to).collect();
+        if !goals.iter().any(|&k| open(k).is_some()) {
+            return Err(NoRoute::NoCorner);
+        }
+        let starts: Vec<usize> = about(from)
+            .filter(|&k| open(k).is_some() && clear(from, place(k)))
+            .collect();
+        if starts.is_empty() {
+            return Err(NoRoute::NoPlace);
+        }
         let mut best = vec![f64::INFINITY; bw * bh];
         let mut came = vec![usize::MAX; bw * bh];
         let mut front = BinaryHeap::new();
-        let mut any = false;
-        for k in about(from) {
-            if open(k).is_some() && clear(from, place(k)) {
-                any = true;
-                let g = from.distance(place(k));
-                if let Some(b) = best.get_mut(k) {
-                    *b = g;
-                }
-                front.push(Front(g + place(k).distance(to), k));
+        for k in starts {
+            let g = from.distance(place(k));
+            if let Some(b) = best.get_mut(k) {
+                *b = g;
             }
-        }
-        let goals: Vec<usize> = about(to).collect();
-        if !any || !goals.iter().any(|&k| open(k).is_some()) {
-            return Err(NoRoute::NoCorner);
+            front.push(Front(g + place(k).distance(to), k));
         }
         let mut reached = None;
         let mut spent = 0;
@@ -326,43 +331,57 @@ impl Lattice {
         }
         way.push(from);
         way.reverse();
-        // Drawn taut: from each corner kept, straight to the furthest place
-        // on that it can go straight to, found by halving, as what can be
-        // gone straight to mostly comes before what cannot.
-        let at = |k: usize| way.get(k).copied().unwrap_or(to);
-        let last = way.len() - 1;
-        let mut via = Vec::new();
-        let mut i = 0;
-        let mut length = 0.0;
-        while i < last {
-            let mut j = last;
-            if !clear(at(i), at(j)) {
-                // The next place is a step off, and must be clear to go on.
-                let (mut near, mut far) = (i + 1, last);
-                if !clear(at(i), at(near)) {
-                    return Err(NoRoute::LegRefused);
-                }
-                while far - near > 1 {
-                    let mid = near + (far - near) / 2;
-                    if clear(at(i), at(mid)) {
-                        near = mid;
-                    } else {
-                        far = mid;
-                    }
-                }
-                j = near;
-            }
-            length += at(i).distance(at(j));
-            if j < last {
-                via.push(at(j));
-            }
-            i = j;
-        }
+        let (via, length) = taut(&way, clear, &|_| false).ok_or(NoRoute::LegRefused)?;
         if length > longest {
             return Err(NoRoute::Other);
         }
         Ok(via)
     }
+}
+
+/// `way` drawn taut: from each corner kept, straight to the furthest point on
+/// that `clear` lets it go straight to, found by halving, as what can be gone
+/// straight to mostly comes before what cannot. The corners it turns at
+/// between its ends, and how long it is; or `None` where it cannot go on from
+/// a corner even to the next point, unless by the leg as it stands, which
+/// `as_is` says of the leg from a point of `way`.
+pub(super) fn taut(
+    way: &[DVec2],
+    clear: &dyn Fn(DVec2, DVec2) -> bool,
+    as_is: &dyn Fn(usize) -> bool,
+) -> Option<(Vec<DVec2>, f64)> {
+    let at = |k: usize| way.get(k).copied().unwrap_or_default();
+    let last = way.len().checked_sub(1)?;
+    let mut via = Vec::new();
+    let mut i = 0;
+    let mut length = 0.0;
+    while i < last {
+        let mut j = last;
+        if !clear(at(i), at(j)) {
+            let (mut near, mut far) = (i + 1, last);
+            if !clear(at(i), at(near)) {
+                if !as_is(i) {
+                    return None;
+                }
+                far = near + 1;
+            }
+            while far - near > 1 {
+                let mid = near + (far - near) / 2;
+                if clear(at(i), at(mid)) {
+                    near = mid;
+                } else {
+                    far = mid;
+                }
+            }
+            j = near;
+        }
+        length += at(i).distance(at(j));
+        if j < last {
+            via.push(at(j));
+        }
+        i = j;
+    }
+    Some((via, length))
 }
 
 #[cfg(test)]

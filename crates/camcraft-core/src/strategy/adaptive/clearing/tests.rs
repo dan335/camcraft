@@ -337,3 +337,53 @@ fn a_ring_that_touches_all_round_is_begun_nearest_the_tool() {
         assert!(at.x < -7.0 && at.y > 12.0, "from {first}: {at}");
     }
 }
+
+/// The tool at the end of a channel its own width, cut on a slant so that no
+/// place of the lattice lies along its middle: it goes back along the pass
+/// that cut it and round the block to the next, never lifting, and every leg
+/// passes the exact test; with a clearance asked for, all but the way back
+/// up the channel keeps it.
+#[test]
+fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
+    let allowed = rect(-60.0, -40.0, 60.0, 60.0);
+    let block = rect(-15.0, -10.0, 15.0, 15.0);
+    let (mouth, end) = (dvec2(2.13, 25.0), dvec2(-1.41, 0.17));
+    let to = dvec2(-15.0 - R - 1.0, 3.0);
+    for clearance in [0.0, 0.4] {
+        let mut p = params();
+        p.stay_down_clearance = clearance;
+        p.stay_down = 80.0;
+        let level = LevelParams::new(&p, R);
+        let (off, keep) = (R - level.thin, R - level.thin + clearance);
+        let mut c = clearing(&allowed, &block, &level);
+        let pass = asked_along(&[mouth, end], 0.6);
+        for w in pass.windows(2) {
+            c.stock.sweep(w[0], w[1], R);
+        }
+        // Without the pass it is walled in.
+        assert_eq!(c.stay_route(end, to, &[]).unwrap(), None);
+        let via = c.stay_route(end, to, &pass).unwrap().unwrap();
+        let way = [vec![end], via, vec![to]].concat();
+        let near = |a: DVec2, b: DVec2| c.stock.nearest(a, b, 2.0 * keep, 0.0);
+        let mut out = false;
+        for w in way.windows(2) {
+            assert!(allowed.contains(w[0]) && allowed.contains(w[1]));
+            assert!(
+                near(w[0], w[1]) >= off - 1e-9,
+                "{w:?} by {}",
+                near(w[0], w[1])
+            );
+            // Past the mouth of the channel and the tool's reach of it.
+            if out {
+                assert!(
+                    near(w[0], w[1]) >= keep - 1e-9,
+                    "{w:?} by {}",
+                    near(w[0], w[1])
+                );
+            }
+            out |= w[1].y > 15.0 + 2.0 * R;
+        }
+        let length = camcraft_geom::contour::polyline_length(&way);
+        assert!(length <= 80.0, "{length}");
+    }
+}

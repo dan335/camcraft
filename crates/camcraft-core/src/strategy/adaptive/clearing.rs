@@ -13,7 +13,7 @@ use camcraft_geom::timer::Clock;
 use super::clock;
 use super::steer::{Sight, Tried, choose, inside_by};
 use super::stock::LevelStock;
-use super::way::Lattice;
+use super::way::{Lattice, taut};
 use super::*;
 
 /// A pass as it was cut: its points, and point by point what was read of the
@@ -938,7 +938,13 @@ impl<'a> Clearing<'a> {
         level: usize,
     ) -> Result<Arrive, StrategyError> {
         if let Some(from) = at
-            && let Some(via) = self.timed(|c| &mut c.routes, |c| c.stay_route(from, start))?
+            && let Some(via) = {
+                let pass = self
+                    .passes
+                    .last()
+                    .map_or_else(Vec::new, |p| p.points.clone());
+                self.timed(|c| &mut c.routes, |c| c.stay_route(from, start, &pass))?
+            }
         {
             return Ok(Arrive::Stay { via });
         }
@@ -1105,12 +1111,12 @@ impl<'a> Clearing<'a> {
             .enumerate()
             .rev()
             .find(|(_, p)| area_of(areas, &p.points) == there)
-            .and_then(|(k, p)| Some((k, *p.points.last()?)));
-        let Some((pass, end)) = last else {
+            .and_then(|(k, p)| Some((k, *p.points.last()?, p.points.clone())));
+        let Some((pass, end, points)) = last else {
             return Ok(None);
         };
         Ok(self
-            .timed(|c| &mut c.routes, |c| c.stay_route(end, start))?
+            .timed(|c| &mut c.routes, |c| c.stay_route(end, start, &points))?
             .map(|via| Arrive::Rise {
                 after: (level, pass),
                 at: end,
@@ -1132,7 +1138,7 @@ impl<'a> Clearing<'a> {
             let Some(&a) = arrivals.get(k) else {
                 continue;
             };
-            if let Some(via) = self.timed(|c| &mut c.routes, |c| c.stay_route(a.at, start))? {
+            if let Some(via) = self.timed(|c| &mut c.routes, |c| c.stay_route(a.at, start, &[]))? {
                 arrivals.remove(k);
                 return Ok(Arrive::Rise {
                     after: a.after,
@@ -1457,7 +1463,18 @@ impl<'a> Clearing<'a> {
     /// across and down again. Staying down through what is cleared is then
     /// no further than lifting, and nothing about it is odd; how much faster a
     /// rapid is than the feed is the machine's, not known here.
-    fn stay_route(&mut self, from: DVec2, to: DVec2) -> Result<Option<Vec<DVec2>>, StrategyError> {
+    ///
+    /// `pass` is the last pass at this level, if any. Where it ended at
+    /// `from`, in a channel as wide as the tool, there may be no place beside
+    /// it to go round by: the way then goes back along the pass, which the
+    /// tool has been along and stock has not come back to, to the first point
+    /// it can go round from.
+    fn stay_route(
+        &mut self,
+        from: DVec2,
+        to: DVec2,
+        pass: &[DVec2],
+    ) -> Result<Option<Vec<DVec2>>, StrategyError> {
         // None asked for, it always lifts.
         if self.p.stay_down <= 0.0 {
             return Ok(None);
@@ -1488,8 +1505,10 @@ impl<'a> Clearing<'a> {
         let reach = 2.0 * keep;
         let own = |e: DVec2| self.stock.nearest(e, e, reach, 0.0);
         let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
-        let refused =
-            |c: &Self, a: DVec2, b: DVec2| c.refused(&c.stock, (a, b), &ends, (off, keep));
+        let refused_by = |c: &Self, leg: (DVec2, DVec2), ends: &[(DVec2, f64)]| {
+            c.refused(&c.stock, leg, ends, (off, keep))
+        };
+        let refused = |c: &Self, a: DVec2, b: DVec2| refused_by(c, (a, b), &ends);
         // How near the material it comes, told: it changes nothing.
         let told = |c: &Self, via: &[DVec2]| {
             let way: Vec<DVec2> = std::iter::once(from)
@@ -1529,7 +1548,41 @@ impl<'a> Clearing<'a> {
             None => Lattice::new(self.allowed, self.p.radius / WAY_STEPS),
         };
         let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
-        let found = lattice.way(&self.stock, (from, to), longest, &ends, keep, &clear);
+        let mut found = lattice.way(&self.stock, (from, to), longest, &ends, keep, &clear);
+        if found == Err(NoRoute::NoPlace) && pass.last() == Some(&from) {
+            // Back along the pass: at its own points, each leg of it in the
+            // tool's room and off the stock as far as a pass's end is.
+            let along = |a: DVec2, b: DVec2| {
+                self.allowed_index.contains_segment(a, b)
+                    && self.stock.nearest(a, b, off, off) >= off - 1e-9
+            };
+            let mut way = vec![from];
+            let (mut last, mut gone) = (from, 0.0);
+            for &p in pass.iter().rev().skip(1) {
+                gone += last.distance(p);
+                if gone + p.distance(to) > longest || !along(last, p) {
+                    break;
+                }
+                way.push(p);
+                last = p;
+                // It leaves the pass there as it would from the pass's end.
+                let ends = [ends[0], ends[1], (p, off.min(own(p)))];
+                let clear = |a: DVec2, b: DVec2| refused_by(self, (a, b), &ends).is_none();
+                let on = lattice.way(&self.stock, (p, to), longest, &ends, keep, &clear);
+                if on == Err(NoRoute::NoPlace) {
+                    continue;
+                }
+                found = on.and_then(|via| {
+                    let back = way.len() - 1;
+                    way.extend(via);
+                    way.push(to);
+                    let (via, length) =
+                        taut(&way, &clear, &|k| k < back).ok_or(NoRoute::LegRefused)?;
+                    (length <= longest).then_some(via).ok_or(NoRoute::Other)
+                });
+                break;
+            }
+        }
         self.ways = Some(lattice);
         Ok(match found {
             Ok(via) => {
@@ -1538,7 +1591,7 @@ impl<'a> Clearing<'a> {
             }
             Err(why) => {
                 let guard = match why {
-                    NoRoute::NoCorner => Guard::RouteNoCorner,
+                    NoRoute::NoCorner | NoRoute::NoPlace => Guard::RouteNoCorner,
                     NoRoute::LegRefused => Guard::RouteLegRefused,
                     NoRoute::Other => Guard::RouteOther,
                 };
@@ -1559,7 +1612,7 @@ impl<'a> Clearing<'a> {
         &self,
         stock: &LevelStock,
         (a, b): (DVec2, DVec2),
-        ends: &[(DVec2, f64); 2],
+        ends: &[(DVec2, f64)],
         (off, keep): (f64, f64),
     ) -> Option<Refused> {
         if !self.allowed_index.contains_segment(a, b) {
@@ -2051,7 +2104,10 @@ impl<'a> Clearing<'a> {
                 }
                 let arrive = match (from, taken.first()) {
                     (Some(from), Some(&b)) => self
-                        .stay_route(from, b)?
+                        .stay_route(from, b, &{
+                            let pass = out.last().or_else(|| self.passes.last());
+                            pass.map_or_else(Vec::new, |p: &Pass| p.points.clone())
+                        })?
                         .map_or(Arrive::Link, |via| Arrive::Stay { via }),
                     _ => Arrive::Link,
                 };
@@ -2881,6 +2937,9 @@ enum Refused {
 pub(super) enum NoRoute {
     /// No corner lay within the length allowed.
     NoCorner,
+    /// No place beside where it starts was one the tool may go to
+    /// ([`Lattice::way`]).
+    NoPlace,
     /// None was found, and some leg tried, but the straight one, was refused.
     LegRefused,
     /// None was found for another reason: every way by the corners too long.
