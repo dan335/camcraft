@@ -499,8 +499,7 @@ fn a_pass_keeps_the_move_that_takes_the_last_of_the_stock_between_its_ends() {
 
 /// A pass the tool is lifted to is come down to where nothing of the stock
 /// stands under the tool: a third of the tool to the side where that is
-/// clear; else at its start itself; else it starts further back along the line
-/// the start was found on; and where there is nowhere, it is not made.
+/// clear, else at its start itself, and else nowhere.
 #[test]
 fn the_tool_comes_down_only_where_nothing_stands_under_it() {
     let p = LevelParams::new(&params(), R);
@@ -509,34 +508,59 @@ fn the_tool_comes_down_only_where_nothing_stands_under_it() {
     let right = rect(R, -5.0, 10.0, 5.0);
     let left = |x: f64| rect(-10.0, -5.0, x, 5.0);
     let start = DVec2::ZERO;
-    let down = |stock: &Region, back: &[DVec2]| {
+    let down = |stock: &Region| {
         let c = clearing(&allowed, stock, &p);
-        let start = Start {
-            at: start,
-            heading: -DVec2::Y,
-            side: Side::Left,
-            back: back.to_vec(),
-        };
-        let here = c.come_down(start.at, -DVec2::X);
-        let found = here
-            .map(|down| (start.clone(), down))
-            .or_else(|| c.back_to_clear(&start));
-        found.map(|(s, down)| {
-            assert!(c.nothing_under(down), "{down}");
-            (s.at, down)
-        })
+        let down = c.come_down(start, -DVec2::X);
+        down.inspect(|&at| assert!(c.nothing_under(at), "{at}"))
     };
     let both = |x: f64| right.union(&left(x)).unwrap();
-    let beside = |p: DVec2| p - DVec2::X * (R / 3.0);
     // Nothing on the left.
-    assert_eq!(down(&right, &[]), Some((start, beside(start))));
+    assert_eq!(down(&right), Some(start - DVec2::X * (R / 3.0)));
     // Something there, which a step to the side would come down into.
-    assert_eq!(down(&both(-R - 0.5), &[]), Some((start, start)));
-    // The tool stands in it at the start too, and clear of it only past the
-    // stock's end.
-    let line = [dvec2(0.0, 4.0), dvec2(0.0, 7.0), dvec2(0.0, 9.0)];
-    assert_eq!(down(&both(0.2 - R), &line), Some((line[1], line[1])));
-    assert_eq!(down(&both(0.2 - R), &[]), None);
+    assert_eq!(down(&both(-R - 0.5)), Some(start));
+    // The tool stands in the stock at the start, a little: just off it, the
+    // other stock too near for a step to the side.
+    let by = down(
+        &rect(R - 1e-3, -5.0, 10.0, 5.0)
+            .union(&left(-R - 0.5))
+            .unwrap(),
+    )
+    .unwrap();
+    assert!((by + DVec2::X * 1e-3).length() < 1e-5, "{by}");
+    // The tool stands in the stock on both sides.
+    assert_eq!(down(&both(0.2 - R)), None);
+}
+
+/// A pass starts at the last place on its way to the stock where the tool
+/// stands clear of it, to within its shortest move, from however far short of
+/// there the place it was found is; and nowhere, where the way there is longer than the tool's
+/// radius.
+#[test]
+fn a_pass_starts_where_it_last_stands_clear_of_the_stock() {
+    let p = LevelParams::new(&params(), R);
+    // Along the edge of the tool's room, the strip along it on the right.
+    let allowed = rect(-10.0, 0.0, 40.0, 10.0);
+    let deep: f64 = 0.4;
+    let strip = rect(0.0, -R, 20.0, deep - R);
+    let c = clearing(&allowed, &strip, &p);
+    let meets = -(R * R - (R - deep).powi(2)).sqrt();
+    let from = |x: f64| {
+        c.comes_to(&Start {
+            at: dvec2(x, 0.0),
+            heading: DVec2::X,
+            side: Side::Right,
+            back: Vec::new(),
+        })
+    };
+    for short in [0.0, 1e-5, 0.03, 0.7, 2.0] {
+        let start = from(meets - short).unwrap();
+        assert!(
+            (start.at - dvec2(meets, 0.0)).length() <= p.shortest,
+            "{short}: {start:?}"
+        );
+        assert!(c.nothing_under(start.at), "{short}: {start:?}");
+    }
+    assert_eq!(from(meets - 1.5 * R), None);
 }
 
 /// Lifted from where a pass ends, the tool steps to the side only where that

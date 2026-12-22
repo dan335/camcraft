@@ -221,6 +221,18 @@ impl Curve {
     }
 }
 
+/// How long the step after one `step` long that turned by `turn` is: short
+/// steps where it turns, long where it runs straight.
+fn step_after(step: f64, turn: f64, p: &LevelParams) -> f64 {
+    if turn.abs() > TURNING {
+        (step * SHORTER).max(p.shortest)
+    } else if turn.abs() < STRAIGHT {
+        (step * LONGER).min(p.longest)
+    } else {
+        step
+    }
+}
+
 /// Where a tool `radius` in radius just touches `stock`, on its edge to
 /// within `near`, moved from `q` along `toward`, a unit vector, or back from
 /// it: never further than `reach`, and `None` where it touches none so near.
@@ -502,8 +514,17 @@ impl<'a> Clearing<'a> {
                         .or(found)
                 },
             );
-            let (mut start, mut arrive, entered) = match found {
-                Some(start) => {
+            // Where it was found, for a pass from where it is moved to that
+            // cuts nothing.
+            let found_at = found.as_ref().map(|start| start.at);
+            let (start, arrive, entered) = match found {
+                Some(found) => {
+                    let Some(start) = self.timed(|c| &mut c.starts, |c| c.comes_to(&found)) else {
+                        futile += 1;
+                        self.dead.push(found.at);
+                        self.hit(Guard::EmptyPasses, 1, Some(found.at));
+                        continue;
+                    };
                     let arrive =
                         self.arrival(at, &start, &mut arrivals, areas.as_deref(), level)?;
                     (start, arrive, false)
@@ -552,23 +573,16 @@ impl<'a> Clearing<'a> {
             };
             // Where it is lifted to, or may be, the way down is found on the
             // stock as it stands now.
-            let (found, mut down) = (start.at, None);
+            let mut down = None;
             if matches!(arrive, Arrive::Link | Arrive::Rise { .. }) {
-                let here = self.come_down(start.at, start.side.away(start.heading));
-                let Some((from, by)) = here
-                    .map(|down| (start.clone(), down))
-                    .or_else(|| self.back_to_clear(&start))
-                else {
+                down = self.come_down(start.at, start.side.away(start.heading));
+                if down.is_none() {
                     futile += 1;
-                    self.dead.push(found);
-                    self.hit(Guard::NoWayDown, 1, Some(found));
+                    self.dead.push(start.at);
+                    self.dead.extend(found_at);
+                    self.hit(Guard::NoWayDown, 1, Some(start.at));
                     continue;
-                };
-                if from.at != found {
-                    // The way across was to the start.
-                    arrive = Arrive::Link;
                 }
-                (start, down) = (from, Some(by));
             }
             let Start {
                 at: first,
@@ -610,9 +624,7 @@ impl<'a> Clearing<'a> {
             if points.len() < 2 {
                 futile += 1;
                 self.dead.push(first);
-                if first != found {
-                    self.dead.push(found);
-                }
+                self.dead.extend(found_at);
                 self.hit(Guard::EmptyPasses, 1, Some(first));
                 self.hit(Guard::EmptyEntries, u64::from(entered), Some(first));
                 if entered {
@@ -1228,8 +1240,14 @@ impl<'a> Clearing<'a> {
     /// Whether none of the stock stands under the tool at `p`, to a rounding
     /// error.
     fn nothing_under(&self, p: DVec2) -> bool {
+        self.stands_in(p) <= 0.0
+    }
+
+    /// How far into the tool at `p` stock stands, but for a rounding error.
+    fn stands_in(&self, p: DVec2) -> f64 {
         let r = self.p.radius;
-        self.stock.nearest(p, p, r, r - 1e-6) >= r - 1e-6
+        let deep = r - self.stock.nearest(p, p, r, 0.0);
+        if deep > 1e-6 { deep } else { 0.0 }
     }
 
     /// Whether going from `a` to `b` the tool comes no nearer the stock than it
@@ -1243,33 +1261,92 @@ impl<'a> Clearing<'a> {
 
     /// Where the tool comes down to go to `start`, lifted, the stock as it
     /// stands now to the other side of `away`: beside it
-    /// ([`Clearing::beside`]); or at it, where nothing stands under the tool
-    /// there. `None` where it would come down into stock.
+    /// ([`Clearing::beside`]); or at it, the last place clear of the stock on
+    /// the way to it from that side, as a place found by the stock may stand in
+    /// it by as much as it was found to. `None` where it would come down into
+    /// stock.
     fn come_down(&self, start: DVec2, away: DVec2) -> Option<DVec2> {
-        self.beside(start, away)
-            .or_else(|| self.nothing_under(start).then_some(start))
+        self.beside(start, away).or_else(|| {
+            let deep = self.stands_in(start);
+            if deep <= 0.0 {
+                return Some(start);
+            }
+            // As far again as it stands in it, as the side may not be straight
+            // away from the stock.
+            let clear = start + away * (2.0 * deep);
+            (self.allowed_index.contains_segment(clear, start) && self.nothing_under(clear))
+                .then(|| self.last_clear(clear, start))
+        })
     }
 
-    /// Where to start instead of `start`, lifted to, where the tool would come
-    /// down into stock there: at the first point back along the line it was
-    /// found on ([`Start::back`]) with nothing under the tool, on along that
-    /// line, and how it comes down there. The way along it to `start` is then
-    /// the pass's own, steered and held to the limit as all of it is.
-    fn back_to_clear(&self, start: &Start) -> Option<(Start, DVec2)> {
-        let on = std::iter::once(&start.at).chain(&start.back);
-        on.zip(&start.back).enumerate().find_map(|(k, (&on, &at))| {
-            let heading = (on - at).try_normalize()?;
-            let down = self.come_down(at, start.side.away(heading))?;
-            Some((
-                Start {
-                    at,
-                    heading,
-                    side: start.side,
-                    back: start.back.iter().skip(k + 1).copied().collect(),
-                },
-                down,
-            ))
-        })
+    /// Where a pass that `found` begins starts: the last place on its way to
+    /// the stock where nothing of it stands under the tool, to within the
+    /// shortest move a pass makes. A place found ([`Clearing::next_start`],
+    /// [`Clearing::start_by_regions`]) is beside stock, which the pass may only
+    /// come to further on, turning as it goes; the tool goes straight to there.
+    /// So it goes on from there as the pass would ([`choose`]) to the first
+    /// move that takes any, and along that to where it meets it. `None` where
+    /// it goes a radius and takes none.
+    fn comes_to(&self, found: &Start) -> Option<Start> {
+        let mut start = found.clone();
+        let tries = Cell::new(Clock::default());
+        let w = Sight {
+            stock: &self.stock,
+            allowed: &self.allowed_index,
+            tries: &tries,
+        };
+        let air = self.p.air_width();
+        let mut tried = Tried::default();
+        let (mut step, mut gone) = (self.p.shortest, 0.0);
+        while gone <= self.p.radius {
+            let (at, heading, side) = (start.at, start.heading, start.side);
+            let Some(next) = choose(&w, at, heading, side, step, false, self.p, &mut tried) else {
+                if step <= self.p.shortest {
+                    return None;
+                }
+                step = (step * SHORTER).max(self.p.shortest);
+                continue;
+            };
+            let takes = next.most >= air || self.area_along(at, next.at) > air * step;
+            let mut on = next.at;
+            if takes {
+                on = if step > self.p.shortest {
+                    self.last_clear(at, next.at)
+                } else {
+                    at
+                };
+            }
+            if on != at {
+                start.back.insert(0, at);
+                (start.at, start.heading) = (on, next.heading);
+            }
+            if takes {
+                return Some(start);
+            }
+            gone += step;
+            step = step_after(step, next.turn, self.p);
+        }
+        None
+    }
+
+    /// The last place from `clear` straight to `meets` where the stock stands
+    /// no nearer the middle of the tool than it does at `clear`, by halving:
+    /// the last with nothing of it under the tool, where nothing is at `clear`.
+    fn last_clear(&self, clear: DVec2, meets: DVec2) -> DVec2 {
+        let r = self.p.radius;
+        let near = self.stock.nearest(clear, clear, r, 0.0).min(r) - 1e-6;
+        // To a millionth of the way.
+        const HALVINGS: u32 = 20;
+        let (mut stays, mut goes) = (0.0, 1.0);
+        for _ in 0..HALVINGS {
+            let share = 0.5 * (stays + goes);
+            if self.stock.nearest(clear, clear.lerp(meets, share), r, near) >= near {
+                stays = share;
+            } else {
+                goes = share;
+            }
+        }
+        clear.lerp(meets, stays)
     }
 
     /// Where the tool steps to from the end of a pass along `points` with the
@@ -2705,15 +2782,13 @@ impl<'a> Clearing<'a> {
                 since += step;
                 went_engaged += step;
             }
-            // Short steps where it turns, long where it runs straight.
-            step = if chosen.turn.abs() > TURNING {
+            if chosen.turn.abs() > TURNING {
                 g.hit(Guard::TurnShortened, 1, Some(at.extend(self.z)));
                 g.hit(
                     Guard::AtShortest,
                     u64::from(step * SHORTER < self.p.shortest),
                     Some(at.extend(self.z)),
                 );
-                (step * SHORTER).max(self.p.shortest)
             } else if chosen.turn.abs() < STRAIGHT {
                 g.hit(Guard::StraightLengthened, 1, Some(at.extend(self.z)));
                 g.hit(
@@ -2721,10 +2796,8 @@ impl<'a> Clearing<'a> {
                     u64::from(step * LONGER > self.p.longest),
                     Some(at.extend(self.z)),
                 );
-                (step * LONGER).min(self.p.longest)
-            } else {
-                step
-            };
+            }
+            step = step_after(step, chosen.turn, self.p);
             // Every radius gone, whether it is still taking anything.
             if gone > self.p.radius {
                 gone = 0.0;
