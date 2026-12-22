@@ -48,22 +48,6 @@ impl Tiles {
         Ok(())
     }
 
-    /// The squares of tiles of `size` over the box from `lo` to `hi`, each
-    /// empty: where things kept by the square lie.
-    pub(super) fn empty(lo: DVec2, hi: DVec2, size: f64) -> Result<Self, StrategyError> {
-        let (nx, ny) = (
-            Self::count(hi.x - lo.x, size)?,
-            Self::count(hi.y - lo.y, size)?,
-        );
-        Ok(Self {
-            lo,
-            size,
-            nx,
-            ny,
-            cells: vec![Region::default(); nx * ny],
-        })
-    }
-
     /// How many tiles of `size` cover `extent`: refused past [`MOST_TILES`],
     /// never cut short.
     // Tile counts are held to 4096 a side, so the conversions are exact.
@@ -154,61 +138,9 @@ impl Tiles {
         )
     }
 
-    /// What of the region lies in the box from `lo` to `hi`.
-    pub(super) fn window(&self, lo: DVec2, hi: DVec2) -> Result<Region, StrategyError> {
-        let (xs, ys) = self.range(lo, hi);
-        let mut pieces = Vec::new();
-        for j in ys {
-            for i in xs.clone() {
-                if let Some(c) = self.cells.get(j * self.nx + i).filter(|c| !c.is_empty()) {
-                    pieces.push(c.clone());
-                }
-            }
-        }
-        Region::union_all(&pieces)
-            .and_then(|r| r.intersection(&Region::rectangle(lo, hi)))
-            .map_err(StrategyError::from)
-    }
-
     /// The whole region.
     pub(super) fn whole(&self) -> Result<Region, StrategyError> {
         Region::union_all(&self.cells).map_err(StrategyError::from)
-    }
-
-    /// The square of tile `k`, its lower and upper corner.
-    #[allow(clippy::cast_precision_loss)]
-    pub(super) fn square(&self, k: usize) -> (DVec2, DVec2) {
-        let (i, j) = ((k % self.nx.max(1)) as f64, (k / self.nx.max(1)) as f64);
-        let lo = self.lo + DVec2::new(i, j) * self.size;
-        (lo, lo + DVec2::splat(self.size))
-    }
-
-    /// The square of tile `k`, and beyond the tiles by `beyond` where it is on
-    /// their edge: what of a region grown by up to `beyond` is the tile's own,
-    /// none of it lost past the outermost tiles.
-    pub(super) fn square_beyond(&self, k: usize, beyond: f64) -> (DVec2, DVec2) {
-        let (mut lo, mut hi) = self.square(k);
-        let (i, j) = (k % self.nx.max(1), k / self.nx.max(1));
-        if i == 0 {
-            lo.x -= beyond;
-        }
-        if j == 0 {
-            lo.y -= beyond;
-        }
-        if i + 1 >= self.nx {
-            hi.x += beyond;
-        }
-        if j + 1 >= self.ny {
-            hi.y += beyond;
-        }
-        (lo, hi)
-    }
-
-    /// Each tile's place within the box from `lo` to `hi`, in order.
-    pub(super) fn within(&self, lo: DVec2, hi: DVec2) -> Vec<usize> {
-        let (xs, ys) = self.range(lo, hi);
-        ys.flat_map(|j| xs.clone().map(move |i| j * self.nx + i))
-            .collect()
     }
 
     /// Take `cut` out of every tile it touches.

@@ -95,6 +95,7 @@ impl Bits {
     fn each_span(&mut self, region: &Region, mut each: impl FnMut(&mut Self, usize, usize, usize)) {
         let mut crossings: Vec<Vec<f64>> = vec![Vec::new(); self.ny];
         for (a, b) in region.rings().iter().flat_map(Contour::edges) {
+            #[allow(clippy::float_cmp)]
             if a.y == b.y {
                 continue;
             }
@@ -118,11 +119,9 @@ impl Bits {
         }
         for (j, mut row) in crossings.into_iter().enumerate() {
             row.sort_by(f64::total_cmp);
-            for pair in row.chunks_exact(2) {
-                if let &[x0, x1] = pair {
-                    let (i0, i1) = self.columns(x0, x1);
-                    each(self, j, i0, i1);
-                }
+            for &[x0, x1] in row.as_chunks::<2>().0 {
+                let (i0, i1) = self.columns(x0, x1);
+                each(self, j, i0, i1);
             }
         }
     }

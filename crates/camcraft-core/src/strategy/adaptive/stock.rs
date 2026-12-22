@@ -665,7 +665,7 @@ impl LevelStock {
 
     /// The state of cell (`i`, `j`): empty outside the grid.
     #[inline]
-    #[allow(clippy::cast_sign_loss)]
+    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     fn state(&self, i: i64, j: i64) -> Cell {
         if i < 0 || j < 0 {
             return Cell::Empty;
@@ -861,10 +861,10 @@ impl LevelStock {
             *x |= *f & m;
             *f &= !m;
             // Each bucket with one of them, once.
-            let span = (1u64 << BUCKET) - 1;
+            let span = (1usize << BUCKET) - 1;
             while stands != 0 {
                 let k = stands.trailing_zeros() as usize;
-                let from = k & !(span as usize);
+                let from = k & !span;
                 stands &= !(low(1 << BUCKET) << from);
                 let near = self.near_mut((w * 64 + from) >> BUCKET, j >> BUCKET);
                 if near.moves.last() != Some(&id) {
@@ -1854,6 +1854,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::cast_possible_truncation)]
     fn a_full_cell_is_all_stock_and_an_empty_one_none() {
         let (h, r) = (0.11, 2.0);
         let mut seed = 7;

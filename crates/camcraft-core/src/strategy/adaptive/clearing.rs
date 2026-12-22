@@ -520,7 +520,11 @@ impl<'a> Clearing<'a> {
                 self.timed(|c| &mut c.passes, |c| c.pass(first, heading, side, entered))?;
             // Trial: each start told, with what the pass from it came to.
             if clock::told_starts() {
-                let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
+                let length: f64 = points
+                    .iter()
+                    .zip(points.iter().skip(1))
+                    .map(|(a, b)| a.distance(*b))
+                    .sum();
                 eprintln!(
                     "start z {:.3} at {:.3} {:.3} heading {:.3} {:.3} side {:?} entered {} from {:?}: {} points, {:.2} mm, ends {:?}",
                     self.z,
