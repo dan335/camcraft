@@ -11,7 +11,7 @@ operation is ordered or smoothed, or a layout's tabs, no longer works its
 toolpaths out again: they are kept, and only what comes after them is
 redone. Changing how the tool goes between cuts (the clearance and retract
 heights, or the retraction policy) only links the operation again, and so
-does changing its leads, how it goes into material (entry, helix diameter,
+does changing its leads, how it enters the stock (entry, helix diameter,
 ramp angle and ramp stepdown) or the shank and holder clearances, where its
 own toolpaths do not use them: a pocket, profile, bore, circular or thread
 still works its toolpaths out again for a changed lead, as adaptive, a
