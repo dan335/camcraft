@@ -567,3 +567,26 @@ fn a_strip_with_nowhere_to_come_down_by_it_is_left() {
     assert!(cut.guards.count(Guard::NoWayDown) > 0);
     assert!(cut.leftover.is_some());
 }
+
+/// A strip that thins to a film: the pass along it ends where it only rubs
+/// that, and keeps every move that took the strip itself, the last of them too.
+#[test]
+fn a_pass_that_ends_rubbing_keeps_the_last_move_that_took_stock() {
+    let p = LevelParams::new(&params(), R);
+    // Held off the stock by the edge of the tool's room, it cannot turn in.
+    let allowed = rect(-10.0, 0.0, 60.0, 10.0);
+    let (deep, film) = (0.4, 0.2 * p.sliver);
+    for tenth in 0..30 {
+        let long = 10.0 + 0.1 * f64::from(tenth);
+        let strip = rect(0.0, -R, long, deep - R);
+        let stock = strip.union(&rect(0.0, -R, 50.0, film - R)).unwrap();
+        let mut level = clearing(&allowed, &stock, &p);
+        let start = dvec2(-(R * R - (R - deep).powi(2)).sqrt(), 0.0);
+        let (points, _, _) = level.pass(start, DVec2::X, Side::Right, false).unwrap();
+        // It ends on the film, not at its end.
+        assert!(points.last().unwrap().x < long + R, "{long}: {points:?}");
+        let swept = Region::around_polylines(&[points], R, 1e-4);
+        let left = strip.difference(&swept).unwrap().area();
+        assert!(left <= p.sliver * p.longest, "{long} long: {left} mm2 left");
+    }
+}

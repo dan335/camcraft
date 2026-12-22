@@ -2685,6 +2685,12 @@ impl<'a> Clearing<'a> {
             orbit.mark(at);
             gone += step;
             lenient -= step;
+            // Where it last took more than a sliver's width: not where the
+            // stretch it was asked over ended, which can take less than that in
+            // all and yet hold the move that takes the last of a pass's stock.
+            if area > self.p.sliver * length {
+                last_taken = points.len() - 1;
+            }
             // Air is a move that takes nothing at its points or between them: a
             // piece shorter than the move can stand clear of both.
             if chosen.most < air_width && area <= air_width * length {
@@ -2726,7 +2732,6 @@ impl<'a> Clearing<'a> {
                 took += taken;
                 if taken > self.p.sliver * since {
                     idle = 0.0;
-                    last_taken = points.len() - 1;
                 } else {
                     idle += since;
                     if idle > self.p.radius {
