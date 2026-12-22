@@ -367,35 +367,38 @@ fn finds_its_way_out(after: &[DVec2]) {
         assert_eq!(c.stay_route(end, to, (&[], &[])).unwrap(), None);
         assert_eq!(c.stay_route(to, end, (&[], &[])).unwrap(), None);
         let via = c.stay_route(end, to, (&pass, &[])).unwrap().unwrap();
-        // To a pass that starts there, along the line it was found on.
-        if after.is_empty() {
-            let on: Vec<DVec2> = pass.iter().rev().skip(1).copied().collect();
-            let mut back = c.stay_route(to, end, (&[], &on)).unwrap().unwrap();
-            back.reverse();
-            assert_eq!(back, via);
-        }
-        let way = [vec![end], via, vec![to]].concat();
+        // And to a pass that starts there, along the line it was found on.
+        let on: Vec<DVec2> = pass.iter().rev().skip(1).copied().collect();
+        let mut back = c.stay_route(to, end, (&[], &on)).unwrap().unwrap();
+        back.reverse();
         let near = |a: DVec2, b: DVec2| c.stock.nearest(a, b, 2.0 * keep, 0.0);
-        let mut out = false;
-        for w in way.windows(2) {
-            assert!(allowed.contains(w[0]) && allowed.contains(w[1]));
-            assert!(
-                near(w[0], w[1]) >= off - 1e-9,
-                "{w:?} by {}",
-                near(w[0], w[1])
-            );
-            // Past the mouth of the channel and the tool's reach of it.
-            if out {
+        let lengths = [via, back].map(|via| {
+            let way = [vec![end], via, vec![to]].concat();
+            let mut out = false;
+            for w in way.windows(2) {
+                assert!(allowed.contains(w[0]) && allowed.contains(w[1]));
                 assert!(
-                    near(w[0], w[1]) >= keep - 1e-9,
+                    near(w[0], w[1]) >= off - 1e-9,
                     "{w:?} by {}",
                     near(w[0], w[1])
                 );
+                // Past the mouth of the channel and the tool's reach of it.
+                if out {
+                    assert!(
+                        near(w[0], w[1]) >= keep - 1e-9,
+                        "{w:?} by {}",
+                        near(w[0], w[1])
+                    );
+                }
+                out |= w[1].y > 15.0 + 2.0 * R;
             }
-            out |= w[1].y > 15.0 + 2.0 * R;
-        }
-        let length = camcraft_geom::contour::polyline_length(&way);
-        assert!(length <= 80.0, "{length}");
+            let length = camcraft_geom::contour::polyline_length(&way);
+            assert!(length <= 80.0, "{length}");
+            length
+        });
+        // As short either way, but that each turns at places of the lattice.
+        let step = R / WAY_STEPS;
+        assert!((lengths[0] - lengths[1]).abs() < 2.0 * step, "{lengths:?}");
     }
 }
 
@@ -411,6 +414,34 @@ fn the_tool_finds_its_way_out_of_a_channel_its_own_width() {
 fn the_tool_finds_its_way_out_of_room_only_a_channel_its_own_width_leads_from() {
     let round = [(1.2, 0.0), (1.2, 1.2), (0.0, 1.2), (0.3, 0.3)];
     finds_its_way_out(&round.map(|(x, y)| CHANNEL_END + dvec2(x, y)));
+}
+
+/// A pass went through a wall into room larger than a way may be long, all of
+/// it clear, with no other way out so near: the tool comes back through the
+/// wall as it went.
+#[test]
+fn the_tool_comes_back_the_way_it_went_where_every_other_way_is_too_long() {
+    let mut p = params();
+    p.stay_down = 30.0;
+    let p = LevelParams::new(&p, R);
+    let allowed = rect(-80.0, -40.0, 80.0, 90.0);
+    let wall = rect(-50.0, 0.0, 50.0, 80.0)
+        .difference(&rect(-44.0, 6.0, 44.0, 74.0))
+        .unwrap();
+    let mut c = clearing(&allowed, &wall, &p);
+    let pass = asked_along(&[dvec2(0.13, -4.0), dvec2(0.21, 10.0)], 0.6);
+    for leg in pass.windows(2) {
+        c.stock.sweep(leg[0], leg[1], R);
+    }
+    let (end, to) = (dvec2(0.21, 10.0), dvec2(8.0, -R - 1.0));
+    let via = c.stay_route(end, to, (&pass, &[])).unwrap().unwrap();
+    let way = [vec![end], via, vec![to]].concat();
+    let length = camcraft_geom::contour::polyline_length(&way);
+    assert!(length <= 30.0, "{length}: {way:?}");
+    for leg in way.windows(2) {
+        let near = c.stock.nearest(leg[0], leg[1], R, 0.0);
+        assert!(near >= R - p.thin - 1e-9, "{leg:?} by {near}");
+    }
 }
 
 /// A strip that only the edge of where the tool may be reaches is taken along

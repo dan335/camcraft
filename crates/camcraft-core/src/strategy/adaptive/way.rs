@@ -19,12 +19,11 @@
 //! what comes back has passed that test, the same one a straight link passes;
 //! its corners are places of the lattice, so it is taut to within a step of
 //! the lattice, and a way the tool's middle has less room than a step and a
-//! half across is not found. Where a link starts in such, a channel as wide
-//! as the tool that its pass has just cut, or where that is its only way
-//! out, it goes back along the pass to where there is a way on
-//! ([`NoRoute::NoPlace`]), and where the next pass's start has no place
-//! beside it, it comes to it along the line that start was found on; else
-//! the link lifts.
+//! half across is not found. A link may start or end in such: a channel as wide
+//! as the tool, which its pass has just cut. So a way leaves from anywhere
+//! along the pass the tool comes from and comes to anywhere along the line
+//! the next start was found on, going along each to its end as the tool
+//! can, and the shortest of all of those is the one found.
 
 use std::collections::BinaryHeap;
 
@@ -55,6 +54,9 @@ const BESIDE: f64 = 4.0;
 /// steps, a place is asked to be at most: the places within what it is clear
 /// by need not be asked.
 const SPARE_STEPS: f64 = 6.0;
+
+/// Whether the tool can go straight from one place to another.
+type Leg<'a> = &'a dyn Fn(DVec2, DVec2) -> bool;
 
 /// A level's lattice of places a way round is looked for over.
 pub(super) struct Lattice {
@@ -118,21 +120,27 @@ impl Lattice {
         }
     }
 
-    /// The way from `from` to `to` round what stands between, no longer than
-    /// `longest`, as the corners it turns at; or why there is none. The tool
-    /// keeps `keep` off the `stock`, or within that of one of `ends` what
-    /// that end stands off it; `clear` is the exact test of a leg.
+    /// The way from the first point of the line `out` to the first of the
+    /// line `back` round what stands between, no longer than `longest`, as the
+    /// corners it turns at; or why there is none. The tool can go along each
+    /// line, which it leaves, and comes to, wherever the whole way is
+    /// shortest. It keeps `keep` off the `stock`, or within that of one of
+    /// `ends` what that end stands off it; `clear` is the exact test of a leg,
+    /// and `beside` that of one from a point of a line to a place beside it.
     pub(super) fn way(
         &mut self,
         stock: &LevelStock,
-        (from, to): (DVec2, DVec2),
+        (out, back): (&[DVec2], &[DVec2]),
         longest: f64,
         ends: &[(DVec2, f64)],
         keep: f64,
-        clear: &dyn Fn(DVec2, DVec2) -> bool,
+        (clear, beside): (Leg, Leg),
     ) -> Result<Vec<DVec2>, NoRoute> {
         const DECIDED: u8 = 1;
         const OPEN: u8 = 2;
+        let (Some(&from), Some(&to)) = (out.first(), back.first()) else {
+            return Err(NoRoute::NoPlace);
+        };
         let Self {
             room,
             clear: known,
@@ -241,46 +249,90 @@ impl Lattice {
                         .then(|| y as usize * bw + x as usize)
                 })
         };
-        let goals: Vec<usize> = about(to).collect();
-        if !goals.iter().any(|&k| open(k).is_some()) {
+        // Each point of the two lines, how far along its line it is from the
+        // line's end, and the places about it.
+        let along = |line: &[DVec2]| -> Vec<(DVec2, f64)> {
+            let mut gone = 0.0;
+            let mut last = None;
+            line.iter()
+                .map(|&p| {
+                    gone += last.replace(p).map_or(0.0, |l: DVec2| l.distance(p));
+                    (p, gone)
+                })
+                .collect()
+        };
+        let (out_by, back_by) = (along(out), along(back));
+        let goals: Vec<(usize, usize)> = back
+            .iter()
+            .enumerate()
+            .flat_map(|(j, &q)| about(q).map(move |k| (k, j)))
+            .collect();
+        if !goals.iter().any(|&(k, _)| open(k).is_some()) {
             return Err(NoRoute::NoCorner);
         }
-        let starts: Vec<usize> = about(from)
-            .filter(|&k| open(k).is_some() && clear(from, place(k)))
-            .collect();
-        if starts.is_empty() {
+        // The nodes: the box's places, then the points of `out`, then those
+        // of `back`, each last the way on along it to `to`.
+        let places = bw * bh;
+        let (first_out, first_back) = (places, places + out.len());
+        let mut best = vec![f64::INFINITY; first_back + back.len()];
+        let mut came = vec![usize::MAX; first_back + back.len()];
+        let mut front = BinaryHeap::new();
+        for (i, &(p, gone)) in out_by.iter().enumerate() {
+            for k in about(p) {
+                let g = gone + p.distance(place(k));
+                if best.get(k).is_some_and(|&b| g < b) && open(k).is_some() && beside(p, place(k)) {
+                    if let (Some(b), Some(c)) = (best.get_mut(k), came.get_mut(k)) {
+                        (*b, *c) = (g, first_out + i);
+                    }
+                    front.push(Front(g + place(k).distance(to), k));
+                }
+            }
+        }
+        if front.is_empty() {
             return Err(NoRoute::NoPlace);
         }
-        let mut best = vec![f64::INFINITY; bw * bh];
-        let mut came = vec![usize::MAX; bw * bh];
-        let mut front = BinaryHeap::new();
-        for k in starts {
-            let g = from.distance(place(k));
-            if let Some(b) = best.get_mut(k) {
-                *b = g;
+        let mut is_goal = vec![false; places];
+        for &(k, _) in &goals {
+            if let Some(m) = is_goal.get_mut(k) {
+                *m = true;
             }
-            front.push(Front(g + place(k).distance(to), k));
         }
         let mut reached = None;
         let mut spent = 0;
         // Whether a way was given up only as it was too long.
         let mut too_long = false;
         while let Some(Front(f, k)) = front.pop() {
-            let at = place(k);
             let g = best.get(k).copied().unwrap_or(f64::INFINITY);
+            if k >= first_back {
+                reached = Some(k);
+                break;
+            }
+            let at = place(k);
             // One put in before a shorter way to it was found.
             if f > g + at.distance(to) + 1e-9 {
                 continue;
-            }
-            // A goal the tool goes straight to the end from.
-            if goals.contains(&k) && clear(at, to) {
-                reached = Some(k);
-                break;
             }
             spent += 1;
             if f > over || spent > SPENT {
                 too_long = true;
                 break;
+            }
+            // By a point of the line to the end, on along that.
+            if is_goal.get(k) == Some(&true) {
+                for &(_, j) in goals.iter().filter(|goal| goal.0 == k) {
+                    let Some(&(q, rest)) = back_by.get(j) else {
+                        continue;
+                    };
+                    let through = g + at.distance(q) + rest;
+                    if let (Some(b), Some(c)) =
+                        (best.get_mut(first_back + j), came.get_mut(first_back + j))
+                        && through < *b
+                        && beside(q, at)
+                    {
+                        (*b, *c) = (through, k);
+                        front.push(Front(through, first_back + j));
+                    }
+                }
             }
             let off_k = open(k).unwrap_or(0.0);
             let (i, j) = ((k % bw) as i64, (k / bw) as i64);
@@ -328,7 +380,7 @@ impl Lattice {
                 front.push(Front(through + on, w));
             }
         }
-        let Some(mut k) = reached else {
+        let Some(end) = reached else {
             // Been everywhere it could go from there, none of it the end: it
             // stands walled in.
             return Err(if too_long {
@@ -337,17 +389,23 @@ impl Lattice {
                 NoRoute::NoPlace
             });
         };
-        // The way found, end to end.
-        let mut way = vec![to, place(k)];
-        while let Some(&before) = came.get(k)
-            && before != usize::MAX
-        {
-            way.push(place(before));
-            k = before;
+        // The way found, end to end: along the one line, over the places and
+        // along the other. The legs of the lines, and those from and to them,
+        // the tool can take as they are.
+        let on = end - first_back;
+        let mut over_places = Vec::new();
+        let mut k = came.get(end).copied().unwrap_or(first_out);
+        while k < places {
+            over_places.push(place(k));
+            k = came.get(k).copied().unwrap_or(first_out);
         }
-        way.push(from);
-        way.reverse();
-        let (via, length) = taut(&way, clear, &|_| false).ok_or(NoRoute::LegRefused)?;
+        let off = (k - first_out).min(out.len() - 1);
+        let mut way = out.get(..=off).unwrap_or(out).to_vec();
+        way.extend(over_places.into_iter().rev());
+        way.extend(back.get(..=on).unwrap_or(back).iter().rev());
+        let last = way.len() - 1;
+        let as_is = |k: usize| k <= off || k + on + 1 >= last;
+        let (via, length) = taut(&way, clear, &as_is).ok_or(NoRoute::LegRefused)?;
         if length > longest {
             return Err(NoRoute::Other);
         }
@@ -361,7 +419,7 @@ impl Lattice {
 /// between its ends, and how long it is; or `None` where it cannot go on from
 /// a corner even to the next point, unless by the leg as it stands, which
 /// `as_is` says of the leg from a point of `way`.
-pub(super) fn taut(
+fn taut(
     way: &[DVec2],
     clear: &dyn Fn(DVec2, DVec2) -> bool,
     as_is: &dyn Fn(usize) -> bool,
@@ -419,7 +477,14 @@ mod tests {
         let (from, to) = (DVec2::new(-8.0, -3.3), DVec2::new(8.0, -3.3));
         let ends = [(from, keep), (to, keep)];
         let way = |longest: f64| {
-            Lattice::new(&allowed, step).way(&stock, (from, to), longest, &ends, keep, &clear)
+            Lattice::new(&allowed, step).way(
+                &stock,
+                (&[from], &[to]),
+                longest,
+                &ends,
+                keep,
+                (&clear, &clear),
+            )
         };
         // No way is shorter than over the wall's end as far off as it keeps.
         let least = 2.0 * 8.0f64.hypot(3.3 + keep);
@@ -476,11 +541,11 @@ mod tests {
         let via = lattice
             .way(
                 &stock,
-                (from, to),
+                (&[from], &[to]),
                 3.0 * from.distance(to),
                 &ends,
                 keep,
-                &clear,
+                (&clear, &clear),
             )
             .unwrap();
         let way: Vec<DVec2> = std::iter::once(from)

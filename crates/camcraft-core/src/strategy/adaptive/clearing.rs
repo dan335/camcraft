@@ -13,7 +13,7 @@ use camcraft_geom::timer::Clock;
 use super::clock;
 use super::steer::{Sight, Tried, choose, inside_by};
 use super::stock::LevelStock;
-use super::way::{Lattice, taut};
+use super::way::Lattice;
 use super::*;
 
 /// A pass as it was cut: its points, and point by point what was read of the
@@ -1578,13 +1578,13 @@ impl<'a> Clearing<'a> {
     /// no further than lifting, and nothing about it is odd; how much faster a
     /// rapid is than the feed is the machine's, not known here.
     ///
-    /// `pass` is the last pass at this level, if any. Where it ended at
-    /// `from`, in a channel as wide as the tool, there may be no place beside
-    /// it to go round by: the way then goes back along the pass, which the
-    /// tool has been along and stock has not come back to, to the first point
-    /// it can go round from. Where the next pass's start, `to`, is walled in so,
-    /// the way comes to it along `back`, the line it was found on
-    /// ([`Start::back`]).
+    /// `pass` is the last pass at this level, if any, and `back` the line the
+    /// next pass's start, `to`, was found on ([`Start::back`]). An end of
+    /// either can be in a channel as wide as the tool, with no way round to go
+    /// from there: the tool can go back along the pass, which it has been along
+    /// and stock has not come back to, and come to the start along its line,
+    /// and leaves the one and comes to the other where that makes the shortest
+    /// way.
     fn stay_route(
         &mut self,
         from: DVec2,
@@ -1664,52 +1664,42 @@ impl<'a> Clearing<'a> {
             None => Lattice::new(self.allowed, self.p.radius / WAY_STEPS),
         };
         let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
-        let mut found = lattice.way(&self.stock, (from, to), longest, &ends, keep, &clear);
-        // Out from an end `e` that is walled in, on to the other, `on`: back
-        // along the line the tool has been along there, at its own points from
-        // `e`, each leg of it in the tool's room and off the stock as far as a
-        // pass's end is.
-        let mut out_along = |e: DVec2, on: DVec2, line: &mut dyn Iterator<Item = DVec2>| {
-            let along = |a: DVec2, b: DVec2| {
-                self.allowed_index.contains_segment(a, b)
-                    && self.stock.nearest(a, b, off, off) >= off - 1e-9
-            };
-            let mut way = vec![e];
-            let (mut last, mut gone) = (e, 0.0);
-            for p in line {
-                gone += last.distance(p);
-                if gone + p.distance(on) > longest || !along(last, p) {
-                    break;
-                }
-                way.push(p);
-                last = p;
-                // It leaves the line there as it would from the end itself.
-                let ends = [ends[0], ends[1], (p, off.min(own(p)))];
-                let clear = |a: DVec2, b: DVec2| refused_by(self, (a, b), &ends).is_none();
-                let found = lattice.way(&self.stock, (p, on), longest, &ends, keep, &clear);
-                if found == Err(NoRoute::NoPlace) {
-                    continue;
-                }
-                return found.and_then(|via| {
-                    let back = way.len() - 1;
-                    way.extend(via);
-                    way.push(on);
-                    let (via, length) =
-                        taut(&way, &clear, &|k| k < back).ok_or(NoRoute::LegRefused)?;
-                    (length <= longest).then_some(via).ok_or(NoRoute::Other)
-                });
-            }
-            Err(NoRoute::NoPlace)
+        // Back along the line the tool has been along at an end, at its own
+        // points from there, each leg of it in the tool's room and off the
+        // stock as far as a pass's end is, no further than a way may go.
+        let along = |on: DVec2, line: Vec<DVec2>| {
+            let mut gone = 0.0;
+            let stops = line
+                .iter()
+                .zip(line.iter().skip(1))
+                .position(|(&a, &b)| {
+                    gone += a.distance(b);
+                    gone + b.distance(on) > longest
+                        || !self.allowed_index.contains_segment(a, b)
+                        || self.stock.nearest(a, b, off, off) < off - 1e-9
+                })
+                .map_or(line.len(), |k| k + 1);
+            line.into_iter().take(stops).collect::<Vec<_>>()
         };
-        if found == Err(NoRoute::NoPlace) && pass.last() == Some(&from) {
-            found = out_along(from, to, &mut pass.iter().rev().skip(1).copied());
-        } else if found == Err(NoRoute::NoCorner) {
-            // The same way, found from the start.
-            found = out_along(to, from, &mut back.iter().copied()).map(|mut via| {
-                via.reverse();
-                via
-            });
-        }
+        let out = if pass.last() == Some(&from) {
+            along(to, pass.iter().rev().copied().collect())
+        } else {
+            vec![from]
+        };
+        let back = along(from, std::iter::once(&to).chain(back).copied().collect());
+        // It leaves a line as it would from the end itself.
+        let beside = |p: DVec2, place: DVec2| {
+            let ends = [ends[0], ends[1], (p, off.min(own(p)))];
+            refused_by(self, (p, place), &ends).is_none()
+        };
+        let found = lattice.way(
+            &self.stock,
+            (&out, &back),
+            longest,
+            &ends,
+            keep,
+            (&clear, &beside),
+        );
         self.ways = Some(lattice);
         Ok(match found {
             Ok(via) => {
@@ -1796,7 +1786,14 @@ impl<'a> Clearing<'a> {
         }
         let mut lattice = Lattice::new(self.allowed, self.p.radius / WAY_STEPS);
         Ok(lattice
-            .way(&stock, (from, to), longest, &ends, keep, &clear)
+            .way(
+                &stock,
+                (&[from], &[to]),
+                longest,
+                &ends,
+                keep,
+                (&clear, &clear),
+            )
             .is_ok())
     }
 
@@ -3085,8 +3082,9 @@ enum Refused {
 pub(super) enum NoRoute {
     /// No corner lay within the length allowed.
     NoCorner,
-    /// No place beside where it starts was one the tool may go to, or none it
-    /// could go on to from there led out, however long ([`Lattice::way`]).
+    /// No place beside where it starts, or beside the pass back from there, was
+    /// one the tool may go to, or none it could go on to from there led out,
+    /// however long ([`Lattice::way`]).
     NoPlace,
     /// None was found, and some leg tried, but the straight one, was refused.
     LegRefused,
