@@ -776,20 +776,23 @@ fn a_scallop_machining_the_floor_alone() {
 fn a_new_3d_spiral() {
     let ran = holds(
         &job("3d-spiral", "ball6", new),
-        // It feeds 69% more than a new Scallop: its turns close up where the
+        // It feeds 70% more than a new Scallop: its turns close up where the
         // bands they follow narrow, as the block's top round the pocket does,
         // from 18 mm wide on one side to 4 on the other. Recorded anew when its
         // ground came to end on the boundary's own line (decision 0051,
         // 2026-11-25), where it went 0.11 mm past it at most on the lattice's
         // steps: every turn moves by up to 0.18 mm as the blend over the band
         // changes with its border, it feeds 0.5% less, and it leaves 2.4% more,
-        // its most left the same.
+        // its most left the same. And when its ground came to be sampled only
+        // as finely as it needs and its turns to be found from the blend's
+        // slope and fitted to the spiral as measured (decision 0128): it feeds
+        // 0.9% more and leaves the same within 0.1%.
         &Recorded {
             lifts: 1,
-            fed: 16549.7,
+            fed: 16695.6,
             lowest: 10.0,
-            most_left: 8.1794,
-            left: 158.0,
+            most_left: 8.1852,
+            left: 157.9,
         },
     );
     let sharp = ran
