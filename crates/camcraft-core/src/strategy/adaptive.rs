@@ -810,8 +810,7 @@ fn clear_levels(
 
 /// Each slab of `levels` cleared of `stocks` with `cutter`, as
 /// [`clear_levels`] has them: its own level, then its flat and fine levels,
-/// in parallel, and those that start from the side worked again in turn
-/// from where the slab above ended.
+/// in parallel, each once.
 fn worked_slabs(
     levels: &Levels<'_>,
     stocks: &[(DVec2, DVec2, f64)],

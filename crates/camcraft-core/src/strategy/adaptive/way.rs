@@ -12,7 +12,10 @@
 //! an end is nearer the stock than a link keeps and half the step, as stock
 //! can reach between two places further from it than that. That way is then
 //! drawn taut: from each corner kept, straight to the furthest
-//! place on that the exact test of a leg lets it go straight to. Every leg of
+//! place on that the exact test of a leg lets it go straight to. Only the way
+//! drawn taut is held to the length a link may be: over the lattice the same
+//! way is longer, as it goes only eight ways, and one too long there can be
+//! short enough taut. Every leg of
 //! what comes back has passed that test, the same one a straight link passes;
 //! its corners are places of the lattice, so it is taut to within a step of
 //! the lattice, and a way the tool's middle has less room than a step and a
@@ -33,6 +36,15 @@ const PLACES: usize = 16_000_000;
 
 /// The most places a way round is looked for through before the link lifts.
 const SPENT: usize = 400_000;
+
+/// How much longer than a straight line the way over the lattice beside it
+/// is at most, as it steps to eight neighbours: `1 / cos(22.5°)`, where the
+/// line goes midway between two of the eight.
+const ZIGZAG: f64 = 1.082_392_200_292_394;
+
+/// How many of the lattice's steps longer besides: a way's ends and corners
+/// are not at places, and each is gone to a place beside it from.
+const BESIDE: f64 = 4.0;
 
 /// How far clear of the stock past what a link keeps, in the lattice's
 /// steps, a place is asked to be at most: the places within what it is clear
@@ -126,9 +138,12 @@ impl Lattice {
         } = self;
         let (nx, ny, c, base) = (*nx, *ny, *step, *base);
         let straight = from.distance(to);
-        // Every place on a way so short is within the ellipse about the two
-        // ends, and that within this box.
-        let half = 0.5 * (longest * longest - straight * straight).max(0.0).sqrt() + 2.0 * c;
+        // What a way drawn taut to `longest` may be over the lattice, and the
+        // ellipse about the two ends its places are within, and that within
+        // this box.
+        let over = longest * ZIGZAG + BESIDE * c;
+        let wide = longest + BESIDE * c;
+        let half = 0.5 * (wide * wide - straight * straight).max(0.0).sqrt() + 2.0 * c;
         let lo = ((from.min(to) - DVec2::splat(half) - base) / c)
             .floor()
             .max(DVec2::ZERO);
@@ -155,7 +170,7 @@ impl Lattice {
             }
             let (i, j) = (i0 + k % bw, j0 + k / bw);
             let p = place(k);
-            let mut ok = room.stands(i, j) && from.distance(p) + p.distance(to) <= longest;
+            let mut ok = room.stands(i, j) && from.distance(p) + p.distance(to) <= wide;
             let g = j * nx + i;
             // Found before, it is at least what a link keeps off.
             let mut off_at = keep;
@@ -254,7 +269,7 @@ impl Lattice {
                 break;
             }
             spent += 1;
-            if f > longest || spent > SPENT {
+            if f > over || spent > SPENT {
                 break;
             }
             let off_k = open(k).unwrap_or(0.0);
@@ -280,8 +295,7 @@ impl Lattice {
                     c
                 };
                 let on = place(w).distance(to);
-                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0) || through + on > longest
-                {
+                if through + 1e-12 >= best.get(w).copied().unwrap_or(0.0) || through + on > over {
                     continue;
                 }
                 let Some(off_w) = open(w) else {
@@ -356,6 +370,37 @@ impl Lattice {
 mod tests {
     use super::*;
     use camcraft_geom::contour::Contour;
+
+    #[test]
+    fn a_way_is_as_long_as_it_is_drawn_taut_not_as_it_is_over_the_lattice() {
+        // Over the end of a wall and down again, each side going midway
+        // between two of the lattice's eight directions, where its way is
+        // longest beside the straight one.
+        let (step, keep) = (0.5, 0.1);
+        let allowed = Region::rectangle(DVec2::new(-10.0, -10.0), DVec2::new(10.0, 10.0));
+        let wall = Region::rectangle(DVec2::new(-0.25, -10.0), DVec2::new(0.25, 0.0));
+        let stock = LevelStock::of(&wall, 0.05);
+        let clear = |a: DVec2, b: DVec2| stock.nearest(a, b, keep, keep) >= keep;
+        let (from, to) = (DVec2::new(-8.0, -3.3), DVec2::new(8.0, -3.3));
+        let ends = [(from, keep), (to, keep)];
+        let way = |longest: f64| {
+            Lattice::new(&allowed, step).way(&stock, (from, to), longest, &ends, keep, &clear)
+        };
+        // No way is shorter than over the wall's end as far off as it keeps.
+        let least = 2.0 * 8.0f64.hypot(3.3 + keep);
+        assert!(way(least - 0.5).is_err());
+        let longest = 18.0;
+        let via = way(longest).unwrap();
+        let points: Vec<DVec2> = std::iter::once(from)
+            .chain(via)
+            .chain(std::iter::once(to))
+            .collect();
+        let length: f64 = points.windows(2).map(|w| w[0].distance(w[1])).sum();
+        assert!(length <= longest && length >= least - 0.5, "{length}");
+        for leg in points.windows(2) {
+            assert!(clear(leg[0], leg[1]), "{leg:?}");
+        }
+    }
 
     #[test]
     fn a_way_round_never_steps_between_places_where_stock_reaches_between_them() {
