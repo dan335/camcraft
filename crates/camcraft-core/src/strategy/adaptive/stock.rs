@@ -12,7 +12,9 @@
 //! full only the cells wholly inside it and mixed those its edge crosses; a
 //! sweep makes empty only the cells wholly inside it and mixed every full
 //! cell it touches, and leaves an empty one empty. So the cells are never
-//! wrong, only unsure, and a mixed cell is asked exactly: its square of the
+//! wrong, only unsure, and no question changes one: what a question works out
+//! it may keep, but only where the next to ask it would work out the same. A
+//! mixed cell is asked exactly: its square of the
 //! grid, a bucket, lists the moves whose sweep's edge crossed a cell of it
 //! that was not empty, and says whether the region's edge crosses it, and
 //! those are all that can bound the stock in it.
@@ -44,11 +46,18 @@ const TILE: u32 = 9;
 /// ([`LevelStock::region_in`]).
 #[derive(Debug, Clone, Default)]
 struct Tile {
-    /// The stock in it but for the moves `pending`: none until first asked.
-    region: Option<Region>,
-    /// The moves that changed a cell near it since it was last asked.
-    pending: Vec<u32>,
+    /// The moves that changed a cell near it, in order.
+    moves: Vec<u32>,
+    /// The stock in it as it stood after so many of them, a whole number of
+    /// [`TOGETHER`], drawn to an arc: none until first asked.
+    region: Option<(Region, usize, f64)>,
 }
+
+/// How many of a tile's moves are taken out of its region together. A region
+/// less two moves together is drawn otherwise, within the arc, than less one
+/// and then the other, so they are always taken the same ones together, not
+/// those since it was last asked: it is the same region whenever it is asked.
+const TOGETHER: usize = 256;
 
 /// The edge of a sweep, to this share of its radius, counts as outside it:
 /// the circle ahead of a tool is the edge of what it has swept, and is where
@@ -96,14 +105,15 @@ pub(super) struct Swept {
     pub(super) touched: u64,
 }
 
-/// Mixed cells found to hold no stock, asked through `&self`: made empty
-/// at the next change of the stock ([`LevelStock::settle`]).
+/// What questions asked through `&self` worked out, kept for the next. It is
+/// never put into the cells: a cell made empty by a question would have the
+/// arcs through it cut elsewhere, and so differ by a rounding, from where it
+/// was not asked.
 #[derive(Debug, Clone, Default)]
 struct Settled {
-    /// As the cells' words: a bit for each cell found so.
+    /// Mixed cells found to hold no stock, as the cells' words: so until a
+    /// sweep's edge next touches the cell ([`LevelStock::touch`]).
     found: Vec<u64>,
-    /// Each such cell's word and bit, to make it empty.
-    list: Vec<(usize, u64)>,
     /// The shapes of the mixed cells asked since the stock last changed.
     shapes: std::collections::HashMap<usize, std::sync::Arc<Shape>>,
 }
@@ -217,7 +227,7 @@ pub(super) struct LevelStock {
     near: Vec<Near>,
     /// The region the stock was before anything was swept.
     whole: Region,
-    /// Mixed cells a question found hold no stock, not yet made empty.
+    /// What questions worked out of the mixed cells.
     settled: std::cell::RefCell<Settled>,
     /// The stock as a region, in tiles, each brought up to date only when
     /// asked, and how many tiles across.
@@ -752,7 +762,7 @@ impl LevelStock {
     /// Take what a tool `r` in radius sweeps from `a` to `b` out of the
     /// stock: what that made of the cells.
     pub(super) fn sweep(&mut self, a: DVec2, b: DVec2, r: f64) -> Swept {
-        self.settle();
+        self.settled.get_mut().shapes.clear();
         let mut swept = Swept::default();
         if !(a.is_finite() && b.is_finite() && r > 0.0 && r.is_finite()) {
             return swept;
@@ -791,29 +801,11 @@ impl LevelStock {
             let mut held = self.tiles.borrow_mut();
             for k in tiles {
                 if let Some(t) = held.get_mut(k) {
-                    t.pending.push(id);
+                    t.moves.push(id);
                 }
             }
         }
         swept
-    }
-
-    /// Make empty each mixed cell a question found holds no stock: a cell
-    /// is never wrong, only unsure, and one found empty is so for good, as
-    /// stock only ever goes.
-    fn settle(&mut self) {
-        let settled = self.settled.get_mut();
-        if !settled.shapes.is_empty() {
-            settled.shapes.clear();
-        }
-        for (at, bit) in settled.list.drain(..) {
-            if let Some(w) = self.mixed.words.get_mut(at) {
-                *w &= !bit;
-            }
-            if let Some(w) = settled.found.get_mut(at) {
-                *w &= !bit;
-            }
-        }
     }
 
     /// Each word of a row that holds any of the cells `i0..i1`, with the
@@ -851,6 +843,9 @@ impl LevelStock {
         let base = j * self.full.stride;
         let mut any = false;
         for (w, m) in Self::words(i0, i1) {
+            if let Some(f) = self.settled.get_mut().found.get_mut(base + w) {
+                *f &= !m;
+            }
             let (Some(f), Some(x)) = (
                 self.full.words.get_mut(base + w),
                 self.mixed.words.get_mut(base + w),
@@ -1232,14 +1227,13 @@ impl LevelStock {
                 let shape = std::sync::Arc::new(self.shape(near, lo, hi));
                 let mut s = self.settled.borrow_mut();
                 if shape.vertices.is_empty() {
-                    // Found to hold no stock: so for good.
+                    // Found to hold no stock: so until a sweep touches it.
                     if s.found.is_empty() {
                         s.found = vec![0; self.full.words.len()];
                     }
                     if let Some(w) = s.found.get_mut(at) {
                         *w |= bit;
                     }
-                    s.list.push((at, bit));
                     return f64::INFINITY;
                 }
                 s.shapes.insert(key, std::sync::Arc::clone(&shape));
@@ -1416,35 +1410,44 @@ impl LevelStock {
     /// since it was last asked ([`LevelStock::swept`]).
     fn tile_region(&self, k: usize, arc: f64) -> Result<Region, RegionError> {
         if !self.tile_has_stock(k) {
-            if let Some(t) = self.tiles.borrow_mut().get_mut(k) {
-                t.region = Some(Region::default());
-                t.pending = Vec::new();
-            }
             return Ok(Region::default());
         }
-        let (old, pending) = match self.tiles.borrow_mut().get_mut(k) {
-            Some(t) => (t.region.take(), std::mem::take(&mut t.pending)),
-            None => return Ok(Region::default()),
+        let mut tiles = self.tiles.borrow_mut();
+        let Some(tile) = tiles.get_mut(k) else {
+            return Ok(Region::default());
         };
-        let mut region = match old {
-            Some(r) => r,
+        #[allow(clippy::float_cmp)]
+        let kept = tile.region.take().filter(|&(_, _, to)| to == arc);
+        let (mut region, mut done) = match kept {
+            Some((region, done, _)) => (region, done),
             None => {
                 let across = self.tiles_across.max(1);
                 let h = self.full.h;
                 let lo = self.full.lo
                     + DVec2::new(real_of((k % across) << TILE), real_of((k / across) << TILE)) * h;
                 let side = real_of(1 << TILE) * h;
-                self.whole
-                    .intersection(&Region::rectangle(lo, lo + DVec2::splat(side)))?
+                let whole = self
+                    .whole
+                    .intersection(&Region::rectangle(lo, lo + DVec2::splat(side)))?;
+                (whole, 0)
             }
         };
-        if !pending.is_empty() && !region.is_empty() {
-            region = region.difference(&self.swept(&pending, arc)?)?;
+        let less = |region: &Region, ids: &[u32]| -> Result<Region, RegionError> {
+            if region.is_empty() || ids.is_empty() {
+                Ok(region.clone())
+            } else {
+                region.difference(&self.swept(ids, arc)?)
+            }
+        };
+        let rest = tile.moves.get(done..).unwrap_or(&[]);
+        let (whole, last) = rest.as_chunks::<TOGETHER>();
+        for together in whole {
+            region = less(&region, together)?;
+            done += TOGETHER;
         }
-        if let Some(t) = self.tiles.borrow_mut().get_mut(k) {
-            t.region = Some(region.clone());
-        }
-        Ok(region)
+        let now = less(&region, last)?;
+        tile.region = Some((region, done, arc));
+        Ok(now)
     }
 
     /// What the moves `ids`, in the order they were made, swept, as a region
@@ -2258,9 +2261,8 @@ mod tests {
     #[test]
     fn what_a_question_keeps_never_changes_an_answer() {
         // Asked between sweeps, a stock keeps each mixed cell's shape and
-        // makes a mixed cell it found empty empty at the next sweep: every
-        // answer it then gives, to the bit, is what a stock cut the same
-        // way and never asked gives.
+        // which mixed cells it found empty: every answer it then gives, to
+        // the bit, is what a stock cut the same way and never asked gives.
         let (h, r) = (0.11, 2.0);
         let mut seed = 41;
         let region = l_region();
@@ -2321,13 +2323,13 @@ mod tests {
             }
         }
         assert!(checked >= 6);
-        // Cells made empty were empty: the same full cells and middles, and
-        // each cell only the asked stock holds empty has nothing in it.
+        // Cells found empty are empty, and no question changed a cell.
         let never = fresh(moves.len());
         let (am, nm) = (asked.middles(), never.middles());
         let (nx, ny) = nm.dims();
         assert_eq!(am.dims(), (nx, ny));
-        let mut emptied = 0u64;
+        let stride = asked.full.stride;
+        let mut found_empty = 0u64;
         for j in 0..ny {
             for i in 0..nx {
                 assert_eq!(am.stands(i, j), nm.stands(i, j), "middle of {i} {j}");
@@ -2335,11 +2337,9 @@ mod tests {
                     asked.state(i as i64, j as i64),
                     never.state(i as i64, j as i64),
                 );
-                if sa != sn {
-                    assert!(
-                        sa == Cell::Empty && sn == Cell::Mixed,
-                        "{i} {j}: {sa:?} and {sn:?}"
-                    );
+                assert_eq!(sa, sn, "{i} {j}");
+                let word = asked.settled.borrow().found[j * stride + i / 64];
+                if sa == Cell::Mixed && word >> (i % 64) & 1 == 1 {
                     let mid = nm.middle(i, j);
                     assert_eq!(never.in_cell(i, j, mid, mid, f64::INFINITY), f64::INFINITY);
                     let lo = mid - DVec2::splat(0.5 * h);
@@ -2349,14 +2349,79 @@ mod tests {
                             assert!(!stands(&region, &paths, r, p), "stock at {p}");
                         }
                     }
-                    emptied += 1;
+                    found_empty += 1;
                 }
             }
         }
-        let ((af, amx), (nf, nmx)) = (asked.cells(), never.cells());
-        assert_eq!(af, nf);
-        assert_eq!(amx + emptied, nmx);
-        assert!(emptied > 0, "no cell was made empty, so nothing was tested");
+        assert_eq!(asked.cells(), never.cells());
+        assert!(
+            found_empty > 0,
+            "no cell was found empty, so nothing was tested"
+        );
+    }
+
+    #[test]
+    #[allow(clippy::cast_possible_truncation)]
+    fn asking_along_passes_changes_no_answer() {
+        // Passes side by side round a block, as a tool clears one, each a
+        // little further in: every answer asked of the tool's own edge and
+        // just past it, at every step, and the stock as a region, are to the
+        // bit those of a stock cut the same way that nobody asked before.
+        let (h, r, arc) = (0.0625, 3.0, 0.001);
+        let region = Region::rectangle(DVec2::ZERO, DVec2::new(14.0, 9.0));
+        let mut moves = Vec::new();
+        for k in 0..6 {
+            let off = r - 0.6 * f64::from(k + 1);
+            let (lo, hi) = (DVec2::splat(-off), DVec2::new(14.0 + off, 9.0 + off));
+            let round = [lo, DVec2::new(lo.x, hi.y), hi, DVec2::new(hi.x, lo.y), lo];
+            for w in round.windows(2) {
+                let n = (w[0].distance(w[1]) / 0.57).ceil();
+                for i in 0..n as u32 {
+                    let at = |i: u32| w[0].lerp(w[1], f64::from(i) / n);
+                    moves.push((at(i), at(i + 1)));
+                }
+            }
+        }
+        let ask = |s: &LevelStock, at: DVec2, ahead: DVec2| {
+            format!(
+                "{:?} {:?} {:?} {:?}",
+                s.arcs(at, r, None),
+                s.arcs(at, r, Some(ahead)),
+                s.arcs(at, r + 0.005, None),
+                s.arcs(at, r + 0.015, None),
+            )
+        };
+        let mut asked = LevelStock::of(&region, h);
+        let mut never = LevelStock::of(&region, h);
+        for (n, &(a, b)) in moves.iter().enumerate() {
+            asked.sweep(a, b, r);
+            never.sweep(a, b, r);
+            let ahead = (b - a).normalize();
+            for k in 0..8 {
+                let p = b + DVec2::from_angle(TAU * f64::from(k) / 8.0) * 0.3;
+                asked.nearest(p, p, 2.0 * r, 0.0);
+                asked.nearest(b, p, 2.0 * r, r);
+            }
+            assert_eq!(ask(&asked, b, ahead), ask(&never, b, ahead), "step {n}");
+            // Round the way ahead too, at steps no cell's side divides, of
+            // the one stock only where the other is not yet asked.
+            for k in 0..12 {
+                let turn = DVec2::from_angle(0.13 * f64::from(k - 6));
+                let q = b + ahead.rotate(turn) * (0.17 + 0.031 * f64::from(k));
+                let first = ask(&asked, q, ahead);
+                assert_eq!(first, ask(&never.clone(), q, ahead), "step {n} at {q}");
+            }
+            if n % 23 == 0 {
+                asked.region(arc).unwrap();
+            }
+            if n % 101 == 0 || n + 1 == moves.len() {
+                assert_eq!(
+                    format!("{:?}", asked.region(arc).unwrap()),
+                    format!("{:?}", never.clone().region(arc).unwrap()),
+                    "the region after step {n}"
+                );
+            }
+        }
     }
 
     #[test]

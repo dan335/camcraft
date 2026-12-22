@@ -172,3 +172,55 @@ fn a_level_come_to_from_nowhere_starts_by_its_lower_left_corner() {
     let off = starts[0].at.distance(nearest);
     assert!(off < 0.5 * R * ASKED_RADII + 0.05, "{off}: {starts:?}");
 }
+
+/// Asking the stock about every place along the lines a level opens with,
+/// before each pass, changes no pass: they are the same to the bit as where
+/// nobody asked.
+#[test]
+fn asking_the_stock_changes_no_pass() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-8.0, -8.0, 28.0, 22.0);
+    let stock = rect(0.0, 0.0, 20.0, 14.0)
+        .difference(&Region::new(vec![
+            disc(dvec2(13.0, 6.0), 4.0, p.arc).unwrap(),
+        ]))
+        .unwrap();
+    let passes = |ask: bool| {
+        let mut level = clearing(&allowed, &stock, &p);
+        level.open(None).unwrap();
+        let places: Vec<DVec2> = level
+            .curves
+            .iter()
+            .flat_map(|c| c.points.iter().copied())
+            .collect();
+        let (mut at, mut out) = (None, Vec::new());
+        while let Some(start) = level.next_start(at, &|_| true)
+            && out.len() < 40
+        {
+            if ask {
+                for &q in &places {
+                    for toward in [DVec2::X, DVec2::Y] {
+                        placed(&level.stock, q, toward, R, (p.arc, R));
+                    }
+                    level.stock.touching(q, R, (p.thin, 3.0 * p.thin), p.thin);
+                }
+            }
+            let (points, _, _) = level
+                .pass(start.at, start.heading, start.side, false)
+                .unwrap();
+            level.offer(&points);
+            at = points.last().copied().or(at);
+            if points.is_empty() {
+                level.dead.push(start.at);
+            }
+            out.push(points);
+        }
+        out
+    };
+    let (never, asked) = (passes(false), passes(true));
+    assert!(never.iter().map(Vec::len).sum::<usize>() > 500);
+    assert_eq!(never.len(), asked.len());
+    for (n, (a, b)) in never.iter().zip(&asked).enumerate() {
+        assert_eq!(a, b, "pass {n}");
+    }
+}
