@@ -65,7 +65,9 @@
 use std::collections::HashMap;
 
 use glam::DVec3;
+use rayon::prelude::*;
 
+use crate::halves::Halves;
 use crate::intrinsic::{self, Flipped, Intrinsic};
 use crate::isoline::{self, IsoLine, Lies, Mark};
 use crate::surface::SurfaceMesh;
@@ -153,53 +155,57 @@ impl SpiralBand {
             corners.push(c);
         }
         let mut nodes: Vec<u32> = corners.iter().flatten().copied().collect();
-        nodes.sort_unstable();
+        nodes.par_sort_unstable();
         nodes.dedup();
         let local = |n: u32| u32::try_from(nodes.binary_search(&n).unwrap_or(0)).unwrap_or(0);
-        let faces: Vec<[u32; 3]> = corners.iter().map(|c| c.map(local)).collect();
+        let faces: Vec<[u32; 3]> = corners.par_iter().map(|c| c.map(local)).collect();
         let mut places = Vec::with_capacity(nodes.len());
         for &n in &nodes {
             places.push(surface.point(n).ok_or(Fault::Triangle(n))?);
         }
-        // Half-edges, and the border's: those with no twin.
-        let mut halves: HashMap<(u32, u32), ()> = HashMap::with_capacity(faces.len() * 3);
-        for c in &faces {
-            for (a, b) in sides(c) {
-                halves.insert((a, b), ());
-            }
-        }
+        // The edges, and the half-edges on the border: those with no twin,
+        // each by the vertex it runs from.
+        let halves = Halves::of(nodes.len(), &faces);
         let mut edges = 0i64;
-        let mut next: HashMap<u32, u32> = HashMap::new();
-        let mut keys: Vec<(u32, u32)> = halves.keys().copied().collect();
-        keys.sort_unstable();
-        for &(a, b) in &keys {
-            if halves.contains_key(&(b, a)) {
-                if a < b {
-                    edges += 1;
+        let mut next: Vec<Option<u32>> = Vec::with_capacity(nodes.len());
+        for (a, &n) in (0u32..).zip(&nodes) {
+            let mut on = None;
+            let mut last = None;
+            for &(b, _) in halves.from(a) {
+                if last.replace(b) == Some(b) {
+                    continue;
                 }
-            } else {
-                edges += 1;
-                if next.insert(a, b).is_some() {
-                    return Err(Fault::Pinched(nodes.get(a as usize).copied().unwrap_or(a)));
+                if halves.between(b, a).is_some() {
+                    edges += i64::from(a < b);
+                } else {
+                    edges += 1;
+                    if on.replace(b).is_some() {
+                        return Err(Fault::Pinched(n));
+                    }
                 }
             }
+            next.push(on);
         }
-        let mut starts: Vec<u32> = next.keys().copied().collect();
-        starts.sort_unstable();
-        let mut seen: HashMap<u32, ()> = HashMap::new();
+        drop(halves);
+        let after = |a: u32| next.get(a as usize).copied().flatten();
+        let mut seen = vec![false; nodes.len()];
+        // Marks a vertex seen: whether it was already.
+        let mut see = |n: u32| {
+            seen.get_mut(n as usize)
+                .is_some_and(|s| std::mem::replace(s, true))
+        };
         let mut borders = Vec::new();
-        for s in starts {
-            if seen.contains_key(&s) {
+        for s in (0u32..).take(nodes.len()).filter(|&s| after(s).is_some()) {
+            if see(s) {
                 continue;
             }
             let mut ring = vec![s];
-            seen.insert(s, ());
             let mut at = s;
-            while let Some(&n) = next.get(&at) {
+            while let Some(n) = after(at) {
                 if n == s {
                     break;
                 }
-                if seen.insert(n, ()).is_some() {
+                if see(n) {
                     return Err(Fault::Pinched(nodes.get(n as usize).copied().unwrap_or(n)));
                 }
                 ring.push(n);
@@ -265,10 +271,20 @@ impl SpiralBand {
     /// the triangle it runs along from each; the band on its left.
     pub fn border_line(&self, i: usize) -> Option<IsoLine> {
         let ring = self.borders.get(i)?;
+        let mut on = vec![false; self.nodes.len()];
+        for &n in ring {
+            if let Some(s) = on.get_mut(n as usize) {
+                *s = true;
+            }
+        }
+        let is_on = |n: u32| on.get(n as usize).copied().unwrap_or(false);
+        // The sides between two of its vertices, few of the band's.
         let mut along: HashMap<(u32, u32), u32> = HashMap::new();
         for (c, &t) in self.faces.iter().zip(&self.triangles) {
             for (a, b) in sides(c) {
-                along.insert((a, b), t);
+                if is_on(a) && is_on(b) {
+                    along.insert((a, b), t);
+                }
             }
         }
         let points = ring

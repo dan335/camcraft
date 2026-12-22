@@ -145,12 +145,13 @@ fn crossed(surface: &impl TriSurface, d: &[f64], band: &SpiralBand) -> Vec<Cross
 fn least_slopes_of(tris: &[Crossed]) -> Vec<(f64, f64)> {
     let mut order: Vec<u32> = (0u32..).take(tris.len()).collect();
     let at = |i: u32| tris.get(i as usize).copied();
-    order.sort_by(|&a, &b| {
+    // No two are the same in order, so it is the one order there is.
+    order.par_sort_unstable_by(|&a, &b| {
         let (la, lb) = (at(a).map_or(0.0, |t| t.lo), at(b).map_or(0.0, |t| t.lo));
         la.total_cmp(&lb).then(a.cmp(&b))
     });
     let mut breaks: Vec<f64> = tris.iter().flat_map(|t| [t.lo, t.hi]).collect();
-    breaks.sort_by(f64::total_cmp);
+    breaks.par_sort_unstable_by(f64::total_cmp);
     breaks.dedup();
     // The triangles being crossed, least gradient first, the well shaped
     // and all of them: one that is no longer crossed is dropped when it
