@@ -143,16 +143,20 @@ impl Raster {
         self.engagement_past(c, r, c)
     }
 
-    /// The angle of the circle about `c` on standing cells and further than
-    /// `r` from the segment `from`–`c`: what a step from `from` cuts ahead.
+    /// The angle of the circle about `c` on standing cells that a step from
+    /// `from` cuts: the half of it ahead, and all of it where the step goes
+    /// nowhere. A point of the half behind, at an angle past a right one from
+    /// the way the step goes, lies within `r` of the segment `from`–`c`: its
+    /// foot is on the segment, `r` times the sine of that angle away, or
+    /// past `from`, and then it is nearer `from` than `c`. The tool stood on
+    /// it already. A point of the half ahead lies just `r` from the segment,
+    /// nearest it at `c`: the step has not cut there.
     fn engagement_past(&self, c: DVec2, r: f64, from: DVec2) -> f64 {
         let n = 720;
-        let inside = (r * (1.0 - 1e-3)).powi(2);
+        let way = c - from;
         let hits = (0..n)
-            .filter(|&k| {
-                let p = c + DVec2::from_angle(TAU * (k as f64 + 0.5) / n as f64) * r;
-                self.at(p) && camcraft_geom::engagement::segment_distance2(p, from, c) > inside
-            })
+            .map(|k| DVec2::from_angle(TAU * (k as f64 + 0.5) / n as f64))
+            .filter(|d| way.dot(*d) >= 0.0 && self.at(c + *d * r))
             .count();
         TAU * hits as f64 / n as f64
     }
