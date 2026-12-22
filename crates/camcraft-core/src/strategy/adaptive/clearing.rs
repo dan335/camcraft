@@ -595,8 +595,11 @@ impl<'a> Clearing<'a> {
             } else {
                 Vec::new()
             };
-            let (points, leads, widths) =
-                self.timed(|c| &mut c.passes, |c| c.pass(first, heading, side, entered))?;
+            let way = way_there(&arrive, at, down, first);
+            let (points, leads, widths) = self.timed(
+                |c| &mut c.passes,
+                |c| c.pass(&way, first, heading, side, entered),
+            )?;
             // Trial: each start told, with what the pass from it came to.
             if clock::told_starts() {
                 let length: f64 = points
@@ -628,7 +631,9 @@ impl<'a> Clearing<'a> {
                 self.hit(Guard::EmptyPasses, 1, Some(first));
                 self.hit(Guard::EmptyEntries, u64::from(entered), Some(first));
                 if entered {
-                    // The helix took what was left here, and is cut alone.
+                    // The helix took what was left here, and is cut alone, with
+                    // the way to it.
+                    self.cut_way(&way);
                     at = self.keep(Pass::unread(arrive, vec![first], side));
                 }
                 continue;
@@ -999,10 +1004,7 @@ impl<'a> Clearing<'a> {
     ) -> Result<Arrive, StrategyError> {
         if let Some(from) = at
             && let Some(via) = {
-                let pass = self
-                    .passes
-                    .last()
-                    .map_or_else(Vec::new, |p| p.points.clone());
+                let pass = self.passes.last().map_or_else(Vec::new, been_along);
                 self.timed(
                     |c| &mut c.routes,
                     |c| c.stay_route(from, start.at, (&pass, &start.back)),
@@ -1174,7 +1176,7 @@ impl<'a> Clearing<'a> {
             .enumerate()
             .rev()
             .find(|(_, p)| area_of(areas, &p.points) == there)
-            .and_then(|(k, p)| Some((k, *p.points.last()?, p.points.clone())));
+            .and_then(|(k, p)| Some((k, *p.points.last()?, been_along(p))));
         let Some((pass, end, points)) = last else {
             return Ok(None);
         };
@@ -1285,14 +1287,19 @@ impl<'a> Clearing<'a> {
         })
     }
 
-    /// Where a pass that `found` begins starts: the last place on its way to
-    /// the stock where nothing of it stands under the tool, to within the
-    /// shortest move a pass makes. A place found ([`Clearing::next_start`],
-    /// [`Clearing::start_by_regions`]) is beside stock, which the pass may only
-    /// come to further on, turning as it goes; the tool goes straight to there.
-    /// So it goes on from there as the pass would ([`choose`]) to the first
-    /// move that takes any, and along that to where it meets it. `None` where
-    /// it goes a radius and takes none.
+    /// Where a pass that `found` begins starts: where its first move to take
+    /// more than a sliver's width over its length does ([`Clearing::bites`]). A
+    /// place found ([`Clearing::next_start`], [`Clearing::start_by_regions`]) is
+    /// beside stock, which the pass may only come to further on, turning as it
+    /// goes; the tool goes straight to there. So it goes on from there as the
+    /// pass would ([`choose`]): a move that takes any is asked again half as
+    /// long, down to the shortest, and the first of those that bites is the one
+    /// the pass then begins with. `None` where it goes a radius and none does.
+    ///
+    /// The tool so stands in stock where a pass starts, but with no more of it
+    /// under it than what the moves gone over took: a sliver's width over the
+    /// tool's radius, at the most. It never comes down there
+    /// ([`Clearing::come_down`]).
     fn comes_to(&self, found: &Start) -> Option<Start> {
         let mut start = found.clone();
         let tries = Cell::new(Clock::default());
@@ -1301,38 +1308,35 @@ impl<'a> Clearing<'a> {
             allowed: &self.allowed_index,
             tries: &tries,
         };
-        let air = self.p.air_width();
         let mut tried = Tried::default();
         let (mut step, mut gone) = (self.p.shortest, 0.0);
         while gone <= self.p.radius {
             let (at, heading, side) = (start.at, start.heading, start.side);
-            let Some(next) = choose(&w, at, heading, side, step, false, self.p, &mut tried) else {
-                if step <= self.p.shortest {
-                    return None;
+            let next = choose(&w, at, heading, side, step, false, self.p, &mut tried);
+            let area = next.as_ref().map_or(0.0, |n| self.area_along(at, n.at));
+            let shortest = step <= self.p.shortest;
+            match next {
+                Some(_) if shortest && self.bites(area, step) => return Some(start),
+                Some(next) if shortest || area <= self.p.air_width() * step => {
+                    start.back.insert(0, at);
+                    (start.at, start.heading) = (next.at, next.heading);
+                    gone += step;
+                    if area <= self.p.air_width() * step {
+                        step = step_after(step, next.turn, self.p);
+                    }
                 }
-                step = (step * SHORTER).max(self.p.shortest);
-                continue;
-            };
-            let takes = next.most >= air || self.area_along(at, next.at) > air * step;
-            let mut on = next.at;
-            if takes {
-                on = if step > self.p.shortest {
-                    self.last_clear(at, next.at)
-                } else {
-                    at
-                };
+                None if shortest => return None,
+                _ => step = (step * SHORTER).max(self.p.shortest),
             }
-            if on != at {
-                start.back.insert(0, at);
-                (start.at, start.heading) = (on, next.heading);
-            }
-            if takes {
-                return Some(start);
-            }
-            gone += step;
-            step = step_after(step, next.turn, self.p);
         }
         None
+    }
+
+    /// Whether a move `length` long that takes `area` cuts stock worth a pass:
+    /// more than a sliver's width over its length. A pass is from its first
+    /// move that does to its last.
+    fn bites(&self, area: f64, length: f64) -> bool {
+        area > self.p.sliver * length
     }
 
     /// The last place from `clear` straight to `meets` where the stock stands
@@ -1437,8 +1441,8 @@ impl<'a> Clearing<'a> {
 
     /// Take what the tool sweeps along `way` out of the stock, exactly.
     fn cut_way(&mut self, way: &[DVec2]) {
-        if let Some(&first) = way.first() {
-            self.stock.sweep(first, first, self.p.radius);
+        if let &[only] = way {
+            self.stock.sweep(only, only, self.p.radius);
         }
         for leg in way.windows(2) {
             if let &[a, b] = leg {
@@ -1661,11 +1665,13 @@ impl<'a> Clearing<'a> {
     /// no further than lifting, and nothing about it is odd; how much faster a
     /// rapid is than the feed is the machine's, not known here.
     ///
-    /// `pass` is the last pass at this level, if any, and `back` the line the
+    /// `pass` is the last pass at this level, if any, with the way it was come
+    /// to by ([`been_along`]), and `back` the line the
     /// next pass's start, `to`, was found on ([`Start::back`]). An end of
     /// either can be in a channel as wide as the tool, with no way round to go
     /// from there: the tool can go back along the pass, which it has been along
-    /// and stock has not come back to, and come to the start along its line,
+    /// and stock has not come back to, and come to the start along its line, no
+    /// deeper in stock than it starts,
     /// and leaves the one and comes to the other where that makes the shortest
     /// way.
     fn stay_route(
@@ -1749,8 +1755,10 @@ impl<'a> Clearing<'a> {
         let clear = |a: DVec2, b: DVec2| refused(self, a, b).is_none();
         // Back along the line the tool has been along at an end, at its own
         // points from there, each leg of it in the tool's room and off the
-        // stock as far as a pass's end is, no further than a way may go.
+        // stock as far as a pass's end is, or as that end itself where it is
+        // nearer, no further than a way may go.
         let along = |on: DVec2, line: Vec<DVec2>| {
+            let off = line.first().map_or(off, |&end| off.min(own(end)));
             let mut gone = 0.0;
             let stops = line
                 .iter()
@@ -2313,7 +2321,7 @@ impl<'a> Clearing<'a> {
                     self.count(|g| g.short_removed += gain);
                 }
                 let pass = out.last().or_else(|| self.passes.last());
-                let pass = pass.map_or_else(Vec::new, |p: &Pass| p.points.clone());
+                let pass = pass.map_or_else(Vec::new, been_along);
                 let arrive = match (from, taken.first()) {
                     (Some(from), Some(&b)) => self
                         .stay_route(from, b, (&pass, &[]))?
@@ -2330,6 +2338,9 @@ impl<'a> Clearing<'a> {
                         self.hit(Guard::NoWayDown, 1, Some(a));
                         continue;
                     }
+                }
+                if let Some(&first) = taken.first() {
+                    self.cut_way(&way_there(&arrive, from, down, first));
                 }
                 let widths = self.widths_along(&taken);
                 self.sure_cut(&taken);
@@ -2468,12 +2479,13 @@ impl<'a> Clearing<'a> {
         std::mem::take(&mut self.taken)
     }
 
-    /// Cut one pass, from `start` heading along `dir`, with the material on
+    /// Cut one pass, come to by `way` at the level ([`way_there`]; none where it
+    /// is empty), from `start` heading along `dir`, with the material on
     /// `side`: step after step, each turned to hold the width of cut, until the
     /// material runs out or the next step would overload the tool. `entered`
     /// for a pass that begins where the tool went down, which may start
     /// heavily loaded. Empty where it cut nothing, or took no more than the
-    /// record's tolerance: the sliver over the length it went engaged. A pass
+    /// record's tolerance: the sliver over its length. A pass
     /// that keeps points but takes nothing gives as little as one that keeps
     /// none, and its start, given up as one, is not found again. Fed from the
     /// cut, beside each point the largest share of the chip load a tooth
@@ -2484,9 +2496,11 @@ impl<'a> Clearing<'a> {
     ///
     /// Each step is cut out of the bits as it is taken, so the next reads the
     /// stock as it then stands, and what a move takes along itself is the
-    /// cells it cleared.
+    /// cells it cleared. So is the way there, which takes what thin stock it
+    /// touches: put back with the pass where it is empty.
     fn pass(
         &mut self,
+        way: &[DVec2],
         start: DVec2,
         dir: DVec2,
         side: Side,
@@ -2501,10 +2515,11 @@ impl<'a> Clearing<'a> {
                 dir.y.atan2(dir.x).to_degrees()
             );
         }
-        self.taken = 0.0;
-        // Where the tool stands as the pass starts is cut; and how the stock
-        // stood before, and as each point was come to, to go back to.
+        // How the stock stood before, and as each point was come to, to go back
+        // to. Where the tool stands as the pass starts is cut.
         let before = self.stock.hold();
+        self.cut_way(way);
+        self.taken = 0.0;
         self.cut_swept(start, start);
         let mut stood = vec![self.stock.swept_so_far()];
         let mut points = vec![start];
@@ -2517,7 +2532,6 @@ impl<'a> Clearing<'a> {
         let mut heading = dir;
         let mut step = self.p.shortest;
         let mut air = 0.0;
-        let mut last_cut = 0;
         let mut lenient = if entered { 2.0 * self.p.radius } else { 0.0 };
         // How far it has gone engaged, as it measures, since the material
         // last went down by more than a sliver's width along the way, and
@@ -2525,19 +2539,16 @@ impl<'a> Clearing<'a> {
         // a pass that takes nothing is over, however engaged it says it is.
         // Going through air is the air's to end, above.
         let (mut idle, mut last_taken) = (0.0, 0);
-        // How far it has gone engaged since that was last looked at, and in
-        // all, and how far it has gone at all since then.
+        // How far it has gone engaged since that was last looked at, and how far
+        // it has gone at all since then.
         let mut since = 0.0;
-        let mut went_engaged = 0.0;
         let mut gone = 0.0;
         let mut orbit = Orbit::default();
         self.orbited = false;
-        // What it ran into, counted as it goes and told at its end; and what
-        // it took out of the level, in square millimetres. Neither changes
-        // the pass.
+        // What it ran into, counted as it goes and told at its end: it does not
+        // change the pass.
         let mut g = Guards::default();
         let mut tried = Tried::default();
-        let mut took = 0.0;
         let (band, limit, air_width) =
             (self.p.band(), self.p.wide(self.p.limit), self.p.air_width());
         while self.steps < MAX_STEPS {
@@ -2775,7 +2786,7 @@ impl<'a> Clearing<'a> {
             // Where it last took more than a sliver's width: not where the
             // stretch it was asked over ended, which can take less than that in
             // all and yet hold the move that takes the last of a pass's stock.
-            if area > self.p.sliver * length {
+            if self.bites(area, length) {
                 last_taken = points.len() - 1;
             }
             // Air is a move that takes nothing at its points or between them: a
@@ -2788,9 +2799,7 @@ impl<'a> Clearing<'a> {
                 }
             } else {
                 air = 0.0;
-                last_cut = points.len() - 1;
                 since += step;
-                went_engaged += step;
             }
             if chosen.turn.abs() > TURNING {
                 g.hit(Guard::TurnShortened, 1, Some(at.extend(self.z)));
@@ -2812,37 +2821,34 @@ impl<'a> Clearing<'a> {
             if gone > self.p.radius {
                 gone = 0.0;
                 let taken = self.taken();
-                took += taken;
                 if taken > self.p.sliver * since {
                     idle = 0.0;
                 } else {
                     idle += since;
                     if idle > self.p.radius {
                         g.hit(Guard::IdleEnds, 1, Some(at.extend(self.z)));
-                        last_cut = last_cut.min(last_taken);
                         break;
                     }
                 }
                 since = 0.0;
             }
         }
-        took += self.taken();
+        points.truncate(last_taken + 1);
+        leads.truncate(last_taken + 1);
+        reads.truncate(last_taken + 1);
         // A pass that took no more than the tolerance is given up whole: the
-        // sliver over the length it went engaged, or over a tool radius where
-        // it went less. The bits cannot tell a few cells along a wall from
-        // stock, and a pass a step long that took them is no pass.
-        let dropped = took <= self.p.sliver * went_engaged.max(self.p.radius);
-        if dropped {
+        // sliver over its length, or over a tool radius where it is shorter. Of
+        // what it keeps, both: not how far it went on rubbing past its last
+        // bite, which would weigh against a pass that took the last of a corner.
+        let took: f64 = reads.iter().flatten().map(|&(area, _)| area).sum();
+        if took <= self.p.sliver * polyline_length(&points).max(self.p.radius) {
             points.clear();
             leads.clear();
             reads.clear();
         }
-        points.truncate(last_cut + 1);
-        leads.truncate(last_cut + 1);
-        reads.truncate(last_cut + 1);
         // What the path does not keep is not cut: the stock goes back to how it
         // stood where the pass now ends, or, given up whole, as it began.
-        let kept = stood.get(last_cut).filter(|_| points.len() >= 2);
+        let kept = stood.get(last_taken).filter(|_| points.len() >= 2);
         self.stock.rewind(kept.copied().unwrap_or(before));
         if points.len() >= 2 {
             self.sure_cut(&points);
@@ -2858,6 +2864,27 @@ impl<'a> Clearing<'a> {
         } else {
             (Vec::new(), Vec::new(), Vec::new())
         })
+    }
+}
+
+/// The way the tool goes at the level to where a pass starts, `first`, come to
+/// as `arrive` says: across from where it is, `at`, or from where it rises, or
+/// from where it comes `down` beside it. Empty where it goes none.
+fn way_there(arrive: &Arrive, at: Option<DVec2>, down: Option<DVec2>, first: DVec2) -> Vec<DVec2> {
+    match (arrive, at, down) {
+        (Arrive::Stay { via }, Some(from), _) => [&[from], via.as_slice(), &[first]].concat(),
+        (Arrive::Rise { at, via, .. }, ..) => [&[*at], via.as_slice(), &[first]].concat(),
+        (Arrive::Link, _, Some(down)) => vec![down, first],
+        _ => Vec::new(),
+    }
+}
+
+/// Where the tool has been along at the level to the end of `pass`: the way it
+/// came to it by, where it stayed down, and the pass.
+fn been_along(pass: &Pass) -> Vec<DVec2> {
+    match &pass.arrive {
+        Arrive::Stay { via } | Arrive::Rise { via, .. } => [via.as_slice(), &pass.points].concat(),
+        _ => pass.points.clone(),
     }
 }
 

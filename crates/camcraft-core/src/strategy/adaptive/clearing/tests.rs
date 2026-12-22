@@ -195,7 +195,7 @@ fn a_pass_that_meets_the_edge_of_its_room_goes_on_along_it() {
     let mut c = clearing(&allowed, &stock, &level);
     let heading = -DVec2::from_angle(slant);
     let start = -heading * 12.0;
-    let (points, _, _) = c.pass(start, heading, Side::Right, false).unwrap();
+    let (points, _, _) = c.pass(&[], start, heading, Side::Right, false).unwrap();
     // From where it meets the edge, near the origin, to near the stock's end.
     let along: Vec<f64> = points
         .iter()
@@ -254,7 +254,7 @@ fn asking_the_stock_changes_no_pass() {
                 }
             }
             let (points, _, _) = level
-                .pass(start.at, start.heading, start.side, false)
+                .pass(&[], start.at, start.heading, start.side, false)
                 .unwrap();
             level.offer(&points);
             at = points.last().copied().or(at);
@@ -371,6 +371,23 @@ fn finds_its_way_out(after: &[DVec2]) {
         let on: Vec<DVec2> = pass.iter().rev().skip(1).copied().collect();
         let mut back = c.stay_route(to, end, (&[], &on)).unwrap().unwrap();
         back.reverse();
+        // So where the pass is no more than its last bites, the tool having
+        // come down the channel to them.
+        let (came, bites) = pass.split_at(pass.len() - 3);
+        let arrive = Arrive::Stay { via: came.to_vec() };
+        let late = Pass::unread(arrive, bites.to_vec(), Side::Right);
+        assert_eq!(c.stay_route(end, to, (bites, &[])).unwrap(), None);
+        let out = c.stay_route(end, to, (&been_along(&late), &[])).unwrap();
+        assert_eq!(out.as_ref(), Some(&via));
+        // And to a start further on, standing in the stock deeper than a link
+        // may elsewhere: no deeper than it starts.
+        if after.is_empty() {
+            let on: Vec<DVec2> = pass.iter().rev().copied().collect();
+            let ahead = (end - pass[pass.len() - 2]).normalize() * (2.0 * level.thin);
+            assert!(c.stock.nearest(end + ahead, end + ahead, R, 0.0) < off);
+            let there = c.stay_route(to, end + ahead, (&[], &on)).unwrap();
+            assert!(there.is_some());
+        }
         let near = |a: DVec2, b: DVec2| c.stock.nearest(a, b, 2.0 * keep, 0.0);
         let lengths = [via, back].map(|via| {
             let way = [vec![end], via, vec![to]].concat();
@@ -485,7 +502,9 @@ fn a_pass_keeps_the_move_that_takes_the_last_of_the_stock_between_its_ends() {
         let strip = rect(0.0, -R, long, deep - R);
         let mut level = clearing(&allowed, &strip, &p);
         let start = dvec2(-(R * R - (R - deep).powi(2)).sqrt(), 0.0);
-        let (points, _, _) = level.pass(start, DVec2::X, Side::Right, false).unwrap();
+        let (points, _, _) = level
+            .pass(&[], start, DVec2::X, Side::Right, false)
+            .unwrap();
         assert!(points.len() > 2, "{long} long: {points:?}");
         let swept = Region::around_polylines(&[points], R, 1e-4);
         let left = strip.difference(&swept).unwrap().area();
@@ -543,36 +562,45 @@ fn the_tool_comes_down_only_where_nothing_stands_under_it() {
     assert_eq!(down(&both(0.2 - R)), None);
 }
 
-/// A pass starts at the last place on its way to the stock where the tool
-/// stands clear of it, to within its shortest move, from however far short of
-/// there the place it was found is; and nowhere, where the way there is longer than the tool's
-/// radius.
+/// A pass starts where its first bite does: its shortest move from there takes
+/// more than a sliver's width over its length, and the one before it no more,
+/// from however far short of there the place it was found is. What thin stock
+/// it goes over on the way stands under the tool there, no more of it than a
+/// sliver's width over the tool's radius. It starts nowhere, where the way there
+/// is longer than that radius.
 #[test]
-fn a_pass_starts_where_it_last_stands_clear_of_the_stock() {
+fn a_pass_starts_where_it_first_bites() {
     let p = LevelParams::new(&params(), R);
-    // Along the edge of the tool's room, the strip along it on the right.
+    // Along the edge of the tool's room, the strip along it on the right, the
+    // start of it a film that is no bite, `film` long.
     let allowed = rect(-10.0, 0.0, 40.0, 10.0);
     let deep: f64 = 0.4;
-    let strip = rect(0.0, -R, 20.0, deep - R);
-    let c = clearing(&allowed, &strip, &p);
-    let meets = -(R * R - (R - deep).powi(2)).sqrt();
-    let from = |x: f64| {
-        c.comes_to(&Start {
-            at: dvec2(x, 0.0),
-            heading: DVec2::X,
-            side: Side::Right,
-            back: Vec::new(),
-        })
-    };
-    for short in [0.0, 1e-5, 0.03, 0.7, 2.0] {
-        let start = from(meets - short).unwrap();
-        assert!(
-            (start.at - dvec2(meets, 0.0)).length() <= p.shortest,
-            "{short}: {start:?}"
-        );
-        assert!(c.nothing_under(start.at), "{short}: {start:?}");
+    for film in [0.0, 0.5, 2.0] {
+        let strip = rect(film, -R, 20.0, deep - R)
+            .union(&rect(0.0, -R, 20.0, 0.8 * p.sliver - R))
+            .unwrap();
+        let c = clearing(&allowed, &strip, &p);
+        let meets = film - (R * R - (R - deep).powi(2)).sqrt();
+        let from = |c: &Clearing<'_>, x: f64| {
+            c.comes_to(&Start {
+                at: dvec2(x, 0.0),
+                heading: DVec2::X,
+                side: Side::Right,
+                back: Vec::new(),
+            })
+        };
+        assert!(from(&c, meets - 1.5 * R).is_none(), "{film}");
+        for short in [0.0, 1e-5, 0.03, 0.7, 2.0] {
+            let start = from(&c, meets - short).unwrap().at;
+            let step = DVec2::X * p.shortest;
+            let bites = |a: DVec2, b: DVec2| c.area_along(a, b) > p.sliver * p.shortest;
+            assert!(bites(start, start + step), "{film} {short}: {start}");
+            assert!(!bites(start - step, start), "{film} {short}: {start}");
+            let tool = Region::around_polylines(&[vec![start, start + DVec2::X * 1e-6]], R, 1e-5);
+            let under = strip.intersection(&tool).unwrap().area();
+            assert!(under <= p.sliver * R, "{film} {short}: {under} mm2");
+        }
     }
-    assert_eq!(from(meets - 1.5 * R), None);
 }
 
 /// Lifted from where a pass ends, the tool steps to the side only where that
@@ -618,7 +646,9 @@ fn a_pass_that_ends_rubbing_keeps_the_last_move_that_took_stock() {
         let stock = strip.union(&rect(0.0, -R, 50.0, film - R)).unwrap();
         let mut level = clearing(&allowed, &stock, &p);
         let start = dvec2(-(R * R - (R - deep).powi(2)).sqrt(), 0.0);
-        let (points, _, _) = level.pass(start, DVec2::X, Side::Right, false).unwrap();
+        let (points, _, _) = level
+            .pass(&[], start, DVec2::X, Side::Right, false)
+            .unwrap();
         // It ends on the film, not at its end.
         assert!(points.last().unwrap().x < long + R, "{long}: {points:?}");
         let swept = Region::around_polylines(&[points], R, 1e-4);
@@ -627,14 +657,29 @@ fn a_pass_that_ends_rubbing_keeps_the_last_move_that_took_stock() {
     }
 }
 
-/// What a level counts as cut is what the passes it keeps cut, to the cell:
-/// not what a pass went over and gave up, past where it ends or as one
-/// that is no pass. Between posts, where many are cut back and some dropped.
+/// A few good bites and then a film: the pass is what it keeps, the bites, and
+/// is not given up for how far it then only rubbed the film.
 #[test]
-fn a_level_counts_as_cut_only_what_its_passes_cut() {
-    let mut p = params();
-    p.optimal_load = 1.5;
-    let p = LevelParams::new(&p, R);
+fn a_pass_is_weighed_by_what_it_keeps() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-10.0, 0.0, 60.0, 10.0);
+    let deep = 0.12;
+    let stock = rect(0.0, -R, 4.0 * p.sliver * R / deep / 2.0, deep - R)
+        .union(&rect(0.0, -R, 50.0, 0.2 * p.sliver - R))
+        .unwrap();
+    let mut level = clearing(&allowed, &stock, &p);
+    let start = dvec2(-(R * R - (R - deep).powi(2)).sqrt(), 0.0);
+    let (points, _, _) = level
+        .pass(&[], start, DVec2::X, Side::Right, false)
+        .unwrap();
+    let swept = Region::around_polylines(&[points], R, 1e-4);
+    let took = stock.intersection(&swept).unwrap().area();
+    assert!(took > p.sliver * R, "{took} mm2");
+}
+
+/// A level between posts, whose corners leave stock the tool only comes to
+/// further on, cleared: its room, its block, and the level.
+fn between_posts(p: &LevelParams, each: impl FnOnce(&Region, Clearing<'_>)) {
     let posts: Vec<Region> = (0..9)
         .map(|k| {
             let (x, y) = (11.0 * f64::from(k % 3), 11.0 * f64::from(k / 3));
@@ -646,18 +691,87 @@ fn a_level_counts_as_cut_only_what_its_passes_cut() {
         .difference(&posts.offset(R, 1e-3))
         .unwrap();
     let block = rect(-6.0, -6.0, 32.0, 32.0);
-    let mut c = clearing(&allowed, &block, &p);
+    let mut c = clearing(&allowed, &block, p);
     c.run(None, Approach::default()).unwrap();
     assert!(c.passes.len() > 20 && c.helixes.is_empty());
-    let mut cut = level_stock(&block, &allowed, &p).unwrap();
-    for pass in &c.passes {
-        cut.sweep(pass.points[0], pass.points[0], R);
-        for leg in pass.points.windows(2) {
-            cut.sweep(leg[0], leg[1], R);
+    each(&block, c);
+}
+
+/// What a level counts as cut is what its passes and the ways between them cut,
+/// to the cell: not what a pass went over and gave up, past where it ends or as
+/// one that is no pass. Between posts, where many are cut back and some dropped.
+#[test]
+fn a_level_counts_as_cut_only_what_its_passes_cut() {
+    let mut p = params();
+    p.optimal_load = 1.5;
+    let p = LevelParams::new(&p, R);
+    between_posts(&p, |block, c| {
+        let mut cut = level_stock(block, c.allowed, &p).unwrap();
+        let mut at = None;
+        for pass in &c.passes {
+            cut.sweep(pass.points[0], pass.points[0], R);
+            for way in [
+                &way_there(&pass.arrive, at, None, pass.points[0]),
+                &pass.points,
+            ] {
+                for leg in way.windows(2) {
+                    cut.sweep(leg[0], leg[1], R);
+                }
+            }
+            at = pass.points.last().copied();
         }
-    }
-    assert_eq!(c.stock.cells(), cut.cells());
-    let (told, left) = (c.stock().unwrap(), cut.region(p.trace).unwrap());
-    let apart = told.difference(&left).unwrap().area() + left.difference(&told).unwrap().area();
-    assert!(apart < 1e-3, "{apart} mm2 apart");
+        // Traced finely: how the outline of either is drawn turns on what the
+        // moves were cut up into.
+        let (told, left) = (c.stock.region(1e-6).unwrap(), cut.region(1e-6).unwrap());
+        let apart = told.difference(&left).unwrap().area() + left.difference(&told).unwrap().area();
+        assert!(apart < 1e-3, "{apart} mm2 apart");
+    });
+}
+
+/// A pass is from its first move that cuts stock worth one, more than a
+/// sliver's width over its length, to its last: none begins or ends with a move
+/// that takes less, and no way to one takes more.
+#[test]
+fn a_pass_is_from_its_first_bite_to_its_last() {
+    let mut p = params();
+    p.optimal_load = 1.5;
+    let p = LevelParams::new(&p, R);
+    between_posts(&p, |block, c| {
+        let mut stock = level_stock(block, c.allowed, &p).unwrap();
+        let (mut at, mut thin) = (None, Vec::new());
+        for (k, pass) in c.passes.iter().enumerate() {
+            for leg in way_there(&pass.arrive, at, None, pass.points[0]).windows(2) {
+                let took = stock.area_along(leg[0], leg[1], R, p.longest);
+                assert!(
+                    took <= p.sliver * leg[0].distance(leg[1]),
+                    "{k}: {leg:?} {took}"
+                );
+                stock.sweep(leg[0], leg[1], R);
+            }
+            // But for the step beside the start the tool comes down at, and
+            // the one off the end it lifts from.
+            let lifts = |k: usize| {
+                let pass = c.passes.get(k);
+                pass.is_none_or(|p| !matches!(p.arrive, Arrive::Stay { .. }))
+            };
+            let first = usize::from(lifts(k) && pass.down.is_some_and(|d| d == pass.points[0]));
+            let last = pass.points.len() - 1 - usize::from(lifts(k + 1) && pass.up.is_some());
+            stock.sweep(pass.points[0], pass.points[first], R);
+            for (i, leg) in pass.points.windows(2).enumerate().skip(first) {
+                let width =
+                    stock.area_along(leg[0], leg[1], R, p.longest) / leg[0].distance(leg[1]);
+                stock.sweep(leg[0], leg[1], R);
+                if (i == first || i + 1 == last) && width <= p.sliver {
+                    thin.push((k, i, leg[0], width));
+                }
+            }
+            at = pass.points.last().copied();
+        }
+        assert!(
+            thin.is_empty(),
+            "{} of {}: {thin:?}",
+            thin.len(),
+            c.passes.len()
+        );
+    });
 }
