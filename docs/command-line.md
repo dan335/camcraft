@@ -134,7 +134,7 @@ largest stages.
 
 | Key | What it is |
 |-----|------------|
-| `run` | The run's own stages (below), in the order first started: `prepare` (laying the setup out), `stock` (the stock built or carried in), `group by tool` (where the setup asks), `start` (the part as the simulator sees it, and what holds it), `verify` with `verify/meant`, `verify/openings`, `verify/opened`, `verify/part`, `verify/columns` and `verify/leftover`, and `read off`, with `read off/chips and timing`, `read off/scorecard`, `read off/checks` and within it the checks that take longest, metered (`read off/checks/CC112` and its like). |
+| `run` | The run's own stages (below), in the order first started: `prepare` (laying the setup out), `stock` (the stock built or carried in), `group by tool` (where the setup asks), `part` (the part's faces put in groups, where an operation machines or avoids picked faces), `start` (the part as the simulator sees it, and what holds it), `verify` with `verify/meant`, `verify/openings`, `verify/opened`, `verify/part`, `verify/columns` and `verify/leftover`, and `read off`, with `read off/chips and timing`, `read off/scorecard`, `read off/checks` and within it the checks that take longest, metered (`read off/checks/CC112` and its like). |
 | `operations` | Each operation, in the order cut, as `operations` are: `index` and `name` as its report's, and its `stages` (below): none for one neither worked out nor cut. |
 
 Each operation's own stages are `plan` (working out its passes) with
@@ -177,7 +177,7 @@ theirs, and the decision lists them.
 | `index` | Its place in the setup, from 0. |
 | `name` | Its name. |
 | `strategy` | Its strategy, as the job file names it. |
-| `made` | How its paths came to be: `generated`, `relinked`, `kept`, `skipped` or `disabled` (turned off). |
+| `made` | How its paths came to be: `generated` (worked out in this run), `replanned` (its strategy's own paths handed back as kept for what they are made from, its passes worked out again from them and linked), `relinked` (its passes handed back as kept, or kept from the last run, and linked again), `kept` (kept from the last run as it was), `skipped` or `disabled` (turned off). |
 | `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number`, `rpm` (the speed its run uses; 0 for an operation left out of the run that names no tool), `comment`. |
 | `passes` | Cutting passes. |
 | `moves` | Moves in its path. |

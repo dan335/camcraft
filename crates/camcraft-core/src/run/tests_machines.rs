@@ -44,11 +44,9 @@ fn run_for(job: &Job, machine: &str, plans: &[Plan]) -> SetupResult {
     let control = Control::new(job.setups[0].operations.len());
     control.read_chips();
     run_prepared_planned(
-        job,
+        &World::alone(job, &prepared, &bodies),
         0,
         job.machine(Some(machine)),
-        &prepared,
-        &bodies,
         plans,
         &control,
         &threads,

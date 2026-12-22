@@ -32,7 +32,7 @@ fn span(doc: &Document, op: usize) -> (usize, usize) {
 #[test]
 fn off_the_view_is_as_designed_and_on_it_is_cut_to_the_playhead() {
     let (mut none, _) = quick_example();
-    let state = none.setups.entry("top".into()).or_default();
+    let state = none.setup_state_mut("top");
     assert!(
         !paths_fit(state) && !out_of_date(state),
         "nothing generated, nothing to simulate and nothing to say"
@@ -262,7 +262,7 @@ fn another_setup_has_its_own_playhead_paused() {
     // Added, it is selected.
     let second = doc.add_setup();
     assert_eq!(doc.shown_setup(), Some(second.as_str()));
-    let other = doc.setups.entry(second.clone()).or_default();
+    let other = doc.setup_state_mut(&second);
     assert_eq!(other.view.at, Playhead::default());
     assert!(!other.view.transport.playing);
     assert!(!playing_back(other, true), "not generated: as designed");

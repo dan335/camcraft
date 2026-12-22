@@ -48,6 +48,17 @@ Uses {
     clears: false,
     grain: true,
     fixtures: Trimmed,
+    feed_from_cut: false,
+    along_grain: false,
+    turns_by_grain: false,
+    from_start: false,
+    area: true,
+    held: Failing,
+    paths_read: PathsRead {
+        leads: true,
+        entry: true,
+        holder: false,
+    },
 }
 ```
 

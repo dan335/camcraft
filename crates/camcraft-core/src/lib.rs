@@ -40,6 +40,7 @@ pub mod control;
 pub mod cutter;
 pub mod fixtures;
 pub mod job;
+pub mod keep;
 pub mod load;
 pub mod path;
 pub mod run;
@@ -47,6 +48,7 @@ pub mod say;
 pub mod setup;
 pub mod strategy;
 pub mod threads;
+pub mod world;
 
 #[cfg(test)]
 pub(crate) mod testing;

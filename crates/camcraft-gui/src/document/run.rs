@@ -2,6 +2,7 @@
 //! with each operation, where each setup and operation stands, and each setup laid
 //! out for drawing.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -9,6 +10,7 @@ use std::time::Instant;
 use camcraft_core::arrange::{Arrangement, Stand};
 use camcraft_core::control::Control;
 use camcraft_core::job::{Job, JobError, Operation, Origin};
+use camcraft_core::keep::Key;
 use camcraft_core::path::tabs::TabBar;
 use camcraft_core::run::{
     Made, Plan, SetupTabs, Stage, machine_shapes, reaches_passes, standing_of,
@@ -17,7 +19,7 @@ use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
-use camcraft_session::stage::{self, Key, SetupKeys};
+use camcraft_session::stage::{self, SetupKeys};
 use camcraft_session::{
     LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, reads_alone,
     start_machine,
@@ -456,7 +458,7 @@ impl Document {
     /// Show setup `name` as run on machine `machine`: a choice kept with how
     /// the setup is looked at.
     pub fn run_on(&mut self, name: &str, machine: &str) {
-        self.setups.entry(name.to_string()).or_default().view.run_on = Some(machine.to_string());
+        self.setup_state_mut(name).view.run_on = Some(machine.to_string());
         self.follow_shown_machines();
     }
 
@@ -489,9 +491,18 @@ impl Document {
     /// machine it is shown for in its fields.
     pub(super) fn state_mut(&mut self, name: &str) -> &mut SetupState {
         let machine = self.shown_machine_of(name);
-        let state = self.setups.entry(name.to_string()).or_default();
+        let state = self.setup_state_mut(name);
         state.show_machine(machine.as_deref());
         state
+    }
+
+    /// Setup `name`'s state, made where it has none, its runs kept in the
+    /// document's keep with every other setup's.
+    pub fn setup_state_mut(&mut self, name: &str) -> &mut SetupState {
+        let keep = &self.keep;
+        self.setups
+            .entry(name.to_string())
+            .or_insert_with(|| SetupState::new(keep))
     }
 
     /// The models setup `index` needs, if every one is loaded, and each part
@@ -635,9 +646,11 @@ impl Document {
 
     /// What setup `name` keeps of its runs for a later run to keep and link
     /// again: nothing, where it has no state.
-    fn store_of(&self, name: &str) -> &SetupStore {
-        static NONE: SetupStore = SetupStore::new();
-        self.setups.get(name).map_or(&NONE, |s| &s.store)
+    pub(super) fn store_of(&self, name: &str) -> Cow<'_, SetupStore> {
+        self.setups.get(name).map_or_else(
+            || Cow::Owned(SetupStore::new(Arc::clone(&self.keep))),
+            |s| Cow::Borrowed(&s.store),
+        )
     }
 
     /// Whether each operation of setup `name` is as it was when the setup last
@@ -1516,7 +1529,7 @@ impl Document {
         if let Ok(p) = &prepared {
             outline.extend(tab_lines(&self.job, index, p));
         }
-        let state = self.setups.entry(name.to_string()).or_default();
+        let state = self.setup_state_mut(name);
         // Its places' ways up and positions, and its work zero on the bed.
         let laid = |p: &Prepared| {
             let places: Vec<_> = p

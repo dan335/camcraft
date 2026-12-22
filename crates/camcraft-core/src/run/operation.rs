@@ -22,7 +22,7 @@ use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
-    HolderMode, Job, KeepsClear, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
+    HeldClear, HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
     ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
 use crate::load::plunges::PlungeWatch;
@@ -73,7 +73,7 @@ use crate::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use crate::strategy::project::{ProjectCurvesParams, project_curves};
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
 use crate::strategy::ramp::{RampParams, ramp};
-use crate::strategy::reach::{LevelReach, PieceReach};
+use crate::strategy::reach::{LevelReach, PieceReach, RestOfTool};
 use crate::strategy::round::{Round, RoundReport};
 use crate::strategy::scallop::{ScallopParams, scallop_finish};
 use crate::strategy::slope::steep_ground;
@@ -81,11 +81,13 @@ use crate::strategy::slot::{Slot, SlotReport};
 use crate::strategy::spiral_3d::{Spiral3dParams, spiral_3d_finish};
 use crate::strategy::trace::{Beside, TraceReport};
 use crate::strategy::waterline::{WallFinishing, WaterlineParams, finished_waterline, waterline};
+use crate::world::World;
 
 mod clearing;
 mod curves;
 mod finishing;
 mod link;
+mod recipe;
 mod round;
 
 #[cfg(test)]
@@ -109,11 +111,16 @@ use finishing::{
     spiral_3d_paths, spiral_paths,
 };
 use link::{Cutting, OnPart, link_params};
+pub(super) use recipe::{Recipe, recipe};
 pub(super) use round::round_walls;
 use round::{RoundAsked, ThreadAsked, bore_paths, circular_paths, thread_paths};
 
 /// One operation, and everything its strategy works from.
 pub(super) struct Work<'a> {
+    /// The setup as laid out, asked everything the operation reads of the
+    /// part: how low its tool can go, where it may be at a level, whether a
+    /// move is clear ([`World`]).
+    pub(super) world: &'a World<'a>,
     /// The job it is in.
     pub(super) job: &'a Job,
     /// The operation's name, which every fault its work meets names it by.
@@ -122,6 +129,8 @@ pub(super) struct Work<'a> {
     pub(super) name: &'a str,
     /// Its strategy's name.
     pub(super) strategy: &'static str,
+    /// Its strategy's row: what makes its paths.
+    pub(super) recipe: Recipe,
     /// The name its tool has in the job.
     pub(super) tool_name: &'a str,
     /// Whether the machine it is generated for can change its moves
@@ -225,17 +234,7 @@ impl<'a> Named<'a> {
 /// only where this holds: a new use of the machine in making them is said
 /// here, or does nothing.
 pub fn machine_shapes(op: &Operation) -> bool {
-    op.passes.holder.mode != HolderMode::Off
-        || matches!(
-            op.strategy,
-            StrategySpec::Adaptive {
-                feed_from_cut: true,
-                ..
-            } | StrategySpec::Adaptive2d {
-                feed_from_cut: true,
-                ..
-            }
-        )
+    op.passes.holder.mode != HolderMode::Off || op.strategy.uses().feed_from_cut
 }
 
 /// Whether the grain of the stock an operation cuts can change its moves:
@@ -254,35 +253,8 @@ pub fn machine_shapes(op: &Operation) -> bool {
 /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 /// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 pub fn grain_shapes(op: &Operation) -> bool {
-    matches!(op.strategy, StrategySpec::GrainFinish { .. })
-        || (op.passes.use_grain && op.strategy.uses().grain)
-}
-
-/// Whether an operation that resolved to `own` turns the stretches it cuts
-/// conventional against the grain to climb, where it asks to *Use grain
-/// direction* ([decision 0107]): a finish that cuts both ways, as
-/// [`StrategySpec::cuts_both_ways`] says, laid back and forth or asked both
-/// ways. Not the flat finish, whose rings' way is its own question; nor the
-/// 3D spiral, nor the grain finish, whose turns are 3D spirals: which way one
-/// goes round a boss is its own question too, and the grain finish's lines
-/// run along the grain, where nothing is against it.
-///
-/// [decision 0107]: ../../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
-fn turns_by_grain(own: &Own) -> bool {
-    match *own {
-        Own::Parallel { .. } => true,
-        Own::Radial { direction, .. } => direction == RadialDirection::BothWays,
-        Own::Project { direction, .. } | Own::Morph { direction } => {
-            direction == ProjectDirection::BothWays
-        }
-        Own::Scallop { direction, .. }
-        | Own::Contour { direction, .. }
-        | Own::Ramp { direction, .. }
-        | Own::Pencil { direction, .. }
-        | Own::Spiral { direction, .. }
-        | Own::MorphedSpiral { direction, .. } => direction == CutDirection::BothWays,
-        _ => false,
-    }
+    let uses = op.strategy.uses();
+    uses.along_grain || (op.passes.use_grain && uses.grain)
 }
 
 /// Whether the material a setup starts from, where it starts from what other
@@ -296,11 +268,8 @@ fn turns_by_grain(own: &Own) -> bool {
 /// zero are measured on the stock as that material stands (decision 0108),
 /// which the setup's keys hold its passes to apart from this.
 pub fn start_shapes(op: &Operation) -> bool {
-    op.strategy.uses().rest
-        || matches!(
-            op.strategy,
-            StrategySpec::Adaptive { .. } | StrategySpec::Adaptive2d { .. }
-        )
+    let uses = op.strategy.uses();
+    uses.rest || uses.from_start
 }
 
 /// Whether what `shapes` says can change an operation's moves (as
@@ -378,14 +347,19 @@ impl<'a> Work<'a> {
 
     /// Its tool held over the part as it meets it, to drop onto it.
     fn seat(&self) -> Result<Seat<'a>, RunError> {
-        Ok(self.surfaces.under(self.tool)?)
+        self.seat_of(self.tool)
+    }
+
+    /// `tool`, its own grown or shrunk, held over the part as it meets it.
+    fn seat_of(&self, tool: &EffectiveTool) -> Result<Seat<'a>, RunError> {
+        Ok(self.world.drop(self.surfaces, tool)?)
     }
 
     /// Where at a level its tool may not be, against the part as it meets it,
     /// to `tolerance`.
     fn reach(&self, tolerance: f64) -> Result<LevelReach<'a>, RunError> {
-        self.surfaces
-            .reach(self.tool, tolerance)
+        self.world
+            .level(self.surfaces, self.tool, tolerance, None)
             .map_err(in_op(self.name))
     }
 
@@ -417,20 +391,25 @@ impl<'a> Work<'a> {
             .filter(|b| !b.is_empty())
     }
 
-    /// `reach`, where a level may be, kept off the part by the rest of the
-    /// tool too where the operation asks: at a level, the region it may clear
-    /// shrinks, which is trimming, the only way to keep clear at a fixed
-    /// height ([decision 0021]).
+    /// Where at a level its tool may not be, as [`Work::reach`] has it,
+    /// kept off the part by the rest of the tool too where the operation
+    /// asks: at a level, the region it may clear shrinks, which is trimming,
+    /// the only way to keep clear at a fixed height ([decision 0021]).
     ///
     /// [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
-    fn held<'m>(&self, reach: LevelReach<'m>) -> LevelReach<'m> {
+    fn held_reach(&self, tolerance: f64) -> Result<LevelReach<'a>, RunError> {
         let asked = &self.resolved.passes.holder;
         // Kept clear by its clearance, and by a quarter of it more at most.
         let slack = 0.25 * asked.shank_clearance.min(asked.holder_clearance);
-        match self.held_body() {
-            Some(body) => reach.with_body(&body.cylinders(self.job.tolerance), slack),
-            None => reach,
-        }
+        let cylinders = self
+            .held_body()
+            .map(|body| body.cylinders(self.job.tolerance));
+        let rest = cylinders
+            .as_deref()
+            .map(|cylinders| RestOfTool { cylinders, slack });
+        self.world
+            .level(self.surfaces, self.tool, tolerance, rest)
+            .map_err(in_op(self.name))
     }
 
     /// The rest of its tool as it keeps every fixture's clearance: its shank
@@ -476,8 +455,7 @@ impl<'a> Work<'a> {
     ///
     /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
     fn rounds_tabs(&self) -> bool {
-        let uses = self.resolved.uses;
-        uses.clears && uses.fixtures == KeepsClear::Planned
+        self.resolved.uses.rounds_tabs()
     }
 
     /// Its tool held over the setup's fixtures as its moves keep clear of
@@ -871,33 +849,19 @@ fn held_clear(
     // How each keeps clear: a finish over the part as asked; one at levels
     // by trimming, a fixed height being all it has; a hole by not being
     // drilled. Clearing has kept off the part already, by the region each
-    // level may clear ([`Work::held`]), and is trimmed here where the levels
+    // level may clear ([`Work::held_reach`]), and is trimmed here where the levels
     // above it left material over it that it would meet. Failing, any of
     // them that would meet it stops.
-    let how = match r.own {
-        // Slot, Trace, 2D Adaptive, Engrave and Thread have no shaft and
-        // holder settings: the checks still sweep the whole tool.
-        Own::Slot { .. }
-        | Own::Trace { .. }
-        | Own::Adaptive2d { .. }
-        | Own::Engrave { .. }
-        | Own::Thread { .. } => {
-            return Ok(None);
-        }
-        _ if mode == HolderMode::Fail => Some(Clear::Trim),
-        // 2D Chamfer has one, and is linked over the part: its passes
-        // are lifted or trimmed as a finishing pass's are.
-        _ if r.uses.links == Links::OverPart => Some(match mode {
-            HolderMode::PullAway => Clear::PullAway,
-            _ => Clear::Trim,
-        }),
-        Own::Contour { .. }
-        | Own::Ramp { .. }
-        | Own::Flat { .. }
-        | Own::Adaptive { .. }
-        | Own::PocketClearing { .. } => Some(Clear::Trim),
-        Own::Drill { .. } => None,
-        _ => return Ok(None),
+    // Which its strategy's row says ([`HeldClear`]).
+    let how = match (r.uses.held, mode) {
+        // No shaft and holder settings: the checks still sweep the whole
+        // tool.
+        (HeldClear::Never, _) => return Ok(None),
+        (_, HolderMode::Fail) => Some(Clear::Trim),
+        (HeldClear::AsAsked, HolderMode::PullAway) => Some(Clear::PullAway),
+        (HeldClear::AsAsked | HeldClear::Trimmed | HeldClear::Planned, _) => Some(Clear::Trim),
+        (HeldClear::Skipped, _) => None,
+        (HeldClear::Failing, _) => return Ok(None),
     };
     let tolerance = work.job.tolerance;
     let guard = Guard::new(stock, &body, tolerance);
@@ -936,28 +900,80 @@ fn held_clear(
     Ok(Some((kept, report.after)))
 }
 
-/// Work out one operation's passes, to `target`, and put them in order. Only a
-/// strategy that clears what the operations before it left
+/// An operation's strategy's own paths, to its target: the stage of its work
+/// kept as its paths ([decision 0127]). What every later stage starts from.
+///
+/// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+#[derive(Debug)]
+pub(super) struct Laid {
+    /// The paths, as the strategy made them.
+    raw: Toolpath,
+    /// How many passes the strategy made.
+    passes: u64,
+    /// What the strategy reported.
+    detail: StrategyDetail,
+    /// What is worth a person's attention so far.
+    warnings: Vec<String>,
+    /// What the setup's fixtures made it leave so far, a part for each.
+    left: Vec<LeftBy>,
+    /// Whether its levels went round each of the setup's fixtures.
+    went_round: Vec<bool>,
+}
+
+impl crate::keep::Kept for Laid {
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.raw.len() * size_of::<Move>()
+    }
+}
+
+impl crate::keep::Kept for Planned {
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.ordered.len() * size_of::<Move>()
+    }
+}
+
+impl crate::keep::Kept for Target {
+    /// Small beside any path: its own size, and a little for each thing it
+    /// holds.
+    fn bytes(&self) -> usize {
+        let held = match self {
+            Target::Limit(_) => 0,
+            Target::Holes(holes) => holes.len(),
+            Target::Areas(areas) => areas.len(),
+            Target::Rounds(rounds) => rounds.len(),
+            Target::Slots(slots) => slots.len(),
+            Target::Curves(curves) | Target::Along(_, curves) => curves.len(),
+            Target::Chamfers(_) => 1,
+            Target::Engravings(shapes) => shapes.len(),
+        };
+        size_of::<Self>() + 1024 * (1 + held)
+    }
+}
+
+/// One operation's strategy's own paths, to `target`. Only a strategy that
+/// clears what the operations before it left
 /// ([`Uses::rest`](crate::job::Uses::rest)) reads `stock`, the material as it
 /// stands; every other works from the part alone, so may be worked out at once
 /// with the operations before it.
 ///
-/// Its stages are timed on `timer` (decision 0126), the strategy's within
-/// `passes`, on the timer `work`'s watch carries.
-pub(super) fn plan_operation(
+/// `work` is the operation as its paths see it
+/// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)). Its stages are
+/// timed on `timer` (decision 0126), the strategy's within `passes`, on the
+/// timer `work`'s watch carries.
+pub(super) fn lay_operation(
     work: &Work<'_>,
     target: &Target,
     stock: &Stock,
     timer: &Timer,
-) -> Result<Planned, RunError> {
-    let (name, uses) = (work.name, work.resolved.uses);
+) -> Result<Laid, RunError> {
+    let uses = work.resolved.uses;
     let mut warnings = Vec::new();
 
     // What the setup's fixtures leave of it: a feature none of whose
     // passes can be cut whole clear of them is not cut at all.
     let fixtures_held = work.fixtures_held()?;
     let reached;
-    let (target, mut left) = match fixtures_held.as_ref() {
+    let (target, left) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.whole_features() => {
             let (t, left) =
                 timer.time("fixtures", || reached_features(work, target, stock, held))?;
@@ -966,14 +982,40 @@ pub(super) fn plan_operation(
         }
         _ => (target, nothing_left(work)),
     };
-    // The strategy's passes, kept to its heights, to the faces it machines
-    // and clear of the fixtures; then put in order, tabbed, smoothed and
-    // slowed at their corners, each as the operation asks.
     let (raw, passes, detail) = timer.time("passes", || {
-        strategy_paths(work, target, stock, &mut warnings)
+        (work.recipe.paths)(work, target, stock, &mut warnings)
     })?;
+    let went_round = work
+        .went_round
+        .iter()
+        .map(|round| round.load(std::sync::atomic::Ordering::Relaxed))
+        .collect();
+    Ok(Laid {
+        raw,
+        passes,
+        detail,
+        warnings,
+        left,
+        went_round,
+    })
+}
+
+/// One operation's passes, from `laid`, its strategy's own paths: kept to
+/// its heights, to the faces it machines and clear of the fixtures; then put
+/// in order, tabbed, smoothed and slowed at their corners, each as the
+/// operation asks.
+///
+/// `work` is the operation as its passes see it
+/// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)). Its stages are
+/// timed on `timer` (decision 0126).
+pub(super) fn plan_laid(work: &Work<'_>, laid: &Laid, timer: &Timer) -> Result<Planned, RunError> {
+    let (name, uses) = (work.name, work.resolved.uses);
+    let mut warnings = laid.warnings.clone();
+    let mut left = laid.left.clone();
+    let fixtures_held = work.fixtures_held()?;
     let trimming = timer.start("trim");
-    let (raw, passes) = within_top_and_bottom(work, (raw, passes), &mut warnings)?;
+    let (raw, passes) =
+        within_top_and_bottom(work, (laid.raw.clone(), laid.passes), &mut warnings)?;
     let (raw, passes) = on_faces_machined(work, (raw, passes), &mut warnings)?;
     let (raw, passes) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.trims() => {
@@ -982,8 +1024,8 @@ pub(super) fn plan_operation(
         _ => (raw, passes),
     };
     trimming.end();
-    for (l, round) in left.iter_mut().zip(work.went_round.iter()) {
-        l.went_round = round.load(std::sync::atomic::Ordering::Relaxed);
+    for (l, round) in left.iter_mut().zip(&laid.went_round) {
+        l.went_round = *round;
     }
     left.retain(LeftBy::left_anything);
     let (ordered, order) = timer.time("order", || in_order(work, raw))?;
@@ -994,7 +1036,7 @@ pub(super) fn plan_operation(
     Ok(Planned {
         ordered,
         passes,
-        detail,
+        detail: laid.detail.clone(),
         warnings,
         travel_saved: order.saved(),
         smoothing,
@@ -1114,7 +1156,7 @@ fn in_order(work: &Work<'_>, raw: Toolpath) -> Result<(Toolpath, OrderReport), R
         })
     };
     let groups = work.groups();
-    if groups.len() < 2 || !over_an_area(&r.own) {
+    if groups.len() < 2 || !r.uses.area {
         return order(&raw).map_err(in_op(name));
     }
     let boxes: Vec<(DVec2, DVec2)> = groups
@@ -1125,33 +1167,6 @@ fn in_order(work: &Work<'_>, raw: Toolpath) -> Result<(Toolpath, OrderReport), R
         })
         .collect();
     by_groups(&raw, &boxes, order).map_err(in_op(name))
-}
-
-/// Whether an operation of `own` clears or finishes over an area, rather
-/// than facing, or cutting along its picks or at holes in an order of its
-/// own: what is cut group by group where blocks stand apart.
-fn over_an_area(own: &Own) -> bool {
-    matches!(
-        own,
-        Own::Adaptive { .. }
-            | Own::Adaptive2d { .. }
-            | Own::PocketClearing { .. }
-            | Own::Pocket { .. }
-            | Own::Profile { .. }
-            | Own::Contour { .. }
-            | Own::Parallel { .. }
-            | Own::Scallop { .. }
-            | Own::Spiral3d { .. }
-            | Own::GrainFinish { .. }
-            | Own::Ramp { .. }
-            | Own::Pencil { .. }
-            | Own::Flat { .. }
-            | Own::Spiral { .. }
-            | Own::Radial { .. }
-            | Own::MorphedSpiral { .. }
-            | Own::Project { .. }
-            | Own::Morph { .. }
-    )
 }
 
 /// `ordered` with every move that would cut into one of the setup's tabs
@@ -1236,7 +1251,7 @@ fn by_the_grain(
     let (Some(worst), Some(grains)) = (r.passes.against_grain, work.grains()) else {
         return Ok(None);
     };
-    let turning = turns_by_grain(&r.own);
+    let turning = r.uses.turns_by_grain;
     let Some(mut read) = grain_read(work, ordered, stock, grains, turning) else {
         return Ok(None);
     };
@@ -1356,7 +1371,7 @@ fn reached_features(
     let mut left = nothing_left(work);
     // Fixture in the way of the paths of `target` alone, if any.
     let blocked = |one: &Target| -> Result<Option<usize>, RunError> {
-        let (path, ..) = strategy_paths(work, one, stock, &mut Vec::new())?;
+        let (path, ..) = (work.recipe.paths)(work, one, stock, &mut Vec::new())?;
         Ok(first_within(&path, held))
     };
     let mut skip = |fixture: usize, what: &'static str, at: glam::DVec2| {
@@ -1482,333 +1497,6 @@ fn nothing_left(work: &Work<'_>) -> Vec<LeftBy> {
         .collect()
 }
 
-/// Operation `work`'s strategy's paths, to `target`, before they are kept
-/// to its heights and faces, ordered and linked: `stock`, the material as it
-/// stands, read only by a strategy that clears what was left.
-fn strategy_paths(
-    work: &Work<'_>,
-    target: &Target,
-    stock: &Stock,
-    warnings: &mut Vec<String>,
-) -> Result<Paths, RunError> {
-    let limit = target.limit();
-    match work.resolved.own {
-        Own::Adaptive {
-            direction,
-            flat_areas,
-            machine_cavities,
-            min_cutting_radius,
-            order,
-            rest_machining,
-            ignore_stock_less_than,
-            min_flat_stepdown,
-            min_axial_engagement,
-            shallow_areas,
-            min_shallow_stepdown,
-            max_shallow_stepover,
-            slot_clearing,
-            stay_down_level,
-            stay_down_clearance,
-            lift_height,
-            feed_from_cut,
-            machine,
-        } => adaptive_paths(
-            work,
-            AdaptiveAsked {
-                shared: AdaptiveShared {
-                    direction,
-                    min_cutting_radius,
-                    slot_clearing,
-                    stay_down_level,
-                    stay_down_clearance,
-                    lift_height,
-                    feed_from_cut,
-                    machine,
-                },
-                flat_areas,
-                machine_cavities,
-                order,
-                rest_machining,
-                ignore_stock_less_than,
-                min_flat_stepdown,
-                min_axial_engagement,
-                shallow_areas,
-                min_shallow_stepdown,
-                max_shallow_stepover,
-            },
-            limit,
-            warnings,
-        ),
-        Own::Adaptive2d {
-            direction,
-            min_cutting_radius,
-            even_stepdowns,
-            order,
-            slot_clearing,
-            stay_down_level,
-            stay_down_clearance,
-            lift_height,
-            feed_from_cut,
-            machine,
-        } => adaptive_2d_paths(
-            work,
-            Adaptive2dAsked {
-                shared: AdaptiveShared {
-                    direction,
-                    min_cutting_radius,
-                    slot_clearing,
-                    stay_down_level,
-                    stay_down_clearance,
-                    lift_height,
-                    feed_from_cut,
-                    machine,
-                },
-                even_stepdowns,
-                order,
-            },
-            target.areas(),
-            warnings,
-        ),
-        Own::Spiral3d { order, .. } => spiral_3d_paths(work, order, limit, warnings),
-        Own::GrainFinish { split, .. } => grain_paths(work, split, limit, warnings),
-        Own::Contour { direction, order } => {
-            contour_paths(work, (direction, order), limit, warnings)
-        }
-        Own::Face {
-            angle,
-            direction,
-            pass_extension,
-            stock_offset,
-            padding_left,
-            padding_right,
-            padding_front,
-            padding_back,
-        } => face_paths(
-            work,
-            (angle, direction),
-            (
-                pass_extension,
-                stock_offset,
-                Padding {
-                    left: padding_left,
-                    right: padding_right,
-                    front: padding_front,
-                    back: padding_back,
-                },
-            ),
-            warnings,
-        ),
-        Own::Drill { .. } => drill_paths(work, target.holes(), warnings),
-        Own::Parallel { angle } => parallel_paths(work, angle, limit, warnings),
-        Own::Scallop { direction, order } => {
-            scallop_paths(work, (direction, order), limit, warnings)
-        }
-        Own::Ramp {
-            direction,
-            flat_areas,
-        } => ramp_paths(work, (direction, flat_areas), limit, warnings),
-        Own::Pencil {
-            direction,
-            bitangency_angle,
-            overthickness,
-            stepovers,
-        } => pencil_paths(
-            work,
-            &PencilAsked {
-                direction,
-                bitangency_angle,
-                overthickness,
-                stepovers,
-            },
-            limit,
-            warnings,
-        ),
-        Own::Project {
-            direction,
-            axial_offset,
-        } => project_paths(
-            work,
-            (direction, axial_offset),
-            (limit, target.curves()),
-            warnings,
-        ),
-        Own::Morph { direction } => {
-            morph_paths(work, direction, (limit, target.curves()), warnings)
-        }
-        Own::Flat { order, .. } => flat_paths(work, order, limit, warnings),
-        Own::Spiral {
-            centre,
-            inner_radius,
-            outer_radius,
-            order,
-            ..
-        } => spiral_paths(
-            work,
-            (centre, inner_radius, outer_radius),
-            order,
-            limit,
-            warnings,
-        ),
-        Own::Radial {
-            centre,
-            inner_radius,
-            outer_radius,
-            angle_from,
-            angle_to,
-            direction,
-        } => radial_paths(
-            work,
-            (centre, inner_radius, outer_radius),
-            (angle_from, angle_to, direction),
-            limit,
-            warnings,
-        ),
-        Own::MorphedSpiral { centre, order, .. } => {
-            morphed_spiral_paths(work, centre, order, limit, warnings)
-        }
-        Own::PocketClearing {
-            min_ring_length,
-            flat_areas,
-            ..
-        } => pocket_clearing_paths(work, min_ring_length, flat_areas, limit, stock, warnings),
-        Own::Profile { .. } | Own::Pocket { .. } => planar_paths(work, target.areas(), warnings),
-        Own::Bore {
-            down,
-            stepovers,
-            repeat,
-            lead_to_center,
-            ..
-        } => bore_paths(
-            work,
-            down,
-            RoundAsked {
-                stepovers,
-                repeat,
-                lead_to_center,
-            },
-            target.rounds(),
-            warnings,
-        ),
-        Own::Circular {
-            stepovers,
-            repeat,
-            even_stepdowns,
-            lead_to_center,
-            ..
-        } => circular_paths(
-            work,
-            RoundAsked {
-                stepovers,
-                repeat,
-                lead_to_center,
-            },
-            even_stepdowns,
-            target.rounds(),
-            warnings,
-        ),
-        Own::Thread {
-            pitch,
-            pitch_diameter_offset,
-            hand,
-            stepovers,
-            helical_leads,
-            lead_to_center,
-            ..
-        } => thread_paths(
-            work,
-            ThreadAsked {
-                pitch,
-                offset: pitch_diameter_offset,
-                hand,
-                stepovers,
-                helical: helical_leads,
-                lead_to_center,
-            },
-            target.rounds(),
-            warnings,
-        ),
-        Own::Slot {
-            backoff_distance,
-            ramp_clearance_height,
-            repeat,
-            ramp_stepdown,
-            ..
-        } => slot_paths(
-            work,
-            (backoff_distance, ramp_clearance_height, repeat),
-            ramp_stepdown,
-            target.slots(),
-        ),
-        Own::Trace {
-            compensation,
-            axial_offset,
-            pass_extension,
-            max_angle,
-            stepdowns,
-            order,
-            both_ways,
-            repeat,
-            preserve_order,
-            ..
-        } => trace_paths(
-            work,
-            TraceAsked {
-                beside: match compensation {
-                    Compensation::Center => Beside::On,
-                    Compensation::Left => Beside::Left,
-                    Compensation::Right => Beside::Right,
-                },
-                axial_offset,
-                pass_extension,
-                max_angle,
-                stepdowns,
-                by_depth: order == ContourOrder::ByDepth,
-                both_ways,
-                repeat,
-                preserve_order,
-            },
-            target.curves(),
-            warnings,
-        ),
-        Own::Chamfer2d {
-            width,
-            tip_offset,
-            clearance,
-            finishing_overlap,
-            preserve_order,
-            lead,
-        } => chamfer_paths(
-            work,
-            ChamferAsked {
-                width,
-                tip_offset,
-                clearance,
-                finishing_overlap,
-                preserve_order,
-                lead,
-            },
-            target.chamfers().ok_or_else(|| {
-                in_op(work.name)(crate::strategy::chamfer::ChamferError::NothingPicked)
-            })?,
-            warnings,
-        ),
-        Own::Engrave {
-            depth,
-            sharp_corner_angle,
-        } => engrave_paths(
-            work,
-            EngraveAsked {
-                depth,
-                sharp_corner_angle,
-            },
-            target.engravings().ok_or_else(|| {
-                in_op(work.name)(crate::strategy::engrave::EngraveError::NothingPicked)
-            })?,
-            warnings,
-        ),
-    }
-}
-
 /// In a debug build, that the index of `path`'s passes fits its moves
 /// ([`Toolpath::check`]): where operation `name`'s path is planned, kept clear
 /// of the holder and linked, so every test that runs an operation holds it.
@@ -1896,7 +1584,7 @@ pub(super) fn cut_operation(
 
     // Linked over the material as each pass leaves it, and cut into it as linked.
     let before = stock.volume();
-    let surface = OnPart::new(work.surfaces, work.tool, work.job.tolerance)?;
+    let surface = OnPart::new(work.world, work.surfaces, work.tool, work.job.tolerance)?;
     let tolerance = work.job.tolerance;
     let (assembly, body) = watched(work.job, work.resolved, work.spec, work.held_on());
     let assembly = Some(assembly);
@@ -2244,35 +1932,7 @@ pub(super) fn not_made(
     (r, spec): (Option<&Resolved>, Option<&ToolSpec>),
     made: Made,
 ) -> OperationResult {
-    let detail = match op.strategy {
-        StrategySpec::Parallel { .. } => StrategyDetail::Parallel(Default::default()),
-        StrategySpec::Scallop { .. } => StrategyDetail::Scallop(Default::default()),
-        StrategySpec::Spiral3d { .. } => StrategyDetail::Spiral3d(Default::default()),
-        StrategySpec::GrainFinish { .. } => StrategyDetail::GrainFinish(Default::default()),
-        StrategySpec::Contour { .. } => StrategyDetail::Contour(Default::default()),
-        StrategySpec::Ramp { .. } => StrategyDetail::Ramp(Default::default()),
-        StrategySpec::Pencil { .. } => StrategyDetail::Pencil(Default::default()),
-        StrategySpec::Project { .. } => StrategyDetail::Project(Default::default()),
-        StrategySpec::Morph { .. } => StrategyDetail::Morph(Default::default()),
-        StrategySpec::Flat { .. } => StrategyDetail::Flat(Default::default()),
-        StrategySpec::Spiral { .. } => StrategyDetail::Spiral(Default::default()),
-        StrategySpec::Radial { .. } => StrategyDetail::Radial(Default::default()),
-        StrategySpec::MorphedSpiral { .. } => StrategyDetail::MorphedSpiral(Default::default()),
-        StrategySpec::PocketClearing { .. } => StrategyDetail::PocketClearing(Default::default()),
-        StrategySpec::Adaptive { .. } => StrategyDetail::Adaptive(Default::default()),
-        StrategySpec::Profile { .. } => StrategyDetail::Profile(Default::default()),
-        StrategySpec::Pocket { .. } => StrategyDetail::Pocket(Default::default()),
-        StrategySpec::Face { .. } => StrategyDetail::Face(Default::default()),
-        StrategySpec::Drill { .. } => StrategyDetail::Drill(no_holes(r)),
-        StrategySpec::Bore { .. } => StrategyDetail::Bore(RoundReport::default()),
-        StrategySpec::Circular { .. } => StrategyDetail::Circular(RoundReport::default()),
-        StrategySpec::Thread { .. } => StrategyDetail::Thread(Default::default()),
-        StrategySpec::Slot { .. } => StrategyDetail::Slot(SlotReport::default()),
-        StrategySpec::Trace { .. } => StrategyDetail::Trace(TraceReport::default()),
-        StrategySpec::Chamfer2d { .. } => StrategyDetail::Chamfer2d(Default::default()),
-        StrategySpec::Engrave { .. } => StrategyDetail::Engrave(Default::default()),
-        StrategySpec::Adaptive2d { .. } => StrategyDetail::Adaptive2d(Default::default()),
-    };
+    let detail = (recipe(&op.strategy).nothing)(r);
     result_of((&op.name, op.strategy.name(), detail), (r, spec), made)
 }
 

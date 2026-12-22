@@ -39,24 +39,58 @@ use glam::{DVec3, dvec3};
 use crate::cutter::allowance::{Allowance, EffectiveTool, Grown};
 use crate::cutter::contact::{APART, Holder, Resting};
 use crate::cutter::dropcutter::DropCutter;
+use crate::cutter::placed::Placed;
 use crate::cutter::tool::{ToolError, ToolProfile};
+use crate::keep::{Keep, Kept, Key};
 use crate::setup::{Flatness, flat_heights_said, merged_highest};
-use crate::strategy::reach::{LevelReach, ReachError};
+use crate::strategy::reach::{LevelReach, ReachError, RestOfTool};
 
 /// The part as an operation's tool meets it: what the tool comes to rest on,
 /// dropped anywhere, and what keeps it off at a level.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PartSurfaces<'a> {
     form: Form<'a>,
+    /// Where what is worked out from it alone is kept, and the key of what
+    /// it is made from: none for a part that is not the setup's own as laid
+    /// out, of which nothing is kept ([`PartSurfaces::kept_in`]).
+    kept: Option<(Arc<Keep>, Key)>,
 }
 
 /// What the part is, to the operation.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Form<'a> {
     /// All of it, as it is, met by the tool itself.
     Whole(DropCutter<'a>),
-    /// Its faces in groups, each met by the tool as the group grows it.
-    Grouped(Vec<Group>),
+    /// Its faces in groups, each met by the tool as the group grows it:
+    /// shared by every operation that puts the same faces in the same groups.
+    Grouped(Arc<Groups>),
+}
+
+/// The part's faces in groups, as one or more operations meet them
+/// ([`PartSurfaces::sharing`]): each group's mesh and its index, built once.
+#[derive(Debug)]
+pub struct Groups(Vec<Group>);
+
+impl Groups {
+    /// `groups`, between them every face the part has. A group of no
+    /// triangles is left out: there is nothing of it to meet.
+    pub fn new(groups: Vec<Group>) -> Self {
+        Self(groups.into_iter().filter(|g| !g.mesh.is_empty()).collect())
+    }
+}
+
+impl Kept for Groups {
+    fn bytes(&self) -> usize {
+        // Each mesh's points and triangles, and about as much again and
+        // half for its index.
+        self.0
+            .iter()
+            .map(|g| {
+                let mesh = size_of_val(g.mesh.vertices()) + g.mesh.len() * size_of::<[u32; 3]>();
+                mesh + g.mesh.len() * 96 + g.said.len()
+            })
+            .sum()
+    }
 }
 
 /// Some of the part's faces, as an operation meets them: their triangles,
@@ -115,15 +149,40 @@ impl<'a> PartSurfaces<'a> {
     pub fn whole(cutter: DropCutter<'a>) -> Self {
         Self {
             form: Form::Whole(cutter),
+            kept: None,
         }
     }
 
     /// The part as `groups` of its faces, between them every face it has.
     /// A group of no triangles is left out: there is nothing of it to meet.
     pub fn grouped(groups: Vec<Group>) -> Self {
+        Self::sharing(Arc::new(Groups::new(groups)))
+    }
+
+    /// The part as `groups` of its faces, built already and shared.
+    pub fn sharing(groups: Arc<Groups>) -> Self {
         Self {
-            form: Form::Grouped(groups.into_iter().filter(|g| !g.mesh.is_empty()).collect()),
+            form: Form::Grouped(groups),
+            kept: None,
         }
+    }
+
+    /// The same part, with what is worked out from it and a tool alone, the
+    /// regions a tool may not be in at a level, kept in `keep` by `key`, the
+    /// key of what the part is made from: the setup as laid out and the
+    /// groups its faces are in. Only a part that is all `key` says may be
+    /// given one.
+    pub fn kept_in(self, keep: Arc<Keep>, key: Key) -> Self {
+        Self {
+            kept: Some((keep, key)),
+            ..self
+        }
+    }
+
+    /// The key of what it is made from, where it has one
+    /// ([`PartSurfaces::kept_in`]).
+    pub fn key(&self) -> Option<Key> {
+        self.kept.as_ref().map(|(_, key)| *key)
     }
 
     /// `tool` held over the part, to be dropped onto it anywhere: over each
@@ -134,6 +193,7 @@ impl<'a> PartSurfaces<'a> {
             Form::Whole(cutter) => On::Whole(cutter),
             Form::Grouped(groups) => On::Grouped(
                 groups
+                    .0
                     .iter()
                     .map(|g| {
                         Ok(Held {
@@ -148,19 +208,22 @@ impl<'a> PartSurfaces<'a> {
         Ok(Seat { tool: *tool, on })
     }
 
-    /// Where at a level `tool` may not be, against the part, to `tolerance`
-    /// ([`LevelReach::new`]): against each group, grown by its offsets too,
-    /// wherever any of them forbids it ([`LevelReach::grouped`]); a tool
-    /// grown as pieces, against the group by each of them.
+    /// Where at a level `tool` may not be, against the part, to `tolerance`,
+    /// kept off it by the rest of the tool too where `rest` gives it
+    /// ([`LevelReach::grouped`]): against each group, grown by its offsets
+    /// too, wherever any of them forbids it; a tool grown as pieces, against
+    /// the group by each of them.
     pub fn reach(
         &self,
         tool: &EffectiveTool,
         tolerance: f64,
+        rest: Option<RestOfTool<'_>>,
     ) -> Result<LevelReach<'_>, ReachError> {
-        match &self.form {
-            Form::Whole(cutter) => LevelReach::new(cutter.mesh(), tool, tolerance),
+        let reach = match &self.form {
+            Form::Whole(cutter) => LevelReach::grouped([(cutter.mesh(), *tool)], tolerance, rest),
             Form::Grouped(groups) => {
                 let meshes = groups
+                    .0
                     .iter()
                     .map(|g| Ok((&g.mesh, grown(tool, g.offset)?)))
                     .collect::<Result<Vec<_>, ToolError>>()?;
@@ -169,9 +232,16 @@ impl<'a> PartSurfaces<'a> {
                         .iter()
                         .flat_map(|(mesh, tool)| tool.pieces().iter().map(|piece| (*mesh, *piece))),
                     tolerance,
+                    rest,
                 )
             }
-        }
+        }?;
+        // Its answers kept by the part, the tool as its bands and what was
+        // asked of it before, where the part is kept.
+        Ok(match &self.kept {
+            Some((keep, key)) => reach.kept_in(Arc::clone(keep), *key),
+            None => reach,
+        })
     }
 
     /// The widest `tool` is grown to meet any of the part: where it touches
@@ -180,6 +250,7 @@ impl<'a> PartSurfaces<'a> {
         match &self.form {
             Form::Whole(_) => tool.max_radius(),
             Form::Grouped(groups) => groups
+                .0
                 .iter()
                 .map(|g| tool.max_radius() + g.offset.radial())
                 .fold(tool.max_radius(), f64::max),
@@ -224,7 +295,7 @@ impl<'a> PartSurfaces<'a> {
         let radius = tool.max_radius();
         let mut touched = region(shadow, radius, tolerance)?;
         if let Form::Grouped(groups) = &self.form {
-            for g in groups.iter().filter(|g| g.offset.radial() > 0.0) {
+            for g in groups.0.iter().filter(|g| g.offset.radial() > 0.0) {
                 let wider = region(g.shadow()?, radius + g.offset.radial(), tolerance)?;
                 touched = touched.union(&wider)?;
             }
@@ -247,6 +318,7 @@ impl<'a> PartSurfaces<'a> {
             return None;
         };
         let raised = groups
+            .0
             .iter()
             .filter(|g| g.machined || avoided)
             .flat_map(|g| {
@@ -264,7 +336,7 @@ impl<'a> PartSurfaces<'a> {
     pub fn avoids_any(&self) -> bool {
         match &self.form {
             Form::Whole(_) => false,
-            Form::Grouped(groups) => groups.iter().any(|g| !g.machined),
+            Form::Grouped(groups) => groups.0.iter().any(|g| !g.machined),
         }
     }
 }
@@ -452,6 +524,24 @@ impl<'s> Seat<'s> {
                 best
             }
         }
+    }
+
+    /// The tool's tip placed where it comes to rest dropped at `(x, y)`
+    /// ([`drop_at_in`](Self::drop_at_in)): `None` where nothing is under it.
+    #[inline]
+    pub fn place_in(&self, x: f64, y: f64, scratch: &mut Vec<u32>) -> Option<Placed> {
+        self.drop_at_in(x, y, scratch)
+            .map(|z| Placed::by_a_question(dvec3(x, y, z)))
+    }
+
+    /// The tool's tip placed at height `z` over `(x, y)`, where dropped
+    /// there it comes to rest no higher, or nothing is under it: `None`
+    /// where it would rest above `z`, and so be in the part at it.
+    #[inline]
+    pub fn place_over(&self, x: f64, y: f64, z: f64, scratch: &mut Vec<u32>) -> Option<Placed> {
+        self.drop_at_in(x, y, scratch)
+            .is_none_or(|rest| rest <= z)
+            .then(|| Placed::by_a_question(dvec3(x, y, z)))
     }
 
     /// Where the tool comes to rest dropped at `(x, y)`, and whether a face

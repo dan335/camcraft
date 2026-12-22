@@ -18,7 +18,7 @@ pub(super) fn pocket_clearing_paths(
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
     let (job, name) = (work.job, work.name);
-    let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
+    let mut reach = work.round_fixtures(work.held_reach(job.tolerance)?)?;
     let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let params = ClearingParams {
         watch: work.watch.clone(),
@@ -105,7 +105,7 @@ pub(super) fn adaptive_paths(
         min_shallow_stepdown,
         max_shallow_stepover,
     } = asked;
-    let mut reach = work.round_fixtures(work.held(work.reach(job.tolerance)?))?;
+    let mut reach = work.round_fixtures(work.held_reach(job.tolerance)?)?;
     let (top, bottom) = r.heights.levels_3d(work.heights);
     // Flat area detection finds peaks too, each a level as a flat face is: one
     // a hair from a flat is made one level with it by the strategy.

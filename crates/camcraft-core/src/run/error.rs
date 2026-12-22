@@ -202,6 +202,15 @@ pub enum RunError {
         /// Which operation.
         op: String,
     },
+    /// An operation resolved to another strategy's settings than its own: a
+    /// fault in camcraft, said rather than left to make its paths from them.
+    #[error("operation '{op}': its settings are not those of its strategy, {strategy}")]
+    NotItsOwn {
+        /// Which operation.
+        op: String,
+        /// Its strategy, as a job file names it.
+        strategy: &'static str,
+    },
 }
 
 impl RunError {
@@ -225,7 +234,7 @@ impl RunError {
 
 /// What an operation's own work can fail with, which a [`RunError`] carries
 /// together with the operation's name.
-pub(super) trait OperationError {
+pub(crate) trait OperationError {
     /// This error, as operation `op`'s.
     fn named(self, op: String) -> RunError;
 }
@@ -338,6 +347,6 @@ impl OperationError for ToolpathError {
 }
 
 /// Name operation `name` in whatever its work failed with, for `map_err`.
-pub(super) fn in_op<E: OperationError>(name: &str) -> impl Fn(E) -> RunError + '_ {
+pub(crate) fn in_op<E: OperationError>(name: &str) -> impl Fn(E) -> RunError + '_ {
     move |source| source.named(name.to_owned())
 }

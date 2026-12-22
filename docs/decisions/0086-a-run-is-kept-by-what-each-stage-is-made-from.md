@@ -3,8 +3,11 @@
 **Status:** decided, 2026-12-08 (TODO.md item 12, stages 1 and 3; stages 2
 and 4 the same day); built the same day. No program moves. Since
 [decision 0091](0091-layouts.md) the key called `layout` below is `ready`,
-and `ground` is made from the setup's places and the layouts they hold. ·
-**Milestone:** 0.20.0
+and `ground` is made from the setup's places and the layouts they hold.
+Since [decision 0127](0127-everything-costly-is-kept-by-what-it-is-made-from.md)
+an operation's stages are finer, working one out and linking it again are
+asks of the keep by key, and the store's list of kept passes is gone; what
+of this record stands is said there. · **Milestone:** 0.20.0
 
 ## Question
 

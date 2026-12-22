@@ -4,8 +4,9 @@
 //!
 //! A run's work is split by what each piece is worked out from ([decision
 //! 0017]), and each piece stands while that is unchanged. Each key here is a
-//! SHA-256, with its own `what`, over what one piece is worked out from,
-//! written out as the fingerprint writes a job ([`crate::fingerprint`]):
+//! SHA-256 ([`Key`], written by the engine's [`Writer`]), with its own `what`,
+//! over what one piece is worked out from, written out as the fingerprint
+//! writes a job ([`crate::fingerprint`]):
 //!
 //! - `ground`: what shapes every cut of the setup: the tolerance; how each
 //!   of its places holds its layout, which of the parts it machines, where
@@ -46,6 +47,31 @@
 //!   (CC257), whether the stock is held down from below (CC121), and every
 //!   operation with its tool.
 //!
+//! Beside those, the keys of the finer stages an operation is worked out in
+//! ([decision 0127]), which a run is handed with the keep to ask of
+//! ([`camcraft_core::run::Stages`]). None of the keys above is written from
+//! them, so those are what they were:
+//!
+//! - `world`: what the setup's world answers from, the part as the setup
+//!   holds it: `ground` without the layouts' tabs, which no question of the
+//!   part reads, the setup by name, and `starts`.
+//! - for each operation ([`StageKeys`]), each written from the operation as
+//!   that stage sees it
+//!   ([`Operation::seen_by`](camcraft_core::job::Operation::seen_by)):
+//!   `target`, what it cuts; `paths`, its strategy's own paths, with the
+//!   tabs only where its strategy plans round them
+//!   ([`Uses::rounds_tabs`](camcraft_core::job::Uses::rounds_tabs)); and
+//!   `passes`, its passes ready to link, with the tabs. Each of the last two
+//!   ends as `passes[i]` does: the machine and the grain where they reach
+//!   it, the operations before one that clears what was left, `starts` and
+//!   `grid` where they are read. A setup cut tool by tool has none: there an
+//!   operation's passes are laid among the others' of its tool.
+//! - `linked[i]`: operation `i` as linked and cut, with the material after
+//!   it ([`SetupKeys::linked`]): `ready` and `after[i]`, so the material it
+//!   meets and everything it is made from, the machine only where it reaches
+//!   it as it reaches `op[i]`. What a run keeps of an operation is asked of
+//!   the keep by it.
+//!
 //! A run is stamped with the keys of what it was given ([`crate::Ran::keys`],
 //! made by [`keys`] in [`crate::run_setup_from`]), and a front end asks of
 //! the keys of the job as it is now whether it still stands
@@ -57,98 +83,36 @@
 //! [decision 0017]: ../../../docs/decisions/0017-what-a-run-keeps.md
 //! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 //! [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
-
-use std::fmt;
+//! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
-    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, Locate, Machine, Material,
-    ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec, Transform,
+    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, LengthUnit, Locate, Machine,
+    Material, ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec,
+    Transform, WorkStage,
 };
+use camcraft_core::keep::{Key, Writer};
 use camcraft_core::run::{
     grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
 };
 use camcraft_core::setup::frame::Orientation;
 use camcraft_post::profile::Profile;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::Models;
-
-/// A SHA-256 over what one stage of a run is worked out from.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Key([u8; 32]);
-
-impl fmt::Debug for Key {
-    /// Its first eight bytes, in hex: enough to tell keys apart in a test's
-    /// message.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for b in self.0.iter().take(8) {
-            write!(f, "{b:02x}")?;
-        }
-        Ok(())
-    }
-}
-
-/// A key being written: its `what`, then each part in turn, each told from
-/// the next by its length.
-struct Writer(Sha256);
-
-impl Writer {
-    fn new(what: &str) -> Self {
-        let mut w = Self(Sha256::new());
-        w.bytes(what.as_bytes());
-        w
-    }
-
-    fn bytes(&mut self, bytes: &[u8]) -> &mut Self {
-        self.0.update((bytes.len() as u64).to_le_bytes());
-        self.0.update(bytes);
-        self
-    }
-
-    fn key(&mut self, key: &Key) -> &mut Self {
-        self.bytes(&key.0)
-    }
-
-    /// Whether what follows is there: written for each part that may be
-    /// left out, so a key with it is never a key without it.
-    fn flag(&mut self, on: bool) -> &mut Self {
-        self.bytes(&[u8::from(on)])
-    }
-
-    fn count(&mut self, n: usize) -> &mut Self {
-        self.bytes(&(n as u64).to_le_bytes())
-    }
-
-    /// `it`, written out canonically as the fingerprint writes a job: as
-    /// TOML. Anything TOML cannot hold is written as Rust shows it, marked
-    /// so, rather than left out.
-    fn text<T: Serialize + fmt::Debug>(&mut self, it: &T) -> &mut Self {
-        #[derive(Serialize)]
-        struct Wrapped<'a, T> {
-            it: &'a T,
-        }
-        match toml::to_string(&Wrapped { it }) {
-            Ok(text) => self.bytes(text.as_bytes()),
-            Err(_) => self.bytes(b"debug").bytes(format!("{it:?}").as_bytes()),
-        }
-    }
-
-    fn done(&self) -> Key {
-        Key(self.0.clone().finalize().into())
-    }
-}
 
 /// What every key's `what` begins with: changed with what goes into one, so
 /// no key made by an earlier build could be taken for one made now, were
 /// keys ever kept longer than a session.
-const WHAT: &str = "camcraft stage 2";
+const WHAT: &str = "camcraft stage 3";
 
 /// What shapes every cut of a setup ([`SetupKeys`]'s `ground`).
 #[derive(Debug, Serialize)]
 struct Ground<'a> {
     tolerance: f64,
+    /// The unit the run says lengths in: what an operation's work warns of
+    /// names them in it.
+    unit: LengthUnit,
     /// Whether its operations are cut tool by tool, which may cut each in
     /// other stock (decision 0122): left out where they are not, so the
     /// keys of every setup that does not are as they were.
@@ -416,6 +380,30 @@ struct OpKeys {
     op: Key,
     passes: Key,
     after: Key,
+    /// The stages of its work, each by what it alone is made from.
+    stages: StageKeys,
+    /// Whether it clears what the operations before it left.
+    rest: bool,
+}
+
+/// The keys of the stages of one operation's work, each written from the
+/// operation as that stage sees it
+/// ([`Operation::seen_by`](camcraft_core::job::Operation::seen_by)), so that
+/// a setting that first reaches a later stage leaves an earlier one's key as
+/// it was ([decision 0127]).
+///
+/// [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StageKeys {
+    /// What it cuts: from where the part sits, its picks and its settings.
+    pub target: Key,
+    /// Its strategy's own paths: from those, and what else reaches its
+    /// passes (the machine and the grain where they do, the operations
+    /// before it and the material where it clears what is left).
+    pub paths: Key,
+    /// Its passes ready to link: from those, the layouts' tabs, and how it
+    /// is ordered and smoothed.
+    pub passes: Key,
 }
 
 /// The keys of what each stage of a setup's run, for a machine, is worked
@@ -430,6 +418,11 @@ pub struct SetupKeys {
     grid: Key,
     ops: Vec<OpKeys>,
     read: Key,
+    /// What the part every operation meets is shaped by: the ground without
+    /// its layouts' tabs, and what the setup starts from.
+    world: Key,
+    /// Whether its operations are cut tool by tool (decision 0122).
+    grouped: bool,
 }
 
 /// Operation `op` of `job` and the tool it names, as they cut: what each of
@@ -459,6 +452,22 @@ pub fn keys(
     let setup = job.setups.get(index)?;
     let ground = ground(job, index, setup, models);
     let ready = ready_of(setup, &ground);
+    // The ground without its layouts' tabs, which reach an operation only
+    // once its own paths are made, but for one that plans round them; and
+    // the tabs.
+    let (shape, tabs) = {
+        let mut given = given(job, index, setup, models);
+        let tabs: Vec<Option<&Tabs>> = given.layouts.iter_mut().map(|l| l.tabs.take()).collect();
+        let shape = Writer::new(&format!("{WHAT} shape"))
+            .text(&given)
+            .text(&Laid {
+                name: &setup.name,
+                starts_from: setup.starts_from.as_deref(),
+            })
+            .done();
+        let tabs = Writer::new(&format!("{WHAT} tabs")).shown(&tabs).done();
+        (shape, tabs)
+    };
     let has_starts = !starts.is_empty();
     let starts = {
         let mut w = Writer::new(&format!("{WHAT} starts"));
@@ -532,22 +541,7 @@ pub fn keys(
         );
         let op_key = w.done();
 
-        let mut w = Writer::new(&format!("{WHAT} passes"));
-        w.key(&ground).key(own);
-        reaching(
-            &mut w,
-            reaches_passes(ops, i, machine_shapes),
-            reaches_passes(ops, i, grain_shapes),
-        );
         let rest = op.strategy.uses().rest;
-        w.flag(rest);
-        if rest {
-            // After the same operations.
-            w.count(i);
-            for before in each.iter().take(i) {
-                w.key(before);
-            }
-        }
         // From the same material, where that can change them.
         let from_start = start_shapes(op);
         // A setup that starts from others is laid out on what they left
@@ -555,19 +549,65 @@ pub fn keys(
         // the stock as it stands, so what they left reaches every one of
         // its passes. Its paths are held to it by `starts` as the run is.
         let reached = from_start || has_starts;
-        w.flag(reached);
-        if reached {
-            w.key(&starts);
-        }
         // On the same grid, where they read the material on it: the material
         // as it stands for a clearing of what was left, and for a clearing
         // that reads a start, that start.
         let on_grid = rest || (from_start && has_starts);
-        w.flag(on_grid);
-        if on_grid {
-            w.key(&grid);
-        }
+        // What reaches an operation's passes beside itself and the ground.
+        let beside = |w: &mut Writer| {
+            reaching(
+                w,
+                reaches_passes(ops, i, machine_shapes),
+                reaches_passes(ops, i, grain_shapes),
+            );
+            w.flag(rest);
+            if rest {
+                // After the same operations.
+                w.count(i);
+                for before in each.iter().take(i) {
+                    w.key(before);
+                }
+            }
+            w.flag(reached);
+            if reached {
+                w.key(&starts);
+            }
+            w.flag(on_grid);
+            if on_grid {
+                w.key(&grid);
+            }
+        };
+        let mut w = Writer::new(&format!("{WHAT} passes"));
+        w.key(&ground).key(own);
+        beside(&mut w);
         let passes = w.done();
+
+        // The stages of its work (decision 0127), each from the operation as
+        // that stage sees it, on the ground without the tabs; with the tabs
+        // where they reach it: its passes, and the paths of one that plans
+        // round them.
+        let staged = |what: &str, stage: WorkStage, tabbed: bool| {
+            let mut w = Writer::new(&format!("{WHAT} {what}"));
+            w.key(&shape).key(&operation(job, &op.seen_by(stage)));
+            w.flag(tabbed);
+            if tabbed {
+                w.key(&tabs);
+            }
+            beside(&mut w);
+            w.done()
+        };
+        let rounds = op.strategy.uses().rounds_tabs();
+        let stages = StageKeys {
+            // What it cuts is found from its picks and where the part sits,
+            // which what the setup starts from decides with the ground.
+            target: Writer::new(&format!("{WHAT} target"))
+                .key(&shape)
+                .key(&operation(job, &op.seen_by(WorkStage::Paths)))
+                .key(&starts)
+                .done(),
+            paths: staged("paths", WorkStage::Paths, rounds),
+            passes: staged("planned", WorkStage::Passes, true),
+        };
 
         after = Writer::new(&format!("{WHAT} after"))
             .key(&after)
@@ -577,6 +617,8 @@ pub fn keys(
             op: op_key,
             passes,
             after,
+            stages,
+            rest,
         });
     }
 
@@ -594,6 +636,10 @@ pub fn keys(
         w.key(k);
     }
     let read = w.done();
+    let world = Writer::new(&format!("{WHAT} world"))
+        .key(&shape)
+        .key(&starts)
+        .done();
     Some(SetupKeys {
         machine: machine.map(str::to_string),
         ground,
@@ -602,6 +648,8 @@ pub fn keys(
         grid,
         ops: keys,
         read,
+        world,
+        grouped: setup.group_by_tool,
     })
 }
 
@@ -638,6 +686,13 @@ pub fn cut_alike((then, a): (&Job, &Operation), (now, b): (&Job, &Operation)) ->
 /// as `models` has them. Every field of the setup is named, so one added to
 /// `Setup` has to be decided on here.
 fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
+    Writer::new(&format!("{WHAT} ground"))
+        .text(&given(job, index, setup, models))
+        .done()
+}
+
+/// What [`ground`] is written from.
+fn given<'a>(job: &'a Job, index: usize, setup: &'a Setup, models: &Models<'_>) -> Ground<'a> {
     let Setup {
         // `ready`'s, which lays out the same whatever it is named.
         name: _,
@@ -658,33 +713,32 @@ fn ground(job: &Job, index: usize, setup: &Setup, models: &Models<'_>) -> Key {
         // Each its own key's.
         operations: _,
     } = setup;
-    Writer::new(&format!("{WHAT} ground"))
-        .text(&Ground {
-            tolerance: job.tolerance,
-            group_by_tool: *group_by_tool,
-            places: places
-                .iter()
-                .map(|p: &LayoutPlace| PlaceGiven {
-                    orientation: &p.orientation,
-                    position: &p.position,
-                })
-                .collect(),
-            models: model_names,
-            origin,
-            fixtures,
-            layouts: places
-                .iter()
-                .filter_map(|p| job.layout(&p.layout))
-                .map(|l| LayoutGiven::of(l, models))
-                .collect(),
-            model_defs: job
-                .models_for(index)
-                .into_iter()
-                .map(|m| ModelGiven::of(m, models))
-                .collect(),
-            pins: pins_given(job, index),
-        })
-        .done()
+    Ground {
+        tolerance: job.tolerance,
+        unit: job.unit,
+        group_by_tool: *group_by_tool,
+        places: places
+            .iter()
+            .map(|p: &LayoutPlace| PlaceGiven {
+                orientation: &p.orientation,
+                position: &p.position,
+            })
+            .collect(),
+        models: model_names,
+        origin,
+        fixtures,
+        layouts: places
+            .iter()
+            .filter_map(|p| job.layout(&p.layout))
+            .map(|l| LayoutGiven::of(l, models))
+            .collect(),
+        model_defs: job
+            .models_for(index)
+            .into_iter()
+            .map(|m| ModelGiven::of(m, models))
+            .collect(),
+        pins: pins_given(job, index),
+    }
 }
 
 /// The post `setup` of `job` is written with on machine `machine`, as the
@@ -760,6 +814,63 @@ impl SetupKeys {
     /// What is read of the run: everything it was made from.
     pub fn read(&self) -> Key {
         self.read
+    }
+
+    /// What the part every operation meets is shaped by: what the setup's
+    /// world keeps its answers under
+    /// ([`World`](camcraft_core::world::World)).
+    pub fn world(&self) -> Key {
+        self.world
+    }
+
+    /// The keys of the stages of operation `i`'s work: `None` past the
+    /// last, and where the setup is cut tool by tool, since an operation
+    /// that clears what is left then clears what operations listed after it
+    /// left too, which its keys do not hold (decision 0122).
+    pub fn stages(&self, i: usize) -> Option<StageKeys> {
+        self.ops.get(i).filter(|_| !self.grouped).map(|o| o.stages)
+    }
+
+    /// Whether operation `i` clears what the operations before it left.
+    pub fn clears_rest(&self, i: usize) -> bool {
+        self.ops.get(i).is_some_and(|o| o.rest)
+    }
+
+    /// What operation `i` as linked and cut, with the material after it, is
+    /// kept under in a keep: the setup as laid out, and the material after
+    /// it (`after[i]`), which holds the material it meets, it and its tool,
+    /// and the machine and the grain only where they reach it, as `op[i]`
+    /// holds them. So a run for one machine finds what a run for another
+    /// linked where the machine cannot change it. `None` past the last.
+    pub fn linked(&self, i: usize) -> Option<Key> {
+        self.ops.get(i).map(|o| self.linked_after(&o.after))
+    }
+
+    /// The same, but with the setups it starts from as they are in `then`,
+    /// the keys of the setup as it is now for another machine: what a run
+    /// for that machine kept it under, where its run was taken as these
+    /// take it ([`Against::starting_as`]). A setup that starts from no
+    /// other starts from the same whatever the machine, so its keys are
+    /// these.
+    pub fn linked_starting_as(&self, i: usize, then: &SetupKeys) -> Option<Key> {
+        let mut after = Writer::new(&format!("{WHAT} after"))
+            .key(&then.starts)
+            .key(&self.grid)
+            .done();
+        for o in self.ops.get(..=i)? {
+            after = Writer::new(&format!("{WHAT} after"))
+                .key(&after)
+                .key(&o.op)
+                .done();
+        }
+        Some(self.linked_after(&after))
+    }
+
+    fn linked_after(&self, after: &Key) -> Key {
+        Writer::new(&format!("{WHAT} linked"))
+            .key(&self.ready)
+            .key(after)
+            .done()
     }
 
     /// These, the keys of a job as it is now, against `kept`, the keys of

@@ -5,6 +5,7 @@ use super::*;
 use crate::cutter::keep_out::KeepOut;
 use crate::load::Reading;
 use crate::load::plunges::PlungeWatch;
+use crate::world::World;
 
 /// How `work`'s operation links, as it is resolved ([`Resolved::linking`]),
 /// arriving and leaving at `clearance_z`.
@@ -170,8 +171,10 @@ pub(super) struct OnPart<'a> {
 }
 
 impl<'a> OnPart<'a> {
-    /// `tool` held over `surfaces`, and the same a `tolerance` narrower.
+    /// `tool` held over `surfaces`, and the same a `tolerance` narrower, as
+    /// `world` answers for each.
     pub(super) fn new(
+        world: &World<'_>,
         surfaces: &'a PartSurfaces<'a>,
         tool: &EffectiveTool,
         tolerance: f64,
@@ -181,11 +184,11 @@ impl<'a> OnPart<'a> {
             .ok()
             .and_then(|a| EffectiveTool::of(tool.base(), a).ok())
             .unwrap_or(*tool);
-        let seat = surfaces.under(tool)?;
+        let seat = world.drop(surfaces, tool)?;
         Ok(Self {
-            keep: KeepOut::new(&seat, tolerance),
+            keep: world.clear(&seat, tolerance),
             seat,
-            slim: surfaces.under(&slim)?,
+            slim: world.drop(surfaces, &slim)?,
             avoids: surfaces.avoids_any(),
             tolerance,
         })

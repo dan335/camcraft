@@ -45,6 +45,17 @@ impl StrategySpec {
             // Cut out where it would come within a clearance, unless it says
             // otherwise: what it lays is laid where the part says.
             fixtures: KeepsClear::Trimmed,
+            feed_from_cut: false,
+            along_grain: false,
+            turns_by_grain: false,
+            from_start: false,
+            area: false,
+            // Unless it says otherwise, its paths are changed for the rest
+            // of the tool only by stopping, where it is asked to.
+            held: HeldClear::Failing,
+            // Unless it says otherwise, its own paths read none of these:
+            // they first reach its links.
+            paths_read: PathsRead::NONE,
         };
         match *self {
             // Down the surface in one pass: it follows the part all the way
@@ -59,6 +70,9 @@ impl StrategySpec {
             // (decision 0034). Its passes are cut the nearest next, each from
             // whichever end is nearer, as they alternate already.
             StrategySpec::Parallel { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::AsAsked,
                 depths: Depths::None,
                 links: Links::OverPart,
                 reach: Reach::Mm(50),
@@ -79,6 +93,9 @@ impl StrategySpec {
             // nearest next would take a later ring's piece before an earlier
             // one's wherever it starts nearer.
             StrategySpec::Scallop { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::AsAsked,
                 depths: Depths::None,
                 links: Links::OverPart,
                 // Scallop's rings are closer than a pattern's laps.
@@ -107,6 +124,9 @@ impl StrategySpec {
             // The grain finish is lines laid as parallel' passes and 3D
             // spirals, each linked over the part as theirs are.
             StrategySpec::Spiral3d { .. } | StrategySpec::GrainFinish { .. } => Uses {
+                along_grain: matches!(self, StrategySpec::GrainFinish { .. }),
+                area: true,
+                held: HeldClear::AsAsked,
                 depths: Depths::None,
                 feed_optimization: false,
                 links: Links::OverPart,
@@ -124,6 +144,9 @@ impl StrategySpec {
             StrategySpec::Spiral { .. }
             | StrategySpec::Radial { .. }
             | StrategySpec::MorphedSpiral { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::AsAsked,
                 depths: Depths::None,
                 links: Links::OverPart,
                 reach: Reach::Tools(5),
@@ -143,6 +166,9 @@ impl StrategySpec {
             // with no ramp: into each line it comes straight down at the
             // plunge feed onto its vertical lead.
             StrategySpec::Pencil { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::AsAsked,
                 depths: Depths::None,
                 links: Links::OverPart,
                 reach: Reach::Tools(5),
@@ -162,6 +188,9 @@ impl StrategySpec {
             // curves it lifts, and comes straight down onto each along its
             // vertical lead.
             StrategySpec::Project { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::AsAsked,
                 curves: Some(Curves::Traced),
                 stepover: false,
                 depths: Depths::None,
@@ -183,6 +212,9 @@ impl StrategySpec {
             // no ramp: into each pass it comes straight down at the plunge
             // feed onto its vertical lead.
             StrategySpec::Morph { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::AsAsked,
                 curves: Some(Curves::Traced),
                 depths: Depths::None,
                 links: Links::OverPart,
@@ -204,6 +236,9 @@ impl StrategySpec {
             // to level (`waterline`); it comes down onto each level's lead
             // beside the wall, as before.
             StrategySpec::Contour { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::Trimmed,
                 stepover: false,
                 depths: Depths::Required,
                 links: Links::Level,
@@ -219,6 +254,11 @@ impl StrategySpec {
                 // Passes a stepover apart off each wall, the last at it.
                 finishing: true,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Contour's rings, gone down wall by wall: no stepover, its
@@ -228,6 +268,9 @@ impl StrategySpec {
             // height, and comes down onto each along a vertical arc. Its
             // levels start from the stock's top.
             StrategySpec::Ramp { .. } => Uses {
+                turns_by_grain: self.cuts_both_ways(),
+                area: true,
+                held: HeldClear::Trimmed,
                 stepover: false,
                 depths: Depths::Required,
                 links: Links::Level,
@@ -240,6 +283,11 @@ impl StrategySpec {
                 // touches only faces avoided, as a contour's rings are.
                 surfaces: true,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Each flat at its own height, once: rings in from its edges, in
@@ -248,6 +296,8 @@ impl StrategySpec {
             // job file that does not say has it, or straight down, as a new
             // one starts (`StrategySpec::fresh_entry`).
             StrategySpec::Flat { .. } => Uses {
+                area: true,
+                held: HeldClear::Trimmed,
                 depths: Depths::None,
                 reach: Reach::Tools(2),
                 entries: &[Entry::Ramp, Entry::Plunge],
@@ -265,6 +315,8 @@ impl StrategySpec {
             // It clears what the operations before it left, ring by ring
             // round it, so it waits for them to be cut.
             StrategySpec::PocketClearing { .. } => Uses {
+                area: true,
+                held: HeldClear::Planned,
                 clears: true,
                 grain: false,
                 rest: true,
@@ -272,6 +324,11 @@ impl StrategySpec {
                 entries: &[Entry::Helix, Entry::Ramp, Entry::Plunge],
                 helix: HelixSize::Flat,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: false,
+                    holder: true,
+                },
                 ..cuts_loops
             },
             // Its stepover is its optimal load. It goes down a helix, or
@@ -283,7 +340,15 @@ impl StrategySpec {
             // step cut ([`Operation::max_cut_step`](super::Operation::max_cut_step)).
             // With rest machining, it clears what the operations before it
             // left, so it waits for them to be cut.
-            StrategySpec::Adaptive { rest_machining, .. } => Uses {
+            StrategySpec::Adaptive {
+                rest_machining,
+                feed_from_cut,
+                ..
+            } => Uses {
+                feed_from_cut,
+                from_start: true,
+                area: true,
+                held: HeldClear::Planned,
                 clears: true,
                 grain: false,
                 load: true,
@@ -300,11 +365,17 @@ impl StrategySpec {
                 // so slowing there would only lose time.
                 feed_optimization: false,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: true,
+                },
                 ..cuts_loops
             },
             // A 2D operation's order is its own: what is inside before what frees
             // it, a pocket's middle before its walls.
             StrategySpec::Pocket { .. } => Uses {
+                area: true,
                 clears: true,
                 grain: false,
                 boundary: false,
@@ -314,9 +385,15 @@ impl StrategySpec {
                 // Its helix is sized as the 3D strategies' are.
                 helix: HelixSize::Flat,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             StrategySpec::Profile { side, .. } => Uses {
+                area: true,
                 boundary: false,
                 outline: true,
                 stepover: false,
@@ -331,6 +408,11 @@ impl StrategySpec {
                 // Passes a stepover apart off its wall, the last at it; on
                 // the line it has no wall to finish.
                 finishing: side != ProfileSide::On,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Straight passes across the stock, in its own order, with only the
@@ -345,6 +427,12 @@ impl StrategySpec {
             },
             // Its picks are the holes: no area to keep to or cut round.
             StrategySpec::Drill { .. } => Uses {
+                feed_from_cut: false,
+                along_grain: false,
+                turns_by_grain: false,
+                from_start: false,
+                area: false,
+                held: HeldClear::Skipped,
                 boundary: false,
                 surfaces: false,
                 outline: false,
@@ -387,6 +475,7 @@ impl StrategySpec {
                 grain: false,
                 // A hole whole or not at all.
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead::NONE,
             },
             // Its picks are round walls, each hole or boss cut round its own
             // circle from its own top to its own bottom: no area, no levels,
@@ -411,6 +500,11 @@ impl StrategySpec {
                 smoothing: false,
                 feed_optimization: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // As a bore, but level by level: every pass at every level comes
@@ -430,6 +524,11 @@ impl StrategySpec {
                 smoothing: false,
                 feed_optimization: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Its picks are round walls, as a bore's, each hole threaded from
@@ -439,6 +538,7 @@ impl StrategySpec {
             // bottom: the linker comes down there and lifts out after, to the
             // retract height between holes.
             StrategySpec::Thread { .. } => Uses {
+                held: HeldClear::Never,
                 boundary: false,
                 holes: Some(Holes::Walls),
                 stock_to_leave: Leave::None,
@@ -455,6 +555,11 @@ impl StrategySpec {
                 // It makes no surface along the grain to ease.
                 grain: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: true,
+                    entry: false,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Its picks are the edges round each slot's floor, each slot cut
@@ -463,6 +568,7 @@ impl StrategySpec {
             // ramp is its own, back and forth along the slot: each slot is one
             // pass. Between slots it stays down within twice the tool.
             StrategySpec::Slot { .. } => Uses {
+                held: HeldClear::Never,
                 boundary: false,
                 curves: Some(Curves::Slots),
                 stepover: false,
@@ -474,6 +580,11 @@ impl StrategySpec {
                 // It makes no surface along the grain to ease.
                 grain: false,
                 fixtures: KeepsClear::Whole,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
             // Its picks are edges, open or closed, each followed at its own
@@ -483,6 +594,7 @@ impl StrategySpec {
             // over the part as a finishing pass does.
             // Its stock to leave is beside it only with compensation.
             StrategySpec::Trace { compensation, .. } => Uses {
+                held: HeldClear::Never,
                 boundary: false,
                 curves: Some(Curves::Traced),
                 stepover: false,
@@ -506,6 +618,7 @@ impl StrategySpec {
             // the waste and off it so, its lead; between them it lifts, over
             // the part as a finishing pass does.
             StrategySpec::Chamfer2d { .. } => Uses {
+                held: HeldClear::AsAsked,
                 boundary: false,
                 curves: Some(Curves::Chamfered),
                 stepover: false,
@@ -529,6 +642,7 @@ impl StrategySpec {
             // between walks it lifts: staying down from one shape to the next
             // would drag the point across the surface between them.
             StrategySpec::Engrave { .. } => Uses {
+                held: HeldClear::Never,
                 boundary: false,
                 curves: Some(Curves::Engraved),
                 stepover: false,
@@ -551,7 +665,11 @@ impl StrategySpec {
             // them, linked at the level where it has cleared the way. Its
             // levels are a 2D pocket's, down to each floor in one unless
             // asked; it has no flats to find and no fine stepdown.
-            StrategySpec::Adaptive2d { .. } => Uses {
+            StrategySpec::Adaptive2d { feed_from_cut, .. } => Uses {
+                feed_from_cut,
+                from_start: true,
+                area: true,
+                held: HeldClear::Never,
                 clears: true,
                 grain: false,
                 boundary: false,
@@ -564,6 +682,11 @@ impl StrategySpec {
                 // It holds the load round its corners, as adaptive does.
                 feed_optimization: false,
                 fixtures: KeepsClear::Planned,
+                paths_read: PathsRead {
+                    leads: false,
+                    entry: true,
+                    holder: false,
+                },
                 ..cuts_loops
             },
         }
@@ -717,6 +840,116 @@ pub struct Uses {
     pub grain: bool,
     /// How it keeps the tool clear of a setup's fixtures.
     pub fixtures: KeepsClear,
+    /// It sets its feed by what the tool meets, on the machine it is
+    /// generated for: adaptive clearing asked for its feed from the cut. The
+    /// machine can then change its moves
+    /// ([`machine_shapes`](crate::run::machine_shapes)).
+    pub feed_from_cut: bool,
+    /// It lays its lines along the stock's grain: a grain finish
+    /// ([decision 0067]). The grain can then change its moves
+    /// ([`grain_shapes`](crate::run::grain_shapes)), as it can those of one
+    /// whose feeds are eased against it ([`Uses::grain`]).
+    ///
+    /// [decision 0067]: ../../../../docs/decisions/0067-grain-finish.md
+    pub along_grain: bool,
+    /// It turns the stretches it cuts conventional against the grain to
+    /// climb, where it asks to *Use grain direction* ([decision 0107]): a
+    /// finish that cuts both ways, as [`StrategySpec::cuts_both_ways`] says,
+    /// laid back and forth or asked both ways. Not the flat finish, whose
+    /// rings' way is its own question; nor the 3D spiral, nor the grain
+    /// finish, whose turns are 3D spirals: which way one goes round a boss
+    /// is its own question too, and the grain finish's lines run along the
+    /// grain, where nothing is against it.
+    ///
+    /// [decision 0107]: ../../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
+    pub turns_by_grain: bool,
+    /// The material a setup starts from, where it starts from what other
+    /// setups left, shapes its passes whether or not it clears what the
+    /// operations before it left ([`Uses::rest`]): adaptive clearing, 3D or
+    /// 2D, clears only where that material stands
+    /// ([`start_shapes`](crate::run::start_shapes)).
+    pub from_start: bool,
+    /// It clears or finishes over an area, rather than facing, or cutting
+    /// along its picks or at holes in an order of its own: what is cut group
+    /// by group where blocks stand apart.
+    pub area: bool,
+    /// How the rest of its tool, the shank and the holder, is kept clear of
+    /// the material.
+    pub held: HeldClear,
+    /// Which of the settings most strategies first read when their passes
+    /// are linked its own paths read too: what decides the stage of its
+    /// work each first reaches ([`WorkStage`](super::WorkStage)).
+    pub paths_read: PathsRead,
+}
+
+/// Which of the settings that most strategies first read when their passes
+/// are linked a strategy's own paths read ([`Uses::paths_read`]). One its
+/// paths read reaches the key of its paths, so changing it makes them
+/// again; one they do not first reaches its links, so changing it links
+/// its passes again and makes nothing else
+/// ([`Operation::seen_by`](super::Operation::seen_by)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PathsRead {
+    /// Its leads: the vertical arcs' radius and the level leads
+    /// ([`Linking::lead_radius`](super::Linking::lead_radius),
+    /// [`Linking::leads`](super::Linking::leads)). A 2D profile's and
+    /// pocket's, a bore's, a circular's and a thread's, whose leads are
+    /// part of their passes.
+    pub leads: bool,
+    /// How it goes into material and how big: the entry, the helix's
+    /// diameter, the ramp's angle and how far down a ramp goes at most
+    /// ([`Linking::entry`](super::Linking::entry),
+    /// [`Linking::helix_diameter`](super::Linking::helix_diameter),
+    /// [`Linking::ramp_angle`](super::Linking::ramp_angle),
+    /// [`Linking::ramp_stepdown`](super::Linking::ramp_stepdown)). Those
+    /// that go down their own helixes or ramps: adaptive clearing, 3D and
+    /// 2D, a profile's spiral, contour's, a ramp's and a slot's ramps.
+    pub entry: bool,
+    /// How the rest of its tool is kept clear of the material
+    /// ([`Passes::holder`](super::Passes::holder)): a strategy that plans
+    /// each level within the region the whole tool reaches
+    /// ([`HeldClear::Planned`]); every other keeps clear what is linked.
+    /// Whether the holder is kept clear at all can reach any strategy's
+    /// paths by another way: the machine's nose is then part of the tool
+    /// kept off the fixtures, and the keys hold the machine
+    /// ([`machine_shapes`](crate::run::machine_shapes)).
+    pub holder: bool,
+}
+
+impl PathsRead {
+    /// None of them.
+    pub const NONE: PathsRead = PathsRead {
+        leads: false,
+        entry: false,
+        holder: false,
+    };
+}
+
+/// How a strategy's paths keep the rest of its tool, the shank and the
+/// holder, clear of the material as it stands before the operation, where
+/// the operation asks for it ([`HolderMode`](super::HolderMode)). Whichever
+/// way, asked to fail it stops where they would first meet; and the checks
+/// sweep the whole tool along every program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeldClear {
+    /// It has no shank and holder settings: its paths are never changed for
+    /// them.
+    Never,
+    /// Only by stopping, where it is asked to fail: lifted or trimmed, it
+    /// would not be the cut it is.
+    Failing,
+    /// As it is asked: lifted clear, or what would meet left out. One linked
+    /// over the part, a finishing pass.
+    AsAsked,
+    /// What would meet is left out, whichever it is asked: one at levels, a
+    /// fixed height being all it has.
+    Trimmed,
+    /// It plans each level within the region the whole tool reaches, and
+    /// what would still meet, where the levels above left material over it,
+    /// is left out: the clearings.
+    Planned,
+    /// A hole the whole tool cannot reach is not drilled.
+    Skipped,
 }
 
 /// How a strategy keeps the tool clear of a setup's fixtures
@@ -737,6 +970,20 @@ pub enum KeepsClear {
     /// A feature round a hole whole or not at all, and the rest trimmed: a
     /// 2D chamfer's edges.
     WholeRoundHoles,
+}
+
+impl Uses {
+    /// Whether it plans round a setup's tabs, as it plans round its
+    /// fixtures, rather than having its passes lifted over them: what clears
+    /// by levels, so that its load is as it planned it and it never cuts
+    /// across a tab with the whole of the tool ([decision 0120]). A layout's
+    /// tabs then shape its own paths; any other's they reach only once its
+    /// paths are made ([`WorkStage`](super::WorkStage)).
+    ///
+    /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
+    pub fn rounds_tabs(self) -> bool {
+        self.clears && self.fixtures == KeepsClear::Planned
+    }
 }
 
 impl KeepsClear {

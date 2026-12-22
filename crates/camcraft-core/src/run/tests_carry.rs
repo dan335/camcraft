@@ -135,11 +135,10 @@ fn run_laid_out(
 ) -> Result<SetupResult, RunError> {
     let operations = job.setups[index].operations.len();
     run_prepared_from(
-        job,
+        &World::alone(job, prepared, bodies),
         index,
         None,
-        (prepared, from),
-        bodies,
+        from,
         plans,
         &Control::new(operations),
         threads,

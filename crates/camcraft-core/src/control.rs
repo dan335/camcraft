@@ -63,6 +63,10 @@ struct Shared {
     /// Whether each operation is to read what of the tool is in material
     /// along its path as it is cut ([`Control::read_chips`]).
     chips: AtomicBool,
+    /// Whether every stage of each operation's work is given all of its
+    /// settings, rather than its view of them ([`Control::see_whole`]).
+    #[cfg(test)]
+    whole: AtomicBool,
     /// The run's own stages, timed.
     run: Timer,
     /// Each operation's stages, timed, by its place.
@@ -85,6 +89,8 @@ impl Control {
                 done: (0..operations).map(|_| AtomicU32::new(0)).collect(),
                 shown: (0..operations).map(|_| Mutex::new(Vec::new())).collect(),
                 chips: AtomicBool::new(false),
+                #[cfg(test)]
+                whole: AtomicBool::new(false),
                 run: Timer::new(),
                 timers: (0..operations).map(|_| Timer::new()).collect(),
             }),
@@ -124,6 +130,23 @@ impl Control {
     /// [decision 0056]: ../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
     pub fn read_chips(&self) {
         self.shared.chips.store(true, Ordering::Relaxed);
+    }
+
+    /// Give every stage of each operation's work all of the operation's
+    /// settings, rather than its view of them
+    /// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)): for a test
+    /// that no stage reads what its view leaves out, whose program must then
+    /// be the very program the views make.
+    #[cfg(test)]
+    pub(crate) fn see_whole(&self) {
+        self.shared.whole.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether every stage is given all of each operation's settings
+    /// ([`Control::see_whole`]).
+    #[cfg(test)]
+    pub(crate) fn sees_whole(&self) -> bool {
+        self.shared.whole.load(Ordering::Relaxed)
     }
 
     /// Stop the whole run.

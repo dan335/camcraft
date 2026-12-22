@@ -935,7 +935,7 @@ fn a_setup_on_two_machines_is_worked_out_once() {
     generate(&mut doc, &dir, "top", Some("bare"));
     let plans = doc.plans_for(0, Some("nose"), None);
     assert!(
-        matches!(plans.as_slice(), [Plan::Keep(_), Plan::Generate]),
+        matches!(plans.as_slice(), [Plan::Keep(_), Plan::Make(_)]),
         "{plans:?}"
     );
     generate(&mut doc, &dir, "top", Some("nose"));

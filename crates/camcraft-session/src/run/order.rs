@@ -106,9 +106,12 @@ pub fn run_setups(
                         .collect::<Option<_>>()?;
                     stage::keys(job, i, machine, models, &starts).map(Arc::new)
                 };
-                let plans = store.setup(&setup.name).map_or_else(Vec::new, |kept| {
-                    kept.plans(setup.operations.len(), m.as_deref(), None, &now)
-                });
+                let plans = store.setup_mut(&setup.name).plans(
+                    setup.operations.len(),
+                    m.as_deref(),
+                    None,
+                    &now,
+                );
                 let first = first.and_then(|k| runs.get(k)).map(|(_, ran)| ran);
                 let laid_out = match first {
                     Some(f) if !starts.is_empty() => LaidOut::Prepared(Arc::clone(&f.prepared)),

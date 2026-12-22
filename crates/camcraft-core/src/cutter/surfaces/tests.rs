@@ -135,9 +135,13 @@ fn a_level_is_forbidden_where_any_group_forbids_it() {
     let grouped = step((true, 0.0, 0.0), (true, 0.0, 0.0), (true, 0.0, 0.0));
     let tool = ball(2.0);
     for z in [2.0, 4.0] {
-        let a = whole.reach(&tool, TOLERANCE).unwrap().forbidden(z).unwrap();
+        let a = whole
+            .reach(&tool, TOLERANCE, None)
+            .unwrap()
+            .forbidden(z)
+            .unwrap();
         let b = grouped
-            .reach(&tool, TOLERANCE)
+            .reach(&tool, TOLERANCE, None)
             .unwrap()
             .forbidden(z)
             .unwrap();
@@ -147,12 +151,12 @@ fn a_level_is_forbidden_where_any_group_forbids_it() {
     // its 60 mm round, and the corners' quarter circles grown from 2 to 3.
     let wider = step((false, 1.0, 0.0), (false, 1.0, 0.0), (true, 0.0, 0.0));
     let a = whole
-        .reach(&tool, TOLERANCE)
+        .reach(&tool, TOLERANCE, None)
         .unwrap()
         .forbidden(2.0)
         .unwrap();
     let b = wider
-        .reach(&tool, TOLERANCE)
+        .reach(&tool, TOLERANCE, None)
         .unwrap()
         .forbidden(2.0)
         .unwrap();

@@ -135,6 +135,7 @@ mod resolve;
 pub mod settings;
 mod setup;
 mod split;
+mod stages;
 pub mod starting;
 mod starts;
 mod strategy_spec;
@@ -250,6 +251,7 @@ pub use resolve::{
 };
 pub use setup::{Along, BoxOf, Origin, Setup};
 pub use split::Part;
+pub use stages::WorkStage;
 pub use strategy_spec::{
     Compensation, ContourOrder, CutDirection, FaceDirection, GRAIN_FINISH, GRAIN_FINISH_SHOWN,
     GRAIN_SPLIT, PassOrder, ProfileSide, ProjectDirection, REVIEWED, RadialDirection, StandIn,
@@ -259,7 +261,9 @@ pub use tool::{
     Coating, Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,
     ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
-pub use uses::{Curves, Depths, HelixSize, Holes, KeepsClear, Leave, Links, Reach, Uses};
+pub use uses::{
+    Curves, Depths, HeldClear, HelixSize, Holes, KeepsClear, Leave, Links, PathsRead, Reach, Uses,
+};
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).

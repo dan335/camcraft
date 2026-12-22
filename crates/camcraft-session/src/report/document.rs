@@ -284,6 +284,9 @@ pub struct Check {
 pub enum MadeReport {
     /// Worked out in this run.
     Generated,
+    /// Its strategy's own paths kept from an earlier run, its passes worked
+    /// out again from them and linked.
+    Replanned,
     /// Its passes kept from an earlier run and linked again.
     Relinked,
     /// Kept from an earlier run.
@@ -298,6 +301,7 @@ impl From<Made> for MadeReport {
     fn from(m: Made) -> Self {
         match m {
             Made::Generated => Self::Generated,
+            Made::Replanned => Self::Replanned,
             Made::Relinked => Self::Relinked,
             Made::Kept => Self::Kept,
             Made::Skipped => Self::Skipped,

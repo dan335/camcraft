@@ -9,6 +9,7 @@ use camcraft_core::run::{
     leftover_limit, run_prepared_from, standing_of,
 };
 use camcraft_core::threads::Threads;
+use camcraft_core::world::World;
 use std::sync::Arc;
 
 use camcraft_core::setup::{Prepared, prepare_standing};
@@ -315,12 +316,24 @@ pub fn run_setup_from(
     let model_warnings = model_warnings(job, index, models);
     // What it has made so far, grown as each operation is made.
     let mut so_far: Option<SetupResult> = None;
+    // The world keeps its answers where the plans keep the stages of the
+    // work, under the key they give for what shapes the part; or in a keep
+    // of its own, for this run alone.
+    let world = match plans.iter().find_map(Plan::stages) {
+        Some(stages) => World::new(
+            Arc::clone(&stages.keep),
+            stages.world,
+            job,
+            &prepared,
+            &bodies,
+        ),
+        None => World::alone(job, &prepared, &bodies),
+    };
     let result = run_prepared_from(
-        job,
+        &world,
         index,
         job.machine(machine),
-        (&prepared, &lefts),
-        &bodies,
+        &lefts,
         plans,
         control,
         threads,
@@ -765,7 +778,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
     match op.made {
         Made::Skipped => format!("{}: not generated", op.name),
         Made::Disabled => format!("{}: turned off", op.name),
-        Made::Generated | Made::Relinked | Made::Kept => format!(
+        Made::Generated | Made::Replanned | Made::Relinked | Made::Kept => format!(
             "{}: {} passes, {} links stayed down, {} ramped, {} down a helix, \
                  removed {:.0} mm3, travel saved {:.0}%, rapid contacts {}{}{}{}{}{}{}{}{}{}",
             op.name,
@@ -795,6 +808,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
             op.detail.walls().map_or(String::new(), walls_line),
             match op.made {
                 Made::Kept => ", kept from before",
+                Made::Replanned => ", its paths kept from before",
                 Made::Relinked => ", its passes kept from before",
                 _ => "",
             },

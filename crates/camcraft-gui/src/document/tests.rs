@@ -1003,7 +1003,7 @@ fn renames_carry_every_reference() {
         doc.rename_stock("block", "blank", "x").is_err(),
         "no such layout now"
     );
-    doc.setups.insert("top".into(), SetupState::default());
+    doc.setups.insert("top".into(), SetupState::new(&doc.keep));
     doc.select(Selection::Operation("top".into(), 1));
     doc.rename_setup("top", "front").unwrap();
     assert!(doc.setups.contains_key("front"));
@@ -1646,6 +1646,7 @@ fn one_operation_is_generated_alone() {
             .iter()
             .map(|p| match p {
                 Plan::Generate => "generate",
+                Plan::Make(_) => "make",
                 Plan::Relink(_) => "relink",
                 Plan::Keep(_) => "keep",
                 Plan::Skip => "skip",
@@ -1679,24 +1680,25 @@ fn one_operation_is_generated_alone() {
     assert_eq!(kinds(&doc.plans(0, Some(1))), ["skip", "relink"]);
     assert_eq!(
         kinds(&doc.plans(0, None)),
-        ["generate", "relink"],
+        ["make", "relink"],
         "what comes after a changed operation cuts what it leaves, from the          passes it found from the part"
     );
     assert_eq!(doc.status("top"), Status::Stale);
 
-    // The run cut back to what stands keeps the passes all the same: with the
-    // change undone, the roughing's are found again too.
+    // The run cut back to what stands keeps the operations all the same:
+    // with the change undone, both are kept as they were linked, from the
+    // document's keep (decision 0127).
     doc.invalidate_changed_operations();
-    assert_eq!(kinds(&doc.plans(0, None)), ["generate", "relink"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["make", "relink"]);
     doc.job.setups[0].operations[0].passes.feed -= 100.0;
-    assert_eq!(kinds(&doc.plans(0, None)), ["relink", "relink"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["keep", "keep"]);
     // The finish changed: its passes are not the ones kept.
     doc.job.setups[0].operations[1].passes.stepover += 0.5;
-    assert_eq!(kinds(&doc.plans(0, None)), ["relink", "generate"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["keep", "make"]);
     doc.job.setups[0].operations[1].passes.stepover -= 0.5;
     // Nor are they where the part is placed otherwise.
     doc.job.tolerance *= 0.5;
-    assert_eq!(kinds(&doc.plans(0, None)), ["generate", "generate"]);
+    assert_eq!(kinds(&doc.plans(0, None)), ["make", "make"]);
     doc.job.tolerance *= 2.0;
 
     doc.set_enabled("top", 0, false);
@@ -2969,4 +2971,19 @@ fn the_last_part_machined_cannot_be_taken_out() {
     assert_eq!(doc.job.setups[0].models, std::slice::from_ref(&b));
     assert!(doc.set_machined(&setup, &a, true));
     assert!(doc.machines(&setup, &a) && doc.machines(&setup, &b));
+}
+
+/// Every setup keeps its runs in the document's keep: one with no state
+/// yet, asked what a run of it does, and one whose state is made by any
+/// way in, before or after it is asked. None keeps in one of its own.
+#[test]
+fn every_setup_keeps_in_the_documents_keep() {
+    let mut doc = example();
+    let name = doc.job.setups[0].name.clone();
+    assert!(!doc.setups.contains_key(&name));
+    assert!(Arc::ptr_eq(doc.store_of(&name).kept_in(), &doc.keep));
+    doc.run_on(&name, "router");
+    assert!(Arc::ptr_eq(doc.store_of(&name).kept_in(), &doc.keep));
+    doc.state_mut(&name);
+    assert!(Arc::ptr_eq(doc.setups[&name].store.kept_in(), &doc.keep));
 }

@@ -29,13 +29,13 @@ use glam::DVec3;
 use rayon::prelude::*;
 
 use super::meant::MeantPart;
-use super::{OperationResult, RunError, part_surfaces, tool_of};
+use super::{OperationResult, RunError, tool_of};
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::keep_out::{KeepOut, Verdict};
 use crate::cutter::surfaces::PartSurfaces;
-use crate::job::{Job, Operation, SurfaceAction};
+use crate::job::{Operation, SurfaceAction};
 use crate::path::toolpath::{Move, MoveRole};
-use crate::setup::{Bodies, Prepared};
+use crate::world::World;
 
 /// Where a program's tool went into the part, or into what it was to leave.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -79,15 +79,15 @@ pub struct Gouges {
     pub slack: f64,
 }
 
-/// Operation `spec` of `job`, as `made`, checked against `part`, the part as
-/// its setup means to leave it, laid out as `prepared` from `bodies`.
+/// Operation `spec` of `world`'s job, as `made`, checked against `part`, the
+/// part as its setup means to leave it, laid out as `world` has it.
 pub fn gouges(
-    job: &Job,
+    world: &World<'_>,
     spec: &Operation,
     made: &OperationResult,
     part: &MeantPart<'_>,
-    (prepared, bodies): (&Prepared, &Bodies<'_>),
 ) -> Result<Gouges, RunError> {
+    let job = world.job();
     let (tool, cutting) = tool_of(job, spec)?;
     // As the job means it now, as its tool is built: a result made before it
     // changed is checked against it. No machine reaches the slack or the
@@ -100,8 +100,8 @@ pub fn gouges(
     let into = Allowance::new(leave.radial.min(0.0), leave.axial.min(0.0))?;
     let tool = EffectiveTool::of(base, into)?;
     let whole = PartSurfaces::whole(part.cutter());
-    let seat = whole.under(&tool)?;
-    let into_part = incursion(made.path.moves(), |s| KeepOut::new(&seat, s), slack);
+    let seat = world.drop(&whole, &tool)?;
+    let into_part = incursion(made.path.moves(), |s| world.clear(&seat, s), slack);
     // Into what it was to leave: with its stock to leave and its groups'.
     let groups_leave = spec
         .surfaces
@@ -109,11 +109,11 @@ pub fn gouges(
         .iter()
         .any(|g| g.action == SurfaceAction::Machine && (g.radial > 0.0 || g.axial > 0.0));
     let into_left = if leave.radial > 0.0 || leave.axial > 0.0 || groups_leave {
-        let surfaces = part_surfaces(job, spec, prepared, bodies)?;
-        let seat = surfaces.under(&cutting)?;
+        let surfaces = world.part(&spec.surfaces, &spec.name)?;
+        let seat = world.drop(&surfaces, &cutting)?;
         Some(incursion(
             made.path.moves(),
-            |s| KeepOut::machined(&seat, s),
+            |s| world.clear_of_machined(&seat, s),
             slack,
         ))
     } else {

@@ -6,10 +6,11 @@ use std::time::Instant;
 
 use camcraft_core::control::Control;
 use camcraft_core::job::Job;
+use camcraft_core::keep::{Keep, Key};
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
-use camcraft_session::stage::{Key, SetupKeys};
+use camcraft_session::stage::SetupKeys;
 use camcraft_session::{Ran, SetupStore};
 
 use super::run::ShadowKey;
@@ -370,7 +371,10 @@ pub struct RunOf<'a> {
 }
 
 /// Everything about one setup that is not in the job.
-#[derive(Debug, Default)]
+///
+/// Made with the keep its runs are kept in ([`SetupState::new`]), the
+/// document's: there is no state of a setup without it.
+#[derive(Debug)]
 pub struct SetupState {
     /// The machine whose runs the fields below keep, by name: the one shown
     /// ([`super::Document::shown_machine`]).
@@ -411,6 +415,26 @@ pub struct SetupState {
 }
 
 impl SetupState {
+    /// A setup's state with nothing in it yet, the stages of its operations'
+    /// work kept in `keep`, the document's, with every other setup's.
+    pub fn new(keep: &Arc<Keep>) -> Self {
+        Self {
+            machine: None,
+            others: Vec::new(),
+            ran: None,
+            running: None,
+            halted: None,
+            ready: None,
+            casting: None,
+            view: SetupView::default(),
+            live: None,
+            outgoing: None,
+            store: SetupStore::new(Arc::clone(keep)),
+            analysis: None,
+            program: crate::playback::program::Program::default(),
+        }
+    }
+
     /// The place among its shown run's operations, and its scene's, of
     /// its operation `index`, by its place as listed: where the run cut
     /// them tool by tool, the place it was cut at (decision 0122).

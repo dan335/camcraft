@@ -2500,11 +2500,9 @@ fn an_operation_left_out_keeps_the_keyframe_before_it() {
     let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
     let plans = [Plan::Generate, Plan::Skip];
     let result = run_prepared_planned(
-        &job,
+        &World::alone(&job, &prepared, &bodies),
         0,
         None,
-        &prepared,
-        &bodies,
         &plans,
         &crate::control::Control::new(plans.len()),
         &Threads::all().unwrap(),
@@ -2535,11 +2533,9 @@ fn told(job: &Job, control: &Control) -> (Result<SetupResult, RunError>, Vec<Tol
     let mut said = Vec::new();
     let threads = Threads::all().unwrap();
     let result = run_prepared_planned(
-        job,
+        &World::alone(job, &prepared, &bodies),
         0,
         None,
-        &prepared,
-        &bodies,
         &[],
         control,
         &threads,

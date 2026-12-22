@@ -1229,7 +1229,7 @@ fn two_machines_timed() {
         }
         let (bare, first) = run(&job, "bare", &[]);
         let (fresh, afresh) = run(&job, "nose", &[]);
-        let mut store = SetupStore::default();
+        let mut store = SetupStore::new(Arc::default());
         store.keep(&Arc::new(bare.keys.clone()), &bare.result);
         let now = |m: Option<&str>| crate::stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
         let count = job.setups[0].operations.len();

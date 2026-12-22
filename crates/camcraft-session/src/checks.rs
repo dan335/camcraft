@@ -30,13 +30,14 @@ use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{
     Gouges, Incursion, MeantPart, OperationResult, RunError, StrategyDetail, TabHeld, TabsHeld,
-    cutting_tool, gouges, part_surfaces,
+    cutting_tool, gouges,
 };
 use camcraft_core::setup::{Bodies, Prepared};
 use camcraft_core::strategy::GroundFaults;
 use camcraft_core::strategy::grain_finish::{GrainFinishReport, Refused};
 use camcraft_core::strategy::lay::LayReport;
 use camcraft_core::strategy::spiral_3d::{Saying, Spiral3dReport};
+use camcraft_core::world::World;
 use camcraft_geom::timer::Timer;
 use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
 use glam::DVec3;
@@ -253,6 +254,8 @@ pub fn check(
     let cutter = prepared.drop_cutter();
     // The part as the setup's operations mean to leave it, once for them all.
     let meant = MeantPart::of(job, setup, prepared, bodies, operations);
+    // The part as each operation meets it, asked of one world for them all.
+    let world = World::alone(job, prepared, bodies);
     // The setup's fixtures, once for them all: none where it has none.
     let fixtures = Fixtures::of(&prepared.fixtures);
     // The machine, where the job says how it moves: CC236 and CC237, and the
@@ -295,13 +298,11 @@ pub fn check(
             ));
             // CC112, and CC226 where it was to leave stock.
             if let Some(spec) = spec {
-                findings.extend(
-                    cc112.time(|| part_kept(job, spec, op, meant.as_ref(), (prepared, bodies))),
-                );
+                findings.extend(cc112.time(|| part_kept(&world, spec, op, meant.as_ref())));
             }
             // CC111, where it keeps clear of some of the part.
             if let Some(spec) = spec.filter(|s| s.surfaces.avoids_any()) {
-                findings.push(cc111.time(|| clearances_kept(job, spec, op, (prepared, bodies))));
+                findings.push(cc111.time(|| clearances_kept(&world, spec, op)));
             }
             // CC117, where the setup has fixtures, and CC249, what they made
             // it leave.
@@ -1682,12 +1683,8 @@ fn rapid_depth(
 /// with the cuts. The tolerance is the job's and smoothing's together, which
 /// the program follows the part within. Points are spaced as CC102 spaces
 /// them, along arcs as they turn.
-fn clearances_kept(
-    job: &Job,
-    spec: &Operation,
-    op: &OperationResult,
-    (prepared, bodies): (&Prepared, &Bodies<'_>),
-) -> Finding {
+fn clearances_kept(world: &World<'_>, spec: &Operation, op: &OperationResult) -> Finding {
+    let job = world.job();
     let cannot = |why: String| {
         finding(
             Level::Fail,
@@ -1698,11 +1695,11 @@ fn clearances_kept(
             why,
         )
     };
-    let surfaces = match part_surfaces(job, spec, prepared, bodies) {
+    let surfaces = match world.part(&spec.surfaces, &spec.name) {
         Ok(surfaces) => surfaces,
         Err(e) => return cannot(e.to_string()),
     };
-    let seat = match cutting_tool(job, spec).and_then(|t| Ok(surfaces.under(&t)?)) {
+    let seat = match cutting_tool(job, spec).and_then(|t| Ok(world.drop(&surfaces, &t)?)) {
         Ok(seat) => seat,
         Err(e) => return cannot(e.to_string()),
     };
@@ -1786,12 +1783,12 @@ fn clearances_kept(
 /// program as it is posted; and asked of the part itself, with no grid
 /// between, so how fine the material is simulated changes nothing.
 fn part_kept(
-    job: &Job,
+    world: &World<'_>,
     spec: &Operation,
     op: &OperationResult,
     meant: Result<&MeantPart<'_>, &RunError>,
-    (prepared, bodies): (&Prepared, &Bodies<'_>),
 ) -> Vec<Finding> {
+    let job = world.job();
     let cannot = |why: String| {
         vec![finding(
             Level::Fail,
@@ -1806,7 +1803,7 @@ fn part_kept(
         Ok(meant) => meant,
         Err(e) => return cannot(e.to_string()),
     };
-    let found = match gouges(job, spec, op, meant, (prepared, bodies)) {
+    let found = match gouges(world, spec, op, meant) {
         Ok(found) => found,
         Err(e) => return cannot(e.to_string()),
     };

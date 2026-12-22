@@ -14,6 +14,7 @@ use glam::DVec2;
 
 use super::Planned;
 use crate::job::{Coolant, HeightContext, Job, Resolved, Setup, SpindleDirection};
+use crate::keep::{Keep, Key};
 use crate::load::Engagement;
 use crate::load::plunges::Plunges;
 use crate::path::linker::LinkReport;
@@ -126,6 +127,11 @@ impl StrategyDetail {
 pub enum Made {
     /// Worked out in this run.
     Generated,
+    /// Its strategy's own paths kept from an earlier run, for what they are
+    /// made from (decision 0127), and its passes worked out again from them
+    /// and linked over this run's material: what changed since reaches only
+    /// its passes and after.
+    Replanned,
     /// Its passes kept from an earlier run, and linked again over this run's
     /// material: the operation and the part as they were, and the material
     /// before it not.
@@ -140,10 +146,13 @@ pub enum Made {
 }
 
 impl Made {
-    /// Whether it has paths: worked out now, linked again, or kept from
-    /// before.
+    /// Whether it has paths: worked out now, from its paths, or linked
+    /// again, or kept from before.
     pub fn has_paths(self) -> bool {
-        matches!(self, Made::Generated | Made::Relinked | Made::Kept)
+        matches!(
+            self,
+            Made::Generated | Made::Replanned | Made::Relinked | Made::Kept
+        )
     }
 }
 
@@ -151,8 +160,11 @@ impl Made {
 /// of what an earlier run made is used.
 #[derive(Debug, Clone)]
 pub enum Plan {
-    /// Work it out.
+    /// Work it out, keeping nothing of the work.
     Generate,
+    /// Work it out, each stage of the work asked of a keep by its key and
+    /// made only where the keep does not hold it ([`Stages`]).
+    Make(Stages),
     /// Link again, over the material as this run leaves it, the passes an
     /// earlier run worked out ([`OperationResult::planned`]): what the
     /// operation, its tool and the part were then, they are now; and, for a
@@ -165,6 +177,42 @@ pub enum Plan {
     Skip,
 }
 
+impl Plan {
+    /// Whether the run works the operation out.
+    pub fn makes(&self) -> bool {
+        matches!(self, Plan::Generate | Plan::Make(_))
+    }
+
+    /// The keys its stages are kept by, where it gives them.
+    pub fn stages(&self) -> Option<&Stages> {
+        match self {
+            Plan::Make(stages) => Some(stages),
+            _ => None,
+        }
+    }
+}
+
+/// Where the stages of an operation's work are kept, and the key of each
+/// ([decision 0127]): what it cuts, its strategy's own paths, and its passes
+/// ready to link. Each key is written from everything its stage is made
+/// from, by whoever plans the run; the run only asks.
+///
+/// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+#[derive(Debug, Clone)]
+pub struct Stages {
+    /// What keeps them, and what the setup's world keeps its answers in.
+    pub keep: Arc<Keep>,
+    /// The ground the setup's world stands on: what shapes the part every
+    /// operation meets.
+    pub world: Key,
+    /// What it cuts.
+    pub target: Key,
+    /// Its strategy's own paths.
+    pub paths: Key,
+    /// Its passes, ready to link.
+    pub passes: Key,
+}
+
 /// An operation an earlier run made, for a run to keep.
 #[derive(Debug, Clone)]
 pub struct Kept {
@@ -174,6 +222,17 @@ pub struct Kept {
     /// rather than cut again, where everything before it is kept too and the
     /// material is on the same grid.
     pub after: Option<Arc<PackedStock>>,
+}
+
+impl crate::keep::Kept for Kept {
+    /// Its moves and the material after it, beside its own size: what it
+    /// shares with the run that made it is counted, as the keep cannot tell
+    /// what is shared.
+    fn bytes(&self) -> usize {
+        std::mem::size_of::<Self>()
+            + self.result.path.len() * std::mem::size_of::<crate::path::toolpath::Move>()
+            + self.after.as_ref().map_or(0, |after| after.bytes())
+    }
 }
 
 /// What one operation produced.

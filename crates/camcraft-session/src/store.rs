@@ -5,39 +5,43 @@
 //! For each setup, by name, and each machine it was run for, a store keeps
 //! the last run's operations as far as they stand, each as it was made with
 //! the material after it, and the stage keys that run was made from
-//! ([`SetupKeys`]); and every operation's passes before they were linked,
-//! kept by the key of what they were worked out from
-//! ([`SetupKeys::passes`]), a few more than the setup has operations, so an
-//! edit undone, or an operation moved, finds them again.
+//! ([`SetupKeys`]). Every operation's passes before they were linked, and
+//! the stages of its work before them, are in the session's keep
+//! ([`Keep`], [decision 0127]), each under the key of what it was worked
+//! out from ([`SetupKeys::stages`]), so an edit undone, or an operation
+//! moved, finds them again.
 //!
-//! Asked for a run of the setup as it is now ([`SetupStore::plans`]), it
-//! keeps every operation, from the first, that stands as one of its runs
-//! made it: its own machine's first, then another machine's where that
-//! machine cannot change it, which its keys say. After the first that does
-//! not stand, it links again the passes kept for each operation as it is
-//! now ([`Plan::Relink`]), and works out the rest ([`Plan::Generate`]).
+//! Each operation as linked and cut, with the material after it, is in the
+//! keep too, under the key of everything it was made from, the material it
+//! met among it ([`SetupKeys::linked`]). Asked for a run of the setup as it
+//! is now ([`SetupStore::plans`]), it keeps every operation, from the first,
+//! that the keep holds as linked: by the key as it is now for its machine,
+//! which holds the machine only where it can change the operation, then by
+//! the key with the setups it starts from as they are for each other
+//! machine it keeps runs for. After the first it does not hold, it links
+//! again the passes the keep holds for each operation as it is now
+//! ([`Plan::Relink`]), and has the rest worked out, each stage of the work
+//! asked of the keep by its key ([`Plan::Make`]).
 //!
-//! A run is kept as a whole, with the keys it was made from: what stands is
+//! The last run for each machine is kept as a whole too, with the keys it
+//! was made from, holding what it made in the keep: what of it stands is
 //! asked of those keys against the keys of the job as it is now
-//! ([`SetupKeys::against`]), as the app asked it before the store, so that a
-//! run for another machine starts from what the setups it starts from left
-//! for that machine, and a setup renamed keeps nothing of its run. A front
-//! end that trims a run, as the app does to what an edit leaves standing,
-//! trims it here too ([`SetupStore::cut_back`]).
+//! ([`SetupKeys::against`]), as the app asks it every frame, and a run of
+//! one operation alone keeps each other that stands in it, cut again into
+//! the material as that run leaves it before it, which no key says (decision
+//! 0086). A front end that trims a run, as the app does to what an edit
+//! leaves standing, trims it here too ([`SetupStore::cut_back`]).
 //!
 //! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
+//! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use camcraft_core::run::{Kept, Plan, Planned, SetupResult};
+use camcraft_core::keep::Keep;
+use camcraft_core::run::{Kept, Made, Plan, Planned, SetupResult, Stages};
 
-use crate::stage::{Key, SetupKeys};
-
-/// How many operations' passes a setup keeps for each machine beyond one
-/// for each of its operations: enough for an edit or two undone, and never
-/// without bound.
-const SPARE: usize = 8;
+use crate::stage::SetupKeys;
 
 /// The keys of what a setup is made from now, for the machine asked, by
 /// name, or for none ([`crate::stage::keys`]): `None` while they cannot be
@@ -49,6 +53,8 @@ pub type Now<'a> = dyn Fn(Option<&str>) -> Option<Arc<SetupKeys>> + 'a;
 #[derive(Debug, Clone, Default)]
 pub struct Store {
     setups: BTreeMap<String, SetupStore>,
+    /// What every setup's work is kept in.
+    keep: Arc<Keep>,
 }
 
 impl Store {
@@ -60,15 +66,30 @@ impl Store {
     /// What it keeps of setup `name`'s runs, to keep more: nothing yet where
     /// it has kept none.
     pub fn setup_mut(&mut self, name: &str) -> &mut SetupStore {
-        self.setups.entry(name.to_string()).or_default()
+        let keep = &self.keep;
+        self.setups
+            .entry(name.to_string())
+            .or_insert_with(|| SetupStore::new(Arc::clone(keep)))
+    }
+
+    /// The keep every setup's work is kept in.
+    pub fn keep(&self) -> &Arc<Keep> {
+        &self.keep
     }
 }
 
 /// What a session keeps of one setup's runs, for each machine it was run for.
-#[derive(Debug, Clone, Default)]
+///
+/// It is made with the keep it keeps in ([`SetupStore::new`]) and keeps in
+/// no other, so a store cannot keep in one of its own while the session's
+/// goes unasked.
+#[derive(Debug, Clone)]
 pub struct SetupStore {
     /// One for each machine, in the order each was first kept.
     machines: Vec<Held>,
+    /// What the stages of its operations' work are kept in: the session's,
+    /// with every other setup's.
+    keep: Arc<Keep>,
 }
 
 /// What is kept of a setup's runs for one machine.
@@ -78,8 +99,6 @@ struct Held {
     machine: Option<String>,
     /// Its last run, as far as it stands.
     last: Option<Last>,
-    /// Its operations' passes, oldest first.
-    passes: Vec<KeptPasses>,
 }
 
 /// A setup's last run for a machine: what it was made from, and each of its
@@ -88,15 +107,9 @@ struct Held {
 struct Last {
     keys: Arc<SetupKeys>,
     /// Each operation as it was made, with the material after it: none for
-    /// one that made no paths, which nothing keeps.
-    made: Vec<Option<Kept>>,
-}
-
-/// One operation's passes, and the key of what they were worked out from.
-#[derive(Debug, Clone)]
-struct KeptPasses {
-    from: Key,
-    planned: Arc<Planned>,
+    /// one that made no paths, which nothing keeps. Shared with the keep,
+    /// which lets none of them go while it is held here.
+    made: Vec<Option<Arc<Kept>>>,
 }
 
 impl Held {
@@ -104,26 +117,14 @@ impl Held {
         Self {
             machine: machine.map(str::to_string),
             last: None,
-            passes: Vec::new(),
         }
-    }
-
-    /// The passes kept for operation `index` as `now` has it: worked out
-    /// from the same.
-    fn passes_for(&self, now: &SetupKeys, index: usize) -> Option<Arc<Planned>> {
-        let from = now.passes(index)?;
-        self.passes
-            .iter()
-            .rev()
-            .find(|k| k.from == from)
-            .map(|k| Arc::clone(&k.planned))
     }
 }
 
 impl Last {
     /// Operation `i` as the run made it, where it made paths.
     fn made(&self, i: usize) -> Option<&Kept> {
-        self.made.get(i).and_then(Option::as_ref)
+        self.made.get(i).and_then(Option::as_deref)
     }
 
     /// Whether each of the setup's `count` operations stands as this run made
@@ -144,11 +145,18 @@ impl Last {
 }
 
 impl SetupStore {
-    /// One that keeps nothing yet.
-    pub const fn new() -> Self {
+    /// One that keeps nothing yet, the stages of its operations' work kept
+    /// in `keep`, the session's, with every other setup's.
+    pub fn new(keep: Arc<Keep>) -> Self {
         Self {
             machines: Vec::new(),
+            keep,
         }
+    }
+
+    /// What the stages of its operations' work are kept in.
+    pub fn kept_in(&self) -> &Arc<Keep> {
+        &self.keep
     }
 
     fn held(&self, machine: Option<&str>) -> Option<&Held> {
@@ -187,54 +195,82 @@ impl SetupStore {
 
     /// Keep `result`, a run of the setup made from what `keys` are the keys
     /// of, as its last run for the machine they are for, in place of the
-    /// one before; and the passes of each of its operations that has them,
-    /// in place of any kept worked out from the same. What a run has made so
-    /// far is kept so too.
+    /// one before; and in the keep, where it does not hold them already,
+    /// the passes of each of its operations that has them, under the key of
+    /// what they were worked out from, and each operation as linked and cut,
+    /// with the material after it, under its `linked` key
+    /// ([`SetupKeys::linked`]) where it met the material that key says. What
+    /// a run has made so far is kept so too.
     ///
     /// A run cut tool by tool in an order other than listed
     /// ([`SetupResult::order`]) is not kept, and the last one kept goes: the
     /// order was found from every operation's passes, so a run after any
     /// change works them all out again (decision 0122).
     pub fn keep(&mut self, keys: &Arc<SetupKeys>, result: &SetupResult) {
+        let keep = Arc::clone(self.kept_in());
         let held = self.held_mut(keys.machine());
         if !result.order.is_empty() {
             held.last = None;
             return;
         }
+        // Whether an operation the job has on was left out of the run so
+        // far: one that clears what is left then cleared material without
+        // it, which is not what its key says.
+        let mut left_out = false;
         for (index, made) in result.operations.iter().enumerate() {
-            let (Some(planned), Some(from)) = (&made.planned, keys.passes(index)) else {
+            left_out |= matches!(made.made, Made::Skipped);
+            let rest = made.resolved.as_ref().is_some_and(|r| r.uses.rest);
+            let (Some(planned), Some(stages)) = (&made.planned, keys.stages(index)) else {
                 continue;
             };
-            held.passes.retain(|k| k.from != from);
-            held.passes.push(KeptPasses {
-                from,
-                planned: Arc::clone(planned),
-            });
+            if !(rest && left_out) {
+                keep.put("passes", stages.passes, planned);
+            }
         }
-        let most = keys.operations() + SPARE;
-        if held.passes.len() > most {
-            held.passes.drain(..held.passes.len() - most);
-        }
-        held.last = Some(Last {
-            keys: Arc::clone(keys),
-            made: result
-                .operations
-                .iter()
-                .enumerate()
-                .map(|(i, op)| {
-                    op.made.has_paths().then(|| Kept {
+        let made: Vec<Option<Arc<Kept>>> = result
+            .operations
+            .iter()
+            .enumerate()
+            .map(|(i, op)| {
+                op.made.has_paths().then(|| {
+                    Arc::new(Kept {
                         result: op.clone(),
                         after: result.keyframes.get(i + 1).cloned(),
                     })
                 })
-                .collect(),
+            })
+            .collect();
+        // Each operation as linked, under its key, while the material it met
+        // is the material the key says: the operations a run keeps come
+        // first, and those it makes after them, each over what the ones
+        // before it left. One left out of the run, or one kept after one
+        // made, as a run of one operation alone keeps another over what has
+        // changed before it, ends that: from there on the material is not
+        // what the keys say.
+        let mut fresh = false;
+        for (i, (op, kept)) in result.operations.iter().zip(&made).enumerate() {
+            match op.made {
+                Made::Skipped => break,
+                Made::Kept if fresh => break,
+                Made::Generated | Made::Replanned | Made::Relinked => fresh = true,
+                Made::Kept | Made::Disabled => {}
+            }
+            if let (Some(kept), Some(key)) = (kept, keys.linked(i)) {
+                keep.put("linked", key, kept);
+            }
+        }
+        held.last = Some(Last {
+            keys: Arc::clone(keys),
+            made,
         });
     }
 
     /// Keep only the first `kept` operations of the last run for machine
     /// `machine`, as a front end keeps only those of its run that still
-    /// stand: none kept is the run forgotten. Its passes stay, to be linked
-    /// again.
+    /// stand: none kept is the run forgotten. What its operations were made
+    /// as stays in the keep, under the keys of what each was made from, for
+    /// a run after the edit is undone to keep or link again, but is no
+    /// longer held here, so the keep may let it go.
     pub fn cut_back(&mut self, machine: Option<&str>, kept: usize) {
         let Some(held) = self
             .machines
@@ -287,44 +323,51 @@ impl SetupStore {
     }
 
     /// The operations a whole run for machine `machine` keeps, from the
-    /// first, each with the material after it: of each of its runs, its own
-    /// machine's first and then those for its other machines, the operations
-    /// that stand, from the first up to one that does not; of a run for
-    /// another machine only those the machine cannot change, which its keys
-    /// say. Each cuts what the ones before it left, and those are the same
-    /// in every run that keeps them, so an operation may be kept from one run
+    /// first, each with the material after it: each as linked, asked of the
+    /// keep by its `linked` key ([`SetupKeys::linked`]), from the first up
+    /// to one it does not hold. The key holds the machine only where it can
+    /// change the operation, so one a run for another machine linked is
+    /// found where the machine cannot change it. Each is asked by the key
+    /// of the setup as it is now for this machine, then, for each other
+    /// machine runs were kept for, with the setups it starts from as they
+    /// are now for that one ([`SetupKeys::linked_starting_as`]): a run for
+    /// another machine starts from what those left for it (decision 0086).
+    /// Each cuts what the ones before it left, and those are the same in
+    /// every run that keeps them, so an operation may be kept from one run
     /// and the next from another.
-    fn whole(&self, count: usize, machine: Option<&str>, now: &Now<'_>) -> Vec<&Kept> {
-        let runs: Vec<(&Last, usize)> = self
+    fn whole(&self, count: usize, machine: Option<&str>, now: &Now<'_>) -> Vec<Arc<Kept>> {
+        let Some(here) = now(machine) else {
+            return Vec::new();
+        };
+        let others: Vec<Arc<SetupKeys>> = self
             .own_first(machine)
             .into_iter()
-            .filter_map(|h| {
-                let last = h.last.as_ref()?;
-                let standing = last.standing(count, machine, now);
-                let stands = (0..count)
-                    .take_while(|&i| standing.get(i) == Some(&true) && last.made(i).is_some())
-                    .count();
-                Some((last, stands))
-            })
+            .filter(|h| h.machine.as_deref() != machine)
+            .filter_map(|h| now(h.machine.as_deref()))
             .collect();
+        let keep = self.kept_in();
+        let found = |key: Option<camcraft_core::keep::Key>| key.and_then(|k| keep.get::<Kept>(&k));
         (0..count)
             .map_while(|i| {
-                runs.iter()
-                    .filter(|&&(_, stands)| i < stands)
-                    .find_map(|&(last, _)| last.made(i))
+                found(here.linked(i)).or_else(|| {
+                    others
+                        .iter()
+                        .find_map(|then| found(here.linked_starting_as(i, then)))
+                })
             })
             .collect()
     }
 
     /// What a run of the setup, of its `count` operations, for machine
     /// `machine` does with each, with `now` the keys of the setup as it is
-    /// now: keeps every one, from the first, that stands as one of its runs
-    /// made it, with the material it left ([`Plan::Keep`]); and makes every
+    /// now: keeps every one, from the first, that the keep holds as linked
+    /// by a run before, with the material it left ([`Plan::Keep`]); and makes every
     /// one after the first that does not again, since each cuts what the ones
-    /// before it left: linking again the passes kept for one as it is now
-    /// ([`Plan::Relink`]), from a run for this machine or for another where
-    /// the machine cannot change them, which their key says, and working out
-    /// the rest ([`Plan::Generate`]). Or, for operation `only`, makes it
+    /// before it left: linking again the passes the keep holds for one as it
+    /// is now ([`Plan::Relink`]), from a run for this machine or for another
+    /// where the machine cannot change them, which their key says, and
+    /// having the rest worked out, each stage of the work asked of the keep
+    /// by its key ([`Plan::Make`]). Or, for operation `only`, makes it
     /// alone, keeps each other that stands in this machine's last run, cut
     /// again into what is before it, and leaves out the rest ([`Plan::Skip`]).
     pub fn plans(
@@ -343,23 +386,43 @@ impl SetupStore {
             }))
         };
         let now_here = now(machine);
-        let make = |i: usize| {
-            let now = now_here.as_deref()?;
-            let found = self
-                .own_first(machine)
-                .into_iter()
-                .find_map(|h| h.passes_for(now, i))?;
-            Some(Plan::Relink(found))
+        let held_in = self.kept_in();
+        // Operation `i` made: its passes linked again where the keep holds
+        // them, else worked out, each stage asked of the keep. `whole`
+        // says whether every operation before it is in the run: one that
+        // clears what is left, cut from material without them, is kept
+        // under no key.
+        let make = |i: usize, whole: bool| {
+            let Some(now) = now_here.as_deref() else {
+                return Plan::Generate;
+            };
+            let Some(stages) = now.stages(i) else {
+                return Plan::Generate;
+            };
+            if let Some(found) = held_in.get::<Planned>(&stages.passes) {
+                return Plan::Relink(found);
+            }
+            if !whole && now.clears_rest(i) {
+                return Plan::Generate;
+            }
+            Plan::Make(Stages {
+                keep: Arc::clone(held_in),
+                world: now.world(),
+                target: stages.target,
+                paths: stages.paths,
+                passes: stages.passes,
+            })
         };
+        let kept_before = |k: usize| (0..k).all(|j| kept.get(j).copied().flatten().is_some());
         (0..count)
             .map(|i| match (only, kept.get(i).copied().flatten()) {
-                (Some(k), _) if i == k => make(i).unwrap_or(Plan::Generate),
+                (Some(k), _) if i == k => make(i, kept_before(k)),
                 // Kept where what is before it is not: cut again, into it.
                 (Some(_), Some(op)) => keep(op, false),
                 (Some(_), None) => Plan::Skip,
                 (None, _) => match whole.get(i) {
-                    Some(op) => keep(op, true),
-                    None => make(i).unwrap_or(Plan::Generate),
+                    Some(op) => keep(op.as_ref(), true),
+                    None => make(i, true),
                 },
             })
             .collect()
@@ -374,3 +437,6 @@ impl SetupStore {
     clippy::float_cmp
 )]
 mod tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+mod tests_kept;
