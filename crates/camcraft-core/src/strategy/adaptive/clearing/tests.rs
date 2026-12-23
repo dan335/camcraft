@@ -221,6 +221,39 @@ fn a_pass_that_meets_the_edge_of_its_room_goes_on_along_it() {
     assert!(1.5 * load < limit);
 }
 
+/// A line that touches one block and then another offers where each begins,
+/// not the first alone: the nearer to the tool is the start, and the line
+/// behind it is what the tool has stood clear along, no further back.
+#[test]
+fn every_stretch_of_stock_along_a_line_offers_its_beginning() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-10.0, 0.0, 50.0, 10.0);
+    let stock = rect(2.0, -R - 2.0, 8.0, 0.4 - R)
+        .union(&rect(22.0, -R - 2.0, 30.0, 0.4 - R))
+        .unwrap();
+    let mut level = clearing(&allowed, &stock, &p);
+    let line = asked_along(&[dvec2(-8.0, 0.0), dvec2(48.0, 0.0)], 0.25 * R);
+    level.curves = vec![Curve::new(line, Side::Right, 0.0)];
+    let mut nearest = |x: f64| level.next_start(Some(dvec2(x, 0.0)), &|_| true).unwrap();
+    let (first, second) = (nearest(0.0), nearest(19.0));
+    assert!((first.at.x - 2.0).abs() < R, "{first:?}");
+    assert!((second.at.x - 22.0).abs() < R, "{second:?}");
+    assert!(second.back.iter().all(|b| b.x > 8.0), "{second:?}");
+    assert!(second.back.len() > 3);
+}
+
+/// A start that cut nothing is known again where the tool stands by it,
+/// touching the same stock; not on the other wall of a channel little wider than
+/// the tool, nor on the other side of a thin ridge.
+#[test]
+fn a_dead_start_hides_only_itself() {
+    let dead = Dead::new(DVec2::ZERO, DVec2::X, Side::Right);
+    let is = |p: DVec2, h: DVec2| dead.is(p, h, Side::Right, R, 0.25 * R);
+    assert!(is(dvec2(0.3, 0.1), dvec2(1.0, 0.1).normalize()));
+    assert!(!is(dvec2(0.0, 0.3), -DVec2::X));
+    assert!(!is(dvec2(0.0, -2.0 * R - 0.2), -DVec2::X));
+}
+
 /// Asking the stock about every place along the lines a level opens with,
 /// before each pass, changes no pass: they are the same to the bit as where
 /// nobody asked.
@@ -259,7 +292,9 @@ fn asking_the_stock_changes_no_pass() {
             level.offer(&points);
             at = points.last().copied().or(at);
             if points.is_empty() {
-                level.dead.push(start.at);
+                level
+                    .dead
+                    .push(Dead::new(start.at, start.heading, start.side));
             }
             out.push(points);
         }
