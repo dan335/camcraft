@@ -326,12 +326,11 @@ const PROBES: u32 = 8;
 /// shapes, so convex. Its upper side, the height the tool rests at, is so
 /// concave over the stretch where there is one, and stays so with the tip's
 /// height, straight along the move, taken away. That holds of a flat mill (a
-/// cylinder), a ball (a half ball under one) and a bullnose (a disc spread by
-/// a ball, under one), and of each grown or shrunk by stock to leave, which is
-/// one of the same ([`EffectiveTool`]). A cone is convex too, but its drop onto
-/// one triangle as worked out is not always the exact one
-/// ([`DropTest::drops_concave`]), and a tool undercut would not be convex: for
-/// those `convex` is false, and every place is dropped at.
+/// cylinder), a ball (a half ball under one), a bullnose (a disc spread by a
+/// ball, under one) and a cone, its flank ending at its rim, and of each grown
+/// or shrunk by stock to leave, which is one of the same ([`EffectiveTool`]). A
+/// tool undercut would not be convex: for one `convex` is false
+/// ([`DropTest::drops_concave`]), and every place is dropped at.
 ///
 /// So with `p` found below `hair` and `s1` above it, the line through the two
 /// carried back is above `g` everywhere before `p`, and is itself below `g(p)`:

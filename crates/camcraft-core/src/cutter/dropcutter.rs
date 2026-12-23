@@ -978,6 +978,10 @@ impl DropTest for Cone {
         s.0
     }
 
+    fn drops_concave(&self) -> bool {
+        true
+    }
+
     /// Level over the tip, the flank's slope beyond it, upright past the full
     /// radius; creased where they meet.
     fn slopes(&self, d: f64) -> (f64, f64) {
@@ -1017,10 +1021,6 @@ impl DropTest for Cutter {
         }
     }
 
-    /// Not a cone's: where the highest contact is at its rim, on an edge, the
-    /// edge's end within reach may round to a hair past it and the contact be
-    /// missed, so one triangle's drop can come out lower than the line
-    /// between its neighbours.
     fn drops_concave(&self) -> bool {
         match self {
             Cutter::Bullnose(t) => t.drops_concave(),

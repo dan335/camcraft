@@ -157,13 +157,10 @@ fn tools() -> Vec<EffectiveTool> {
     out
 }
 
-/// Those of them whose drops are told from others: all but a cone's.
+/// Those of them whose drops are told from others: every one.
 fn concave() -> Vec<EffectiveTool> {
-    let told: Vec<_> = tools()
-        .into_iter()
-        .filter(DropTest::drops_concave)
-        .collect();
-    assert!(told.len() >= 9, "{}", told.len());
+    let told = tools();
+    assert!(told.iter().all(DropTest::drops_concave));
     told
 }
 
