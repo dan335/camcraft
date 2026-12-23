@@ -293,52 +293,87 @@ fn nearest(
 /// The segments of an open line filed by the cells of a grid they reach: in
 /// order of cell, by x, y and z, and in a cell in their order along the line.
 struct Filed {
+    /// The lowest cell the line is in along each axis: the others are counted
+    /// from it, which takes half the room.
+    low: (i64, i64, i64),
     /// Each cell that has any, and where its segments begin among `segments`.
-    cells: Vec<((i64, i64, i64), usize)>,
+    cells: Vec<([u32; 3], usize)>,
     segments: Vec<u32>,
 }
 
 impl Filed {
     /// The segments of the line through `points`, in cells `cell` across.
     fn of(points: &[DVec3], cell: f64) -> Self {
-        let mut reached: Vec<((i64, i64, i64), u32)> = points
-            .par_windows(2)
-            .zip(0..u32::try_from(points.len()).unwrap_or(u32::MAX))
-            .flat_map_iter(|(ends, i)| {
-                let (lo, hi) = match *ends {
-                    [a, b] => (key(a.min(b), cell), key(a.max(b), cell)),
-                    _ => ((0, 0, 0), (-1, -1, -1)),
-                };
-                (lo.0..=hi.0).flat_map(move |x| {
-                    (lo.1..=hi.1).flat_map(move |y| (lo.2..=hi.2).map(move |z| ((x, y, z), i)))
-                })
-            })
-            .collect();
+        let low = points
+            .iter()
+            .map(|&p| key(p, cell))
+            .reduce(|l, k| (l.0.min(k.0), l.1.min(k.1), l.2.min(k.2)))
+            .unwrap_or_default();
+        let count = |v: i64, low: i64| u32::try_from(from_low(v, low)).unwrap_or(0);
+        // The cells the segment `a`-`b` reaches, corner to corner.
+        let reach = |a: DVec3, b: DVec3| {
+            let (lo, hi) = (key(a.min(b), cell), key(a.max(b), cell));
+            [
+                count(lo.0, low.0)..=count(hi.0, low.0),
+                count(lo.1, low.1)..=count(hi.1, low.1),
+                count(lo.2, low.2)..=count(hi.2, low.2),
+            ]
+        };
+        // Counted before they are filled in, so that one table of the very size
+        // is all there is of them.
+        let many = points
+            .par_iter()
+            .zip(points.par_iter().skip(1))
+            .map(|(&a, &b)| reach(a, b).map(Iterator::count).iter().product::<usize>())
+            .sum();
+        let mut reached: Vec<([u32; 3], u32)> = Vec::with_capacity(many);
+        for ((&a, &b), i) in points.iter().zip(points.iter().skip(1)).zip(0..) {
+            let [xs, ys, zs] = reach(a, b);
+            for x in xs {
+                for y in ys.clone() {
+                    reached.extend(zs.clone().map(|z| ([x, y, z], i)));
+                }
+            }
+        }
         reached.par_sort_unstable();
-        let mut cells: Vec<((i64, i64, i64), usize)> = Vec::new();
+        let mut cells: Vec<([u32; 3], usize)> = Vec::new();
         for (at, &(k, _)) in reached.iter().enumerate() {
             if cells.last().is_none_or(|&(last, _)| last != k) {
                 cells.push((k, at));
             }
         }
         Self {
+            low,
             cells,
-            segments: reached.into_iter().map(|(_, i)| i).collect(),
+            segments: reached.iter().map(|&(_, i)| i).collect(),
         }
     }
 
     /// The segments filed in the cells at `x` and `y` from `z0` to `z1`, a cell
     /// after another.
     fn column(&self, (x, y): (i64, i64), (z0, z1): (i64, i64)) -> &[u32] {
-        let from = self.cells.partition_point(|&(k, _)| k < (x, y, z0));
+        let (x, y) = (from_low(x, self.low.0), from_low(y, self.low.1));
+        let (z0, z1) = (from_low(z0, self.low.2), from_low(z1, self.low.2));
+        let place = |k: [u32; 3]| k.map(i64::from);
+        let from = self.cells.partition_point(|&(k, _)| place(k) < [x, y, z0]);
         let own = self.cells.get(from..).unwrap_or_default();
         // A few cells at the most.
-        let past = own.iter().take_while(|&&(k, _)| k <= (x, y, z1)).count();
+        let past = own
+            .iter()
+            .take_while(|&&(k, _)| place(k) <= [x, y, z1])
+            .count();
         let begins = |i: usize| self.cells.get(i).map_or(self.segments.len(), |c| c.1);
         self.segments
             .get(begins(from)..begins(from + past))
             .unwrap_or_default()
     }
+}
+
+/// Cell `v` counted from cell `low`, below nought before it. Those past four
+/// thousand million are counted as one, which files a segment with more others
+/// and loses none.
+fn from_low(v: i64, low: i64) -> i64 {
+    v.saturating_sub(low).min(i64::from(u32::MAX))
 }
 
 #[cfg(test)]
