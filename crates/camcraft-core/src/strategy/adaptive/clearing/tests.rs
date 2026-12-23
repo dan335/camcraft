@@ -248,10 +248,39 @@ fn every_stretch_of_stock_along_a_line_offers_its_beginning() {
 #[test]
 fn a_dead_start_hides_only_itself() {
     let dead = Dead::new(DVec2::ZERO, DVec2::X, Side::Right);
-    let is = |p: DVec2, h: DVec2| dead.is(p, h, Side::Right, R, 0.25 * R);
-    assert!(is(dvec2(0.3, 0.1), dvec2(1.0, 0.1).normalize()));
+    let step = LevelParams::new(&params(), R).shortest;
+    let is = |p: DVec2, h: DVec2| dead.is(p, h, Side::Right, R, step);
+    assert!(is(
+        dvec2(0.6, 0.2) * step,
+        dvec2(1.0, 0.1 * step / R).normalize()
+    ));
+    assert!(!is(dvec2(-1.5, 0.0) * step, DVec2::X));
     assert!(!is(dvec2(0.0, 0.3), -DVec2::X));
     assert!(!is(dvec2(0.0, -2.0 * R - 0.2), -DVec2::X));
+}
+
+/// Where the first place along a line touching stock is a start that cut nothing,
+/// the next place asked along it is a start of its own, though it touches the same
+/// stock.
+#[test]
+fn a_dead_start_hides_no_other_along_its_line() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-20.0, -20.0, 20.0, 20.0);
+    let stock = rect(0.0, -10.0, 10.0, 0.0);
+    let mut level = clearing(&allowed, &stock, &p);
+    // Along the block's upper edge, touching it all the way.
+    let line = asked_along(&[dvec2(1.0, R - 0.1), dvec2(9.0, R - 0.1)], ASKED_RADII * R);
+    level.curves = vec![Curve::new(line, Side::Right, 0.0)];
+    let first = level.next_start(None, &|_| true).unwrap();
+    level
+        .dead
+        .push(Dead::new(first.at, first.heading, first.side));
+    let next = level.next_start(None, &|_| true).unwrap();
+    let apart = next.at.distance(first.at);
+    assert!(
+        apart > p.shortest && apart < 1.01 * ASKED_RADII * R,
+        "{first:?} {next:?}"
+    );
 }
 
 /// Asking the stock about every place along the lines a level opens with,

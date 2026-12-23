@@ -24,14 +24,6 @@ type Read = (Vec<DVec2>, Vec<Option<f64>>, Vec<Option<f64>>);
 // The numbers a level's clearing works with. Where no reason is given, the
 // value was set by trial when it was written, and none is recorded.
 
-/// A place a pass starts nearer than this to one where an earlier started,
-/// in tool radii, touching stock no further than that from what the earlier
-/// touched, is the same start: one that cut nothing, or went round on the spot
-/// there twice, is not started again (decision 0036). Both: in a channel little
-/// wider than the tool, starts on its two walls stand nearly at one place, and
-/// a thin ridge is touched at nearly one place from its two sides.
-const SAME_START_RADII: f64 = 0.25;
-
 /// How many steps of the lattice a way round is looked for on the tool's
 /// radius is across ([`Lattice::way`]): a way the tool's middle has
 /// less room than a step and a half across is not found, and the link lifts.
@@ -40,10 +32,6 @@ const WAY_STEPS: f64 = 6.0;
 /// How far apart, in tool radii, the points are that a line a pass may start
 /// along is asked at: no stretch of stock worth a pass is shorter.
 const ASKED_RADII: f64 = 0.25;
-
-/// How many points of a line on from a start that cut nothing are passed
-/// over though they touch stock: a tool radius of them.
-const DEAD_POINTS: usize = 4;
 
 /// A place is moved up to the stock ([`placed`]) in no more goes than this:
 /// straight at it, one does; at a slant, each leaves one less the slant's
@@ -166,9 +154,6 @@ struct Curve {
     /// The first point not yet found clear of the stock on that side: stock
     /// only ever goes, so those before it stay clear.
     next: usize,
-    /// How many points on from there are passed over though they touch
-    /// stock: those just past a start that cut nothing.
-    skip: usize,
     /// How far off the stock its points may stand from where the tool just
     /// touches it, each placed there before it is asked ([`placed`]): nought
     /// for a line the tool ran along, which is exact.
@@ -186,7 +171,6 @@ impl Curve {
             points,
             side,
             next: 0,
-            skip: 0,
             loose,
             ring,
         }
@@ -209,7 +193,7 @@ impl Curve {
         let around = self.points.len().max(1);
         self.points.rotate_left(first % around);
         self.points.extend(self.points.first().copied());
-        (self.next, self.skip) = (0, 0);
+        self.next = 0;
         self.ring = clear.is_none();
     }
 
@@ -810,7 +794,7 @@ impl<'a> Clearing<'a> {
         (heading, side): (DVec2, Side),
         at: Option<DVec2>,
     ) -> Result<Option<DVec2>, StrategyError> {
-        let near = |p: &DVec2| p.distance(first) < self.p.radius * SAME_START_RADII;
+        let near = |p: &DVec2| p.distance(first) < self.p.shortest;
         if self.orbits.iter().any(near) {
             self.hit(Guard::OrbitsAgain, 1, Some(first));
             self.dead.push(Dead::new(first, heading, side));
@@ -876,7 +860,7 @@ impl<'a> Clearing<'a> {
         let thin = self.p.thin;
         let (reach, least) = ((thin, 3.0 * thin), 2.0 * thin);
         let (radius, target) = (self.p.radius, self.p.target);
-        let same = self.p.radius * SAME_START_RADII;
+        let step = self.p.shortest;
         let dead = &self.dead;
         let (near, allowed) = (self.p.arc, self.allowed);
         let mut best: Option<(f64, Start)> = None;
@@ -938,26 +922,21 @@ impl<'a> Clearing<'a> {
             let mut found = None;
             while curve.next < curve.points.len() {
                 let Some((q, touching)) = asked(curve, curve.next) else {
-                    curve.skip = 0;
                     curve.next += 1;
                     continue;
                 };
                 match touching {
-                    Some(_) if curve.skip > 0 => curve.skip -= 1,
-                    Some(t) if dead.iter().any(|d| d.is(q, t, curve.side, radius, same)) => {
+                    Some(t) if dead.iter().any(|d| d.is(q, t, curve.side, radius, step)) => {
                         let d = from.map_or(0.0, |f| f.distance(q));
                         if nearest_dead.is_none_or(|n| d < n.0) {
                             nearest_dead = Some((d, q));
                         }
-                        // A start that cut nothing: what touches the line
-                        // for a radius on from it is the same stock.
-                        curve.skip = DEAD_POINTS;
                     }
                     Some(t) => {
                         found = Some((q, t));
                         break;
                     }
-                    None => curve.skip = 0,
+                    None => {}
                 }
                 curve.next += 1;
             }
@@ -975,7 +954,7 @@ impl<'a> Clearing<'a> {
                         let Some(since) = clear.take() else {
                             continue;
                         };
-                        if dead.iter().any(|d| d.is(q, t, curve.side, radius, same)) {
+                        if dead.iter().any(|d| d.is(q, t, curve.side, radius, step)) {
                             let d = from.map_or(0.0, |f| f.distance(q));
                             if nearest_dead.is_none_or(|n| d < n.0) {
                                 nearest_dead = Some((d, q));
@@ -1628,11 +1607,10 @@ impl<'a> Clearing<'a> {
             let Some(dir) = (towards - p).try_normalize() else {
                 return;
             };
-            let same = self.p.radius * SAME_START_RADII;
             let dead = self
                 .dead
                 .iter()
-                .any(|d| d.is(p, dir, side, self.p.radius, same));
+                .any(|d| d.is(p, dir, side, self.p.radius, self.p.shortest));
             let d = from.map_or(0.0, |f| f.distance(p));
             if dead {
                 if nearest_dead.is_none_or(|n| d < n.0) {
@@ -1933,7 +1911,7 @@ impl<'a> Clearing<'a> {
         let dead: Vec<Contour> = self
             .dead
             .iter()
-            .filter_map(|d| disc(d.at, self.p.radius * SAME_START_RADII, self.p.arc))
+            .filter_map(|d| disc(d.at, self.p.shortest, self.p.arc))
             .collect();
         let dead = Region::union_of(&dead)?;
         // Where a helix `r` across in radius has room, its centre, and the
@@ -2236,7 +2214,7 @@ impl<'a> Clearing<'a> {
     /// that would cut into other material, which is left to the passes
     /// after, and none where what is there is as wide as the tool somewhere.
     ///
-    /// Where the tool's room leaves no place clear of the material beside the
+    /// Where the tool's room leaves no place clear of the stock beside the
     /// way, the tool comes at it through what it is there to take: from the first
     /// move of the way there that bites ([`Clearing::bites`]), that is part of the
     /// pass, held to the limit as the rest is. So no move of the way to a pass
@@ -3001,13 +2979,19 @@ impl Dead {
         }
     }
 
-    /// Whether a tool of `radius` at `p`, heading along `heading` with the
-    /// stock on `side`, stands where this start did and touches the stock it
-    /// did, both to within `same`.
-    fn is(&self, p: DVec2, heading: DVec2, side: Side, radius: f64, same: f64) -> bool {
+    /// Whether a pass of a tool of `radius` from `p`, heading along `heading`
+    /// with the stock on `side`, is the one that cut nothing from here: it
+    /// begins no further from here than `step`, the shortest step a pass
+    /// takes, and touches stock no further than that from what this touched.
+    /// Both: in a channel little wider than the tool, starts on its two walls
+    /// stand nearly at one place, and a thin ridge is touched at nearly one
+    /// place from its two sides. One further off is a pass of its own, though it
+    /// touches the same stretch of stock: begun where the stretch does, it can
+    /// take all of it, where one begun part way along took too little to keep.
+    fn is(&self, p: DVec2, heading: DVec2, side: Side, radius: f64, step: f64) -> bool {
         let there = Self::new(p, heading, side);
         let touched = |d: &Self| d.at + d.toward * radius;
-        self.at.distance(p) < same && touched(self).distance(touched(&there)) < same
+        self.at.distance(p) < step && touched(self).distance(touched(&there)) < step
     }
 }
 

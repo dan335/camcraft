@@ -53,7 +53,7 @@ guards! {
     /// A pass ended as it turned a full circle on the spot without taking
     /// the load (`Orbit`).
     Orbits = "orbits", true, "a pass ended going round on the spot";
-    /// Of them, the second from within `SAME_START_RADII` of the same start,
+    /// Of them, the second from within the shortest step of the same start,
     /// which is then not started from again.
     OrbitsAgain = "orbits_again", true, "a start was given up after going round on the spot twice";
     /// A pass along material too narrow to load the tool, taken after a pass
