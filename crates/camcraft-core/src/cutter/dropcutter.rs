@@ -811,11 +811,17 @@ impl DropTest for Bullnose {
 /// gives `pz`, the flat-mill answer; with `rho = 0` it gives
 /// `pz - c + sqrt(c^2 - dxy^2)`, the ball answer.
 fn disc_ball_contact(pz: f64, dxy: f64, rho: f64, c: f64) -> Option<f64> {
-    let gap = (dxy - rho).max(0.0);
-    if gap > c {
+    if (dxy - rho).max(0.0) > c {
         return None;
     }
-    Some(pz - c + (c * c - gap * gap).max(0.0).sqrt())
+    Some(disc_ball_tip(pz, dxy, rho, c))
+}
+
+/// [`disc_ball_contact`] of a point known to be within reach, whatever `dxy`
+/// comes out as: a rounding past the reach is at it.
+fn disc_ball_tip(pz: f64, dxy: f64, rho: f64, c: f64) -> f64 {
+    let gap = (dxy - rho).max(0.0).min(c);
+    pz - c + (c * c - gap * gap).max(0.0).sqrt()
 }
 
 /// Tip height at which a bullnose touches the segment `p0 -> p1`.
@@ -837,23 +843,29 @@ fn disc_ball_contact(pz: f64, dxy: f64, rho: f64, c: f64) -> Option<f64> {
 /// Both endpoints are always evaluated, so the linear case `c = 0` lands exactly.
 fn bullnose_edge_contact(p0: DVec3, p1: DVec3, centre: DVec2, rho: f64, c: f64) -> Option<f64> {
     edge_contact(p0, p1, centre, rho + c, |pz, d| {
-        disc_ball_contact(pz, d, rho, c)
+        disc_ball_tip(pz, d, rho, c)
     })
 }
 
 /// Tip height at which a tool touches the segment `p0 -> p1`, for any tool whose
 /// surface height `h` over horizontal distance is convex and increasing out to
-/// `reach`: `contact(pz, d)` is `pz - h(d)`, the tip height touching one point.
+/// `reach`: `tip(pz, d)` is `pz - h(d)`, the tip height touching one point.
 ///
-/// `f(t) = contact(p(t).z, D(t))` is then concave, as for the bullnose, and its
+/// `f(t) = tip(p(t).z, D(t))` is then concave, as for the bullnose, and its
 /// maximum is found the same way: both ends of the feasible interval, and a
 /// fixed-length ternary search between.
+///
+/// `tip` is asked only of points of that interval, all within reach, and gives a
+/// height for each: at an end where the edge leaves the reach, `d` comes out as
+/// often a rounding past `reach` as short of it, and is `reach`. A cone's flank
+/// less steep than the edge is held just there, so an end taken to be out of
+/// reach would lose the edge.
 fn edge_contact(
     p0: DVec3,
     p1: DVec3,
     centre: DVec2,
     reach: f64,
-    contact: impl Fn(f64, f64) -> Option<f64>,
+    tip: impl Fn(f64, f64) -> f64,
 ) -> Option<f64> {
     let e = p1 - p0;
     let a = p0.truncate() - centre;
@@ -882,34 +894,24 @@ fn edge_contact(
         }
     }
 
-    let f = |t: f64| -> Option<f64> {
-        let d = (a + exy * t).length();
-        contact(p0.z + e.z * t, d)
-    };
+    let f = |t: f64| tip(p0.z + e.z * t, (a + exy * t).length());
 
     let mut best: Option<f64> = None;
-    if let Some(v) = f(lo) {
-        raise(&mut best, v);
-    }
-    if let Some(v) = f(hi) {
-        raise(&mut best, v);
-    }
+    raise(&mut best, f(lo));
+    raise(&mut best, f(hi));
 
     // Ternary search for an interior maximum of the concave f.
     let (mut left, mut right) = (lo, hi);
     for _ in 0..EDGE_SEARCH_STEPS {
         let third = (right - left) / 3.0;
         let (m1, m2) = (left + third, right - third);
-        let (v1, v2) = (f(m1), f(m2));
-        match (v1, v2) {
-            (Some(a1), Some(a2)) if a1 < a2 => left = m1,
-            (Some(_), Some(_)) => right = m2,
-            _ => break,
+        if f(m1) < f(m2) {
+            left = m1;
+        } else {
+            right = m2;
         }
     }
-    if let Some(v) = f((left + right) / 2.0) {
-        raise(&mut best, v);
-    }
+    raise(&mut best, f((left + right) / 2.0));
     best
 }
 
@@ -932,7 +934,8 @@ impl DropTest for Cone {
     fn drop_triangle(&self, x: f64, y: f64, tri: &[DVec3; 3]) -> Option<f64> {
         let (tip, k, reach) = (self.tip(), self.rise(), self.max_radius());
         let centre = dvec2(x, y);
-        let contact = |pz: f64, d: f64| (d <= reach).then(|| pz - (d - tip).max(0.0) * k);
+        let held = |pz: f64, d: f64| pz - (d.min(reach) - tip).max(0.0) * k;
+        let contact = |pz: f64, d: f64| (d <= reach).then(|| held(pz, d));
         let mut best: Option<f64> = None;
 
         for v in tri {
@@ -962,7 +965,7 @@ impl DropTest for Cone {
         }
 
         for (p0, p1) in edges(tri) {
-            if let Some(z) = edge_contact(p0, p1, centre, reach, contact) {
+            if let Some(z) = edge_contact(p0, p1, centre, reach, held) {
                 raise(&mut best, z);
             }
         }
@@ -1266,7 +1269,7 @@ fn bullnose_edge_touch(
     c: f64,
 ) -> Option<(f64, f64)> {
     edge_touch(p0, p1, centre, rho + c, |pz, d| {
-        disc_ball_contact(pz, d, rho, c)
+        disc_ball_tip(pz, d, rho, c)
     })
 }
 
@@ -1276,7 +1279,7 @@ fn edge_touch(
     p1: DVec3,
     centre: DVec2,
     reach: f64,
-    contact: impl Fn(f64, f64) -> Option<f64>,
+    tip: impl Fn(f64, f64) -> f64,
 ) -> Option<(f64, f64)> {
     let e = p1 - p0;
     let a = p0.truncate() - centre;
@@ -1305,10 +1308,7 @@ fn edge_touch(
         }
     }
 
-    let f = |t: f64| -> Option<f64> {
-        let d = (a + exy * t).length();
-        contact(p0.z + e.z * t, d)
-    };
+    let f = |t: f64| tip(p0.z + e.z * t, (a + exy * t).length());
 
     let mut best: Option<(f64, f64)> = None;
     let mut keep = |t: f64, v: f64| {
@@ -1316,29 +1316,22 @@ fn edge_touch(
             best = Some((v, t));
         }
     };
-    if let Some(v) = f(lo) {
-        keep(lo, v);
-    }
-    if let Some(v) = f(hi) {
-        keep(hi, v);
-    }
+    keep(lo, f(lo));
+    keep(hi, f(hi));
 
     // Ternary search for an interior maximum of the concave f.
     let (mut left, mut right) = (lo, hi);
     for _ in 0..EDGE_SEARCH_STEPS {
         let third = (right - left) / 3.0;
         let (m1, m2) = (left + third, right - third);
-        let (v1, v2) = (f(m1), f(m2));
-        match (v1, v2) {
-            (Some(a1), Some(a2)) if a1 < a2 => left = m1,
-            (Some(_), Some(_)) => right = m2,
-            _ => break,
+        if f(m1) < f(m2) {
+            left = m1;
+        } else {
+            right = m2;
         }
     }
     let mid = (left + right) / 2.0;
-    if let Some(v) = f(mid) {
-        keep(mid, v);
-    }
+    keep(mid, f(mid));
     best
 }
 
@@ -1350,7 +1343,8 @@ fn edge_touch(
 fn cone_touch(cone: &Cone, x: f64, y: f64, tri: &[DVec3; 3], sink: &mut Touches) {
     let (tip, k, reach) = (cone.tip(), cone.rise(), cone.max_radius());
     let centre = dvec2(x, y);
-    let contact = |pz: f64, d: f64| (d <= reach).then(|| pz - (d - tip).max(0.0) * k);
+    let held = |pz: f64, d: f64| pz - (d.min(reach) - tip).max(0.0) * k;
+    let contact = |pz: f64, d: f64| (d <= reach).then(|| held(pz, d));
 
     for (i, v) in tri.iter().enumerate() {
         if let Some(z) = contact(v.z, (v.truncate() - centre).length()) {
@@ -1379,7 +1373,7 @@ fn cone_touch(cone: &Cone, x: f64, y: f64, tri: &[DVec3; 3], sink: &mut Touches)
     }
 
     for (i, (p0, p1)) in edges(tri).into_iter().enumerate() {
-        if let Some((z, t)) = edge_touch(p0, p1, centre, reach, contact) {
+        if let Some((z, t)) = edge_touch(p0, p1, centre, reach, held) {
             sink.offer(z, || (p0.lerp(p1, t), edge(i)));
         }
     }

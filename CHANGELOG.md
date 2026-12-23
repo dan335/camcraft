@@ -226,6 +226,12 @@ until the tool clears it.
 (`load_shapes`, `load_native`), for programs that held their solids as
 ogeom shapes, is deleted with ogeom.
 
+**A V-bit or a drill point is held up by the edge of a lone triangle.** Over
+a single triangle, or at the open edge of a surface, a cone could be set
+lower than the surface there, where a steep edge ran out from under the
+cutter's rim. On a closed part the triangle beside it held the cutter at the
+right height, so none of the programs camcraft is tested with changes.
+
 ## 0.25.0 — 2026-12-16
 
 **Fields in two fixture cards no longer act as one.** In a setup's Fixtures

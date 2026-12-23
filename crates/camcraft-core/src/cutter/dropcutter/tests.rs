@@ -1,6 +1,7 @@
 use super::*;
 use camcraft_geom::synthetic;
 use proptest::prelude::*;
+use rayon::prelude::*;
 
 const R: f64 = 3.0;
 
@@ -426,4 +427,188 @@ proptest! {
             prop_assert_eq!(dc.drop_at(&tool, x, y), first);
         }
     }
+}
+
+/// Triangle `tri`'s own drop under `tool` at `(x, y)` as its points say it, by
+/// no solve: the highest tip that touches one of many of them, on its edges as
+/// far as the last that a halving finds within the tool's reach, and across
+/// its face. Never above the true one, and near it.
+fn by_points<T: ToolProfile>(tool: &T, (x, y): (f64, f64), tri: &[DVec3; 3]) -> Option<f64> {
+    let c = dvec2(x, y);
+    let mut best: Option<f64> = None;
+    let mut touch = |p: DVec3| {
+        if let Some(h) = tool.height_at((p.truncate() - c).length()) {
+            raise(&mut best, p.z - h);
+        }
+    };
+    for (p0, p1) in edges(tri) {
+        let e = (p1 - p0).truncate();
+        let near = if e.length_squared() > 0.0 {
+            ((c - p0.truncate()).dot(e) / e.length_squared()).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let within = |t: f64| (p0.lerp(p1, t).truncate() - c).length() <= tool.max_radius();
+        if !within(near) {
+            continue;
+        }
+        for end in [0.0, 1.0] {
+            let (mut last, mut out) = (near, end);
+            if within(end) {
+                last = end;
+            } else {
+                for _ in 0..80 {
+                    let m = 0.5 * (last + out);
+                    if within(m) { last = m } else { out = m }
+                }
+            }
+            for i in 0..=16 {
+                let u = f64::from(i) / 16.0;
+                touch(p0.lerp(p1, near + (last - near) * u));
+            }
+        }
+    }
+    for u in 0..=6 {
+        for v in 0..=6 - u {
+            let (u, v) = (f64::from(u) / 6.0, f64::from(v) / 6.0);
+            touch(tri[0] + (tri[1] - tri[0]) * u + (tri[2] - tri[0]) * v);
+        }
+    }
+    best
+}
+
+/// Where an edge still climbs faster than a cone's flank falls away as it leaves
+/// the cutter's reach, it holds the cutter just there. The place is worked out,
+/// and comes out a rounding inside the reach or outside it: here it comes out
+/// outside, and the drop once lost it, resting lower on another edge. Under a
+/// 60 degree V-bit, by 0.04 mm on a triangle of `dish.stl` and by 13.7 mm on
+/// half of an upright side of `ops_3d.step`.
+#[test]
+fn a_cone_is_held_where_a_steep_edge_leaves_its_reach() {
+    let cone = Cone::new(4.0, 0.0, 30f64.to_radians()).unwrap();
+    let of_the_dish = [
+        dvec3(-7.860_627_174_377_441, 2.554_072_618_484_497, 2.0),
+        dvec3(-11.792_623_519_897_461, 3.831_655_740_737_915, 12.0),
+        dvec3(-11.886_536_598_205_566, 3.408_409_357_070_923, 12.0),
+    ];
+    let of_the_side = [
+        dvec3(-30.0, -20.0, 20.0),
+        dvec3(-30.0, 20.0, 0.0),
+        dvec3(-30.0, -20.0, 0.0),
+    ];
+    for (x, y, tri) in [
+        (
+            -7.187_264_257_074_046,
+            -1.355_706_068_548_143_7,
+            of_the_dish,
+        ),
+        (-26.144_732_006_038_428, -6.759_020_104_045_675, of_the_side),
+    ] {
+        let want = by_points(&cone, (x, y), &tri).unwrap();
+        let got = cone.drop_triangle(x, y, &tri).unwrap();
+        assert!((got - want).abs() < 1e-9, "{got}, its points say {want}");
+        let (z, at, _) = cone.touch_triangle(x, y, &tri).unwrap();
+        assert!(z == got && ((at.truncate() - dvec2(x, y)).length() - 4.0).abs() < 1e-9);
+    }
+}
+
+/// The path of a part of the fixtures.
+fn at(name: &str) -> String {
+    format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// The dish, the bowl and a part of pockets, bosses and walls.
+fn parts() -> [(&'static str, TriMesh); 3] {
+    let step = |name: &str| {
+        let (solid, _) = camcraft_import::step::load_step(at(name), 0.05).unwrap();
+        solid.mesh().clone()
+    };
+    let mm = camcraft_import::stl::Units::Millimetres;
+    [
+        (
+            "dish",
+            camcraft_import::stl::load_stl(at("stl/dish.stl"), mm)
+                .unwrap()
+                .0,
+        ),
+        ("bowl", step("step/bowl_01.step")),
+        ("ops-3d", step("step/ops_3d.step")),
+    ]
+}
+
+/// Every shape of cutter, dropped `side` by `side` places over each of three
+/// parts, at places of no pattern: no triangle holds it lower than its own points
+/// say, nor does the part; and where a triangle is said to hold it is a place
+/// within its reach that does.
+fn held_as_its_points_say(side: u32) {
+    let tools: [Cutter; 7] = [
+        Flat::new(3.0).unwrap().into(),
+        Ball::new(3.0).unwrap().into(),
+        Bullnose::new(3.0, 1.0).unwrap().into(),
+        Cone::new(4.0, 0.0, 30f64.to_radians()).unwrap().into(),
+        Cone::new(4.0, 0.5, 45f64.to_radians()).unwrap().into(),
+        Cone::new(2.0, 0.1, 3f64.to_radians()).unwrap().into(),
+        Cone::new(6.0, 0.0, 59f64.to_radians()).unwrap().into(),
+    ];
+    for (name, mesh) in parts() {
+        let dc = DropCutter::new(&mesh);
+        let (lo, hi) = (0..mesh.len())
+            .filter_map(|i| mesh.triangle(i))
+            .flatten()
+            .fold((DVec3::MAX, DVec3::MIN), |(lo, hi), p| {
+                (lo.min(p), hi.max(p))
+            });
+        for tool in &tools {
+            let r = tool.max_radius();
+            (0..side * side).into_par_iter().for_each(|k| {
+                let (i, j) = (f64::from(k % side), f64::from(k / side));
+                // Uneven steps, so that no two places share a line.
+                let u = (i + 0.5 + 0.4 * (17.3 * j).sin()) / f64::from(side);
+                let v = (j + 0.5 + 0.4 * (11.9 * i).sin()) / f64::from(side);
+                let x = lo.x - r + (hi.x - lo.x + 2.0 * r) * u;
+                let y = lo.y - r + (hi.y - lo.y + 2.0 * r) * v;
+                let mut under = Vec::new();
+                let c = dvec2(x, y);
+                dc.candidates_along((c, c), r, f64::MIN, &mut under);
+                let mut highest: Option<f64> = None;
+                for tri in under.iter().filter_map(|&i| dc.triangle(i)) {
+                    let own = tool.drop_triangle(x, y, &tri);
+                    if let Some(p) = by_points(tool, (x, y), &tri) {
+                        raise(&mut highest, p);
+                        assert!(
+                            own.is_some_and(|z| z >= p - 1e-9),
+                            "{name}, {tool:?} at ({x:?}, {y:?}): {own:?}, its points say {p}, of {tri:?}"
+                        );
+                    }
+                    if let Some((z, p, _)) = tool.touch_triangle(x, y, &tri) {
+                        assert_eq!(own, Some(z));
+                        let d = (p.truncate() - c).length();
+                        let h = tool.height_at(d.min(r)).unwrap();
+                        // A round corner stands upright at its rim, where a
+                        // rounding along is a millionth up.
+                        assert!(
+                            d <= r + 1e-9 && (p.z - h - z).abs() < 1e-5,
+                            "{name}, {tool:?} at ({x:?}, {y:?}): {z} at {p:?} of {tri:?}"
+                        );
+                    }
+                }
+                let whole = dc.drop_at(tool, x, y);
+                assert!(
+                    highest.is_none_or(|p| whole.is_some_and(|z| z >= p - 1e-9)),
+                    "{name}, {tool:?} at ({x:?}, {y:?}): {whole:?}, not {highest:?}"
+                );
+            });
+        }
+    }
+}
+
+#[test]
+fn a_drop_is_held_as_a_parts_points_say() {
+    held_as_its_points_say(24);
+}
+
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_drop_is_held_as_a_parts_points_say_everywhere() {
+    held_as_its_points_say(160);
 }
