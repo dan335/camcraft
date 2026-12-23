@@ -367,17 +367,20 @@ The count of
 given the most any point within two turns of it measures.
 
 The figures above were taken before items 13 to 19. With them, on the same
-PC with nothing else running, 12 threads:
+PC at 12 threads, the two builds run by turns seven times each, with one
+small job of one thread running beside them (the mean, and the least and
+the most):
 
 | Job | Before items 13 to 19 | With them |
 |---|---:|---:|
-| bowl-spiral, the 3D Spiral alone | [TO FILL: the coordinator's timing] | [TO FILL: the coordinator's timing] |
-| bowl-spiral, the whole run | [TO FILL: the coordinator's timing] | [TO FILL: the coordinator's timing] |
+| bowl-spiral, the 3D Spiral alone | 25.0 s (24.3 to 25.8) | 13.7 s (13.5 to 14.0) |
+| bowl-spiral, the whole run | 26.9 s (26.1 to 27.5) | 15.5 s (15.4 to 16.2) |
 
 The most memory the run holds at once is where it was, 1,223 MB, in the solve,
 counted in the bytes the program has asked for and not given back. What the
 system reports is more, and differs by 100 MB and over between two runs of one
-program, as the allocator keeps some of what is given back.
+program, as the allocator keeps some of what is given back: in the seven runs
+of the table it was 1,398 to 1,424 MB before and 1,428 to 1,490 MB with them.
 
 ## Not solved
 

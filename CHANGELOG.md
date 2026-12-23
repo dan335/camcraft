@@ -26,7 +26,7 @@ whose passes were kept that it was `relinked`. No program changes.
 
 **The 3D Spiral works out many times faster.** On a 380 mm bowl with a
 6 mm ball at a 0.6 mm stepover it took over twelve minutes to work out and
-now takes [TO FILL: the coordinator's timing], in less memory. The surface the spiral is
+now takes about 14 seconds, in less memory. The surface the spiral is
 laid on used to be sampled a third of a stepover apart everywhere. It is
 now sampled that finely only where the part needs it (along edges, bends
 and the feet of walls) and coarsely over smooth ground, and the turns are
