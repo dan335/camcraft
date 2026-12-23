@@ -252,22 +252,7 @@ fn nearest(
     } else {
         1.0
     };
-    let n = points.len().min(revolutions.len());
-    let mut cells: HashMap<(i64, i64, i64), Vec<u32>> = HashMap::new();
-    for i in 0..n.saturating_sub(1) {
-        let (Some(&a), Some(&b), Ok(id)) = (points.get(i), points.get(i + 1), u32::try_from(i))
-        else {
-            continue;
-        };
-        let (lo, hi) = (key(a.min(b), cell), key(a.max(b), cell));
-        for x in lo.0..=hi.0 {
-            for y in lo.1..=hi.1 {
-                for z in lo.2..=hi.2 {
-                    cells.entry((x, y, z)).or_default().push(id);
-                }
-            }
-        }
-    }
+    let filed = Filed::of(points.get(..revolutions.len()).unwrap_or(points), cell);
     let at = |(&p, &r): (&DVec3, &f64)| -> (f64, Option<usize>) {
         if r.is_nan() {
             return (f64::NAN, None);
@@ -277,23 +262,21 @@ fn nearest(
         let mut best = (f64::INFINITY, None);
         for x in -1..=1 {
             for y in -1..=1 {
-                for z in -1..=1 {
-                    for &s in filed(&cells, (k.0 + x, k.1 + y, k.2 + z)) {
-                        let s = s as usize;
-                        let (Some(&ra), Some(&rb)) = (revolutions.get(s), revolutions.get(s + 1))
-                        else {
-                            continue;
-                        };
-                        if ra.is_nan() || rb.is_nan() || ra.max(rb) < from || ra.min(rb) > to {
-                            continue;
-                        }
-                        let (Some(&a), Some(&b)) = (points.get(s), points.get(s + 1)) else {
-                            continue;
-                        };
-                        let d = closest_point_on_segment(p, a, b).distance(p);
-                        if d < best.0 {
-                            best = (d, Some(s));
-                        }
+                for &s in filed.column((k.0 + x, k.1 + y), (k.2 - 1, k.2 + 1)) {
+                    let s = s as usize;
+                    let (Some(&ra), Some(&rb)) = (revolutions.get(s), revolutions.get(s + 1))
+                    else {
+                        continue;
+                    };
+                    if ra.is_nan() || rb.is_nan() || ra.max(rb) < from || ra.min(rb) > to {
+                        continue;
+                    }
+                    let (Some(&a), Some(&b)) = (points.get(s), points.get(s + 1)) else {
+                        continue;
+                    };
+                    let d = closest_point_on_segment(p, a, b).distance(p);
+                    if d < best.0 {
+                        best = (d, Some(s));
                     }
                 }
             }
@@ -307,7 +290,175 @@ fn nearest(
     of.0.par_iter().zip(of.1).map(at).collect()
 }
 
-/// The segments filed in cell `k` of `cells`; none where it has none.
-fn filed(cells: &HashMap<(i64, i64, i64), Vec<u32>>, k: (i64, i64, i64)) -> &[u32] {
-    cells.get(&k).map_or(&[], Vec::as_slice)
+/// The segments of an open line filed by the cells of a grid they reach: in
+/// order of cell, by x, y and z, and in a cell in their order along the line.
+struct Filed {
+    /// Each cell that has any, and where its segments begin among `segments`.
+    cells: Vec<((i64, i64, i64), usize)>,
+    segments: Vec<u32>,
+}
+
+impl Filed {
+    /// The segments of the line through `points`, in cells `cell` across.
+    fn of(points: &[DVec3], cell: f64) -> Self {
+        let mut reached: Vec<((i64, i64, i64), u32)> = points
+            .par_windows(2)
+            .zip(0..u32::try_from(points.len()).unwrap_or(u32::MAX))
+            .flat_map_iter(|(ends, i)| {
+                let (lo, hi) = match *ends {
+                    [a, b] => (key(a.min(b), cell), key(a.max(b), cell)),
+                    _ => ((0, 0, 0), (-1, -1, -1)),
+                };
+                (lo.0..=hi.0).flat_map(move |x| {
+                    (lo.1..=hi.1).flat_map(move |y| (lo.2..=hi.2).map(move |z| ((x, y, z), i)))
+                })
+            })
+            .collect();
+        reached.par_sort_unstable();
+        let mut cells: Vec<((i64, i64, i64), usize)> = Vec::new();
+        for (at, &(k, _)) in reached.iter().enumerate() {
+            if cells.last().is_none_or(|&(last, _)| last != k) {
+                cells.push((k, at));
+            }
+        }
+        Self {
+            cells,
+            segments: reached.into_iter().map(|(_, i)| i).collect(),
+        }
+    }
+
+    /// The segments filed in the cells at `x` and `y` from `z0` to `z1`, a cell
+    /// after another.
+    fn column(&self, (x, y): (i64, i64), (z0, z1): (i64, i64)) -> &[u32] {
+        let from = self.cells.partition_point(|&(k, _)| k < (x, y, z0));
+        let own = self.cells.get(from..).unwrap_or_default();
+        // A few cells at the most.
+        let past = own.iter().take_while(|&&(k, _)| k <= (x, y, z1)).count();
+        let begins = |i: usize| self.cells.get(i).map_or(self.segments.len(), |c| c.1);
+        self.segments
+            .get(begins(from)..begins(from + past))
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// [`nearest`] as it was, the segments filed in a map of the cells.
+    fn as_it_was(
+        of: Wound<'_>,
+        (points, revolutions): Wound<'_>,
+        before: f64,
+        limit: f64,
+    ) -> Vec<(f64, Option<usize>)> {
+        let mut cells: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
+        for i in 0..points.len().min(revolutions.len()).saturating_sub(1) {
+            let (a, b) = (points[i], points[i + 1]);
+            let (lo, hi) = (key(a.min(b), limit), key(a.max(b), limit));
+            for x in lo.0..=hi.0 {
+                for y in lo.1..=hi.1 {
+                    for z in lo.2..=hi.2 {
+                        cells.entry((x, y, z)).or_default().push(i);
+                    }
+                }
+            }
+        }
+        let at = |(&p, &r): (&DVec3, &f64)| {
+            if r.is_nan() {
+                return (f64::NAN, None);
+            }
+            let k = key(p, limit);
+            let (from, to) = (r - before - ROUND, r - before + ROUND);
+            let mut best = (f64::INFINITY, None);
+            for x in -1..=1 {
+                for y in -1..=1 {
+                    for z in -1..=1 {
+                        for &s in cells
+                            .get(&(k.0 + x, k.1 + y, k.2 + z))
+                            .into_iter()
+                            .flatten()
+                        {
+                            let (ra, rb) = (revolutions[s], revolutions[s + 1]);
+                            if ra.is_nan() || rb.is_nan() || ra.max(rb) < from || ra.min(rb) > to {
+                                continue;
+                            }
+                            let d = closest_point_on_segment(p, points[s], points[s + 1]);
+                            if d.distance(p) < best.0 {
+                                best = (d.distance(p), Some(s));
+                            }
+                        }
+                    }
+                }
+            }
+            if best.0 <= limit {
+                best
+            } else {
+                (f64::INFINITY, None)
+            }
+        };
+        of.0.iter().zip(of.1).map(at).collect()
+    }
+
+    /// The nearest place of a line, and which segment of it that is where two
+    /// are as near, is what a map of the cells gave, to the last bit: on a
+    /// spiral over a hump with breaks, places passed twice and long segments, at
+    /// 1, 8 and 12 threads; and on lines of no segment.
+    #[test]
+    fn the_nearest_is_as_it_was() {
+        let mut points = Vec::new();
+        let mut turns = Vec::new();
+        for i in 0..6000 {
+            let t = f64::from(i) / 97.0;
+            // Every fourth stretch in one long segment.
+            if i % 400 > 300 && i % 400 < 330 {
+                continue;
+            }
+            let (r, a) = (0.8 * t, std::f64::consts::TAU * t);
+            let z = 4.0 * (0.05 * r * a.cos()).sin();
+            // On a coarse grid now and then, so that places fall on the cells'
+            // sides and segments lie on one another.
+            let p = DVec3::new(r * a.cos(), r * a.sin(), z);
+            points.push(if i % 5 == 0 {
+                (p * 2.0).round() / 2.0
+            } else {
+                p
+            });
+            turns.push(if i % 701 == 0 { f64::NAN } else { t });
+            if i % 50 == 0 {
+                points.push(points[points.len() - 1]);
+                turns.push(turns[turns.len() - 1]);
+            }
+        }
+        let moved: Vec<DVec3> = points.iter().map(|p| *p + DVec3::splat(0.03)).collect();
+        let bits = |v: Vec<(f64, Option<usize>)>| -> Vec<(u64, Option<usize>)> {
+            v.into_iter().map(|(d, s)| (d.to_bits(), s)).collect()
+        };
+        let few = points.len() - 3;
+        let mut found = 0;
+        for (of, line, before) in [
+            ((&points[..], &turns[..]), (&points[..], &turns[..]), 1.0),
+            ((&moved, &turns), (&points, &turns), 0.0),
+            // Fewer revolutions than points, and the other way.
+            ((&moved, &turns), (&points, &turns[..few]), 0.0),
+            ((&moved, &turns), (&points[..few], &turns), 1.0),
+            ((&moved, &turns), (&points[..1], &turns), 0.0),
+            ((&moved, &turns), (&points[..0], &turns), 0.0),
+        ] {
+            for limit in [0.5, 2.0] {
+                let want = bits(as_it_was(of, line, before, limit));
+                found += want.iter().filter(|w| w.1.is_some()).count();
+                for threads in [1, 8, 12] {
+                    let pool = rayon::ThreadPoolBuilder::new()
+                        .num_threads(threads)
+                        .build()
+                        .unwrap();
+                    let got = pool.install(|| nearest(of, line, before, limit));
+                    assert!(bits(got) == want, "limit {limit}, {threads} threads");
+                }
+            }
+        }
+        assert!(found > 20_000, "{found}");
+    }
 }
