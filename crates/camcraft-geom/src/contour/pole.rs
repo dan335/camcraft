@@ -322,14 +322,18 @@ impl Indexed {
     /// Whether `p` is inside, by the even-odd rule, as [`Region::contains`]
     /// counts it: from the edges spanning its row, the only ones a line
     /// across from it can cross.
+    ///
+    /// The row is worked out as an edge's are, so it is one the edge is in, a
+    /// rounding under the top of them all included, where it comes out past the
+    /// last.
     pub fn contains(&self, p: DVec2) -> bool {
         let t = (p.y - self.lo.y) / self.cell;
-        #[allow(clippy::cast_precision_loss)]
-        if !(t >= 0.0 && t < self.ny as f64) {
+        if t.is_nan() || t < 0.0 {
             return false;
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let Some(row) = self.rows.get(t.floor() as usize) else {
+        let at = (t.floor() as usize).min(self.rows.len().saturating_sub(1));
+        let Some(row) = self.rows.get(at) else {
             return false;
         };
         let mut inside = false;
@@ -498,5 +502,128 @@ mod tests {
         let r = Region::rectangle(DVec2::ZERO, DVec2::ONE);
         assert!(r.deepest_point(0.0).is_none());
         assert!(r.deepest_point(f64::NAN).is_none());
+    }
+
+    /// Indexed, a region holds the points it holds asked of every edge: with
+    /// edges that are level, that end on a row's line and that cross many, and
+    /// holes, two of them sharing a side; at points on those lines and at the corners, a
+    /// rounding either side of them, and between.
+    #[test]
+    fn indexed_it_holds_the_same_points() {
+        // Kept as given: [`Region::new`] would join holes that share a side.
+        let region = |rings: Vec<Contour>| Region { rings };
+        let ring = |points: &[(f64, f64)]| {
+            Contour::new(points.iter().map(|&(x, y)| DVec2::new(x, y)).collect()).unwrap()
+        };
+        let round = |n: u32, r: f64, x: f64, y: f64| {
+            let at = |i| std::f64::consts::TAU * f64::from(i) / f64::from(n);
+            let p: Vec<_> = (0..n)
+                .map(|i| (x + r * at(i).cos(), y + r * at(i).sin()))
+                .collect();
+            ring(&p)
+        };
+        // Steps up one side and down the other, `by` high each.
+        let steps = |n: u32, wide: f64, by: f64| {
+            let mut p = Vec::new();
+            for i in 0..n {
+                let y = by * f64::from(i);
+                p.push((wide - 0.1 * f64::from(i), y));
+                p.push((wide - 0.1 * f64::from(i), y + by));
+            }
+            for i in (0..n).rev() {
+                let y = by * f64::from(i);
+                p.push((0.1 * f64::from(i), y + by));
+                p.push((0.1 * f64::from(i), y));
+            }
+            ring(&p)
+        };
+        let mut regions = vec![
+            region(vec![round(400, 30.0, 0.3, -0.7), round(50, 9.0, 1.0, 2.0)]),
+            region(vec![ring(&[
+                (0.0, 0.0),
+                (7.0, 0.0),
+                (7.0, 3.0),
+                (0.0, 3.0),
+            ])]),
+            // A spike with its foot a rounding above a level side, and a hole.
+            region(vec![
+                ring(&[(0.0, 0.0), (9.0, 0.0), (9.0, 6.0), (4.0, 1e-9), (0.0, 6.0)]),
+                ring(&[(1.0, 1.0), (1.0, 3.0), (2.0, 3.0), (2.0, 1.0)]),
+            ]),
+            // Tall and narrow, side by side.
+            region(
+                (0..60)
+                    .map(|i| {
+                        let x = 0.5 * f64::from(i);
+                        ring(&[(x, -40.0), (x + 0.3, -40.0), (x + 0.3, 41.5), (x, 41.5)])
+                    })
+                    .collect(),
+            ),
+            region(Vec::new()),
+            // 36 edges in a square of 12, so rows of just 3, and eight holes with
+            // corners and level sides on their lines. From -6, a rounding under
+            // the top comes out in a row past the last.
+            region(
+                std::iter::once((-6.0, -6.0, 12.0, 12.0))
+                    .chain((0..8).map(|i| {
+                        let (across, up) = (f64::from(i % 4), f64::from(i / 4));
+                        (-5.0 + 3.0 * across, -3.0 + 3.0 * up, 1.0, 3.0)
+                    }))
+                    .map(|(x, y, w, h)| ring(&[(x, y), (x + w, y), (x + w, y + h), (x, y + h)]))
+                    .collect(),
+            ),
+        ];
+        for n in 2..40 {
+            for (wide, by) in [(12.0, 1.0), (30.0, 0.75), (9.0, 0.1)] {
+                regions.push(region(vec![steps(n, wide, by)]));
+            }
+        }
+        let (mut on_line, mut inside, mut past) = (0u32, 0u32, 0u32);
+        for region in &regions {
+            let filed = Indexed::of(region);
+            let corners: Vec<DVec2> = region
+                .rings()
+                .iter()
+                .flat_map(Contour::points)
+                .copied()
+                .collect();
+            let mut ys: Vec<f64> = corners.iter().map(|p| p.y).collect();
+            for y in &ys {
+                let t = (y - filed.lo.y) / filed.cell;
+                on_line += u32::from(t > 0.0 && t.fract() == 0.0);
+            }
+            let row = |k: usize| filed.lo.y + filed.cell * f64::from(u32::try_from(k).unwrap());
+            ys.extend((0..=filed.rows.len()).map(row));
+            let mids: Vec<f64> = ys
+                .iter()
+                .zip(ys.iter().skip(1))
+                .map(|(a, b)| 0.5 * (a + b))
+                .collect();
+            ys.extend(ys.clone().iter().flat_map(|y| [y.next_down(), y.next_up()]));
+            ys.extend(mids);
+            ys.sort_by(f64::total_cmp);
+            ys.dedup();
+            let mut xs: Vec<f64> = corners
+                .iter()
+                .step_by(1 + corners.len() / 40)
+                .map(|p| p.x)
+                .collect();
+            xs.extend(xs.clone().iter().map(|x| x + 0.05));
+            for &y in &ys {
+                for &x in &xs {
+                    let p = DVec2::new(x, y);
+                    let want = region.contains(p);
+                    assert_eq!(filed.contains(p), want, "{p:?} of {region:?}");
+                    inside += u32::from(want);
+                    let rows = f64::from(u32::try_from(filed.rows.len()).unwrap());
+                    past += u32::from(want && (y - filed.lo.y) / filed.cell >= rows);
+                }
+            }
+        }
+        // The hard places are among them.
+        assert!(
+            on_line >= 24 && inside > 10_000 && past > 0,
+            "{on_line} {inside} {past}"
+        );
     }
 }
