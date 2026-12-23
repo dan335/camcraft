@@ -26,8 +26,8 @@ type Slot = (u32, [u32; 3]);
 type EdgeTris = HashMap<(u32, u32), u32>;
 
 /// How wide the cells are that vertices are filed in to be made one: no
-/// narrower than the rounding they are made one within, so the 27 cells round
-/// a place hold every vertex that near it, and a thousand times it so that few
+/// narrower than the rounding they are made one within, so a place's cell and
+/// those beside it hold every vertex that near it, and a thousand times it so that few
 /// vertices share a cell; a hundred times and a hundred thousand times post
 /// every held program the same.
 const MERGE_CELL: f64 = ROUNDING * 1e3;
@@ -337,64 +337,27 @@ impl Nodes<'_, '_> {
         }
     }
 
-    /// Vertices within rounding made one, the first kept; a foot of its
-    /// own only with the very same place. Filed in cells [`MERGE_CELL`] across.
+    /// Vertices within rounding made one, the first kept ([`kept`]); a foot of
+    /// its own only with the very same place.
     fn merged(&self, placed: &[Laid], built: &mut Built) -> Merged {
-        let cell = |p: DVec3| {
-            #[allow(clippy::cast_possible_truncation)]
-            let q = |v: f64| (v / MERGE_CELL).floor() as i64;
-            (q(p.x), q(p.y), q(p.z))
-        };
-        let mut cells: HashMap<(i64, i64, i64), Vec<u32>> = HashMap::new();
         let mut out = Merged {
-            to_new: vec![u32::MAX; placed.len()],
+            to_new: Vec::with_capacity(placed.len()),
             points: Vec::new(),
             vertices: Vec::new(),
             class: Vec::new(),
         };
-        for (old, (p, v, c)) in (0u32..).zip(placed) {
-            let (cx, cy, cz) = cell(*p);
-            let mut same = None;
-            'look: for dx in -1..=1 {
-                for dy in -1..=1 {
-                    for dz in -1..=1 {
-                        for &o in cells
-                            .get(&(cx + dx, cy + dy, cz + dz))
-                            .into_iter()
-                            .flatten()
-                        {
-                            let Some((q, w, _)) = placed.get(o as usize) else {
-                                continue;
-                            };
-                            let reach = if self.own_foot(v) || self.own_foot(w) {
-                                0.0
-                            } else {
-                                ROUNDING
-                            };
-                            if q.distance(*p) <= reach {
-                                same = Some(o);
-                                break 'look;
-                            }
-                        }
-                    }
-                }
-            }
-            let new = match same.and_then(|o| out.to_new.get(o as usize).copied()) {
-                Some(n) => {
-                    built.merged += 1;
-                    n
-                }
-                None => {
-                    cells.entry((cx, cy, cz)).or_default().push(old);
-                    out.points.push(*p);
-                    out.vertices.push(*v);
-                    out.class.push(*c);
-                    u32::try_from(out.points.len() - 1).unwrap_or(u32::MAX)
-                }
+        let kept = kept(placed, |v| self.own_foot(v));
+        for ((old, (p, v, c)), first) in (0u32..).zip(placed).zip(kept) {
+            let new = if first == old {
+                out.points.push(*p);
+                out.vertices.push(*v);
+                out.class.push(*c);
+                u32::try_from(out.points.len() - 1).unwrap_or(u32::MAX)
+            } else {
+                built.merged += 1;
+                out.to_new.get(first as usize).copied().unwrap_or(u32::MAX)
             };
-            if let Some(s) = out.to_new.get_mut(old as usize) {
-                *s = new;
-            }
+            out.to_new.push(new);
         }
         out
     }
@@ -459,6 +422,46 @@ impl Nodes<'_, '_> {
         }
         (start, on_edge, flank)
     }
+}
+
+/// For each of `placed` in order, the one it is made one with: the first found
+/// of those kept before it that lie within rounding of it, a vertex that `own`
+/// says is a foot of its own only with the very same place; itself, and it is
+/// kept, where there is none.
+///
+/// Those kept are filed in cells [`MERGE_CELL`] across, looked through by x, y
+/// and z. The cells are far wider than the rounding, so all but a few vertices
+/// have one cell to look in: a cell beside a vertex's own can hold one within
+/// rounding of it only where the vertex moved by that much lies in it. Twice as
+/// much is asked, for what is lost working it out.
+fn kept(placed: &[Laid], own: impl Fn(&Vertex) -> bool) -> Vec<u32> {
+    let cell = |p: DVec3| {
+        #[allow(clippy::cast_possible_truncation)]
+        let q = |v: f64| (v / MERGE_CELL).floor() as i64;
+        (q(p.x), q(p.y), q(p.z))
+    };
+    let mut cells: HashMap<(i64, i64, i64), Vec<u32>> = HashMap::new();
+    let mut out: Vec<u32> = Vec::with_capacity(placed.len());
+    for (old, (p, v, _)) in (0u32..).zip(placed) {
+        let near = DVec3::splat(2.0 * ROUNDING);
+        let (lo, hi) = (cell(*p - near), cell(*p + near));
+        let same = (lo.0..=hi.0)
+            .flat_map(|x| (lo.1..=hi.1).flat_map(move |y| (lo.2..=hi.2).map(move |z| (x, y, z))))
+            .filter_map(|k| cells.get(&k))
+            .flatten()
+            .copied()
+            .find(|&o| {
+                placed.get(o as usize).is_some_and(|(q, w, _)| {
+                    let reach = if own(v) || own(w) { 0.0 } else { ROUNDING };
+                    q.distance(*p) <= reach
+                })
+            });
+        if same.is_none() {
+            cells.entry(cell(*p)).or_default().push(old);
+        }
+        out.push(same.unwrap_or(old));
+    }
+    out
 }
 
 /// The vertices once near ones are made one: each placed vertex's new
@@ -634,5 +637,122 @@ impl ToolSurface {
             built,
             close: lattice.close,
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation
+)]
+mod tests {
+    use super::*;
+
+    /// [`kept`] as it was, every cell round a vertex's own looked in.
+    fn as_it_was(placed: &[Laid], own: impl Fn(&Vertex) -> bool) -> Vec<u32> {
+        let cell = |p: DVec3| {
+            #[allow(clippy::cast_possible_truncation)]
+            let q = |v: f64| (v / MERGE_CELL).floor() as i64;
+            (q(p.x), q(p.y), q(p.z))
+        };
+        let mut cells: HashMap<(i64, i64, i64), Vec<u32>> = HashMap::new();
+        let mut out = Vec::new();
+        for (old, (p, v, _)) in (0u32..).zip(placed) {
+            let (cx, cy, cz) = cell(*p);
+            let mut same = None;
+            'look: for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        for &o in cells
+                            .get(&(cx + dx, cy + dy, cz + dz))
+                            .into_iter()
+                            .flatten()
+                        {
+                            let Some((q, w, _)) = placed.get(o as usize) else {
+                                continue;
+                            };
+                            let reach = if own(v) || own(w) { 0.0 } else { ROUNDING };
+                            if q.distance(*p) <= reach {
+                                same = Some(o);
+                                break 'look;
+                            }
+                        }
+                    }
+                }
+            }
+            if same.is_none() {
+                cells.entry((cx, cy, cz)).or_default().push(old);
+            }
+            out.push(same.unwrap_or(old));
+        }
+        out
+    }
+
+    /// The vertices kept, and which each other is made one with, are those
+    /// found looking in every cell round it: about a cell's sides, edges and
+    /// corners, where those within rounding lie in several cells and more than
+    /// one is near enough, far from nought and near it, with feet of their own
+    /// among them.
+    #[test]
+    fn the_vertices_kept_are_as_they_were() {
+        let mut seed = 11u64;
+        let mut any = |most: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % most
+        };
+        // How far from a cell's side, in roundings: at it, and either side of
+        // one and of two, near which a cell beside begins to be asked.
+        let off = [
+            -2.0, -1.0, -0.999, -0.6, -0.3, 0.0, 0.3, 0.6, 0.999, 1.0, 2.0, 500.0,
+        ];
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [190.0, -57.0, 12.5],
+            [-0.004, 0.31, -8.0],
+            [75.25, 75.25, 75.25],
+        ];
+        let mut placed: Vec<Laid> = Vec::new();
+        for i in 0..40_000u32 {
+            let corner = corners.get(any(4) as usize).unwrap();
+            let p = corner.map(|c: f64| {
+                let side = (c / MERGE_CELL).round() * MERGE_CELL;
+                side + off.get(any(12) as usize).unwrap() * ROUNDING
+            });
+            placed.push((DVec3::from_array(p), Vertex::Node(i), 0));
+        }
+        let own = |v: &Vertex| matches!(*v, Vertex::Node(n) if n % 7 == 3);
+        let cell = |p: DVec3| (p / MERGE_CELL).floor();
+        for count in [0, 1, 300, 3_000, placed.len()] {
+            let placed = placed.get(..count).unwrap();
+            let want = as_it_was(placed, own);
+            assert!(kept(placed, own) == want, "{count} vertices");
+            if count < 40_000 {
+                continue;
+            }
+            // The hard cases are among them: made one across a side, an edge
+            // and a corner, and with a choice of two in different cells.
+            let mut across = [0u32; 4];
+            let mut chosen = 0u32;
+            let first: Vec<usize> = (0..count).filter(|&i| want[i] as usize == i).collect();
+            for (i, &k) in want.iter().enumerate().filter(|&(i, &k)| k as usize != i) {
+                let (p, q) = (placed[i].0, placed[k as usize].0);
+                let d = (cell(p) - cell(q)).abs();
+                across[[d.x, d.y, d.z].iter().filter(|&&d| d > 0.0).count()] += 1;
+                chosen += u32::from(
+                    !own(&placed[i].1)
+                        && first.iter().any(|&o| {
+                            let (r, w, _) = placed[o];
+                            o < i && !own(&w) && r.distance(p) <= ROUNDING && cell(r) != cell(q)
+                        }),
+                );
+            }
+            assert!(
+                across.iter().all(|&n| n > 10) && chosen > 10,
+                "{across:?} {chosen}"
+            );
+        }
     }
 }
