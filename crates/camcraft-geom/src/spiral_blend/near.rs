@@ -327,7 +327,7 @@ impl Filed {
             .map(|(&a, &b)| reach(a, b).map(Iterator::count).iter().product::<usize>())
             .sum();
         let mut reached: Vec<([u32; 3], u32)> = Vec::with_capacity(many);
-        for ((&a, &b), i) in points.iter().zip(points.iter().skip(1)).zip(0..) {
+        for ((&a, &b), i) in points.iter().zip(points.iter().skip(1)).zip(0..u32::MAX) {
             let [xs, ys, zs] = reach(a, b);
             for x in xs {
                 for y in ys.clone() {
