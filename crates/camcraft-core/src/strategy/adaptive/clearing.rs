@@ -2308,6 +2308,15 @@ impl<'a> Clearing<'a> {
                 ways = self.ways_round(&left, r - into, side)?;
             }
             let off = r - into;
+            // In steps no longer than half what is left is thick: gone over by
+            // longer ones, a crumb is too little for the whole of a step to have
+            // bitten, and would be left where it stands. So long, a step over
+            // the middle of the thickest of it takes over half of that thickness
+            // along itself, more than the sliver it is thicker than twice.
+            let half = left
+                .deepest_point(self.p.coarse)
+                .map_or(0.0, |(_, deep)| deep.max(0.0) + self.p.sliver);
+            let step = half.clamp(self.p.sliver, self.p.longest);
             let mut took = false;
             for way in nearest_first(ways, from.unwrap_or(at)) {
                 let mut taken = self.until_in_reach(&material, way)?;
@@ -2340,6 +2349,7 @@ impl<'a> Clearing<'a> {
                     }
                 }
                 // From its first bite to its last, as any pass is.
+                let mut taken = asked_along(&taken, step);
                 let bites = self.bites_along(&taken);
                 let back: Vec<DVec2> = taken.drain(..bites.start).rev().collect();
                 taken.truncate(bites.len());

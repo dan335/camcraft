@@ -702,6 +702,23 @@ fn a_way_along_thin_stock_is_come_to_clear_of_it() {
     }
 }
 
+/// A crumb thick enough to be told of but too small for a whole step over it to
+/// have bitten, as three passes left between them: gone over in steps its own size
+/// it is taken, and nothing is left to tell.
+#[test]
+fn a_crumb_shorter_than_a_step_is_taken() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-20.0, -20.0, 20.0, 20.0);
+    let (wide, high) = (5.0 * p.sliver, 8.0 * p.sliver);
+    // The first step comes in from about a radius off: all of the crumb is less
+    // than it has to take to bite.
+    assert!(wide * high < p.sliver * R);
+    let mut c = clearing(&allowed, &rect(0.0, 0.0, wide, high), &p);
+    c.run(None, Approach::default()).unwrap();
+    assert!(!c.passes.is_empty());
+    assert!(c.leftover.is_none(), "{:?}", c.leftover);
+}
+
 /// A crumb wider than what may be left, but smaller than any way round it cuts
 /// worth a pass along: no way is made of moves none of which bite, the crumb is
 /// gone to once and no more, and it is told, all of it.
