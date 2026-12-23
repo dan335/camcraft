@@ -283,6 +283,48 @@ fn a_dead_start_hides_no_other_along_its_line() {
     );
 }
 
+/// What is kept of what a line's points were found to be changes no start: each
+/// is the same to the bit as where every point is asked again, from the lines a
+/// level opens with to its last pass, some of them come to by a place found by the
+/// stock and some gone round and round.
+#[test]
+fn what_is_kept_of_the_lines_changes_no_start() {
+    let mut p = params();
+    p.optimal_load = 1.5;
+    let p = LevelParams::new(&p, R);
+    let mut starts = 0;
+    for posts in [2, 3] {
+        let (allowed, block) = posts_and_block(posts);
+        let mut c = clearing(&allowed, &block, &p);
+        c.open(None).unwrap();
+        let mut at = None;
+        loop {
+            let kept = c.next_start(at, &|_| true);
+            for curve in &c.curves {
+                for k in &curve.kept {
+                    k.set(Found::Unasked);
+                }
+            }
+            let asked = c.next_start(at, &|_| true);
+            assert_eq!(format!("{kept:?}"), format!("{asked:?}"));
+            let Some(found) = asked else { break };
+            starts += 1;
+            let start = c.comes_to(&found);
+            let points = start.as_ref().map(|s| {
+                let pass = c.pass(&[], s.at, s.heading, s.side, false);
+                pass.unwrap().0
+            });
+            match points {
+                Some(points) if points.len() > 1 => {
+                    at = c.keep(Pass::unread(Arrive::Link, points, Side::Right));
+                }
+                _ => c.dead.push(Dead::new(found.at, found.heading, found.side)),
+            }
+        }
+    }
+    assert!(starts > 40, "{starts}");
+}
+
 /// Asking the stock about every place along the lines a level opens with,
 /// before each pass, changes no pass: they are the same to the bit as where
 /// nobody asked.
@@ -815,20 +857,26 @@ fn a_pass_is_weighed_by_what_it_keeps() {
     assert!(took > p.sliver * R, "{took} mm2");
 }
 
-/// A level between posts, whose corners leave stock the tool only comes to
-/// further on, cleared: its room, its block, and the level.
-fn between_posts(p: &LevelParams, each: impl FnOnce(&Region, Clearing<'_>)) {
-    let posts: Vec<Region> = (0..9)
+/// The room and the block of a level between posts, `n` rows of `n`.
+fn posts_and_block(n: i32) -> (Region, Region) {
+    let posts: Vec<Region> = (0..n * n)
         .map(|k| {
-            let (x, y) = (11.0 * f64::from(k % 3), 11.0 * f64::from(k / 3));
+            let (x, y) = (11.0 * f64::from(k % n), 11.0 * f64::from(k / n));
             rect(x, y, x + 4.0, y + 4.0)
         })
         .collect();
     let posts = Region::union_all(&posts).unwrap();
-    let allowed = rect(-12.0, -12.0, 38.0, 38.0)
+    let wide = 11.0 * f64::from(n);
+    let allowed = rect(-12.0, -12.0, wide + 5.0, wide + 5.0)
         .difference(&posts.offset(R, 1e-3))
         .unwrap();
-    let block = rect(-6.0, -6.0, 32.0, 32.0);
+    (allowed, rect(-6.0, -6.0, wide - 1.0, wide - 1.0))
+}
+
+/// A level between posts, whose corners leave stock the tool only comes to
+/// further on, cleared: its room, its block, and the level.
+fn between_posts(p: &LevelParams, each: impl FnOnce(&Region, Clearing<'_>)) {
+    let (allowed, block) = posts_and_block(3);
     let mut c = clearing(&allowed, &block, p);
     c.run(None, Approach::default()).unwrap();
     assert!(c.passes.len() > 20 && c.helixes.is_empty());

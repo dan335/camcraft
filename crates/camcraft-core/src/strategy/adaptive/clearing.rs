@@ -97,6 +97,9 @@ pub(super) struct Clearing<'a> {
     /// clear of the stock as the level began, and every line it has run
     /// along since.
     curves: Vec<Curve>,
+    /// How many moves had changed the stock when the lines were last asked of
+    /// it: what those since changed is forgotten first ([`Curve::forget`]).
+    asked_after: usize,
     /// The lattice a way round to a start is looked for over, made when one
     /// is first asked for.
     ways: Option<Lattice>,
@@ -161,13 +164,42 @@ struct Curve {
     /// Whether it closes on itself and no place along it has been found clear
     /// of the stock yet.
     ring: bool,
+    /// What each point was last found to be, until the stock by it changes
+    /// ([`Curve::forget`]).
+    kept: Vec<Cell<Found>>,
+    /// The box its points are in.
+    lo: DVec2,
+    hi: DVec2,
+}
+
+/// What the stock was found to be where the tool stands at a point of a line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Found {
+    /// Not asked, or the stock by it has changed since.
+    Unasked,
+    /// There is no place there to touch stock from.
+    Nowhere,
+    /// Stock touches the tool at this place, and a pass from there goes this
+    /// way.
+    Touching(DVec2, DVec2),
+    /// None touches it here to go along, and whether any is by it was not
+    /// asked.
+    Not(DVec2),
+    /// None touches it here to go along, but some is by it.
+    By,
+    /// It stands clear of all stock.
+    Clear,
 }
 
 impl Curve {
     /// The line through `points`, none asked yet.
     fn new(points: Vec<DVec2>, side: Side, loose: f64) -> Self {
         let ring = points.len() > 2 && points.first() == points.last();
+        let far = DVec2::splat(f64::INFINITY);
         Self {
+            kept: vec![Cell::new(Found::Unasked); points.len()],
+            lo: points.iter().copied().fold(far, DVec2::min),
+            hi: points.iter().copied().fold(-far, DVec2::max),
             points,
             side,
             next: 0,
@@ -193,8 +225,39 @@ impl Curve {
         let around = self.points.len().max(1);
         self.points.rotate_left(first % around);
         self.points.extend(self.points.first().copied());
+        // Every point goes on to the same next, but the last, which goes as it
+        // is come to.
+        self.kept.pop();
+        self.kept.rotate_left(first % around);
+        self.kept.push(Cell::new(Found::Unasked));
         self.next = 0;
         self.ring = clear.is_none();
+    }
+
+    /// Forget what was found at its points that `moves`, each a tool of a
+    /// radius from one place to another, may have changed: those from which it
+    /// took stock within `reach`. Not at one clear of all stock, as stock only
+    /// ever goes, if it is a place and not to be found by the stock.
+    fn forget(&self, moves: &[(DVec2, DVec2, f64)], (lo, hi): (DVec2, DVec2), reach: f64) {
+        // A point the stock places is moved by as much as the line is loose, and
+        // looks for stock twice as far.
+        let reach = reach + 3.0 * self.loose;
+        let far = DVec2::splat(reach);
+        if (self.hi + far).cmplt(lo).any() || (self.lo - far).cmpgt(hi).any() {
+            return;
+        }
+        for (p, kept) in self.points.iter().zip(&self.kept) {
+            if kept.get() == Found::Unasked || (kept.get() == Found::Clear && self.loose <= 0.0) {
+                continue;
+            }
+            if moves.iter().any(|&(a, b, r)| {
+                let way = b - a;
+                let t = (*p - a).dot(way) / way.length_squared().max(f64::MIN_POSITIVE);
+                p.distance(a + way * t.clamp(0.0, 1.0)) <= r + reach
+            }) {
+                kept.set(Found::Unasked);
+            }
+        }
     }
 
     /// Which way the line goes at point `k`: on to the next, or for the
@@ -392,6 +455,7 @@ impl<'a> Clearing<'a> {
             stock,
             sure: None,
             curves: Vec::new(),
+            asked_after: 0,
             ways: None,
             passes: Vec::new(),
             helixes: Vec::new(),
@@ -846,7 +910,8 @@ impl<'a> Clearing<'a> {
     /// ([`LevelStock::touching`]); only where `only` says. A point of a line
     /// the regions gave is moved up to the stock before it is asked
     /// ([`placed`]). Each line is asked point by point from where it was last
-    /// found touching to its end. `None` where no line touches any.
+    /// found touching to its end, and what was found at a point is kept until a move
+    /// takes stock within what it was asked of. `None` where no line touches any.
     ///
     /// Beginnings, not just anywhere along an edge: a pass started part way
     /// along runs into whatever ends the edge behind it, a wall or the part,
@@ -863,13 +928,24 @@ impl<'a> Clearing<'a> {
         let step = self.p.shortest;
         let dead = &self.dead;
         let (near, allowed) = (self.p.arc, self.allowed);
+        // What the moves since the lines were last asked may have changed there:
+        // all a point asks of the stock is within so far of it, a little over for
+        // the rounding.
+        let within = radius + 2.0 * reach.1;
+        let (lo, hi, moves) = self.stock.swept_since(self.asked_after);
+        self.asked_after = self.stock.swept_so_far();
+        if !moves.is_empty() {
+            for curve in &self.curves {
+                curve.forget(&moves, (lo, hi), within);
+            }
+        }
         let mut best: Option<(f64, Start)> = None;
         // The nearest start passed over as a dead one's, to count where it
         // changed the answer: it changes nothing found.
         let mut nearest_dead: Option<(f64, DVec2)> = None;
         // Where the tool touches a line at its point `k`, and which way a pass
         // goes from there, where stock touches it.
-        let asked = |curve: &Curve, k: usize| {
+        let ask = |curve: &Curve, k: usize| {
             let q = *curve.points.get(k)?;
             let heading = curve.heading(k);
             // A line of the regions says only where a place may be: the
@@ -907,33 +983,61 @@ impl<'a> Clearing<'a> {
             });
             Some((q, touching))
         };
+        // It is kept until a move changes the stock it was asked of.
+        let kept = |curve: &Curve, k: usize| curve.kept.get(k).map_or(Found::Unasked, Cell::get);
+        let keep = |curve: &Curve, k: usize, found: Found| {
+            if let Some(kept) = curve.kept.get(k) {
+                kept.set(found);
+            }
+        };
+        let touching = |curve: &Curve, k: usize| {
+            if kept(curve, k) == Found::Unasked {
+                keep(
+                    curve,
+                    k,
+                    match ask(curve, k) {
+                        None => Found::Nowhere,
+                        Some((q, None)) => Found::Not(q),
+                        Some((q, Some(t))) => Found::Touching(q, t),
+                    },
+                );
+            }
+            match kept(curve, k) {
+                Found::Touching(q, t) => Some((q, t)),
+                _ => None,
+            }
+        };
         // Clear is with no stock thicker than a film by it: a corner of the
         // stock, which the tool goes round touching a point, has too little of
         // it near the tool's edge to head along, and is no place where the
         // stock ends.
         let far = radius + reach.1;
-        let off = |q: DVec2| stock.arcs(q, far, None).angle() * radius < least;
+        let clear_of = |curve: &Curve, k: usize| {
+            if touching(curve, k).is_some() {
+                return false;
+            }
+            if let Found::Not(q) = kept(curve, k) {
+                let off = stock.arcs(q, far, None).angle() * radius < least;
+                keep(curve, k, if off { Found::Clear } else { Found::By });
+            }
+            kept(curve, k) != Found::By
+        };
         for curve in &mut self.curves {
             if curve.ring {
-                let clear = (0..curve.points.len())
-                    .find(|&k| asked(curve, k).is_none_or(|(q, t)| t.is_none() && off(q)));
+                let clear = (0..curve.points.len()).find(|&k| clear_of(curve, k));
                 curve.open(clear, from);
             }
             let mut found = None;
             while curve.next < curve.points.len() {
-                let Some((q, touching)) = asked(curve, curve.next) else {
-                    curve.next += 1;
-                    continue;
-                };
-                match touching {
-                    Some(t) if dead.iter().any(|d| d.is(q, t, curve.side, radius, step)) => {
+                match touching(curve, curve.next) {
+                    Some((q, t)) if dead.iter().any(|d| d.is(q, t, curve.side, radius, step)) => {
                         let d = from.map_or(0.0, |f| f.distance(q));
                         if nearest_dead.is_none_or(|n| d < n.0) {
                             nearest_dead = Some((d, q));
                         }
                     }
-                    Some(t) => {
-                        found = Some((q, t));
+                    Some(start) => {
+                        found = Some(start);
                         break;
                     }
                     None => {}
@@ -949,8 +1053,8 @@ impl<'a> Clearing<'a> {
             let mut begins = vec![(q, t, 0, curve.next)];
             let mut clear = None;
             for k in curve.next + 1..curve.points.len() {
-                match asked(curve, k) {
-                    Some((q, Some(t))) => {
+                match touching(curve, k) {
+                    Some((q, t)) => {
                         let Some(since) = clear.take() else {
                             continue;
                         };
@@ -963,8 +1067,8 @@ impl<'a> Clearing<'a> {
                             begins.push((q, t, since, k));
                         }
                     }
-                    Some((q, None)) if clear.is_none() && !off(q) => {}
-                    _ => clear = clear.or(Some(k)),
+                    None if clear.is_none() && !clear_of(curve, k) => {}
+                    None => clear = clear.or(Some(k)),
                 }
             }
             for (q, t, since, k) in begins {

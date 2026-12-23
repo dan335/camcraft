@@ -856,6 +856,18 @@ impl LevelStock {
         self.moves.len()
     }
 
+    /// Each move past the first `k` that has changed the stock, from where to
+    /// where and of how wide a tool, and the box they are all in.
+    pub(super) fn swept_since(&self, k: usize) -> (DVec2, DVec2, Vec<(DVec2, DVec2, f64)>) {
+        let moves = self.moves.get(k..).unwrap_or(&self.moves);
+        let far = DVec2::splat(f64::INFINITY);
+        let (lo, hi) = moves.iter().fold((far, -far), |(lo, hi), m| {
+            let r = DVec2::splat(m.r);
+            (lo.min(m.a.min(m.b) - r), hi.max(m.a.max(m.b) + r))
+        });
+        (lo, hi, moves.iter().map(|m| (m.a, m.b, m.r)).collect())
+    }
+
     /// Put the stock back to how it stood after its first `k` moves, no fewer
     /// than when it was last held ([`LevelStock::hold`]): every question it is
     /// asked is answered as if the moves since had never been swept.
