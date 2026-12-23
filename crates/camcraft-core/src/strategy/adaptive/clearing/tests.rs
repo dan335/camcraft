@@ -312,7 +312,9 @@ fn asking_the_stock_changes_no_pass() {
                     for toward in [DVec2::X, DVec2::Y] {
                         placed(&level.stock, q, toward, R, (p.arc, R));
                     }
-                    level.stock.touching(q, R, (p.thin, 3.0 * p.thin), p.thin);
+                    level
+                        .stock
+                        .touching(q, R, (p.sliver, 3.0 * p.sliver), p.sliver);
                 }
             }
             let (points, _, _) = level
@@ -420,7 +422,7 @@ fn finds_its_way_out(after: &[DVec2]) {
         p.stay_down_clearance = clearance;
         p.stay_down = 80.0;
         let level = LevelParams::new(&p, R);
-        let (off, keep) = (R - level.thin, R - level.thin + clearance);
+        let (off, keep) = (R - level.sliver, R - level.sliver + clearance);
         let mut c = clearing(&allowed, &block, &level);
         let pass = asked_along(&[&[mouth, CHANNEL_END], after].concat(), 0.6);
         let end = *pass.last().unwrap();
@@ -447,7 +449,7 @@ fn finds_its_way_out(after: &[DVec2]) {
         // may elsewhere: no deeper than it starts.
         if after.is_empty() {
             let on: Vec<DVec2> = pass.iter().rev().copied().collect();
-            let ahead = (end - pass[pass.len() - 2]).normalize() * (2.0 * level.thin);
+            let ahead = (end - pass[pass.len() - 2]).normalize() * (2.0 * level.sliver);
             assert!(c.stock.nearest(end + ahead, end + ahead, R, 0.0) < off);
             let there = c.stay_route(to, end + ahead, (&[], &on)).unwrap();
             assert!(there.is_some());
@@ -521,7 +523,7 @@ fn the_tool_comes_back_the_way_it_went_where_every_other_way_is_too_long() {
     assert!(length <= 30.0, "{length}: {way:?}");
     for leg in way.windows(2) {
         let near = c.stock.nearest(leg[0], leg[1], R, 0.0);
-        assert!(near >= R - p.thin - 1e-9, "{leg:?} by {near}");
+        assert!(near >= R - p.sliver - 1e-9, "{leg:?} by {near}");
     }
 }
 
@@ -574,7 +576,7 @@ fn a_pass_keeps_the_move_that_takes_the_last_of_the_stock_between_its_ends() {
         let left = strip.difference(&swept).unwrap().area();
         let told = level.stock().unwrap().area();
         assert!(
-            left <= told + p.thin * p.longest,
+            left <= told + p.sliver * p.longest,
             "{long} long: {left} mm2 left, {told} told"
         );
     }
@@ -738,7 +740,9 @@ fn a_way_along_thin_stock_is_come_to_clear_of_it() {
 fn a_crumb_shorter_than_a_step_is_taken() {
     let p = LevelParams::new(&params(), R);
     let allowed = rect(-20.0, -20.0, 20.0, 20.0);
-    let (wide, high) = (5.0 * p.sliver, 8.0 * p.sliver);
+    // A level counts what is left by a sliver, and what it draws to, on each side.
+    let least = p.sliver + p.coarse;
+    let (wide, high) = (3.5 * least, 6.0 * least);
     // The first step comes in from about a radius off: all of the crumb is less
     // than it has to take to bite.
     assert!(wide * high < p.sliver * R);
@@ -755,7 +759,7 @@ fn a_crumb_shorter_than_a_step_is_taken() {
 fn a_crumb_no_way_round_bites_is_left_once_and_told() {
     let p = LevelParams::new(&params(), R);
     let allowed = rect(-20.0, -20.0, 20.0, 20.0);
-    let side = 4.0 * p.sliver;
+    let side = 3.0 * (p.sliver + p.coarse);
     let crumb = rect(0.0, 0.0, side, side);
     let cut = clear_level(-6.0, &allowed, &crumb, &p).unwrap();
     assert!(cut.passes.is_empty(), "{:?}", cut.passes);

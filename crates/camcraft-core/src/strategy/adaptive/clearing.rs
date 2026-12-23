@@ -857,7 +857,7 @@ impl<'a> Clearing<'a> {
         // Stock worth a pass: thicker than twice the sliver, so standing
         // both one sliver and three outside the tool's edge, over at least
         // as much of its length.
-        let thin = self.p.thin;
+        let thin = self.p.sliver;
         let (reach, least) = ((thin, 3.0 * thin), 2.0 * thin);
         let (radius, target) = (self.p.radius, self.p.target);
         let step = self.p.shortest;
@@ -1710,7 +1710,7 @@ impl<'a> Clearing<'a> {
         // it comes no deeper than it starts. Between, it keeps the clearance
         // off it too (decision 0066). Why a leg is refused, the first test it
         // fails.
-        let off = self.p.radius - self.p.thin;
+        let off = self.p.radius - self.p.sliver;
         let keep = off + self.p.stay_down_clearance;
         let reach = 2.0 * keep;
         let own = |e: DVec2| self.stock.nearest(e, e, reach, 0.0);
@@ -1859,7 +1859,7 @@ impl<'a> Clearing<'a> {
         longest: f64,
         (off, keep): (f64, f64),
     ) -> Result<bool, StrategyError> {
-        let thin = self.p.thin;
+        let thin = self.p.sliver;
         // All a way may come to, and as far past as a link looks.
         let half = 0.5 * longest.max(from.distance(to)) + 2.0 * keep + 4.0 * thin;
         let mid = 0.5 * (from + to);

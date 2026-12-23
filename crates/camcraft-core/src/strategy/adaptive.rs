@@ -2069,14 +2069,12 @@ struct LevelParams {
     /// Longest and shortest step.
     longest: f64,
     shortest: f64,
-    /// Material narrower than twice this is not worth a pass: half the
+    /// Stock narrower than twice this is not worth a pass: half the
     /// tolerance, so a wall is never left more than the tolerance past its
     /// stock to leave, at any level. Left thicker, a level below, where
-    /// there is material in front of it, runs the wall exactly and the shank
+    /// there is stock in front of it, runs the wall exactly and the shank
     /// above the flutes rubs what the level above left.
     sliver: f64,
-    /// That, of the stock asked exactly: half the tolerance.
-    thin: f64,
     /// Arc tolerance for the regions derived from the model.
     arc: f64,
     /// How far a region drawn from the stock may be from it.
@@ -2147,9 +2145,6 @@ const MOST_RADIUS_CELLS: f64 = 256.0;
 /// half of that, 0.00127 mm, a point by up to that times the square root of
 /// two, 0.0018 mm. A post made to write fewer decimals rounds further.
 pub(super) const POSTED: f64 = 0.0018;
-/// Stock narrower than twice this many cells is not worth a pass: a row of
-/// single cells, which a cut can leave along its edge, is not stock to cut.
-const SLIVER_CELLS: f64 = 0.6;
 /// Moves are read together for the width they take along themselves up to
 /// this many cells' length.
 const JOINED_CELLS: f64 = 4.0;
@@ -2281,8 +2276,7 @@ impl LevelParams {
             shortest: (radius * SHORTEST_RADII)
                 .max(p.tolerance * SHORTEST_TOLERANCES)
                 .min(radius * LONGEST_RADII),
-            sliver: (p.tolerance * SLIVER_TOLERANCES).max(SLIVER_CELLS * pitch),
-            thin: p.tolerance * SLIVER_TOLERANCES,
+            sliver: p.tolerance * SLIVER_TOLERANCES,
             arc: p.tolerance * ARC_TOLERANCES,
             trace: p.tolerance * ARC_TOLERANCES,
             swept_arc: p.tolerance * SWEPT_ARC_TOLERANCES,
