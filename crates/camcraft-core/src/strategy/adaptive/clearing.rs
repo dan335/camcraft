@@ -2236,6 +2236,14 @@ impl<'a> Clearing<'a> {
     /// that would cut into other material, which is left to the passes
     /// after, and none where what is there is as wide as the tool somewhere.
     ///
+    /// Where the tool's room leaves no place clear of the material beside the
+    /// way, the tool comes at it through what it is there to take: from the first
+    /// move of the way there that bites ([`Clearing::bites`]), that is part of the
+    /// pass, held to the limit as the rest is. So no move of the way to a pass
+    /// here takes more than a sliver's width over its length, as to any, and the
+    /// tool starts with no more stock under it than that over so much of the way
+    /// there as it still covers.
+    ///
     /// What is worth a pass is judged as the level judges it
     /// ([`Clearing::situation`]), on the material as it stands, shrunk once:
     /// shrunk again, a strip the level counts worth a pass was nothing here,
@@ -2357,7 +2365,7 @@ impl<'a> Clearing<'a> {
                 }
                 let pass = out.last().or_else(|| self.passes.last());
                 let pass = pass.map_or_else(Vec::new, been_along);
-                let arrive = match (from, taken.first()) {
+                let mut arrive = match (from, taken.first()) {
                     (Some(from), Some(&b)) => self
                         .stay_route(from, b, (&pass, &back))?
                         .map_or(Arrive::Link, |via| Arrive::Stay { via }),
@@ -2372,6 +2380,32 @@ impl<'a> Clearing<'a> {
                     if down.is_none() {
                         self.hit(Guard::NoWayDown, 1, Some(a));
                         continue;
+                    }
+                }
+                // What of the way there bites is cut as the pass is, not gone
+                // through: where no place beside the way is clear of the stock,
+                // it is come to through what it is there to take.
+                if let Some(&first) = taken.first() {
+                    let there = way_there(&arrive, from, down, first);
+                    let there = asked_along(&there, self.p.longest);
+                    let bites = self.bites_along(&there);
+                    if !bites.is_empty() {
+                        let mut whole = there.get(bites.start..).unwrap_or(&[]).to_vec();
+                        whole.extend(taken.iter().skip(1));
+                        if self.within_limit_along(&whole) < whole.len() {
+                            self.hit(Guard::SmallOverLimit, 1, Some(first));
+                            continue;
+                        }
+                        taken = whole;
+                        if let Arrive::Stay { via } = &mut arrive {
+                            let gone = polyline_length(there.get(..=bites.start).unwrap_or(&[]));
+                            let mut along = 0.0;
+                            let mut last = from;
+                            via.retain(|&v| {
+                                along += last.replace(v).map_or(0.0, |l| l.distance(v));
+                                along < gone - 1e-9
+                            });
+                        }
                     }
                 }
                 if let Some(&first) = taken.first() {

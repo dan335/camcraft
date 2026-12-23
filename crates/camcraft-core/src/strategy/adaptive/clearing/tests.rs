@@ -667,6 +667,59 @@ fn a_strip_with_nowhere_to_come_down_by_it_is_left() {
     assert!(cut.leftover.is_some());
 }
 
+/// A way along thin stock is begun where the tool stands as clear of it as any
+/// pass is: with no more of it under the tool than a sliver's width over the tool's
+/// radius, and come to by no move that takes more than a sliver's width over its
+/// length; also where the room is so narrow that there is no place clear of the
+/// stock beside the way, and the tool can only come at it along the room.
+#[test]
+fn a_way_along_thin_stock_is_come_to_clear_of_it() {
+    let p = LevelParams::new(&params(), R);
+    for wide in [0.05, 0.3, 1.0, 8.0] {
+        let allowed = rect(-20.0, 0.0, 20.0, wide);
+        let strip = rect(-2.0, R - 0.5, 2.0, R + 0.2);
+        let mut c = clearing(&allowed, &strip, &p);
+        let mut stock = level_stock(&strip, &allowed, &p).unwrap();
+        let mut at = Some(dvec2(-15.0, 0.02));
+        let passes = c.take_small(dvec2(0.0, R - 0.2), at, Side::Right).unwrap();
+        assert!(!passes.is_empty(), "{wide}");
+        for pass in passes {
+            let first = pass.points[0];
+            let way = way_there(&pass.arrive, at, pass.down, first);
+            for leg in asked_along(&way, p.longest).windows(2) {
+                let took = stock.area_along(leg[0], leg[1], R, p.longest);
+                let most = p.sliver * leg[0].distance(leg[1]);
+                assert!(took <= most, "{wide}: {leg:?} took {took}");
+            }
+            let tool = Region::around_polylines(&[vec![first, first + DVec2::X * 1e-6]], R, 1e-4);
+            let under = stock.region(1e-4).unwrap().intersection(&tool).unwrap();
+            assert!(under.area() <= p.sliver * R, "{wide}: {}", under.area());
+            for leg in way.windows(2).chain(pass.points.windows(2)) {
+                stock.sweep(leg[0], leg[1], R);
+            }
+            at = pass.points.last().copied();
+        }
+    }
+}
+
+/// A crumb wider than what may be left, but smaller than any way round it cuts
+/// worth a pass along: no way is made of moves none of which bite, the crumb is
+/// gone to once and no more, and it is told, all of it.
+#[test]
+fn a_crumb_no_way_round_bites_is_left_once_and_told() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-20.0, -20.0, 20.0, 20.0);
+    let side = 4.0 * p.sliver;
+    let crumb = rect(0.0, 0.0, side, side);
+    let cut = clear_level(-6.0, &allowed, &crumb, &p).unwrap();
+    assert!(cut.passes.is_empty(), "{:?}", cut.passes);
+    assert_eq!(cut.guards.count(Guard::NarrowLeft), 1);
+    assert!(cut.guards.count(Guard::SmallTakesNone) >= 1);
+    let left = cut.leftover.unwrap();
+    assert_eq!(left.why, LeftWhy::NoWayAlong);
+    assert!(left.width > 2.0 * p.sliver, "{left:?}");
+}
+
 /// A strip that thins to a film: the pass along it ends where it only rubs
 /// that, and keeps every move that took the strip itself, the last of them too.
 #[test]
