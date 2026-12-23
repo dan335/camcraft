@@ -27,9 +27,9 @@ type EdgeTris = HashMap<(u32, u32), u32>;
 
 /// How wide the cells are that vertices are filed in to be made one: no
 /// narrower than the rounding they are made one within, so a place's cell and
-/// those beside it hold every vertex that near it, and a thousand times it so that few
-/// vertices share a cell; a hundred times and a hundred thousand times post
-/// every held program the same.
+/// those beside it hold every vertex that near it, and a thousand times it so
+/// that few vertices share a cell; a hundred times and a hundred thousand
+/// times post every held program the same.
 const MERGE_CELL: f64 = ROUNDING * 1e3;
 
 /// How many lattice triangles, or polygons, a thread takes at a time: fixed,

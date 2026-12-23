@@ -26,7 +26,7 @@ whose passes were kept that it was `relinked`. No program changes.
 
 **The 3D Spiral works out many times faster.** On a 380 mm bowl with a
 6 mm ball at a 0.6 mm stepover it took over twelve minutes to work out and
-now takes about half a minute, in less memory. The surface the spiral is
+now takes [TO FILL: the coordinator's timing], in less memory. The surface the spiral is
 laid on used to be sampled a third of a stepover apart everywhere. It is
 now sampled that finely only where the part needs it (along edges, bends
 and the feet of walls) and coarsely over smooth ground, and the turns are
@@ -34,6 +34,13 @@ found in one pass and then fitted to the spiral as measured. Every point
 cut is still placed on the part exactly and every move still passes the
 same checks. A Grain finish's steep rings, which are 3D Spirals, are
 faster the same way.
+
+**Placing a tool on the part and cutting the stock take less work.** To
+rest a tool on the part, only the triangles that could hold it are now
+looked at, and moves that cut the stock one after another are cut together
+on every thread where nothing needs to see the stock between them. This
+helps any operation that uses them, the 3D Spiral most. No program
+changes.
 
 **The 3D Spiral's stepover is held on the path it cuts.** The distance
 between turns used to be measured on the spiral before it was placed on the
@@ -231,6 +238,13 @@ a single triangle, or at the open edge of a surface, a cone could be set
 lower than the surface there, where a steep edge ran out from under the
 cutter's rim. On a closed part the triangle beside it held the cutter at the
 right height, so none of the programs camcraft is tested with changes.
+
+**A place just inside an area's topmost edge is no longer taken as
+outside.** The index that operations ask whether a place is inside an area,
+Adaptive clearing most of all, could call a place outside if it lay less
+than a rounding (about a millionth of a millionth of a millimetre) under
+the area's highest point. None of the programs camcraft is tested with
+changes.
 
 ## 0.25.0 — 2026-12-16
 
