@@ -709,22 +709,27 @@ fn a_level_counts_as_cut_only_what_its_passes_cut() {
         let mut cut = level_stock(block, c.allowed, &p).unwrap();
         let mut at = None;
         for pass in &c.passes {
-            cut.sweep(pass.points[0], pass.points[0], R);
-            for way in [
-                &way_there(&pass.arrive, at, None, pass.points[0]),
-                &pass.points,
-            ] {
-                for leg in way.windows(2) {
-                    cut.sweep(leg[0], leg[1], R);
-                }
+            // Where it came down beside its start is its first point, and
+            // where it steps off its end its last: neither is the pass.
+            let lifted = !matches!(pass.arrive, Arrive::Stay { .. });
+            let down = pass.down.filter(|_| lifted);
+            let skip = usize::from(down.is_some_and(|d| d == pass.points[0]));
+            let up = usize::from(pass.up.is_some() && pass.points.last().copied() == pass.up);
+            let points = &pass.points[skip..pass.points.len() - up];
+            for leg in way_there(&pass.arrive, at, down, points[0]).windows(2) {
+                cut.sweep(leg[0], leg[1], R);
             }
-            at = pass.points.last().copied();
+            cut.sweep(points[0], points[0], R);
+            for leg in points.windows(2) {
+                cut.sweep(leg[0], leg[1], R);
+            }
+            at = points.last().copied();
         }
-        // Traced finely: how the outline of either is drawn turns on what the
-        // moves were cut up into.
-        let (told, left) = (c.stock.region(1e-6).unwrap(), cut.region(1e-6).unwrap());
+        assert_eq!(c.stock.cells(), cut.cells());
+        // The same moves in the same order: the same outline, to the bit.
+        let (told, left) = (c.stock().unwrap(), cut.region(p.trace).unwrap());
         let apart = told.difference(&left).unwrap().area() + left.difference(&told).unwrap().area();
-        assert!(apart < 1e-3, "{apart} mm2 apart");
+        assert!(apart <= 0.0, "{apart} mm2 apart");
     });
 }
 
