@@ -48,25 +48,26 @@ impl Operation {
     /// leaves the key, and what is kept under it, as they were.
     ///
     /// Every setting is named here, so one added to an operation has to be
-    /// given the stage it first reaches. Order, reverse, smoothing and feed
+    /// given the stage it first reaches. Order, reverse and feed
     /// optimization first reach [`WorkStage::Passes`]; the clearance and
     /// retract heights and the retraction policy first reach
-    /// [`WorkStage::Linked`]; the leads, how it goes into material and how
-    /// the rest of the tool is kept clear first reach
+    /// [`WorkStage::Linked`]; smoothing, the leads, how it goes into
+    /// material and how the rest of the tool is kept clear first reach
     /// [`WorkStage::Paths`] where its strategy's own paths read them, as
     /// its row says ([`Uses::paths_read`](super::Uses::paths_read)), and
-    /// [`WorkStage::Linked`] where they do not; every other,
-    /// [`WorkStage::Paths`].
+    /// where they do not, smoothing [`WorkStage::Passes`] and the others
+    /// [`WorkStage::Linked`]; every other, [`WorkStage::Paths`].
     #[must_use]
     pub fn seen_by(&self, stage: WorkStage) -> Operation {
         let (passes_first, linked) = (stage.sees(WorkStage::Passes), stage.sees(WorkStage::Linked));
         // What its own paths read is seen from them; what they do not, from
-        // its links.
+        // its passes or its links.
         let read = self.strategy.uses().paths_read;
-        let (leads_seen, entry_seen, holder_seen) = (
+        let (leads_seen, entry_seen, holder_seen, smoothing_seen) = (
             linked || read.leads,
             linked || read.entry,
             linked || read.holder,
+            passes_first || read.smoothing,
         );
         let Operation {
             name,
@@ -147,9 +148,9 @@ impl Operation {
                 max_cut_step: *max_cut_step,
                 rpm: *rpm,
                 finishing: *finishing,
-                smoothing: at(passes_first, smoothing, blank.1.smoothing),
+                smoothing: at(smoothing_seen, smoothing, blank.1.smoothing),
                 smoothing_tolerance: at(
-                    passes_first,
+                    smoothing_seen,
                     smoothing_tolerance,
                     blank.1.smoothing_tolerance,
                 ),
@@ -190,7 +191,9 @@ impl Resolved {
     pub fn seen_by(&self, stage: WorkStage) -> Resolved {
         let mut seen = self.clone();
         if !stage.sees(WorkStage::Passes) {
-            seen.passes.smoothing = None;
+            if !self.uses.paths_read.smoothing {
+                seen.passes.smoothing = None;
+            }
             seen.passes.feed_optimization = None;
             seen.linking.reorders = false;
             seen.linking.reverses = false;

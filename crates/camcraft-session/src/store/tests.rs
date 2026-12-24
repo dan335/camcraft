@@ -965,6 +965,33 @@ fn a_spirals_report_is_kept_with_its_paths() {
     }
 }
 
+/// An adaptive clearing goes down and travels clear of the stock by as much
+/// as smoothing may move a pass, so its paths are made with the smoothing:
+/// changed, on or off or how far, they are made again, and the run is the
+/// run made afresh ([`run_keeping`] holds it so). A link setting still
+/// leaves them.
+#[test]
+fn an_adaptive_clearings_paths_are_made_again_when_its_smoothing_changes() {
+    let path = repo("fixtures/jobs/slotted.camcraft");
+    let mut job = read_job(&path).unwrap();
+    let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+    let models = models_of(&loaded);
+    let mut store = SetupStore::new(Arc::default());
+    let keep = Arc::clone(store.kept_in());
+    let mut holds = |job: &Job, made: [u64; 3], what: &str| {
+        run_keeping(&mut store, job, None, &models);
+        assert_eq!(stages_made(&keep), made, "{what}");
+    };
+    holds(&job, [1, 1, 1], "first");
+    job.setups[0].operations[0].passes.smoothing ^= true;
+    holds(&job, [2, 2, 2], "smoothing");
+    job.setups[0].operations[0].passes.smoothing = true;
+    job.setups[0].operations[0].passes.smoothing_tolerance = Some(0.031);
+    holds(&job, [3, 3, 3], "smoothing tolerance");
+    job.setups[0].operations[0].heights.clearance.offset += 2.0;
+    holds(&job, [3, 3, 3], "a link setting");
+}
+
 /// A layout's tabs changed: every operation is made again, since each cuts
 /// what the ones before it left, but the paths of one that does not plan
 /// round the tabs are handed back, and only its passes, which are lifted
