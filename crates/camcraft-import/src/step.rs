@@ -1235,6 +1235,9 @@ fn close(weld: &Welder, labels: &[u32], closing: &Closing) -> Result<(), WeldErr
 }
 
 #[cfg(test)]
+mod pin;
+
+#[cfg(test)]
 #[allow(
     clippy::unwrap_used,
     clippy::float_cmp,
