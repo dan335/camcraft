@@ -378,9 +378,10 @@ fn entered(
     {
         (out, past) = known(g, (g0, s1), (hair, place), zones);
     }
-    // The first place seen to lie well within reach: the reach is one stretch, so
-    // all from there to `out` do.
-    let mut within = out;
+    // The first place seen to lie well within reach. The ball's reach is one
+    // stretch, so all from there to the place `out` was told from ([`known`]) lie
+    // well within it, `out` among them. Until one is seen, none is taken to be.
+    let mut within = f64::INFINITY;
     for _ in 0..HALVES {
         let m = 0.5 * (lo + up);
         if m <= lo || m >= up {
