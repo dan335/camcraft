@@ -41,7 +41,7 @@ use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
 const DEGENERATE: f64 = 1.0e-24;
 
 /// Slack for "is this point inside the triangle", as a fraction of barycentric span.
-const IN_TRI_EPS: f64 = 1.0e-9;
+pub(crate) const IN_TRI_EPS: f64 = 1.0e-9;
 
 /// A tool that can be dropped onto a triangle exactly.
 ///
@@ -87,14 +87,6 @@ pub trait DropTest: ToolProfile {
     /// the part.
     fn above_contact(&self) -> f64 {
         0.0
-    }
-
-    /// Whether [`DropTest::drop_triangle`] gives a height concave along any
-    /// straight line within reach of the triangle, to rounding, so that what
-    /// two drops say bounds the rest: as it is for a convex tool dropped
-    /// exactly. False unless a shape says so.
-    fn drops_concave(&self) -> bool {
-        false
     }
 
     /// The tool held over `tri`, where it is a ball: for dropping it there over
@@ -378,6 +370,15 @@ fn highest_of(tri: &[DVec3; 3]) -> f64 {
 /// A drop's arithmetic is out by some units in the last place of its
 /// coordinates, a few parts in 1e16, and takes a contact outside the triangle
 /// by up to [`IN_TRI_EPS`] of its size for one in it: ten times the larger.
+///
+/// That covers the edge of the reach for any part a machine cuts, not for one of
+/// any size. With `size` the largest coordinate, `long` the triangle's size and
+/// `r` the tool's radius, a contact taken for one in the triangle is out of it by
+/// `2 * IN_TRI_EPS * long` at the most, and an edge is met out of reach by
+/// `32 * f64::EPSILON * (4 * size + (long + r)^2 / r)`. On a triangle of 10 mm at
+/// 100 mm from nought that is a fiftieth of this. On one right across a part a metre
+/// from nought either way, under a tool of 1 mm, it is seven tenths, and the
+/// second is more than there is room for once `size` is some 36,000 times `r`.
 const ROOM: f64 = 10.0 * IN_TRI_EPS;
 
 /// The margin either side of the edge of a tool's reach within which whether a
@@ -626,10 +627,6 @@ impl DropTest for Flat {
     fn slopes(&self, d: f64) -> (f64, f64) {
         flat_slopes(self.max_radius(), d)
     }
-
-    fn drops_concave(&self) -> bool {
-        true
-    }
 }
 
 /// [`Flat::drop_triangle`] for a flat mill of radius `r`.
@@ -702,10 +699,6 @@ impl DropTest for Ball {
     fn slopes(&self, d: f64) -> (f64, f64) {
         let g = ball_slope(self.max_radius(), d);
         (g, g)
-    }
-
-    fn drops_concave(&self) -> bool {
-        true
     }
 }
 
@@ -781,10 +774,6 @@ impl DropTest for Bullnose {
         }
 
         best
-    }
-
-    fn drops_concave(&self) -> bool {
-        true
     }
 
     fn ball_over(&self, tri: &[DVec3; 3]) -> Option<BallOver> {
@@ -999,10 +988,6 @@ impl DropTest for Cone {
         s.0
     }
 
-    fn drops_concave(&self) -> bool {
-        true
-    }
-
     /// Level over the tip, the flank's slope beyond it, upright past the full
     /// radius; creased where they meet.
     fn slopes(&self, d: f64) -> (f64, f64) {
@@ -1039,13 +1024,6 @@ impl DropTest for Cutter {
         match self {
             Cutter::Bullnose(t) => t.ball_over(tri),
             Cutter::Cone(t) => t.ball_over(tri),
-        }
-    }
-
-    fn drops_concave(&self) -> bool {
-        match self {
-            Cutter::Bullnose(t) => t.drops_concave(),
-            Cutter::Cone(t) => t.drops_concave(),
         }
     }
 

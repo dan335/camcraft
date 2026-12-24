@@ -204,19 +204,28 @@ what may then be missed?
    dropped on one triangle over and over, as when closing in on where it
    goes in, works out once what of the triangle does not change from place
    to place.
-15. **Where a tool goes into a triangle is halved mostly without drops.**
+15. **Where a ball goes into a triangle is halved mostly without drops.**
    Closing in on that place asks at each halving whether the tool is in. A
    convex tool's height over one triangle is concave along a straight move:
    between two places it is above the line through them, and beyond them
    below it. So two drops tell the answer over most of the move, and only
    those where the line passes within a billionth of a millimetre of the
-   height asked, or says nothing, are dropped at. Over 17,593,494 places
-   told so in the full test none was wrong; the most a drop as worked out
-   bent the wrong way was 0.000000000012 mm. This holds of every tool there is. A cone was left out at first: over
-   one triangle alone it could come out too low, where an edge steeper than
-   its flank ran out from under its rim and a rounding put the place it
-   touches outside its reach. That is mended, and moves no held program, as
-   on a closed part the next triangle held the cone at the same height.
+   height asked, or says nothing, are dropped at. The place told and both the
+   line is drawn through must be well within the ball's reach of the triangle,
+   seen from above. Surely out of reach nothing is found. At the edge of the
+   reach a drop finds the triangle or not by rounding, so every place there is
+   dropped at, and a drop that found nothing never says anything of another
+   place. How far off a drop as worked out can be is derived from its own
+   arithmetic, and grows with how steep the triangle is; one it could be off by
+   a quarter of a billionth of a millimetre on is dropped onto at every place.
+   Only a ball is told so: a drop takes a point a billionth of the triangle's
+   size outside it for one on it, which lifts a ball by the square of that and
+   a sharp tip or rim by that times a slope, more than the line can be trusted
+   to. A cone could come out too low over one triangle alone, where an edge
+   steeper than its flank ran out from under its rim and a rounding put the
+   place it touches outside its reach. That is mended, and moves no held
+   program, as on a closed part the next triangle held the cone at the same
+   height.
 16. **Moves nothing looks at between cut the stock together.** After an
    operation is linked its moves cut the stock one after another, and most
    are not looked at until many more are cut. They now wait and are cut at
@@ -386,6 +395,35 @@ counted in the bytes the program has asked for and not given back. What the
 system reports is more, and differs by 100 MB and over between two runs of one
 program, as the allocator keeps some of what is given back: in the seven runs
 of the table it was 1,398 to 1,424 MB before and 1,428 to 1,490 MB with them.
+
+## A fault found before this was built in
+
+The first build of items 14 and 15 passed the held programs and was wrong. It
+let what one triangle says rule out others by a looser test than the drop
+itself uses, twice.
+
+- **The drop.** The triangle that held the tool last was taken at its word
+  wherever the tool had gone since. A few last places of a double out of reach
+  of a wall it still said the wall held the tool, and the floor, lower, was not
+  looked at. The drop then found nothing, or, where something lower had a box
+  high enough to be looked at, came down on that: 13 mm under the floor in a
+  case made up to show it.
+- **The halvings.** A drop that found nothing was taken as proof that every
+  place before it finds nothing. Of 23,169,600 level moves along walls the
+  tool's radius off them, 679 went in at another place than they should, 350 of
+  them later, by up to 24.8 mm along the move.
+
+Items 14 and 15 state the rule each now keeps, and tests walk every tool along
+walls and compare each answer with the plain way of asking, one drop after
+another, as the fault turned on the drop before.
+
+What would have caught it on a machine's program, and what would not:
+
+- The check that refuses a program for cutting into the model (CC112) rests on
+  the same drop and the same halvings, so it could have passed its own fault.
+- The count of gouges in the run's *verified* line does not. It compares the
+  stock as cut with the top of the part drawn straight from its triangles. It
+  sees only to its grid, and beside a wall it allows its reach across.
 
 ## Not solved
 

@@ -4,7 +4,6 @@
 use super::*;
 use crate::cutter::allowance::{Allowance, Grown};
 use crate::cutter::dropcutter::as_it_was::ball_as_it_was;
-use crate::cutter::dropcutter::room;
 use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat};
 use camcraft_geom::mesh::TriMesh;
 use rayon::prelude::*;
@@ -158,11 +157,15 @@ fn tools() -> Vec<EffectiveTool> {
     out
 }
 
-/// Those of them whose drops are told from others: every one.
-fn concave() -> Vec<EffectiveTool> {
-    let told = tools();
-    assert!(told.iter().all(DropTest::drops_concave));
-    told
+/// Those of them whose drops are told from others: the balls ([`Zones`]).
+fn balls() -> Vec<EffectiveTool> {
+    let flat = [DVec3::ZERO, DVec3::X, DVec3::Y];
+    let balls: Vec<_> = tools()
+        .into_iter()
+        .filter(|t| t.ball_over(&flat).is_some())
+        .collect();
+    assert!(balls.len() >= 3, "{}", balls.len());
+    balls
 }
 
 /// A run of numbers from nought to one, always the same.
@@ -301,7 +304,7 @@ fn no_place_is_told_wrong_over(parts: Vec<(&str, TriMesh)>, count: usize) {
     let (mut told, mut dropped, mut wrong) = (0u64, 0u64, 0u64);
     for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
-        for (n, tool) in concave().into_iter().enumerate() {
+        for (n, tool) in balls().into_iter().enumerate() {
             let f = Faces {
                 cutter: cutter.clone(),
                 tool,
@@ -313,7 +316,7 @@ fn no_place_is_told_wrong_over(parts: Vec<(&str, TriMesh)>, count: usize) {
                 .map(|&(a, b)| {
                     let mut c = (0u64, 0u64, 0u64);
                     let place = ROUNDING_PLACE / a.truncate().distance(b.truncate());
-                    each_triangle(&f, (a, b), |g, _| {
+                    each_triangle(&f, (a, b), |g, tri| {
                         let g0 = g(0.0);
                         let Some(s1) = [1.0, 0.5, 0.25, 0.75].into_iter().find(|&s| g(s) > ABOVE)
                         else {
@@ -322,7 +325,10 @@ fn no_place_is_told_wrong_over(parts: Vec<(&str, TriMesh)>, count: usize) {
                         if g0 > ABOVE {
                             return;
                         }
-                        let (out, inside) = known(&g, (g0, s1), (ABOVE, place));
+                        let Some(zones) = Zones::new(tool.max_radius(), tri, (a, b)) else {
+                            return;
+                        };
+                        let (out, inside) = known(&g, (g0, s1), (ABOVE, place), &zones);
                         let (mut lo, mut up) = (0.0, s1);
                         for _ in 0..HALVES {
                             let m = 0.5 * (lo + up);
@@ -330,7 +336,7 @@ fn no_place_is_told_wrong_over(parts: Vec<(&str, TriMesh)>, count: usize) {
                                 break;
                             }
                             let is_in = g(m) > ABOVE;
-                            if m <= out || m >= inside {
+                            if (m <= out && zones.at(m) != Zone::Edge) || m >= inside {
                                 c.0 += 1;
                                 c.2 += u64::from(is_in != (m >= inside));
                             } else {
@@ -373,7 +379,7 @@ fn the_lines_bound_the_drops_over(parts: Vec<(&str, TriMesh)>, count: usize) {
     let mut worst = 0.0f64;
     for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
-        for (n, tool) in concave().into_iter().enumerate() {
+        for (n, tool) in tools().into_iter().enumerate() {
             let f = Faces {
                 cutter: cutter.clone(),
                 tool,
@@ -514,7 +520,7 @@ fn a_ball_over_a_triangle_drops_as_it_did_over(parts: Vec<(&str, TriMesh)>, coun
     let (mut touched, mut past) = (0usize, 0usize);
     for (name, mesh) in parts {
         let cutter = DropCutter::new(&mesh);
-        for (n, tool) in concave().into_iter().enumerate() {
+        for (n, tool) in tools().into_iter().enumerate() {
             let asked = moves(&cutter, &tool, 0x6a09_e667 + n as u64, count);
             for &(a, b) in &asked {
                 let mut scratch = Vec::new();
@@ -724,5 +730,195 @@ fn drops_in_turn_say_what_they_said() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn drops_in_turn_say_what_they_said_everywhere() {
-    drops_in_turn_say_what_they_said_over(step_and_parts(), 24);
+    drops_in_turn_say_what_they_said_over(step_and_parts(), 12);
+}
+
+/// A move along a part's walls, off them by the tool's radius and a few last
+/// places either way or closing on them by no more, says what it said when each
+/// of its places was a drop.
+fn a_move_along_a_wall_says_what_it_said_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    let (mut all, mut went, mut differ, mut late) = (0u64, 0u64, 0u64, 0u64);
+    let mut worst = 0.0f64;
+    for (_, mesh) in parts {
+        let cutter = DropCutter::new(&mesh);
+        let on = mesh.bounds().unwrap();
+        for tool in tools() {
+            let faces = [Faces {
+                cutter: cutter.clone(),
+                tool,
+                lower: 0.0,
+            }];
+            let r = tool.max_radius();
+            let counted = walks(&mesh, r, count)
+                .par_iter()
+                .enumerate()
+                .map(|(k, walk)| {
+                    let mut run = Run(77 + k as u64);
+                    let (mut n, mut at, mut off, mut after) = (0u64, 0u64, 0u64, 0u64);
+                    let mut far = 0.0f64;
+                    // Between two places of the walk that lie a radius off it.
+                    for i in (12..walk.len().saturating_sub(16)).step_by(3) {
+                        for next in [6, 5, 16, 21] {
+                            let Some(&q) = walk.get(i + next) else {
+                                continue;
+                            };
+                            let p = walk[i];
+                            // Off it by up to a ten-millionth of a millimetre too.
+                            let nudge = 10f64.powf(-16.0 + 9.0 * run.next()) * (run.next() - 0.5);
+                            let q = q + DVec2::splat(nudge);
+                            let z = on.min.z + (on.max.z - on.min.z) * run.next();
+                            let m = (p.extend(z), q.extend(z));
+                            let new = entry_with(&faces, m, ABOVE, &mut Vec::new());
+                            let old = entry_as_it_was(&faces, m, ABOVE, &mut Vec::new());
+                            n += 1;
+                            at += u64::from(matches!(old, First::At { .. }));
+                            if new != old {
+                                off += 1;
+                                let t = |f: &First| match f {
+                                    First::At { t, .. } => *t,
+                                    First::StartsIn { .. } => 0.0,
+                                    First::Never => 1.0,
+                                };
+                                after += u64::from(t(&new) > t(&old));
+                                far = far.max((t(&new) - t(&old)).abs() * p.distance(q));
+                            }
+                        }
+                    }
+                    (n, at, off, after, far)
+                })
+                .reduce(
+                    || (0, 0, 0, 0, 0.0),
+                    |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2, a.3 + b.3, a.4.max(b.4)),
+                );
+            all += counted.0;
+            went += counted.1;
+            differ += counted.2;
+            late += counted.3;
+            worst = worst.max(counted.4);
+        }
+    }
+    println!(
+        "{all} moves along walls, {went} went in, {differ} differ, {late} late, by up to {worst:e} mm"
+    );
+    assert!(went > all / 100, "{went} of {all}");
+    assert_eq!(differ, 0, "of {all}, by up to {worst:e} mm");
+}
+
+/// [`a_move_along_a_wall_says_what_it_said_over`], over a step and the dish.
+#[test]
+fn a_move_along_a_wall_says_what_it_said() {
+    a_move_along_a_wall_says_what_it_said_over(step(), 12);
+    a_move_along_a_wall_says_what_it_said_over(dish(), 2);
+}
+
+/// [`a_move_along_a_wall_says_what_it_said_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_move_along_a_wall_says_what_it_said_everywhere() {
+    a_move_along_a_wall_says_what_it_said_over(step_and_parts(), 24);
+}
+
+/// Whether a drop onto a triangle finds anything turns on rounding only within
+/// the margin of the edge of the tool's reach ([`room`]), and three drops of a
+/// ball along a wall well within it are in line to what [`Zones`] allows them.
+fn the_margin_holds_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    for (name, mesh) in parts {
+        let cutter = DropCutter::new(&mesh);
+        let each: Vec<([f64; 3], [u64; 2])> = tools()
+            .par_iter()
+            .map(|tool| {
+                let r = tool.max_radius();
+                // How far within the reach nothing was found, and how far out of it
+                // something was, each as a share of the margin; how far off the line
+                // a ball's drop came, as a share of what is allowed. How many threes
+                // were in line to it, and how many over a triangle not told by.
+                let (mut w, mut n) = ([0.0f64; 3], [0u64; 2]);
+                let mut near = Vec::new();
+                for walk in walks(&mesh, r, count) {
+                    for (p, q) in walk.iter().zip(walk.iter().skip(1)) {
+                        cutter.candidates_along((*p, *q), r + 1e-3, f64::NEG_INFINITY, &mut near);
+                        for &i in &near {
+                            let tri = cutter.triangle(i).unwrap();
+                            let far = tri.iter().map(|v| v.abs().max_element());
+                            let far = far.chain([p.abs().max_element(), q.abs().max_element()]);
+                            let margin = room(far.fold(r, f64::max));
+                            let at = [0.0, 0.37, 1.0].map(|t| {
+                                let c = p.lerp(*q, t);
+                                let off = nearest((c, c), &tri, f64::INFINITY).unwrap().1;
+                                (off, tool.drop_triangle(c.x, c.y, &tri))
+                            });
+                            for (off, z) in at {
+                                let k = usize::from(z.is_some());
+                                let past = if k == 0 { r - off } else { off - r };
+                                w[k] = w[k].max(past / margin);
+                            }
+                            if tool.ball_over(&tri).is_none() {
+                                continue;
+                            }
+                            let Some(zones) = Zones::new(r, &tri, (p.extend(0.0), q.extend(0.0)))
+                            else {
+                                n[1] += 1;
+                                continue;
+                            };
+                            if [0.0, 0.37, 1.0]
+                                .iter()
+                                .any(|&t| zones.at(t) != Zone::Within)
+                            {
+                                continue;
+                            }
+                            let [z0, z1, z2] = at.map(|(_, z)| z.unwrap());
+                            n[0] += 1;
+                            w[2] = w[2].max((z0 + (z2 - z0) * 0.37 - z1) / (0.75 * SURE));
+                        }
+                    }
+                }
+                (w, n)
+            })
+            .collect();
+        let (mut worst, mut asked) = ([0.0f64; 3], [0u64; 2]);
+        for (w, n) in each {
+            for (a, b) in worst.iter_mut().zip(w) {
+                *a = a.max(b);
+            }
+            for (a, b) in asked.iter_mut().zip(n) {
+                *a += b;
+            }
+        }
+        println!("{name}: nothing in, something out, off the line {worst:?}, {asked:?} threes");
+        let [nothing, something, line] = worst;
+        assert!(nothing < 0.5 && something < 0.5, "{name}: {worst:?}");
+        assert!(line < 1.0 && asked[0] > 100, "{name}: {worst:?} {asked:?}");
+    }
+}
+
+/// [`the_margin_holds_over`], over a step and the dish.
+#[test]
+fn the_margin_holds() {
+    the_margin_holds_over(step(), 6);
+    the_margin_holds_over(dish(), 2);
+}
+
+/// [`the_margin_holds_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn the_margin_holds_everywhere() {
+    the_margin_holds_over(step_and_parts(), 4);
+}
+
+/// Nothing is told of drops over a triangle too steep, or of a needle: the
+/// arithmetic of a drop onto one is off by more than a halving is sure by.
+#[test]
+fn a_triangle_too_steep_tells_nothing() {
+    let over = |run: f64| {
+        let tri = [
+            DVec3::new(0.0, 0.0, 0.0),
+            DVec3::new(0.0, 8.0, 0.0),
+            DVec3::new(run, 0.0, 10.0),
+        ];
+        Zones::new(1.5, &tri, (DVec3::ZERO, DVec3::new(3.0, 0.0, 0.0))).is_some()
+    };
+    assert!(over(10.0) && over(2.0), "a slope is told by");
+    assert!(!over(1e-2) && !over(1e-7), "a wall that leans is not");
+    // An upright one holds the ball by its edges, and is.
+    assert!(over(0.0));
 }

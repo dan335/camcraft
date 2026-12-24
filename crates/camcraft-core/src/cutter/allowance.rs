@@ -437,10 +437,6 @@ impl DropTest for EffectiveTool {
         self.shape.above_contact() + self.offset
     }
 
-    fn drops_concave(&self) -> bool {
-        self.shape.drops_concave()
-    }
-
     fn ball_over(&self, tri: &[DVec3; 3]) -> Option<BallOver> {
         self.shape.ball_over(tri).map(|b| b.raised(self.offset))
     }
