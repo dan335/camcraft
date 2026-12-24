@@ -2832,11 +2832,14 @@ fn a_move_fed_as_air_past_a_block_is_found_as_near_as_it_goes() {
 /// tolerance and not smoothed, asked of stock worked out from the finished
 /// moves alone ([`air_clearance`]), arcs smoothing made of them included:
 /// round a block standing in the stock, with ways across past what each
-/// level has still to cut; and two drafted pockets entered down helixes
-/// wider than the tool, cut a level at a time with fine levels between them
+/// level has still to cut, drawn taut round it, and, smoothed, once more with
+/// the ways kept off it by three times what smoothing may move them; and two
+/// drafted pockets entered down helixes wider than the tool, cut a level at a time with fine levels between them
 /// over what the levels below cleared, each core a helix leaves standing
-/// after it and gone by the end; and a round boss, whose ways across
-/// smoothing makes arcs of.
+/// after it and gone by the end; and a round boss. Smoothing makes arcs of
+/// some ways kept off the block. Each case has moves fed as air to ask, but the
+/// block's taut ways smoothed: they pass nearer the stock than a move fed as
+/// air may, so there may be none.
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn no_move_fed_as_air_comes_near_the_stock() {
@@ -2851,11 +2854,13 @@ fn no_move_fed_as_air_comes_near_the_stock() {
         set: f64,
         blocks: Vec<(DVec2, DVec2, f64)>,
         smoothing: Option<f64>,
+        // Whether it may have no move fed as air.
+        may_have_none: bool,
     }
     let mut cases: Vec<Case> = Vec::new();
     for smoothing in [None, Some(10.0 * tolerance)] {
         // A block standing in the stock.
-        {
+        for clearance in std::iter::once(0.0).chain(smoothing.map(|s| 3.0 * s)) {
             use crate::cutter::allowance::{Allowance, EffectiveTool};
             use crate::cutter::tool::Flat;
             use camcraft_geom::synthetic;
@@ -2870,15 +2875,21 @@ fn no_move_fed_as_air_comes_near_the_stock() {
             p.feed_from_cut = true;
             p.machine = Some(router(4000.0));
             p.smoothing = smoothing;
+            p.stay_down_clearance = clearance;
             let area = rect(-20.0, -20.0, 60.0, 40.0);
             let stocks = vec![(dvec2(-10.0, -10.0), dvec2(50.0, 30.0), 14.0)];
             let (path, _) = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
             cases.push(Case {
-                name: "a block in the stock",
+                name: if clearance > 0.0 {
+                    "a block in the stock, the ways kept off it"
+                } else {
+                    "a block in the stock"
+                },
                 path,
                 set: p.feed,
                 blocks: stocks,
                 smoothing,
+                may_have_none: smoothing.is_some() && clearance == 0.0,
             });
         }
         // Two drafted pockets, helixes wider than the tool.
@@ -2906,11 +2917,11 @@ fn no_move_fed_as_air_comes_near_the_stock() {
                 set: p.feed,
                 blocks: vec![(lo, hi, 0.0)],
                 smoothing,
+                may_have_none: false,
             });
         }
         // A round boss, the ways across kept a millimetre clear of the stock:
-        // whole legs of one round the boss are in air one after another, and
-        // smoothing joins them into arcs.
+        // whole legs of one round the boss are in air one after another.
         {
             let (lo, hi) = (dvec2(0.0, 0.0), dvec2(50.0, 50.0));
             let mesh = surface(lo, hi, 120, |p| {
@@ -2931,6 +2942,7 @@ fn no_move_fed_as_air_comes_near_the_stock() {
                 set: p.feed,
                 blocks: vec![(lo, hi, 0.0)],
                 smoothing,
+                may_have_none: false,
             });
         }
     }
@@ -2941,6 +2953,7 @@ fn no_move_fed_as_air_comes_near_the_stock() {
         set,
         blocks,
         smoothing,
+        may_have_none,
     } in &cases
     {
         let (pieces, turns) = finished(path, *set, R, *smoothing);
@@ -2950,9 +2963,10 @@ fn no_move_fed_as_air_comes_near_the_stock() {
              of stock within {band} mm past the radius asked, the nearest {:.4} mm past it",
             found.moves, found.arcs, found.points, found.least
         );
-        assert!(found.moves > 0, "{name}: nothing fed as air");
+        let none = *may_have_none && found.moves == 0;
+        assert!(found.moves > 0 || none, "{name}: nothing fed as air");
         assert!(
-            found.points > 0,
+            found.points > 0 || none,
             "{name}: no stock near any move fed as air: {found:?}"
         );
         assert!(
@@ -2960,7 +2974,7 @@ fn no_move_fed_as_air_comes_near_the_stock() {
             "{name}, smoothed to {smoothing:?}: stock {} mm inside the tool",
             found.least
         );
-        if name.contains("round boss") && smoothing.is_some() {
+        if name.contains("kept off it") {
             assert!(found.arcs > 0, "{name}: no arc fed as air: {found:?}");
         }
         // Each helix's last turn, level all round: just after it the core of
