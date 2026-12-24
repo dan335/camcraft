@@ -374,7 +374,12 @@ fn no_place_is_told_wrong_everywhere() {
 }
 
 /// A triangle's drop is concave along a move, to rounding: never under the
-/// line between two others, nor over it past them.
+/// line between two others, nor over it past them. At places taken at random
+/// only, which is no proof of it for a tool with a sharp tip or rim: a drop
+/// takes a point just outside a triangle for one on it, which lifts such a
+/// tool by more than this allows, and random places hardly ever fall there
+/// ([`Zones`]). So only a ball is told by the line, and what holds a ball to
+/// it along walls is [`the_margin_holds_over`].
 fn the_lines_bound_the_drops_over(parts: Vec<(&str, TriMesh)>, count: usize) {
     let mut worst = 0.0f64;
     for (name, mesh) in parts {
