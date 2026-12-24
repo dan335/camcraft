@@ -822,7 +822,11 @@ fn a_strip_with_nowhere_to_come_down_by_it_is_left() {
     let cut = clear_level(-6.0, &allowed, &strip, &p).unwrap();
     assert!(cut.passes.is_empty(), "{:?}", cut.passes);
     assert!(cut.guards.count(Guard::NoWayDown) > 0);
-    assert!(cut.leftover.is_some());
+    let left = cut.leftovers.as_slice();
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0].why, LeftWhy::NoRoom);
+    // Told as wide as what of it the tool can reach, up to 3.2, stands: 0.6.
+    assert!((left[0].width - 0.6).abs() < p.tolerance, "{left:?}");
 }
 
 /// A way along thin stock is begun where the tool stands as clear of it as any
@@ -839,7 +843,7 @@ fn a_way_along_thin_stock_is_come_to_clear_of_it() {
         let mut c = clearing(&allowed, &strip, &p);
         let mut stock = level_stock(&strip, &allowed, &p).unwrap();
         let mut at = Some(dvec2(-15.0, 0.02));
-        let passes = c.take_small(dvec2(0.0, R - 0.2), at, Side::Right).unwrap();
+        let (passes, _) = c.take_small(dvec2(0.0, R - 0.2), at, Side::Right).unwrap();
         assert!(!passes.is_empty(), "{wide}");
         for pass in passes {
             let first = pass.points[0];
@@ -876,7 +880,7 @@ fn a_crumb_shorter_than_a_step_is_taken() {
     let mut c = clearing(&allowed, &rect(0.0, 0.0, wide, high), &p);
     c.run(None, Approach::default()).unwrap();
     assert!(!c.passes.is_empty());
-    assert!(c.leftover.is_none(), "{:?}", c.leftover);
+    assert!(c.leftovers.is_empty(), "{:?}", c.leftovers);
 }
 
 /// A crumb wider than what may be left, but smaller than any way round it cuts
@@ -892,9 +896,60 @@ fn a_crumb_no_way_round_bites_is_left_once_and_told() {
     assert!(cut.passes.is_empty(), "{:?}", cut.passes);
     assert_eq!(cut.guards.count(Guard::NarrowLeft), 1);
     assert!(cut.guards.count(Guard::SmallTakesNone) >= 1);
-    let left = cut.leftover.unwrap();
+    let &[left] = cut.leftovers.as_slice() else {
+        panic!("{:?}", cut.leftovers);
+    };
     assert_eq!(left.why, LeftWhy::NoWayAlong);
-    assert!(left.width > 2.0 * p.sliver, "{left:?}");
+    assert!((left.width - side).abs() < p.tolerance, "{left:?}");
+}
+
+/// What is left in a sharp corner of the tool's room, a crescent about where
+/// the tool stands in the corner, is met whole by any move into the corner, far
+/// wider than the load is let be: it is left, and told as left for that. With a
+/// crumb standing elsewhere, left for another reason, each is told with its own.
+#[test]
+fn a_crescent_in_a_corner_is_left_for_the_limit_and_told_so() {
+    // How far off a wall it was when it came along the other.
+    const WALL: f64 = 0.12;
+    let mut light = params();
+    light.optimal_load = 0.15;
+    let p = LevelParams::new(&light, R);
+    let allowed = rect(0.0, 0.0, 40.0, 40.0);
+    // What the tool leaves of the disc it stands over in the corner, having come
+    // along each wall to WALL off the other.
+    let swept = |a: DVec2, b: DVec2| Region::around_polylines(&[vec![a, b]], R, 1e-4);
+    let corner = swept(DVec2::ZERO, DVec2::X * 1e-6);
+    let along = swept(DVec2::X * WALL, DVec2::X * 30.0)
+        .union(&swept(DVec2::Y * WALL, DVec2::Y * 30.0))
+        .unwrap();
+    let crescent = corner.difference(&along).unwrap();
+    // How thick it is where it is thickest, half way between the walls.
+    let half = WALL * std::f64::consts::FRAC_1_SQRT_2;
+    let thick = R + half - (R * R - half * half).sqrt();
+    let cut = clear_level(-6.0, &allowed, &crescent, &p).unwrap();
+    assert!(cut.guards.count(Guard::SmallOverLimit) > 0);
+    let &[left] = cut.leftovers.as_slice() else {
+        panic!("{:?}", cut.leftovers);
+    };
+    assert_eq!(left.why, LeftWhy::OverLimit);
+    assert!((left.width - thick).abs() < p.tolerance, "{left:?}");
+
+    let side = 3.0 * (p.sliver + p.coarse);
+    let crumb = rect(20.0, 20.0, 20.0 + side, 20.0 + side);
+    let told = |stock: &Region| {
+        let cut = clear_level(-6.0, &allowed, stock, &p).unwrap();
+        let each = cut.leftovers.iter().map(|l| (l.at.x > 10.0, l.why.says()));
+        let mut each: Vec<_> = each.collect();
+        each.sort_unstable();
+        each
+    };
+    let alone = told(&crumb);
+    assert_eq!(alone.len(), 1);
+    assert_ne!(alone[0].1, LeftWhy::OverLimit.says());
+    assert_eq!(
+        told(&crescent.union(&crumb).unwrap()),
+        [(false, LeftWhy::OverLimit.says()), alone[0]]
+    );
 }
 
 /// A strip that thins to a film: the pass along it ends where it only rubs

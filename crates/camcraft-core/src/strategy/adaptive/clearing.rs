@@ -104,8 +104,8 @@ pub(super) struct Clearing<'a> {
     /// The starts of passes that cut nothing.
     dead: Vec<Dead>,
     /// A point in each piece narrower than the tool with no way in from the
-    /// side that no way along took anything of: left, as it stands.
-    untaken: Vec<DVec2>,
+    /// side that no way along took anything of, and why: left, as it stands.
+    untaken: Vec<(DVec2, LeftWhy)>,
     steps: usize,
     left: f64,
     no_room: u64,
@@ -124,8 +124,8 @@ pub(super) struct Clearing<'a> {
     /// How often each guard, cap and fallback changed the path, counted as
     /// it is hit, through `&self` too (decision 0066).
     guards: Cell<Guards>,
-    /// What the level left that the tool could reach, and why.
-    leftover: Option<Leftover>,
+    /// What the level left that the tool could reach, by why.
+    leftovers: Vec<Leftover>,
     /// Where there was no room to go down, the room the tool's centre had:
     /// its area, widest width and middle line's length.
     no_room_room: (f64, f64, f64),
@@ -411,7 +411,7 @@ impl<'a> Clearing<'a> {
             overloads: c.overloads,
             slots: c.slots,
             guards: c.guards.get(),
-            leftover: c.leftover,
+            leftovers: c.leftovers,
         })
     }
 
@@ -481,7 +481,7 @@ impl<'a> Clearing<'a> {
             orbited: false,
             orbits: Vec::new(),
             guards: Cell::new(Guards::default()),
-            leftover: None,
+            leftovers: Vec::new(),
             no_room_room: (0.0, 0.0, 0.0),
             clocks: Cell::new(Clocks::default()),
         })
@@ -696,46 +696,77 @@ impl<'a> Clearing<'a> {
             }
         }
         let ending = Instant::now();
-        // What is left worth a pass, as a situation would have it: how much,
-        // how wide at its widest, where, and why it was left. A piece no
-        // thicker than the stock to leave on the part's sides is the finish's
-        // to take, and is told apart.
-        let left = self.stock()?.offset(-self.p.sliver, self.p.coarse);
-        let (mut widest, mut within): (Option<(DVec2, f64)>, (u64, f64)) = (None, (0, 0.0));
+        self.tell_left(ended, ended_at)?;
+        self.stand_off();
+        self.clocked(|c| &mut c.ending, ending);
+        Ok(())
+    }
+
+    /// Tell what the level left worth a pass, as a situation would have it,
+    /// the level having `ended` for that reason, or with nothing found left
+    /// to cut, the tool then at `ended_at`: for each reason, how much, how
+    /// wide at its widest and where. A piece no pass along took anything of
+    /// has its own reason, any other the level's. A piece no thicker than the
+    /// stock to leave on the part's sides is the finish's to take, and is told
+    /// apart.
+    fn tell_left(
+        &mut self,
+        ended: Option<LeftWhy>,
+        ended_at: Option<DVec2>,
+    ) -> Result<(), StrategyError> {
+        let uncut = self.stock()?;
+        let left = uncut.offset(-self.p.sliver, self.p.coarse);
+        let level = ended.unwrap_or(LeftWhy::Ended);
+        let none = |why: LeftWhy| Leftover {
+            z: self.z,
+            area: 0.0,
+            volume: 0.0,
+            width: 0.0,
+            at: ended_at.unwrap_or_default(),
+            why,
+            room: (0.0, 0.0, 0.0),
+            within: (0, 0.0),
+        };
+        let mut told = vec![none(level)];
         self.left = 0.0;
         for piece in left.pieces() {
-            let Some((at, depth)) = piece.deepest_point(self.p.coarse) else {
+            // The stock it is of, as it stands: grown back by all it can have
+            // been shrunk, and no more than there is.
+            let grown = piece.offset(self.p.sliver + 2.0 * self.p.coarse, self.p.arc);
+            let Some((at, depth)) = uncut.intersection(&grown)?.deepest_point(self.p.arc) else {
                 continue;
             };
-            let width = 2.0 * (depth + self.p.sliver);
+            let width = 2.0 * depth;
             if width <= self.p.radial_stock {
-                within = (within.0 + 1, within.1 + piece.area());
+                if let Some(first) = told.first_mut() {
+                    first.within.0 += 1;
+                    first.within.1 += piece.area();
+                }
                 continue;
             }
             self.left += piece.area();
-            if widest.is_none_or(|(_, w)| width > w) {
-                widest = Some((at, width));
+            let own = self.untaken.iter().find(|(u, _)| piece.contains(*u));
+            let why = own.map_or(level, |&(_, why)| why);
+            let k = match told.iter().position(|l| l.why == why) {
+                Some(k) => k,
+                None => {
+                    told.push(none(why));
+                    told.len() - 1
+                }
+            };
+            if let Some(l) = told.get_mut(k) {
+                l.area += piece.area();
+                if width > l.width {
+                    (l.at, l.width) = (at, width);
+                }
+                if own.is_none() && why == LeftWhy::NoRoom {
+                    l.room = self.no_room_room;
+                }
             }
         }
-        if self.left > 0.0 || within.0 > 0 || ended == Some(LeftWhy::Bound) {
-            let (at, width) = widest.unwrap_or((ended_at.unwrap_or_default(), 0.0));
-            self.leftover = Some(Leftover {
-                z: self.z,
-                area: self.left,
-                volume: 0.0,
-                width,
-                at,
-                why: ended.unwrap_or(LeftWhy::Ended),
-                room: if ended == Some(LeftWhy::NoRoom) {
-                    self.no_room_room
-                } else {
-                    (0.0, 0.0, 0.0)
-                },
-                within,
-            });
-        }
-        self.stand_off();
-        self.clocked(|c| &mut c.ending, ending);
+        // A level ended on a bound is told whether or not anything is left.
+        told.retain(|l| l.area > 0.0 || l.within.0 > 0 || l.why == LeftWhy::Bound);
+        self.leftovers = told;
         Ok(())
     }
 
@@ -759,16 +790,16 @@ impl<'a> Clearing<'a> {
             if first_wide.is_some_and(|w| depth_from(&piece, near) < w) {
                 break;
             }
-            if self.untaken.iter().any(|&u| piece.contains(u)) {
+            if self.untaken.iter().any(|&(u, _)| piece.contains(u)) {
                 continue;
             }
             let Some((at, _)) = piece.deepest_point(self.p.coarse) else {
                 continue;
             };
-            let along = self.take_small(at, near, self.p.side)?;
+            let (along, why) = self.take_small(at, near, self.p.side)?;
             if along.is_empty() {
                 self.hit(Guard::NarrowLeft, 1, Some(at));
-                self.untaken.push(at);
+                self.untaken.push((at, why));
                 continue;
             }
             let mut end = None;
@@ -852,7 +883,7 @@ impl<'a> Clearing<'a> {
         self.orbits.push(first);
         let mut at = at;
         if let Some(end) = at {
-            for pass in self.take_small(end, Some(end), side)? {
+            for pass in self.take_small(end, Some(end), side)?.0 {
                 self.hit(Guard::OrbitTakes, 1, Some(end));
                 at = self.keep(pass);
             }
@@ -2265,12 +2296,18 @@ impl<'a> Clearing<'a> {
     /// ([`Clearing::situation`]), on the material as it stands, shrunk once:
     /// shrunk again, a strip the level counts worth a pass was nothing here,
     /// and was gone down into instead.
+    ///
+    /// With the passes, why what they leave of it is left: what stopped the
+    /// way along it that came furthest to being cut. A way is asked, in this
+    /// order, whether it goes over the limit, whether it takes any, whether
+    /// there is a way down to it, and whether it goes over the limit with what
+    /// the way there takes.
     fn take_small(
         &mut self,
         at: DVec2,
         tool: Option<DVec2>,
         side: Side,
-    ) -> Result<Vec<Pass>, StrategyError> {
+    ) -> Result<(Vec<Pass>, LeftWhy), StrategyError> {
         let (r, load) = (self.p.radius, self.p.load);
         // The piece about `at`: the one it is in, or nearest, within the
         // tool's reach.
@@ -2291,15 +2328,22 @@ impl<'a> Clearing<'a> {
         })?;
         let remaining = shrunk(&uncut);
         let Some(piece) = piece_about(&remaining) else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), LeftWhy::NoWayAlong));
         };
         if self.holds_the_tool(&piece) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), LeftWhy::NoWayAlong));
         }
         let others = remaining.difference(&piece)?;
         // Its material as it stands, grown back by what it was shrunk.
         let mut material = uncut.intersection(&piece.offset(self.p.sliver, self.p.coarse))?;
         let mut out = Vec::new();
+        // What stopped the way that came furthest, and how far it came.
+        let mut stopped = (0, LeftWhy::NoWayAlong);
+        let mut stop = |came: u8, why: LeftWhy| {
+            if came > stopped.0 {
+                stopped = (came, why);
+            }
+        };
         let mut from = tool;
         // Bounded: each round takes some of it, or ends.
         let mut rounds = 0;
@@ -2360,6 +2404,7 @@ impl<'a> Clearing<'a> {
                 let within = self.within_limit_along(&taken);
                 if within < taken.len() {
                     self.hit(Guard::SmallOverLimit, 1, taken.get(within).copied());
+                    stop(1, LeftWhy::OverLimit);
                     taken.truncate(within);
                     if taken.len() < 2 {
                         continue;
@@ -2406,6 +2451,7 @@ impl<'a> Clearing<'a> {
                     down = self.come_down(a, away);
                     if down.is_none() {
                         self.hit(Guard::NoWayDown, 1, Some(a));
+                        stop(2, LeftWhy::NoRoom);
                         continue;
                     }
                 }
@@ -2421,6 +2467,7 @@ impl<'a> Clearing<'a> {
                         whole.extend(taken.iter().skip(1));
                         if self.within_limit_along(&whole) < whole.len() {
                             self.hit(Guard::SmallOverLimit, 1, Some(first));
+                            stop(3, LeftWhy::OverLimit);
                             continue;
                         }
                         taken = whole;
@@ -2455,7 +2502,7 @@ impl<'a> Clearing<'a> {
                 break;
             }
         }
-        Ok(out)
+        Ok((out, stopped.1))
     }
 
     /// Along `way` until everything of `left` is in reach of where the tool

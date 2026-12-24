@@ -405,8 +405,8 @@ fn adaptive_guards(
 
 /// CC248: what adaptive clearing could reach and left, worth a pass by the
 /// job's tolerance and thicker than the stock it is to leave on the part's
-/// sides: each level's, with how wide it is at its widest, a point in it, and
-/// why it was left (decision 0066); and, told apart, the pieces it left no
+/// sides: each level's, by why it was left, with how wide it is at its widest
+/// and a point in it (decision 0066); and, told apart, the pieces it left no
 /// thicker than that stock, which a finish takes.
 fn adaptive_leftovers(
     r: &camcraft_core::strategy::adaptive::AdaptiveReport,
@@ -422,6 +422,9 @@ fn adaptive_leftovers(
     }
     let area = left.iter().fold(0.0, |a, l| a + l.area);
     let volume = left.iter().fold(0.0, |v, l| v + l.volume);
+    // One level's are together, one for each reason.
+    let mut on: Vec<f64> = left.iter().map(|l| l.z).collect();
+    on.dedup();
     let mut levels: Vec<String> = left
         .iter()
         .map(|l| {
@@ -460,7 +463,7 @@ fn adaptive_leftovers(
         format!(
             "Adaptive clearing left {} it could reach, on {}, about {} in all.",
             u.area(area, 1),
-            many(left.len(), "level", "levels"),
+            many(on.len(), "level", "levels"),
             u.volume(volume, 0),
         )
     };
@@ -2789,6 +2792,25 @@ mod tests {
             "{thin:?}"
         );
         assert!(thin[0].detail.contains("3 pieces, 0.25 mm²"), "{thin:?}");
+        // Two reasons on one level: one level, and each told with its own.
+        let two = findings(AdaptiveReport {
+            passes: 1,
+            leftovers: vec![
+                left(2.0, LeftWhy::OverLimit, (0, 0.0)),
+                left(1.0, LeftWhy::NoWayAlong, (0, 0.0)),
+            ],
+            ..Default::default()
+        });
+        assert_eq!(two.len(), 1, "{two:?}");
+        assert!(
+            two[0]
+                .message
+                .contains("3.0 mm² it could reach, on 1 level,"),
+            "{two:?}"
+        );
+        for why in ["over the load limit", "no pass along it took any"] {
+            assert!(two[0].detail.contains(why), "{two:?}");
+        }
         // A bound: a failure, and the note as before.
         let bound = findings(AdaptiveReport {
             passes: 1,

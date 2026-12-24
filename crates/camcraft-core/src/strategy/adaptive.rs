@@ -330,14 +330,18 @@ fn at_level<T>(entries: &[(f64, T)], z: f64) -> Option<&T> {
         .map(|(_, t)| t)
 }
 
-/// Why a level left material the tool could reach (decision 0066).
+/// Why a level left a piece of the stock the tool could reach (decision
+/// 0066).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeftWhy {
     /// What was left is narrower than the tool, and no way along it took
     /// any of it.
     NoWayAlong,
+    /// What was left is narrower than the tool, and a pass that would take
+    /// it would go over the limit on the load.
+    OverLimit,
     /// What was left has no way in from the side and no room to go down
-    /// into it.
+    /// into it, or, narrower than the tool, beside it.
     NoRoom,
     /// What was left has no way in from the side, and it was not to machine
     /// cavities.
@@ -354,7 +358,10 @@ impl LeftWhy {
     pub fn says(self) -> &'static str {
         match self {
             LeftWhy::NoWayAlong => "it is narrower than the tool, and no pass along it took any",
-            LeftWhy::NoRoom => "there is no room to go down into it",
+            LeftWhy::OverLimit => {
+                "it is narrower than the tool, and taking it would go over the load limit"
+            }
+            LeftWhy::NoRoom => "no room was found to go down to it",
             LeftWhy::Cavities => "there is no way in from the side, and closed hollows are not cut",
             LeftWhy::Bound => "the level reached its limit on work",
             LeftWhy::Ended => "the level ended with it left",
@@ -362,8 +369,9 @@ impl LeftWhy {
     }
 }
 
-/// What one level left that the tool could reach: worth a pass by the job's
-/// tolerance, as the level judges what is (decision 0066).
+/// What one level left, for one reason, that the tool could reach: worth a
+/// pass by the job's tolerance, as the level judges what is (decision 0066).
+/// A level that left some for more than one reason has one of these for each.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Leftover {
     /// The level, in millimetres.
@@ -373,7 +381,8 @@ pub struct Leftover {
     /// How much, near enough, in cubic millimetres: the area times how far
     /// the level is below the next level up, or the top.
     pub volume: f64,
-    /// How wide it is at its widest, in millimetres.
+    /// How wide it is at its widest, in millimetres, to the tolerance: the
+    /// widest disc the stock left there holds.
     pub width: f64,
     /// A point in it, where it is widest.
     pub at: DVec2,
@@ -386,7 +395,8 @@ pub struct Leftover {
     pub room: (f64, f64, f64),
     /// The pieces it left no thicker than the stock it is to leave on the
     /// part's sides, which a finish takes, told apart and not in `area`:
-    /// how many, and how much in square millimetres.
+    /// how many, and how much in square millimetres. A level tells them
+    /// once, with why it ended.
     pub within: (u64, f64),
 }
 
@@ -953,10 +963,12 @@ fn tallied(
     };
     for (k, cut) in worked.iter().flat_map(|slab| slab.iter().enumerate()) {
         report.guards += cut.guards;
-        report.leftovers.extend(cut.leftover.map(|l| Leftover {
-            volume: l.area * below_next(l.z).max(0.0),
-            ..l
-        }));
+        report
+            .leftovers
+            .extend(cut.leftovers.iter().map(|&l| Leftover {
+                volume: l.area * below_next(l.z).max(0.0),
+                ..l
+            }));
         if cut.cavities {
             report.cavities += 1;
             report.cavity_mm2 += cut.left;
@@ -2439,8 +2451,8 @@ struct LevelCut {
     slots: u64,
     /// How often each guard, cap and fallback changed its passes.
     guards: Guards,
-    /// What it left that the tool could reach, and why.
-    leftover: Option<Leftover>,
+    /// What it left that the tool could reach, by why.
+    leftovers: Vec<Leftover>,
 }
 
 impl LevelCut {
