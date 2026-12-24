@@ -395,7 +395,7 @@ fn inside(met: &Engagement, i: usize) -> f64 {
 /// cross-section is judged: the simulator's volume of a move is its cells'
 /// columns, known to a cell's width of the band it cuts, so over eight cells
 /// of travel it is known to an eighth. One closed sooner, where the tool
-/// leaves the material, is judged by what the raster proves of it
+/// leaves the stock, is judged by what the raster proves of it
 /// ([`Scorecard::bitten`]).
 pub const BITE_CELLS: f64 = 8.0;
 

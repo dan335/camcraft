@@ -1,5 +1,5 @@
 //! The way round from where a pass ends to where the next starts, staying
-//! down (trial): a field finds it and exact questions pass it.
+//! down: a field finds it and exact questions pass it.
 //!
 //! The field is a lattice of places a few to the tool's radius apart. A
 //! place is open where the tool's middle may be there, which never changes

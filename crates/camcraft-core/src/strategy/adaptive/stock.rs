@@ -639,11 +639,6 @@ impl LevelStock {
         stock
     }
 
-    /// A cell's side.
-    pub(super) fn pitch(&self) -> f64 {
-        self.full.h
-    }
-
     /// Make mixed each cell the edge `a`–`b` of the region crosses, taking
     /// them out of `full`.
     #[allow(

@@ -91,7 +91,6 @@ use crate::strategy::{StrategyError, check, check_levels};
 
 mod bits;
 mod clearing;
-mod clock;
 mod feed;
 mod guards;
 mod levels;
@@ -920,7 +919,7 @@ fn worked_slabs(
     // ended, which is not known while they are worked side by side: a slab's
     // first pass starts by a rule of its own shape alone, nearest the lower
     // corner of where the tool may be, and no slab is worked twice
-    // (decision 0127).
+    // (decision 0129).
     // Timed as the stage `slabs`, each slab a piece of it (decision 0126).
     let slabbing = timer.start("slabs");
     let worked: Vec<Result<Vec<LevelCut>, StrategyError>> = slabs
@@ -2131,9 +2130,8 @@ struct LevelParams {
     joined: f64,
 }
 
-/// How many cells of the stock's bits the tool's radius is across, where the
-/// load does not ask for finer: `CAMCRAFT_TRIAL_CELLS` says otherwise, for
-/// the trial's measurements.
+/// How many cells of the stock's tiles the tool's radius is across, where the
+/// load does not ask for finer.
 const RADIUS_CELLS: f64 = 48.0;
 /// The fewest cells the load is across.
 const LOAD_CELLS: f64 = 8.0;
@@ -2254,12 +2252,7 @@ impl LevelParams {
             CutDirection::Conventional => !p.climb_right,
         };
         let side = if right { Side::Right } else { Side::Left };
-        let cells = std::env::var("CAMCRAFT_TRIAL_CELLS")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .filter(|c| *c >= 4.0)
-            .unwrap_or(RADIUS_CELLS);
-        let pitch = (radius / cells)
+        let pitch = (radius / RADIUS_CELLS)
             .min(p.optimal_load.min(2.0 * radius) / LOAD_CELLS)
             .max(radius / MOST_RADIUS_CELLS);
         Self {

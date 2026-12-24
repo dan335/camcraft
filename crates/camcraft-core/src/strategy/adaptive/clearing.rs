@@ -10,7 +10,6 @@ use camcraft_geom::contour::{TICK, simplify};
 use camcraft_geom::mesh::distance_to_segment;
 use camcraft_geom::timer::Clock;
 
-use super::clock;
 use super::steer::{Sight, Tried, choose, inside_by};
 use super::stock::{LevelStock, NewMoves};
 use super::way::Lattice;
@@ -67,7 +66,7 @@ pub(super) struct Clearing<'a> {
     top: f64,
     allowed: &'a Region,
     /// A little inside where the tool may be, off its edges: where the edge
-    /// of the free region is material's, not a wall's.
+    /// of the free region is the stock's, not a wall's.
     inner: Region,
     /// Where the tool may be, three of the clipper's ticks in from its edge:
     /// what a way is cut to, so that every point of it is where the tool may
@@ -666,30 +665,6 @@ impl<'a> Clearing<'a> {
                 |c| &mut c.passes,
                 |c| c.pass(&way, first, heading, side, entered),
             )?;
-            // Trial: each start told, with what the pass from it came to.
-            if clock::told_starts() {
-                let length: f64 = points
-                    .iter()
-                    .zip(points.iter().skip(1))
-                    .map(|(a, b)| a.distance(*b))
-                    .sum();
-                eprintln!(
-                    "start z {:.3} at {:.3} {:.3} heading {:.3} {:.3} side {:?} entered {} from {:?}: {} points, {:.2} mm, ends {:?}",
-                    self.z,
-                    first.x,
-                    first.y,
-                    heading.x,
-                    heading.y,
-                    side,
-                    entered,
-                    at.map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
-                    points.len(),
-                    length,
-                    points
-                        .last()
-                        .map(|a| ((a.x * 1e3).round() / 1e3, (a.y * 1e3).round() / 1e3)),
-                );
-            }
             if points.len() < 2 {
                 futile += 1;
                 self.dead.push(Dead::new(first, heading, side));
@@ -858,7 +833,7 @@ impl<'a> Clearing<'a> {
             .is_some_and(|(_, depth)| depth >= self.p.radius - shrunk - self.p.coarse)
     }
 
-    /// After a pass from `first` along `heading`, with its material on `side`, went round on
+    /// After a pass from `first` along `heading`, with its stock on `side`, went round on
     /// the spot, the tool at `at`: where the tool is then. Started here again,
     /// a pass may go on from what this one left; one that goes round on the
     /// spot from here a second time is not started here again. What it
@@ -1152,7 +1127,7 @@ impl<'a> Clearing<'a> {
     /// the stretch of each, where there is one, along which the tool's whole
     /// circle, grown by how far the steering's books may be out (the swept
     /// region's arc tolerance), meets no material at the level: none of the
-    /// material as it may stand ([`Clearing::sure`]), which steps the
+    /// stock as it may stand ([`Clearing::sure`]), which steps the
     /// path does not keep take nothing out of, and none of the part, which stands beyond where the tool may be, known to the job's
     /// tolerance, so no nearer the edge of that than the tolerance and the
     /// slack. A way starts where a pass left the material
@@ -1703,9 +1678,9 @@ impl<'a> Clearing<'a> {
     }
 
     /// Where the next pass starts as the regions of `s` have it, which way,
-    /// and with the material on which side: the nearest place the tool
-    /// stands clear of the material and touching it, where a stretch of the
-    /// material's edge begins, heading along it with the material on the
+    /// and with the stock on which side: the nearest place the tool
+    /// stands clear of the stock and touching it, where a stretch of the
+    /// stock's edge begins, heading along it with the stock on the
     /// cutting side. `None` where there is nowhere so in what `s` knows of,
     /// and nearer `from` than it knows all round. Asked only where no line
     /// the tool has stood clear along touches stock
@@ -1865,12 +1840,6 @@ impl<'a> Clearing<'a> {
         // Round what stands between, as much longer as the level allows.
         let longest = straight + self.p.stay_down_level * (most - straight);
         if longest <= straight + 1e-9 {
-            if why != Some(Refused::LeftRoom)
-                && clock::counted_thin()
-                && self.thin_only((from, to), longest, (off, keep))?
-            {
-                self.hit(Guard::LiftedForThin, 1, Some(from));
-            }
             return Ok(None);
         }
         let mut lattice = match self.ways.take() {
@@ -1929,9 +1898,6 @@ impl<'a> Clearing<'a> {
                     NoRoute::Other => Guard::RouteOther,
                 };
                 self.hit(guard, 1, Some(from));
-                if clock::counted_thin() && self.thin_only((from, to), longest, (off, keep))? {
-                    self.hit(Guard::LiftedForThin, 1, Some(from));
-                }
                 None
             }
         })
@@ -1964,53 +1930,6 @@ impl<'a> Clearing<'a> {
             }
         }
         None
-    }
-
-    /// Whether a link lifted, from `from` to `to` and no longer than
-    /// `longest`, would have stayed down had only stock at least twice the
-    /// thin across stood in its way: asked again the same way, of the stock
-    /// about it drawn as a region and opened by the thin, so that what is
-    /// thinner is gone, on a lattice of its own. Told only: it changes
-    /// nothing, and is asked only under the trial switch
-    /// ([`clock::counted_thin`]).
-    fn thin_only(
-        &self,
-        (from, to): (DVec2, DVec2),
-        longest: f64,
-        (off, keep): (f64, f64),
-    ) -> Result<bool, StrategyError> {
-        let thin = self.p.sliver;
-        // All a way may come to, and as far past as a link looks.
-        let half = 0.5 * longest.max(from.distance(to)) + 2.0 * keep + 4.0 * thin;
-        let mid = 0.5 * (from + to);
-        let here = self.stock.region_in(
-            mid - DVec2::splat(half),
-            mid + DVec2::splat(half),
-            self.p.arc,
-        )?;
-        let opened = here.offset(-thin, self.p.arc).offset(thin, self.p.arc);
-        let stock = LevelStock::of(&opened, self.stock.pitch());
-        let reach = 2.0 * keep;
-        let own = |e: DVec2| stock.nearest(e, e, reach, 0.0);
-        let ends = [(from, off.min(own(from))), (to, off.min(own(to)))];
-        let clear = |a: DVec2, b: DVec2| self.refused(&stock, (a, b), &ends, (off, keep)).is_none();
-        if clear(from, to) {
-            return Ok(true);
-        }
-        if longest <= from.distance(to) + 1e-9 {
-            return Ok(false);
-        }
-        let mut lattice = Lattice::new(self.allowed, self.p.radius / WAY_STEPS);
-        Ok(lattice
-            .way(
-                &stock,
-                (&[from], &[to]),
-                longest,
-                &ends,
-                keep,
-                (&clear, &clear),
-            )
-            .is_ok())
     }
 
     /// Go down into material there is no way into from the side: a helix, or a
@@ -2434,7 +2353,7 @@ impl<'a> Clearing<'a> {
                 // A way is a move like any other: what it would take along
                 // itself is counted before it is cut, and it goes no further
                 // than where that is over the limit. The room's edge can lie
-                // nearer the material than the way was asked to (the way
+                // nearer the stock than the way was asked to (the way
                 // then runs along that edge), and what a slot left beside
                 // itself can be a strip on its sides and millimetres wide at
                 // its corners.
@@ -2675,7 +2594,7 @@ impl<'a> Clearing<'a> {
     }
 
     /// Cut one pass, come to by `way` at the level ([`way_there`]; none where it
-    /// is empty), from `start` heading along `dir`, with the material on
+    /// is empty), from `start` heading along `dir`, with the stock on
     /// `side`: step after step, each turned to hold the width of cut, until the
     /// material runs out or the next step would overload the tool. `entered`
     /// for a pass that begins where the tool went down, which may start
@@ -2701,15 +2620,6 @@ impl<'a> Clearing<'a> {
         side: Side,
         entered: bool,
     ) -> Result<Read, StrategyError> {
-        if clock::told_walk() {
-            eprintln!(
-                "walk z {:.3} pass from {:.4} {:.4} heading {:.1} side {side:?} entered {entered}",
-                self.z,
-                start.x,
-                start.y,
-                dir.y.atan2(dir.x).to_degrees()
-            );
-        }
         // How the stock stood before, and as each point was come to, to go back
         // to. Where the tool stands as the pass starts is cut.
         let before = self.stock.hold();
@@ -2894,48 +2804,6 @@ impl<'a> Clearing<'a> {
                 u64::from(lenient > 0.0 && chosen.most > limit),
                 Some(at.extend(self.z)),
             );
-            if clock::told_walk() {
-                let length = at.distance(chosen.at);
-                let swept = self.area_along(at, chosen.at) / length.max(1e-12);
-                let parted = (swept - chosen.load).abs() > 0.25 * band.0;
-                eprintln!(
-                    "walk z {:.3} step {} at {:.4} {:.4} heading {:.1} turn {:.1} length {:.4} width {:.4} most {:.4} along {:.4} target {:.4} limit {:.4} arc {:.3} right {:.3} left {:.3} lead {:.2} flags{}{}{}{}{}{}",
-                    self.z,
-                    points.len(),
-                    at.x,
-                    at.y,
-                    chosen.heading.y.atan2(chosen.heading.x).to_degrees(),
-                    chosen.turn.to_degrees(),
-                    length,
-                    chosen.load,
-                    chosen.most,
-                    swept,
-                    band.0,
-                    limit,
-                    chosen.engagement,
-                    chosen.engaged.sides(chosen.heading).0,
-                    chosen.engaged.sides(chosen.heading).1,
-                    chosen.engaged.lead(chosen.heading),
-                    if tried.turned_most {
-                        " turned_most"
-                    } else {
-                        ""
-                    },
-                    if tried.harder_away {
-                        " harder_away"
-                    } else {
-                        ""
-                    },
-                    if tried.over_target {
-                        " over_target"
-                    } else {
-                        ""
-                    },
-                    if tried.spent { " spent" } else { "" },
-                    if tried.left_room { " left_room" } else { "" },
-                    if parted { " PARTED" } else { "" },
-                );
-            }
             g.largest = g.largest.max(chosen.engagement);
             // Fed from the cut, the chip along the move: the most of what is
             // ahead of the tool going its way where it starts, half way, and
@@ -2956,12 +2824,6 @@ impl<'a> Clearing<'a> {
             if orbit.closes(chosen.at, self.p.radius, self.p.shortest) {
                 self.orbited = true;
                 g.hit(Guard::Orbits, 1, Some(chosen.at.extend(self.z)));
-                if clock::told_walk() {
-                    eprintln!(
-                        "walk z {:.3} orbit closed at {:.4} {:.4}",
-                        self.z, chosen.at.x, chosen.at.y,
-                    );
-                }
                 break;
             }
             // What the move takes along itself, as it is cut: what its feed
@@ -3302,12 +3164,12 @@ fn nearest_to(points: &[DVec2], from: Option<DVec2>) -> usize {
         .map_or(0, |(k, _)| k)
 }
 
-/// How near `material` the way `way` comes, its tool's centre: anywhere
+/// How near `stock` the way `way` comes, its tool's centre: anywhere
 /// along it, and along its pieces further than `keep` from both of `ends`,
 /// where it leaves one pass and comes to the next. No more than twice `keep`
 /// is looked for: further is said as that.
 fn link_clearance(
-    material: &LevelStock,
+    stock: &LevelStock,
     way: &[DVec2],
     (from, to): (DVec2, DVec2),
     keep: f64,
@@ -3315,9 +3177,9 @@ fn link_clearance(
     let (mut whole, mut between) = (f64::INFINITY, f64::INFINITY);
     for w in way.windows(2) {
         let [a, b] = w else { continue };
-        whole = whole.min(material.nearest(*a, *b, 2.0 * keep, 0.0));
+        whole = whole.min(stock.nearest(*a, *b, 2.0 * keep, 0.0));
         for (p, q) in away_from(*a, *b, &[from, to], keep) {
-            between = between.min(material.nearest(p, q, 2.0 * keep, 0.0));
+            between = between.min(stock.nearest(p, q, 2.0 * keep, 0.0));
         }
     }
     (whole, between)
