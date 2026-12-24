@@ -225,6 +225,43 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
   small change to the program or the part can change the turns, and today's
   choice is not always the better one. No fix is chosen.
 
+## Found 2026-12-23 with adaptive clearing on the exact stock, for later
+
+Decision 0129 has the design.
+
+- **Adaptive: a small way judged by all the tool does.** A small way is
+  judged as the whole of what the tool does to reach and take the piece, the
+  leg and the way together, on the stock as it stands, from its first bite to
+  its last, held to the limit throughout, by the same `bites` a pass is
+  judged by. Three cases show it: a strip on `ops_3d` at Z15.5 (X29.7
+  Y-20.4), weighed after being shrunk; a piece on the busy level at Z6
+  (X72.9 Y58.9), which the leg to it takes and the way along it does not; and
+  a crumb 0.15 mm square in open ground, to which no way down is found.
+- Adaptive: a small piece of stock left between passes is sometimes not
+  taken though it could be: it is weighed after being shrunk, or by the way
+  along it and not the way to it, or no way down to it is found in open
+  ground. (The item above is its mend.) Three such pieces are left at the
+  hole's rim by the pass round the band in
+  `a_carried_adaptive_clears_only_what_stands`, where one pass took it all
+  before, and three small passes come back for them (drawn in the trial's
+  `b2/band.png`, and as it was in `b2/band-main.png`).
+- Adaptive, with feed from the cut on: a way across that passes close round
+  stock is fed as a cut, not at the fastest feed, when smoothing is on and
+  stay-down clearance is 0. (0 is what a job file that leaves it out has; a
+  new operation in the app has 2 mm.)
+- Adaptive: at a sharp corner a pass can turn away from the stock and go
+  round in a circle, where straight on would have taken more; a mend is
+  written and tested, but held back.
+- Adaptive: where a pass starts, it can run about half a millimetre along the
+  wall before it goes into the stock.
+- Adaptive: a way from one pass to the next that has to go round posts can be
+  longer than it needs to be.
+- Adaptive: whether a way to the next pass stays down goes by its length, not
+  by which is quicker. On a small pocket open on two sides seven ways of 23 mm
+  are fed, and the pocket takes 24.1 s where lifting took 21.6.
+- Adaptive: among many posts the passes change lane more often than they did,
+  and such a level takes about 4 % longer to cut.
+
 ## Found 2026-12-19 with tabs on the layout, for later
 
 Decision 0120 has the design.

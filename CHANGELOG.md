@@ -9,7 +9,9 @@ the same notes at more length.
 **Generating again after a small change does less work.** Changing how an
 operation is ordered or smoothed, or a layout's tabs, no longer works its
 toolpaths out again: they are kept, and only what comes after them is
-redone. Changing how the tool goes between cuts (the clearance and retract
+redone. Adaptive clearing is the exception for smoothing: its toolpaths keep
+clear of the stock by as much as smoothing may move them, so they are worked
+out again. Changing how the tool goes between cuts (the clearance and retract
 heights, or the retraction policy) only links the operation again, and so
 does changing its leads, how it enters the stock (entry, helix diameter,
 ramp angle and ramp stepdown) or the shank and holder clearances, where its
@@ -58,6 +60,33 @@ sampled more coarsely as soon (CC210), as the memory limit now counts the
 samples made. CC234 is no longer raised, as the search it reported is gone. A spiral
 whose turns, fitted, would be more than a band can hold is refused, saying
 which band.
+
+**Adaptive clearing works from the exact stock.** While it works out a
+level, adaptive clearing now keeps the stock as it began and every move made
+since, and reads each cut from that. It used to redraw the outline of what is
+left after every pass, which was most of its work and moved the outline a
+little each time. What changes in the toolpath:
+
+- No cut went over the load limit on any of the eleven jobs it was measured
+  on. One did before, by 1.9 times.
+- A lifted tool comes down only where no stock stands under it. Before, it
+  could come straight down into stock it had stepped into.
+- A pass starts where the tool touches the stock and ends with its last cut.
+- The tool finds its way between passes along the paths it has already cut.
+
+Both adaptive clearings' programs change, 2D too. Over the eleven jobs
+the machine time is the same on average, from 4 % shorter to 4.5 % longer.
+The longest is a level with many posts close together. In a sharp corner a
+thin crescent of stock can now be left where cutting it would go over the
+limit. With feed from the cut on, a way across that passes close round stock
+is now fed as a cut, not at the fastest feed, when smoothing is on and the
+stay-down clearance is 0.
+
+**Adaptive clearing says why it left each piece.** The note about stock it
+could reach and left (CC248) gave one reason for a whole level. It now gives
+each reason with how much was left for it: no pass along it took any, taking
+it would go over the load limit, or no room was found to go down to it. How
+wide a piece is, is now measured to the job's tolerance.
 
 **See where a run's time goes.** Every run now times its stages: laying
 the setup out, building the stock, each operation's planning, linking and
