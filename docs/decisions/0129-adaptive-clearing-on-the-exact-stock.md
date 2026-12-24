@@ -144,6 +144,22 @@ posts is the slowest against it, by 4.5 %.
   small way should be judged as all the tool does to reach and take the piece,
   not by the way along it alone. TODO.md has the cases.
 
+## Two things its tests allow
+
+- **Over carried stock, a cut may end a cell inside an edge.** Stock carried
+  from another setup is given to the clearing grown by a cell of its grid, so
+  never less than stands, and a pass starts where the tool touches it so. In
+  the test of a band round a 6 mm hole the grid's cell is 0.0325 mm, and three
+  of 2,718 cuts end inside the hole's 3 mm: at X2.3735 Y1.8042 by 0.0186 mm, at
+  X1.8166 Y-2.3634 by 0.0191 and at X-2.3451 Y-1.8675 by 0.0022. The test allows
+  one cell, for adaptive clearing alone.
+- **Smoothing need not make an arc of a way fed as air.** Two legs become an
+  arc where they bulge from its circle by no more than the smoothing, 0.1 mm in
+  the test. Round the test's boss the ways in air go in a few long legs, half of
+  them over 3.35 mm, and of the 45 pairs that follow one another the flattest
+  bulges 0.114 mm. So none is an arc, as none was before this change, and the
+  test asks for its arc of the ways kept off a block, which have three.
+
 ## What was tried and not kept
 
 - **Answering from the grid alone** (point 2).
