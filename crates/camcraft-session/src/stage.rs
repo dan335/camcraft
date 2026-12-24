@@ -104,7 +104,7 @@ use crate::Models;
 /// What every key's `what` begins with: changed with what goes into one, so
 /// no key made by an earlier build could be taken for one made now, were
 /// keys ever kept longer than a session.
-const WHAT: &str = "camcraft stage 3";
+const WHAT: &str = "camcraft stage 4";
 
 /// What shapes every cut of a setup ([`SetupKeys`]'s `ground`).
 #[derive(Debug, Serialize)]
@@ -437,6 +437,20 @@ pub fn operation(job: &Job, op: &Operation) -> Key {
         .done()
 }
 
+/// Operation `op` of `job` and the tool it names, as stage `stage` of its
+/// work sees them: a feed is seen from its passes on (decision 0130).
+fn seen_by(job: &Job, op: &Operation, stage: WorkStage) -> Key {
+    let shaped = stage < WorkStage::Passes;
+    Writer::new(&format!("{WHAT} operation"))
+        .text(&OperationRead {
+            operation: &op.seen_by(stage),
+            tool: job
+                .tool_for(op)
+                .map(|t| if shaped { t.as_shaping() } else { t.as_cut() }),
+        })
+        .done()
+}
+
 /// The keys of what setup `index` of `job` is worked out from, for machine
 /// `machine`, by name, or for none, its models as `models` has them (each
 /// as loaded, and where its copies stand), starting from the runs whose keys
@@ -496,6 +510,13 @@ pub fn keys(
             machine: job.machine(machine).map(Machine::as_cut),
         })
         .done();
+    // What of the machine reaches a strategy's own paths.
+    let machine_shape = Writer::new(&format!("{WHAT} machine shape"))
+        .text(&MachineRead {
+            name: None,
+            machine: job.machine(machine).map(Machine::as_shaping),
+        })
+        .done();
     let post = Writer::new(&format!("{WHAT} post"))
         .text(&post_read(job, setup, machine))
         .done();
@@ -522,10 +543,10 @@ pub fn keys(
         .key(&grid)
         .done();
     for (i, (op, own)) in ops.iter().zip(&each).enumerate() {
-        let reaching = |w: &mut Writer, machine_reaches: bool, grain_reaches: bool| {
-            w.flag(machine_reaches);
-            if machine_reaches {
-                w.key(&machine_key);
+        let reaching = |w: &mut Writer, machine: Option<&Key>, grain_reaches: bool| {
+            w.flag(machine.is_some());
+            if let Some(machine) = machine {
+                w.key(machine);
             }
             w.flag(grain_reaches);
             if grain_reaches {
@@ -536,7 +557,7 @@ pub fn keys(
         w.key(&ground).key(own);
         reaching(
             &mut w,
-            reaches_paths(ops, i, machine_shapes),
+            reaches_paths(ops, i, machine_shapes).then_some(&machine_key),
             reaches_paths(ops, i, grain_shapes),
         );
         let op_key = w.done();
@@ -553,13 +574,23 @@ pub fn keys(
         // as it stands for a clearing of what was left, and for a clearing
         // that reads a start, that start.
         let on_grid = rest || (from_start && has_starts);
-        // What reaches an operation's passes beside itself and the ground.
-        let beside = |w: &mut Writer| {
-            reaching(
-                w,
-                reaches_passes(ops, i, machine_shapes),
-                reaches_passes(ops, i, grain_shapes),
-            );
+        // The machine as stage `stage` of its work reads it: whole where it
+        // reaches its passes; its own paths read only what of it shapes
+        // them, but for how it reached the operations before one that
+        // clears what they left.
+        let before = ops.get(..i).unwrap_or_default();
+        let left_by_machine = rest && before.iter().any(|o| o.enabled && machine_shapes(o));
+        let machine_seen = |stage: WorkStage| {
+            if left_by_machine || (machine_shapes(op) && stage >= WorkStage::Passes) {
+                Some(&machine_key)
+            } else {
+                machine_shapes(op).then_some(&machine_shape)
+            }
+        };
+        // What reaches stage `stage` of an operation's work beside itself and
+        // the ground.
+        let beside = |w: &mut Writer, stage: WorkStage| {
+            reaching(w, machine_seen(stage), reaches_passes(ops, i, grain_shapes));
             w.flag(rest);
             if rest {
                 // After the same operations.
@@ -579,7 +610,7 @@ pub fn keys(
         };
         let mut w = Writer::new(&format!("{WHAT} passes"));
         w.key(&ground).key(own);
-        beside(&mut w);
+        beside(&mut w, WorkStage::Passes);
         let passes = w.done();
 
         // The stages of its work (decision 0127), each from the operation as
@@ -588,12 +619,12 @@ pub fn keys(
         // round them.
         let staged = |what: &str, stage: WorkStage, tabbed: bool| {
             let mut w = Writer::new(&format!("{WHAT} {what}"));
-            w.key(&shape).key(&operation(job, &op.seen_by(stage)));
+            w.key(&shape).key(&seen_by(job, op, stage));
             w.flag(tabbed);
             if tabbed {
                 w.key(&tabs);
             }
-            beside(&mut w);
+            beside(&mut w, stage);
             w.done()
         };
         let rounds = op.strategy.uses().rounds_tabs();
@@ -602,7 +633,7 @@ pub fn keys(
             // which what the setup starts from decides with the ground.
             target: Writer::new(&format!("{WHAT} target"))
                 .key(&shape)
-                .key(&operation(job, &op.seen_by(WorkStage::Paths)))
+                .key(&seen_by(job, op, WorkStage::Paths))
                 .key(&starts)
                 .done(),
             paths: staged("paths", WorkStage::Paths, rounds),

@@ -441,7 +441,7 @@ fn read_alone_as_run(
 ///   from another is not read alone: what it starts from is held by what is
 ///   read of that one, its material among it.
 /// - The feed of the last operation of a setup no other starts from: it
-///   alone is made again.
+///   alone is made again, from its paths handed back (decision 0130).
 /// - An operation added last to that setup, with a tool no narrower than
 ///   its others': it alone is made.
 /// - Each machine's spindle nose made wide: every operation before the
@@ -550,7 +550,7 @@ fn edits_hold(file: &str) {
             "{file}, a feed: setup {i} for {m:?}: {made:?}"
         );
         if i == last {
-            assert_eq!(made[op], Made::Generated, "{file}, a feed");
+            assert_eq!(made[op], Made::Replanned, "{file}, a feed");
         }
     }
 

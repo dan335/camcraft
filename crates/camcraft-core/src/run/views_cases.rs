@@ -17,8 +17,8 @@ use camcraft_geom::topology::Body;
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use cc::job::{
-    Entry, FeatureRef, FeedOptimization, FixtureDef, Height, HeightRef, Holder, HolderClearance,
-    HolderMode, HolderSegment, Job, Leads, Linking, Operation, Retraction, Selection, StockSpec,
+    Entry, FeatureRef, FeedOptimization, Finishing, FixtureDef, Height, HeightRef, Holder, HolderClearance,
+    HolderMode, HolderSegment, Job, Leads, Linking, Machine, Material, Operation, Retraction, Selection, StockSpec,
     StrategySpec, Tabs, ToolKind, ToolSpec,
 };
 use cc::setup::features::{find_edge, find_face};
@@ -718,5 +718,78 @@ pub(super) const LATER: [Later; 16] = [
             shank_clearance: 1.2,
             holder_clearance: 3.0,
         };
+    }),
+];
+
+/// The machine [`with_feeds_read`] gives a case, by name.
+pub(super) const FED_ON: &str = "router";
+
+/// `job`, a case's, with everything on that works a feed out by another:
+/// finishing passes with a feed of their own, corners slowed, feeds eased
+/// against the stock's grain, and clearing fed from the cut on a machine
+/// that says how it moves; and, `fitted`, its moves smoothed.
+pub(super) fn with_feeds_read(mut job: Job, fitted: bool) -> Job {
+    let machine: Machine = toml::from_str(
+        "post = \"grbl\"\nfastest_feed = 2600.0\n[motion]\n\
+         top_speed = [6000.0, 5000.0, 1500.0]\nacceleration = [700.0, 700.0, 300.0]\n\
+         junction_deviation = 0.006\n",
+    )
+    .unwrap();
+    job.machines.insert(FED_ON.into(), machine);
+    // So that the chip is known, by which feeds are eased.
+    for tool in job.tools.values_mut() {
+        tool.flutes = Some(2);
+    }
+    job.layouts[0].stocks[0].material =
+        Some(toml::from_str::<Material>("kind = \"hardwood\"\ngrain = \"y\"\n").unwrap());
+    let op = &mut job.setups[0].operations[0];
+    let uses = op.strategy.uses();
+    if uses.finishing {
+        op.passes.finishing = Some(Finishing {
+            passes: Some(1),
+            stepover: Some(0.2),
+            feed: Some(650.0),
+            repeat: false,
+        });
+    }
+    op.passes.feed_optimization = Some(FeedOptimization {
+        max_directional_change: 25.0,
+        reduced_feed_radius: Some(2.5),
+        reduced_feed_distance: Some(1.5),
+        reduced_feed: Some(400.0),
+        only_inner_corners: false,
+    });
+    op.passes.use_grain = fitted && uses.grain;
+    op.passes.smoothing = fitted;
+    if let StrategySpec::Adaptive { feed_from_cut, .. }
+    | StrategySpec::Adaptive2d { feed_from_cut, .. } = &mut op.strategy
+    {
+        *feed_from_cut = true;
+    }
+    job
+}
+
+/// Every setting of an operation that is a feed, or that only feeds are
+/// worked out from, each set well away from what the cases have.
+pub(super) const FEEDS: [Later; 8] = [
+    ("cutting feed", |op| op.passes.feed = 1111.0),
+    ("finishing feed", |op| {
+        op.passes.finishing = op.passes.finishing.map(|f| Finishing {
+            feed: Some(555.0),
+            ..f
+        });
+    }),
+    ("plunge feed", |op| op.linking.plunge_feed = 222.0),
+    ("ramp feed", |op| op.linking.ramp_feed = Some(333.0)),
+    ("retract feed", |op| op.linking.retract_feed = 2222.0),
+    ("spindle speed", |op| op.passes.rpm = Some(7777)),
+    ("corner feed", |op| {
+        op.passes.feed_optimization = op.passes.feed_optimization.map(|f| FeedOptimization {
+            reduced_feed: Some(300.0),
+            ..f
+        });
+    }),
+    ("feed against the grain", |op| {
+        op.passes.against_grain_feed = 35.0;
     }),
 ];
