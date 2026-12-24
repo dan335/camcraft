@@ -1,0 +1,200 @@
+# Every way a feed is worked out move by move, in one job (decision 0070 and
+# the feeds of an operation's paths written last, decision 0130): adaptive
+# clearing, 3D and 2D, fed from the cut on a machine that says how it moves,
+# gone into along slots, with smoothing off and on; and a contour finish
+# slowed at its corners and eased against the stock's grain. The machine's
+# fastest feed is little over the feed set, so that thin cuts and moves
+# through air are held to it, and moves whose chips differ come to the same
+# feed, which smoothing joins. The parts are camcraft's own
+# (fixtures/stl/README.md, fixtures/step/README.md). Whole programs posted
+# from this job are held byte for byte (crates/camcraft-session/src/golden.rs).
+
+version = 4
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+number = 1
+rpm = 18000
+flutes = 2
+flute_length = 20.0
+shank_diameter = 6.0
+stickout = 25.0
+comment = "6mm flat"
+
+[tools.ball-4]
+kind = "ball"
+diameter = 4.0
+number = 2
+rpm = 18000
+flutes = 2
+flute_length = 12.0
+shank_diameter = 4.0
+stickout = 20.0
+comment = "4mm ball"
+
+[[model]]
+name = "boss"
+path = "../stl/boss-pocket.stl"
+units = "mm"
+
+[[model]]
+name = "dish"
+path = "../stl/dish.stl"
+units = "mm"
+
+[[model]]
+name = "block"
+path = "../step/ops_block.step"
+
+[[layout]]
+name = "boss"
+
+[[layout.part]]
+model = "boss"
+
+[[layout.stock]]
+name = "boss-stock"
+kind = "around-models"
+margin = [10.0, 10.0, 0.0]
+
+[[layout]]
+name = "dish"
+
+[[layout.part]]
+model = "dish"
+
+[[layout.stock]]
+name = "dish-stock"
+kind = "around-models"
+margin = [6.0, 6.0, 0.0]
+material = { kind = "hardwood", species = "hard-maple", grain = "x" }
+
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "block"
+
+[[layout.stock]]
+name = "block-stock"
+kind = "around-models"
+margin = [2.0, 2.0, 0.0]
+
+# The boss and its pocket, each closed, gone into along slots: its moves as
+# the clearing makes them, then the same smoothed.
+[[setup]]
+name = "boss"
+
+[[setup.place]]
+layout = "boss"
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+slot_clearing = true
+feed_from_cut = true
+passes = { stepover = 1.2, stepdown = 5.0, feed = 1500.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 2.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 8.0 }
+
+[[setup]]
+name = "boss-smoothed"
+
+[[setup.place]]
+layout = "boss"
+
+[[setup.operation]]
+name = "rough-smoothed"
+strategy = "adaptive"
+tool = "flat-6"
+slot_clearing = true
+feed_from_cut = true
+passes = { stepover = 1.2, stepdown = 5.0, feed = 1500.0, smoothing = true, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 2.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 8.0 }
+
+# The dish roughed, then its walls finished a level every millimetre, slowed
+# at corners and eased where they are cut against the grain.
+[[setup]]
+name = "dish"
+
+[[setup.place]]
+layout = "dish"
+
+[[setup.operation]]
+name = "dish-rough"
+strategy = "adaptive"
+tool = "flat-6"
+feed_from_cut = true
+passes = { stepover = 2.0, stepdown = 6.0, feed = 1500.0, smoothing = true, stock_to_leave = { radial = 0.5, axial = 0.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 1.0 } }
+
+[[setup.operation]]
+name = "dish-walls"
+strategy = "contour"
+tool = "ball-4"
+passes = { stepdown = 1.0, feed = 3000.0, use_grain = true, feed_optimization = { max_directional_change = 1.5 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 }, bottom = { ref = "model-bottom", offset = 1.0 } }
+
+# The block's two pockets cleared by 2D Adaptive: one as made, one smoothed.
+[[setup]]
+name = "block"
+
+[[setup.place]]
+layout = "block"
+
+[[setup.operation]]
+name = "pocket"
+strategy = "adaptive-2d"
+tool = "flat-6"
+slot_clearing = true
+feed_from_cut = true
+outline = "selection"
+selection = { faces = [{ model = "block", index = 11, at = [-20.0, 0.0, 14.0] }] }
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+[[setup.operation]]
+name = "round-pocket"
+strategy = "adaptive-2d"
+tool = "flat-6"
+slot_clearing = true
+feed_from_cut = true
+outline = "selection"
+selection = { faces = [{ model = "block", index = 5, at = [25.0, 10.0, 12.0] }] }
+passes = { stepover = 1.5, stepdown = 4.0, feed = 1500.0, smoothing = true, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { clearance = { ref = "stock-top", offset = 6.0 } }
+
+# What the machine is told: one NC program for the router, writing each
+# setup at work offset G54.
+[[output]]
+name = "masso"
+machine = "router"
+
+[[output.setup]]
+name = "boss"
+wcs = 54
+
+[[output.setup]]
+name = "boss-smoothed"
+wcs = 54
+
+[[output.setup]]
+name = "dish"
+wcs = 54
+
+[[output.setup]]
+name = "block"
+wcs = 54
+
+[machines.router]
+post = "masso"
+fastest_feed = 2200.0
+
+[machines.router.motion]
+top_speed = [15240.0, 15240.0, 7620.0]
+acceleration = [700.0, 700.0, 700.0]
+junction_deviation = 0.006
