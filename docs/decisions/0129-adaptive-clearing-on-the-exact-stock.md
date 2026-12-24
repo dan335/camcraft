@@ -144,6 +144,18 @@ posts is the slowest against it, by 4.5 %.
   0.96 of the limit. Before, the light pocket's was over, by 1.9 times. The four
   counted before on the gentle circle and the free ring, at 1.05 to 1.08, were
   not read again on finer cells.
+- **Two tests hold a cut to the limit**, and each was seen to fail with the
+  limit it is for taken out:
+  - A small way, along what is left between passes, is asked before it is cut
+    (`within_limit_along`): `a_crescent_in_a_corner_is_left_for_the_limit_and_told_so`.
+    With every way let through it fails with
+    `assertion failed: cut.guards.count(Guard::SmallOverLimit) > 0`, and four
+    older tests fail too.
+  - A pass is held at each step (`steer.rs`):
+    `a_pass_ends_where_going_on_would_take_more_than_the_limit`, which counts
+    each move from outlines, not by the steering. With the limit half as much
+    again it fails with `(1.4401000000001896, DVec2(-44.24687500000006, 0.0))
+    over 1.1999999999999997`, and no other test of adaptive clearing does.
 - **No lifted tool comes straight down into stock on any of the eleven.**
 - The same program comes out at 1, 8 and 12 threads.
 

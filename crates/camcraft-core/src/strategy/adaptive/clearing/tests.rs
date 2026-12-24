@@ -1140,3 +1140,37 @@ fn a_pass_is_from_its_first_bite_to_its_last() {
         );
     });
 }
+
+/// A pass along the edge of its room, where it can turn no way but into the
+/// stock, comes to where the stock steps out to more than the limit: it ends
+/// there, and no move of it takes more than the limit, counted from the
+/// stock's own regions and not by the steering.
+#[test]
+fn a_pass_ends_where_going_on_would_take_more_than_the_limit() {
+    let p = LevelParams::new(&params(), R);
+    let limit = p.wide(p.limit);
+    let allowed = rect(-60.0, 0.0, 40.0, 40.0);
+    // As much of the tool is in stock as each part of it comes down below
+    // the top of the tool: three quarters of the limit, then a fifth over it.
+    let stock = rect(-20.0, R - 0.75 * limit, 10.0, 25.0)
+        .union(&rect(-50.0, R - 1.2 * limit, -20.0, 25.0))
+        .unwrap();
+    let mut c = clearing(&allowed, &stock, &p);
+    let start = dvec2(14.0, 0.0);
+    let (points, _, _) = c.pass(&[], start, -DVec2::X, Side::Right, false).unwrap();
+    assert!(points.len() > 2, "it took nothing");
+    let mut left = stock.clone();
+    let mut most = (0.0_f64, DVec2::ZERO);
+    for m in points.windows(2) {
+        let swept = Region::around_polylines(&[m.to_vec()], R, 1e-5);
+        let took = left.intersection(&swept).unwrap().area();
+        left = left.difference(&swept).unwrap();
+        let wide = took / m[0].distance(m[1]);
+        if wide > most.0 {
+            most = (wide, m[1]);
+        }
+    }
+    let end = points[points.len() - 1];
+    assert!(most.0 <= limit * 1.001, "{most:?} over {limit}");
+    assert!(end.x < 9.0 && end.x > -20.0 - R, "it ended at {end:?}");
+}
