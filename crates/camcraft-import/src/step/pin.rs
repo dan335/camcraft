@@ -386,7 +386,16 @@ fn compared(old: &Facts, new: &Facts) -> String {
                 .unwrap_or_else(|| "-".into())
         };
         let both = |kind: &str, i: usize| {
-            let (a, b) = (at(old, kind, i), at(new, kind, i));
+            // Why a face could not be measured is with the refusals, below.
+            let figure = |facts| {
+                let x = at(facts, kind, i);
+                if x.starts_with("error") {
+                    "-".into()
+                } else {
+                    x
+                }
+            };
+            let (a, b): (String, String) = (figure(old), figure(new));
             if a == b { a } else { format!("{a} -> {b}") }
         };
         let limit: f64 = tolerance.parse().unwrap();
@@ -397,6 +406,7 @@ fn compared(old: &Facts, new: &Facts) -> String {
             if a.is_empty() || b.is_empty() {
                 continue;
             }
+            let boxes: Vec<Vec<f64>> = b.iter().map(|z| numbers(&z[BOX]).1).collect();
             let mut n = a.len().abs_diff(b.len());
             for (i, (x, y)) in a.iter().zip(&b).enumerate() {
                 // An edge must run along the same faces, by number.
@@ -424,13 +434,19 @@ fn compared(old: &Facts, new: &Facts) -> String {
                     );
                 }
                 // A face another number would fit as well: its place in the
-                // list is not proved by its own figures.
+                // list is not proved by its own figures. By the boxes first,
+                // read once, as every face is laid against every other.
                 if kind == "face" {
-                    alike += usize::from(
-                        b.iter()
-                            .enumerate()
-                            .any(|(j, z)| j != i && moved(x, z, kinds, limit).is_none()),
-                    );
+                    let here = numbers(&x[BOX]).1;
+                    alike +=
+                        usize::from(b.iter().zip(&boxes).enumerate().any(|(j, (z, there))| {
+                            j != i
+                                && here
+                                    .iter()
+                                    .zip(there)
+                                    .all(|(p, q)| (p - q).abs() <= 2.0 * limit)
+                                && moved(x, z, kinds, limit).is_none()
+                        }));
                 }
             }
             count[slot] = n.to_string();
@@ -501,6 +517,10 @@ fn a_swap_of_numbers_is_seen() {
         swapped.contains("face 0: its box") && swapped.contains("face 1: its box"),
         "{swapped}"
     );
+    // Either face could stand for the other only where both lie in one box.
+    let one_place = facts([(0.0, 10.0), (0.0, 10.0)]);
+    assert!(compared(&here, &here).contains("| 0 | 0 |"));
+    assert!(compared(&one_place, &one_place).contains("| 0 | 2 |"));
     let near = compared(&here, &facts([(0.005, 10.01), (5.005, 9.99)]));
     assert!(
         !near.contains("face 0") && !near.contains("face 1"),
