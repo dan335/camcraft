@@ -10,7 +10,7 @@ use glam::dvec2;
 const TOLERANCE: f64 = 0.02;
 
 /// Each pass: its points, the first the link to it.
-fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
+fn passes(path: &RatedPath) -> Vec<Vec<DVec3>> {
     let mut out: Vec<Vec<DVec3>> = Vec::new();
     for m in path.moves() {
         match m.role {
@@ -25,7 +25,7 @@ fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
     out
 }
 
-fn run(mesh: &TriMesh, tool: &EffectiveTool, params: &RampParams) -> (Toolpath, RampReport) {
+fn run(mesh: &TriMesh, tool: &EffectiveTool, params: &RampParams) -> (RatedPath, RampReport) {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let mut reach = LevelReach::new(mesh, tool, params.tolerance).unwrap();
     let area = Region::rectangle(dvec2(-30.0, -30.0), dvec2(30.0, 30.0));

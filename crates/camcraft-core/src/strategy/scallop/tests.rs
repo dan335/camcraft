@@ -12,7 +12,7 @@ use glam::{DVec2, DVec3, dvec2};
 /// Each pass in `path`: its points, in order. A pass ends at a link, and
 /// where one ring is ramped onto the next without lifting: the next pass
 /// starts where the ramp ends, and the ramp is in neither.
-fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
+fn passes(path: &RatedPath) -> Vec<Vec<DVec3>> {
     let mut out: Vec<Vec<DVec3>> = Vec::new();
     let mut ramping = false;
     for m in path.moves() {
@@ -201,7 +201,7 @@ fn direction_follows_climb_and_order() {
 
 /// Each closed ring of `path` that `keep` takes by its points: whether it
 /// goes round anticlockwise seen from above.
-fn anticlockwise(path: &Toolpath, keep: impl Fn(&[DVec3]) -> bool) -> Vec<bool> {
+fn anticlockwise(path: &RatedPath, keep: impl Fn(&[DVec3]) -> bool) -> Vec<bool> {
     passes(path)
         .iter()
         .filter(|pass| pass.len() > 8 && keep(pass))

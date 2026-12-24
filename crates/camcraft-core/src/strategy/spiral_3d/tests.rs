@@ -46,7 +46,7 @@ fn raised(shape: impl Fn(f64, f64) -> bool) -> TriMesh {
 }
 
 /// The spiral over `mesh` with a 2 mm ball, within `r` of the origin.
-fn spiral_over(mesh: &TriMesh, r: f64) -> Result<(Toolpath, Spiral3dReport), StrategyError> {
+fn spiral_over(mesh: &TriMesh, r: f64) -> Result<(RatedPath, Spiral3dReport), StrategyError> {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let seat = part.under(&ball(1.0)).unwrap();
     spiral_3d_finish(&seat, &disc(r), &params())
@@ -841,7 +841,7 @@ fn the_spiral_as_laid_is_within_the_stepover_of_itself() {
 /// How far each cut point of `path`, a spiral about the origin, is from
 /// the path a revolution back, where anything is; and how many cut points
 /// there are.
-fn laid_apart(path: &Toolpath, stepover: f64) -> (Vec<f64>, usize) {
+fn laid_apart(path: &RatedPath, stepover: f64) -> (Vec<f64>, usize) {
     let cut: Vec<DVec3> = path
         .moves()
         .iter()

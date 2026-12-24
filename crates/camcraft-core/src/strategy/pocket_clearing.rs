@@ -64,7 +64,8 @@ use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::tool::{Cutter, ToolProfile};
-use crate::path::toolpath::{Facts, Hand, Lay, Toolpath};
+use crate::path::rate::RatedPath;
+use crate::path::toolpath::{Facts, Hand, Lay};
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::levels::{MATERIAL_THICKNESS, SAME_LEVEL, slabs};
 use crate::strategy::nesting::{Cuts, Nested, distance, take_nearest};
@@ -82,8 +83,6 @@ pub struct ClearingParams {
     pub stepdown: f64,
     /// Distance between neighbouring offsets, in millimetres.
     pub stepover: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Highest level to cut at. Usually the top of the stock.
     pub top: f64,
     /// Lowest level to cut at. Usually the bottom of the part.
@@ -108,7 +107,6 @@ impl Default for ClearingParams {
         Self {
             stepdown: 2.0,
             stepover: 4.0,
-            feed: 1500.0,
             top: 0.0,
             bottom: -10.0,
             min_ring_length: 2.0,
@@ -159,11 +157,10 @@ pub fn pocket_clearing(
     stock: &Stock,
     cutter: &Cutter,
     params: &ClearingParams,
-) -> Result<(Toolpath, ClearingReport), StrategyError> {
+) -> Result<(RatedPath, ClearingReport), StrategyError> {
     let tops = stock.top();
     check("stepdown", params.stepdown)?;
     check("stepover", params.stepover)?;
-    check("feed", params.feed)?;
     check_levels(params.top, params.bottom)?;
     let area = match limit {
         Some(l) => sweep.intersection(l)?,
@@ -306,9 +303,7 @@ pub fn pocket_clearing(
 
     let _writing = timer.start("write");
     let mut report = ClearingReport::default();
-    let mut cut = Cut {
-        emit: Emit::new(params.feed),
-    };
+    let mut cut = Cut { emit: Emit::new() };
     for (level, &(z, below)) in worked.into_iter().zip(&levels) {
         let Some(level) = level? else {
             report.empty_levels += 1;

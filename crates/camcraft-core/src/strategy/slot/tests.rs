@@ -134,8 +134,6 @@ fn params(radius: f64) -> SlotParams {
     SlotParams {
         radius,
         stepdown: None,
-        feed: 1500.0,
-        ramp_feed: 500.0,
         ramp_angle: 2f64.to_radians(),
         ramp_stepdown: 0.6,
         ramp_clearance: 2.5,
@@ -162,11 +160,11 @@ fn one_slot(r: f64) -> Slot {
     }
 }
 
-/// Each move's role, where it ends and its feed.
-fn moves(path: &Toolpath) -> Vec<(MoveRole, DVec3, f64)> {
+/// Each move's role, where it ends and how it is fed.
+fn moves(path: &RatedPath) -> Vec<(MoveRole, DVec3, Rate)> {
     path.moves()
         .iter()
-        .map(|m| (m.role, m.to, m.feed.unwrap_or(0.0)))
+        .map(|m| (m.role, m.to, m.feed.unwrap()))
         .collect()
 }
 
@@ -196,7 +194,7 @@ fn a_slot_is_ramped_back_and_forth_then_cut_along_its_floor() {
     );
     let fall = 6.5 / 22.0;
     for (k, &(role, to, feed)) in m[1..23].iter().enumerate() {
-        assert_eq!((role, feed), (MoveRole::Ramp, 500.0));
+        assert_eq!((role, feed), (MoveRole::Ramp, Rate::RAMP));
         let x = if k % 2 == 0 { 15.0 } else { -15.0 };
         let z = 22.5 - fall * f64::from(u32::try_from(k).unwrap() + 1);
         assert!(to.distance(dvec3(x, 0.0, z)) < 1e-9, "leg {k}: {to}");
@@ -204,7 +202,7 @@ fn a_slot_is_ramped_back_and_forth_then_cut_along_its_floor() {
     // 22 legs, an even number, end where they started: the floor the other
     // way.
     assert_eq!(m[23].0, MoveRole::Cut);
-    assert_eq!(m[23].2, 1500.0);
+    assert_eq!(m[23].2, Rate::CUT);
     assert!(m[23].1.distance(dvec3(15.0, 0.0, 16.0)) < 1e-9);
     // With an 8 mm tool, the slot's own width, 0.4 a leg: 17 legs, ending at
     // the far end, so the floor comes back.

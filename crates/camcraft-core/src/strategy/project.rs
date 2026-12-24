@@ -21,7 +21,7 @@ use glam::DVec2;
 
 use crate::cutter::surfaces::Seat;
 use crate::job::ProjectDirection;
-use crate::path::toolpath::Toolpath;
+use crate::path::rate::RatedPath;
 use crate::strategy::StrategyError;
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
@@ -45,7 +45,7 @@ pub fn project_curves(
     area: &Region,
     curves: &[Picked],
     params: &ProjectCurvesParams,
-) -> Result<(Toolpath, ProjectReport), StrategyError> {
+) -> Result<(RatedPath, ProjectReport), StrategyError> {
     let tol = params.drop.tolerance;
     let laid = directed(curves, tol, params.way);
     project(seat, area, &laid, &params.drop)

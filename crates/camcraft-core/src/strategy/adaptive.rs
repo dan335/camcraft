@@ -81,7 +81,8 @@ use rayon::prelude::*;
 use crate::control::{Watch, share};
 use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::job::CutDirection;
-use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO, Toolpath};
+use crate::path::rate::{Found, Rate, RatedPath};
+use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use crate::setup::{SAME_FLAT_TOLERANCES, merged_highest};
 use crate::strategy::levels::{
     MATERIAL_THICKNESS, SAME_LEVEL, even_slabs, sort_levels, with_fine_levels, within_most_levels,
@@ -102,7 +103,7 @@ mod way;
 
 use clearing::Clearing;
 use feed::FromCut;
-pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
+pub use feed::{Fed, with_slack};
 pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
@@ -136,17 +137,17 @@ pub struct AdaptiveParams {
     /// finish takes off them. A piece it leaves no thicker, nor thicker than
     /// the job's tolerance, is told apart from what it left.
     pub radial_stock: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// The feed from the cut (decision 0070): each cutting move whose chip,
     /// as the steering read it, is thinner than a pass at the load takes is
     /// fed faster, as far as brings it back to that and no further, and each
     /// move its books vouch is in air at the machine's fastest. Off, or with
-    /// no `machine`, every move is at its feed as set.
+    /// no machine to say how fast it may go, every move is at its feed as
+    /// set.
     pub feed_from_cut: bool,
-    /// How fast the machine it is generated for may be asked to go, where its job says
-    /// how it moves: nothing is fed from the cut without it.
-    pub machine: Option<Speeds>,
+    /// Whether the machine it is generated for says how it moves: nothing is
+    /// fed from the cut without it. How fast it may go is read only where the
+    /// feeds are written ([`mm_per_min`](crate::path::rate::mm_per_min)).
+    pub machine_moves: bool,
     /// The tolerance the passes are smoothed to after they are made, in
     /// millimetres, where they are ([`fit_arcs`](crate::path::fit::fit_arcs)):
     /// a fitted move strays up to it from the moves it stands for, which a
@@ -190,12 +191,6 @@ pub struct AdaptiveParams {
     pub slot_stepdown: f64,
     /// How steeply a helix goes down, in radians from level.
     pub ramp_angle: f64,
-    /// The feed down a helix, in mm/min.
-    pub ramp_feed: f64,
-    /// The feed straight down, in mm/min: the most a slot down an area's
-    /// middle goes down a minute, the tool's end cutting; along it, the
-    /// cutting feed (decision 0063).
-    pub plunge_feed: f64,
     /// The most a helix goes down in one turn, in millimetres; `None` for no
     /// limit but the angle.
     pub ramp_stepdown: Option<f64>,
@@ -251,9 +246,8 @@ impl Default for AdaptiveParams {
             stepdown: 6.0,
             optimal_load: 0.6,
             radial_stock: 0.0,
-            feed: 1500.0,
             feed_from_cut: false,
-            machine: None,
+            machine_moves: false,
             top: 0.0,
             bottom: -10.0,
             tolerance: 0.01,
@@ -268,8 +262,6 @@ impl Default for AdaptiveParams {
             slot_clearing: false,
             slot_stepdown: 2.0,
             ramp_angle: 2f64.to_radians(),
-            ramp_feed: 900.0,
-            plunge_feed: 300.0,
             ramp_stepdown: None,
             safe_distance: 2.0,
             flats: Vec::new(),
@@ -306,7 +298,6 @@ impl AdaptiveParams {
     /// where given, then the helix's radius.
     fn check_common(&self, levels: Option<(f64, f64)>) -> Result<(), StrategyError> {
         check("optimal load", self.optimal_load)?;
-        check("feed", self.feed)?;
         check("tolerance", self.tolerance)?;
         if let Some((top, bottom)) = levels {
             check_levels(top, bottom)?;
@@ -498,13 +489,12 @@ impl std::ops::AddAssign for Slowed {
     }
 }
 
-/// The feed of a cutting move `width` wide along itself, where a pass at
-/// `load` is fed at `set`: `set · load / width` where it is wider than the
-/// load, so it removes no more a minute than the pass at the load, and
-/// nothing (as set) where it is not. No floor: a full slot is fed at the
-/// load over the tool's width of the feed set.
-fn slower(set: f64, load: f64, width: f64) -> Option<f64> {
-    (width > load * (1.0 + SAME_WIDTH) && load > 0.0).then(|| set * load / width)
+/// Whether a cutting move `width` wide along itself is wider than the load,
+/// so fed slower: at the feed set by `load / width` ([`Found::Wide`]), so it
+/// removes no more a minute than a pass at the load. No floor: a full slot
+/// is fed at the load over the tool's width of the feed set.
+fn wider(load: f64, width: f64) -> bool {
+    width > load * (1.0 + SAME_WIDTH) && load > 0.0
 }
 
 /// How far over the load, as a share of it, a width counts as the load
@@ -601,7 +591,7 @@ pub fn adaptive_rough(
     stocks: &[(DVec2, DVec2, f64)],
     cutter: &Cutter,
     params: &AdaptiveParams,
-) -> Result<(Toolpath, AdaptiveReport), StrategyError> {
+) -> Result<(RatedPath, AdaptiveReport), StrategyError> {
     check("stepdown", params.stepdown)?;
     params.check_common(Some((params.top, params.bottom)))?;
     let radius = reach.cutter_radius();
@@ -737,7 +727,7 @@ pub fn adaptive_clear(
     stocks: &[(DVec2, DVec2, f64)],
     cutter: &Cutter,
     params: &AdaptiveParams,
-) -> Result<(Toolpath, AdaptiveReport), StrategyError> {
+) -> Result<(RatedPath, AdaptiveReport), StrategyError> {
     params.check_common(None)?;
     let radius = cutter.max_radius();
     check("tool radius", radius)?;
@@ -799,7 +789,7 @@ fn clear_levels(
     cutter: &Cutter,
     level: &LevelParams,
     params: &AdaptiveParams,
-) -> Result<(Toolpath, AdaptiveReport), StrategyError> {
+) -> Result<(RatedPath, AdaptiveReport), StrategyError> {
     let worked = worked_slabs(&levels, stocks, cutter, level, params)?;
     let timer = params.watch.timer();
     let mut report = tallied(&worked, &levels, params);
@@ -1070,31 +1060,22 @@ fn written(
     level: &LevelParams,
     params: &AdaptiveParams,
     report: &mut AdaptiveReport,
-) -> Result<Toolpath, StrategyError> {
+) -> Result<RatedPath, StrategyError> {
     // The material stands up to the level above, or the top.
     let above: Vec<f64> = std::iter::once(params.top)
         .chain(slabs.iter().map(|(z, _)| *z))
         .collect();
     let ccw = level.side == Side::Right;
     let lifted_to = Arrive::Link;
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut last: Option<Place> = None;
     // The feed from the cut, where it is asked for: the chip a pass at the
     // load takes, as a share of the chip load, is the one to come back to.
-    let from_cut = params
-        .machine
-        .filter(|_| params.feed_from_cut)
-        .map(|speeds| FromCut {
-            set: params.feed,
-            load: crate::load::side_lead(level.target),
-            speeds,
-            radius: level.radius,
-            slack: level.swept_arc,
-        });
-    let mut fed = Fed::default();
-    // The moves fed as air, from and to: what the run's reading is to find
-    // in air.
-    let mut airs: Vec<[DVec3; 2]> = Vec::new();
+    let from_cut = level.feed_from_cut.then(|| FromCut {
+        load: crate::load::side_lead(level.target),
+        radius: level.radius,
+        slack: level.swept_arc,
+    });
     for &place in &order.places {
         let Some(cut) = worked.get(place.slab).and_then(|s| s.get(place.level)) else {
             continue;
@@ -1144,27 +1125,15 @@ fn written(
             Some(_) if staying => arrive_air.as_slice(),
             _ => &[],
         };
-        {
-            let mut leg = |a: DVec3, b: DVec3| match &from_cut {
-                Some(rule) => {
-                    let f = rule.air(a, b, &mut fed);
-                    if f > params.feed {
-                        airs.push([a, b]);
-                    }
-                    f
-                }
-                None => params.feed,
-            };
-            arrive_at(
-                &mut path,
-                report,
-                arrive,
-                (first, facts),
-                top,
-                (params, level.radius, ccw),
-                (air_legs, &mut leg),
-            )?;
-        }
+        arrive_at(
+            &mut path,
+            report,
+            arrive,
+            (first, facts),
+            top,
+            (params, level.radius, ccw),
+            air_legs,
+        )?;
         for (k, w) in points.windows(2).enumerate() {
             let &[a, b] = w else { continue };
             let (a, b) = (dvec3(a.x, a.y, cut.z), dvec3(b.x, b.y, cut.z));
@@ -1172,26 +1141,23 @@ fn written(
             // much slower, so it removes no more a minute than a pass at the
             // load; otherwise as set, or from the cut where that is asked.
             let width = widths.get(k + 1).copied().flatten();
-            let feed = match width.and_then(|w| slower(params.feed, level.load, w)) {
-                Some(slow) => {
-                    report.slowed.add(slow / params.feed, a.distance(b), b);
-                    slow
+            let rate = match (width.filter(|&w| wider(level.load, w)), &from_cut) {
+                (Some(width), _) => Rate::found(Found::Wide {
+                    load: level.load,
+                    width,
+                }),
+                (None, Some(rule)) => {
+                    Rate::found(rule.found(leads.get(k + 1).copied().flatten(), a.truncate()))
                 }
-                None => match &from_cut {
-                    Some(rule) => {
-                        let lead = leads.get(k + 1).copied().flatten();
-                        rule.feed(lead, (a, b), &mut fed)
-                    }
-                    None => params.feed,
-                },
+                (None, None) => Rate::CUT,
             };
-            path.feed_to(b, MoveRole::Cut, feed)?;
+            path.feed_to(b, MoveRole::Cut, rate)?;
         }
         report.passes += 1;
         last = Some(place);
     }
-    report.fed = from_cut.map(|_| fed);
-    report.air_moves = airs;
+    // Counted once the feeds are written ([`AdaptiveReport::tell_feeds`]).
+    report.fed = from_cut.map(|_| Fed::default());
     Ok(path)
 }
 
@@ -1232,18 +1198,18 @@ fn follows(
 /// keeps only what is true of both. The tool is `radius` in radius: what an
 /// entry cuts across is worked out from it ([`entry_most`]).
 /// Of each leg across of a way staying down at the level, the stretch `air`
-/// gives, where it gives one, is a move of its own fed as `leg` says, from
-/// where it starts to where it ends; not where the way is lifted, nor where
+/// gives, where it gives one, is a move of its own, vouched to be in air,
+/// from where it starts to where it ends; not where the way is lifted, nor where
 /// it rises from somewhere other than where it was found from (decision
 /// 0070).
 fn arrive_at(
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     report: &mut AdaptiveReport,
     arrive: &Arrive,
     (first, facts): (DVec3, Facts),
     top: f64,
     (params, radius, ccw): (&AdaptiveParams, f64, bool),
-    (air, leg): (&[AirStretch], &mut dyn FnMut(DVec3, DVec3) -> f64),
+    air: &[AirStretch],
 ) -> Result<(), StrategyError> {
     // The level's depth of cut: from the material it stands under to it.
     let depth = (top - first.z).max(0.0);
@@ -1266,7 +1232,7 @@ fn arrive_at(
                 path.feed_to(
                     end.truncate().extend(first.z),
                     MoveRole::Transition,
-                    params.feed,
+                    Rate::CUT,
                 )?;
             }
             // Lifted no higher than the material the level stands under.
@@ -1296,19 +1262,21 @@ fn arrive_at(
                 if let Some([q0, q1]) = stretch {
                     let (q0, q1) = (q0.extend(p.z), q1.extend(p.z));
                     if path.end().is_some_and(|e| e.distance(q0) > 1e-9) {
-                        path.feed_to(q0, MoveRole::Transition, params.feed)?;
+                        path.feed_to(q0, MoveRole::Transition, Rate::CUT)?;
                     }
-                    let f = leg(q0, q1);
-                    path.feed_to(q1, MoveRole::Transition, f)?;
+                    let rate = Rate::found(Found::Air {
+                        from: q0.truncate(),
+                    });
+                    path.feed_to(q1, MoveRole::Transition, rate)?;
                     if p.distance(q1) > 1e-9 {
-                        path.feed_to(p, MoveRole::Transition, params.feed)?;
+                        path.feed_to(p, MoveRole::Transition, Rate::CUT)?;
                     }
                 } else {
-                    path.feed_to(p, MoveRole::Transition, params.feed)?;
+                    path.feed_to(p, MoveRole::Transition, Rate::CUT)?;
                 }
             }
         }
-        Arrive::Link => path.link_to(first, params.feed, facts)?,
+        Arrive::Link => path.link_to(first, Rate::CUT, facts)?,
         Arrive::Enter { centre } => {
             // A turn round a helix `r` from its axis cuts the bore's ring
             // between `r - R` and `r + R`, the whole disc where `r` is less
@@ -1328,9 +1296,9 @@ fn arrive_at(
             ) {
                 Some((start, turns)) => {
                     report.helixes += 1;
-                    path.link_to(start, params.feed, facts)?;
+                    path.link_to(start, Rate::CUT, facts)?;
                     for (to, arc) in turns {
-                        path.arc_to(to, arc, MoveRole::Ramp, params.ramp_feed)?;
+                        path.arc_to(to, arc, MoveRole::Ramp, Rate::RAMP)?;
                     }
                 }
                 // No helix: the linker goes straight down.
@@ -1340,7 +1308,7 @@ fn arrive_at(
                     if first.truncate().distance(*centre) > 1e-6 {
                         report.guards.hit(Guard::HelixPlunged, 1, Some(first));
                     }
-                    path.link_to(first, params.feed, facts)?;
+                    path.link_to(first, Rate::CUT, facts)?;
                 }
             }
         }
@@ -1365,14 +1333,15 @@ fn arrive_at(
                 if *slot && let Some(from) = path.end() {
                     report.guards.slot_crossing += from.truncate().distance(start.truncate());
                 }
-                path.link_to(start, params.feed, facts)?;
+                path.link_to(start, Rate::CUT, facts)?;
             }
             for p in ramp {
-                let feed = match path.end() {
-                    Some(from) if *slot => slot_feed(from, p, params),
-                    _ => params.ramp_feed,
+                let rate = if *slot && path.end().is_some() {
+                    Rate::found(Found::Down)
+                } else {
+                    Rate::RAMP
                 };
-                path.feed_to(p, MoveRole::Ramp, feed)?;
+                path.feed_to(p, MoveRole::Ramp, rate)?;
             }
         }
     }
@@ -1910,22 +1879,6 @@ fn starts_at_first(round: bool, n: u32) -> bool {
     round || (n + 1).is_multiple_of(2)
 }
 
-/// The feed along a move of a slot down an area's middle, from `a` to `b`:
-/// the cutting feed, as the tool's side cuts it, a full-width cut no deeper a
-/// lap than the slot's stepdown, but no faster than takes it down at the
-/// plunge feed, as its end cuts as it goes down. A slot's ramp is shallow, a
-/// lap of it a long way round for its depth: fed at the ramp or plunge feed
-/// along all of it, it went down a few millimetres a minute, and its lap at
-/// the level, going down not at all, went at a plunge (decision 0063).
-fn slot_feed(a: DVec3, b: DVec3, p: &AdaptiveParams) -> f64 {
-    let run = a.distance(b);
-    let down = (a.z - b.z).max(0.0);
-    if down <= 1e-12 || run <= 1e-12 {
-        return p.feed;
-    }
-    p.feed.min(p.plunge_feed * run / down)
-}
-
 /// Whether `way` closes, ending where it starts to within a billionth of a
 /// millimetre, as a slot round the middle of a band does and a way round a
 /// ring of material can.
@@ -2301,7 +2254,7 @@ impl LevelParams {
             slot_stepdown: p.slot_stepdown,
             ramps: p.ramps(),
             machine_cavities: p.machine_cavities,
-            feed_from_cut: p.feed_from_cut && p.machine.is_some(),
+            feed_from_cut: p.feed_from_cut && p.machine_moves,
             tolerance: p.tolerance,
             watch: p.watch.clone(),
             meters: Meters::of(p.watch.timer()),

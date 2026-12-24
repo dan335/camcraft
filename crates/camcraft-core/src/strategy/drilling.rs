@@ -20,7 +20,8 @@
 
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::path::toolpath::{Facts, Lay, MoveRole, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, FeedKind, Lay, MoveRole, Toolpath};
 use crate::setup::features::Chain;
 use crate::strategy::nesting::take_nearest;
 use crate::strategy::{StrategyError, check};
@@ -110,10 +111,24 @@ pub struct DrillParams {
     /// Pecks chosen for each hole by its depth in diameters of the tool, this
     /// across: see the module. `None` pecks every hole as `peck` says.
     pub by_depth: Option<f64>,
-    /// Feed down into the hole, in mm/min.
-    pub feed: f64,
-    /// Feed back out, in mm/min.
-    pub retract_feed: f64,
+}
+
+/// The feeds a hole is drilled at, each as the path says a feed: how it is
+/// worked out in a strategy's own path, in mm/min once feeds are written.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrillFeeds<F = f64> {
+    /// Down into the hole.
+    pub down: F,
+    /// Back out.
+    pub out: F,
+}
+
+impl DrillFeeds<Rate> {
+    /// As the operation gives them.
+    pub const SET: Self = Self {
+        down: Rate::PLUNGE,
+        out: Rate::RETRACT,
+    };
 }
 
 /// How one hole is pecked.
@@ -146,8 +161,6 @@ impl DrillParams {
     /// Whether every figure it gives is usable: finite and more than
     /// nothing.
     fn check(&self) -> Result<(), StrategyError> {
-        check("feed", self.feed)?;
-        check("retract feed", self.retract_feed)?;
         if let Some(p) = self.peck {
             check("peck", p)?;
         }
@@ -384,36 +397,24 @@ pub fn hole_bottoms(path: &Toolpath) -> Vec<usize> {
 
 /// A plunge down each hole, in order, each a pass the linker joins, told
 /// which hole it is ([`hole_facts`]).
-pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<Toolpath, StrategyError> {
+pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<RatedPath, StrategyError> {
     params.check()?;
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     for (i, h) in holes.iter().enumerate() {
-        pass_down(&mut path, i, h, params.pecks(h), params)?;
+        drill_hole(&mut path, i, h, params.pecks(h), DrillFeeds::SET)?;
     }
     Ok(path)
 }
 
 /// The pass down `h`, the `i`-th hole drilled, onto the end of `path`,
-/// pecked as `pecks` says, at `params`' feeds: a link to its R plane
+/// pecked as `pecks` says, at `feeds`: a link to its R plane
 /// ([`hole_facts`]), down to its bottom, and back out to its R plane.
-pub fn drill_hole(
-    path: &mut Toolpath,
+pub fn drill_hole<F: FeedKind>(
+    path: &mut Toolpath<F>,
     i: usize,
     h: &Hole,
     pecks: Pecks,
-    params: &DrillParams,
-) -> Result<(), StrategyError> {
-    params.check()?;
-    pass_down(path, i, h, pecks, params)
-}
-
-/// [`drill_hole`], `params` already checked.
-fn pass_down(
-    path: &mut Toolpath,
-    i: usize,
-    h: &Hole,
-    pecks: Pecks,
-    params: &DrillParams,
+    feeds: DrillFeeds<F>,
 ) -> Result<(), StrategyError> {
     let (x, y) = (h.at.x, h.at.y);
     let r = h.retract();
@@ -426,7 +427,7 @@ fn pass_down(
         Some(p) => pecks_down(h.depth(), p)?,
         None => 1,
     };
-    path.link_to(dvec3(x, y, r), params.feed, hole_facts(i))?;
+    path.link_to(dvec3(x, y, r), feeds.down, hole_facts(i))?;
     // Each peck's depth from its number, so nothing drifts: the `k`-th a
     // whole `k` pecks down, the last to the bottom.
     for k in 1..=count {
@@ -434,9 +435,9 @@ fn pass_down(
             Some(p) if k < count => h.start - f64::from(k) * p,
             _ => h.bottom,
         };
-        path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, params.feed)?;
+        path.feed_to(dvec3(x, y, depth), MoveRole::Plunge, feeds.down)?;
         if k == count {
-            path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
+            path.feed_to(dvec3(x, y, r), MoveRole::Retract, feeds.out)?;
             break;
         }
         let over = (depth + PECK_GAP).min(r);
@@ -444,10 +445,10 @@ fn pass_down(
             // Out of the hole, then back down the hole already drilled to
             // just above the last peck, and on from there.
             Some(back) => {
-                path.feed_to(dvec3(x, y, r), MoveRole::Retract, params.retract_feed)?;
+                path.feed_to(dvec3(x, y, r), MoveRole::Retract, feeds.out)?;
                 match back {
                     Back::Fed => {
-                        path.feed_to(dvec3(x, y, over), MoveRole::Plunge, params.feed)?;
+                        path.feed_to(dvec3(x, y, over), MoveRole::Plunge, feeds.down)?;
                     }
                     Back::Rapid => path.rapid_to(dvec3(x, y, over))?,
                 }
@@ -457,7 +458,7 @@ fn pass_down(
             None => path.feed_to(
                 dvec3(x, y, (depth + CHIP_BREAK).min(r)),
                 MoveRole::Retract,
-                params.retract_feed,
+                feeds.out,
             )?,
         }
     }

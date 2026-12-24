@@ -26,7 +26,8 @@ use rayon::prelude::*;
 use crate::control::Watch;
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
-use crate::path::toolpath::{Lay, Toolpath};
+use crate::path::rate::RatedPath;
+use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::lay::{LayParams, LayReport, Line, runs_of};
 use crate::strategy::{StrategyError, check};
@@ -36,8 +37,6 @@ use crate::strategy::{StrategyError, check};
 pub struct ParallelParams {
     /// Pass direction, in radians. Zero runs along +X.
     pub angle: f64,
-    /// Cutting feed rate, in mm/min.
-    pub feed: f64,
     /// How each pass is laid on the part. Its seed is also the distance
     /// between neighbouring passes, the stepover.
     pub lay: LayParams,
@@ -56,7 +55,7 @@ pub fn parallel_finish(
     min: DVec2,
     max: DVec2,
     params: &ParallelParams,
-) -> Result<(Toolpath, LayReport), StrategyError> {
+) -> Result<(RatedPath, LayReport), StrategyError> {
     parallel_finish_within(seat, min, max, None, params)
 }
 
@@ -75,10 +74,9 @@ pub fn parallel_finish_within(
     max: DVec2,
     boundary: Option<&Region>,
     params: &ParallelParams,
-) -> Result<(Toolpath, LayReport), StrategyError> {
+) -> Result<(RatedPath, LayReport), StrategyError> {
     check("stepover", params.lay.seed)?;
     check("tolerance", params.lay.tolerance)?;
-    check("feed", params.feed)?;
     check("max_cut_step", params.lay.max_cut_step)?;
     if !params.angle.is_finite() {
         return Err(StrategyError::BadParameter {
@@ -117,7 +115,7 @@ pub fn parallel_finish_within(
                 });
         (v0, v1) = (v0.max(lo), v1.min(hi));
         if v0.is_nan() || v1.is_nan() || v0 >= v1 {
-            return Ok((Toolpath::new(), LayReport::default()));
+            return Ok((RatedPath::new(), LayReport::default()));
         }
         let n = ((v1 - v0) / params.lay.seed).floor();
         start = v0 + (v1 - v0 - n * params.lay.seed) / 2.0;
@@ -177,7 +175,7 @@ pub fn parallel_finish_within(
     params.watch.check()?;
 
     let _writing = params.watch.timer().start("write");
-    let mut emit = Emit::new(params.feed);
+    let mut emit = Emit::new();
     // Every pass runs over the part, where the tool rests on it, each the
     // other way from the one before, whichever way that cuts.
     emit.told.lay = Some(Lay::OverPart);
@@ -234,10 +232,9 @@ pub fn parallel_strips(
     seat: &Seat<'_>,
     region: &Region,
     params: &ParallelParams,
-) -> Result<(Toolpath, LayReport), StrategyError> {
+) -> Result<(RatedPath, LayReport), StrategyError> {
     check("stepover", params.lay.seed)?;
     check("tolerance", params.lay.tolerance)?;
-    check("feed", params.feed)?;
     check("max_cut_step", params.lay.max_cut_step)?;
     let (sin, cos) = params.angle.sin_cos();
     let along = dvec2(cos, sin);
@@ -252,7 +249,7 @@ pub fn parallel_strips(
                 (lo.min(v), hi.max(v))
             });
     if lo.partial_cmp(&hi) != Some(std::cmp::Ordering::Less) {
-        return Ok((Toolpath::new(), LayReport::default()));
+        return Ok((RatedPath::new(), LayReport::default()));
     }
     let seed = params.lay.seed;
     let n = ((hi - lo) / seed).floor();
@@ -296,7 +293,7 @@ pub fn parallel_strips(
         })
         .collect();
     params.watch.check()?;
-    let mut emit = Emit::new(params.feed);
+    let mut emit = Emit::new();
     emit.told.lay = Some(Lay::OverPart);
     emit.told.held_to_way = Some(false);
     let mut report = LayReport::default();

@@ -59,7 +59,8 @@ use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
 use crate::job::{ContourOrder, CutDirection};
-use crate::path::toolpath::{Facts, Hand, Lay, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Hand, Lay};
 use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
 use crate::strategy::emit::{Emit, Run, start_distance};
 use crate::strategy::levels::{slabs, sort_levels};
@@ -92,8 +93,6 @@ pub struct WaterlineParams {
     pub flats: Vec<f64>,
     /// Chordal tolerance, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Which way each pass cuts.
     pub direction: CutDirection,
     /// Whether climbing puts the part on the tool's right, as it does with a
@@ -125,7 +124,6 @@ impl Default for WaterlineParams {
             bottom: 0.0,
             flats: Vec::new(),
             tolerance: 0.01,
-            feed: 1000.0,
             direction: CutDirection::Climb,
             climb_right: true,
             order: ContourOrder::ByDepth,
@@ -174,8 +172,6 @@ pub struct WallFinishing<'s> {
     /// How far off the walls each pass before the last is, in millimetres,
     /// and the tool held grown by that: the outermost first.
     pub off: Vec<(f64, Seat<'s>)>,
-    /// The feed along the last, at the walls, in mm/min.
-    pub feed: f64,
     /// Whether the last is cut twice.
     pub repeat: bool,
 }
@@ -190,7 +186,7 @@ pub fn waterline(
     seat: &Seat<'_>,
     area: &Region,
     params: &WaterlineParams,
-) -> Result<(Toolpath, WaterlineReport), StrategyError> {
+) -> Result<(RatedPath, WaterlineReport), StrategyError> {
     finished_waterline(reach, seat, area, params, None)
 }
 
@@ -203,10 +199,9 @@ pub fn finished_waterline(
     area: &Region,
     params: &WaterlineParams,
     finishing: Option<&WallFinishing<'_>>,
-) -> Result<(Toolpath, WaterlineReport), StrategyError> {
+) -> Result<(RatedPath, WaterlineReport), StrategyError> {
     check("stepdown", params.stepdown)?;
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     if let Some(angle) = params.ramp
         && !(angle > 0.0 && angle < std::f64::consts::FRAC_PI_2)
     {
@@ -260,7 +255,7 @@ pub fn finished_waterline(
     if finishing.is_none() && params.walls.is_some() {
         group_first(&mut by_level, 4.0 * seat.tool().max_radius());
     }
-    let mut emit = Emit::new(params.feed);
+    let mut emit = Emit::new();
     emit.keep_starts = params.walls.is_some();
     // Onto a ring that starts within half the tool of where the last ended.
     emit.ramp = params
@@ -293,7 +288,7 @@ pub fn finished_waterline(
                 emit.nearest_first(passes, both_ways)?;
             }
             if let Some(wall) = wall {
-                emit.feed = f.feed;
+                emit.feed = Rate::FINISHING;
                 // Round again, where asked, without cutting first again
                 // what it cut first.
                 let again = f.repeat.then(|| Run {
@@ -304,7 +299,7 @@ pub fn finished_waterline(
                 if let Some(again) = again {
                     emit.nearest_first(vec![again], both_ways)?;
                 }
-                emit.feed = params.feed;
+                emit.feed = Rate::CUT;
             }
         }
         Ok(())

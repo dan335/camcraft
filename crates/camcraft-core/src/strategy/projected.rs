@@ -20,7 +20,8 @@ use rayon::prelude::*;
 use crate::control::{Watch, share};
 use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
-use crate::path::toolpath::{Lay, Toolpath};
+use crate::path::rate::RatedPath;
+use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run, start_near};
 use crate::strategy::field;
 use crate::strategy::lay::{LayParams, LayReport, sweep_open_polyline, sweep_polyline};
@@ -63,8 +64,6 @@ pub struct ProjectParams {
     pub stepover: f64,
     /// Chordal tolerance along each pass, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Largest Z drop, in millimetres, that may be cut rather than linked.
     pub max_cut_step: f64,
     /// Where the surface is at least this steep, in radians from level.
@@ -84,7 +83,6 @@ impl Default for ProjectParams {
         Self {
             stepover: 0.5,
             tolerance: 0.01,
-            feed: 1000.0,
             max_cut_step: 0.5,
             slope_from: 0.0,
             slope_to: std::f64::consts::FRAC_PI_2,
@@ -128,10 +126,9 @@ pub fn project(
     area: &Region,
     curves: &[Curve],
     params: &ProjectParams,
-) -> Result<(Toolpath, ProjectReport), StrategyError> {
+) -> Result<(RatedPath, ProjectReport), StrategyError> {
     check("stepover", params.stepover)?;
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     check("max_cut_step", params.max_cut_step)?;
     slope::check_range(params.slope_from, params.slope_to)?;
     if !params.raise.is_finite() {
@@ -206,7 +203,7 @@ pub fn project(
         })
         .collect();
 
-    let mut emit = Emit::new(params.feed);
+    let mut emit = Emit::new();
     // Every pass is dropped onto the part, where the tool rests on it.
     emit.told.lay = Some(Lay::OverPart);
     for (runs, found) in swept {

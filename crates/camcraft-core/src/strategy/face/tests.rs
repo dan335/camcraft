@@ -16,12 +16,11 @@ fn params() -> FaceParams {
         },
         direction: FaceDirection::BothWays,
         clockwise: true,
-        feed: 1000.0,
         held: Held::default(),
     }
 }
 
-fn cuts(path: &Toolpath) -> Vec<DVec3> {
+fn cuts(path: &RatedPath) -> Vec<DVec3> {
     path.moves()
         .iter()
         .filter(|m| m.role == MoveRole::Cut)
@@ -30,12 +29,12 @@ fn cuts(path: &Toolpath) -> Vec<DVec3> {
 }
 
 /// Each move with where it starts, the first, which has no start, left out.
-fn with_starts(path: &Toolpath) -> Vec<(DVec3, Move)> {
+fn with_starts(path: &RatedPath) -> Vec<(DVec3, Move<Rate>)> {
     path.moves().windows(2).map(|w| (w[0].to, w[1])).collect()
 }
 
 /// Each turn: its start, its end and its arc.
-fn turns(path: &Toolpath) -> Vec<(DVec3, DVec3, Arc)> {
+fn turns(path: &RatedPath) -> Vec<(DVec3, DVec3, Arc)> {
     with_starts(path)
         .into_iter()
         .filter_map(|(from, m)| match m.kind {
@@ -105,7 +104,7 @@ fn a_turn_is_a_half_circle_out_to_the_extension() {
         assert!((far.y - arc.centre.y).abs() < 1e-9);
     }
     let fed = path.moves().iter().skip(1);
-    assert!(fed.clone().all(|m| m.feed == Some(p.feed)));
+    assert!(fed.clone().all(|m| m.feed == Some(Rate::CUT)));
 }
 
 /// Where the extension is less than half the spacing, the passes turn on the
@@ -135,7 +134,7 @@ fn a_short_extension_turns_on_the_edge() {
 
 /// The least distance from `q` to the cutting moves of `path`, seen from
 /// above, a half circle's exactly.
-fn nearest(path: &Toolpath, q: DVec2) -> f64 {
+fn nearest(path: &RatedPath, q: DVec2) -> f64 {
     with_starts(path)
         .into_iter()
         .filter(|(_, m)| m.role == MoveRole::Cut)
@@ -163,7 +162,7 @@ fn nearest(path: &Toolpath, q: DVec2) -> f64 {
 
 /// The farthest a point of `area` is from a cut of `path`, sampled every
 /// half millimetre.
-fn farthest_uncut(path: &Toolpath, (lo, hi): (DVec2, DVec2)) -> f64 {
+fn farthest_uncut(path: &RatedPath, (lo, hi): (DVec2, DVec2)) -> f64 {
     let (nx, ny) = (80u32, 50u32);
     let mut worst = 0.0f64;
     for i in 0..=nx {
@@ -270,7 +269,7 @@ fn every_point_is_cut_at_any_angle() {
 /// past `area` all round, cut by a flat of radius `r`: each pass the linker
 /// would bring the tool to is come down onto from above, so only the cutting
 /// moves cut.
-fn cut_stock(path: &Toolpath, (lo, hi): (DVec2, DVec2), r: f64) -> camcraft_sim::stock::Stock {
+fn cut_stock(path: &RatedPath, (lo, hi): (DVec2, DVec2), r: f64) -> camcraft_sim::stock::Stock {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::tool::Flat;
     use crate::path::simadapt::sim_move;
@@ -723,7 +722,7 @@ fn off((lo, hi): (DVec2, DVec2), q: DVec2) -> f64 {
 
 /// The farthest the cutting moves of `path` take the tool's centre off
 /// `area`, arcs sampled finely.
-fn farthest_off(path: &Toolpath, area: (DVec2, DVec2)) -> f64 {
+fn farthest_off(path: &RatedPath, area: (DVec2, DVec2)) -> f64 {
     with_starts(path)
         .into_iter()
         .filter(|(_, m)| m.role == MoveRole::Cut)

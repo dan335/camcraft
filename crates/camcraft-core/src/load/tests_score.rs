@@ -757,7 +757,7 @@ fn a_walls_foot_under_its_floors_stock_has_no_excess() {
 /// pass removes no more a minute than the pass at the load.
 #[test]
 fn a_thin_pass_fed_from_the_cut_takes_the_loads_chip() {
-    use crate::strategy::adaptive::feed_from_cut;
+    use crate::path::rate::feed_from_cut;
     let g = |w: f64| side_lead((1.0 - w / R).acos());
     let fed = |w: f64| feed_from_cut(FEED, g(LOAD), g(w));
     let band = |w: f64, feed: f64| {
@@ -828,7 +828,7 @@ fn a_thin_pass_fed_from_the_cut_takes_the_loads_chip() {
 /// says of the thinnest raised cuts is the raster's, not the rule's.
 #[test]
 fn a_sliver_fed_from_the_cut_reads_its_bite_as_the_raster_resolves_it() {
-    use crate::strategy::adaptive::feed_from_cut;
+    use crate::path::rate::feed_from_cut;
     let g = |w: f64| side_lead((1.0 - w / R).acos());
     let thin = LOAD / 20.0;
     let feed = feed_from_cut(FEED, g(LOAD), g(thin));

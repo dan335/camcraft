@@ -9,7 +9,7 @@ use camcraft_sim::stock::{MoveClass, SimMove, SweptTool};
 
 use crate::cutter::allowance::EffectiveTool;
 use crate::cutter::tool::ToolProfile;
-use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
+use crate::path::toolpath::{FeedKind, Move, MoveKind, MoveRole, Toolpath};
 
 /// Reduce a toolpath to what the simulator needs.
 ///
@@ -17,17 +17,17 @@ use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 /// plunges, ramps, leads, retracts -- is legitimately in the work at some point, and
 /// an unresolved link is treated as a rapid so that simulating an unlinked path
 /// reports the traverses nobody planned rather than quietly cutting them.
-pub fn sim_moves(path: &Toolpath) -> Vec<SimMove> {
+pub fn sim_moves<F: FeedKind>(path: &Toolpath<F>) -> Vec<SimMove> {
     sim_moves_of(path.moves())
 }
 
 /// [`sim_moves`], for some of a path's moves.
-pub fn sim_moves_of(moves: &[Move]) -> Vec<SimMove> {
+pub fn sim_moves_of<F: FeedKind>(moves: &[Move<F>]) -> Vec<SimMove> {
     moves.iter().map(sim_move).collect()
 }
 
 /// One move, as the simulator takes it ([`sim_moves`]).
-pub fn sim_move(m: &Move) -> SimMove {
+pub fn sim_move<F: FeedKind>(m: &Move<F>) -> SimMove {
     SimMove {
         to: m.to,
         class: match m.role {

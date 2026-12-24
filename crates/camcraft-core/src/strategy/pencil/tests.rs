@@ -22,7 +22,7 @@ fn run(
     tool: &EffectiveTool,
     half: f64,
     params: &PencilParams,
-) -> (Toolpath, PencilReport) {
+) -> (RatedPath, PencilReport) {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let seat = part.under(tool).unwrap();
     let area = Region::rectangle(dvec2(-half, -half), dvec2(half, half));
@@ -30,7 +30,7 @@ fn run(
 }
 
 /// Each pass's points, the link to it first.
-fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
+fn passes(path: &RatedPath) -> Vec<Vec<DVec3>> {
     let mut out: Vec<Vec<DVec3>> = Vec::new();
     for m in path.moves() {
         match m.role {
@@ -49,7 +49,7 @@ fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
 /// by more than the tolerance: where the tool rests dropped there is no higher
 /// than the cut, or, at a wall's foot, is not a tolerance aside, its side in
 /// the wall by less than that.
-fn on_the_part(mesh: &TriMesh, tool: &EffectiveTool, path: &Toolpath) {
+fn on_the_part(mesh: &TriMesh, tool: &EffectiveTool, path: &RatedPath) {
     let cutter = DropCutter::new(mesh);
     let clear = |p: DVec3, aside: DVec2| {
         let q = p.truncate() + aside;

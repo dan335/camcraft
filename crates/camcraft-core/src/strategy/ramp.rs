@@ -57,7 +57,8 @@ use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
 use crate::job::{ContourOrder, CutDirection};
-use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Hand, Lay, MoveRole};
 use crate::path::walls::{Wall, WallGrain};
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::reach::LevelReach;
@@ -89,8 +90,6 @@ pub struct RampParams {
     pub flats: Vec<f64>,
     /// Chordal tolerance, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Which way each pass cuts.
     pub direction: CutDirection,
     /// Whether climbing puts the part on the tool's right, as it does with a
@@ -118,7 +117,6 @@ impl Default for RampParams {
             bottom: 0.0,
             flats: Vec::new(),
             tolerance: 0.01,
-            feed: 1000.0,
             direction: CutDirection::Climb,
             climb_right: true,
             slope_from: 0.0,
@@ -162,10 +160,9 @@ pub fn ramp(
     seat: &Seat<'_>,
     area: &Region,
     params: &RampParams,
-) -> Result<(Toolpath, RampReport), StrategyError> {
+) -> Result<(RatedPath, RampReport), StrategyError> {
     check("stepdown", params.stepdown)?;
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     if !(params.ramp > 0.0 && params.ramp < std::f64::consts::FRAC_PI_2) {
         return Err(StrategyError::BadParameter {
             name: "ramp",
@@ -189,7 +186,6 @@ pub fn ramp(
             bottom: params.bottom,
             flats: params.flats.clone(),
             tolerance: params.tolerance,
-            feed: params.feed,
             direction: params.direction,
             climb_right: params.climb_right,
             order: ContourOrder::ByDepth,
@@ -242,7 +238,7 @@ pub fn ramp(
         params,
         reach_by,
         side: if against { -1.0 } else { 1.0 },
-        path: Toolpath::new(),
+        path: RatedPath::new(),
         at: None,
         pulled: 0,
         unpulled: 0,
@@ -273,7 +269,7 @@ pub fn ramp(
     // Each at its level, the part on its right where it is turned against
     // the way it was laid; both ways, an open one is taken from its nearer
     // end, and its side is not told.
-    let mut emit = Emit::new(params.feed);
+    let mut emit = Emit::new();
     emit.at = down.at;
     let both_ways = params.direction == CutDirection::BothWays;
     let hand = (!both_ways).then_some(down.hand());
@@ -604,7 +600,7 @@ struct Down<'a, 'm> {
     /// Which side of a ring as cut the part is: 1 on its left, -1 on its
     /// right.
     side: f64,
-    path: Toolpath,
+    path: RatedPath,
     /// Where the tool was left, seen from above.
     at: Option<DVec2>,
     pulled: u64,
@@ -634,7 +630,7 @@ impl Down<'_, '_> {
 
     fn cut(&mut self, p: DVec3) -> Result<(), StrategyError> {
         if self.path.end().is_none_or(|e| e.distance(p) > 1e-9) {
-            self.path.feed_to(p, MoveRole::Cut, self.params.feed)?;
+            self.path.feed_to(p, MoveRole::Cut, Rate::CUT)?;
         }
         Ok(())
     }
@@ -675,8 +671,7 @@ impl Down<'_, '_> {
             hand: Some(self.hand()),
             ..Facts::none()
         };
-        self.path
-            .link_to(start.extend(above), self.params.feed, facts)?;
+        self.path.link_to(start.extend(above), Rate::CUT, facts)?;
         // Down along the top ring, at its level's XY, from the level above.
         let drop = (above - top.z).max(0.0);
         if drop > 1e-9 {

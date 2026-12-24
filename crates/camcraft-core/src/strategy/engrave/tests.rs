@@ -25,7 +25,6 @@ fn vee() -> EngraveParams {
         depth: 2.85,
         sharp_corner: 165f64.to_radians(),
         stepdown: None,
-        feed: 1000.0,
         tolerance: 0.01,
     }
 }
@@ -41,20 +40,20 @@ const L: [[f64; 2]; 6] = [
 ];
 const RECTANGLE: [[f64; 2]; 4] = [[24.0, -12.0], [38.0, -12.0], [38.0, 12.0], [24.0, 12.0]];
 
-fn engraved(loops: &[Curve], p: &EngraveParams) -> (Toolpath, EngraveReport) {
+fn engraved(loops: &[Curve], p: &EngraveParams) -> (RatedPath, EngraveReport) {
     let given: Vec<(Curve, f64)> = loops.iter().map(|c| (c.clone(), 10.0)).collect();
     let s = shapes(&given, p.tolerance).unwrap();
     engrave(&s, p).unwrap()
 }
 
-fn cuts(path: &Toolpath) -> Vec<&Move> {
+fn cuts(path: &RatedPath) -> Vec<&Move<Rate>> {
     path.moves()
         .iter()
         .filter(|m| m.role == MoveRole::Cut)
         .collect()
 }
 
-fn passes_through(path: &Toolpath, x: f64, y: f64, z: f64) -> bool {
+fn passes_through(path: &RatedPath, x: f64, y: f64, z: f64) -> bool {
     path.moves()
         .iter()
         .any(|m| m.to.distance(DVec3::new(x, y, z)) <= 2e-3)

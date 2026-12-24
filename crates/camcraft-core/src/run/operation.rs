@@ -40,6 +40,7 @@ use crate::path::linker::{
     StayDown, Surface, cells_under, highest_under, link_watched,
 };
 use crate::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
+use crate::path::rate::{FeedNumbers, Rate, RatedPath, Speeds};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{LiftParams, lift_over};
 use crate::path::tangent::fit_tangent_arcs;
@@ -54,7 +55,7 @@ use crate::strategy::adaptive::{
 };
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::drilling::{
-    DrillParams, DrillReport, Hole, drill, drill_hole, holes, nearest_first,
+    DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes, nearest_first,
 };
 use crate::strategy::face::{FaceParams, Held, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
@@ -691,7 +692,7 @@ impl Flats {
 
 /// A strategy's paths, before ordering and linking: the path, how many passes it
 /// has, and what the strategy reported.
-type Paths = (Toolpath, u64, StrategyDetail);
+type Paths = (RatedPath, u64, StrategyDetail);
 
 /// How far apart, in the cutter's radii, a move not clear of the setup's
 /// fixtures all the way is looked at where its passes are trimmed clear of
@@ -906,8 +907,8 @@ fn held_clear(
 /// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 #[derive(Debug)]
 pub(super) struct Laid {
-    /// The paths, as the strategy made them.
-    raw: Toolpath,
+    /// The paths, as the strategy made them, their feeds not yet written.
+    raw: RatedPath,
     /// How many passes the strategy made.
     passes: u64,
     /// What the strategy reported.
@@ -922,7 +923,7 @@ pub(super) struct Laid {
 
 impl crate::keep::Kept for Laid {
     fn bytes(&self) -> usize {
-        size_of::<Self>() + self.raw.len() * size_of::<Move>()
+        size_of::<Self>() + self.raw.len() * size_of::<Move<Rate>>()
     }
 }
 
@@ -1000,7 +1001,48 @@ pub(super) fn lay_operation(
     })
 }
 
-/// One operation's passes, from `laid`, its strategy's own paths: kept to
+/// What the feeds an operation's own paths say are written from, as it
+/// resolved to `r`. A last pass along the walls goes at the cutting feed
+/// where the operation gives it none of its own.
+fn feed_numbers(r: &Resolved) -> FeedNumbers {
+    let feeds = r.feeds;
+    FeedNumbers {
+        cut: feeds.feed,
+        finishing: r.passes.finishing.map_or(feeds.feed, |f| f.feed),
+        plunge: feeds.plunge,
+        retract: feeds.retract,
+        ramp: feeds.ramp,
+        speeds: match r.own {
+            Own::Adaptive { machine, .. } | Own::Adaptive2d { machine, .. } => {
+                machine.map(|m| Speeds {
+                    top: m.top,
+                    limit: m.limit,
+                })
+            }
+            _ => None,
+        },
+    }
+}
+
+/// The strategy's own paths, `laid`, with their feeds written in mm/min, and
+/// what the strategy reported, told of them: the one place an operation's
+/// feeds become numbers (decision 0130), which everything after reads.
+fn feeds_written(work: &Work<'_>, laid: &Laid) -> Result<(Toolpath, StrategyDetail), RunError> {
+    let numbers = feed_numbers(work.resolved);
+    let written = laid.raw.written(&numbers).map_err(in_op(work.name))?;
+    let mut detail = laid.detail.clone();
+    match &mut detail {
+        StrategyDetail::Adaptive(report) | StrategyDetail::Adaptive2d(report) => {
+            report.tell_feeds(&laid.raw, &written, &numbers);
+        }
+        StrategyDetail::Drill(report) => report.feed = numbers.plunge,
+        _ => {}
+    }
+    Ok((written, detail))
+}
+
+/// One operation's passes, from `laid`, its strategy's own paths, their
+/// feeds written: kept to
 /// its heights, to the faces it machines and clear of the fixtures; then put
 /// in order, tabbed, smoothed and slowed at their corners, each as the
 /// operation asks.
@@ -1014,8 +1056,8 @@ pub(super) fn plan_laid(work: &Work<'_>, laid: &Laid, timer: &Timer) -> Result<P
     let mut left = laid.left.clone();
     let fixtures_held = work.fixtures_held()?;
     let trimming = timer.start("trim");
-    let (raw, passes) =
-        within_top_and_bottom(work, (laid.raw.clone(), laid.passes), &mut warnings)?;
+    let (raw, detail) = feeds_written(work, laid)?;
+    let (raw, passes) = within_top_and_bottom(work, (raw, laid.passes), &mut warnings)?;
     let (raw, passes) = on_faces_machined(work, (raw, passes), &mut warnings)?;
     let (raw, passes) = match fixtures_held.as_ref() {
         Some(held) if uses.fixtures.trims() => {
@@ -1036,7 +1078,7 @@ pub(super) fn plan_laid(work: &Work<'_>, laid: &Laid, timer: &Timer) -> Result<P
     Ok(Planned {
         ordered,
         passes,
-        detail: laid.detail.clone(),
+        detail,
         warnings,
         travel_saved: order.saved(),
         smoothing,
@@ -1467,7 +1509,7 @@ fn reached_features(
 /// `None` where they keep out of all of them. Each pass is gone down to
 /// from above, which keeps out where its start does: a fixture is met from
 /// above.
-fn first_within(path: &Toolpath, held: &FixturesHeld<'_>) -> Option<usize> {
+fn first_within(path: &RatedPath, held: &FixturesHeld<'_>) -> Option<usize> {
     path.pass_list().find_map(|pass| {
         let mut moves = pass.join_moves.iter().chain(pass.body);
         let start = moves.next()?.to;
