@@ -97,9 +97,6 @@ pub(super) struct Clearing<'a> {
     /// clear of the stock as the level began, and every line it has run
     /// along since.
     curves: Vec<Curve>,
-    /// How many moves had changed the stock when the lines were last asked of
-    /// it: what those since changed is forgotten first ([`Curve::forget`]).
-    asked_after: usize,
     /// The lattice a way round to a start is looked for over, made when one
     /// is first asked for.
     ways: Option<Lattice>,
@@ -155,7 +152,8 @@ struct Curve {
     /// The side of the way it goes that the stock would be on.
     side: Side,
     /// The first point not yet found clear of the stock on that side: stock
-    /// only ever goes, so those before it stay clear.
+    /// only ever goes, so those before it stay clear, but where moves are put
+    /// back ([`Curve::ask_again`]).
     next: usize,
     /// How far off the stock its points may stand from where the tool just
     /// touches it, each placed there before it is asked ([`placed`]): nought
@@ -232,6 +230,19 @@ impl Curve {
         self.kept.push(Cell::new(Found::Unasked));
         self.next = 0;
         self.ring = clear.is_none();
+    }
+
+    /// Ask it all again, as if never asked: stock is back where it was found
+    /// gone.
+    fn ask_again(&mut self) {
+        self.next = 0;
+        self.ring = self.points.len() > 2 && self.points.first() == self.points.last();
+        self.kept.fill(Cell::new(Found::Unasked));
+    }
+
+    /// Whether it was asked to its end, and has no start left on it.
+    fn done(&self) -> bool {
+        self.next >= self.points.len()
     }
 
     /// Forget what was found at its points that `moves`, each a tool of a
@@ -455,7 +466,6 @@ impl<'a> Clearing<'a> {
             stock,
             sure: None,
             curves: Vec::new(),
-            asked_after: 0,
             ways: None,
             passes: Vec::new(),
             helixes: Vec::new(),
@@ -918,7 +928,6 @@ impl<'a> Clearing<'a> {
     /// and has nowhere to go.
     fn next_start(&mut self, from: Option<DVec2>, only: &dyn Fn(DVec2) -> bool) -> Option<Start> {
         let from = from.or_else(|| self.allowed.bounds().map(|b| b.0));
-        let stock = &self.stock;
         // Stock worth a pass: thicker than twice the sliver, so standing
         // both one sliver and three outside the tool's edge, over at least
         // as much of its length.
@@ -932,13 +941,18 @@ impl<'a> Clearing<'a> {
         // all a point asks of the stock is within so far of it, a little over for
         // the rounding.
         let within = radius + 2.0 * reach.1;
-        let (lo, hi, moves) = self.stock.swept_since(self.asked_after);
-        self.asked_after = self.stock.swept_so_far();
-        if !moves.is_empty() {
-            for curve in &self.curves {
+        if let Some((lo, hi, moves)) = self.stock.new_moves() {
+            for curve in self
+                .curves
+                .iter()
+                .filter(|c| !c.done() && !moves.is_empty())
+            {
                 curve.forget(&moves, (lo, hi), within);
             }
+        } else {
+            self.curves.iter_mut().for_each(Curve::ask_again);
         }
+        let stock = &self.stock;
         let mut best: Option<(f64, Start)> = None;
         // The nearest start passed over as a dead one's, to count where it
         // changed the answer: it changes nothing found.
@@ -1022,7 +1036,7 @@ impl<'a> Clearing<'a> {
             }
             kept(curve, k) != Found::By
         };
-        for curve in &mut self.curves {
+        for curve in self.curves.iter_mut().filter(|c| !c.done()) {
             if curve.ring {
                 let clear = (0..curve.points.len()).find(|&k| clear_of(curve, k));
                 curve.open(clear, from);
@@ -1087,7 +1101,6 @@ impl<'a> Clearing<'a> {
                 }
             }
         }
-        self.curves.retain(|c| c.next < c.points.len());
         if let Some((n, p)) = nearest_dead
             && best.as_ref().is_none_or(|b| n < b.0 - 1e-9)
         {

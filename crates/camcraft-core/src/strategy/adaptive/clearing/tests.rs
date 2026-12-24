@@ -325,6 +325,57 @@ fn what_is_kept_of_the_lines_changes_no_start() {
     assert!(starts > 40, "{starts}");
 }
 
+/// Stock put back after the lines were asked with it gone is found again: every
+/// start from there on is as if they had never been asked, though more moves have
+/// been swept since than were put back.
+#[test]
+fn stock_put_back_is_found_again() {
+    let p = LevelParams::new(&params(), R);
+    let (allowed, block) = posts_and_block(2);
+    // Every start a level then finds, each called dead once found.
+    let starts = |c: &mut Clearing<'_>| {
+        let mut all = Vec::new();
+        while let Some(s) = c.next_start(None, &|_| true) {
+            all.push(format!("{s:?}"));
+            c.dead.push(Dead::new(s.at, s.heading, s.side));
+        }
+        c.dead.clear();
+        all
+    };
+    let level = || {
+        let mut c = clearing(&allowed, &block, &p);
+        c.open(None).unwrap();
+        c
+    };
+    // Down the block's left side, and further in each time.
+    let lane = |c: &mut Clearing<'_>, k: i32| {
+        let x = 4.0 * f64::from(k) - 6.0;
+        c.stock.sweep(dvec2(x, -8.0), dvec2(x, 23.0), R);
+    };
+    // Up its right side, in many short moves.
+    let other = |c: &mut Clearing<'_>| {
+        for k in 0..20 {
+            let y = f64::from(k) - 6.0;
+            c.stock.sweep(dvec2(21.0, y), dvec2(21.0, y + 1.0), R);
+        }
+    };
+    let mut fresh = level();
+    other(&mut fresh);
+    let asked = starts(&mut fresh);
+    let mut c = level();
+    let before = c.stock.hold();
+    lane(&mut c, 0);
+    assert!(!starts(&mut c).is_empty());
+    (1..8).for_each(|k| lane(&mut c, k));
+    assert!(starts(&mut c).is_empty());
+    c.stock.rewind(before);
+    other(&mut c);
+    assert_eq!(starts(&mut c), asked);
+    assert!(asked.len() > 5, "{}", asked.len());
+    // Eight moves were put back.
+    assert!(c.stock.hold() > before + 8);
+}
+
 /// Asking the stock about every place along the lines a level opens with,
 /// before each pass, changes no pass: they are the same to the bit as where
 /// nobody asked.

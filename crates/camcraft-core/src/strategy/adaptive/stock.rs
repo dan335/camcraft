@@ -245,6 +245,10 @@ pub(super) struct LevelStock {
     slots: Vec<u32>,
     /// What the moves since it was last held changed: none until it is.
     held: Option<Held>,
+    /// How many moves had changed it when it was last asked what is new
+    /// ([`LevelStock::new_moves`]): none before, or where moves it was told of
+    /// then have been put back since.
+    told: Option<usize>,
     /// Buckets across.
     across: usize,
     near: Vec<Near>,
@@ -591,6 +595,7 @@ impl LevelStock {
         let mut stock = Self {
             slots: vec![0; across * up],
             held: None,
+            told: None,
             across,
             near: Vec::new(),
             settled: std::cell::RefCell::default(),
@@ -856,16 +861,20 @@ impl LevelStock {
         self.moves.len()
     }
 
-    /// Each move past the first `k` that has changed the stock, from where to
-    /// where and of how wide a tool, and the box they are all in.
-    pub(super) fn swept_since(&self, k: usize) -> (DVec2, DVec2, Vec<(DVec2, DVec2, f64)>) {
-        let moves = self.moves.get(k..).unwrap_or(&self.moves);
+    /// Each move that has changed the stock since this was last asked, from where
+    /// to where and of how wide a tool, and the box they are all in: `None`
+    /// where stock that was gone then is back ([`LevelStock::rewind`]), and
+    /// nothing found of it then need be so any more.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn new_moves(&mut self) -> Option<(DVec2, DVec2, Vec<(DVec2, DVec2, f64)>)> {
+        let told = self.told.replace(self.moves.len())?;
+        let moves = self.moves.get(told..)?;
         let far = DVec2::splat(f64::INFINITY);
         let (lo, hi) = moves.iter().fold((far, -far), |(lo, hi), m| {
             let r = DVec2::splat(m.r);
             (lo.min(m.a.min(m.b) - r), hi.max(m.a.max(m.b) + r))
         });
-        (lo, hi, moves.iter().map(|m| (m.a, m.b, m.r)).collect())
+        Some((lo, hi, moves.iter().map(|m| (m.a, m.b, m.r)).collect()))
     }
 
     /// Put the stock back to how it stood after its first `k` moves, no fewer
@@ -903,6 +912,8 @@ impl LevelStock {
         self.held = Some(held);
         self.settled.get_mut().shapes.clear();
         self.moves.truncate(k);
+        // What is swept in the place of moves put back is another's.
+        self.told = self.told.filter(|&told| told <= k);
         for tile in self.tiles.get_mut() {
             let had = tile.moves.len();
             while tile.moves.last().is_some_and(|&id| id as usize >= k) {
