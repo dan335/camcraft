@@ -977,6 +977,40 @@ fn a_pass_that_ends_rubbing_keeps_the_last_move_that_took_stock() {
     }
 }
 
+/// A pass that runs out over a film too thin to be worth a pass, and too thick
+/// to be air, has ended as any does: it is counted, no check tells of it, and
+/// the film it went over and does not keep still stands.
+#[test]
+fn a_pass_that_ends_over_a_film_is_counted_and_not_told() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-10.0, 0.0, 60.0, 10.0);
+    let (deep, film) = (0.4, 0.6 * p.sliver);
+    assert!(film > p.wide(p.air));
+    let stock = rect(0.0, -R, 10.0, deep - R)
+        .union(&rect(0.0, -R, 50.0, film - R))
+        .unwrap();
+    let mut level = clearing(&allowed, &stock, &p);
+    let start = dvec2(-(R * R - (R - deep).powi(2)).sqrt(), 0.0);
+    let (points, _, _) = level
+        .pass(&[], start, DVec2::X, Side::Right, false)
+        .unwrap();
+    let guards = level.guards.get();
+    assert_eq!(guards.count(Guard::IdleEnds), 1);
+    assert_eq!(guards.count(Guard::AirEnds), 0);
+    let told: Vec<_> = guards
+        .counts()
+        .filter(|&(g, n)| g.tells() && n > 0)
+        .map(|(g, _)| g.says())
+        .collect();
+    assert!(told.is_empty(), "{told:?}");
+    let end = points.last().unwrap().x;
+    let stands =
+        level
+            .stock
+            .area_along(dvec2(end + R, 0.0), dvec2(end + 2.0 * R, 0.0), R, p.longest);
+    assert!((stands - film * R).abs() < 0.05 * film * R, "{stands} mm2");
+}
+
 /// A few good bites and then a film: the pass is what it keeps, the bites, and
 /// is not given up for how far it then only rubbed the film.
 #[test]

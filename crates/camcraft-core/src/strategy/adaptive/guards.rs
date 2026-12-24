@@ -76,7 +76,9 @@ guards! {
     AirEnds = "air_ends", false, "a pass ended in the air";
     /// A pass ended after going the tool's radius engaged while taking less
     /// than a sliver's width along the way, cut back to where it last took.
-    IdleEnds = "idle_ends", true, "a pass ended taking nothing, though the tool was in the stock";
+    /// An ordinary end, as one in air is: what it ran out over is a film
+    /// thinner than is worth a pass (decision 0129).
+    IdleEnds = "idle_ends", false, "a pass ended taking nothing, though the tool was in the stock";
 
     // Links staying down.
     /// A straight link refused as it would bring the tool into what is left

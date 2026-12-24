@@ -55,7 +55,7 @@ jobs that hit it, and how often in all.
 | `dead` | a pass that cut nothing makes its start dead: it is not used again, nor one within the shortest step of it that touches the same stock (any within a quarter radius until decision 0129), and no entry is placed in a disc there | `empty_passes`, `empty_entries`, `dead_skipped`, `dead_entry_room` | empty passes **never**; a search's answer changed by a dead start 2 (free ring, from the orbits); an entry's room cut **never** |
 | `adaptive.rs` `MAX_FUTILE` 64 | ends the level after 64 passes in a row that cut nothing | `futile_ends` | **never** |
 | `pass()`, a radius of air | ends a pass after the tool's radius with engagement under `air` | `air_ends` | 2,897, the end of almost every pass on every job but the rib comb and the free ring |
-| `pass()`, a radius idle | ends a pass after the tool's radius engaged by its own measure while taking under a sliver a millimetre, cut back to where it last took | `idle_ends` | 10 (the chorded pocket 8, light pocket 2) |
+| `pass()`, a radius idle | ends a pass after the tool's radius engaged by its own measure while taking under a sliver a millimetre, cut back to where it last took | `idle_ends` | 10 (the chorded pocket 8, light pocket 2); since [decision 0129](0129-adaptive-clearing-on-the-exact-stock.md) common, and counted without being told |
 | **2. Stay-down route caps** | | | |
 | `route`, `ROUTE_CORNERS` 64 | the way round is looked for among the 64 corners nearest to going straight | `route_corners_cut`, `route_corners` | cut 141 times; a link lifted for it 13 (the chorded pocket 10, slotted 2, busy level 1) |
 | `route`, `ROUTE_TRIES` 400 | the search gives up after 400 legs and the link lifts | `route_tries` | 59: slope 23, busy level 22, dish 8, the chorded pocket 4, slotted 2 |
@@ -347,7 +347,9 @@ No program moves: the held programs are the same on Windows and on Linux.
 - **CC247**, a note: each guard, cap or fallback that changed the path, with
   how often and where it was first hit. Each counted place says whether it
   is one (`Guard::tells`): the orbits and what follows them, a pass that cut
-  nothing, a futile level, an idle end, a link lifted for an end not known,
+  nothing, a futile level, an idle end (until
+  [decision 0129](0129-adaptive-clearing-on-the-exact-stock.md): it is an
+  ordinary end, as one in air is), a link lifted for an end not known,
   for a cap or for a link found and then not taken, leniency that changed a
   step or took one over the limit, a stand-off skipped, a ring opened past
   `OFF_CORNERS`, the level caps, a helix asked for and not made, a slot

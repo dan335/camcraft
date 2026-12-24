@@ -86,7 +86,9 @@ stay-down clearance is 0.
 could reach and left (CC248) gave one reason for a whole level. It now gives
 each reason with how much was left for it: no pass along it took any, taking
 it would go over the load limit, or no room was found to go down to it. How
-wide a piece is, is now measured to the job's tolerance.
+wide a piece is, is now measured to the job's tolerance. The note on where it
+used a fallback (CC247) no longer names a pass that ended over a film of stock
+too thin to be worth cutting: that is an ordinary way for a pass to end.
 
 **See where a run's time goes.** Every run now times its stages: laying
 the setup out, building the stock, each operation's planning, linking and

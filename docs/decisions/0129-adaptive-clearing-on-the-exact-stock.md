@@ -87,6 +87,32 @@ move was shorter than a cell. A bite that ends before eight cells is now
 measured over a cell's diagonal more than it went, which is as much as the
 cells can have hidden ([decision 0069](0069-what-adaptive-clearing-is-for.md)).
 
+**12. A pass that ends over a film is counted, and not told.** Two widths say
+how a pass ends. It is in air while less of the tool's edge than 2 % of the
+load's arc stands in stock, 0.0002 to 0.0009 mm wide on the four jobs below.
+It takes something while a move takes more than a sliver's width, 0.025 mm on
+them. A film between the two is neither, so the pass goes on over it for more
+than a tool radius and then ends (`idle_ends`). All of that stretch is cut
+back.
+
+| Job | Passes made | End over a film | End in air | Cut back over films, mm | Thickest film left there, mm |
+|---|---|---|---|---|---|
+| dish | 32 | 31 | 1 | 191 | 0.023 |
+| slotted plate | 70 | 19 | 47 | 95 | 0.023 |
+| 10 mm tool's pocket | 140 | 46 | 94 | 227 | 0.022 |
+| gentle circle | 279 | 153 | 106 | 856 | 0.025 |
+
+Nine of the eleven jobs below have such ends, and on none does a film thicker
+than a sliver stand there. On the upper level of the 10 mm tool's pocket, the
+one that was drawn, all are on the wall, where a curved pass runs out onto it.
+The film stays in the stock's record, as it stays on the machine, so the next
+pass along that wall can meet it. Before, there were almost none of these ends:
+read from its code, the clearing then took the stretch it cut back out of its
+record of the stock all the same. That this is why was not tried.
+
+So it is an ordinary end, as one in air is, and there is nothing for a user to
+do about it. CC247 and the scorecard's line on guards leave both out.
+
 ## What it does to the programs
 
 Eleven jobs, before and after: the bowl is a 380 mm bowl roughed with a 6 mm
