@@ -95,6 +95,8 @@
 //! that share of the slack short of it.
 
 mod exact;
+#[cfg(test)]
+pub(crate) use exact::same::{dish as test_dish, parts as test_parts};
 
 use glam::{DVec2, DVec3};
 
@@ -502,7 +504,24 @@ impl<'s> Sweep<'s> {
     /// winning a tie, and whether that group's triangles gone into there
     /// hold it by a sharp convex edge alone.
     pub fn first_entry_held(&self, a: DVec3, b: DVec3) -> (Touch, Option<(bool, bool)>) {
-        let first = exact::first_entry(&self.faces, (a, b));
+        self.held(a, b, exact::first_entry(&self.faces, (a, b)))
+    }
+
+    /// As [`first_entry_held`](Self::first_entry_held), every place along the
+    /// move a drop: what the tests hold it to.
+    #[cfg(test)]
+    pub(crate) fn first_entry_held_as_it_was(
+        &self,
+        a: DVec3,
+        b: DVec3,
+    ) -> (Touch, Option<(bool, bool)>) {
+        let first = exact::same::first_as_it_was(&self.faces, (a, b));
+        self.held(a, b, first)
+    }
+
+    /// `first`, what the move from `a` to `b` meets, told, and what holds the
+    /// tool there.
+    fn held(&self, a: DVec3, b: DVec3, first: exact::First) -> (Touch, Option<(bool, bool)>) {
         let held = match &first {
             exact::First::At { by, .. } => {
                 let machined = |face: usize| self.machined.get(face).copied();

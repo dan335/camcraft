@@ -39,7 +39,7 @@
 //! Euler number `V − E + F` ([`camcraft_geom::surface`]); the ground round
 //! it, two nodes deep, seen from above, where the nodes were sampled.
 
-use camcraft_geom::contour::{Contour, Region};
+use camcraft_geom::contour::{Contour, Indexed, Region};
 use camcraft_geom::cut::{Chain, NO_BAND};
 use camcraft_geom::geodesic::{Seed, Unfolded, Unfolding};
 use camcraft_geom::isoline::{Lies, Mark};
@@ -293,11 +293,17 @@ impl Ground {
         ringed.end();
         // Each vertex asked of the area on its own, so shared among
         // threads, and once for every ground cut from the surface: timed as
-        // the stage `area`.
+        // the stage `area`. The area's edges are filed first, as asking every
+        // one of them of every vertex is most of the work.
         let asked = within.timer().start("area");
+        let filed = Indexed::of(area);
         let in_area: Vec<bool> = (0..places.nodes())
             .into_par_iter()
-            .map(|n| places.point(n).is_some_and(|p| area.contains(p.truncate())))
+            .map(|n| {
+                places
+                    .point(n)
+                    .is_some_and(|p| filed.contains(p.truncate()))
+            })
             .collect();
         if params.to_boundary {
             for (n, (class, &inside)) in (0u32..).zip(classes.iter_mut().zip(&in_area)) {

@@ -185,6 +185,72 @@ what may then be missed?
    the blend's `delaunay` and `system`, the finer cut (`finer`, with the
    same two) and the peaks counted (`peaks`); and `draw/fit`, the count
    fitted, in place of `draw/tighten`.
+13. **The same work is then done with less, and no answer changes.** Items 14
+   to 19 were built after the rest under one rule: they move no program, not
+   by a bit. An idea that would have moved one was left out (see *Not
+   solved*). Each is held by a test to the code it took the place of, or to
+   the plain way of asking, to the last bit, and what is shared among
+   threads at 1, 8 and 12 of them.
+14. **A drop looks only at the triangles that could hold the tool higher.**
+   A triangle's box says the most it could hold the tool at. A drop asks a
+   triangle only where that is as high as the one that holds it so far, and
+   starts with the one that held it last, mostly the same again. What one
+   triangle says rules out others only if it is one the drop itself looks at,
+   by the very test that chooses them. The first build took the last one at
+   its word wherever the tool had gone since: a rounding out of reach of a
+   wall it could still say the wall held the tool, and so hide the floor, and
+   the tool came down lower than it should or found nothing. A level
+   move asks only the triangles the tool could go into at its height. A ball
+   dropped on one triangle over and over, as when closing in on where it
+   goes in, works out once what of the triangle does not change from place
+   to place.
+15. **Where a ball goes into a triangle is halved mostly without drops.**
+   Closing in on that place asks at each halving whether the tool is in. A
+   convex tool's height over one triangle is concave along a straight move:
+   between two places it is above the line through them, and beyond them
+   below it. So two drops tell the answer over most of the move, and only
+   those where the line passes within a billionth of a millimetre of the
+   height asked, or says nothing, are dropped at. The place told and both the
+   line is drawn through must be well within the ball's reach of the triangle,
+   seen from above. Surely out of reach nothing is found. At the edge of the
+   reach a drop finds the triangle or not by rounding, so every place there is
+   dropped at, and a drop that found nothing never says anything of another
+   place. How far off a drop as worked out can be is derived from its own
+   arithmetic, and grows with how steep the triangle is; one it could be off by
+   a quarter of a billionth of a millimetre on is dropped onto at every place.
+   Only a ball is told so: a drop takes a point a billionth of the triangle's
+   size outside it for one on it, which lifts a ball by the square of that and
+   a sharp tip or rim by that times a slope, more than the line can be trusted
+   to. A cone could come out too low over one triangle alone, where an edge
+   steeper than its flank ran out from under its rim and a rounding put the
+   place it touches outside its reach. That is mended, and moves no held
+   program, as on a closed part the next triangle held the cone at the same
+   height.
+16. **Moves nothing looks at between cut the stock together.** After an
+   operation is linked its moves cut the stock one after another, and most
+   are not looked at until many more are cut. They now wait and are cut at
+   once, a band of the stock's rows to a thread, each row by its moves in
+   their order, so each row is what it was. While moves wait the sweep holds
+   the stock, so nothing can read it before they are cut. The shank is asked
+   of the stock without them first, which only stands higher: clear of that,
+   it is clear.
+17. **The spiral as drawn is smoothed in stretches, one to a thread**, each
+   with as many points beside it as there are passes, which is as far as the
+   passes can carry anything.
+18. **Tables are sorted, not hashed.** The edges of a band's mesh are found by
+   the vertex they start from (`camcraft_geom::halves`), and the pieces of
+   the spiral near a point a revolution back in a sorted table of the cells
+   they reach. The table is counted before it is filled: filled as it grew,
+   measuring the bowl's spiral took 239 MB more for a moment, and now takes
+   100, as it did with the map before it. The blend's weights and the order
+   its triangles are crossed in are worked out over threads.
+19. **A vertex of the surface asks only what is near it.** Whether it is in
+   the area is asked of the edges in its own row, by the index
+   (`contour::Indexed`) other operations already use. That index called a
+   place outside if it lay a rounding under the topmost edge and came out in
+   a row past the last; it is now asked in the last. Which earlier vertex it
+   is one with is looked for in its own cell, and in one beside it only where
+   it lies within the rounding of that side, not in all 27.
 
 ## What was found on the way
 
@@ -314,7 +380,65 @@ The count of
 [`fitted`] is still a little over what the stepover asks: each step is
 given the most any point within two turns of it measures.
 
+The figures above were taken before items 13 to 19. With them, on the same
+PC at 12 threads, the two builds run by turns seven times each, with one
+small job of one thread running beside them (the mean, and the least and
+the most):
+
+| Job | Before items 13 to 19 | With them |
+|---|---:|---:|
+| bowl-spiral, the 3D Spiral alone | 25.0 s (24.3 to 25.8) | 13.7 s (13.5 to 14.0) |
+| bowl-spiral, the whole run | 26.9 s (26.1 to 27.5) | 15.5 s (15.4 to 16.2) |
+
+The table was taken before the fault told of below was mended. With the
+mends the two builds were timed again by turns, four times each, three times
+over, and each time other builds were running on the PC, so these are not
+times to set beside the table's. In the least disturbed of the three the 3D
+Spiral alone took 25.2 to 30.3 s before items 13 to 19 and 14.3 to 16.2 s
+with them. In the other two one build's own times differed by more than the
+two builds do, so they say nothing. It was not timed again on a quiet PC.
+
+The most memory the run holds at once is where it was, 1,223 MB, in the solve,
+counted in the bytes the program has asked for and not given back. What the
+system reports is more, and differs by 100 MB and over between two runs of one
+program, as the allocator keeps some of what is given back: in the seven runs
+of the table it was 1,398 to 1,424 MB before and 1,428 to 1,490 MB with them.
+
+## A fault found before this was built in
+
+The first build of items 14 and 15 passed the held programs and was wrong. It
+let what one triangle says rule out others by a looser test than the drop
+itself uses, twice.
+
+- **The drop.** The triangle that held the tool last was taken at its word
+  wherever the tool had gone since. A few last places of a double out of reach
+  of a wall it still said the wall held the tool, and the floor, lower, was not
+  looked at. The drop then found nothing, or, where something lower had a box
+  high enough to be looked at, came down on that: 13 mm under the floor in a
+  case made up to show it.
+- **The halvings.** A drop that found nothing was taken as proof that every
+  place before it finds nothing. Of 23,169,600 level moves along walls the
+  tool's radius off them, 679 went in at another place than they should, 350 of
+  them later, by up to 24.8 mm along the move.
+
+Items 14 and 15 state the rule each now keeps, and tests walk every tool along
+walls and compare each answer with the plain way of asking, one drop after
+another, as the fault turned on the drop before.
+
+What would have caught it on a machine's program, and what would not:
+
+- The check that refuses a program for cutting into the model (CC112) rests on
+  the same drop and the same halvings, so it could have passed its own fault.
+- The count of gouges in the run's *verified* line does not. It compares the
+  stock as cut with the top of the part drawn straight from its triangles. It
+  sees only to its grid, and beside a wall it allows its reach across.
+
 ## Not solved
+
+- What is left of the time is mostly the lattice's squares, the solve's system
+  and the laying. A coarser end to the halving of item 15, at a billionth of a
+  millimetre, was tried and left out: it changed how many rounds of the
+  spiral were kept on two-layouts' finish, and so its program (TODO.md).
 
 - Where laying leaves the drawn line, as over a floor narrower than its own
   steps, the turns can still be farther apart than the stepover, and no
@@ -336,4 +460,5 @@ given the most any point within two turns of it measures.
   16 places a quarter of a cell apart, it is cut in 52 turns at 11 and 51 at
   5. Sampling each piece of ground from its own corner would make copies
   alike, but the pieces are known only once the ground is sampled.
-- The solve of one band is still one thread's work but for its products.
+- The solve of one band is still one thread's work but for its products, its
+  weights and the order its triangles are crossed in.

@@ -7,10 +7,14 @@ use camcraft_geom::steps::bounded_count;
 use glam::{DVec2, DVec3, dvec2};
 use rayon::prelude::*;
 
+pub(super) use self::making::MOST_WAITING;
+use self::making::Making;
 use super::under::{Beneath, Solid};
 use super::{
-    CellRect, MoveClass, MoveCut, SimMove, SimReport, Stock, Swept, SweptTool, Unwatched, Watcher,
+    CellRect, Collision, Guard, SimMove, SimReport, Stock, Swept, SweptTool, Unwatched, Watcher,
 };
+
+mod making;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
@@ -87,6 +91,15 @@ fn shape(from: DVec3, to: DVec3) -> Shape {
     } else {
         Shape::Sloping
     }
+}
+
+/// The places a move that climbs or descends as it goes, from `from` to `to`, is
+/// sampled at, no more than `step` apart; its start only where `first`.
+fn along((from, to): (DVec3, DVec3), step: f64, first: bool) -> impl Iterator<Item = DVec3> {
+    // Bounded, so a pathological coordinate cannot turn one move into an
+    // unbounded loop.
+    let steps = bounded_count(((to - from).length() / step).ceil());
+    (u32::from(!first)..=steps).map(move |k| from + (to - from) * (f64::from(k) / f64::from(steps)))
 }
 
 /// A tool's underside as it cuts: the tool, the height of its tip, the floor
@@ -246,50 +259,154 @@ fn disc_row<T: SweptTool, B: Beneath>(
     )
 }
 
-/// Lower each row of `rect` in `data`, a field `nx` cells across, with `row`,
-/// given the row's index and its cells, which says what it cut ([`RowCut`]).
-/// Returns what they cut together, a cell being `cell` square millimetres.
-/// `work` is about how many cells `row` works out over them all.
+/// What a sweep cuts with: the tool, what lies beneath the tops it cuts, and
+/// the grid it cuts them on.
+struct On<'t, T, B> {
+    tool: &'t T,
+    beneath: &'t B,
+    origin: DVec2,
+    pitch: f64,
+    floor: f64,
+}
+
+/// A straight piece of a move ready to cut the stock, a row at a time.
+struct Laid {
+    /// The cells it could reach.
+    rect: CellRect,
+    /// About how many cells it works out over them all.
+    work: u64,
+    how: How,
+}
+
+/// How a piece cuts.
+enum How {
+    /// Level at `z` from `a` to `b`: every cell within the tool's reach of the
+    /// line is lowered to the tool's underside at its distance from it, since a
+    /// tool's profile only rises away from its axis.
+    Level { a: DVec2, b: DVec2, z: f64 },
+    /// The tool stamped at each of these tips in order, each with the cells it
+    /// could reach.
+    Stamps(Vec<(DVec3, CellRect)>),
+}
+
+impl Laid {
+    /// How much there is to hold of it until its cuts are told: its rows and its
+    /// stamps.
+    fn rows(&self) -> usize {
+        self.rect.height() as usize
+            + match &self.how {
+                How::Level { .. } => 0,
+                How::Stamps(tips) => tips.len(),
+            }
+    }
+
+    /// Lower row `iy`, `cells` being the whole of it. Returns what
+    /// [`lower_row`] does.
+    fn lower_row<T: SweptTool, B: Beneath>(
+        &self,
+        iy: u32,
+        cells: &mut [f32],
+        on: &On<'_, T, B>,
+    ) -> Option<RowCut> {
+        let under = |z: f64| Underside {
+            tool: on.tool,
+            z,
+            floor: on.floor,
+            beneath: on.beneath,
+        };
+        let (origin, pitch) = (on.origin, on.pitch);
+        let r = on.tool.max_radius();
+        match &self.how {
+            How::Level { a, b, z } => {
+                let (a, b) = (*a, *b);
+                let y = origin.y + f64::from(iy) * pitch;
+                let (lo, hi) = capsule_row(a, b, r, y)?;
+                // A cell either side of the span, so rounding cannot drop the
+                // rim; the distance test below decides.
+                let first = ((lo - origin.x) / pitch).floor() - 1.0;
+                let last = ((hi - origin.x) / pitch).ceil() + 1.0;
+                let (x0, x1) = (f64::from(self.rect.x0), f64::from(self.rect.x1));
+                if !first.is_finite() || !last.is_finite() || last < x0 || first > x1 {
+                    return None;
+                }
+                // Clamped into the rectangle, so the narrowing is exact.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let (i0, i1) = (first.max(x0) as u32, last.min(x1) as u32);
+                // A level move is one pass over each cell: nothing to leave out.
+                let lowest = f64::NEG_INFINITY;
+                let grid = (origin, pitch);
+                lower_row(cells, iy, (i0, i1), grid, &under(*z), lowest, |p| {
+                    distance_to_segment(p, a, b)
+                })
+            }
+            How::Stamps(tips) => {
+                // A hair over the radius squared: a cell this rejects, the
+                // tool's own profile would have too.
+                let reach2 = r * r * (1.0 + 1.0e-9);
+                tips.iter()
+                    .filter(|(_, f)| (f.y0..=f.y1).contains(&iy))
+                    .fold(None, |cut, &(tip, f)| {
+                        let under = under(tip.z);
+                        let one = disc_row(cells, iy, (tip, f), reach2, (origin, pitch), &under);
+                        either_cut(cut, one)
+                    })
+            }
+        }
+    }
+}
+
+/// Lower each row of `piece` in `data`, a field `nx` cells across, a cell being
+/// `cell` square millimetres. Returns what they cut together.
 ///
-/// Rows are independent, and each cell is worked out alone, so a sweep with
+/// Rows are independent, and each cell is worked out alone, so a piece with
 /// much to work out (a long pass on a sheet, a large tool) is cut in parallel;
 /// a small one is not worth handing out. Either way every cell comes out the
 /// same, and what they cut is added up in the rows' order.
-fn lower_rows(
+fn lower_rows<T: SweptTool, B: Beneath>(
     data: &mut [f32],
     (nx, cell): (usize, f64),
-    rect: CellRect,
-    work: u64,
-    row: impl Fn(u32, &mut [f32]) -> Option<RowCut> + Sync,
+    piece: &Laid,
+    on: &On<'_, T, B>,
 ) -> Piece {
+    let rect = piece.rect;
     let rows = data
         .get_mut(rect.y0 as usize * nx..(rect.y1 as usize + 1) * nx)
         .unwrap_or_default();
-    let cuts: Vec<Option<RowCut>> = if work >= PARALLEL_CELLS {
-        rows.par_chunks_mut(nx)
+    if piece.work >= PARALLEL_CELLS {
+        let cuts: Vec<Option<RowCut>> = rows
+            .par_chunks_mut(nx)
             .enumerate()
-            .map(|(i, cells)| row(rect.y0 + u32::try_from(i).unwrap_or(0), cells))
-            .collect()
+            .map(|(i, cells)| piece.lower_row(rect.y0 + u32::try_from(i).unwrap_or(0), cells, on))
+            .collect();
+        gathered(
+            (rect.y0..).zip(cuts).filter_map(|(iy, c)| Some((iy, c?))),
+            cell,
+        )
     } else {
-        rows.chunks_mut(nx)
-            .zip(rect.y0..=rect.y1)
-            .map(|(cells, iy)| row(iy, cells))
-            .collect()
-    };
+        gathered(
+            rows.chunks_mut(nx)
+                .zip(rect.y0..=rect.y1)
+                .filter_map(|(cells, iy)| Some((iy, piece.lower_row(iy, cells, on)?))),
+            cell,
+        )
+    }
+}
+
+/// What the rows of a piece cut together, `cuts` being each row that cut
+/// anything, in order, and a cell `cell` square millimetres.
+fn gathered(cuts: impl Iterator<Item = (u32, RowCut)>, cell: f64) -> Piece {
     let mut piece = Piece::default();
     let mut lowered = 0.0;
-    for (iy, cut) in (rect.y0..).zip(cuts) {
-        if let Some(c) = cut {
-            piece.deepest = piece.deepest.max(c.deepest);
-            lowered += c.lowered;
-            let r = CellRect {
-                x0: c.lo,
-                y0: iy,
-                x1: c.hi,
-                y1: iy,
-            };
-            piece.touched = CellRect::join(piece.touched, Some(r));
-        }
+    for (iy, c) in cuts {
+        piece.deepest = piece.deepest.max(c.deepest);
+        lowered += c.lowered;
+        let r = CellRect {
+            x0: c.lo,
+            y0: iy,
+            x1: c.hi,
+            y1: iy,
+        };
+        piece.touched = CellRect::join(piece.touched, Some(r));
     }
     piece.removed = lowered * cell;
     piece
@@ -344,67 +461,57 @@ impl Stock {
         tool: &T,
         watch: &mut dyn Watcher,
     ) -> Swept {
-        // What lies beneath is chosen once, here: with nothing beneath, every
-        // cell is cut by the loop as it always was.
-        match self.under.clone() {
-            None => self.sweep_beneath(moves, tool, watch, &Solid),
-            Some(under) => self.sweep_beneath(moves, tool, watch, &*under),
-        }
+        self.sweep_looking(moves, tool, None::<&mut Guard<'_, T>>, watch, MOST_WAITING)
+            .0
     }
 
-    /// As [`Stock::sweep_watched`], what lies beneath the tops being
-    /// `beneath`.
-    fn sweep_beneath<T: SweptTool, B: Beneath>(
+    /// As [`Stock::sweep_watched`], `guard`'s body, where there is one, riding
+    /// with the tool: every move where stock stood within its reach told. No more
+    /// than `most` waits to cut together ([`MOST_WAITING`]).
+    pub(super) fn sweep_looking<T: SweptTool, G: SweptTool>(
         &mut self,
         moves: &[SimMove],
         tool: &T,
+        guard: Option<&mut Guard<'_, G>>,
         watch: &mut dyn Watcher,
-        beneath: &B,
-    ) -> Swept {
-        let mut report = Swept::default();
-        let pitch = self.field.pitch();
-        let step = (pitch * 0.5).max(1.0e-6);
-
-        let mut at: Option<DVec3> = None;
-        let mut first = true;
-        for (i, m) in moves.iter().enumerate() {
-            let from = match at {
-                Some(p) => p,
-                None => {
-                    at = Some(m.to);
-                    continue;
-                }
-            };
-            watch.before(self, i);
-            // An arc is swept as chords within a tenth of a cell of it; a
-            // straight move is its one chord.
-            let chords;
-            let ends: &[DVec3] = match m.arc {
-                None => std::slice::from_ref(&m.to),
-                Some(arc) => {
-                    chords = self.chords(arc, from, m.to);
-                    &chords
-                }
-            };
-            let mut cut = MoveCut::default();
-            let mut a = from;
-            for &b in ends {
-                let piece = self.stamp_segment((a, b), tool, beneath, step, first);
-                cut.deepest = cut.deepest.max(piece.deepest);
-                cut.removed += piece.removed;
-                report.touched = CellRect::join(report.touched, piece.touched);
-                first = false;
-                a = b;
-            }
-            watch.cut(i, cut);
-            let worst = cut.deepest;
-            if m.class == MoveClass::Rapid && worst > pitch * 0.01 {
-                report.rapid_contacts += 1;
-                report.deepest_rapid_contact_mm = report.deepest_rapid_contact_mm.max(worst);
-            }
-            at = Some(m.to);
+        most: usize,
+    ) -> (Swept, Vec<Collision>) {
+        // What lies beneath is chosen once, here: with nothing beneath, every
+        // cell is cut by the loop as it always was.
+        match self.under.clone() {
+            None => self.sweep_beneath(moves, (tool, &Solid), guard, watch, most),
+            Some(under) => self.sweep_beneath(moves, (tool, &*under), guard, watch, most),
         }
-        report
+    }
+
+    /// As [`Stock::sweep_looking`], what lies beneath the tops being
+    /// `beneath`.
+    fn sweep_beneath<T: SweptTool, B: Beneath, G: SweptTool>(
+        &mut self,
+        moves: &[SimMove],
+        (tool, beneath): (&T, &B),
+        guard: Option<&mut Guard<'_, G>>,
+        watch: &mut dyn Watcher,
+        most: usize,
+    ) -> (Swept, Vec<Collision>) {
+        let mut met = Vec::new();
+        let mut making = Making::new(self, (tool, beneath), guard, watch, most);
+        let mut from: Option<DVec3> = None;
+        for (i, m) in moves.iter().enumerate() {
+            let Some(at) = from.replace(m.to) else {
+                continue;
+            };
+            making.show(i);
+            if let Some((depth, distance)) = making.met(at, m) {
+                met.push(Collision {
+                    at: i,
+                    depth,
+                    distance,
+                });
+            }
+            making.add(i, at, m);
+        }
+        (making.finish(), met)
     }
 
     /// The ends of the chords an arc from `from` to `to` is swept as, within
@@ -489,141 +596,72 @@ impl Stock {
         }
     }
 
-    /// Sweep one straight piece of a move, from `from` to `to`.
-    fn stamp_segment<T: SweptTool, B: Beneath>(
-        &mut self,
-        (from, to): (DVec3, DVec3),
-        tool: &T,
-        beneath: &B,
-        step: f64,
-        first: bool,
-    ) -> Piece {
+    /// What `tool` cuts this stock with, `beneath` lying under its tops.
+    fn on<'t, T, B>(&self, tool: &'t T, beneath: &'t B) -> On<'t, T, B> {
+        On {
+            tool,
+            beneath,
+            origin: self.field.origin(),
+            pitch: self.field.pitch(),
+            floor: self.floor,
+        }
+    }
+
+    /// One straight piece of a move, from `from` to `to`, laid on the grid ready
+    /// to cut with a tool of radius `r`: `None` where it reaches no cell. A
+    /// sloping one's start is stamped only where `first`: it was stamped as the
+    /// end of the piece before, and stamping lowers to a minimum, so doing it
+    /// again would change nothing.
+    fn piece(&self, (from, to): (DVec3, DVec3), r: f64, first: bool) -> Option<Laid> {
         match shape(from, to) {
             // Level: exact, however long the move.
-            Shape::Level => self.stamp_level(from, to, tool, beneath),
+            Shape::Level => {
+                let rect = CellRect::join(self.footprint(from, r), self.footprint(to, r))?;
+                Some(Laid {
+                    rect,
+                    work: rect.cells(),
+                    how: How::Level {
+                        a: from.truncate(),
+                        b: to.truncate(),
+                        z: from.z.min(to.z),
+                    },
+                })
+            }
             // Straight up or down: the tool is lowest at one end, and that end
             // cuts everything the rest of the move could.
-            Shape::Upright => self.stamp(if from.z < to.z { from } else { to }, tool, beneath),
-            Shape::Sloping => self.stamp_along((from, to), tool, beneath, step, first),
-        }
-    }
-
-    /// Sweep a move that climbs or descends as it goes, sampled at no more than
-    /// `step` along it.
-    ///
-    /// Each sample is the tool stamped as [`Stock::stamp`] stamps it, and each
-    /// cell is lowered by the samples in their order along the move, so the
-    /// material and what is said of the cut are what stamping them one after
-    /// another makes. The cells are taken a row at a time, every sample over a
-    /// row before the next row, rather than a sample at a time: samples half a
-    /// cell apart overlap almost wholly, and a row stays at hand while the
-    /// hundreds of them that cross it pass, where a sample at a time went over
-    /// the whole disc again for each.
-    pub(super) fn stamp_along<T: SweptTool, B: Beneath>(
-        &mut self,
-        (from, to): (DVec3, DVec3),
-        tool: &T,
-        beneath: &B,
-        step: f64,
-        first: bool,
-    ) -> Piece {
-        let r = tool.max_radius();
-        if !r.is_finite() || r <= 0.0 {
-            return Piece::default();
-        }
-        let span = (to - from).length();
-        // Bounded, so a pathological coordinate cannot turn one move into an
-        // unbounded loop.
-        let steps = bounded_count((span / step).ceil());
-        // The start was stamped as the end of the move before, unless this is the
-        // first move swept; stamping lowers to a minimum, so doing it again would
-        // change nothing, and leaving it out changes nothing either. Each sample
-        // with the cells it could reach; one at no point reaches none.
-        let samples: Vec<(DVec3, CellRect)> = (u32::from(!first)..=steps)
-            .filter_map(|k| {
-                let t = f64::from(k) / f64::from(steps);
-                let tip = from + (to - from) * t;
-                Some((tip, self.footprint(tip, r)?))
-            })
-            .collect();
-        let Some(rect) = samples.iter().map(|&(_, f)| f).reduce(CellRect::union) else {
-            return Piece::default();
-        };
-        let work = samples
-            .iter()
-            .map(|(_, f)| u64::from(f.width()) * u64::from(f.height()))
-            .sum();
-        let grid = (self.field.origin(), self.field.pitch());
-        let nx = self.field.nx() as usize;
-        let floor = self.floor;
-        // As `stamp` reaches.
-        let reach2 = r * r * (1.0 + 1.0e-9);
-        // One row: every sample whose footprint holds it, in order.
-        let row = |iy: u32, cells: &mut [f32]| -> Option<RowCut> {
-            samples
-                .iter()
-                .filter(|(_, f)| (f.y0..=f.y1).contains(&iy))
-                .fold(None, |cut, &(tip, f)| {
-                    let under = Underside {
-                        tool,
-                        z: tip.z,
-                        floor,
-                        beneath,
-                    };
-                    either_cut(cut, disc_row(cells, iy, (tip, f), reach2, grid, &under))
-                })
-        };
-        let cell = grid.1 * grid.1;
-        lower_rows(self.field.data_mut(), (nx, cell), rect, work, row)
-    }
-
-    /// Sweep a level move exactly: every cell within the tool's reach of the
-    /// move's line is lowered to the tool's underside at its distance from the
-    /// line, since a tool's profile only rises away from its axis.
-    fn stamp_level<T: SweptTool, B: Beneath>(
-        &mut self,
-        from: DVec3,
-        to: DVec3,
-        tool: &T,
-        beneath: &B,
-    ) -> Piece {
-        let r = tool.max_radius();
-        let Some(rect) = CellRect::join(self.footprint(from, r), self.footprint(to, r)) else {
-            return Piece::default();
-        };
-        let (a, b) = (from.truncate(), to.truncate());
-        let under = Underside {
-            tool,
-            z: from.z.min(to.z),
-            floor: self.floor,
-            beneath,
-        };
-        let pitch = self.field.pitch();
-        let origin = self.field.origin();
-        let nx = self.field.nx() as usize;
-        // One row: what it cut.
-        let row = |iy: u32, cells: &mut [f32]| -> Option<RowCut> {
-            let y = origin.y + f64::from(iy) * pitch;
-            let (lo, hi) = capsule_row(a, b, r, y)?;
-            // A cell either side of the span, so rounding cannot drop the rim; the
-            // distance test below decides.
-            let first = ((lo - origin.x) / pitch).floor() - 1.0;
-            let last = ((hi - origin.x) / pitch).ceil() + 1.0;
-            let (x0, x1) = (f64::from(rect.x0), f64::from(rect.x1));
-            if !first.is_finite() || !last.is_finite() || last < x0 || first > x1 {
-                return None;
+            Shape::Upright => self.stamps([if from.z < to.z { from } else { to }], r),
+            Shape::Sloping => {
+                let step = (self.field.pitch() * 0.5).max(1.0e-6);
+                self.stamps(along((from, to), step, first), r)
             }
-            // Clamped into the rectangle, so the narrowing is exact.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let (i0, i1) = (first.max(x0) as u32, last.min(x1) as u32);
-            // A level move is one pass over each cell: nothing to leave out.
-            let lowest = f64::NEG_INFINITY;
-            lower_row(cells, iy, (i0, i1), (origin, pitch), &under, lowest, |p| {
-                distance_to_segment(p, a, b)
-            })
-        };
-        let work = u64::from(rect.width()) * u64::from(rect.height());
-        lower_rows(self.field.data_mut(), (nx, pitch * pitch), rect, work, row)
+        }
+    }
+
+    /// The tool, its radius `r`, stamped at each of `tips` in their order,
+    /// laid on the grid: `None` where none reaches a cell.
+    ///
+    /// Each cell is lowered by the stamps in their order, so the stock and
+    /// what is said of the cut are what stamping them one after another makes.
+    /// The cells are taken a row at a time, every stamp over a row before the
+    /// next row, rather than a stamp at a time: samples of a move half a cell
+    /// apart overlap almost wholly, and a row stays at hand while the hundreds
+    /// of them that cross it pass, where a sample at a time went over the whole
+    /// disc again for each.
+    ///
+    /// The footprints' bounds are inclusive. An exclusive upper bound leaves the
+    /// cell exactly at the cutter's rim unstamped, which under-removes stock
+    /// -- and under-removal is the dangerous direction, because it can hide a
+    /// gouge.
+    fn stamps(&self, tips: impl IntoIterator<Item = DVec3>, r: f64) -> Option<Laid> {
+        let tips: Vec<(DVec3, CellRect)> = tips
+            .into_iter()
+            .filter_map(|tip| Some((tip, self.footprint(tip, r)?)))
+            .collect();
+        Some(Laid {
+            rect: tips.iter().map(|&(_, f)| f).reduce(CellRect::union)?,
+            work: tips.iter().map(|(_, f)| f.cells()).sum(),
+            how: How::Stamps(tips),
+        })
     }
 
     /// Whether sweeping `tool` along the level piece from `from` to `to`, at
@@ -678,46 +716,58 @@ impl Stock {
             y1: cell_index(((tip.y + radius - origin.y) / pitch).ceil(), ny),
         })
     }
+}
 
-    /// Lower the field to the underside of a tool at `tip`, returning what it
-    /// cut.
+/// Pieces cut on their own, for the tests.
+#[cfg(test)]
+impl Stock {
+    /// Cut by `laid` alone.
+    fn lower<T: SweptTool, B: Beneath>(
+        &mut self,
+        laid: Option<Laid>,
+        tool: &T,
+        beneath: &B,
+    ) -> Piece {
+        let on = self.on(tool, beneath);
+        let nx = self.field.nx() as usize;
+        laid.map_or_else(Piece::default, |laid| {
+            lower_rows(self.field.data_mut(), (nx, on.pitch * on.pitch), &laid, &on)
+        })
+    }
+
+    /// Cut by a sloping piece sampled `step` apart, its start only where `first`.
+    pub(super) fn stamp_along<T: SweptTool, B: Beneath>(
+        &mut self,
+        ends: (DVec3, DVec3),
+        tool: &T,
+        beneath: &B,
+        step: f64,
+        first: bool,
+    ) -> Piece {
+        let laid = self.stamps(along(ends, step, first), tool.max_radius());
+        self.lower(laid, tool, beneath)
+    }
+
+    /// Cut by a level piece.
+    fn stamp_level<T: SweptTool, B: Beneath>(
+        &mut self,
+        from: DVec3,
+        to: DVec3,
+        tool: &T,
+        beneath: &B,
+    ) -> Piece {
+        let laid = self.piece((from, to), tool.max_radius(), true);
+        self.lower(laid, tool, beneath)
+    }
+
+    /// Cut by the tool standing at `tip`.
     pub(super) fn stamp<T: SweptTool, B: Beneath>(
         &mut self,
         tip: DVec3,
         tool: &T,
         beneath: &B,
     ) -> Piece {
-        let r = tool.max_radius();
-        if !tip.is_finite() || !r.is_finite() || r <= 0.0 {
-            return Piece::default();
-        }
-        // The footprint's bounds are inclusive. An exclusive upper bound leaves
-        // the cell exactly at the cutter's rim unstamped, which under-removes
-        // material -- and under-removal is the dangerous direction, because it can
-        // hide a gouge.
-        let Some(rect) = self.footprint(tip, r) else {
-            return Piece::default();
-        };
-
-        let under = Underside {
-            tool,
-            z: tip.z,
-            floor: self.floor,
-            beneath,
-        };
-        let grid = (self.field.origin(), self.field.pitch());
-        let nx = self.field.nx() as usize;
-        // A hair over the radius squared: a cell this rejects, the tool's own
-        // profile would have too.
-        let reach2 = r * r * (1.0 + 1.0e-9);
-        let work = u64::from(rect.width()) * u64::from(rect.height());
-        let cell = grid.1 * grid.1;
-        lower_rows(
-            self.field.data_mut(),
-            (nx, cell),
-            rect,
-            work,
-            |iy, cells| disc_row(cells, iy, (tip, rect), reach2, grid, &under),
-        )
+        let laid = self.stamps([tip], tool.max_radius());
+        self.lower(laid, tool, beneath)
     }
 }

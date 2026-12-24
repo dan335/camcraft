@@ -220,7 +220,7 @@ mod tests {
     use super::*;
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
-    use crate::cutter::surfaces::{Group, PartSurfaces};
+    use crate::cutter::surfaces::{Group, PartSurfaces, by_an_edge};
     use crate::cutter::tool::{Ball, Bullnose, Cutter, Flat};
     use camcraft_geom::mesh::TriMesh;
     use camcraft_geom::surface::Origin;
@@ -441,5 +441,97 @@ mod tests {
                 assert!(h <= p.z + 1e-6, "{c:?} {p} {h}");
             }
         }
+    }
+
+    /// The lattice a finish samples, its level moves and its drops told with
+    /// fewer drops onto the triangles, is the one it was when every one was
+    /// made: each node's height and class, each square kept, plain or cut at
+    /// the levels, and each level move, to the last bit. Over `most` of a quarter
+    /// of each part, under a ball and a bullnose.
+    fn the_lattice_is_as_it_was(parts: Vec<(&str, TriMesh)>, most: f64) {
+        for (name, mesh) in parts {
+            let on = mesh.bounds().unwrap();
+            let (lo, hi) = (on.min.truncate(), on.max.truncate());
+            let far = lo + (0.5 * (hi - lo)).min(DVec2::splat(most));
+            let area = Region::rectangle(lo, far);
+            let bounds = area.bounds().unwrap();
+            for c in [
+                Cutter::from(Ball::new(3.0).unwrap()),
+                Bullnose::new(3.0, 1.0).unwrap().into(),
+            ] {
+                let tool = EffectiveTool::of(&c, Allowance::none()).unwrap();
+                let cutter = DropCutter::new(&mesh);
+                let part = PartSurfaces::whole(cutter.clone());
+                let seat = part.under(&tool).unwrap();
+                let sweep = Sweep::new(&seat);
+                let bottom = on.min.z + 1.0;
+                let told = |(touch, held): (Touch, Option<(bool, bool)>)| match (touch, held) {
+                    (Touch::At { t, .. }, Some((_, edge))) => Crossing::At {
+                        t,
+                        class: u32::from(edge),
+                    },
+                    (Touch::StartsIn, _) => Crossing::StartsIn,
+                    _ => Crossing::Never,
+                };
+                let sampled = |was: bool| {
+                    let cross = |a: DVec3, b: DVec3| {
+                        told(if was {
+                            sweep.first_entry_held_as_it_was(a, b)
+                        } else {
+                            sweep.first_entry_held(a, b)
+                        })
+                    };
+                    let (on, classes, squares) = AreaGrid::sampled_as(
+                        &area,
+                        bounds,
+                        (0.4, 1.0, 1 << 22),
+                        (Some((3.0, 0.02, bottom)), Some((bottom, 5e-4, &cross))),
+                        &Watch::default(),
+                        |x, y, scratch| {
+                            let mut held = Vec::new();
+                            let z = if was {
+                                cutter.drop_as_it_was(&tool, (x, y), scratch, Some(&mut held))
+                            } else {
+                                cutter.rest_on_in(&tool, (x, y), scratch, &mut held)
+                            }?;
+                            Some((z, u32::from(by_an_edge(&mesh, &held))))
+                        },
+                    )
+                    .unwrap();
+                    let heights: Vec<u64> = on.heights.iter().map(|h| h.to_bits()).collect();
+                    let (triangles, plain, counts, moves) = squares.unwrap();
+                    let mut moves: Vec<_> = moves
+                        .into_iter()
+                        .map(|(k, c)| match c {
+                            Crossing::At { t, class } => (k, t.to_bits(), class),
+                            Crossing::StartsIn => (k, 1, u32::MAX),
+                            Crossing::Never => (k, 2, u32::MAX),
+                        })
+                        .collect();
+                    moves.sort_unstable();
+                    (heights, classes, triangles, plain, counts, moves)
+                };
+                let (new, old) = (sampled(false), sampled(true));
+                assert!(new == old, "{name} {c:?}: {:?}, was {:?}", new.4, old.4);
+                assert!(
+                    new.4.moves > 0 && !new.4.leaves.is_empty(),
+                    "{name}: {:?}",
+                    new.4
+                );
+            }
+        }
+    }
+
+    /// A corner of the dish.
+    #[test]
+    fn the_lattice_is_square_for_square_as_it_was() {
+        the_lattice_is_as_it_was(crate::cutter::keep_out::test_dish(), 20.0);
+    }
+
+    /// The bowl, the dish and a part of pockets and bosses.
+    #[test]
+    #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+    fn the_lattice_is_square_for_square_as_it_was_everywhere() {
+        the_lattice_is_as_it_was(crate::cutter::keep_out::test_parts(), 120.0);
     }
 }

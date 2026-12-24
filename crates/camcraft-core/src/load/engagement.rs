@@ -1593,6 +1593,14 @@ impl<'r, 'm> Reading<'r, 'm> {
 }
 
 impl Watcher for Reading<'_, '_> {
+    fn looks(&self, i: usize) -> bool {
+        self.recorder.is_some()
+            || self
+                .plunges
+                .as_deref()
+                .is_some_and(|p| p.looks(self.moves, i))
+    }
+
     fn before(&mut self, stock: &Stock, i: usize) {
         if let Some(plunges) = self.plunges.as_deref_mut() {
             plunges.read(stock, self.moves, self.first, i);

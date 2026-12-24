@@ -100,9 +100,17 @@ pub struct MoveCut {
 }
 
 /// What watches a sweep move by move ([`Stock::sweep_watched`]): shown the
-/// material before each move cuts, and told what the move cut. It only
-/// looks: what it is shown it cannot change.
+/// stock before each move it looks at cuts, and told what every move cut,
+/// in order. It only looks: what it is shown it cannot change.
 pub trait Watcher {
+    /// Whether it looks at the stock before move `i` cuts. Where it does not,
+    /// [`Watcher::before`] is not called for the move, and the moves before it
+    /// may cut together, sooner told of: a sweep nothing looks at is made on
+    /// several threads.
+    fn looks(&self, _i: usize) -> bool {
+        true
+    }
+
     /// Move `i` is about to cut `stock`, as it stands.
     fn before(&mut self, stock: &Stock, i: usize);
     /// Move `i` has cut, as `cut` says.
@@ -114,6 +122,10 @@ pub trait Watcher {
 pub struct Unwatched;
 
 impl Watcher for Unwatched {
+    fn looks(&self, _: usize) -> bool {
+        false
+    }
+
     fn before(&mut self, _: &Stock, _: usize) {}
 
     fn cut(&mut self, _: usize, _: MoveCut) {}
@@ -299,6 +311,11 @@ impl CellRect {
     /// Rows down.
     pub fn height(&self) -> u32 {
         self.y1 - self.y0 + 1
+    }
+
+    /// How many cells it holds.
+    pub fn cells(&self) -> u64 {
+        u64::from(self.width()) * u64::from(self.height())
     }
 
     /// Whether `(ix, iy)` is inside.

@@ -18,7 +18,8 @@
 use camcraft_geom::mesh::distance_to_segment;
 use glam::{DVec2, DVec3, dvec2};
 
-use super::{CellRect, MoveClass, MoveCut, SimMove, Stock, Swept, SweptTool, Watcher};
+use super::sweep::MOST_WAITING;
+use super::{CellRect, SimMove, Stock, Swept, SweptTool, Watcher};
 
 /// How far material must stand into the body to count, in millimetres:
 /// clear of rounding.
@@ -115,6 +116,9 @@ impl Pyramid {
 pub struct Guard<'b, B> {
     body: &'b B,
     pyramid: Pyramid,
+    /// The cells cut since the maxima were worked out ([`Guard::catch_up`]),
+    /// which so are, till then, no lower than the stock.
+    stale: Vec<CellRect>,
     /// How far a sloping move may drop before it is looked at again: each
     /// piece of it is taken at its lowest, so the body is checked no more
     /// than this lower than it is.
@@ -128,7 +132,32 @@ impl<'b, B: SweptTool> Guard<'b, B> {
         Self {
             body,
             pyramid: Pyramid::new(stock),
+            stale: Vec::new(),
             drop: drop.max(1.0e-3),
+        }
+    }
+
+    /// The cells of `rect` have been cut.
+    pub(super) fn lowered(&mut self, rect: CellRect) {
+        // With the last ones, where that is no more to look at than both.
+        match self.stale.last_mut() {
+            Some(last) if last.union(rect).cells() <= last.cells() + rect.cells() => {
+                *last = last.union(rect);
+            }
+            _ => self.stale.push(rect),
+        }
+    }
+
+    /// Work the maxima out anew where `stock`, the one the guard is kept
+    /// to, has been cut since they were.
+    pub(super) fn catch_up(&mut self, stock: &Stock) {
+        let all = CellRect::all(stock.field.nx(), stock.field.ny());
+        if self.stale.iter().map(CellRect::cells).sum::<u64>() >= all.cells() {
+            self.stale.clear();
+            self.stale.push(all);
+        }
+        for rect in self.stale.drain(..) {
+            self.pyramid.refresh(stock, rect);
         }
     }
 
@@ -249,17 +278,6 @@ fn box_to_segment(lo: DVec2, hi: DVec2, a: DVec2, b: DVec2) -> f64 {
     best
 }
 
-/// What the one move of a sweep cut.
-struct Deepest(MoveCut);
-
-impl Watcher for Deepest {
-    fn before(&mut self, _: &Stock, _: usize) {}
-
-    fn cut(&mut self, _: usize, cut: MoveCut) {
-        self.0 = cut;
-    }
-}
-
 impl Stock {
     /// Sweep `moves` through the material with `tool`, as [`Stock::sweep`]
     /// does, watching `guard`'s body ride with it: every move where material
@@ -272,50 +290,14 @@ impl Stock {
         guard: &mut Guard<'_, B>,
         watch: &mut dyn Watcher,
     ) -> (Swept, Vec<Collision>) {
-        let mut swept = Swept::default();
-        let mut collisions = Vec::new();
-        let mut at: Option<DVec3> = None;
-        for (i, m) in moves.iter().enumerate() {
-            let Some(from) = at else {
-                at = Some(m.to);
-                continue;
-            };
-            watch.before(self, i);
-            let worst = self.guarded_move(from, m, guard);
-            // The move cut as the plain sweep cuts it, from where it starts.
-            let start = SimMove {
-                to: from,
-                class: MoveClass::Rapid,
-                arc: None,
-            };
-            let mut deepest = Deepest(MoveCut::default());
-            let one = self.sweep_watched(&[start, *m], tool, &mut deepest);
-            watch.cut(i, deepest.0);
-            swept.rapid_contacts += one.rapid_contacts;
-            swept.deepest_rapid_contact_mm = swept
-                .deepest_rapid_contact_mm
-                .max(one.deepest_rapid_contact_mm);
-            swept.touched = CellRect::join(swept.touched, one.touched);
-            if let Some(t) = one.touched {
-                guard.pyramid.refresh(self, t);
-            }
-            if let Some((depth, distance)) = worst {
-                collisions.push(Collision {
-                    at: i,
-                    depth,
-                    distance,
-                });
-            }
-            at = Some(m.to);
-        }
-        (swept, collisions)
+        self.sweep_looking(moves, tool, Some(guard), watch, MOST_WAITING)
     }
 
     /// The deepest the material stands into the guard's body along a move
     /// from `from`, before the move cuts anything: each straight piece of it
     /// taken at its lowest, a sloping one in pieces that drop no more than
     /// the guard allows.
-    fn guarded_move<B: SweptTool>(
+    pub(super) fn guarded_move<B: SweptTool>(
         &self,
         from: DVec3,
         m: &SimMove,
@@ -364,6 +346,7 @@ impl Stock {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+    use crate::stock::MoveClass;
     use crate::stock::Unwatched;
     use glam::{dvec2, dvec3};
 

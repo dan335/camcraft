@@ -80,6 +80,7 @@ pub mod isoline;
 
 pub mod tool_surface;
 
+mod halves;
 pub mod intrinsic;
 
 pub mod spiral_blend;

@@ -726,6 +726,7 @@ version = "0.25.0"
 dependencies = [
  "approx",
  "camcraft-geom",
+ "camcraft-import",
  "camcraft-sim",
  "camcraft-workspace-hack",
  "glam",

@@ -34,6 +34,7 @@ use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 use glam::{DVec2, DVec3};
+use rayon::prelude::*;
 
 /// The count of turns at blend value `value` of a band whose turns are at
 /// `levels`, increasing: nought at the first, one more at each next, straight
@@ -563,38 +564,60 @@ pub fn smoothed(line: &[DVec3], spacing: f64, passes: u32, bound: f64) -> Smooth
         base.push(a.lerp(b, u));
         on.push(seg);
     }
-    let mut points = base.clone();
-    let mut next = points.clone();
-    for _ in 0..passes {
-        for i in 1..points.len().saturating_sub(1) {
-            let (Some(&a), Some(&p), Some(&b), Some(&o)) = (
-                points.get(i - 1),
-                points.get(i),
-                points.get(i + 1),
-                base.get(i),
-            ) else {
-                continue;
-            };
-            let q = 0.25 * a + 0.5 * p + 0.25 * b;
-            let d = q - o;
-            let len = d.length();
-            if let Some(x) = next.get_mut(i) {
-                *x = if len > bound {
-                    o + d * (bound / len)
-                } else {
-                    q
-                };
-            }
-        }
-        std::mem::swap(&mut points, &mut next);
-        next.clone_from(&points);
-    }
+    let points = averaged(&base, passes, bound);
     let moved = points
         .iter()
         .zip(&base)
         .map(|(p, o)| p.distance(*o))
         .collect();
     Smoothed { points, on, moved }
+}
+
+/// How many points of a line are averaged together at the least ([`averaged`]).
+const TOGETHER: usize = 4096;
+
+/// `base` averaged `passes` times as [`smoothed`] says, its ends kept.
+///
+/// A pass moves a point by the pass before of its neighbours alone, so what a
+/// point is after them all rests on the points within `passes` of it and no
+/// other. So the line is taken in stretches, each with as many points more
+/// either side, on several threads: in each pass one more point at either end of
+/// what is taken is out of date, and the stretch itself never is. What comes out
+/// is the same, to the last bit, as the whole line pass by pass.
+fn averaged(base: &[DVec3], passes: u32, bound: f64) -> Vec<DVec3> {
+    let beside = passes as usize;
+    let together = TOGETHER.max(4 * beside);
+    let mut points = base.to_vec();
+    points
+        .par_chunks_mut(together)
+        .enumerate()
+        .for_each(|(k, stretch)| {
+            let start = k * together;
+            let first = start.saturating_sub(beside);
+            let last = (start + stretch.len() + beside).min(base.len());
+            let base = base.get(first..last).unwrap_or_default();
+            let mut points = base.to_vec();
+            let mut next = points.clone();
+            for _ in 0..passes {
+                let moved = next.iter_mut().skip(1);
+                for ((x, w), &o) in moved.zip(points.windows(3)).zip(base.iter().skip(1)) {
+                    let &[a, p, b] = w else { continue };
+                    let q = 0.25 * a + 0.5 * p + 0.25 * b;
+                    let d = q - o;
+                    let len = d.length();
+                    *x = if len > bound {
+                        o + d * (bound / len)
+                    } else {
+                        q
+                    };
+                }
+                std::mem::swap(&mut points, &mut next);
+            }
+            for (to, from) in stretch.iter_mut().zip(points.iter().skip(start - first)) {
+                *to = *from;
+            }
+        });
+    points
 }
 
 #[cfg(test)]
@@ -619,6 +642,53 @@ mod tests {
         assert_eq!(c[0].at(0.0), 2.0);
         assert_eq!(c[1].at(0.0), 2.0);
         assert_eq!(c[1].at(1.0), 4.0);
+    }
+
+    /// A line averaged in stretches is the whole line averaged pass by pass, to
+    /// the last bit: shorter than a stretch, a few long and a point past one,
+    /// with a bound that holds and with none that does, at 1, 8 and 12 threads.
+    #[test]
+    fn a_line_averaged_in_stretches_is_as_whole() {
+        let whole = |base: &[DVec3], passes: u32, bound: f64| {
+            let mut points = base.to_vec();
+            for _ in 0..passes {
+                let was = points.clone();
+                for i in 1..base.len().saturating_sub(1) {
+                    let q = 0.25 * was[i - 1] + 0.5 * was[i] + 0.25 * was[i + 1];
+                    let d = q - base[i];
+                    let len = d.length();
+                    points[i] = if len > bound {
+                        base[i] + d * (bound / len)
+                    } else {
+                        q
+                    };
+                }
+            }
+            points
+        };
+        let bits = |l: &[DVec3]| -> Vec<[u64; 3]> {
+            l.iter().map(|p| p.to_array().map(f64::to_bits)).collect()
+        };
+        for n in [1, 2, 3, 50, TOGETHER, TOGETHER + 1, 3 * TOGETHER + 777] {
+            let line: Vec<DVec3> = (0..n)
+                .map(|i| {
+                    let t = usize_f64(i);
+                    let jag = f64::from(u8::from(i % 7 == 0)) * 0.3;
+                    DVec3::new(0.1 * t, (0.01 * t).sin() + jag, 0.05 * (0.3 * t).cos())
+                })
+                .collect();
+            for (passes, bound) in [(0, 0.1), (1, 0.1), (30, 0.02), (30, 9.0), (1100, 0.1)] {
+                let want = bits(&whole(&line, passes, bound));
+                for threads in [1, 8, 12] {
+                    let pool = rayon::ThreadPoolBuilder::new()
+                        .num_threads(threads)
+                        .build()
+                        .unwrap();
+                    let got = pool.install(|| averaged(&line, passes, bound));
+                    assert!(bits(&got) == want, "{n} points, {passes} passes, {threads}");
+                }
+            }
+        }
     }
 
     /// A flat ring from radius 10 to 20, `nr` by `nt` cells, each split in two.

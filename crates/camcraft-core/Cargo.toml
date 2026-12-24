@@ -20,6 +20,8 @@ thiserror.workspace     = true
 camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
+# To read the parts of fixtures/: it does not depend on this crate.
+camcraft-import.workspace = true
 proptest.workspace = true
 approx = "0.5"
 

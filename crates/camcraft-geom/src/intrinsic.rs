@@ -38,7 +38,11 @@
 //! trigonometric function, so the same lengths give the same bits on any
 //! machine.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+
+use rayon::prelude::*;
+
+use crate::halves::Halves;
 
 /// No twin: a half-edge on the border.
 const NONE: u32 = u32::MAX;
@@ -109,34 +113,26 @@ impl Intrinsic {
         length: impl Fn(u32, u32) -> f64,
         margin: f64,
     ) -> Result<Self, Fault> {
-        let mut twin = vec![NONE; faces.len() * 3];
-        let mut lengths = vec![0.0; faces.len() * 3];
-        let mut by_ends: HashMap<(u32, u32), u32> = HashMap::with_capacity(faces.len() * 3);
-        for (f, c) in (0u32..).zip(faces) {
-            for k in 0..3 {
-                let (a, b) = (corner(c, k), corner(c, k + 1));
-                if a >= vertices || b >= vertices {
-                    return Err(Fault::Vertex {
-                        face: f,
-                        vertex: a.max(b),
-                    });
-                }
-                let h = 3 * f + k;
-                if by_ends.insert((a, b), h).is_some() {
-                    return Err(Fault::NotManifold(a, b));
-                }
-                let l = length(a, b);
-                if !(l.is_finite() && l >= 0.0) {
-                    return Err(Fault::Length(a, b));
-                }
-                set(&mut lengths, h, l);
+        let (lengths, fault) = lengths_of(vertices, faces, length);
+        let halves = Halves::of(vertices as usize, faces);
+        // What is wrong first, going through the half-edges in order: that one
+        // runs as another before it does is found before its length is asked.
+        let doubled = halves.doubled();
+        match (doubled, fault) {
+            (Some(h), fault) if fault.as_ref().is_none_or(|&(at, _)| h <= at) => {
+                let c = faces.get(h as usize / 3).copied().unwrap_or_default();
+                return Err(Fault::NotManifold(corner(&c, h % 3), corner(&c, h % 3 + 1)));
             }
+            (_, Some((_, fault))) => return Err(fault),
+            _ => {}
         }
-        for (&(a, b), &h) in &by_ends {
-            if let Some(&t) = by_ends.get(&(b, a)) {
-                set(&mut twin, h, t);
-            }
-        }
+        let twin: Vec<u32> = faces
+            .par_iter()
+            .flat_map_iter(|&[a, b, c]| [(b, a), (c, b), (a, c)])
+            .map(|(b, a)| halves.between(b, a).unwrap_or(NONE))
+            .collect();
+        drop(halves);
+        let mut lengths = lengths;
         // A twin's length is its own, whichever way it was asked.
         for h in 0..u32::try_from(twin.len()).unwrap_or(0) {
             let t = get(&twin, h).unwrap_or(NONE);
@@ -328,18 +324,19 @@ impl Intrinsic {
     /// lower first, with half the sum of the cotangents of the angles across
     /// it, summed over every edge between the two; in order of the pair.
     pub fn weights(&self) -> Vec<(u32, u32, f64)> {
-        let mut w: Vec<(u32, u32, f64)> = Vec::with_capacity(self.twin.len());
-        for f in 0..self.face_count() {
-            let Some(c) = self.face(f) else { continue };
-            for k in 0..3 {
-                let (a, b) = (corner(&c, k), corner(&c, k + 1));
-                if a == b {
-                    continue;
-                }
-                w.push((a.min(b), a.max(b), 0.5 * self.cot_across(3 * f + k)));
-            }
-        }
-        w.sort_by_key(|x| (x.0, x.1));
+        let mut w: Vec<(u32, u32, f64)> = self
+            .faces
+            .par_iter()
+            .zip(0..self.face_count())
+            .flat_map_iter(|(c, f)| {
+                (0..3).filter_map(move |k| {
+                    let (a, b) = (corner(c, k), corner(c, k + 1));
+                    (a != b).then(|| (a.min(b), a.max(b), 0.5 * self.cot_across(3 * f + k)))
+                })
+            })
+            .collect();
+        // One pair's stay in their faces' order, so they add up the same.
+        w.par_sort_by_key(|x| (x.0, x.1));
         let mut out: Vec<(u32, u32, f64)> = Vec::with_capacity(w.len() / 2 + 1);
         for (a, b, x) in w {
             match out.last_mut() {
@@ -364,6 +361,33 @@ impl Intrinsic {
         }
         out
     }
+}
+
+/// Each half-edge's `length(a, b)`, by its number, over `faces` of vertices
+/// below `vertices`, up to the first that names another vertex or has no
+/// length: which that is, and what is wrong with it.
+fn lengths_of(
+    vertices: u32,
+    faces: &[[u32; 3]],
+    length: impl Fn(u32, u32) -> f64,
+) -> (Vec<f64>, Option<(u32, Fault)>) {
+    let mut lengths = Vec::with_capacity(faces.len() * 3);
+    for (f, c) in (0u32..).zip(faces) {
+        for k in 0..3 {
+            let (a, b) = (corner(c, k), corner(c, k + 1));
+            if a >= vertices || b >= vertices {
+                let vertex = a.max(b);
+                let fault = Fault::Vertex { face: f, vertex };
+                return (lengths, Some((3 * f + k, fault)));
+            }
+            let l = length(a, b);
+            if !(l.is_finite() && l >= 0.0) {
+                return (lengths, Some((3 * f + k, Fault::Length(a, b))));
+            }
+            lengths.push(l);
+        }
+    }
+    (lengths, None)
 }
 
 /// Corner `k` of `c`, round from 0.
@@ -563,6 +587,26 @@ mod tests {
         let t = build(&points, &faces);
         assert!(t.mollified() > 0.0);
         assert!(t.area(0) > 0.0);
+    }
+
+    /// Of several things wrong, the one said is the first come to: edge by
+    /// edge, a vertex past the count, then an edge had twice, then its length.
+    #[test]
+    fn the_first_thing_wrong_is_said() {
+        // The edge from 1 to 2 is had again by face 1; `no` has no length.
+        let new = |faces: &[[u32; 3]], no: (u32, u32)| {
+            let length = |a: u32, b: u32| if (a, b) == no { f64::NAN } else { 1.0 };
+            Intrinsic::new(5, faces, length, 0.0).unwrap_err()
+        };
+        let past = Fault::Vertex { face: 1, vertex: 9 };
+        let twice = Fault::NotManifold(1, 2);
+        let faces = [[0, 1, 2], [1, 2, 3]];
+        assert_eq!(new(&faces, (0, 1)), Fault::Length(0, 1));
+        assert_eq!(new(&faces, (1, 2)), Fault::Length(1, 2));
+        assert_eq!(new(&faces, (2, 3)), twice);
+        assert_eq!(new(&[[0, 1, 2], [9, 1, 2]], (4, 4)), past);
+        assert_eq!(new(&[[0, 1, 2], [1, 2, 9]], (4, 4)), twice);
+        assert_eq!(new(&[[0, 1, 2], [3, 1, 2]], (3, 1)), Fault::Length(3, 1));
     }
 
     #[test]
