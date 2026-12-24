@@ -82,6 +82,31 @@ struct Move {
     inside2: f64,
 }
 
+impl Move {
+    /// Whether it swept any place within `reach` of `p`.
+    fn comes_within(&self, p: DVec2, reach: f64) -> bool {
+        p.distance(closest(p, self.a, self.b)) <= self.r + reach
+    }
+}
+
+/// The moves that have changed the stock since it was last asked for them
+/// ([`LevelStock::new_moves`]).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct NewMoves {
+    /// The first of them.
+    from: usize,
+    /// The box their sweeps are in: each move's own, grown by its radius.
+    lo: DVec2,
+    hi: DVec2,
+}
+
+impl NewMoves {
+    /// Whether the box they are in meets that from `lo` to `hi`.
+    pub(super) fn meets(&self, lo: DVec2, hi: DVec2) -> bool {
+        hi.cmpge(self.lo).all() && lo.cmple(self.hi).all()
+    }
+}
+
 /// What can bound the stock in a bucket's cells.
 #[derive(Debug, Clone, Default)]
 struct Near {
@@ -861,20 +886,60 @@ impl LevelStock {
         self.moves.len()
     }
 
-    /// Each move that has changed the stock since this was last asked, from where
-    /// to where and of how wide a tool, and the box they are all in: `None`
+    /// The moves that have changed the stock since this was last asked: `None`
     /// where stock that was gone then is back ([`LevelStock::rewind`]), and
     /// nothing found of it then need be so any more.
-    #[allow(clippy::type_complexity)]
-    pub(super) fn new_moves(&mut self) -> Option<(DVec2, DVec2, Vec<(DVec2, DVec2, f64)>)> {
-        let told = self.told.replace(self.moves.len())?;
-        let moves = self.moves.get(told..)?;
+    pub(super) fn new_moves(&mut self) -> Option<NewMoves> {
+        let from = self.told.replace(self.moves.len())?;
         let far = DVec2::splat(f64::INFINITY);
-        let (lo, hi) = moves.iter().fold((far, -far), |(lo, hi), m| {
-            let r = DVec2::splat(m.r);
-            (lo.min(m.a.min(m.b) - r), hi.max(m.a.max(m.b) + r))
-        });
-        Some((lo, hi, moves.iter().map(|m| (m.a, m.b, m.r)).collect()))
+        let (lo, hi) = self
+            .moves
+            .get(from..)?
+            .iter()
+            .fold((far, -far), |(lo, hi), m| {
+                let r = DVec2::splat(m.r);
+                (lo.min(m.a.min(m.b) - r), hi.max(m.a.max(m.b) + r))
+            });
+        Some(NewMoves { from, lo, hi })
+    }
+
+    /// Whether any of the `new` moves swept a place within `reach` of `p`.
+    ///
+    /// Only those filed in the tiles about `p` are asked, and none is missed. A
+    /// move is filed ([`LevelStock::sweep`]) in every tile the box about its
+    /// two ends, grown by its radius `r` each way, overlaps; the tiles asked are
+    /// those the box about `p`, grown by `reach` each way, overlaps. A move that
+    /// swept a place within `reach` of `p` has that place in both boxes, so in a
+    /// tile of each. A box past the grid's edge counts there as at the edge,
+    /// both alike.
+    pub(super) fn swept_near(&self, new: &NewMoves, p: DVec2, reach: f64) -> bool {
+        let far = DVec2::splat(reach);
+        if !new.meets(p - far, p + far) {
+            return false;
+        }
+        let tiles = self.tiles.borrow();
+        self.tiles_over(p - far, p + far)
+            .into_iter()
+            .filter_map(|k| tiles.get(k))
+            .any(|tile| {
+                // In the order they were swept, so the new ones are the last.
+                tile.moves
+                    .iter()
+                    .rev()
+                    .map(|&id| id as usize)
+                    .take_while(|&id| id >= new.from)
+                    .filter_map(|id| self.moves.get(id))
+                    .any(|m| m.comes_within(p, reach))
+            })
+    }
+
+    /// The same, of every one of them.
+    #[cfg(test)]
+    pub(super) fn swept_near_by_all(&self, new: &NewMoves, p: DVec2, reach: f64) -> bool {
+        self.moves
+            .iter()
+            .skip(new.from)
+            .any(|m| m.comes_within(p, reach))
     }
 
     /// Put the stock back to how it stood after its first `k` moves, no fewer
@@ -2003,6 +2068,57 @@ mod tests {
             trails.push(trail);
         }
         (trails, moves)
+    }
+
+    /// The new moves near a place, asked of the tiles about it, are those of all
+    /// of them: about where four tiles meet, for moves along a border and in each
+    /// tile, by places whose reach is in one tile, in two and in four.
+    #[test]
+    fn the_new_moves_by_a_place_are_the_same_by_its_tiles_as_by_all_of_them() {
+        let (h, r, reach) = (0.125, 3.0, 3.15);
+        let side = f64::from(1u32 << TILE) * h;
+        let square = |lo: f64, hi: f64| {
+            let at = |x: f64, y: f64| DVec2::new(x, y);
+            let ring = vec![at(lo, lo), at(hi, lo), at(hi, hi), at(lo, hi)];
+            Region::union_of(&[Contour::new(ring).unwrap()]).unwrap()
+        };
+        let mut stock = LevelStock::of(&square(0.0, 2.0 * side - 2.0), h);
+        // Where the four tiles meet.
+        let meet = stock.full.lo + DVec2::splat(side);
+        assert_eq!(stock.tiles.borrow().len(), 4);
+        assert!(stock.new_moves().is_none());
+        let mut seen = std::collections::BTreeMap::new();
+        for (a, b) in [
+            // Along a border, then across it.
+            ((0.0, -20.0), (0.0, -12.0)),
+            ((-9.0, 14.0), (9.0, 14.0)),
+            // In each tile, its whole sweep in it.
+            ((3.5, 3.5), (4.5, 6.0)),
+            ((-3.5, 8.0), (-3.5, 3.5)),
+            ((-5.0, -3.5), (-3.5, -3.5)),
+            ((6.0, -4.0), (3.5, -6.0)),
+            // Nowhere near.
+            ((40.0, 40.0), (45.0, 40.0)),
+        ] {
+            stock.sweep(meet + DVec2::from(a), meet + DVec2::from(b), r);
+            let new = stock.new_moves().unwrap();
+            for i in -40..=40 {
+                for j in -40..=40 {
+                    let p = meet + 0.5 * DVec2::new(f64::from(i), f64::from(j));
+                    let near = stock.swept_near(&new, p, reach);
+                    assert_eq!(near, stock.swept_near_by_all(&new, p, reach), "{a:?} {p}");
+                    let far = DVec2::splat(reach);
+                    let tiles = stock.tiles_over(p - far, p + far).len();
+                    *seen.entry((tiles, near)).or_insert(0) += 1;
+                }
+            }
+        }
+        for tiles in [1, 2, 4] {
+            assert!(
+                seen[&(tiles, true)] > 100 && seen[&(tiles, false)] > 100,
+                "{seen:?}"
+            );
+        }
     }
 
     /// An L of stock, and a path cut through it.

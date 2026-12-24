@@ -12,7 +12,7 @@ use camcraft_geom::timer::Clock;
 
 use super::clock;
 use super::steer::{Sight, Tried, choose, inside_by};
-use super::stock::LevelStock;
+use super::stock::{LevelStock, NewMoves};
 use super::way::Lattice;
 use super::*;
 
@@ -245,30 +245,31 @@ impl Curve {
         self.next >= self.points.len()
     }
 
-    /// Forget what was found at its points that `moves`, each a tool of a
-    /// radius from one place to another, may have changed: those from which it
-    /// took stock within `reach`. Not at one clear of all stock, as stock only
-    /// ever goes, if it is a place and not to be found by the stock.
-    fn forget(&self, moves: &[(DVec2, DVec2, f64)], (lo, hi): (DVec2, DVec2), reach: f64) {
-        // A point the stock places is moved by as much as the line is loose, and
-        // looks for stock twice as far.
-        let reach = reach + 3.0 * self.loose;
+    /// Forget what was found at its points that `new` moves may have changed:
+    /// those within `reach` of which one swept `stock`. Not at one clear of
+    /// all stock, as stock only ever goes, if it is a place and not to be found
+    /// by the stock.
+    fn forget(&self, stock: &LevelStock, new: &NewMoves, reach: f64) {
+        let reach = self.reach(reach);
         let far = DVec2::splat(reach);
-        if (self.hi + far).cmplt(lo).any() || (self.lo - far).cmpgt(hi).any() {
+        if !new.meets(self.lo - far, self.hi + far) {
             return;
         }
         for (p, kept) in self.points.iter().zip(&self.kept) {
             if kept.get() == Found::Unasked || (kept.get() == Found::Clear && self.loose <= 0.0) {
                 continue;
             }
-            if moves.iter().any(|&(a, b, r)| {
-                let way = b - a;
-                let t = (*p - a).dot(way) / way.length_squared().max(f64::MIN_POSITIVE);
-                p.distance(a + way * t.clamp(0.0, 1.0)) <= r + reach
-            }) {
+            if stock.swept_near(new, *p, reach) {
                 kept.set(Found::Unasked);
             }
         }
+    }
+
+    /// How far from a point of the line what is found there hangs on the stock,
+    /// where it does as far as `reach` from a place: a point the stock places is
+    /// moved by as much as the line is loose, and looks for stock twice as far.
+    fn reach(&self, reach: f64) -> f64 {
+        reach + 3.0 * self.loose
     }
 
     /// Which way the line goes at point `k`: on to the next, or for the
@@ -913,6 +914,13 @@ impl<'a> Clearing<'a> {
         }
     }
 
+    /// How far from where the tool stands at a place on a line what is found
+    /// there ([`Clearing::next_start`]) hangs on the stock, a little over for the
+    /// rounding: a move that took none so near changes none of it.
+    fn within(&self) -> f64 {
+        self.p.radius + 6.0 * self.p.sliver
+    }
+
     /// Where the next pass starts, which way, and with the stock on which
     /// side: the nearest to `from`, among the lines the tool can stand clear
     /// along ([`Curve`]), of the places where a stretch of stock worth a pass
@@ -937,17 +945,9 @@ impl<'a> Clearing<'a> {
         let step = self.p.shortest;
         let dead = &self.dead;
         let (near, allowed) = (self.p.arc, self.allowed);
-        // What the moves since the lines were last asked may have changed there:
-        // all a point asks of the stock is within so far of it, a little over for
-        // the rounding.
-        let within = radius + 2.0 * reach.1;
-        if let Some((lo, hi, moves)) = self.stock.new_moves() {
-            for curve in self
-                .curves
-                .iter()
-                .filter(|c| !c.done() && !moves.is_empty())
-            {
-                curve.forget(&moves, (lo, hi), within);
+        if let Some(new) = self.stock.new_moves() {
+            for curve in self.curves.iter().filter(|c| !c.done()) {
+                curve.forget(&self.stock, &new, self.within());
             }
         } else {
             self.curves.iter_mut().for_each(Curve::ask_again);

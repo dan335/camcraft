@@ -283,6 +283,29 @@ fn a_dead_start_hides_no_other_along_its_line() {
     );
 }
 
+/// How many points the level's lines forget for the moves since they were last
+/// asked: the same ones as where every one of those moves is asked of every
+/// point.
+fn forgotten(c: &Clearing<'_>) -> usize {
+    let mut stock = c.stock.clone();
+    let Some(new) = stock.new_moves() else {
+        return 0;
+    };
+    let mut count = 0;
+    for line in c.curves.iter().filter(|line| !line.done()) {
+        let (line, before) = (line.clone(), line.kept.clone());
+        line.forget(&stock, &new, c.within());
+        for ((p, was), now) in line.points.iter().zip(&before).zip(&line.kept) {
+            let (was, now) = (was.get(), now.get());
+            let kept = (was == Found::Clear && line.loose <= 0.0)
+                || !stock.swept_near_by_all(&new, *p, line.reach(c.within()));
+            assert_eq!(now, if kept { was } else { Found::Unasked }, "{p}");
+            count += usize::from(was != now);
+        }
+    }
+    count
+}
+
 /// What is kept of what a line's points were found to be changes no start: each
 /// is the same to the bit as where every point is asked again, from the lines a
 /// level opens with to its last pass, some of them come to by a place found by the
@@ -292,13 +315,14 @@ fn what_is_kept_of_the_lines_changes_no_start() {
     let mut p = params();
     p.optimal_load = 1.5;
     let p = LevelParams::new(&p, R);
-    let mut starts = 0;
+    let (mut starts, mut forgot) = (0, 0);
     for posts in [2, 3] {
         let (allowed, block) = posts_and_block(posts);
         let mut c = clearing(&allowed, &block, &p);
         c.open(None).unwrap();
         let mut at = None;
         loop {
+            forgot += forgotten(&c);
             let kept = c.next_start(at, &|_| true);
             for curve in &c.curves {
                 for k in &curve.kept {
@@ -322,7 +346,7 @@ fn what_is_kept_of_the_lines_changes_no_start() {
             }
         }
     }
-    assert!(starts > 40, "{starts}");
+    assert!(starts > 40 && forgot > 1000, "{starts} {forgot}");
 }
 
 /// Stock put back after the lines were asked with it gone is found again: every
@@ -365,8 +389,12 @@ fn stock_put_back_is_found_again() {
     let mut c = level();
     let before = c.stock.hold();
     lane(&mut c, 0);
+    assert!(c.next_start(None, &|_| true).is_some());
+    lane(&mut c, 1);
+    let forgot = forgotten(&c);
+    assert!(forgot > 10, "{forgot}");
     assert!(!starts(&mut c).is_empty());
-    (1..8).for_each(|k| lane(&mut c, k));
+    (2..8).for_each(|k| lane(&mut c, k));
     assert!(starts(&mut c).is_empty());
     // Nothing is kept of a line asked to its end, but its points.
     assert!(
