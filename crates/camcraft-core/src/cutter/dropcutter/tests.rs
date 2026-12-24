@@ -612,3 +612,102 @@ fn a_drop_is_held_as_a_parts_points_say() {
 fn a_drop_is_held_as_a_parts_points_say_everywhere() {
     held_as_its_points_say(160);
 }
+
+/// An upright wall from the floor to `h`, 40 mm long at `x = 0`, and the floor
+/// on its right: with nothing behind the wall, its own triangles hold a tool
+/// standing on it.
+fn wall_and_floor(h: f64) -> (Vec<DVec3>, Vec<[u32; 3]>) {
+    let v = vec![
+        dvec3(0.0, -20.0, h),
+        dvec3(0.0, 20.0, h),
+        dvec3(0.0, -20.0, 0.0),
+        dvec3(0.0, 20.0, 0.0),
+        dvec3(20.0, -20.0, 0.0),
+        dvec3(20.0, 20.0, 0.0),
+    ];
+    (v, vec![[0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3]])
+}
+
+/// Every shape of cutter, `R` in radius.
+fn every_shape() -> [Cutter; 4] {
+    [
+        Flat::new(R).unwrap().into(),
+        Ball::new(R).unwrap().into(),
+        Bullnose::new(R, 1.0).unwrap().into(),
+        Cone::new(R, 0.2, 45f64.to_radians()).unwrap().into(),
+    ]
+}
+
+/// The places a radius and a few last places more out from the wall of
+/// [`wall_and_floor`], along it: past the reach of a tool there, though a
+/// triangle of the wall dropped onto alone still says, at some of them, that it
+/// holds the tool.
+fn beside_the_wall() -> impl Iterator<Item = (f64, f64)> {
+    (1..=60).flat_map(|k| {
+        let x = R + f64::from(k) * f64::EPSILON * R;
+        (0..80).map(move |i| (x, -19.0 + 0.4831 * f64::from(i)))
+    })
+}
+
+/// A tool a radius and a rounding out from a wall rests on the floor, though the
+/// drop before it was held by the wall: what a triangle out of its reach says
+/// rules out nothing.
+#[test]
+fn a_wall_just_out_of_reach_does_not_hide_the_floor() {
+    let (v, t) = wall_and_floor(6.0);
+    let mesh = TriMesh::new(v, t).unwrap();
+    let dc = DropCutter::new(&mesh);
+    let mut scratch = Vec::new();
+    let mut said = Vec::new();
+    for tool in every_shape() {
+        let (mut wrong, mut trap, mut all) = (0, 0, 0);
+        for (x, y) in beside_the_wall() {
+            let mut held = Vec::new();
+            dc.rest_on_in(&tool, (0.5, y), &mut scratch, &mut held);
+            assert!(held.iter().all(|&i| i < 2), "{held:?} is not the wall");
+            let z = dc.drop_at(&tool, x, y);
+            let was = dc.drop_as_it_was(&tool, (x, y), &mut scratch, None);
+            assert_eq!(was, Some(0.0));
+            all += 1;
+            wrong += u32::from(z != was);
+            let wall = |i: u32| tool.drop_triangle(x, y, &dc.triangle(i).unwrap());
+            trap += u32::from(wall(0).or(wall(1)).is_some());
+        }
+        println!("{tool:?}: {wrong} of {all} wrong, the wall says it holds it at {trap}");
+        said.push((wrong, trap));
+    }
+    assert!(
+        said.iter().all(|&(wrong, trap)| wrong == 0 && trap > 100),
+        "{said:?}"
+    );
+}
+
+/// The same with a slope under the floor that climbs far off to the height of
+/// the wall and over it: the tool rests on the floor, not down on the slope.
+#[test]
+fn a_wall_just_out_of_reach_does_not_let_a_tool_sink() {
+    let (mut v, mut t) = wall_and_floor(6.0);
+    v.extend([
+        dvec3(2.0 * R, -20.0, -10.0),
+        dvec3(2.0 * R + 30.0, 0.0, 20.0),
+        dvec3(2.0 * R, 20.0, -10.0),
+    ]);
+    t.push([6, 7, 8]);
+    let mesh = TriMesh::new(v, t).unwrap();
+    let dc = DropCutter::new(&mesh);
+    let mut lowest: f64 = 0.0;
+    let mut wrong = 0;
+    for tool in every_shape() {
+        for (x, y) in beside_the_wall() {
+            dc.drop_at(&tool, 0.5, y);
+            let z = dc.drop_at(&tool, x, y);
+            wrong += u32::from(z != Some(0.0));
+            lowest = z.map_or(lowest, |z| z.min(lowest));
+        }
+    }
+    println!("{wrong} wrong, the lowest at {lowest} mm");
+    assert!(
+        wrong == 0 && lowest == 0.0,
+        "{wrong} wrong, the lowest at {lowest} mm"
+    );
+}

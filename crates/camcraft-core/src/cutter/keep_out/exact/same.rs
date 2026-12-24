@@ -4,6 +4,7 @@
 use super::*;
 use crate::cutter::allowance::{Allowance, Grown};
 use crate::cutter::dropcutter::as_it_was::ball_as_it_was;
+use crate::cutter::dropcutter::room;
 use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat};
 use camcraft_geom::mesh::TriMesh;
 use rayon::prelude::*;
@@ -564,4 +565,164 @@ fn a_ball_over_a_triangle_drops_as_it_did() {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_ball_over_a_triangle_drops_as_it_did_everywhere() {
     a_ball_over_a_triangle_drops_as_it_did_over(parts(), MOVES);
+}
+
+/// Walks past `count` of a part's triangles, the most upright first: across
+/// each side of the box round it, on out to a radius `r` off it and a few last
+/// places either way, then along it there and back. Where a tool's reach ends on
+/// a box's side is where which triangles a drop looks at changes.
+fn walks(mesh: &TriMesh, r: f64, count: usize) -> Vec<Vec<DVec2>> {
+    let mut tris: Vec<[DVec3; 3]> = (0..mesh.len()).filter_map(|i| mesh.triangle(i)).collect();
+    let upright = |t: &[DVec3; 3]| {
+        let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero();
+        if n == DVec3::ZERO { 2.0 } else { n.z.abs() }
+    };
+    tris.sort_by(|a, b| upright(a).total_cmp(&upright(b)));
+    // Half of them the most upright, half spread over all.
+    let spread = tris.len().div_ceil(count / 2).max(1);
+    let some: Vec<_> = tris
+        .iter()
+        .take(count / 2)
+        .chain(tris.iter().step_by(spread))
+        .collect();
+    let mut out = Vec::new();
+    for t in some {
+        let (lo, hi) = (
+            t[0].min(t[1]).min(t[2]).truncate(),
+            t[0].max(t[1]).max(t[2]).truncate(),
+        );
+        // Each side: where it is, which way is out, and the way along it.
+        for (axis, out_of, side) in [
+            (0, 1.0, hi.x),
+            (0, -1.0, lo.x),
+            (1, 1.0, hi.y),
+            (1, -1.0, lo.y),
+        ] {
+            let (from, to) = if axis == 0 {
+                (lo.y, hi.y)
+            } else {
+                (lo.x, hi.x)
+            };
+            let place = |off: f64, u: f64| {
+                let (o, a) = (side + out_of * off, from + (to - from) * u);
+                if axis == 0 {
+                    DVec2::new(o, a)
+                } else {
+                    DVec2::new(a, o)
+                }
+            };
+            let last = (side.abs() + r) * f64::EPSILON;
+            // The margin at the edge of the reach, and some way in from it.
+            let far = [lo, hi]
+                .iter()
+                .map(|p| p.abs().max_element())
+                .fold(r, f64::max);
+            let room = room(far.max(t.iter().map(|p| p.z.abs()).fold(0.0, f64::max)));
+            let mut walk: Vec<DVec2> = (0..12)
+                .map(|k| place(r * f64::from(k) / 11.0, 0.4))
+                .collect();
+            let places = [0.0, 1.0, 2.0, 5.0, 20.0, 100.0, -1.0, -3.0].map(|k| k * last);
+            let margins = [1e-4, 0.01, 0.1, 0.5, 0.999, 1.001, 2.0]
+                .map(|k| [k, -k])
+                .into_iter()
+                .flatten()
+                .map(|k| k * room);
+            let inner = [-1e-4, -1e-3, -4e-3, -2e-2];
+            for by in places.into_iter().chain(margins).chain(inner) {
+                let off = r + by;
+                // Along it, on the part again, and back along it.
+                walk.extend((0..7).map(|i| place(off, f64::from(i) / 6.0)));
+                walk.push(place(0.5 * r, 0.5));
+                walk.extend((0..7).rev().map(|i| place(off, (f64::from(i) + 0.3) / 6.6)));
+                walk.push(place(0.9 * r, 0.2));
+            }
+            out.push(walk);
+        }
+    }
+    out
+}
+
+/// One drop after another along walks over a part, off its walls by the tool's
+/// radius and back, each says what it said when every triangle under the tool
+/// was dropped onto, whatever the drop before it found.
+fn drops_in_turn_say_what_they_said_over(parts: Vec<(&str, TriMesh)>, count: usize) {
+    let (mut places, mut differ, mut lower) = (0u64, 0u64, 0u64);
+    for (name, mesh) in parts {
+        let cutter = DropCutter::new(&mesh);
+        let counted: Vec<(u64, u64, u64)> = tools()
+            .par_iter()
+            .map(|tool| {
+                let (mut n, mut off, mut low) = (0, 0, 0);
+                let (mut scratch, mut new, mut old) = (Vec::new(), Vec::new(), Vec::new());
+                let bits = |z: Option<f64>| z.map(f64::to_bits);
+                for walk in walks(&mesh, tool.max_radius(), count) {
+                    for held in [false, true] {
+                        for p in &walk {
+                            new.clear();
+                            old.clear();
+                            let at = (p.x, p.y);
+                            let (z, was) = if held {
+                                (
+                                    cutter.rest_on_in(tool, at, &mut scratch, &mut new),
+                                    cutter.drop_as_it_was(
+                                        tool,
+                                        at,
+                                        &mut Vec::new(),
+                                        Some(&mut old),
+                                    ),
+                                )
+                            } else {
+                                (
+                                    cutter.drop_at_in(tool, p.x, p.y, &mut scratch),
+                                    cutter.drop_as_it_was(tool, at, &mut Vec::new(), None),
+                                )
+                            };
+                            n += 1;
+                            off += u64::from(bits(z) != bits(was) || new != old);
+                            low += u64::from(z.is_some() && z < was);
+                        }
+                    }
+                }
+                (n, off, low)
+            })
+            .collect();
+        let sum = counted
+            .iter()
+            .fold((0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
+        println!(
+            "{name}: {} places in turn, {} differ, {} of them lower",
+            sum.0, sum.1, sum.2
+        );
+        places += sum.0;
+        differ += sum.1;
+        lower += sum.2;
+    }
+    assert!(places > 1_000, "{places}");
+    assert_eq!(differ, 0, "of {places}, {lower} of them lower");
+}
+
+/// A step.
+fn step() -> Vec<(&'static str, TriMesh)> {
+    vec![("step", camcraft_geom::synthetic::step(6.0, 20.0))]
+}
+
+/// A step, and every part.
+fn step_and_parts() -> Vec<(&'static str, TriMesh)> {
+    let mut all = step();
+    all.extend(parts());
+    all
+}
+
+/// [`drops_in_turn_say_what_they_said_over`], over a step and the dish.
+#[test]
+fn drops_in_turn_say_what_they_said() {
+    drops_in_turn_say_what_they_said_over(step(), 6);
+    drops_in_turn_say_what_they_said_over(dish(), 2);
+}
+
+/// [`drops_in_turn_say_what_they_said_over`], over every part.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn drops_in_turn_say_what_they_said_everywhere() {
+    drops_in_turn_say_what_they_said_over(step_and_parts(), 24);
 }

@@ -194,7 +194,12 @@ what may then be missed?
 14. **A drop looks only at the triangles that could hold the tool higher.**
    A triangle's box says the most it could hold the tool at. A drop asks a
    triangle only where that is as high as the one that holds it so far, and
-   starts with the one that held it last, mostly the same again. A level
+   starts with the one that held it last, mostly the same again. What one
+   triangle says rules out others only if it is one the drop itself looks at,
+   by the very test that chooses them. The first build took the last one at
+   its word wherever the tool had gone since: a rounding out of reach of a
+   wall it could still say the wall held the tool, and so hide the floor, and
+   the tool came down lower than it should or found nothing. A level
    move asks only the triangles the tool could go into at its height. A ball
    dropped on one triangle over and over, as when closing in on where it
    goes in, works out once what of the triangle does not change from place

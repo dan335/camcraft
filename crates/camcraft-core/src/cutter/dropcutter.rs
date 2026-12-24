@@ -234,20 +234,29 @@ impl<'a> DropCutter<'a> {
         // The least a triangle's own drop may be and still matter, over a
         // drop `b` found: with what holds the tool asked, as high to rounding.
         let least = |b: f64| if held { b - rounding(b) } else { b };
-        // The tool rests no lower than on any one triangle: so what cannot be as
-        // high as on the one guessed is not looked at. A bad guess rules out
-        // less; what is found is the same.
+        let reach = DVec2::splat(tool.max_radius());
+        let (under, low) = ((at - reach, at + reach), f64::NEG_INFINITY);
+        // The tool rests no lower than on any one triangle this drop looks at:
+        // so what cannot be as high as on the one guessed is not looked at. What
+        // a triangle says may rule out others only if it is one the drop itself
+        // looks at, by the very test that chooses them: its box is under the tool
+        // ([`MeshBvh::reaches`]) and could hold it as high as what is said.
+        // Dropped onto alone, a triangle a rounding out of reach can still say it
+        // holds the tool: taken at its word it rules out the floor the tool rests
+        // on, and the tool comes down lower than it should.
+        let could = |within: (DVec3, DVec3), z: f64| {
+            ceiling_over(tool, (at, at), within).is_some_and(|c| c >= z)
+        };
         let guess = self
             .triangle(HELD.get())
-            .and_then(|tri| tool.drop_triangle(x, y, &tri))
-            .map_or(f64::NEG_INFINITY, least);
-        let reach = DVec2::splat(tool.max_radius());
-        self.bvh.candidates_worth(
-            (at - reach, at + reach),
-            f64::NEG_INFINITY,
-            |min, max| ceiling_over(tool, (at, at), (min, max)).is_some_and(|c| c >= guess),
-            scratch,
-        );
+            .filter(|tri| MeshBvh::reaches(under, low, box_of(tri)))
+            .and_then(|tri| {
+                let z = least(tool.drop_triangle(x, y, &tri)?);
+                could(box_of(&tri), z).then_some(z)
+            })
+            .unwrap_or(f64::NEG_INFINITY);
+        self.bvh
+            .candidates_worth(under, low, |min, max| could((min, max), guess), scratch);
         let drop = |looked: &mut Vec<Looked>| {
             // Each triangle within reach, with the most its own drop can be.
             looked.clear();
@@ -354,6 +363,11 @@ struct Looked {
     z: Option<f64>,
 }
 
+/// The least and greatest corners of the box round `tri`.
+fn box_of(&[a, b, c]: &[DVec3; 3]) -> (DVec3, DVec3) {
+    (a.min(b).min(c), a.max(b).max(c))
+}
+
 /// The height of `tri`'s highest point.
 fn highest_of(tri: &[DVec3; 3]) -> f64 {
     tri.iter().map(|v| v.z).fold(f64::MIN, f64::max)
@@ -365,6 +379,14 @@ fn highest_of(tri: &[DVec3; 3]) -> f64 {
 /// coordinates, a few parts in 1e16, and takes a contact outside the triangle
 /// by up to [`IN_TRI_EPS`] of its size for one in it: ten times the larger.
 const ROOM: f64 = 10.0 * IN_TRI_EPS;
+
+/// The margin either side of the edge of a tool's reach within which whether a
+/// drop onto a triangle finds anything turns on rounding, `size` the largest of
+/// the numbers it is worked out from ([`ROOM`]): farther out than it nothing is
+/// ever found, farther in something always is.
+pub(crate) fn room(size: f64) -> f64 {
+    ROOM * (1.0 + size)
+}
 
 /// The most `tool`'s tip can come to rest at, dropped onto `tri` alone
 /// anywhere in the box `places` seen from above: `None` where it reaches it
@@ -382,8 +404,7 @@ pub(crate) fn ceiling<T: DropTest>(
     places: (DVec2, DVec2),
     tri: &[DVec3; 3],
 ) -> Option<f64> {
-    let [a, b, c] = *tri;
-    ceiling_over(tool, places, (a.min(b).min(c), a.max(b).max(c)))
+    ceiling_over(tool, places, box_of(tri))
 }
 
 /// [`ceiling`], over any triangle in the box from `min` to `max`.
@@ -393,7 +414,7 @@ fn ceiling_over<T: DropTest>(
     (min, max): (DVec3, DVec3),
 ) -> Option<f64> {
     let size = min.abs().max_element().max(max.abs().max_element());
-    let room = ROOM * (1.0 + size);
+    let room = room(size);
     let gap = (min.truncate() - places.1)
         .max(places.0 - max.truncate())
         .max(DVec2::ZERO);

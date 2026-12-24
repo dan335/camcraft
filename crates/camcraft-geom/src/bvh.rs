@@ -126,13 +126,16 @@ impl MeshBvh {
         }
         out.extend(self.bvh.leaves(|node| {
             let (lo, hi) = (node.mins(), node.maxs());
-            lo.x <= max.x
-                && lo.y <= max.y
-                && hi.x >= min.x
-                && hi.y >= min.y
-                && hi.z >= low
-                && worth(lo, hi)
+            Self::reaches((min, max), low, (lo, hi)) && worth(lo, hi)
         }));
+    }
+
+    /// Whether a triangle whose box runs from `lo` to `hi` overlaps the box from
+    /// `min` to `max` seen from above and reaches `low` or higher: the very test
+    /// [`MeshBvh::candidates_worth`] looks at a triangle by, for a caller that
+    /// must know whether one it has already is among them.
+    pub fn reaches((min, max): (DVec2, DVec2), low: f64, (lo, hi): (DVec3, DVec3)) -> bool {
+        lo.x <= max.x && lo.y <= max.y && hi.x >= min.x && hi.y >= min.y && hi.z >= low
     }
 
     /// The first triangle of `mesh` that the ray `origin + t * dir` meets, from
