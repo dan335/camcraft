@@ -390,6 +390,14 @@ the most):
 | bowl-spiral, the 3D Spiral alone | 25.0 s (24.3 to 25.8) | 13.7 s (13.5 to 14.0) |
 | bowl-spiral, the whole run | 26.9 s (26.1 to 27.5) | 15.5 s (15.4 to 16.2) |
 
+The table was taken before the fault told of below was mended. With the
+mends the two builds were timed again by turns, four times each, three times
+over, and each time other builds were running on the PC, so these are not
+times to set beside the table's. In the least disturbed of the three the 3D
+Spiral alone took 25.2 to 30.3 s before items 13 to 19 and 14.3 to 16.2 s
+with them. In the other two one build's own times differed by more than the
+two builds do, so they say nothing. It was not timed again on a quiet PC.
+
 The most memory the run holds at once is where it was, 1,223 MB, in the solve,
 counted in the bytes the program has asked for and not given back. What the
 system reports is more, and differs by 100 MB and over between two runs of one
