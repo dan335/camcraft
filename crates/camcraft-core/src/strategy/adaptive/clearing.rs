@@ -163,7 +163,7 @@ struct Curve {
     /// of the stock yet.
     ring: bool,
     /// What each point was last found to be, until the stock by it changes
-    /// ([`Curve::forget`]).
+    /// ([`Curve::forget`]): nothing once it is asked to its end.
     kept: Vec<Cell<Found>>,
     /// The box its points are in.
     lo: DVec2,
@@ -237,7 +237,7 @@ impl Curve {
     fn ask_again(&mut self) {
         self.next = 0;
         self.ring = self.points.len() > 2 && self.points.first() == self.points.last();
-        self.kept.fill(Cell::new(Found::Unasked));
+        self.kept = vec![Cell::new(Found::Unasked); self.points.len()];
     }
 
     /// Whether it was asked to its end, and has no start left on it.
@@ -1059,6 +1059,9 @@ impl<'a> Clearing<'a> {
                 curve.next += 1;
             }
             let Some((q, t)) = found else {
+                // Asked to its end, it is not asked again but from the start
+                // ([`Curve::ask_again`]).
+                curve.kept = Vec::new();
                 continue;
             };
             // Where the line first touches stock, and past each place it is

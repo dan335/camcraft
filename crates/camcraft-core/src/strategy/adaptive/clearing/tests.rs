@@ -368,6 +368,12 @@ fn stock_put_back_is_found_again() {
     assert!(!starts(&mut c).is_empty());
     (1..8).for_each(|k| lane(&mut c, k));
     assert!(starts(&mut c).is_empty());
+    // Nothing is kept of a line asked to its end, but its points.
+    assert!(
+        c.curves
+            .iter()
+            .all(|line| line.done() && line.kept.is_empty())
+    );
     c.stock.rewind(before);
     other(&mut c);
     assert_eq!(starts(&mut c), asked);
