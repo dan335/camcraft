@@ -161,6 +161,8 @@ fn reaches(strategy: &str, name: &str) -> Reaches {
         "adaptive" | "adaptive-2d" | "profile" | "contour" | "ramp" | "slot"
     );
     let holder = matches!(strategy, "adaptive" | "pocket-clearing");
+    // How far its smoothing may move its paths is room they keep.
+    let smoothing = matches!(strategy, "adaptive" | "adaptive-2d");
     let paths_where = |read| {
         if read {
             Reaches::Paths
@@ -169,6 +171,7 @@ fn reaches(strategy: &str, name: &str) -> Reaches {
         }
     };
     match name {
+        "smoothing" if smoothing => Reaches::Paths,
         "smoothing" | "feed optimization" | "order" | "reverse" => Reaches::Passes,
         "clearance height" | "retract height" | "retraction" => Reaches::Linked,
         "lead radius" | "leads" => paths_where(leads),
