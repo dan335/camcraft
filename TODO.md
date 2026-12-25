@@ -293,8 +293,6 @@ Decision 0129 has the design.
   the rule would have to ask how long a piece is too, by its area over its
   width, or how much it holds. Decide which, and from what size it is worth
   telling.
-- CC115, and the log's line on what adaptive clearing left, can still say
-  0.0 mm² where a little is left; CC248 and the scorecard no longer do.
 
 ## Found 2026-12-19 with tabs on the layout, for later
 

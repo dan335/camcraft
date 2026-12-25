@@ -498,7 +498,7 @@ fn adaptive_bound(
         .map(|l| {
             format!(
                 "{} left at {}",
-                u.area(l.area + l.within.1, 1),
+                u.some_area(l.area + l.within.1, 1),
                 u.xyz(l.at.extend(l.z))
             )
         })
@@ -510,7 +510,7 @@ fn adaptive_bound(
             "Adaptive clearing stopped early on {} and left {} that the tool could reach. Do \
              not run this program.",
             many(bound.len(), "level", "levels"),
-            u.area(area, 1)
+            u.some_area(area, 1)
         ),
         format!(
             "{}. Each level has a limit on its passes, its steps and the passes in a row that \
@@ -2855,6 +2855,12 @@ mod tests {
             told.detail.contains("1 piece, 0.003 mm² in all"),
             "{told:?}"
         );
+        // On a level that ended on a bound, with the piece told apart.
+        let mut report = report;
+        report.leftovers[0].why = LeftWhy::Bound;
+        let bound = adaptive_bound(&report, Lengths::MM).unwrap();
+        assert!(bound.message.contains("left 0.043 mm² that"), "{bound:?}");
+        assert!(bound.detail.starts_with("0.043 mm² left at"), "{bound:?}");
     }
 
     #[test]
