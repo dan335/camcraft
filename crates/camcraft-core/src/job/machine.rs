@@ -177,6 +177,23 @@ impl Machine {
         }
     }
 
+    /// It as the paths a strategy makes for it read it
+    /// ([`WorkStage::Paths`](super::WorkStage::Paths)): what holds a tool,
+    /// and whether it says how it moves, how fast being only a feed's to read
+    /// (decision 0130).
+    pub fn as_shaping(&self) -> Self {
+        Self {
+            holders: self.holders,
+            nose: self.nose.clone(),
+            motion: self.motion.map(|_| Motion {
+                top_speed: [0.0; 3],
+                acceleration: [0.0; 3],
+                junction_deviation: 0.0,
+            }),
+            ..Self::default()
+        }
+    }
+
     /// Whether it and `other` are one machine as a run reads them
     /// ([`Machine::as_cut`]): the same in everything but which library
     /// machine each is, its post and the numbers it gives tools. Asked

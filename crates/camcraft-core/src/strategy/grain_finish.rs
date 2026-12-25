@@ -48,7 +48,7 @@ use glam::DVec2;
 use crate::control::Watch;
 use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
-use crate::path::toolpath::Toolpath;
+use crate::path::rate::RatedPath;
 use crate::strategy::lay::{LayParams, LayReport};
 use crate::strategy::parallel::{ParallelParams, parallel_strips};
 use crate::strategy::spiral_3d::{Spiral3dParams, Spiral3dReport, spiral_3d_finish};
@@ -62,8 +62,6 @@ pub struct GrainFinishParams {
     pub stepover: f64,
     /// Chordal tolerance, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Largest Z drop, in millimetres, that may be cut rather than linked.
     pub max_cut_step: f64,
     /// The slope from level, in radians, below which the ground is cut by
@@ -87,7 +85,6 @@ impl Default for GrainFinishParams {
         Self {
             stepover: spiral.stepover,
             tolerance: spiral.tolerance,
-            feed: spiral.feed,
             max_cut_step: spiral.max_cut_step,
             split: crate::job::GRAIN_SPLIT.to_radians(),
             grain: DVec2::X,
@@ -186,10 +183,9 @@ pub fn grain_finish(
     seat: &Seat<'_>,
     area: &Region,
     params: &GrainFinishParams,
-) -> Result<(Toolpath, GrainFinishReport), StrategyError> {
+) -> Result<(RatedPath, GrainFinishReport), StrategyError> {
     check("stepover", params.stepover)?;
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     check("max_cut_step", params.max_cut_step)?;
     let level_to_upright = params.split > 0.0 && params.split < std::f64::consts::FRAC_PI_2;
     if !level_to_upright {
@@ -200,7 +196,7 @@ pub fn grain_finish(
     }
     let mut report = GrainFinishReport::default();
     if area.is_empty() {
-        return Ok((Toolpath::new(), report));
+        return Ok((RatedPath::new(), report));
     }
     let (gentle, rings, knolls) = split(seat, area, params)?;
     report.knolls = knolls;
@@ -208,14 +204,13 @@ pub fn grain_finish(
         Ok(rings) => rings,
         Err(refused) => {
             report.refused = Some(refused);
-            return Ok((Toolpath::new(), report));
+            return Ok((RatedPath::new(), report));
         }
     };
     params.watch.check()?;
     // The lines, a stepover apart along ground as steep as the split.
     let lines = ParallelParams {
         angle: params.grain.y.atan2(params.grain.x),
-        feed: params.feed,
         lay: LayParams {
             seed: params.stepover * params.split.cos(),
             tolerance: params.tolerance,
@@ -232,7 +227,6 @@ pub fn grain_finish(
         let spiral = Spiral3dParams {
             stepover: params.stepover,
             tolerance: params.tolerance,
-            feed: params.feed,
             max_cut_step: params.max_cut_step,
             outward: true,
             anticlockwise: params.anticlockwise,

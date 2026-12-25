@@ -11,7 +11,13 @@ operation is ordered or smoothed, or a layout's tabs, no longer works its
 toolpaths out again: they are kept, and only what comes after them is
 redone. Adaptive clearing is the exception for smoothing: its toolpaths keep
 clear of the stock by as much as smoothing may move them, so they are worked
-out again. Changing how the tool goes between cuts (the clearance and retract
+out again. Changing a feed, a spindle speed, a tool's flutes or how fast the
+machine moves keeps the toolpaths too, whatever the operation, but in a setup
+cut tool by tool: only the feeds are written anew and what comes after them
+redone. A later setup that starts from the one changed is kept as it was cut,
+unless the changed operation is smoothed or uses the grain direction, as its
+feeds may then move its cuts a little.
+Changing how the tool goes between cuts (the clearance and retract
 heights, or the retraction policy) only links the operation again, and so
 does changing its leads, how it enters the stock (entry, helix diameter,
 ramp angle and ramp stepdown) or the shank and holder clearances, where its
@@ -69,10 +75,10 @@ little each time. Working a path out is quicker for it: the roughing of a
 380 mm bowl takes about 13 seconds where it took 26 to 37. What changes in the
 toolpath:
 
-- One cut that took 1.9 times the load limit is gone. On ten of the eleven
-  jobs it was measured on no cut is counted over the limit now, and on the
-  other one is, by 8 %, where two were before. Very short cuts are not yet
-  measured closely.
+- One cut that took 1.9 times the load limit is gone. On the eleven jobs it was
+  measured on, no cut was found over the limit. The scorecard still counts one,
+  by 8 %, where it counted two before; measured more closely, that cut is just
+  within the limit.
 - A lifted tool comes down only where no stock stands under it. Before, it
   could come straight down into stock it had stepped into.
 - A pass starts where the tool touches the stock and ends with its last cut.
@@ -90,9 +96,11 @@ stay-down clearance is 0.
 could reach and left (CC248) gave one reason for a whole level. It now gives
 each reason with how much was left for it: no pass along it took any, taking
 it would go over the load limit, or no room was found to go down to it. How
-wide a piece is, is now measured to the job's tolerance. A piece too small for
-one decimal is told as small as it is, 0.04 mm², where the note said 0.0 mm²
-was left. The note on where it used a fallback (CC247) no longer names a pass
+wide a piece is, is now measured to the job's tolerance. How much is left is
+now all that stands there. Before, the note left out half the tolerance along
+every edge, which made a narrow piece look far smaller than it was. A piece too
+small for one decimal is told as small as it is, 0.04 mm², where the note said
+0.0 mm² was left. The note on where it used a fallback (CC247) no longer names a pass
 that ended over a film of stock too thin to be worth cutting: that is an
 ordinary way for a pass to end.
 

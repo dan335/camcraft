@@ -58,7 +58,8 @@ use std::f64::consts::{PI, TAU};
 
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::path::toolpath::{Arc, Facts, Lay, MoveRole, PLUNGE_RATIO, Toolpath, ToolpathError};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Arc, Facts, Lay, MoveRole, PLUNGE_RATIO, ToolpathError};
 use crate::strategy::planar::LeadArc;
 use crate::strategy::round::{LEAST_RADIUS, MOST_TURNS, Round, SLIVER, on_circle};
 use crate::strategy::{StrategyError, check};
@@ -88,8 +89,6 @@ pub struct ThreadParams {
     pub helical: bool,
     /// Each pass from the hole's centre, and back to it.
     pub to_centre: bool,
-    /// Cutting feed, in mm/min, along the leads too.
-    pub feed: f64,
 }
 
 /// One hole's thread, as cut.
@@ -251,7 +250,6 @@ impl From<ToolpathError> for ThreadError {
 fn check_params(p: &ThreadParams) -> Result<(), StrategyError> {
     check("tool radius", p.radius)?;
     check("pitch", p.pitch)?;
-    check("feed", p.feed)?;
     if !p.offset.is_finite() {
         return Err(StrategyError::BadParameter {
             name: "pitch diameter offset",
@@ -276,10 +274,13 @@ pub fn turning(p: &ThreadParams) -> (bool, bool) {
 }
 
 /// Each of `rounds` threaded, in order.
-pub fn thread(rounds: &[Round], p: &ThreadParams) -> Result<(Toolpath, ThreadReport), ThreadError> {
+pub fn thread(
+    rounds: &[Round],
+    p: &ThreadParams,
+) -> Result<(RatedPath, ThreadReport), ThreadError> {
     check_params(p)?;
     let (ccw, rising) = turning(p);
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = ThreadReport {
         rising,
         ..ThreadReport::default()
@@ -385,7 +386,7 @@ fn lead_arc(rho: f64, p: &ThreadParams) -> Option<(f64, f64, f64)> {
 /// anticlockwise when `ccw`, from height `from` to `to`, with its leads. The
 /// lowest the tool's tip goes on it.
 fn pass(
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     c: DVec2,
     (rho, ccw): (f64, bool),
     (from, to): (f64, f64),
@@ -397,7 +398,7 @@ fn pass(
     let total = way * TAU * (to - from).abs() / p.pitch;
     // How far it rises along each millimetre it goes round.
     let slope = p.pitch / (TAU * rho);
-    let feed = p.feed;
+    let feed = Rate::CUT;
     let start = on_circle(c, rho, 0.0);
     let lead = lead_arc(rho, p);
     let rise = |a: f64, sweep: f64| if p.helical { a * sweep * slope } else { 0.0 };
@@ -481,11 +482,11 @@ fn pass(
 /// where it starts and what is left, so no move ends where it starts, seen
 /// from above.
 fn helix(
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     (c, rho): (DVec2, f64),
     total: f64,
     (from, to): (f64, f64),
-    feed: f64,
+    feed: Rate,
 ) -> Result<(), ToolpathError> {
     let turned = total.abs();
     let way = total.signum();

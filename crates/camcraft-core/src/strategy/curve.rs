@@ -27,7 +27,8 @@ use std::f64::consts::{PI, TAU};
 
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Arc, MoveRole, Toolpath, ToolpathError};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Arc, MoveRole, ToolpathError};
 
 /// One piece of a curve, from where the piece before it ends.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -326,9 +327,9 @@ impl Curve {
     /// are as far from it, so the arc ends where it should to the micron.
     pub fn cut_into(
         &self,
-        path: &mut Toolpath,
+        path: &mut RatedPath,
         role: MoveRole,
-        feed: f64,
+        feed: Rate,
     ) -> Result<(), ToolpathError> {
         self.cut_with(path, |_, z| z, role, feed)
     }
@@ -339,10 +340,10 @@ impl Curve {
     /// helices.
     pub fn cut_falling(
         &self,
-        path: &mut Toolpath,
+        path: &mut RatedPath,
         (high, low): (f64, f64),
         role: MoveRole,
-        feed: f64,
+        feed: Rate,
     ) -> Result<(), ToolpathError> {
         let total = self.flat_length();
         let fall = |run: f64, _| {
@@ -359,10 +360,10 @@ impl Curve {
     /// far along it is seen from above and the piece's own height there.
     fn cut_with(
         &self,
-        path: &mut Toolpath,
+        path: &mut RatedPath,
         z: impl Fn(f64, f64) -> f64,
         role: MoveRole,
-        feed: f64,
+        feed: Rate,
     ) -> Result<(), ToolpathError> {
         let halves = self.in_half_turns();
         let mut run = 0.0;

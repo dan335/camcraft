@@ -22,39 +22,15 @@
 //! does not give.
 //!
 //! [decision 0070]: ../../../../../docs/decisions/0070-feed-from-the-cut.md
+//! [`Speeds`]: crate::path::rate::Speeds
 //! [`side_lead`]: crate::load::side_lead
 //! [`Engaged::lead`]: camcraft_geom::engagement::Engaged::lead
 
-use glam::DVec3;
+use glam::DVec2;
 
-/// How fast the machine it is generated for may be asked to go, as its job
-/// says: each
-/// axis's top speed, X, Y and Z, in mm/min, and the fastest feed a program
-/// may ask for outside rapids, the machine's own where it gives one, else
-/// the slower of its X and Y top speeds.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Speeds {
-    /// Each axis's top speed, in mm/min.
-    pub top: [f64; 3],
-    /// The fastest feed asked for, in mm/min.
-    pub limit: f64,
-}
-
-impl Speeds {
-    /// The fastest a move along `d` may be fed: the limit, and no axis's share
-    /// of it over that axis's top speed. The limit where `d` is nothing.
-    pub fn along(&self, d: DVec3) -> f64 {
-        let Some(d) = d.try_normalize() else {
-            return self.limit;
-        };
-        d.to_array()
-            .iter()
-            .zip(self.top)
-            .filter(|(c, _)| c.abs() > 1e-12)
-            .map(|(c, top)| top / c.abs())
-            .fold(self.limit, f64::min)
-    }
-}
+use super::AdaptiveReport;
+use crate::path::rate::{FeedNumbers, Found, RatedPath, mm_per_min};
+use crate::path::toolpath::Toolpath;
 
 /// What the feed from the cut made of a path's moves, counted.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -112,18 +88,6 @@ impl std::ops::AddAssign for Fed {
     }
 }
 
-/// The feed for a side-cutting move whose largest chip is `lead` of the chip
-/// load, where a pass at the load takes `load` of it and the feed set is
-/// `set`: raised by `load / lead` where `lead` is less, and as set where it is
-/// as much or more, or nothing (air).
-pub fn feed_from_cut(set: f64, load: f64, lead: f64) -> f64 {
-    if lead > 0.0 && lead < load {
-        set * load / lead
-    } else {
-        set
-    }
-}
-
 /// The largest share of the chip load a side cut takes where the steering
 /// read `lead` and the material may stand up to `slack` wider than it read, on
 /// a tool `radius` across: the width `lead` is on a side cut, `R (1 − √(1 −
@@ -136,73 +100,91 @@ pub fn with_slack(lead: f64, radius: f64, slack: f64) -> f64 {
     crate::load::side_lead((1.0 - (width / radius).min(1.0)).acos())
 }
 
-/// The feed from the cut as a path is written: the feed set, the share of the
-/// chip load a pass at the load takes, how fast the machine may be asked to
-/// go, and the tool's radius and how much wider the material may stand than
-/// the steering reads it: what has been swept is drawn erring outward by its
-/// arc tolerance, so what is left may be that much wider than the steering's
-/// material.
+/// The feed from the cut as a path is made: the share of the chip load a pass
+/// at the load takes, and the tool's radius and how much wider the material
+/// may stand than the steering reads it: what has been swept is drawn erring
+/// outward by its arc tolerance, so what is left may be that much wider than
+/// the steering's material.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FromCut {
-    pub(super) set: f64,
     pub(super) load: f64,
-    pub(super) speeds: Speeds,
     pub(super) radius: f64,
     pub(super) slack: f64,
 }
 
 impl FromCut {
-    /// The feed of a cutting move from `a` to `b` whose largest chip, as the
-    /// steering read it, is `lead` of the chip load, or that it did not read
-    /// where `None`: counted in `fed`. Raised as far as the cut it read, made
-    /// wider by the slack, asks ([`with_slack`]), held to the machine's
-    /// fastest along it, and never under the feed set. A move it read nothing
-    /// ahead on is at the feed set.
-    pub(super) fn feed(&self, lead: Option<f64>, (a, b): (DVec3, DVec3), fed: &mut Fed) -> f64 {
-        let Some(lead) = lead else {
-            fed.unread += 1;
-            return self.set;
-        };
-        if lead <= 0.0 {
-            fed.air_unvouched += 1;
-            return self.set;
+    /// What is found about a cutting move from `from` whose largest chip, as
+    /// the steering read it, is `lead` of the chip load, or that it did not
+    /// read where `None`: the cut it read, made wider by the slack
+    /// ([`with_slack`]).
+    pub(super) fn found(&self, lead: Option<f64>, from: DVec2) -> Found {
+        match lead {
+            None => Found::Unread,
+            Some(lead) if lead <= 0.0 => Found::NothingAhead,
+            Some(lead) => Found::Chip {
+                load: self.load,
+                lead: with_slack(lead, self.radius, self.slack),
+                from,
+            },
         }
-        let raised = feed_from_cut(
-            self.set,
-            self.load,
-            with_slack(lead, self.radius, self.slack),
-        );
-        if raised <= self.set {
-            fed.at_load += 1;
-            return self.set;
-        }
-        let top = self.speeds.along(b - a);
-        let held = if raised > top {
-            fed.capped += 1;
-            top
-        } else {
-            raised
-        };
-        // A machine no faster than the feed set holds it there.
-        if held <= self.set {
-            return self.set;
-        }
-        fed.raised += 1;
-        fed.raised_length += a.distance(b);
-        fed.most = fed.most.max(held / self.set);
-        held
     }
+}
 
-    /// The feed of a move from `a` to `b` the steering's books vouch is in
-    /// air: the machine's fastest along it, never under the feed set; counted
-    /// in `fed`.
-    pub(super) fn air(&self, a: DVec3, b: DVec3, fed: &mut Fed) -> f64 {
-        let top = self.speeds.along(b - a);
-        if top <= self.set || a.distance(b) <= 1e-9 {
-            return self.set;
+impl AdaptiveReport {
+    /// Told what the feeds made of the moves of `laid`, the clearing's own
+    /// paths, once they are written from `numbers` as `written`: those fed
+    /// slower, those raised or held, and those fed as air, from and to.
+    pub(crate) fn tell_feeds(
+        &mut self,
+        laid: &RatedPath,
+        written: &Toolpath,
+        numbers: &FeedNumbers,
+    ) {
+        let set = numbers.cut;
+        let mut fed = Fed::default();
+        let starts = written.steps().map(|(from, _)| from);
+        for ((start, m), w) in starts.zip(laid.moves()).zip(written.moves()) {
+            let (Some(rate), Some(feed)) = (m.feed, w.feed) else {
+                continue;
+            };
+            let start = start.unwrap_or(m.to);
+            match rate.found {
+                None | Some(Found::Down) => {}
+                Some(Found::Unread) => fed.unread += 1,
+                Some(Found::NothingAhead) => fed.air_unvouched += 1,
+                Some(Found::Wide { .. }) => {
+                    self.slowed.add(feed / set, start.distance(m.to), m.to);
+                }
+                Some(Found::Air { from }) => {
+                    if feed > set {
+                        let from = from.extend(m.to.z);
+                        fed.air += 1;
+                        fed.air_length += from.distance(m.to);
+                        self.air_moves.push([from, m.to]);
+                    }
+                }
+                Some(Found::Chip { from, .. }) => {
+                    let from = from.extend(m.to.z);
+                    // What the cut asks, on a machine of any speed.
+                    let asked = mm_per_min(rate, (from, m.to), &numbers.unheld());
+                    if asked <= set {
+                        fed.at_load += 1;
+                        continue;
+                    }
+                    if numbers.fastest((from, m.to)).is_some_and(|top| asked > top) {
+                        fed.capped += 1;
+                    }
+                    // A machine no faster than the feed set holds it there.
+                    if feed > set {
+                        fed.raised += 1;
+                        fed.raised_length += from.distance(m.to);
+                        fed.most = fed.most.max(feed / set);
+                    }
+                }
+            }
         }
-        fed.air += 1;
-        fed.air_length += a.distance(b);
-        top
+        if let Some(told) = &mut self.fed {
+            *told = fed;
+        }
     }
 }

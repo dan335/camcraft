@@ -28,7 +28,8 @@
 
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Facts, Lay, MoveRole, Toolpath, ToolpathError};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::nesting::nearest_next;
 use crate::strategy::{StrategyError, at_least_zero, check};
@@ -71,8 +72,6 @@ pub struct TraceParams {
     pub repeat: bool,
     /// The curves in the order given, rather than always the nearest next.
     pub preserve_order: bool,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// How close two ends must be to be one, in millimetres.
     pub tolerance: f64,
 }
@@ -127,7 +126,6 @@ impl From<ToolpathError> for TraceError {
 const MOST_LEVELS: u32 = 1000;
 
 fn check_params(p: &TraceParams) -> Result<(), StrategyError> {
-    check("feed", p.feed)?;
     check("tolerance", p.tolerance)?;
     at_least_zero("pass extension", p.extension)?;
     if !p.raise.is_finite() {
@@ -259,7 +257,7 @@ fn not_steeper(curve: &Curve, most: f64) -> (Vec<Curve>, u64) {
 
 /// `curves` followed. Each pass a link to where it starts and
 /// the curve, as it is moved for the tool and the level.
-pub fn trace(curves: &[Curve], p: &TraceParams) -> Result<(Toolpath, TraceReport), TraceError> {
+pub fn trace(curves: &[Curve], p: &TraceParams) -> Result<(RatedPath, TraceReport), TraceError> {
     check_params(p)?;
     if curves.is_empty() {
         return Err(TraceError::NothingPicked);
@@ -308,8 +306,8 @@ pub fn trace(curves: &[Curve], p: &TraceParams) -> Result<(Toolpath, TraceReport
     };
     report.levels = lifts.len() as u64;
     let last = lifts.len().saturating_sub(1);
-    let mut path = Toolpath::new();
-    let mut cut = |path: &mut Toolpath, (closed, pieces): &(bool, Vec<Curve>), level: usize| {
+    let mut path = RatedPath::new();
+    let mut cut = |path: &mut RatedPath, (closed, pieces): &(bool, Vec<Curve>), level: usize| {
         let lift = lifts.get(level).copied().unwrap_or(0.0);
         let times = if p.repeat && level == last { 2 } else { 1 };
         for c in pieces {
@@ -329,9 +327,9 @@ pub fn trace(curves: &[Curve], p: &TraceParams) -> Result<(Toolpath, TraceReport
                         lay: Some(Lay::Other),
                         ..Facts::none()
                     };
-                    path.link_to(c.start, p.feed, facts)?;
+                    path.link_to(c.start, Rate::CUT, facts)?;
                 }
-                c.cut_into(path, MoveRole::Cut, p.feed)?;
+                c.cut_into(path, MoveRole::Cut, Rate::CUT)?;
                 report.passes += 1;
             }
         }

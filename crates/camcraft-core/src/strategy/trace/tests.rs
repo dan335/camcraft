@@ -17,7 +17,6 @@ fn params() -> TraceParams {
         both_ways: false,
         repeat: false,
         preserve_order: false,
-        feed: 800.0,
         tolerance: 0.01,
     }
 }
@@ -45,7 +44,7 @@ fn square() -> Curve {
 }
 
 /// Where each pass starts, and its cuts.
-fn passes(path: &Toolpath) -> Vec<(DVec3, Vec<DVec3>)> {
+fn passes(path: &RatedPath) -> Vec<(DVec3, Vec<DVec3>)> {
     let mut out: Vec<(DVec3, Vec<DVec3>)> = Vec::new();
     for m in path.moves() {
         match m.role {

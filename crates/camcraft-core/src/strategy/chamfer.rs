@@ -43,7 +43,8 @@
 
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, Toolpath, ToolpathError};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, ToolpathError};
 use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::nesting::nearest_next;
@@ -81,8 +82,6 @@ pub struct ChamferParams<'a> {
     /// Whether the material cut is kept on the tool's right: climbing with
     /// a clockwise spindle.
     pub kept_on_right: bool,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// How close two ends must be to be one, and how far apart the points a
     /// pass is checked for clearance at may be, in millimetres.
     pub tolerance: f64,
@@ -345,7 +344,6 @@ impl From<ToolpathError> for ChamferError {
 }
 
 fn check_params(p: &ChamferParams<'_>) -> Result<(), ChamferError> {
-    check("feed", p.feed)?;
     check("tolerance", p.tolerance)?;
     check("tool radius", p.radius)?;
     check("flank rise", p.rise)?;
@@ -395,7 +393,7 @@ fn points_along(curve: &Curve, step: f64, tol: f64) -> Vec<DVec3> {
 pub fn chamfer(
     edges: &[ChamferEdge],
     p: &ChamferParams<'_>,
-) -> Result<(Toolpath, ChamferReport), ChamferError> {
+) -> Result<(RatedPath, ChamferReport), ChamferError> {
     check_params(p)?;
     if edges.is_empty() {
         return Err(ChamferError::NothingPicked);
@@ -433,7 +431,7 @@ pub fn chamfer(
             (e.curve.start.truncate(), e.curve.end().truncate())
         })
     };
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     for e in &ordered {
         let closed = e.curve.is_closed(tol);
         report.edges += 1;
@@ -463,7 +461,7 @@ pub fn chamfer(
             for line in &first {
                 path.link_to(
                     line.start,
-                    p.feed,
+                    Rate::CUT,
                     Facts {
                         closed: Some(false),
                         ..facts
@@ -471,7 +469,7 @@ pub fn chamfer(
                 )?;
                 match p.lift {
                     Some(lift) => cut_clear(line, lift, p, &mut path, &mut report)?,
-                    None => line.cut_into(&mut path, MoveRole::Cut, p.feed)?,
+                    None => line.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?,
                 }
                 report.passes += 1;
             }
@@ -499,10 +497,10 @@ pub fn chamfer(
         if p.lead > 0.0 {
             whole.pieces.push(Piece::Line { to: lead_to });
         }
-        path.link_to(whole.start, p.feed, facts)?;
+        path.link_to(whole.start, Rate::CUT, facts)?;
         match p.lift {
             Some(lift) => cut_clear(&whole, lift, p, &mut path, &mut report)?,
-            None => whole.cut_into(&mut path, MoveRole::Cut, p.feed)?,
+            None => whole.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?,
         }
         report.passes += 1;
     }
@@ -575,7 +573,7 @@ fn cut_clear(
     pass: &Curve,
     lift: &(dyn Fn(DVec2) -> Option<f64> + Sync),
     p: &ChamferParams<'_>,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     report: &mut ChamferReport,
 ) -> Result<(), ChamferError> {
     let step = (p.radius * 0.25).max(p.tolerance);
@@ -598,12 +596,12 @@ fn cut_clear(
     }
     report.lifted += lifted;
     if lifted == 0 {
-        pass.cut_into(path, MoveRole::Cut, p.feed)?;
+        pass.cut_into(path, MoveRole::Cut, Rate::CUT)?;
         return Ok(());
     }
     for r in raised.iter().skip(1) {
         if path.end().is_none_or(|e| e.distance(*r) > 1e-9) {
-            path.feed_to(*r, MoveRole::Cut, p.feed)?;
+            path.feed_to(*r, MoveRole::Cut, Rate::CUT)?;
         }
     }
     Ok(())

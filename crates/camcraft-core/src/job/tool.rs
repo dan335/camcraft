@@ -655,6 +655,19 @@ impl ToolSpec {
         it
     }
 
+    /// It as the paths an operation's strategy makes with it read it
+    /// ([`WorkStage::Paths`](super::WorkStage::Paths)): as it cuts, saying
+    /// nothing of its speed, its flutes or its presets, which only feeds are
+    /// worked out from (decision 0130).
+    pub fn as_shaping(&self) -> Self {
+        Self {
+            rpm: 0,
+            flutes: None,
+            presets: Vec::new(),
+            ..self.as_cut()
+        }
+    }
+
     /// The radius of its corner, an expression's `tool_cornerRadius`: a ball's is
     /// half its diameter, a bullnose's its corner, any other's none.
     pub fn corner_radius(&self) -> f64 {

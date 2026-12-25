@@ -205,8 +205,6 @@ fn pecks_back_down_at_rapid_read_back() {
     let params = DrillParams {
         peck: Some(2.0),
         by_depth: Some(1.0),
-        feed: 250.0,
-        retract_feed: 900.0,
     };
     let path = drilled_as(&params);
     for (name, mut profile) in profiles() {

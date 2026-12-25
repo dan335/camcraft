@@ -24,6 +24,7 @@ camcraft-session finish_sides::open_passes
 camcraft-session flat_rings::measure
 camcraft-session store::tests::what_a_store_holds
 camcraft-session store::tests::read_alone_timed
+camcraft-session store::tests::a_feed_changed_timed
 camcraft-session proof::baseline
 camcraft-session run::tests::two_machines_timed
 camcraft-session run::tests::two_sides_measured

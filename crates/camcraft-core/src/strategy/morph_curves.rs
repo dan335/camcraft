@@ -38,7 +38,7 @@ use glam::{DVec2, DVec3};
 
 use crate::cutter::surfaces::Seat;
 use crate::job::ProjectDirection;
-use crate::path::toolpath::Toolpath;
+use crate::path::rate::RatedPath;
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::morph::Lap;
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
@@ -111,7 +111,7 @@ pub fn morph_curves(
     area: &Region,
     curves: &[Picked],
     params: &MorphCurvesParams,
-) -> Result<(Toolpath, MorphCurvesReport), MorphError> {
+) -> Result<(RatedPath, MorphCurvesReport), MorphError> {
     let [first, second] = curves else {
         return Err(MorphError::NotTwo(curves.len()));
     };

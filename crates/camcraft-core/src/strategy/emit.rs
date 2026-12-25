@@ -6,7 +6,8 @@
 use camcraft_geom::contour::closed_edges;
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use crate::strategy::StrategyError;
 use crate::strategy::nesting::take_nearest;
 
@@ -43,11 +44,11 @@ impl Run {
 /// Passes written into a path, in the order they are cut, from where the tool is.
 pub(crate) struct Emit {
     /// The path so far.
-    pub(crate) path: Toolpath,
+    pub(crate) path: RatedPath,
     /// Where the last pass left the tool, seen from above.
     pub(crate) at: Option<DVec2>,
     /// The feed its passes are cut at.
-    pub(crate) feed: f64,
+    pub(crate) feed: Rate,
     /// Passes written.
     pub(crate) passes: u64,
     /// Ramping down along a closed ring from the closed ring above it, as
@@ -75,11 +76,11 @@ pub(crate) struct Emit {
 }
 
 impl Emit {
-    pub(crate) fn new(feed: f64) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            path: Toolpath::new(),
+            path: RatedPath::new(),
             at: None,
-            feed,
+            feed: Rate::CUT,
             passes: 0,
             ramp: None,
             ramp_past: None,
@@ -195,7 +196,7 @@ impl Emit {
         let ramp = MoveRole::Transition;
         // Over to the ring, at the height the tool left.
         let mut at = left;
-        let mut go = |path: &mut Toolpath, p: DVec3, role: MoveRole| {
+        let mut go = |path: &mut RatedPath, p: DVec3, role: MoveRole| {
             if p.distance(at) > 1e-9 {
                 at = p;
                 path.feed_to(p, role, self.feed)

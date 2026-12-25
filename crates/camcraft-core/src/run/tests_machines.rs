@@ -171,10 +171,12 @@ fn what_follows_a_change_the_machine_makes_is_linked_or_worked_out_again() {
 #[test]
 fn the_moves_read_the_machine_only_where_it_can_change_them() {
     let named = named_in_run("generated_for");
-    // Where it is held, where it is given, and the two ways it is read.
+    // Where it is held; where it is given, whole and, to a strategy's own
+    // paths, as they see it (`Machine::as_shaping`); and the two ways it is
+    // read.
     assert_eq!(
         named.len(),
-        4,
+        5,
         "the machine is named outside Work::machine and Work::held_on:\n{}",
         named.join("\n")
     );

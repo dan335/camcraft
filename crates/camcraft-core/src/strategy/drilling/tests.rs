@@ -134,8 +134,6 @@ fn pecks_back_out_between() {
     let params = DrillParams {
         peck: Some(2.5),
         by_depth: None,
-        feed: 200.0,
-        retract_feed: 1000.0,
     };
     let path = drill(&[hole], &params).unwrap();
     let downs: Vec<f64> = path
@@ -162,7 +160,7 @@ fn pecks_back_out_between() {
 }
 
 /// The depths each plunge of `path` goes down by, in order.
-fn plunged(path: &Toolpath) -> Vec<f64> {
+fn plunged(path: &RatedPath) -> Vec<f64> {
     let mut at = path.moves()[0].to;
     let mut out = Vec::new();
     for m in &path.moves()[1..] {
@@ -184,8 +182,6 @@ fn pecks_that_divide_the_depth_make_no_more() {
         let params = DrillParams {
             peck: Some(peck),
             by_depth: None,
-            feed: 200.0,
-            retract_feed: 1000.0,
         };
         let path = drill(&[deep(depth)], &params).unwrap();
         let bottoms: Vec<f64> = path
@@ -225,8 +221,6 @@ fn the_most_pecks_reach_the_bottom() {
     let params = DrillParams {
         peck: Some(0.001),
         by_depth: None,
-        feed: 200.0,
-        retract_feed: 1000.0,
     };
     let path = drill(&[deep(10.0)], &params).unwrap();
     let lowest = path.moves().iter().map(|m| m.to.z).fold(f64::MAX, f64::min);
@@ -296,8 +290,6 @@ fn pecks_by_depth_are_chosen_by_diameters() {
     let by = DrillParams {
         peck: None,
         by_depth: Some(6.0),
-        feed: 100.0,
-        retract_feed: 500.0,
     };
     assert_eq!(by.pecks(&deep(18.0)), Pecks::None);
     assert_eq!(by.pecks(&deep(18.1)), Pecks::BreakChip(6.0));
@@ -328,8 +320,6 @@ fn chip_breaking_pecks_stay_in_the_hole() {
     let params = DrillParams {
         peck: None,
         by_depth: Some(6.0),
-        feed: 100.0,
-        retract_feed: 500.0,
     };
     let path = drill(&[deep(24.0)], &params).unwrap();
     let zs: Vec<(MoveRole, f64)> = path.moves().iter().map(|m| (m.role, m.to.z)).collect();
@@ -367,8 +357,6 @@ fn pecks_out_by_depth_come_back_at_rapid() {
     let params = DrillParams {
         peck: None,
         by_depth: Some(6.0),
-        feed: 100.0,
-        retract_feed: 500.0,
     };
     let path = drill(&[deep(36.0)], &params).unwrap();
     let zs: Vec<(MoveRole, f64)> = path.moves().iter().map(|m| (m.role, m.to.z)).collect();
@@ -400,7 +388,6 @@ fn pecks_out_by_depth_come_back_at_rapid() {
         &DrillParams {
             peck: Some(6.0),
             by_depth: None,
-            ..params
         },
     )
     .unwrap();

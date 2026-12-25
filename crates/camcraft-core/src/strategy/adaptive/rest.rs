@@ -17,6 +17,7 @@ use glam::DVec3;
 
 use super::tiles::{TILE_RADII, Tiles};
 use super::*;
+use crate::path::toolpath::Toolpath;
 
 /// An operation cut before this one: its path, and the real tool it was cut
 /// with.

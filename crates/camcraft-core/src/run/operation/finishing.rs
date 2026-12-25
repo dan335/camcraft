@@ -40,7 +40,6 @@ pub(super) fn parallel_paths(
     };
     let params = ParallelParams {
         angle: angle.to_radians(),
-        feed: work.resolved.feeds.feed,
         lay: LayParams {
             seed: work.resolved.passes.stepover,
             tolerance: job.tolerance,
@@ -100,7 +99,7 @@ fn with_walls(
     limit: Option<&Region>,
     band: Option<&Region>,
     slope_to: f64,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
 ) -> Result<u64, RunError> {
     let Some(band) = band else {
         return Ok(0);
@@ -202,7 +201,6 @@ pub(super) fn scallop_paths(
         ramp: crate::job::Linking::default().ramp_angle.to_radians(),
         stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
-        feed: work.resolved.feeds.feed,
         max_cut_step: work.resolved.passes.max_cut_step,
         order,
         direction,
@@ -262,7 +260,6 @@ pub(super) fn spiral_3d_paths(
         watch: work.watch.part(0.0, 1.0),
         stepover: r.passes.stepover,
         tolerance: job.tolerance,
-        feed: r.feeds.feed,
         max_cut_step: r.passes.max_cut_step,
         outward: order == PassOrder::InsideOut,
         // Round an inside wall the wall is outside the tool: on its right,
@@ -313,7 +310,7 @@ pub(super) fn grain_paths(
                 refused: Some(refused),
                 ..Default::default()
             };
-            return Ok((Toolpath::new(), 0, StrategyDetail::GrainFinish(report)));
+            return Ok((RatedPath::new(), 0, StrategyDetail::GrainFinish(report)));
         }
     };
     // As the 3D spiral's, whose rings it cuts.
@@ -324,7 +321,6 @@ pub(super) fn grain_paths(
         watch: work.watch.part(0.0, 1.0),
         stepover: r.passes.stepover,
         tolerance: job.tolerance,
-        feed: r.feeds.feed,
         max_cut_step: r.passes.max_cut_step,
         split: split.to_radians(),
         grain,
@@ -377,11 +373,11 @@ fn steep_walls(
     limit: Option<&Region>,
     band: &Region,
     (direction, slope_to): (CutDirection, f64),
-) -> Result<(Toolpath, u64), RunError> {
+) -> Result<(RatedPath, u64), RunError> {
     let (job, name) = (work.job, work.name);
     let steep = PLUNGE_RATIO.atan();
     if slope_to <= steep {
-        return Ok((Toolpath::new(), 0));
+        return Ok((RatedPath::new(), 0));
     }
     // As contour finishing finds its walls: coarser bands are enough to find
     // them, since every point of a ring is pulled onto the part exactly.
@@ -416,7 +412,6 @@ fn steep_walls(
         // level above it leaves a step on it.
         flats: work.flat_levels(Flats::All),
         tolerance: job.tolerance,
-        feed: work.resolved.feeds.feed,
         direction,
         climb_right: work.clockwise(),
         order: ContourOrder::ByDepth,
@@ -459,7 +454,6 @@ pub(super) fn contour_paths(
         bottom,
         flats: work.flat_levels(Flats::All),
         tolerance: job.tolerance,
-        feed: r.feeds.feed,
         direction,
         climb_right: r.tool.clockwise,
         order,
@@ -487,7 +481,6 @@ pub(super) fn contour_paths(
                 .collect::<Result<Vec<_>, RunError>>()?;
             Some(WallFinishing {
                 off,
-                feed: f.feed,
                 repeat: f.repeat,
             })
         }
@@ -545,7 +538,6 @@ pub(super) fn ramp_paths(
         bottom,
         flats: work.flat_levels(Flats::all_if(flat_areas)),
         tolerance: job.tolerance,
-        feed: work.resolved.feeds.feed,
         direction,
         climb_right: work.clockwise(),
         slope_from,
@@ -603,7 +595,6 @@ pub(super) fn pencil_paths(
     let params = PencilParams {
         watch: work.watch.clone(),
         tolerance: job.tolerance,
-        feed: work.resolved.feeds.feed,
         bitangency: asked.bitangency_angle.to_radians(),
         direction: asked.direction,
         climb_right: work.clockwise(),
@@ -641,7 +632,6 @@ pub(super) fn flat_paths(
         watch: work.watch.clone(),
         stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
-        feed: work.resolved.feeds.feed,
         flats: work
             .flat_levels(Flats::Machined)
             .into_iter()
@@ -695,7 +685,6 @@ pub(super) fn project_params(work: &Work<'_>) -> ProjectParams {
         watch: work.watch.clone(),
         stepover: work.resolved.passes.stepover,
         tolerance: work.job.tolerance,
-        feed: work.resolved.feeds.feed,
         max_cut_step: work.resolved.passes.max_cut_step,
         slope_from,
         slope_to,
@@ -778,7 +767,7 @@ pub(super) fn projected(
     (area, limit): (&Region, Option<&Region>),
     curves: &[Curve],
     warnings: &mut Vec<String>,
-) -> Result<(Toolpath, ProjectReport), RunError> {
+) -> Result<(RatedPath, ProjectReport), RunError> {
     let name = work.name;
     let (_, slope_to) = work.slopes();
     let band = steep_band_of(work, limit, slope_to)?;

@@ -11,7 +11,7 @@ use glam::dvec2;
 
 const TOLERANCE: f64 = 0.02;
 
-fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
+fn passes(path: &RatedPath) -> Vec<Vec<DVec3>> {
     let mut out: Vec<Vec<DVec3>> = Vec::new();
     for m in path.moves() {
         match m.role {
@@ -36,7 +36,7 @@ fn run(
     mesh: &TriMesh,
     tool: &EffectiveTool,
     params: &WaterlineParams,
-) -> (Toolpath, WaterlineReport) {
+) -> (RatedPath, WaterlineReport) {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let mut reach = LevelReach::new(mesh, tool, params.tolerance).unwrap();
     let area = Region::rectangle(dvec2(-30.0, -30.0), dvec2(30.0, 30.0));
@@ -107,7 +107,6 @@ fn finishing_passes_step_in_to_the_wall_at_each_level() {
     let tool = flat(1.5);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let params = WaterlineParams {
-        feed: 1000.0,
         ..params(5.0, 0.0, 2.5)
     };
     let off = [1.0, 0.5]
@@ -121,11 +120,7 @@ fn finishing_passes_step_in_to_the_wall_at_each_level() {
             (d, part.under(&grown).unwrap())
         })
         .collect();
-    let finishing = WallFinishing {
-        off,
-        feed: 400.0,
-        repeat: true,
-    };
+    let finishing = WallFinishing { off, repeat: true };
     let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
     let area = Region::rectangle(dvec2(-30.0, -30.0), dvec2(30.0, 30.0));
     let seat = part.under(&tool).unwrap();
@@ -137,15 +132,15 @@ fn finishing_passes_step_in_to_the_wall_at_each_level() {
     assert_eq!(report.passes, 4 * plain_report.passes, "{report:?}");
 
     // Each pass's distance off the wall and its feed, in the order cut.
-    let cut: Vec<(f64, f64, f64)> = {
+    let cut: Vec<(f64, f64, Option<Rate>)> = {
         let mut out = Vec::new();
         for m in path.moves() {
             if m.role == MoveRole::Link {
-                out.push((m.to.z, off_boss(m.to), 0.0));
+                out.push((m.to.z, off_boss(m.to), None));
             } else if m.role == MoveRole::Cut
                 && let Some(last) = out.last_mut()
             {
-                last.2 = m.feed.unwrap_or(0.0);
+                last.2 = m.feed;
             }
         }
         out
@@ -155,10 +150,10 @@ fn finishing_passes_step_in_to_the_wall_at_each_level() {
     for (i, level) in cut.chunks(4).enumerate() {
         let z = level[0].0;
         let want = [
-            (1.5 + 1.0, 1000.0),
-            (1.5 + 0.5, 1000.0),
-            (1.5, 400.0),
-            (1.5, 400.0),
+            (1.5 + 1.0, Some(Rate::CUT)),
+            (1.5 + 0.5, Some(Rate::CUT)),
+            (1.5, Some(Rate::FINISHING)),
+            (1.5, Some(Rate::FINISHING)),
         ];
         for (&(at, off, feed), (want_off, want_feed)) in level.iter().zip(want) {
             assert_eq!(at, z, "level {i}: {level:?}");
@@ -203,7 +198,6 @@ fn each_walls_finishing_passes_are_cut_together() {
     .unwrap();
     let finishing = WallFinishing {
         off: vec![(0.5, part.under(&grown).unwrap())],
-        feed: 400.0,
         repeat: false,
     };
     let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
@@ -554,7 +548,7 @@ fn levels_are_joined_by_ramping_down_the_wall() {
     assert!(ramps > 0);
 
     // Cut at each level, as far as without the ramp.
-    let cut_by_level = |path: &Toolpath| {
+    let cut_by_level = |path: &RatedPath| {
         let mut out: Vec<(f64, f64)> = Vec::new();
         let mut at = None;
         for m in path.moves() {

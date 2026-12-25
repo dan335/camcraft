@@ -106,7 +106,7 @@ use crate::cutter::dropcutter::{DropCutter, DropTest};
 use crate::cutter::placed::{Cleared, Placed};
 use crate::cutter::surfaces::{Seat, by_an_edge};
 use crate::cutter::tool::{ToolError, ToolProfile};
-use crate::path::toolpath::{Move, MoveKind};
+use crate::path::toolpath::{FeedKind, Move, MoveKind};
 use exact::{Faces, Found};
 
 /// The shares of the slack an arc's chords may stray from it, finest last
@@ -281,12 +281,12 @@ impl<'s> KeepOut<'s> {
     }
 
     /// Move `m`, from `from`: how far it goes in at worst, and where.
-    pub fn along(&self, from: DVec3, m: &Move) -> Verdict {
+    pub fn along<F: FeedKind>(&self, from: DVec3, m: &Move<F>) -> Verdict {
         self.moved(from, m, false)
     }
 
     /// Whether move `m`, from `from`, is shown clear.
-    pub fn keeps_out(&self, from: DVec3, m: &Move) -> bool {
+    pub fn keeps_out<F: FeedKind>(&self, from: DVec3, m: &Move<F>) -> bool {
         self.moved(from, m, true).clear()
     }
 
@@ -321,7 +321,7 @@ impl<'s> KeepOut<'s> {
 
     /// Move `m` from `from`, to its worst or, given `first`, until it is
     /// found in at all.
-    fn moved(&self, from: DVec3, m: &Move, first: bool) -> Verdict {
+    fn moved<F: FeedKind>(&self, from: DVec3, m: &Move<F>, first: bool) -> Verdict {
         let MoveKind::Arc(arc) = m.kind else {
             let found = exact::into(&self.full, (from, m.to), first);
             return verdict(&found, |t| from.lerp(m.to, t));

@@ -45,7 +45,7 @@
 use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
 use crate::job::{CutDirection, PassOrder};
-use crate::path::toolpath::Toolpath;
+use crate::path::rate::RatedPath;
 use crate::strategy::StrategyError;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::nesting::{Cuts, Nested, distance, take_nearest};
@@ -96,8 +96,8 @@ pub(super) fn cut(
     seat: &Seat<'_>,
     zones: Vec<(Planned, Vec<Worked>)>,
     params: &ScallopParams,
-) -> Result<(Toolpath, u64), StrategyError> {
-    let mut emit = Emit::new(params.feed);
+) -> Result<(RatedPath, u64), StrategyError> {
+    let mut emit = Emit::new();
     // Where the seam runs straight down a wall, the way from one ring onto
     // the next below is a plunge further than a cut step: down along the ring
     // instead, at the linking's default ramp angle, as contour finishing goes

@@ -217,9 +217,9 @@ fn a_circle_is_cut_in_half_turns() {
         }],
     };
     assert!((c.signed_area() + PI * 16.0).abs() < 1e-9);
-    let mut path = Toolpath::new();
-    path.feed_to(c.start, MoveRole::Link, 100.0).unwrap();
-    c.cut_into(&mut path, MoveRole::Cut, 100.0).unwrap();
+    let mut path = RatedPath::new();
+    path.feed_to(c.start, MoveRole::Link, Rate::CUT).unwrap();
+    c.cut_into(&mut path, MoveRole::Cut, Rate::CUT).unwrap();
     let arcs: Vec<_> = path.moves()[1..]
         .iter()
         .map(|m| match m.kind {

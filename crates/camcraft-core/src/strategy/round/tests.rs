@@ -20,7 +20,6 @@ fn params(radius: f64) -> RoundParams {
         stepover: 0.95 * 2.0 * radius,
         finishing: None,
         repeat: false,
-        feed: 1000.0,
         kept_on_right: true,
         leads: None,
         to_centre: false,
@@ -28,14 +27,14 @@ fn params(radius: f64) -> RoundParams {
 }
 
 /// Every move with where it starts.
-fn steps(path: &Toolpath) -> Vec<(DVec3, Move)> {
+fn steps(path: &RatedPath) -> Vec<(DVec3, Move<Rate>)> {
     path.steps()
         .filter_map(|(from, m)| Some((from?, *m)))
         .collect()
 }
 
 /// The cuts' arcs: where each starts, the arc, and where it ends.
-fn cut_arcs(path: &Toolpath) -> Vec<(DVec3, Arc, DVec3)> {
+fn cut_arcs(path: &RatedPath) -> Vec<(DVec3, Arc, DVec3)> {
     steps(path)
         .into_iter()
         .filter(|(_, m)| m.role == MoveRole::Cut)
@@ -47,7 +46,7 @@ fn cut_arcs(path: &Toolpath) -> Vec<(DVec3, Arc, DVec3)> {
 }
 
 /// The radii of the circles cut round, each once, in the order cut.
-fn radii(path: &Toolpath, centre: DVec2) -> Vec<f64> {
+fn radii(path: &RatedPath, centre: DVec2) -> Vec<f64> {
     let mut out: Vec<f64> = Vec::new();
     for (from, a, _) in cut_arcs(path) {
         assert!(a.centre.truncate().distance(centre) < 1e-9);
@@ -244,7 +243,8 @@ fn stepovers_go_out_to_the_wall() {
 }
 
 /// A bore's finishing passes go on out from where the stepovers stop, the
-/// last at the wall at the finishing feed; a repeat cuts the last twice.
+/// last at the wall; a repeat cuts the last twice. All at the cutting feed:
+/// a bore has no other.
 #[test]
 fn finishing_passes_end_at_the_wall() {
     let h = hole(10.0, 20.0, 12.0);
@@ -254,7 +254,6 @@ fn finishing_passes_end_at_the_wall() {
         finishing: Some(WallFinish {
             passes: 2,
             stepover: 0.5,
-            feed: 400.0,
             repeat: false,
         }),
         repeat: true,
@@ -271,7 +270,7 @@ fn finishing_passes_end_at_the_wall() {
         .map(|_| 0.0)
         .collect();
     assert!(at_wall.len() > 2);
-    let feeds: Vec<f64> = steps(&path)
+    let feeds: Vec<Rate> = steps(&path)
         .iter()
         .filter(|(f, m)| {
             m.role == MoveRole::Cut
@@ -279,7 +278,10 @@ fn finishing_passes_end_at_the_wall() {
         })
         .filter_map(|(_, m)| m.feed)
         .collect();
-    assert!(feeds.iter().all(|&f| f == 400.0), "{feeds:?}");
+    assert!(
+        !feeds.is_empty() && feeds.iter().all(|&f| f == Rate::CUT),
+        "{feeds:?}"
+    );
 }
 
 /// A circular cuts each level all the way round, a whole stepdown each and the
@@ -366,7 +368,7 @@ fn leads_stay_in_the_hole() {
             .unwrap()
             .0,
         ] {
-            let lead: Vec<(DVec3, Move)> = steps(&path)
+            let lead: Vec<(DVec3, Move<Rate>)> = steps(&path)
                 .into_iter()
                 .filter(|(_, m)| m.role == MoveRole::Lead)
                 .collect();
@@ -397,7 +399,7 @@ fn leads_stay_in_the_hole() {
     };
     let (path, report) = bore(&[small], Down::Pitch(1.0), &p).unwrap();
     assert_eq!(report.no_room_to_lead, 0);
-    let lead: Vec<(DVec3, Move)> = steps(&path)
+    let lead: Vec<(DVec3, Move<Rate>)> = steps(&path)
         .into_iter()
         .filter(|(_, m)| m.role == MoveRole::Lead)
         .collect();
