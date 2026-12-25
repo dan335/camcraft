@@ -1,10 +1,10 @@
 //! Whole programs held byte for byte.
 //!
-//! Nineteen jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Twenty jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/grain-eased.camcraft`,
 //! `fixtures/jobs/grain-walls.camcraft`, `fixtures/jobs/grain-both.camcraft`,
-//! `fixtures/jobs/slotted.camcraft`,
+//! `fixtures/jobs/slotted.camcraft`, `fixtures/jobs/feeds.camcraft`,
 //! `fixtures/jobs/two-sides.camcraft`, `fixtures/jobs/clamped.camcraft`,
 //! `fixtures/jobs/v-bit-avoid.camcraft`,
 //! `fixtures/jobs/two-machines.camcraft`,
@@ -30,7 +30,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The nineteen are `#[ignore]`d for the time they take: the full run
+//! The twenty are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -530,6 +530,27 @@ fn grain_both_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn slotted_programs() {
     holds("slotted", "fixtures/jobs/slotted.camcraft");
+}
+
+/// Every way a feed is worked out move by move: Adaptive, 3D and 2D, fed
+/// from the cut on a machine that says how it moves and gone into along
+/// slots, with smoothing off and on; and a contour slowed at its corners and
+/// eased against the grain. On twelve threads as on one, beside what every
+/// job is held to.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn feeds_programs() {
+    let file = "fixtures/jobs/feeds.camcraft";
+    let on = |n: usize| {
+        let (programs, met) = posted(&root().join(file), &Threads::new(n).unwrap());
+        let text: Vec<_> = programs.into_iter().map(|(n, p)| (n, p.text)).collect();
+        (text, met)
+    };
+    assert!(
+        on(1) == on(12),
+        "{file} posts other programs on twelve threads than on one"
+    );
+    holds("feeds", file);
 }
 
 /// The lego brick cut from both sides of one block: its top, then the block

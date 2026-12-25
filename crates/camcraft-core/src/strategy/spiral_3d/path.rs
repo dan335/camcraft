@@ -14,7 +14,8 @@ use super::{
 };
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
-use crate::path::toolpath::{Facts, Lay, MoveRole, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Lay, MoveRole};
 use crate::strategy::StrategyError;
 use crate::strategy::ground::{Ground, guided};
 use crate::strategy::lay::{LayParams, LayReport};
@@ -45,7 +46,7 @@ pub(super) fn cut(
     (chain, solved): (&[Link], &mut [Solved]),
     params: &Spiral3dParams,
     (report, sweep): (&mut SpiralFound, &mut LayReport),
-) -> Result<(Toolpath, DVec2), StrategyError> {
+) -> Result<(RatedPath, DVec2), StrategyError> {
     let surface = Merged::of(chain)?;
     let (peak, centre) = centre(chain, solved)?;
     report.peak = peak;
@@ -167,7 +168,7 @@ pub(super) fn cut(
     report.sharp = sharp;
     report.sharpest = sharpest;
 
-    let mut out = Toolpath::new();
+    let mut out = RatedPath::new();
     let facts = Facts {
         closed: Some(false),
         lay: Some(Lay::OverPart),
@@ -178,9 +179,9 @@ pub(super) fn cut(
             continue;
         };
         // The strategy does not plan how to arrive; the linker does.
-        out.link_to(first, params.feed, facts)?;
+        out.link_to(first, Rate::CUT, facts)?;
         for &p in piece.iter().skip(1) {
-            out.feed_to(p, MoveRole::Cut, params.feed)?;
+            out.feed_to(p, MoveRole::Cut, Rate::CUT)?;
         }
         report.passes += 1;
     }

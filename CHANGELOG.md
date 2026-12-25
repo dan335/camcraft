@@ -11,7 +11,13 @@ operation is ordered or smoothed, or a layout's tabs, no longer works its
 toolpaths out again: they are kept, and only what comes after them is
 redone. Adaptive clearing is the exception for smoothing: its toolpaths keep
 clear of the stock by as much as smoothing may move them, so they are worked
-out again. Changing how the tool goes between cuts (the clearance and retract
+out again. Changing a feed, a spindle speed, a tool's flutes or how fast the
+machine moves keeps the toolpaths too, whatever the operation, but in a setup
+cut tool by tool: only the feeds are written anew and what comes after them
+redone. A later setup that starts from the one changed is kept as it was cut,
+unless the changed operation is smoothed or uses the grain direction, as its
+feeds may then move its cuts a little.
+Changing how the tool goes between cuts (the clearance and retract
 heights, or the retraction policy) only links the operation again, and so
 does changing its leads, how it enters the stock (entry, helix diameter,
 ramp angle and ramp stepdown) or the shank and holder clearances, where its

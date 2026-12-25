@@ -25,7 +25,6 @@ fn new_thread_params(offset: f64) -> ThreadParams {
         }),
         helical: true,
         to_centre: true,
-        feed: 600.0,
     }
 }
 
@@ -51,7 +50,7 @@ fn holes() -> [Round; 2] {
 }
 
 /// Each move's end, with where it starts.
-fn ends(path: &Toolpath) -> Vec<(DVec3, &Move)> {
+fn ends(path: &RatedPath) -> Vec<(DVec3, &Move<Rate>)> {
     path.steps()
         .filter_map(|(from, m)| Some((from?, m)))
         .collect()
@@ -198,7 +197,7 @@ fn hand_and_direction() {
         let (path, report) = thread(&one, &p).unwrap();
         assert_eq!(report.rising, rising);
         let say = format!("right {right_hand}, climb {climb}");
-        let cuts: Vec<(DVec3, &Move)> = ends(&path)
+        let cuts: Vec<(DVec3, &Move<Rate>)> = ends(&path)
             .into_iter()
             .filter(|(_, m)| m.role == MoveRole::Cut)
             .collect();

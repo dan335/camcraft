@@ -16,7 +16,7 @@ use camcraft_geom::topology::Body;
 
 use super::*;
 use crate::path::toolpath::MoveRole;
-use cases::{LATER, STRATEGIES, case, offered};
+use cases::{FED_ON, FEEDS, LATER, STRATEGIES, case, offered, with_feeds_read};
 
 /// The cases, which camcraft-session's tests of what is kept read too.
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
@@ -46,7 +46,7 @@ fn programs(
     let result = run_prepared_planned(
         &World::alone(job, &prepared, &bodies),
         0,
-        job.machine(job.first_machine(0)),
+        job.machine(Some(FED_ON)),
         &[],
         &control,
         &threads,
@@ -145,6 +145,18 @@ fn holds(strategy: &str) {
     assert!(
         every != base,
         "{strategy}: every setting together moves nothing"
+    );
+    // And with every feed set, each number worked out by another on: its
+    // own paths are given none of them.
+    let mut fed = with_feeds_read(job.clone(), true);
+    let before = alike(&fed, body, &format!("{strategy} with its feeds read"));
+    for (_, set) in FEEDS {
+        set(&mut fed.setups[0].operations[0]);
+    }
+    let after = alike(&fed, body, &format!("{strategy} with every feed changed"));
+    assert!(
+        before != after,
+        "{strategy}: every feed changed moves nothing"
     );
     for (name, strategies) in MOVES {
         assert!(

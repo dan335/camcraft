@@ -62,7 +62,7 @@ use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::keep_out::{KeepOut, Piece};
 use crate::cutter::tool::{Cone, Cutter, Flat, ToolError};
 use crate::path::linker::Clearance;
-use crate::path::toolpath::Move;
+use crate::path::toolpath::{FeedKind, Move};
 use crate::setup::PlacedFixture;
 use crate::strategy::reach::{PieceReach, ReachError};
 
@@ -267,13 +267,13 @@ impl Held<'_> {
     /// fixture's clearance at worst, which, and where: exactly along a
     /// straight move, and along an arc to a share of the slack
     /// ([`KeepOut::along`]); `None` where it goes in none.
-    pub fn along(&self, from: DVec3, m: &Move) -> Option<Inside> {
+    pub fn along<F: FeedKind>(&self, from: DVec3, m: &Move<F>) -> Option<Inside> {
         self.deepest(|k| k.along(from, m).deepest)
     }
 
     /// Whether the tool moved along `m`, from `from`, is shown to go inside
     /// no fixture's clearance.
-    pub fn keeps_out(&self, from: DVec3, m: &Move) -> bool {
+    pub fn keeps_out<F: FeedKind>(&self, from: DVec3, m: &Move<F>) -> bool {
         self.each.iter().all(|k| k.keeps_out(from, m))
     }
 

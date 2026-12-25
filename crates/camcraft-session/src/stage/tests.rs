@@ -649,3 +649,95 @@ fn a_model_is_keyed_by_what_it_said() {
     assert_ne!(with(Some(&a)), with(Some(&b)), "the file changed");
     assert_ne!(with(Some(&a)), with(None), "not loaded");
 }
+
+/// What the stages of the operations of setup 0 of `job`, and of its second
+/// setup, which starts from it, are kept under: each operation's target,
+/// paths and passes in turn, then the second setup's.
+fn staged(job: &Job) -> Vec<[Key; 3]> {
+    (0..2)
+        .flat_map(|setup| {
+            let keys = keys_of(job, setup);
+            (0..job.setups[setup].operations.len())
+                .map(|i| {
+                    let s = keys.stages(i).unwrap();
+                    [s.target, s.paths, s.passes]
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// A feed of an operation, and what of its tool only feeds read, reach its
+/// own passes and no key of its paths; nor any stage of a later clearing of
+/// what it left, or of a setup that starts from its (decision 0130). But
+/// where its moves are fitted, or its feeds eased by the grain, so that a
+/// feed may change what it leaves, both are reached; and the runs are read
+/// again whichever.
+#[test]
+fn a_feed_reaches_what_comes_after_only_where_it_moves_a_cut() {
+    let edits: [(&str, Edit); 5] = [
+        ("feed", |j| j.setups[0].operations[1].passes.feed += 1.0),
+        ("plunge feed", |j| {
+            j.setups[0].operations[1].linking.plunge_feed += 1.0;
+        }),
+        ("spindle speed", |j| {
+            j.setups[0].operations[1].passes.rpm = Some(1234);
+        }),
+        ("preset", |j| {
+            j.setups[0].operations[1].preset = Some("Oak".into());
+        }),
+        ("flutes", |j| {
+            j.tools.get_mut("finish-6-ball").unwrap().flutes = Some(7);
+        }),
+    ];
+    let base = || {
+        let mut j = job();
+        j.setups[1].starts_from = Some("top".into());
+        // Its own operations name other tools, so the tool's flutes are
+        // changed for the first setup's alone.
+        let other = j.tools["finish-6-ball"].clone();
+        j.tools.insert("other-ball".into(), other);
+        j.setups[1].operations[1].tool = Some("other-ball".into());
+        j
+    };
+    let places: [(&str, bool, Edit); 3] = [
+        ("neither", false, |_| {}),
+        ("fitted", true, |j| {
+            j.setups[0].operations[1].passes.smoothing = true;
+        }),
+        ("eased", true, |j| {
+            j.setups[0].operations[1].passes.use_grain = true;
+        }),
+    ];
+    for (how, places_it, set) in places {
+        let mut was = base();
+        set(&mut was);
+        let before = staged(&was);
+        for (what, edit) in edits {
+            let mut now = was.clone();
+            edit(&mut now);
+            let after = staged(&now);
+            let moved: Vec<[bool; 3]> = before
+                .iter()
+                .zip(&after)
+                .map(|(a, b)| std::array::from_fn(|k| a[k] != b[k]))
+                .collect();
+            let (no, all) = ([false; 3], [true; 3]);
+            // The clearing after it reads its material past its target.
+            let rest = if places_it { [false, true, true] } else { no };
+            let start = if places_it { all } else { no };
+            assert_eq!(
+                moved,
+                [no, [false, false, true], rest, start, start, start],
+                "{how}: {what}"
+            );
+            for setup in 0..2 {
+                assert_ne!(
+                    keys_of(&was, setup).read(),
+                    keys_of(&now, setup).read(),
+                    "{how}: {what}: setup {setup} is read again"
+                );
+            }
+        }
+    }
+}

@@ -54,7 +54,8 @@ use std::f64::consts::{PI, TAU};
 
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Facts, Lay, MoveRole, Toolpath, ToolpathError};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use crate::strategy::curve::{Curve, Piece};
 use crate::strategy::planar::levels;
 use crate::strategy::{StrategyError, check};
@@ -86,8 +87,6 @@ pub struct EngraveParams {
     pub sharp_corner: f64,
     /// The deepest a level may be below the one above, with multiple depths.
     pub stepdown: Option<f64>,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// The job's tolerance: curved stretches are cut into moves no further
     /// than half of it from them.
     pub tolerance: f64,
@@ -1066,7 +1065,6 @@ fn spliced(run: &Curve, island: &Curve, tol: f64) -> Option<Curve> {
 }
 
 fn check_params(p: &EngraveParams) -> Result<(), EngraveError> {
-    check("feed", p.feed)?;
     check("tolerance", p.tolerance)?;
     check("depth", p.depth)?;
     check("flank", p.rise)?;
@@ -1102,13 +1100,13 @@ fn check_params(p: &EngraveParams) -> Result<(), EngraveError> {
 pub fn engrave(
     shapes: &[Shape],
     p: &EngraveParams,
-) -> Result<(Toolpath, EngraveReport), EngraveError> {
+) -> Result<(RatedPath, EngraveReport), EngraveError> {
     check_params(p)?;
     if shapes.is_empty() {
         return Err(EngraveError::NothingPicked);
     }
     let mut report = EngraveReport::default();
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     for shape in shapes {
         report.shapes += 1;
         let outline = Outline::new(shape, p.reach());
@@ -1172,10 +1170,10 @@ pub fn engrave(
                             lay: Some(Lay::Other),
                             ..Facts::none()
                         };
-                        path.link_to(run.start, p.feed, facts)?;
+                        path.link_to(run.start, Rate::CUT, facts)?;
                         report.passes += 1;
                     }
-                    run.cut_into(&mut path, MoveRole::Cut, p.feed)?;
+                    run.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?;
                     cut.push(run);
                 }
             }

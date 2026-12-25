@@ -52,14 +52,18 @@ fn dish() -> TriMesh {
 }
 
 /// The grain finish of `mesh` with a 2 mm ball over `area`.
-fn finished(mesh: &TriMesh, area: &Region, p: &GrainFinishParams) -> (Toolpath, GrainFinishReport) {
+fn finished(
+    mesh: &TriMesh,
+    area: &Region,
+    p: &GrainFinishParams,
+) -> (RatedPath, GrainFinishReport) {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let seat = part.under(&ball(1.0)).unwrap();
     grain_finish(&seat, area, p).unwrap()
 }
 
 /// The cut moves of `path`, each from where it starts.
-fn cuts(path: &Toolpath) -> Vec<(DVec3, DVec3)> {
+fn cuts(path: &RatedPath) -> Vec<(DVec3, DVec3)> {
     let mut at = path.moves()[0].to;
     let mut out = Vec::new();
     for m in path.moves() {

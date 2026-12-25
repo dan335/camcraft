@@ -14,6 +14,7 @@ use camcraft_core::cutter::surfaces::PartSurfaces;
 use camcraft_core::cutter::tool::{Ball, Flat, ToolProfile};
 use camcraft_core::path::linker::{ClearanceField, LinkParams, NoPart, Unchanging, link};
 use camcraft_core::path::ordering::order_passes;
+use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::simadapt::sim_moves;
 use camcraft_core::strategy::lay::LayParams;
 use camcraft_core::strategy::parallel::{ParallelParams, parallel_finish};
@@ -24,12 +25,11 @@ use camcraft_geom::synthetic;
 use camcraft_sim::stock::{PartSurface, Stock};
 use glam::dvec2;
 
-/// Parallel passes along X, `stepover` apart, to `tolerance`, at `feed`,
+/// Parallel passes along X, `stepover` apart, to `tolerance`,
 /// broken where they would fall half a millimetre at feed.
-fn passes(stepover: f64, tolerance: f64, feed: f64) -> ParallelParams {
+fn passes(stepover: f64, tolerance: f64) -> ParallelParams {
     ParallelParams {
         angle: 0.0,
-        feed,
         lay: LayParams {
             seed: stepover,
             tolerance,
@@ -72,12 +72,12 @@ fn rough_then_finish_threading_stock_between_them() {
             stepover: 2.0,
             top: block_top,
             bottom: 0.0,
-            feed: 1500.0,
             min_ring_length: 3.0,
             ..Default::default()
         },
     )
     .unwrap();
+    let rough_raw = rough_raw.written(&FeedNumbers::all(1500.0)).unwrap();
     assert!(
         rough_report.rings > 0,
         "roughing found nothing: {rough_report:?}"
@@ -125,9 +125,10 @@ fn rough_then_finish_threading_stock_between_them() {
         &surfaces.under(&finish_tool).unwrap(),
         dvec2(-7.0, -7.0),
         dvec2(7.0, 7.0),
-        &passes(0.6, 0.02, 1800.0),
+        &passes(0.6, 0.02),
     )
     .unwrap();
+    let finish_raw = finish_raw.written(&FeedNumbers::all(1800.0)).unwrap();
     assert!(finish_report.is_clean());
 
     let (finish_ordered, _) = order_passes(&finish_raw, false, false).unwrap();
@@ -192,7 +193,6 @@ fn a_second_roughing_pass_only_targets_the_leftovers() {
         stepover: 2.5,
         top: 8.0,
         bottom: 0.0,
-        feed: 1500.0,
         min_ring_length: 3.0,
         ..Default::default()
     };
@@ -207,6 +207,7 @@ fn a_second_roughing_pass_only_targets_the_leftovers() {
         &params,
     )
     .unwrap();
+    let first = first.written(&FeedNumbers::all(1500.0)).unwrap();
     assert!(first_report.rings > 0, "the first pass must find material");
 
     let clearance = ClearanceField::new(stock.top().clone(), 4.0, 12.0).unwrap();

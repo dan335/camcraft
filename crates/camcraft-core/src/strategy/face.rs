@@ -87,7 +87,8 @@
 use std::f64::consts::PI;
 
 use crate::job::FaceDirection;
-use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use crate::strategy::planar::{PlanarReport, levels};
 use crate::strategy::{StrategyError, check};
 use glam::{DVec2, DVec3, dvec2, dvec3};
@@ -199,8 +200,6 @@ pub struct FaceParams {
     /// Whether climbing has the material on the tool's right: a clockwise
     /// spindle.
     pub clockwise: bool,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// The sides of the area the cutter goes no further than.
     pub held: Held,
 }
@@ -327,9 +326,8 @@ pub struct LevelsAsked {
 }
 
 /// The passes facing `params.area`, at each level.
-pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyError> {
+pub fn face(params: &FaceParams) -> Result<(RatedPath, PlanarReport), StrategyError> {
     check("stepover", params.stepover)?;
-    check("feed", params.feed)?;
     check("tool radius", params.radius)?;
     if let Some(d) = params.levels.stepdown {
         check("stepdown", d)?;
@@ -351,10 +349,10 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
     let lines = passes(params)?;
     if zs.is_empty() {
         report.too_shallow = 1;
-        return Ok((Toolpath::new(), report));
+        return Ok((RatedPath::new(), report));
     }
     if lines.is_empty() {
-        return Ok((Toolpath::new(), report));
+        return Ok((RatedPath::new(), report));
     }
     report.areas = 1;
     report.rings = lines.len() as u64;
@@ -370,7 +368,7 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
     let point = |along: f64, line: &Line| u * along + v * line.across;
     let both_ways = params.direction == FaceDirection::BothWays;
     let edges = edges(params, &keep, u);
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     // Both ways alternates at the end of every pass, from one level into the
     // next too, so each level starts where the one above finished, unless
     // that is on a held side and another start is not.
@@ -412,13 +410,9 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
             // Unless the pass before joined this one, the linker brings the
             // tool: onto each level, and to every pass cut one way.
             if !joined {
-                path.link_to(
-                    at(point(start, line), z),
-                    params.feed,
-                    pass_facts(params, z),
-                )?;
+                path.link_to(at(point(start, line), z), Rate::CUT, pass_facts(params, z))?;
             }
-            path.feed_to(at(point(end, line), z), MoveRole::Cut, params.feed)?;
+            path.feed_to(at(point(end, line), z), MoveRole::Cut, Rate::CUT)?;
             report.passes += 1;
             joined = next.is_some();
             let (Some(next), Some(join)) = (next, join) else {
@@ -439,7 +433,7 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
                         axis: DVec3::Z,
                         sweep,
                     };
-                    path.arc_to(onto, arc, MoveRole::Cut, params.feed)?;
+                    path.arc_to(onto, arc, MoveRole::Cut, Rate::CUT)?;
                 }
                 Some(Round::Along(turn)) => {
                     // Out of this pass along an arc, straight along the
@@ -450,20 +444,20 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
                         axis: DVec3::Z,
                         sweep,
                     };
-                    path.arc_to(at(turn.along.0, z), out, MoveRole::Cut, params.feed)?;
-                    path.feed_to(at(turn.along.1, z), MoveRole::Cut, params.feed)?;
+                    path.arc_to(at(turn.along.0, z), out, MoveRole::Cut, Rate::CUT)?;
+                    path.feed_to(at(turn.along.1, z), MoveRole::Cut, Rate::CUT)?;
                     let (centre, sweep) = turn.into;
                     let into = Arc {
                         centre: at(centre, z),
                         axis: DVec3::Z,
                         sweep,
                     };
-                    path.arc_to(onto, into, MoveRole::Cut, params.feed)?;
+                    path.arc_to(onto, into, MoveRole::Cut, Rate::CUT)?;
                 }
                 None => {
                     // Straight across, where the centre may go: along a held
                     // side a radius in from it, cutting its edge clean.
-                    path.feed_to(onto, MoveRole::Cut, params.feed)?;
+                    path.feed_to(onto, MoveRole::Cut, Rate::CUT)?;
                 }
             }
         }
@@ -473,8 +467,8 @@ pub fn face(params: &FaceParams) -> Result<(Toolpath, PlanarReport), StrategyErr
         let mut left: Vec<&Edge> = edges.iter().collect();
         while let Some((i, (from, to))) = next_edge(&left, path.end(), params) {
             left.swap_remove(i);
-            path.link_to(at(from, z), params.feed, pass_facts(params, z))?;
-            path.feed_to(at(to, z), MoveRole::Cut, params.feed)?;
+            path.link_to(at(from, z), Rate::CUT, pass_facts(params, z))?;
+            path.feed_to(at(to, z), MoveRole::Cut, Rate::CUT)?;
             report.passes += 1;
         }
     }

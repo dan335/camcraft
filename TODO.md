@@ -847,8 +847,8 @@ is reasoned from the code and wants a test or a measurement first.
     (`camcraft_session::store`) the app holds for each setup and the command
     line for each time it is run. Stage 4: the read-off is a function of its
     own, called alone on the last run where only the material, the machine's
-    motion or spindle, or the post changed. Not yet: stage 5 (narrower keys,
-    a feed change keeping the passes).
+    motion or spindle, or the post changed. Stage 5, 2026-12-24 (decision
+    0130): a changed feed keeps an operation's own paths.
 13. **A machine.** Nothing knows travel, feed or spindle limits, the tool
     changer or the table; the rapid rate is a constant in the app; fixtures
     have nowhere to live. Change: one machine a setup, read by the checks, the

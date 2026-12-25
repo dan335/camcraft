@@ -4,6 +4,7 @@
 #![allow(dead_code, clippy::unwrap_used)]
 
 use camcraft_core::job::{Coolant, SpindleDirection};
+use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::toolpath::Arc;
 use camcraft_core::path::toolpath::{Entry, Linked, MoveRole, Toolpath};
 use camcraft_core::strategy::drilling::{DrillParams, Hole, drill, hole_facts};
@@ -114,13 +115,16 @@ pub fn drilled(peck: Option<f64>) -> Toolpath {
     drilled_as(&DrillParams {
         peck,
         by_depth: None,
-        feed: 250.0,
-        retract_feed: 900.0,
     })
 }
 
 /// [`holes`] drilled as `params` says, and linked as [`drilled`] links them.
 pub fn drilled_as(params: &DrillParams) -> Toolpath {
+    let feeds = FeedNumbers {
+        plunge: 250.0,
+        retract: 900.0,
+        ..FeedNumbers::all(1000.0)
+    };
     let mut t = Toolpath::new();
     for (i, h) in holes().iter().enumerate() {
         let start = t.len();
@@ -131,7 +135,7 @@ pub fn drilled_as(params: &DrillParams) -> Toolpath {
         t.rapid_to(dvec3(h.at.x, h.at.y, h.retract())).unwrap();
         t.join_from(start, Linked::Lifted(Entry::Plunge), hole_facts(i))
             .unwrap();
-        let one = drill(&[*h], params).unwrap();
+        let one = drill(&[*h], params).unwrap().written(&feeds).unwrap();
         t.append(one.moves().get(1..).unwrap()).unwrap();
     }
     let at = t.end().unwrap();

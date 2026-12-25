@@ -87,7 +87,8 @@ use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
 use crate::cutter::tool::ToolProfile;
 use crate::job::CutDirection;
-use crate::path::toolpath::{Lay, Toolpath};
+use crate::path::rate::RatedPath;
+use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::field::{AreaGrid, level_lines};
 use crate::strategy::lay::{LayParams, LayReport, broken_steep, sweep_polyline};
@@ -123,8 +124,6 @@ const MAX_THIN: usize = 4096;
 pub struct PencilParams {
     /// Chordal tolerance, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// The least angle between the two places the tool touches, in radians,
     /// for it to be a pencil line.
     pub bitangency: f64,
@@ -150,7 +149,6 @@ impl Default for PencilParams {
     fn default() -> Self {
         Self {
             tolerance: 0.01,
-            feed: 1000.0,
             bitangency: 20f64.to_radians(),
             direction: CutDirection::BothWays,
             climb_right: true,
@@ -210,9 +208,8 @@ pub fn pencil(
     finder: &Seat<'_>,
     area: &Region,
     params: &PencilParams,
-) -> Result<(Toolpath, PencilReport), StrategyError> {
+) -> Result<(RatedPath, PencilReport), StrategyError> {
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     check("bitangency", params.bitangency)?;
     check("max_cut_step", params.max_cut_step)?;
     if params.stepovers > 0 {
@@ -220,7 +217,7 @@ pub fn pencil(
     }
     let mut report = PencilReport::default();
     let Some((lo, hi)) = area.bounds() else {
-        return Ok((Toolpath::new(), report));
+        return Ok((RatedPath::new(), report));
     };
     let theta = params.bitangency.min(std::f64::consts::PI);
 
@@ -403,7 +400,7 @@ pub fn pencil(
     params.watch.report(0.85);
 
     let both_ways = params.direction == CutDirection::BothWays;
-    let mut emit = Emit::new(params.feed);
+    let mut emit = Emit::new();
     // Every line runs over the part, where the tool rests on it. Which side
     // is higher it says only of a line it turned to have it so, and a line
     // with no lean, or cut either way, has none: it is not told.

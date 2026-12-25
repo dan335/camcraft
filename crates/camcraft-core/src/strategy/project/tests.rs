@@ -4,6 +4,7 @@ use glam::{DVec3, dvec2, dvec3};
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::surfaces::PartSurfaces;
+use crate::path::rate::Rate;
 use crate::path::toolpath::Move;
 use crate::strategy::curve::Piece;
 use crate::testing::ball;
@@ -64,7 +65,7 @@ fn cut(
     let (path, report) = project_curves(&seat, &area, curves, p).unwrap();
     let passes: Vec<Vec<DVec3>> = path
         .passes()
-        .map(|pass| pass.iter().map(|m: &Move| m.to).collect())
+        .map(|pass| pass.iter().map(|m: &Move<Rate>| m.to).collect())
         .collect();
     assert_eq!(report.passes, passes.len() as u64, "{report:?}");
     passes

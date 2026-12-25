@@ -2,15 +2,39 @@ use super::*;
 use camcraft_geom::engagement::engaged;
 use glam::dvec2;
 
+use crate::path::rate::{FeedNumbers, Speeds, feed_from_cut, mm_per_min};
+use crate::path::toolpath::Toolpath;
+
+/// The feeds the tests' paths are written at.
+const FEEDS: FeedNumbers = FeedNumbers {
+    cut: 1000.0,
+    finishing: 1000.0,
+    plunge: 300.0,
+    retract: 1000.0,
+    ramp: 500.0,
+    speeds: None,
+};
+
+/// A clearing's own path and report with its feeds written, as a run writes
+/// them: at [`FEEDS`], on a machine that may go at `speeds` where given.
+fn fed(
+    (laid, mut report): (RatedPath, AdaptiveReport),
+    speeds: Option<Speeds>,
+) -> (Toolpath, AdaptiveReport) {
+    let numbers = FeedNumbers { speeds, ..FEEDS };
+    let written = laid.written(&numbers).unwrap();
+    report.tell_feeds(&laid, &written, &numbers);
+    (written, report)
+}
+
 /// A 6 mm tool at a tenth of its width, climbing with a clockwise spindle.
 pub(super) fn params() -> AdaptiveParams {
     AdaptiveParams {
         stepdown: 6.0,
         optimal_load: 0.6,
         radial_stock: 0.0,
-        feed: 1000.0,
         feed_from_cut: false,
-        machine: None,
+        machine_moves: false,
         top: 0.0,
         bottom: -6.0,
         tolerance: 0.01,
@@ -25,8 +49,6 @@ pub(super) fn params() -> AdaptiveParams {
         slot_clearing: false,
         slot_stepdown: 2.0,
         ramp_angle: 2f64.to_radians(),
-        ramp_feed: 500.0,
-        plunge_feed: 300.0,
         ramp_stepdown: None,
         safe_distance: 2.0,
         flats: Vec::new(),
@@ -566,7 +588,8 @@ fn a_flat_face_between_levels_gets_a_level_of_its_own() {
     assert_eq!(p.flats, vec![10.5]);
     let area = rect(-20.0, -20.0, 60.0, 40.0);
     let stocks = [(dvec2(-10.0, -10.0), dvec2(50.0, 30.0), 14.0)];
-    let (path, report) = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    let (path, report) = fed(cut, None);
     assert_eq!(report.flat_levels, 1, "{report:?}");
     // Something cut at the flat level, over the top of the block.
     let over = path
@@ -602,7 +625,10 @@ fn a_fine_stepdown_cuts_the_terraces_on_a_slope() {
         p.fine_stepdown = fine;
         let area = rect(-30.0, -30.0, 30.0, 30.0);
         let stocks = [(dvec2(-20.0, -20.0), dvec2(20.0, 20.0), 10.0)];
-        adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap()
+        fed(
+            adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap(),
+            None,
+        )
     };
     // 20 deep at no more than 6 a level: levels at 5, 0, -5 and -10, evenly;
     // fine ones evenly up from each to the next, none more than 2 mm apart:
@@ -666,7 +692,8 @@ fn rough_pockets(p: &AdaptiveParams) -> (Toolpath, AdaptiveReport) {
     p.stepdown = 3.0;
     let area = rect(-10.0, -10.0, 70.0, 30.0);
     let stocks = [(dvec2(0.0, 0.0), dvec2(60.0, 20.0), 0.0)];
-    adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap()
+    let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    fed(cut, None)
 }
 
 /// Which pocket each cutting move is in, in order, each change once: 0 for the
@@ -773,7 +800,8 @@ fn rough_fine(
     p.fine_stepdown = Some(1.0);
     let area = Region::rectangle(lo - DVec2::splat(10.0), hi + DVec2::splat(10.0));
     let stocks = [(lo, hi, 0.0)];
-    adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap()
+    let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    fed(cut, p.machine_moves.then(|| router(4000.0)))
 }
 
 /// Which area each cutting move is in, by `area_of`, each change once, and
@@ -1187,7 +1215,8 @@ fn a_nearly_level_rim_just_above_a_fine_level_is_one_level() {
     assert!((p.flats[0] + 2.49).abs() < 1e-3, "{:?}", p.flats);
     let area = rect(-10.0, -10.0, 58.0, 58.0);
     let stocks = [(dvec2(0.0, 0.0), dvec2(48.0, 48.0), 0.0)];
-    let (path, report) = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    let (path, report) = fed(cut, None);
     assert_eq!(report.flat_levels, 1, "{report:?}");
     let zs = cut_levels(&path);
     let rim = p.flats[0];
@@ -1431,7 +1460,8 @@ fn rough_slope(p: &AdaptiveParams) -> (Toolpath, AdaptiveReport) {
     p.stepdown = 6.0;
     let area = rect(-30.0, -30.0, 30.0, 30.0);
     let stocks = [(dvec2(-20.0, -20.0), dvec2(20.0, 20.0), 10.0)];
-    adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap()
+    let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    fed(cut, None)
 }
 
 /// The heights of the levels a path cuts at, highest first.
@@ -1878,25 +1908,25 @@ fn an_open_slot_meets_no_more_than_its_stepdown_anywhere() {
 /// slowed so it goes down at the plunge feed.
 #[test]
 fn a_slot_is_fed_by_its_slope() {
-    let p = params();
-    let (f, plunge) = (p.feed, p.plunge_feed);
+    let (f, plunge) = (FEEDS.cut, FEEDS.plunge);
+    let slot_feed = |a: DVec3, b: DVec3| mm_per_min(Rate::found(Found::Down), (a, b), &FEEDS);
     let a = dvec3(0.0, 0.0, 0.0);
     // Level: the cutting feed.
-    assert_eq!(slot_feed(a, dvec3(10.0, 0.0, 0.0), &p), f);
+    assert_eq!(slot_feed(a, dvec3(10.0, 0.0, 0.0)), f);
     // Shallow: down at 1 in 100, a tenth of the plunge feed at the cutting
     // feed, so the cutting feed.
-    assert_eq!(slot_feed(a, dvec3(10.0, 0.0, -0.1), &p), f);
+    assert_eq!(slot_feed(a, dvec3(10.0, 0.0, -0.1)), f);
     // Steep: 1 in 1 would go down at 0.71 of the cutting feed, over the
     // plunge feed, so it goes down at the plunge feed.
     let b = dvec3(1.0, 0.0, -1.0);
-    let feed = slot_feed(a, b, &p);
+    let feed = slot_feed(a, b);
     assert!(feed < f);
     assert!(
         (feed * (1.0 / a.distance(b)) - plunge).abs() < 1e-9,
         "{feed}"
     );
     // Straight down: the plunge feed.
-    assert!((slot_feed(a, dvec3(0.0, 0.0, -1.0), &p) - plunge).abs() < 1e-9);
+    assert!((slot_feed(a, dvec3(0.0, 0.0, -1.0)) - plunge).abs() < 1e-9);
 }
 
 /// A slot gone into in a part: every move of its ramp and its lap at the
@@ -1918,7 +1948,8 @@ fn a_slots_ramp_goes_down_steeply_through_air_and_by_its_slope_in_material() {
     let stocks = [(dvec2(-10.0, -10.0), dvec2(60.0, 50.0), 0.0)];
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.0, 0.0).unwrap()).unwrap();
-    let (path, report) = adaptive_clear(&levels, &stocks, tool.base(), &p).unwrap();
+    let cut = adaptive_clear(&levels, &stocks, tool.base(), &p).unwrap();
+    let (path, report) = fed(cut, None);
     assert_eq!(report.slots, 1);
     let (mut air, mut level, mut ramps) = (0.0, 0.0, 0);
     let mut from: Option<DVec3> = None;
@@ -1935,9 +1966,9 @@ fn a_slots_ramp_goes_down_steeply_through_air_and_by_its_slope_in_material() {
         let feed = m.feed.unwrap();
         let run = a.distance(b);
         let down = (a.z - b.z).max(0.0);
-        assert!(feed <= p.feed + 1e-9, "{a} {b} at {feed}");
+        assert!(feed <= FEEDS.cut + 1e-9, "{a} {b} at {feed}");
         assert!(
-            feed * down / run <= p.plunge_feed + 1e-9,
+            feed * down / run <= FEEDS.plunge + 1e-9,
             "{a} {b} at {feed}"
         );
         if b.z > -1e-9 {
@@ -1947,7 +1978,7 @@ fn a_slots_ramp_goes_down_steeply_through_air_and_by_its_slope_in_material() {
             air += a.truncate().distance(b.truncate());
         }
         if down < 1e-12 {
-            assert_eq!(feed, p.feed, "{a} {b}");
+            assert_eq!(feed, FEEDS.cut, "{a} {b}");
             level += run;
         }
     }
@@ -2106,7 +2137,8 @@ fn a_flat_and_a_peak_a_hair_apart_are_one_level() {
         p.flats = vec![rim - 5e-4, rim];
         let area = rect(-10.0, -10.0, 58.0, 58.0);
         let stocks = [(dvec2(0.0, 0.0), dvec2(48.0, 48.0), 0.0)];
-        let (path, report) = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+        let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+        let (path, report) = fed(cut, None);
         assert_eq!(report.flat_levels, 1, "slot clearing {slot}: {report:?}");
         let zs = cut_levels(&path);
         assert!(
@@ -2302,10 +2334,11 @@ fn block_roughed(on: bool, machine: Option<Speeds>) -> (Toolpath, AdaptiveReport
     p.bottom = 0.0;
     p.stepdown = 6.0;
     p.feed_from_cut = on;
-    p.machine = machine;
+    p.machine_moves = machine.is_some();
     let area = rect(-20.0, -20.0, 60.0, 40.0);
     let stocks = [(dvec2(-10.0, -10.0), dvec2(50.0, 30.0), 14.0)];
-    adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap()
+    let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+    fed(cut, machine)
 }
 
 /// A router's speeds: 15 240 mm/min along X and Y, 7620 along Z, and the
@@ -2330,7 +2363,7 @@ fn fed_from_the_cut_only_cutting_moves_and_ways_across_change_and_only_up() {
     let limit = 4000.0;
     let (off, off_report) = block_roughed(false, Some(router(limit)));
     let (on, on_report) = block_roughed(true, Some(router(limit)));
-    let set = params().feed;
+    let set = FEEDS.cut;
     assert!(off_report.fed.is_none() && off_report.air_moves.is_empty());
     let fed = on_report.fed.unwrap();
     let named = |a: DVec3, b: DVec3| {
@@ -2466,9 +2499,15 @@ fn a_move_whose_circle_grazes_material_is_not_air() {
 fn a_move_wider_than_the_load_is_fed_slower_to_the_loads_removal() {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::tool::Flat;
-    assert_eq!(super::slower(1000.0, 0.6, 0.6), None);
-    assert_eq!(super::slower(1000.0, 0.6, 0.3), None);
-    assert!((super::slower(1000.0, 0.6, 1.2).unwrap() - 500.0).abs() < 1e-12);
+    assert!(!super::wider(0.6, 0.6));
+    assert!(!super::wider(0.6, 0.3));
+    assert!(super::wider(0.6, 1.2));
+    let twice = Rate::found(Found::Wide {
+        load: 0.6,
+        width: 1.2,
+    });
+    let ends = (DVec3::ZERO, DVec3::X);
+    assert!((mm_per_min(twice, ends, &FEEDS) - 500.0).abs() < 1e-12);
     let mut p = params();
     p.optimal_load = 0.15;
     p.tolerance = 0.05;
@@ -2479,7 +2518,8 @@ fn a_move_wider_than_the_load_is_fed_slower_to_the_loads_removal() {
     let stocks = [(dvec2(0.0, 0.0), dvec2(30.0, 20.0), 0.0)];
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.0, 0.0).unwrap()).unwrap();
-    let (path, report) = adaptive_clear(&levels, &stocks, tool.base(), &p).unwrap();
+    let cut = adaptive_clear(&levels, &stocks, tool.base(), &p).unwrap();
+    let (path, report) = fed(cut, None);
     assert!(report.slowed.moves > 0, "{:?}", report.slowed);
     let mut material = block;
     let (mut most, mut slowed) = (0.0_f64, 0);
@@ -2498,17 +2538,17 @@ fn a_move_wider_than_the_load_is_fed_slower_to_the_loads_removal() {
         let swept = Region::around_polylines(&[vec![a, b]], R, 1e-4);
         if m.role == MoveRole::Cut {
             let feed = m.feed.unwrap();
-            assert!(feed <= p.feed + 1e-9, "{a} {b} at {feed}");
-            if feed < p.feed - 1e-9 {
+            assert!(feed <= FEEDS.cut + 1e-9, "{a} {b} at {feed}");
+            if feed < FEEDS.cut - 1e-9 {
                 slowed += 1;
             }
             let here = Region::around_polylines(&[vec![a, a]], R, 1e-4);
             let fresh = material.difference(&here).unwrap();
             let width = fresh.intersection(&swept).unwrap().area() / a.distance(b);
-            let rate = width * feed / (level.load * p.feed);
+            let rate = width * feed / (level.load * FEEDS.cut);
             most = most.max(rate);
             assert!(
-                width * feed <= (level.load + 2.0 * level.swept_arc) * p.feed + 1e-9,
+                width * feed <= (level.load + 2.0 * level.swept_arc) * FEEDS.cut + 1e-9,
                 "{a} {b}: {width} mm wide at {feed}"
             );
         }
@@ -2873,12 +2913,13 @@ fn no_move_fed_as_air_comes_near_the_stock() {
             p.bottom = 0.0;
             p.stepdown = 6.0;
             p.feed_from_cut = true;
-            p.machine = Some(router(4000.0));
+            p.machine_moves = true;
             p.smoothing = smoothing;
             p.stay_down_clearance = clearance;
             let area = rect(-20.0, -20.0, 60.0, 40.0);
             let stocks = vec![(dvec2(-10.0, -10.0), dvec2(50.0, 30.0), 14.0)];
-            let (path, _) = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+            let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
+            let (path, _) = fed(cut, Some(router(4000.0)));
             cases.push(Case {
                 name: if clearance > 0.0 {
                     "a block in the stock, the ways kept off it"
@@ -2886,7 +2927,7 @@ fn no_move_fed_as_air_comes_near_the_stock() {
                     "a block in the stock"
                 },
                 path,
-                set: p.feed,
+                set: FEEDS.cut,
                 blocks: stocks,
                 smoothing,
                 may_have_none: smoothing.is_some() && clearance == 0.0,
@@ -2905,7 +2946,7 @@ fn no_move_fed_as_air_comes_near_the_stock() {
             let (lo, hi) = (dvec2(0.0, 0.0), dvec2(60.0, 32.0));
             let mut p = params();
             p.feed_from_cut = true;
-            p.machine = Some(router(4000.0));
+            p.machine_moves = true;
             p.smoothing = smoothing;
             p.helix_radius = 4.5;
             let (path, report) = rough_fine(&mesh, lo, hi, &p);
@@ -2914,7 +2955,7 @@ fn no_move_fed_as_air_comes_near_the_stock() {
             cases.push(Case {
                 name: "two drafted pockets",
                 path,
-                set: p.feed,
+                set: FEEDS.cut,
                 blocks: vec![(lo, hi, 0.0)],
                 smoothing,
                 may_have_none: false,
@@ -2932,14 +2973,14 @@ fn no_move_fed_as_air_comes_near_the_stock() {
             });
             let mut p = params();
             p.feed_from_cut = true;
-            p.machine = Some(router(4000.0));
+            p.machine_moves = true;
             p.smoothing = smoothing;
             p.stay_down_clearance = 1.0;
             let (path, _) = rough_fine(&mesh, lo, hi, &p);
             cases.push(Case {
                 name: "a round boss",
                 path,
-                set: p.feed,
+                set: FEEDS.cut,
                 blocks: vec![(lo, hi, 0.0)],
                 smoothing,
                 may_have_none: false,

@@ -4,7 +4,6 @@
 use super::*;
 use crate::job::{HeightsUsed, LeadSizes, MachineSpeeds, Outline, Own, Pecks};
 use crate::strategy::StrategyError;
-use crate::strategy::adaptive::Speeds;
 
 /// Pocket clearing of the material as it stands, a level each stepdown and, with
 /// flat areas, one on each flat face, within the sweep and `limit`, dropping rings
@@ -25,7 +24,6 @@ pub(super) fn pocket_clearing_paths(
         // Checked with the job: it always has one.
         stepdown: work.resolved.passes.stepdown.unwrap_or(f64::NAN),
         stepover: work.resolved.passes.stepover,
-        feed: work.resolved.feeds.feed,
         top,
         bottom,
         min_ring_length,
@@ -161,7 +159,7 @@ pub(super) fn adaptive_paths(
         tell_adaptive(&params, &report, warnings);
         return Ok((path, report.passes, StrategyDetail::Adaptive(report)));
     }
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = AdaptiveReport::default();
     group_by_group(work.blocks, &groups, &mut path, |k, path| {
         let Some(g) = groups.get(k) else {
@@ -215,12 +213,8 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
     AdaptiveParams {
         optimal_load: r.passes.stepover,
         radial_stock: r.passes.stock_to_leave.radial,
-        feed: r.feeds.feed,
         feed_from_cut,
-        machine: machine.map(|m| Speeds {
-            top: m.top,
-            limit: m.limit,
-        }),
+        machine_moves: machine.is_some(),
         smoothing: r.passes.smoothing,
         tolerance: work.job.tolerance,
         climb_right: r.tool.clockwise,
@@ -234,8 +228,6 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
         slot_clearing,
         slot_stepdown: linking.slot_ramp_stepdown,
         ramp_angle: linking.ramp_angle.to_radians(),
-        ramp_feed: r.feeds.ramp,
-        plunge_feed: r.feeds.plunge,
         ramp_stepdown: Some(linking.ramp_stepdown),
         safe_distance: linking.safe_distance,
         min_cutting_radius,
@@ -251,7 +243,7 @@ fn adaptive_params(work: &Work<'_>, shared: &AdaptiveShared) -> AdaptiveParams {
 /// What it could reach and left, level by level with its place and why, is
 /// the checks' to tell (CC248), as is a guard that changed its path (CC247).
 fn tell_adaptive(params: &AdaptiveParams, report: &AdaptiveReport, warnings: &mut Vec<String>) {
-    if params.feed_from_cut && params.machine.is_none() {
+    if params.feed_from_cut && !params.machine_moves {
         warnings.push(
             "Feed from the cut is on, but there is no machine, or the machine does not say how \
              it moves, so every feed is used as set. Give the machine its top speeds to feed \
@@ -297,7 +289,7 @@ pub(super) fn adaptive_2d_paths(
     let base = adaptive_params(work, &asked.shared);
     let stepdown = work.resolved.passes.stepdown;
     let mut too_shallow = 0;
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = AdaptiveReport::default();
     let cutter = *work.tool.base();
     // Where the setup's fixtures keep its tool out, at each level: an island
@@ -403,7 +395,6 @@ pub(super) fn planar_paths(
     let params = PlanarParams {
         stepdown: work.resolved.passes.stepdown,
         stepover: work.resolved.passes.stepover,
-        feed: work.resolved.feeds.feed,
         arc: work.job.tolerance * 0.5,
         radius: work.tool.cutter_radius(),
         kept_on_right: work.kept_on_right(),
@@ -419,14 +410,12 @@ pub(super) fn planar_paths(
         spiral: (matches!(r.own, Own::Profile { .. }) && r.linking.entry == Some(Entry::Ramp))
             .then(|| Spiral {
                 angle: work.resolved.linking.ramp_angle.to_radians(),
-                feed: work.resolved.feeds.ramp,
                 most: Some(work.resolved.linking.ramp_stepdown),
                 above: work.resolved.linking.safe_distance,
             }),
         finishing: work.resolved.passes.finishing.map(|f| WallFinish {
             passes: f.passes,
             stepover: f.stepover,
-            feed: f.feed,
             repeat: f.repeat,
         }),
         // A profile's walls, not a pocket's: a pocket is cleared.
@@ -434,7 +423,7 @@ pub(super) fn planar_paths(
             .then(|| work.walls())
             .flatten(),
     };
-    let (path, report, detail): (Toolpath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
+    let (path, report, detail): (RatedPath, PlanarReport, fn(PlanarReport) -> StrategyDetail) =
         match r.own {
             Own::Profile { side, .. } => {
                 let (path, report) = profile(areas, side, &params).map_err(in_op(name))?;
@@ -537,7 +526,6 @@ pub(super) fn face_paths(
             },
             direction,
             clockwise: r.tool.clockwise,
-            feed: r.feeds.feed,
             held: Held::of(&padding),
         })
     };
@@ -560,7 +548,7 @@ pub(super) fn face_paths(
             })
             .collect::<Result<_, _>>()?
     };
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = PlanarReport::default();
     let mut left: Vec<&FaceParams> = faced.iter().collect();
     let mut shallow = Vec::new();
@@ -613,8 +601,8 @@ fn apart_from((lo, hi): (DVec2, DVec2), p: DVec2) -> f64 {
 pub(super) fn group_by_group(
     blocks: &[(DVec2, DVec2, f64)],
     groups: &[Vec<usize>],
-    path: &mut Toolpath,
-    mut each: impl FnMut(usize, &mut Toolpath) -> Result<(), RunError>,
+    path: &mut RatedPath,
+    mut each: impl FnMut(usize, &mut RatedPath) -> Result<(), RunError>,
 ) -> Result<(), RunError> {
     let mut left: Vec<usize> = (0..groups.len()).collect();
     while !left.is_empty() {
@@ -821,7 +809,7 @@ pub(super) fn drill_paths(
         )));
     };
     let width = r.tool.diameter;
-    let params = drill_params(pecks, r);
+    let params = drill_params(pecks);
     let by_depth = params.by_depth;
     // How deep each is drilled: a spot's depth, or past a hole through.
     let spot_depth = match spot {
@@ -893,26 +881,21 @@ pub(super) fn drill_paths(
         peck: peck_given,
         peck_by_depth: by_depth.is_some(),
         dwell,
-        feed: params.feed,
+        // Told once the feeds are written.
+        feed: 0.0,
     };
     let count = report.holes.len() as u64;
     Ok((path, count, StrategyDetail::Drill(report)))
 }
 
-/// How a drilling that resolved to `r` drills each hole, pecking as `pecks`
-/// says.
-fn drill_params(pecks: Pecks, r: &Resolved) -> DrillParams {
+/// How a drilling drills each hole, pecking as `pecks` says.
+fn drill_params(pecks: Pecks) -> DrillParams {
     let (peck, by_depth) = match pecks {
         Pecks::Off => (None, None),
         Pecks::Each(p) => (Some(p), None),
         Pecks::ByDepth { peck, diameter } => (Some(peck), Some(diameter)),
     };
-    DrillParams {
-        peck,
-        by_depth,
-        feed: r.feeds.plunge,
-        retract_feed: r.feeds.retract,
-    }
+    DrillParams { peck, by_depth }
 }
 
 /// `ordered`, a drilling's holes as its report `detail` gives them, each
@@ -951,7 +934,11 @@ pub(super) fn drilled_from_the_stock(
     if !raised {
         return Ok(None);
     }
-    let params = drill_params(pecks, work.resolved);
+    let params = drill_params(pecks);
+    let feeds = DrillFeeds {
+        down: work.resolved.feeds.plunge,
+        out: work.resolved.feeds.retract,
+    };
     let name = work.name;
     let mut out = Toolpath::new();
     for pass in ordered.pass_list() {
@@ -965,7 +952,7 @@ pub(super) fn drilled_from_the_stock(
             });
         match hole {
             Some((i, h)) => {
-                drill_hole(&mut out, i, h, params.pecks(h), &params).map_err(in_op(name))?;
+                drill_hole(&mut out, i, h, params.pecks(h), feeds).map_err(in_op(name))?;
             }
             None => out.append_pass(pass)?,
         }

@@ -14,6 +14,7 @@ pub mod held;
 pub mod linker;
 pub mod motion;
 pub mod ordering;
+pub mod rate;
 pub mod simadapt;
 pub mod tabs;
 pub mod tangent;

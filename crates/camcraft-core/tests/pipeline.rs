@@ -12,18 +12,18 @@ use camcraft_core::cutter::dropcutter::DropCutter;
 use camcraft_core::cutter::surfaces::PartSurfaces;
 use camcraft_core::cutter::tool::{Ball, ToolProfile};
 use camcraft_core::path::linker::{Air, ClearancePlane, LinkParams, NoPart, link};
+use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::strategy::lay::LayParams;
 use camcraft_core::strategy::parallel::{ParallelParams, parallel_finish};
 use camcraft_geom::synthetic;
 use glam::dvec2;
 
-/// Parallel passes along X, `stepover` apart, to `tolerance`, at `feed`,
+/// Parallel passes along X, `stepover` apart, to `tolerance`,
 /// broken where they would fall half a millimetre at feed.
-fn passes(stepover: f64, tolerance: f64, feed: f64) -> ParallelParams {
+fn passes(stepover: f64, tolerance: f64) -> ParallelParams {
     ParallelParams {
         angle: 0.0,
-        feed,
         lay: LayParams {
             seed: stepover,
             tolerance,
@@ -48,7 +48,7 @@ fn a_sphere_becomes_a_machinable_path() {
     let stock = Allowance::isotropic(0.2).unwrap();
     let tool = EffectiveTool::new(&Ball::new(2.0).unwrap(), stock).unwrap();
 
-    let sweep = passes(0.8, 0.01, 1200.0);
+    let sweep = passes(0.8, 0.01);
     let (raw, strategy) = parallel_finish(
         &surfaces.under(&tool).unwrap(),
         dvec2(-6.0, -6.0),
@@ -56,6 +56,7 @@ fn a_sphere_becomes_a_machinable_path() {
         &sweep,
     )
     .unwrap();
+    let raw = raw.written(&FeedNumbers::all(1200.0)).unwrap();
 
     assert!(strategy.is_clean(), "refinement was limited: {strategy:?}");
     assert!(strategy.passes > 5, "expected several passes");
@@ -113,9 +114,10 @@ fn no_traverse_passes_below_clearance() {
         &surfaces.under(&tool).unwrap(),
         dvec2(-7.0, -7.0),
         dvec2(7.0, 7.0),
-        &passes(1.2, 0.01, 1000.0),
+        &passes(1.2, 0.01),
     )
     .unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
 
     let plane = ClearancePlane::new(CLEARANCE).unwrap();
     let (path, _) = link(
@@ -168,9 +170,10 @@ fn a_flat_plate_gives_a_flat_path() {
         &surfaces.under(&tool).unwrap(),
         dvec2(-10.0, -10.0),
         dvec2(10.0, 10.0),
-        &passes(2.0, 0.01, 1000.0),
+        &passes(2.0, 0.01),
     )
     .unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     assert!(report.is_clean());
 
     let plane = ClearancePlane::new(CLEARANCE).unwrap();

@@ -267,8 +267,9 @@ operations from the last.
 
 ## Not done here
 
-- **Feeds written last** (stage 5): a changed feed still makes an
-  operation's paths again.
+- **Feeds written last** (stage 5): since done, by
+  [0130](0130-feeds-written-after-the-paths.md): a changed feed first reaches
+  an operation's passes.
 - The fields behind the world's questions, which two other branches are
   rebuilding.
 - A setup cut tool by tool has no stage keys: its operations are worked out

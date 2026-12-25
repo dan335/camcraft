@@ -3,7 +3,7 @@ use glam::dvec3;
 
 #[test]
 fn rejects_non_finite_targets() {
-    let mut t = Toolpath::new();
+    let mut t = Toolpath::<f64>::new();
     assert!(matches!(
         t.rapid_to(dvec3(f64::NAN, 0.0, 0.0)),
         Err(ToolpathError::NonFiniteTarget(_))

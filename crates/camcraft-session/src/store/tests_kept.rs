@@ -26,12 +26,15 @@ use camcraft_geom::topology::Body;
 use super::*;
 use crate::{Model, Models, Ran, run_setup_watched, stage};
 
+mod feeds;
+
 /// The cases, the very ones camcraft-core's test of the views runs.
+#[allow(dead_code)] // Each reader of it reads its own part.
 mod cases {
     use camcraft_core as cc;
     include!("../../../camcraft-core/src/run/views_cases.rs");
 }
-use cases::{LATER, STRATEGIES, case, offered};
+use cases::{FED_ON, LATER, STRATEGIES, case, offered};
 
 /// `body` as a model the job makes, loaded from no file.
 fn model_of(body: Body) -> Model {
@@ -50,13 +53,18 @@ fn model_of(body: Body) -> Model {
     }
 }
 
-/// Setup 0 of `job` run for no machine with `models`, as `plans` say.
+/// The machine a case is run for: the one it is fed on, or none.
+fn machine(job: &Job) -> Option<&str> {
+    job.machines.contains_key(FED_ON).then_some(FED_ON)
+}
+
+/// Setup 0 of `job` run for its machine with `models`, as `plans` say.
 fn run(job: &Job, models: &Models<'_>, plans: &[Plan]) -> Ran {
     let control = camcraft_core::control::Control::new(job.setups[0].operations.len());
     run_setup_watched(
         job,
         0,
-        None,
+        machine(job),
         models,
         plans,
         crate::LaidOut::Nothing,
@@ -85,7 +93,7 @@ fn kept(
     models: &Models<'_>,
 ) -> (&'static str, Made, Vec<String>) {
     let now = |m: Option<&str>| stage::keys(job, 0, m, models, &[]).map(Arc::new);
-    let plans = store.plans(job.setups[0].operations.len(), None, None, &now);
+    let plans = store.plans(job.setups[0].operations.len(), machine(job), None, &now);
     let ran = run(job, models, &plans);
     store.keep(&Arc::new(ran.keys.clone()), &ran.result);
     let plan = match plans.first() {
