@@ -274,27 +274,17 @@ Decision 0129 has the design.
   Y6.995, at Z5 and at Z4), seen on an early build of the exact stock. The move
   is a side of a triangle 0.058 mm round that ends where it began. Look whether
   it is still there and, if so, whether the slower feed is right.
-- **Adaptive: three measurements decision 0129 waits for.** Their scripts are
-  written and have not run on the finished build; they are in the trial's
-  scratch folder, `b2/`, on the owner's PC. `c.ps1` builds a copy that prints
-  what they need and runs the eleven jobs.
-  - How many bites the scorecard judges short, and the largest of them
-    (`c.ps1`).
-  - What each short bite told over half the limit truly takes, counted from the
-    posted program alone (`exact_bites.py`), and the gentle circle's one cut at
-    1.08 of the limit read on finer cells (`c.ps1`). An earlier build's read
-    0.96 on cells of 0.011 mm.
-  - How near the stock a move fed as air comes, read on finer points
-    (`finer.py`, which changes the test `no_move_fed_as_air_comes_near_the_stock`).
 - **CC248: a crumb or a strip.** What is left is told where it is wider than
   the job's tolerance, however little of it there is. The full-width pocket is
-  told of two pieces, on Z5 and Z4 at X-8.939 Y3.918, each 0.11 mm wide at its
-  widest and under 0.05 mm² together. To tell a crumb from a strip as wide,
-  the rule would have to ask how long a piece is too, by its area over its
-  width, or how much it holds. Decide which, and from what size it is worth
-  telling.
-- CC115, and the log's line on what adaptive clearing left, can still say
-  0.0 mm² where a little is left; CC248 and the scorecard no longer do.
+  told of a post at X-8.939 Y3.918 that stands through Z5 and Z4: 0.017 mm² in
+  area, 0.18 by 0.17 mm, 0.11 mm at its widest, and 0.1 mm³ in all. To tell a
+  crumb like that from a strip as wide, the rule would have to ask how long a
+  piece is too, by its area over its width, 0.15 mm for the post, or how much
+  it holds. Decide which, and from what size it is worth telling.
+- **The air test on finer points.** `no_move_fed_as_air_comes_near_the_stock`
+  reads the stock at points 0.01 mm apart. A copy that reads 0.001 mm apart
+  near the tool passed (decision 0129, point 8); it could take the test's
+  place.
 
 ## Found 2026-12-19 with tabs on the layout, for later
 

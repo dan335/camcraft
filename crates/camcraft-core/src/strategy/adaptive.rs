@@ -367,7 +367,7 @@ impl LeftWhy {
 pub struct Leftover {
     /// The level, in millimetres.
     pub z: f64,
-    /// How much, in square millimetres.
+    /// How much, in square millimetres, of the stock as it stands.
     pub area: f64,
     /// How much, near enough, in cubic millimetres: the area times how far
     /// the level is below the next level up, or the top.

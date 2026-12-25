@@ -903,6 +903,56 @@ fn a_crumb_no_way_round_bites_is_left_once_and_told() {
     assert!((left.width - side).abs() < p.tolerance, "{left:?}");
 }
 
+/// What is left is told by how much stands, not by what of it is worth a pass:
+/// a post three passes leave between them, hardly wider than what is worth
+/// one, is told within a twentieth of its area as counted from the three
+/// alone; and of two crumbs a film joins, each has its share, the film told once.
+#[test]
+fn what_is_left_is_told_by_the_stock_that_stands() {
+    let p = LevelParams::new(&params(), R);
+    let allowed = rect(-20.0, -20.0, 20.0, 20.0);
+    let told = |stock: &Region| {
+        let mut c = clearing(&allowed, stock, &p);
+        c.tell_left(None, None).unwrap();
+        let area: f64 = c.leftovers.iter().map(|l| l.area).sum();
+        assert!((area - c.left).abs() < 1e-12, "{:?}", c.leftovers);
+        area
+    };
+    // The post: the passes come to `half` of its middle, from three sides.
+    let half = 1.1 * (p.sliver + p.coarse);
+    let passes =
+        [0.0, 1.0, 2.0].map(|k| DVec2::from_angle(k * std::f64::consts::TAU / 3.0) * (R + half));
+    let post = passes.iter().fold(rect(-0.5, -0.5, 0.5, 0.5), |left, &c| {
+        left.difference(&Region::new(vec![disc(c, R, 1e-5).unwrap()]))
+            .unwrap()
+    });
+    let post = post.pieces().into_iter().find(|q| q.contains(DVec2::ZERO));
+    let post = post.unwrap();
+    // Counted at points, those beyond the tips of the post left out.
+    let (pitch, n) = (half / 100.0, 400);
+    let tip = post.rings()[0].points().iter().map(|q| q.length());
+    let tip = tip.fold(0.0, f64::max);
+    let stands = |i: i32, j: i32| {
+        let q = dvec2(f64::from(i), f64::from(j)) * pitch;
+        q.length() <= tip && passes.iter().all(|c| c.distance(q) > R)
+    };
+    let count = (-n..=n).flat_map(|i| (-n..=n).map(move |j| (i, j)));
+    let count = count.filter(|&(i, j)| stands(i, j)).map(|_| 1.0);
+    let area = count.sum::<f64>() * pitch * pitch;
+    let found = told(&post);
+    assert!((found - area).abs() < 0.05 * area, "{found} of {area}");
+
+    let side = 4.0 * (p.sliver + p.coarse);
+    let film = rect(0.0, 0.0, 5.0, p.sliver);
+    let two = rect(0.0, 0.0, side, side)
+        .union(&rect(5.0, 0.0, 5.0 + side, side))
+        .and_then(|two| two.union(&film))
+        .unwrap();
+    assert_eq!(two.pieces().len(), 1);
+    let (found, area) = (told(&two), two.area());
+    assert!((found - area).abs() < 0.05 * area, "{found} of {area}");
+}
+
 /// What is left in a sharp corner of the tool's room, a crescent about where
 /// the tool stands in the corner, is met whole by any move into the corner, far
 /// wider than the load is let be: it is left, and told as left for that. With a

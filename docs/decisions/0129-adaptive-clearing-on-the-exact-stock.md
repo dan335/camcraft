@@ -73,7 +73,11 @@ changing it makes them again
 A test, `no_move_fed_as_air_comes_near_the_stock`, finds no stock within the
 tool's radius of such a move on three made-up shapes, smoothed and not. It reads
 the stock at points 0.01 mm apart, which can put it up to 0.014 mm further off
-than it is. The reading on finer points is not done.
+than it is. Read once more by a changed copy of the test, on points 0.001 mm
+apart wherever stock was found that near, the nearest stock stood 0.0068 mm
+outside the tool's radius with no smoothing and 0.17 mm outside with it. Taking
+each point to be as much nearer as the spacing allows, none is inside it.
+Stock narrower than 0.01 mm could still go unseen.
 
 **9. Each slab is worked out once.** Its first pass used to depend on where the
 slab above ended, so slabs were worked side by side and many of them then
@@ -83,7 +87,10 @@ left corner.
 **10. What is left is told with the reason for each piece.** CC248 told one
 reason for a whole level. It now tells, for each reason, how much was left: no
 pass along it took any, taking it would go over the load limit, or no
-room was found to go down to it.
+room was found to go down to it. Which pieces are told goes by what is wider
+than the job's tolerance, but how much is of the stock as it stands: the area
+used to be of the piece less half the tolerance all round, 0.00014 mm² for a
+post of 0.017. Where two such pieces are of the same stock, each has its share.
 
 **11. The scorecard judges a short bite by what it can prove.** It reads a
 simulated stock made of cells, and called a bite over the limit when its last
@@ -123,21 +130,24 @@ Eleven jobs, before and after: the bowl is a 380 mm bowl roughed with a 6 mm
 tool, and the rest are the held jobs and the made-up parts of
 [decision 0066](0066-adaptive-clearing-without-hacks.md). Times are the
 roughing's time on the machine as the run counts it. "Of limit" is the largest
-cut as a share of the most a cut may be.
+cut as a share of the most a cut may be. "Left now" is the area CC248 tells,
+summed over the levels, of the stock as it stands. The build before told the
+area of each piece less half the job's tolerance all round, so its figures are
+not set beside these.
 
-| Job | Time, s | Lifts | Largest cut, of limit | Counted over | Left, mm² |
+| Job | Time, s | Lifts | Largest cut, of limit | Counted over | Left now, mm² |
 |---|---|---|---|---|---|
-| bowl | 8834.4 → 8884.0 | 129 → 133 | 0.56 → 0.52 | 0 → 0 | 0.0 → 0.0 |
-| dish | 143.0 → 144.3 | 5 → 4 | 0.59 → 0.53 | 0 → 0 | 0.0 → 0.0 |
-| ops-3d | 186.5 → 184.9 | 7 → 7 | 0.60 → 0.49 | 0 → 0 | 75.2 → 75.1 |
-| slotted plate | 243.6 → 246.4 | 4 → 4 | 0.92 → 0.95 | 0 → 0 | 0.0 → 0.0 |
-| light pocket | 601.0 → 595.4 | 4 → 2 | 1.90 → 0.49 | 1 → 0 | 0.0 → 1.7 |
-| pocket at a 0.6 mm load | 160.2 → 153.2 | 2 → 2 | 0.44 → 0.44 | 0 → 0 | 0.0 → 0.0 |
-| narrow channel | 73.9 → 74.4 | 3 → 3 | 0.49 → 0.62 | 0 → 0 | 0.0 → 0.0 |
-| level of many posts | 658.6 → 688.5 | 2 → 3 | 0.61 → 0.62 | 0 → 0 | 0.0 → 0.0 |
-| gentle circle | 266.0 → 261.1 | 1 → 2 | 1.08 → 1.08 | 2 → 1 | 0.0 → 0.0 |
-| free ring | 7.2 → 7.2 | 1 → 1 | 1.05 → 0.85 | 2 → 0 | 0.1 → 0.0 |
-| full-width pocket | 38.2 → 37.5 | 4 → 2 | 0.84 → 0.84 | 0 → 0 | 0.0 → 0.0 |
+| bowl | 8834.4 → 8884.0 | 129 → 133 | 0.56 → 0.52 | 0 → 0 | 0 |
+| dish | 143.0 → 144.3 | 5 → 4 | 0.59 → 0.53 | 0 → 0 | 0 |
+| ops-3d | 186.5 → 184.9 | 7 → 7 | 0.60 → 0.49 | 0 → 0 | 77.3 |
+| slotted plate | 243.6 → 246.4 | 4 → 4 | 0.92 → 0.95 | 0 → 0 | 0 |
+| light pocket | 601.0 → 595.4 | 4 → 2 | 1.90 → 0.49 | 1 → 0 | 5.7 |
+| pocket at a 0.6 mm load | 160.2 → 153.2 | 2 → 2 | 0.44 → 0.44 | 0 → 0 | 0 |
+| narrow channel | 73.9 → 74.4 | 3 → 3 | 0.49 → 0.62 | 0 → 0 | 0 |
+| level of many posts | 658.6 → 688.5 | 2 → 3 | 0.61 → 0.62 | 0 → 0 | 0.4 |
+| gentle circle | 266.0 → 261.1 | 1 → 2 | 1.08 → 1.08 | 2 → 1 | 0 |
+| free ring | 7.2 → 7.2 | 1 → 1 | 1.05 → 0.85 | 2 → 0 | 0.1 |
+| full-width pocket | 38.2 → 37.5 | 4 → 2 | 0.84 → 0.84 | 0 → 0 | 0.034 |
 
 The time is the same on average (0.998 of what it was); the level of many
 posts is the slowest against it, by 4.5 %.
@@ -146,9 +156,20 @@ posts is the slowest against it, by 4.5 %.
   on the gentle circle**, at 1.08 of the limit, where it counted two before. On
   the bowl and the light pocket it reads the stock more coarsely than their
   loads ask, and finds none over. The light pocket's one cut at 1.9 times the
-  limit is gone. A short bite is judged from below (point 11), so one that is
-  over can be counted as within: how many cuts that covers, and whether any
-  of them or the gentle circle's one is truly over, is not yet measured.
+  limit is gone.
+- **The gentle circle's one is not over.** It was read on cells of 0.071 mm.
+  On cells of 0.043, 0.021 and 0.011 mm the largest cut of the job reads
+  0.98, 0.97 and 0.96 of the limit and none is over. Counted from the posted
+  program alone, on points 0.002 mm apart, the cut that read 1.08 takes 0.98
+  of the limit, and the most any one of its three moves takes is 0.99.
+- **No short bite was found over the limit.** A short bite is judged from below
+  (point 11), so one that is over can be counted as within. That covers 3,178
+  of the 138,358 bites of the eleven jobs. The 38 told at more than half the
+  limit, 36 on the gentle circle and 2 on the slotted plate, were counted from
+  the posted program in the same way: the largest takes 0.90 of the limit, on
+  the slotted plate, and the largest on the gentle circle 0.73. The other
+  3,140 were not counted. Read by the scorecard with nothing allowed for its
+  cells, the largest of them is 0.76 of the limit, on the bowl.
 - **Two tests show that a cut is held to the limit**, each seen to fail with
   the limit it is for taken out or loosened:
   - A small way, along what is left between passes, is asked before it is cut
@@ -182,7 +203,7 @@ why the times without it differ so; it was not timed again on a quiet one.
   to the next are then longer than staying down allows.
 - In a sharp corner of where the tool may be, a thin crescent of stock can
   stand round the tool. Every move into the corner meets all of it at once, over
-  the limit, so it is left and told (the light pocket, 1.7 mm² in all). It
+  the limit, so it is left and told (the light pocket, 5.7 mm² in all). It
   used to be cut by one move at 1.9 times the limit.
 - Among many posts the passes change lanes more often, and the busy level takes
   longer to cut.

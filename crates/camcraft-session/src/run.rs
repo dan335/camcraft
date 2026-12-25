@@ -929,7 +929,7 @@ fn adaptive_line(op: &OperationResult) -> Option<String> {
         None => String::new(),
     };
     Some(format!(
-        "{}: adaptive's guards: {}; left {:.1} mm2, {:.1} mm3 it could reach; the most a \
+        "{}: adaptive's guards: {}; left {}, {} it could reach; the most a \
          step took on {:.2} of the target, {:.2} of the limit{slowed}",
         op.name,
         if hit.is_empty() {
@@ -937,8 +937,8 @@ fn adaptive_line(op: &OperationResult) -> Option<String> {
         } else {
             hit.join(", ")
         },
-        r.left_mm2,
-        r.left_mm3,
+        camcraft_core::say::Lengths::MM.some_area(r.left_mm2, 1),
+        camcraft_core::say::Lengths::MM.some_volume(r.left_mm3, 1),
         share(g.largest, g.target),
         share(g.largest, g.limit),
     ))
