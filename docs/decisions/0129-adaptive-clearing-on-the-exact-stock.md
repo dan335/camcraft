@@ -70,6 +70,10 @@ arcs fitted after the pass is made, and the rounding of the coarsest post. So
 the paths of the two adaptive clearings depend on the smoothing tolerance, and
 changing it makes them again
 ([decision 0127](0127-everything-costly-is-kept-by-what-it-is-made-from.md)).
+A test, `no_move_fed_as_air_comes_near_the_stock`, finds no stock within the
+tool's radius of such a move on three made-up shapes, smoothed and not. It reads
+the stock at points 0.01 mm apart, which can put it up to 0.014 mm further off
+than it is. The reading on finer points is not done.
 
 **9. Each slab is worked out once.** Its first pass used to depend on where the
 slab above ended, so slabs were worked side by side and many of them then
@@ -138,14 +142,15 @@ cut as a share of the most a cut may be.
 The time is the same on average (0.998 of what it was); the level of many
 posts is the slowest against it, by 4.5 %.
 
-- **No move is over the limit on any of the eleven.** The one counted on the
-  gentle circle is the count's own error: a cut is read from cells, and this
-  one bites too short a way to be read closely. On finer cells, 0.011 mm, it is
-  0.96 of the limit. Before, the light pocket's was over, by 1.9 times. The four
-  counted before on the gentle circle and the free ring, at 1.05 to 1.08, were
-  not read again on finer cells.
-- **Two tests hold a cut to the limit**, and each was seen to fail with the
-  limit it is for taken out:
+- **The scorecard counts no move over the limit on ten of the eleven, and one
+  on the gentle circle**, at 1.08 of the limit, where it counted two before. On
+  the bowl and the light pocket it reads the stock more coarsely than their
+  loads ask, and finds none over. The light pocket's one cut at 1.9 times the
+  limit is gone. A short bite is judged from below (point 11), so one that is
+  over can be counted as within: how many cuts that covers, and whether any
+  of them or the gentle circle's one is truly over, is not yet measured.
+- **What holds a cut to the limit is two tests**, each seen to fail with the
+  limit it is for taken out or loosened:
   - A small way, along what is left between passes, is asked before it is cut
     (`within_limit_along`): `a_crescent_in_a_corner_is_left_for_the_limit_and_told_so`.
     With every way let through it fails with

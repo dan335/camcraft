@@ -67,8 +67,10 @@ since, and reads each cut from that. It used to redraw the outline of what is
 left after every pass, which was most of its work and moved the outline a
 little each time. What changes in the toolpath:
 
-- No cut went over the load limit on any of the eleven jobs it was measured
-  on. One did before, by 1.9 times.
+- One cut that took 1.9 times the load limit is gone. On ten of the eleven
+  jobs it was measured on no cut is counted over the limit now, and on the
+  other one is, by 8 %, where two were before. Very short cuts are not yet
+  measured closely.
 - A lifted tool comes down only where no stock stands under it. Before, it
   could come straight down into stock it had stepped into.
 - A pass starts where the tool touches the stock and ends with its last cut.
