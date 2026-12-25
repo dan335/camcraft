@@ -239,16 +239,36 @@ build that has it already pays nothing more.
   `freeform_panel`'s plane face is filled straight across, 29 mm off its
   edges. The kernel names it lenient and camcraft refuses it.
 - **Fine tolerances on large rounds** (tangency-labs/solidcraft#34645): the
-  planner's bounds stop `bowl_01`'s revolved face at 0.0153 mm when 0.0025 is
-  asked, so the bowl reads at 0.0153 and coarser, a machining tolerance of
-  0.07 mm. Refused as `KernelLimit` until the planner lifts its bounds.
+  planner bounds the points it gives a face. The first pin stopped
+  `bowl_01`'s revolved face at 0.0153 mm when 0.0025 was asked. Since the pin
+  to release 0.71.0 it reads there, 0.0015 mm off. A face still stopped short
+  of the tolerance is refused as `KernelLimit`.
 - **Triangles of no area.** On a user's part at 0.0127 mm, 22 percent of the
   kernel's triangles, about 80,000, have two corners at one point; at 0.0025
   none do. The weld drops them and the part stays closed; the report counts
   them.
 
+## The pin of 2026-12-25: release 0.71.0
+
+Commit `7b56a826`, taken with no change to the import and no crate new to the
+build. `scripts/kernel-compare.sh` laid the old pin beside it over 33 public
+files. At 0.0125 mm, 18 meshes are the same to the bit and 14 moved, their
+triangles by 6.4 percent at most. How far faces stand off their surfaces and
+stray from their edges is unchanged, and no face or edge has another number,
+so saved picks hold.
+
+Four held programs move, compared with the old pin's:
+
+- `rail-jig`'s rough by up to 0.007 mm, with one point fewer, and its finish
+  by up to 0.003 mm. The largest difference in the stock they leave is one
+  column 0.167 mm wide beside a wall, 42 mm high in the rough.
+- `two-sides`'s cut-out starts 0.2 mm further along the same outline.
+- `sheet`'s cut-out starts 0.02 mm further along, and one rounded slot end is
+  two arcs where it was short lines between arcs.
+
+None cuts into the part, and each removes the same stock as before.
+
 ## Revisit
 
-When the planner lifts its bounds (#34645), re-measure the bowl at 0.0025 and
-take the new commit. When it meshes planes and ruled faces without the inner
+When the planner meshes planes and ruled faces without the inner
 grid, measure `ruled` and delete it if it no longer saves anything.

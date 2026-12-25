@@ -182,8 +182,11 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
 - **A cone to a point in many triangles.** `camcraft_import::ruled` cannot
   lay a cone again past its tip, so `cone_point.step` has 4,218 triangles
   where ogeom gave 255.
-- **`bowl_01` at 0.0025 mm.** Refused until the kernel's planner lifts its
-  bounds (tangency-labs/solidcraft#34645); it reads at 0.0153 mm and coarser.
+- **A comparison that differs from itself.** `camcraft compare` of
+  `examples/sheet.camcraft`'s cut-out with its own posted program finds 0.6 %
+  of the columns lower in the other, up to the whole 20 mm, and 1,700 mm³
+  more stock removed, most of it between the parts. The two should be alike:
+  find what the comparison cuts differently (found 2026-12-25).
 - **The kernel's build time.** Building it adds about 28 minutes to a clean
   debug build of the app.
 - **Ramp steps down at a lap's start.** A lap can start up to 0.025 mm lower

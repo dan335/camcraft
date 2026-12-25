@@ -456,7 +456,7 @@ operations.
 | Position, rotation and scale          | done        | A layout's model's, so a model stands as each layout places it ([0091](docs/decisions/0091-layouts.md)). Face up… and Face down… turn a layout's model by a flat face clicked, where it stands ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). A model's own rotation and scale, for a file drawn the wrong way up or at the wrong size, apply in every layout that uses it, a layout's added on top, set on the model's panel with quarter-turn buttons, or in the job file ([0099](docs/decisions/0099-how-a-model-reads-its-file.md)). A model's own origin, a point of its box or a corner picked on it, is the point a layout places and turns about; the model's panel sets it and turns the model by a face clicked, picks stay on the model, and a turn, move or scale shows in the view in the frame it is typed; held by `fixtures/jobs/model-origin-corner.camcraft` ([0117](docs/decisions/0117-a-models-origin.md)). |
 | A STEP file of several parts          | done        | A model may be one body of its file (`body = n`), its piece of the whole file face for face; the app asks, as such a file is added, for one model or one for each part, and splits a whole-file model into its parts, carrying its face picks ([0090](docs/decisions/0090-a-model-may-be-one-body-of-its-file.md)). |
 | Arcs from the model's round edges     | partial     | A STEP model's own circles and arcs, however few points they are drawn in, and an ellipse followed as itself within half the tolerance; an STL model's fitted to its points ([0044](docs/decisions/0044-exact-shapes-from-the-kernel.md)). |
-| Fine tolerances on large curved parts | partial     | A face the kernel's planner stops short of the tolerance on is refused, saying the machining tolerance that reads it: `bowl_01` at 0.0025 mm, until [solidcraft#34645](https://github.com/tangency-labs/solidcraft/issues/34645) ([0118](docs/decisions/0118-step-through-solidcraft.md)). A round whose edge stands a file's slop off it reads at the tolerance its edges allow. |
+| Fine tolerances on large curved parts | partial     | A face the kernel's planner stops short of the tolerance on is refused, saying the machining tolerance that reads it ([solidcraft#34645](https://github.com/tangency-labs/solidcraft/issues/34645)); `bowl_01`, 380 mm across, reads at 0.0025 mm since the kernel's release 0.71.0 ([0118](docs/decisions/0118-step-through-solidcraft.md)). A round whose edge stands a file's slop off it reads at the tolerance its edges allow. |
 | A model's measures                    | done        | Its smallest inside corners between walls and at a wall's foot, round and sharp, its smallest hole and its deepest pocket, with their places, seen from above as its job turns it; read from a STEP model's exact faces, estimated from an STL's triangles; worked out when first asked for, logged by `job` and `post` and in the JSON report's `models` ([0100](docs/decisions/0100-a-models-measures.md)); shown on the app's model panel as the same lines, worked out off the window's thread the first time the panel shows and kept until the model, its rotation or its scale changes. |
 
 ## Setups and stock
@@ -578,10 +578,10 @@ actually break cutters on the day:
 ## Open questions
 
 - **Fine tolerances on large curved parts.** SolidCraft's kernel bounds the
-  points its planner gives a face, and stops `bowl_01`'s revolved face, 380 mm
-  across, 0.0153 mm off when 0.0025 is asked
-  (tangency-labs/solidcraft#34645); the import refuses it and names the
-  machining tolerance that reads it
+  points its planner gives a face (tangency-labs/solidcraft#34645). A face it
+  stops short of the tolerance on is refused, naming the machining tolerance
+  that reads it. `bowl_01`, 380 mm across, reads at 0.0025 mm since release
+  0.71.0
   ([decision 0118](docs/decisions/0118-step-through-solidcraft.md)).
 - **Pocket clearing's time grows with the part's triangles.** Profiling the
   example job, its roughing took 5.7 s on 33,824 triangles and 41.3 s on 206,058,
