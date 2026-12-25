@@ -8,13 +8,13 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::{Job, Preset};
+use camcraft_core::job::{Job, Preset, StockToLeave, StrategySpec};
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::Made;
 
-use super::cases::{FED_ON, FEEDS, STRATEGIES, case, with_feeds_read};
+use super::cases::{self, FED_ON, FEEDS, STRATEGIES, case, with_feeds_read};
 use super::*;
-use crate::Models;
+use crate::{Models, Ran, stage};
 
 /// A change to a job by which a feed comes to another number, or by which it
 /// is worked out, beside the operation's own feeds ([`FEEDS`]), and whether
@@ -413,13 +413,172 @@ fn holds(strategy: &str) {
 
 /// Where every move of a run goes and how, but for how fast: as debug text,
 /// so that the bits of every number count.
-fn went(ran: &crate::Ran) -> Vec<String> {
+fn went(ran: &Ran) -> Vec<String> {
     ran.result
         .operations
         .iter()
         .flat_map(|o| o.path.moves())
         .map(|m| format!("{:?} {:?} {:?}", m.to, m.kind, m.role))
         .collect()
+}
+
+/// What a later clearing and a later setup read of an operation whose feed
+/// changed (decision 0130): the bowl cleared fed from the cut, what that left
+/// cleared closer with a smaller tool after it, and a second setup, starting
+/// from the first, clearing the same bowl to size. Each leaves half a
+/// millimetre or more, over the floor and the walls, for the next to cut.
+fn after_another(fitted: bool) -> (cases::On, Job) {
+    let left = |leave| StockToLeave {
+        radial: leave,
+        axial: leave,
+    };
+    let (on, job) = case("adaptive");
+    let mut job = with_feeds_read(job, false);
+    job.setups[0].operations[0].passes.smoothing = fitted;
+    job.setups[0].operations[0].passes.stock_to_leave = left(1.0);
+    let mut smaller = job.tools["rough"].clone();
+    smaller.diameter = 3.0;
+    smaller.number = 7;
+    job.tools.insert("smaller".into(), smaller);
+    let mut rest = job.setups[0].operations[0].clone();
+    rest.name = "rest".into();
+    rest.tool = Some("smaller".into());
+    rest.passes.stepover = 1.0;
+    rest.passes.stepdown = Some(2.0);
+    rest.passes.smoothing = false;
+    rest.passes.stock_to_leave = left(0.5);
+    if let StrategySpec::Adaptive { rest_machining, .. } = &mut rest.strategy {
+        *rest_machining = true;
+    }
+    job.setups[0].operations.push(rest.clone());
+    let mut again = job.setups[0].clone();
+    again.name = "again".into();
+    again.starts_from = Some(job.setups[0].name.clone());
+    rest.name = "closer".into();
+    rest.passes.stock_to_leave = Default::default();
+    if let StrategySpec::Adaptive { rest_machining, .. } = &mut rest.strategy {
+        *rest_machining = false;
+    }
+    again.operations = vec![rest];
+    job.setups.push(again);
+    (on, job)
+}
+
+/// Both setups of `job` run, the first as `stores` plan it and the second
+/// from what it left, and kept: each run, and what each setup's keep was
+/// asked for it.
+fn both(stores: &mut [SetupStore; 2], job: &Job, models: &Models<'_>) -> [(Ran, Asked); 2] {
+    let first = one_of(&mut stores[0], (job, 0), models, &[]);
+    let second = one_of(&mut stores[1], (job, 1), models, &[&first.0]);
+    [first, second]
+}
+
+/// Setup `index` of `job` run from `from` as `store` plans it, and kept.
+fn one_of(
+    store: &mut SetupStore,
+    (job, index): (&Job, usize),
+    models: &Models<'_>,
+    from: &[&Ran],
+) -> (Ran, Asked) {
+    let starts: Vec<&crate::stage::SetupKeys> = from.iter().map(|r| &r.keys).collect();
+    let now = |m: Option<&str>| stage::keys(job, index, m, models, &starts).map(Arc::new);
+    let count = job.setups[index].operations.len();
+    let plans = store.plans(count, Some(FED_ON), None, &now);
+    let keep = Arc::clone(store.kept_in());
+    let before = asked(&keep);
+    let ran = crate::run_setup_from(
+        job,
+        (index, Some(FED_ON)),
+        models,
+        &plans,
+        (crate::LaidOut::Nothing, from),
+        &camcraft_core::control::Control::new(count),
+        &camcraft_core::threads::Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap();
+    store.keep(&Arc::new(ran.keys.clone()), &ran.result);
+    (ran, between(before, asked(&keep)))
+}
+
+/// How each operation of a run came to be.
+fn made(ran: &Ran) -> Vec<Made> {
+    ran.result.operations.iter().map(|o| o.made).collect()
+}
+
+/// A clearing whose feeds changed, its moves not fitted, leaves the material
+/// it left: the clearing of what it left after it has its passes handed back
+/// and is linked again, and a setup that starts from theirs is kept as it was
+/// cut, its checks read again. Fitted, moves are fitted by their feeds, so
+/// both are worked out again. Each run is the bits of one made afresh.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_feed_changed_reaches_what_comes_after_only_where_moves_are_fitted() {
+    for fitted in [false, true] {
+        let (on, job) = after_another(fitted);
+        let model = model_of(on.body());
+        let models: Models<'_> = [(on.model(), &model)].into_iter().collect();
+        let stores = || {
+            let keep: Arc<camcraft_core::keep::Keep> = Arc::default();
+            [SetupStore::new(Arc::clone(&keep)), SetupStore::new(keep)]
+        };
+        let mut kept_in = stores();
+        let [(first, _), (second, _)] = both(&mut kept_in, &job, &models);
+        // A case too small to tell anything is told from a failure.
+        for (which, op) in [
+            ("the first setup's rest", &first.result.operations[1]),
+            ("the second setup", &second.result.operations[0]),
+        ] {
+            let moves = op.path.len();
+            eprintln!("fitted {fitted}: {which} makes {moves} moves");
+            assert!(
+                moves > 20,
+                "too small a case, fitted {fitted}: {which} makes {moves} moves: {:?}",
+                op.warnings
+            );
+        }
+
+        let mut changed = job.clone();
+        let op = &mut changed.setups[0].operations[0];
+        for (_, set) in FEEDS {
+            set(op);
+        }
+        let [(first_now, asked_first), (second_now, asked_second)] =
+            both(&mut kept_in, &changed, &models);
+        let [(first_fresh, _), (second_fresh, _)] = both(&mut stores(), &changed, &models);
+        for (what, now, fresh) in [
+            ("the first setup", &first_now, &first_fresh),
+            ("the second setup", &second_now, &second_fresh),
+        ] {
+            same(
+                &programs(now),
+                &programs(fresh),
+                &format!("{what}, fitted {fitted}"),
+            );
+            assert!(
+                now.result.keyframes == fresh.result.keyframes,
+                "{what}, fitted {fitted}: the material left"
+            );
+            // What is read of it too: that what it starts from passed.
+            assert_eq!(
+                format!("{:?}", now.checks),
+                format!("{:?}", fresh.checks),
+                "{what}, fitted {fitted}: its checks"
+            );
+        }
+        assert_ne!(programs(&first), programs(&first_now), "the feed changed");
+        if fitted {
+            assert_eq!(made(&first_now), [Made::Replanned, Made::Generated]);
+            assert_eq!(asked_first, ([0, 1, 2], [2, 1, 0]));
+            assert_eq!(made(&second_now), [Made::Generated]);
+            assert_eq!(asked_second, ([1, 1, 1], [0, 0, 0]));
+        } else {
+            assert_eq!(made(&first_now), [Made::Replanned, Made::Relinked]);
+            assert_eq!(asked_first, FED_AGAIN.2);
+            assert_eq!(made(&second_now), [Made::Kept]);
+            assert_eq!(asked_second, ([0; 3], [0; 3]));
+        }
+    }
 }
 
 /// One test for each strategy, so that each says for itself what it found.

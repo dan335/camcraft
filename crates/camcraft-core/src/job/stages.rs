@@ -194,6 +194,28 @@ impl Operation {
         }
     }
 
+    /// Whether how fast it goes can change where it goes, and so the material
+    /// it leaves: where its moves are fitted, moves that go at one feed being
+    /// fitted together, and where its feeds are eased against the grain,
+    /// moves being cut where the feed changes. No other operation's moves are
+    /// (decision 0130).
+    pub fn feeds_place_it(&self) -> bool {
+        self.passes.smoothing || self.passes.use_grain
+    }
+
+    /// It as what meets the material it leaves sees it: a clearing after it of
+    /// what was left, and a setup that starts from what its setup leaves. Its
+    /// feeds are left out but where they can change that material
+    /// ([`Operation::feeds_place_it`]), where it is seen whole.
+    #[must_use]
+    pub fn seen_after(&self) -> Operation {
+        if self.feeds_place_it() {
+            self.clone()
+        } else {
+            self.clone().without_feeds()
+        }
+    }
+
     /// It with every feed, and what only feeds are worked out from, as a new
     /// operation has it; and with neither the preset it was given its
     /// settings from nor the expressions they are worked out by, which reach

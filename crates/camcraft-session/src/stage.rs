@@ -39,8 +39,18 @@
 //!   measured on the stock as it stands ([decision 0108]); and `grid`, where they read the
 //!   material on it: one that clears what was left, or one the start shapes
 //!   where the setup starts from others.
-//! - `after[i]`: the material after operation `i`: `starts` and `grid`, then
+//! - `after[i]`: the material after operation `i`: `from` and `grid`, then
 //!   `op[0]` to `op[i]`, chained.
+//! - `left`: the material the setup leaves, as a setup that starts from it
+//!   meets it: `ready`, `from`, `grid`, what its stocks are made of, and
+//!   every operation as what meets the material it leaves sees it
+//!   ([`Operation::seen_after`]), with the machine as it reaches that
+//!   material. An operation's feeds are in it only where they can change the
+//!   material (decision 0130); a setup's cut tool by tool is its `read`.
+//! - `from`: the material it starts from as its cuts meet it: as `starts`,
+//!   but each setup's `left`. So a feed changed in a setup leaves what is
+//!   made in one that starts from it, which is read again all the same
+//!   (`starts`), as whether what it starts from passed is (CC116).
 //! - `read`: what is read of the run: `ready`, `starts`, what its stocks are
 //!   made of, the machine by name and as it cuts ([`Machine::as_cut`]), its
 //!   post as the checks read it, how its NC programs split it into programs
@@ -54,7 +64,7 @@
 //!
 //! - `world`: what the setup's world answers from, the part as the setup
 //!   holds it: `ground` without the layouts' tabs, which no question of the
-//!   part reads, the setup by name, and `starts`.
+//!   part reads, the setup by name, and `from`.
 //! - for each operation ([`StageKeys`]), each written from the operation as
 //!   that stage sees it
 //!   ([`Operation::seen_by`](camcraft_core::job::Operation::seen_by)):
@@ -63,8 +73,9 @@
 //!   ([`Uses::rounds_tabs`](camcraft_core::job::Uses::rounds_tabs)); and
 //!   `passes`, its passes ready to link, with the tabs. Each of the last two
 //!   ends as `passes[i]` does: the machine and the grain where they reach
-//!   it, the operations before one that clears what was left, `starts` and
-//!   `grid` where they are read. A setup cut tool by tool has none: there an
+//!   it, the operations before one that clears what was left, each as what
+//!   meets the material it leaves sees it, `from` and `grid` where they are
+//!   read. A setup cut tool by tool has none: there an
 //!   operation's passes are laid among the others' of its tool.
 //! - `linked[i]`: operation `i` as linked and cut, with the material after
 //!   it ([`SetupKeys::linked`]): `ready` and `after[i]`, so the material it
@@ -415,9 +426,13 @@ pub struct SetupKeys {
     ground: Key,
     ready: Key,
     starts: Key,
+    /// What it starts from as its cuts meet it: each setup's `left`.
+    from: Key,
     grid: Key,
     ops: Vec<OpKeys>,
     read: Key,
+    /// The material it leaves, as a setup that starts from it meets it.
+    left: Key,
     /// What the part every operation meets is shaped by: the ground without
     /// its layouts' tabs, and what the setup starts from.
     world: Key,
@@ -447,6 +462,21 @@ fn seen_by(job: &Job, op: &Operation, stage: WorkStage) -> Key {
             tool: job
                 .tool_for(op)
                 .map(|t| if shaped { t.as_shaping() } else { t.as_cut() }),
+        })
+        .done()
+}
+
+/// Operation `op` of `job` and the tool it names, as what meets the material
+/// it leaves sees them ([`Operation::seen_after`]): with its feeds only where
+/// they can change that material (decision 0130).
+fn seen_after(job: &Job, op: &Operation) -> Key {
+    let whole = op.feeds_place_it();
+    Writer::new(&format!("{WHAT} operation left"))
+        .text(&OperationRead {
+            operation: &op.seen_after(),
+            tool: job
+                .tool_for(op)
+                .map(|t| if whole { t.as_cut() } else { t.as_shaping() }),
         })
         .done()
 }
@@ -483,11 +513,21 @@ pub fn keys(
         (shape, tabs)
     };
     let has_starts = !starts.is_empty();
+    let starts_from = starts;
     let starts = {
         let mut w = Writer::new(&format!("{WHAT} starts"));
         w.count(starts.len());
         for s in starts {
             w.text(&s.machine).key(&s.read);
+        }
+        w.done()
+    };
+    // The same as its cuts meet it: what each left, whatever was read of it.
+    let from = {
+        let mut w = Writer::new(&format!("{WHAT} from"));
+        w.count(starts_from.len());
+        for s in starts_from {
+            w.text(&s.machine).key(&s.left);
         }
         w.done()
     };
@@ -537,9 +577,23 @@ pub fn keys(
 
     let ops = &setup.operations;
     let each: Vec<Key> = ops.iter().map(|op| operation(job, op)).collect();
+    // Each as what meets the material it leaves sees it, and the machine as
+    // it reaches the material any of them leaves.
+    let each_after: Vec<Key> = ops.iter().map(|op| seen_after(job, op)).collect();
+    let machine_after = |ops: &[Operation]| {
+        let mut shaped = ops.iter().filter(|o| o.enabled && machine_shapes(o));
+        let first = shaped.next()?;
+        Some(
+            if first.feeds_place_it() || shaped.any(|o| o.feeds_place_it()) {
+                &machine_key
+            } else {
+                &machine_shape
+            },
+        )
+    };
     let mut keys = Vec::with_capacity(ops.len());
     let mut after = Writer::new(&format!("{WHAT} after"))
-        .key(&starts)
+        .key(&from)
         .key(&grid)
         .done();
     for (i, (op, own)) in ops.iter().zip(&each).enumerate() {
@@ -578,30 +632,29 @@ pub fn keys(
         // reaches its passes; its own paths read only what of it shapes
         // them, but for how it reached the operations before one that
         // clears what they left.
-        let before = ops.get(..i).unwrap_or_default();
-        let left_by_machine = rest && before.iter().any(|o| o.enabled && machine_shapes(o));
-        let machine_seen = |stage: WorkStage| {
-            if left_by_machine || (machine_shapes(op) && stage >= WorkStage::Passes) {
-                Some(&machine_key)
-            } else {
-                machine_shapes(op).then_some(&machine_shape)
-            }
+        let before = ops.get(..i).filter(|_| rest).unwrap_or_default();
+        let machine_seen = |stage: WorkStage| match machine_after(before) {
+            Some(after) if after == &machine_key || !machine_shapes(op) => Some(after),
+            _ if !machine_shapes(op) => None,
+            _ if stage >= WorkStage::Passes => Some(&machine_key),
+            _ => Some(&machine_shape),
         };
-        // What reaches stage `stage` of an operation's work beside itself and
-        // the ground.
-        let beside = |w: &mut Writer, stage: WorkStage| {
-            reaching(w, machine_seen(stage), reaches_passes(ops, i, grain_shapes));
+        // What reaches an operation's work beside itself and the ground: the
+        // machine as it reads it, the operations before it that left what it
+        // clears, and what its setup starts from.
+        let beside = |w: &mut Writer, machine: Option<&Key>, before: &[Key], starts: &Key| {
+            reaching(w, machine, reaches_passes(ops, i, grain_shapes));
             w.flag(rest);
             if rest {
                 // After the same operations.
                 w.count(i);
-                for before in each.iter().take(i) {
+                for before in before.iter().take(i) {
                     w.key(before);
                 }
             }
             w.flag(reached);
             if reached {
-                w.key(&starts);
+                w.key(starts);
             }
             w.flag(on_grid);
             if on_grid {
@@ -610,7 +663,12 @@ pub fn keys(
         };
         let mut w = Writer::new(&format!("{WHAT} passes"));
         w.key(&ground).key(own);
-        beside(&mut w, WorkStage::Passes);
+        beside(
+            &mut w,
+            reaches_passes(ops, i, machine_shapes).then_some(&machine_key),
+            &each,
+            &starts,
+        );
         let passes = w.done();
 
         // The stages of its work (decision 0127), each from the operation as
@@ -624,7 +682,7 @@ pub fn keys(
             if tabbed {
                 w.key(&tabs);
             }
-            beside(&mut w, stage);
+            beside(&mut w, machine_seen(stage), &each_after, &from);
             w.done()
         };
         let rounds = op.strategy.uses().rounds_tabs();
@@ -634,7 +692,7 @@ pub fn keys(
             target: Writer::new(&format!("{WHAT} target"))
                 .key(&shape)
                 .key(&seen_by(job, op, WorkStage::Paths))
-                .key(&starts)
+                .key(&from)
                 .done(),
             paths: staged("paths", WorkStage::Paths, rounds),
             passes: staged("planned", WorkStage::Passes, true),
@@ -669,16 +727,37 @@ pub fn keys(
     let read = w.done();
     let world = Writer::new(&format!("{WHAT} world"))
         .key(&shape)
-        .key(&starts)
+        .key(&from)
         .done();
+    // What a setup that starts from this one meets: as it is read, but each
+    // operation, the machine and what it started from itself as they reach
+    // the material it leaves. Cut tool by tool, all of it.
+    let left = if setup.group_by_tool {
+        read
+    } else {
+        let mut w = Writer::new(&format!("{WHAT} left"));
+        w.key(&ready).key(&from).key(&grid).key(&material);
+        let machine = machine_after(ops);
+        w.flag(machine.is_some());
+        if let Some(machine) = machine {
+            w.key(machine);
+        }
+        w.count(each_after.len());
+        for k in &each_after {
+            w.key(k);
+        }
+        w.done()
+    };
     Some(SetupKeys {
         machine: machine.map(str::to_string),
         ground,
         ready,
         starts,
+        from,
         grid,
         ops: keys,
         read,
+        left,
         world,
         grouped: setup.group_by_tool,
     })
@@ -885,7 +964,7 @@ impl SetupKeys {
     /// these.
     pub fn linked_starting_as(&self, i: usize, then: &SetupKeys) -> Option<Key> {
         let mut after = Writer::new(&format!("{WHAT} after"))
-            .key(&then.starts)
+            .key(&then.from)
             .key(&self.grid)
             .done();
         for o in self.ops.get(..=i)? {
