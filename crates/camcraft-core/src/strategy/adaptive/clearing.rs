@@ -708,14 +708,24 @@ impl<'a> Clearing<'a> {
     /// wide at its widest and where. A piece no pass along took anything of
     /// has its own reason, any other the level's. A piece no thicker than the
     /// stock to leave on the part's sides is the finish's to take, and is told
-    /// apart.
+    /// apart. How much is of the stock as it stands, its edges thinner than
+    /// what is worth a pass included: where more than one such piece is of the
+    /// same stock, each has its share of it.
     fn tell_left(
         &mut self,
         ended: Option<LeftWhy>,
         ended_at: Option<DVec2>,
     ) -> Result<(), StrategyError> {
         let uncut = self.stock()?;
-        let left = uncut.offset(-self.p.sliver, self.p.coarse);
+        let mut left: Vec<(Region, f64)> = Vec::new();
+        for standing in uncut.pieces() {
+            let worth = standing.offset(-self.p.sliver, self.p.coarse);
+            let share = standing.area() / worth.area();
+            left.extend(worth.pieces().into_iter().map(|piece| {
+                let area = piece.area() * share;
+                (piece, area)
+            }));
+        }
         let level = ended.unwrap_or(LeftWhy::Ended);
         let none = |why: LeftWhy| Leftover {
             z: self.z,
@@ -729,7 +739,7 @@ impl<'a> Clearing<'a> {
         };
         let mut told = vec![none(level)];
         self.left = 0.0;
-        for piece in left.pieces() {
+        for (piece, area) in left {
             // The stock it is of, as it stands: grown back by all it can have
             // been shrunk, and no more than there is.
             let grown = piece.offset(self.p.sliver + 2.0 * self.p.coarse, self.p.arc);
@@ -740,11 +750,11 @@ impl<'a> Clearing<'a> {
             if width <= self.p.radial_stock {
                 if let Some(first) = told.first_mut() {
                     first.within.0 += 1;
-                    first.within.1 += piece.area();
+                    first.within.1 += area;
                 }
                 continue;
             }
-            self.left += piece.area();
+            self.left += area;
             let own = self.untaken.iter().find(|(u, _)| piece.contains(*u));
             let why = own.map_or(level, |&(_, why)| why);
             let k = match told.iter().position(|l| l.why == why) {
@@ -755,7 +765,7 @@ impl<'a> Clearing<'a> {
                 }
             };
             if let Some(l) = told.get_mut(k) {
-                l.area += piece.area();
+                l.area += area;
                 if width > l.width {
                     (l.at, l.width) = (at, width);
                 }
