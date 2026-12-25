@@ -98,8 +98,10 @@ changed feed has the changed operation's paths ready in 0.16 s for the
 adaptive clearing and 0.27 s for the 3D Spiral, where working them out from
 nothing took 33 s and 39 s in the same run. That run then took 3 s to link and
 cut the clearing and 11 s for the spiral, about as long as it took them from
-nothing: why that is more than the figure above has not been settled, and it
-is what a changed feed now waits for. How much more a kept path holds with a
+nothing, and it is what a changed feed now waits for. Most of the spiral's is
+the reading of the chips as it cuts, which the app asks for: a build from
+before this change took 3.3 s for it without that reading and 10.9 s with it,
+on the same busy PC. How much more a kept path holds with a
 rate in each move than with a number is not measured.
 
 ## Not done here
