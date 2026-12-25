@@ -73,7 +73,11 @@ changing it makes them again
 A test, `no_move_fed_as_air_comes_near_the_stock`, finds no stock within the
 tool's radius of such a move on three made-up shapes, smoothed and not. It reads
 the stock at points 0.01 mm apart, which can put it up to 0.014 mm further off
-than it is. The reading on finer points is not done.
+than it is. Read once more by a changed copy of the test, on points 0.001 mm
+apart wherever stock was found that near, the nearest stock stood 0.0068 mm
+outside the tool's radius with no smoothing and 0.17 mm outside with it. Taking
+each point to be as much nearer as the spacing allows, none is inside it.
+Stock narrower than 0.01 mm could still go unseen.
 
 **9. Each slab is worked out once.** Its first pass used to depend on where the
 slab above ended, so slabs were worked side by side and many of them then
@@ -123,7 +127,9 @@ Eleven jobs, before and after: the bowl is a 380 mm bowl roughed with a 6 mm
 tool, and the rest are the held jobs and the made-up parts of
 [decision 0066](0066-adaptive-clearing-without-hacks.md). Times are the
 roughing's time on the machine as the run counts it. "Of limit" is the largest
-cut as a share of the most a cut may be.
+cut as a share of the most a cut may be. "Left" is the area CC248 tells, of
+each piece less half the job's tolerance all round, so there is more than it
+says.
 
 | Job | Time, s | Lifts | Largest cut, of limit | Counted over | Left, mm² |
 |---|---|---|---|---|---|
@@ -146,9 +152,20 @@ posts is the slowest against it, by 4.5 %.
   on the gentle circle**, at 1.08 of the limit, where it counted two before. On
   the bowl and the light pocket it reads the stock more coarsely than their
   loads ask, and finds none over. The light pocket's one cut at 1.9 times the
-  limit is gone. A short bite is judged from below (point 11), so one that is
-  over can be counted as within: how many cuts that covers, and whether any
-  of them or the gentle circle's one is truly over, is not yet measured.
+  limit is gone.
+- **The gentle circle's one is not over.** It was read on cells of 0.071 mm.
+  On cells of 0.043, 0.021 and 0.011 mm the largest cut of the job reads
+  0.98, 0.97 and 0.96 of the limit and none is over. Counted from the posted
+  program alone, on points 0.002 mm apart, the cut that read 1.08 takes 0.98
+  of the limit, and the most any one of its three moves takes is 0.99.
+- **No short bite was found over the limit.** A short bite is judged from below
+  (point 11), so one that is over can be counted as within. That covers 3,178
+  of the 138,358 bites of the eleven jobs. The 38 told at more than half the
+  limit, 36 on the gentle circle and 2 on the slotted plate, were counted from
+  the posted program in the same way: the largest takes 0.90 of the limit, on
+  the slotted plate, and the largest on the gentle circle 0.73. The other
+  3,140 were not counted. Read by the scorecard with nothing allowed for its
+  cells, the largest of them is 0.76 of the limit, on the bowl.
 - **Two tests show that a cut is held to the limit**, each seen to fail with
   the limit it is for taken out or loosened:
   - A small way, along what is left between passes, is asked before it is cut

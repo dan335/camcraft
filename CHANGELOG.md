@@ -69,10 +69,10 @@ little each time. Working a path out is quicker for it: the roughing of a
 380 mm bowl takes about 13 seconds where it took 26 to 37. What changes in the
 toolpath:
 
-- One cut that took 1.9 times the load limit is gone. On ten of the eleven
-  jobs it was measured on no cut is counted over the limit now, and on the
-  other one is, by 8 %, where two were before. Very short cuts are not yet
-  measured closely.
+- One cut that took 1.9 times the load limit is gone. On the eleven jobs it was
+  measured on, no cut was found over the limit. The scorecard still counts one,
+  by 8 %, where it counted two before; measured more closely, that cut is just
+  within the limit.
 - A lifted tool comes down only where no stock stands under it. Before, it
   could come straight down into stock it had stepped into.
 - A pass starts where the tool touches the stock and ends with its last cut.
