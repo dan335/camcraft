@@ -65,7 +65,9 @@ which band.
 level, adaptive clearing now keeps the stock as it began and every move made
 since, and reads each cut from that. It used to redraw the outline of what is
 left after every pass, which was most of its work and moved the outline a
-little each time. What changes in the toolpath:
+little each time. Working a path out is quicker for it: the roughing of a
+380 mm bowl takes about 13 seconds where it took 26 to 37. What changes in the
+toolpath:
 
 - One cut that took 1.9 times the load limit is gone. On ten of the eleven
   jobs it was measured on no cut is counted over the limit now, and on the

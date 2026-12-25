@@ -149,8 +149,8 @@ posts is the slowest against it, by 4.5 %.
   limit is gone. A short bite is judged from below (point 11), so one that is
   over can be counted as within: how many cuts that covers, and whether any
   of them or the gentle circle's one is truly over, is not yet measured.
-- **What holds a cut to the limit is two tests**, each seen to fail with the
-  limit it is for taken out or loosened:
+- **Two tests show that a cut is held to the limit**, each seen to fail with
+  the limit it is for taken out or loosened:
   - A small way, along what is left between passes, is asked before it is cut
     (`within_limit_along`): `a_crescent_in_a_corner_is_left_for_the_limit_and_told_so`.
     With every way let through it fails with
@@ -163,6 +163,14 @@ posts is the slowest against it, by 4.5 %.
     over 1.1999999999999997`, and no other test of adaptive clearing does.
 - **No lifted tool comes straight down into stock on any of the eleven.**
 - The same program comes out at 1, 8 and 12 threads.
+
+## How long working it out takes
+
+The bowl's roughing was worked out with this change and without it, by turns,
+three times each, at 12 threads on one PC. By the run's own timer for the
+operation it took 12.7, 12.8 and 12.7 s with the change, and 36.8, 26.4 and
+31.5 s without. Other programs were building on that PC meanwhile, which is
+why the times without it differ so; it was not timed again on a quiet one.
 
 ## What is not solved
 
