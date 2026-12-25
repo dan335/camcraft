@@ -267,9 +267,9 @@ Decision 0129 has the design.
   a pass ends after a radius of moves that each take under a sliver's width.
   The ends over a film were gone, but six posted files of the eleven jobs
   moved (the bowl, the dish, the light pocket, the narrow channel, ops-3d and
-  the 10 mm tool's pocket), the busy level lifted 4 times where it lifts 3 now
+  the pocket at a 0.6 mm load), the busy level lifted 4 times where it lifts 3 now
   and 2 before the exact stock, and the time was 0.999 of what it is.
-- Adaptive: the 10 mm tool's pocket had one move fed 15.5 % slower than in the
+- Adaptive: the pocket at a 0.6 mm load had one move fed 15.5 % slower than in the
   build before it (F1245.2 to F1052.2, 0.016 mm from X-11.995 Y6.979 to
   Y6.995, at Z5 and at Z4), seen on an early build of the exact stock. The move
   is a side of a triangle 0.058 mm round that ends where it began. Look whether

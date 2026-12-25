@@ -99,12 +99,12 @@ back.
 |---|---|---|---|---|---|
 | dish | 32 | 31 | 1 | 191 | 0.023 |
 | slotted plate | 70 | 19 | 47 | 95 | 0.023 |
-| 10 mm tool's pocket | 140 | 46 | 94 | 227 | 0.022 |
+| pocket at a 0.6 mm load | 140 | 46 | 94 | 227 | 0.022 |
 | gentle circle | 279 | 153 | 106 | 856 | 0.025 |
 
 Nine of the eleven jobs below have such ends, and on none does a film thicker
-than a sliver stand there. On the upper level of the 10 mm tool's pocket, the
-one that was drawn, all are on the wall, where a curved pass runs out onto it.
+than a sliver stand there. On the upper level of the pocket at a 0.6 mm load,
+the one that was drawn, all are on the wall, where a curved pass runs out onto it.
 The film stays in the stock's record, as it stays on the machine, so the next
 pass along that wall can meet it. Before, there were almost none of these ends:
 read from its code, the clearing then took the stretch it cut back out of its
@@ -128,7 +128,7 @@ cut as a share of the most a cut may be.
 | ops-3d | 186.5 → 184.9 | 7 → 7 | 0.60 → 0.49 | 0 → 0 | 75.2 → 75.1 |
 | slotted plate | 243.6 → 246.4 | 4 → 4 | 0.92 → 0.95 | 0 → 0 | 0.0 → 0.0 |
 | light pocket | 601.0 → 595.4 | 4 → 2 | 1.90 → 0.49 | 1 → 0 | 0.0 → 1.7 |
-| 10 mm tool's pocket | 160.2 → 153.2 | 2 → 2 | 0.44 → 0.44 | 0 → 0 | 0.0 → 0.0 |
+| pocket at a 0.6 mm load | 160.2 → 153.2 | 2 → 2 | 0.44 → 0.44 | 0 → 0 | 0.0 → 0.0 |
 | narrow channel | 73.9 → 74.4 | 3 → 3 | 0.49 → 0.62 | 0 → 0 | 0.0 → 0.0 |
 | level of many posts | 658.6 → 688.5 | 2 → 3 | 0.61 → 0.62 | 0 → 0 | 0.0 → 0.0 |
 | gentle circle | 266.0 → 261.1 | 1 → 2 | 1.08 → 1.08 | 2 → 1 | 0.0 → 0.0 |
