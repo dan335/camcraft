@@ -37,6 +37,8 @@ fn some(v: f64, places: usize) -> String {
     if v == 0.0 || !v.is_finite() || text.contains(|c: char| ('1'..='9').contains(&c)) {
         return text;
     }
+    // A whole number from 0 to a few hundred: `v` is finite and not nought.
+    #[allow(clippy::cast_possible_truncation)]
     let places = (1.0 - v.abs().log10().floor()).max(0.0) as usize;
     format!("{v:.places$}").trim_end_matches('0').to_string()
 }
