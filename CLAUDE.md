@@ -78,9 +78,10 @@ On Windows, `.\scripts\golden-linux.ps1` checks Linux's hashes in WSL
 
 ## Working fast
 
-On this PC, with other jobs beside it, the full run took 18 to 26 minutes and
-the everyday run, for a change to camcraft-core, 6 to 8 (2026-11-29); most of
-an agent's time is spent waiting on them.
+Most of an agent's time is spent waiting on these runs. How long they take
+depends on what else the PC is doing: the full run has taken from about 20
+minutes to over two and a half hours (2026-12-24). A long run is not by
+itself a stuck one.
 
 - While working, run `cargo check` and the tests of the module you changed.
   Run every gate once, at the end.
