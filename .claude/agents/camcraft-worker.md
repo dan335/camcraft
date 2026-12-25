@@ -47,8 +47,9 @@ name of your branch and what has already been decided.
 
 - Rebase onto local `main` if it has moved, then run every gate once
   (`bash scripts/check.sh --all`, or `.\scripts\check.ps1` on Windows) and, on
-  Windows, `.\scripts\golden-linux.ps1`, in one background command. Wait to be
-  told it has finished.
+  Windows, `.\scripts\golden-linux.ps1 -Folder camcraft-<your branch>`, in one
+  background command. The folder must be your own: workers that share the
+  default one get each other's builds. Wait to be told it has finished.
 
 ## The report
 
