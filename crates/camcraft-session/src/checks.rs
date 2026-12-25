@@ -440,7 +440,7 @@ fn adaptive_leftovers(
             };
             format!(
                 "{}, {} wide at its widest, at {}: {}{room}",
-                u.area(l.area, 1),
+                u.some_area(l.area, 1),
                 u.len(l.width, 2),
                 u.xyz(l.at.extend(l.z)),
                 l.why.says()
@@ -452,7 +452,7 @@ fn adaptive_leftovers(
             "and {}, {} in all, no thicker than the stock to leave on the sides, which the \
              finishing pass takes, so not counted",
             many(pieces, "piece", "pieces"),
-            u.area(within, 2)
+            u.some_area(within, 2)
         ));
     }
     let message = if left.is_empty() {
@@ -462,9 +462,9 @@ fn adaptive_leftovers(
     } else {
         format!(
             "Adaptive clearing left {} it could reach, on {}, about {} in all.",
-            u.area(area, 1),
+            u.some_area(area, 1),
             many(on.len(), "level", "levels"),
-            u.volume(volume, 0),
+            u.some_volume(volume, 0),
         )
     };
     Some(finding(
@@ -2822,6 +2822,39 @@ mod tests {
         assert!(fail.message.contains("12.5 mm²"), "{fail:?}");
         assert!(fail.detail.contains("X1.000 Y2.000 Z-3.000"), "{fail:?}");
         assert!(bound.iter().any(|f| f.code == "CC248"));
+    }
+
+    /// A piece left too small for the places a note is written to is told as
+    /// small as it is, not as nothing left.
+    #[test]
+    fn a_crumb_adaptive_clearing_left_is_not_told_as_nothing() {
+        use camcraft_core::strategy::adaptive::{AdaptiveReport, LeftWhy, Leftover};
+        let report = AdaptiveReport {
+            leftovers: vec![Leftover {
+                z: 6.0,
+                area: 0.04,
+                volume: 0.12,
+                width: 0.22,
+                at: glam::DVec2::new(1.0, 2.0),
+                why: LeftWhy::NoWayAlong,
+                room: (0.0, 0.0, 0.0),
+                within: (1, 0.003),
+            }],
+            ..Default::default()
+        };
+        let told = adaptive_leftovers(&report, Lengths::MM).unwrap();
+        assert_eq!(
+            told.message,
+            "Adaptive clearing left 0.04 mm² it could reach, on 1 level, about 0.12 mm³ in all."
+        );
+        assert!(
+            told.detail.starts_with("0.04 mm², 0.22 mm wide"),
+            "{told:?}"
+        );
+        assert!(
+            told.detail.contains("1 piece, 0.003 mm² in all"),
+            "{told:?}"
+        );
     }
 
     #[test]

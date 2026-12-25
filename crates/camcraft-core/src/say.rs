@@ -30,6 +30,17 @@ pub fn times(n: impl TryInto<u64>) -> String {
     }
 }
 
+/// `v` to `places` places, or, where they are all noughts and `v` is not
+/// nought, to its first two figures: "0.2", "0.04", "0.0012".
+fn some(v: f64, places: usize) -> String {
+    let text = format!("{v:.places$}");
+    if v == 0.0 || !v.is_finite() || text.contains(|c: char| ('1'..='9').contains(&c)) {
+        return text;
+    }
+    let places = (1.0 - v.abs().log10().floor()).max(0.0) as usize;
+    format!("{v:.places$}").trim_end_matches('0').to_string()
+}
+
 /// How a message writes a length, an area, a volume, a feed or a point: in
 /// the job's unit, `.0`. In millimetres each is written to the places the
 /// message asks; in inches to more, as an inch is 25.4 mm: one more for a
@@ -105,6 +116,30 @@ impl Lengths {
         }
     }
 
+    /// An area there is some of, `mm2`, as [`Self::area`] writes it, but
+    /// where that would say there is none, to its first two figures: "0.04
+    /// mm²", not "0.0 mm²".
+    pub fn some_area(self, mm2: f64, places: usize) -> String {
+        let inch = crate::job::LengthUnit::Inch.millimetres();
+        if self.inch() {
+            format!("{} in²", some(mm2 / (inch * inch), places + 3))
+        } else {
+            format!("{} mm²", some(mm2, places))
+        }
+    }
+
+    /// A volume there is some of, `mm3`, as [`Self::volume`] writes it, but
+    /// where that would say there is none, to its first two figures: "0.3
+    /// mm³", not "0 mm³".
+    pub fn some_volume(self, mm3: f64, places: usize) -> String {
+        let inch = crate::job::LengthUnit::Inch.millimetres();
+        if self.inch() {
+            format!("{} in³", some(mm3 / (inch * inch * inch), places + 4))
+        } else {
+            format!("{} mm³", some(mm3, places))
+        }
+    }
+
     /// A feed, `mm_per_min`: "2000 mm/min", "78.7 in/min".
     pub fn feed(self, mm_per_min: f64, places: usize) -> String {
         format!("{} {}/min", self.number(mm_per_min, places), self.unit())
@@ -171,6 +206,24 @@ mod tests {
         assert_eq!(mm.xyz(p), "X12.000 Y40.000 Z-3.000");
         assert_eq!(inch.xyz(p), "X0.4724 Y1.5748 Z-0.1181");
         assert_eq!(inch.xy(25.4, 50.8), "X1.0000 Y2.0000");
+    }
+
+    /// What there is some of is never said to be none, however little; none
+    /// is, and what the places show is written as it always was.
+    #[test]
+    fn a_little_is_not_said_to_be_none() {
+        let (mm, inch) = (Lengths::MM, Lengths(crate::job::LengthUnit::Inch));
+        assert_eq!(mm.some_area(0.04, 1), "0.04 mm²");
+        assert_eq!(mm.some_area(0.001_234, 1), "0.0012 mm²");
+        assert_eq!(mm.some_area(0.000_996, 1), "0.001 mm²");
+        assert_eq!(mm.some_area(0.06, 1), "0.1 mm²");
+        assert_eq!(mm.some_area(75.14, 1), "75.1 mm²");
+        assert_eq!(mm.some_area(0.0, 1), "0.0 mm²");
+        assert_eq!(mm.some_volume(0.3, 0), "0.3 mm³");
+        assert_eq!(mm.some_volume(0.021, 0), "0.021 mm³");
+        assert_eq!(mm.some_volume(337.8, 0), "338 mm³");
+        assert_eq!(inch.some_area(0.02, 1), "0.000031 in²");
+        assert_eq!(inch.some_volume(0.3, 0), "0.000018 in³");
     }
 
     #[test]
