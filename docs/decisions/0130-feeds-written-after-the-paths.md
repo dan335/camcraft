@@ -93,9 +93,14 @@ No program does.
 The job it is judged by is `fixtures/bench/bowl-both.camcraft`. Before it, a
 changed feed worked the changed operation's paths out again: about 35 s for
 the adaptive clearing and 27 s for the 3D Spiral, where linking and cutting
-either took under a second. What a run takes after a changed feed now, and how
-much more a kept path holds with a rate in each move than with a number, are
-not yet measured.
+either took under a second. Timed once with it, on a busy PC (2026-12-25), a
+changed feed has the changed operation's paths ready in 0.16 s for the
+adaptive clearing and 0.27 s for the 3D Spiral, where working them out from
+nothing took 33 s and 39 s in the same run. That run then took 3 s to link and
+cut the clearing and 11 s for the spiral, about as long as it took them from
+nothing: why that is more than the figure above has not been settled, and it
+is what a changed feed now waits for. How much more a kept path holds with a
+rate in each move than with a number is not measured.
 
 ## Not done here
 
