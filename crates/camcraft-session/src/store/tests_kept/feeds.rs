@@ -75,9 +75,11 @@ const FED_AGAIN: (&str, Made, Asked) = ("make", Made::Replanned, ([0, 0, 1], [1,
 /// - The feed against the grain eases a cut where the surface it leaves is
 ///   turned from the grain ([`camcraft_core::path::grain`]): round the hole,
 ///   the bowl, a corner of an outline, or a pass that curves over open
-///   ground. The other finishes leave only faces along the grain or square to
-///   it, which are neither with it nor against it. A clearing, a drilling, a
-///   thread, a slot and an engraving are not eased (`Uses::grain`).
+///   ground. A pencil, a projection, a morph and a chamfer cut nothing
+///   against the grain here. A parallel, a scallop, a contour and a ramp cut
+///   2 to 4 mm against it, and none of that is eased or held; why has not
+///   been measured. A clearing, a drilling, a thread, a slot and an engraving
+///   are not eased (`Uses::grain`).
 /// - The spindle's speed and the tool's flutes are read by that easing alone,
 ///   for the slowest a stretch may go before its chip is too thin:
 ///   `0.03 mm * speed * flutes / lead`, `lead` the share of the chip it
@@ -85,16 +87,17 @@ const FED_AGAIN: (&str, Made, Asked) = ("make", Made::Replanned, ([0, 0, 1], [1,
 ///   least. A stretch goes at the share asked or at that, whichever is more,
 ///   and never over the feed it had.
 ///   - `bore` and `trace`, fed at 1,200, are nowhere eased: that slowest is
-///     over 1,200 all along. So neither a lesser share nor a third flute,
+///     over 1,200 along all but 0.015 mm of what a bore cuts against the
+///     grain and along 0.43 of a trace's 1.09 mm; why the rest is not eased
+///     has not been measured. So neither a lesser share nor a third flute,
 ///     which raises it, moves them, and a slower spindle, which lowers it,
 ///     does.
 ///   - `profile`, fed at 1,200, is eased, but everywhere to that slowest and
 ///     nowhere to the share, so the share moves nothing, and the flutes and
 ///     the spindle do.
 ///   - `morphed-spiral`, fed at 2,000, goes nowhere at that slowest: it is
-///     either under the share, which rules, or over the feed the stretch
-///     had, and at 7,777 a minute it is so still. A third flute lifts it over
-///     the share somewhere.
+///     under the share, which rules, and at 7,777 a minute it is so still. A
+///     third flute lifts it over the share somewhere.
 ///
 ///   For the first three [`FLOORED`] holds that it is that slowest which
 ///   hides the share.
