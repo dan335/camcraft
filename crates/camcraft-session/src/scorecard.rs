@@ -11,6 +11,7 @@ use camcraft_core::load::sense::seconds_of;
 use camcraft_core::load::skin::{self, Skin};
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::{Made, OperationResult, SetupResult, StrategyDetail, read_finely};
+use camcraft_core::say::Lengths;
 use camcraft_geom::mesh::TriMesh;
 
 use crate::chips::Worked;
@@ -232,7 +233,7 @@ pub fn lines(name: &str, card: &Card, machine: Option<&str>) -> [String; 2] {
     };
     let first = format!(
         "{name}: scorecard: within the limit {}: the largest cut {section}, {} move(s) over it{arc}, \
-         read at {:.3} mm{}; nothing reachable left {}: {:.1} mm², {:.1} mm³; {skin}; a path without \
+         read at {:.3} mm{}; nothing reachable left {}: {}, {}; {skin}; a path without \
          guards {guards}",
         if s.limit_known() {
             yes(s.within_limit())
@@ -247,8 +248,8 @@ pub fn lines(name: &str, card: &Card, machine: Option<&str>) -> [String; 2] {
             String::new()
         },
         yes(s.complete()),
-        s.left.0,
-        s.left.1,
+        Lengths::MM.some_area(s.left.0, 1),
+        Lengths::MM.some_volume(s.left.1, 1),
     );
     let time = s.time();
     let efficiency = |on: bool| {

@@ -3647,9 +3647,11 @@ and where it was first hit: where it is, the part or the load is one adaptive
 clearing does not clear as it is meant to there. CC248 tells what the tool
 could reach and left, worth a pass by the job's tolerance (wider than it) and
 thicker than the radial stock the operation is to leave: how much in all, and
-on each level how much, how wide at its widest, a point in it, and why it was
-left: narrower than the tool with no way along it, no room to go down into
-it, cavities not machined, or a bound on the level's work reached. The pieces
+on each level, for each reason some was left, how much, how wide at its widest,
+measured to the job's tolerance, a point in it, and the reason: it is
+narrower than the tool and no pass along it took any, or taking it would go
+over the load limit; no room was found to go down to it; cavities are not
+machined; or a bound on the level's work was reached. The pieces
 it left no thicker than that stock, which the finish is asked to take off the
 part anyway, are told apart, how many and how much, and are not counted as
 left. Neither fails a job.

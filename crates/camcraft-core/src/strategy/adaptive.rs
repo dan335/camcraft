@@ -71,7 +71,6 @@ use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use camcraft_geom::arc::Arc;
 use camcraft_geom::contour::{Contour, Indexed, Region, contour_above, polyline_length};
-use camcraft_geom::engagement::engaged;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::steps::bounded_count;
 use camcraft_geom::timer::{Clock, Meter, Timer};
@@ -90,13 +89,16 @@ use crate::strategy::levels::{
 use crate::strategy::reach::LevelReach;
 use crate::strategy::{StrategyError, check, check_levels};
 
+mod bits;
 mod clearing;
 mod feed;
 mod guards;
 mod levels;
 pub mod rest;
 mod steer;
+mod stock;
 mod tiles;
+mod way;
 
 use clearing::Clearing;
 use feed::FromCut;
@@ -104,7 +106,7 @@ pub use feed::{Fed, Speeds, feed_from_cut, with_slack};
 pub use guards::{Guard, Guards};
 pub use levels::{Shallow, peak_heights};
 use rest::Earlier;
-use tiles::{SWEPT_AT_ONCE, TILE_RADII, Tiles};
+use stock::LevelStock;
 
 /// The most a pass turns in one step, toward or away from the material, in
 /// radians.
@@ -145,6 +147,11 @@ pub struct AdaptiveParams {
     /// How fast the machine it is generated for may be asked to go, where its job says
     /// how it moves: nothing is fed from the cut without it.
     pub machine: Option<Speeds>,
+    /// The tolerance the passes are smoothed to after they are made, in
+    /// millimetres, where they are ([`fit_arcs`](crate::path::fit::fit_arcs)):
+    /// a fitted move strays up to it from the moves it stands for, which a
+    /// move vouched in air allows for. None where they are not smoothed.
+    pub smoothing: Option<f64>,
     /// Highest level to cut at. Usually the top of the stock.
     pub top: f64,
     /// Lowest level to cut at. Usually the bottom of the part.
@@ -275,6 +282,7 @@ impl Default for AdaptiveParams {
             by_area: false,
             before: Vec::new(),
             ignore_less_than: 0.0,
+            smoothing: None,
             carried: None,
             watch: Watch::default(),
         }
@@ -322,14 +330,18 @@ fn at_level<T>(entries: &[(f64, T)], z: f64) -> Option<&T> {
         .map(|(_, t)| t)
 }
 
-/// Why a level left material the tool could reach (decision 0066).
+/// Why a level left a piece of the stock the tool could reach (decision
+/// 0066).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeftWhy {
     /// What was left is narrower than the tool, and no way along it took
     /// any of it.
     NoWayAlong,
+    /// What was left is narrower than the tool, and a pass that would take
+    /// it would go over the limit on the load.
+    OverLimit,
     /// What was left has no way in from the side and no room to go down
-    /// into it.
+    /// into it, or, narrower than the tool, beside it.
     NoRoom,
     /// What was left has no way in from the side, and it was not to machine
     /// cavities.
@@ -346,7 +358,10 @@ impl LeftWhy {
     pub fn says(self) -> &'static str {
         match self {
             LeftWhy::NoWayAlong => "it is narrower than the tool, and no pass along it took any",
-            LeftWhy::NoRoom => "there is no room to go down into it",
+            LeftWhy::OverLimit => {
+                "it is narrower than the tool, and taking it would go over the load limit"
+            }
+            LeftWhy::NoRoom => "no room was found to go down to it",
             LeftWhy::Cavities => "there is no way in from the side, and closed hollows are not cut",
             LeftWhy::Bound => "the level reached its limit on work",
             LeftWhy::Ended => "the level ended with it left",
@@ -354,8 +369,9 @@ impl LeftWhy {
     }
 }
 
-/// What one level left that the tool could reach: worth a pass by the job's
-/// tolerance, as the level judges what is (decision 0066).
+/// What one level left, for one reason, that the tool could reach: worth a
+/// pass by the job's tolerance, as the level judges what is (decision 0066).
+/// A level that left some for more than one reason has one of these for each.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Leftover {
     /// The level, in millimetres.
@@ -365,7 +381,8 @@ pub struct Leftover {
     /// How much, near enough, in cubic millimetres: the area times how far
     /// the level is below the next level up, or the top.
     pub volume: f64,
-    /// How wide it is at its widest, in millimetres.
+    /// How wide it is at its widest, in millimetres, to the tolerance: the
+    /// widest disc the stock left there holds.
     pub width: f64,
     /// A point in it, where it is widest.
     pub at: DVec2,
@@ -378,7 +395,8 @@ pub struct Leftover {
     pub room: (f64, f64, f64),
     /// The pieces it left no thicker than the stock it is to leave on the
     /// part's sides, which a finish takes, told apart and not in `area`:
-    /// how many, and how much in square millimetres.
+    /// how many, and how much in square millimetres. A level tells them
+    /// once, with why it ended.
     pub within: (u64, f64),
 }
 
@@ -486,8 +504,14 @@ impl std::ops::AddAssign for Slowed {
 /// nothing (as set) where it is not. No floor: a full slot is fed at the
 /// load over the tool's width of the feed set.
 fn slower(set: f64, load: f64, width: f64) -> Option<f64> {
-    (width > load && load > 0.0).then(|| set * load / width)
+    (width > load * (1.0 + SAME_WIDTH) && load > 0.0).then(|| set * load / width)
 }
+
+/// How far over the load, as a share of it, a width counts as the load
+/// still: a width counted in cells a whole number of which make the load
+/// comes out a rounding over it, and a move so read is not fed slower, nor
+/// counted as one that is.
+const SAME_WIDTH: f64 = 1e-9;
 
 impl std::ops::AddAssign for AdaptiveReport {
     /// Another run's report added in: every field, so one added to the
@@ -795,8 +819,7 @@ fn clear_levels(
 
 /// Each slab of `levels` cleared of `stocks` with `cutter`, as
 /// [`clear_levels`] has them: its own level, then its flat and fine levels,
-/// in parallel, and those that start from the side worked again in turn
-/// from where the slab above ended.
+/// in parallel, each once.
 fn worked_slabs(
     levels: &Levels<'_>,
     stocks: &[(DVec2, DVec2, f64)],
@@ -841,8 +864,7 @@ fn worked_slabs(
 
     // Each level an equal share of the work, told as it is done.
     let share = share(1, all.len());
-    // A slab, its own level starting nearest `seed` where that is known: its
-    // own level, then each flat and fine level over what the levels of the
+    // A slab: its own level, then each flat and fine level over what the levels of the
     // slab below it left, each rising from where they ended where it can.
     // The material at each slab's levels stands to the slab above's level,
     // or the top: where a ramp down into it starts.
@@ -853,7 +875,7 @@ fn worked_slabs(
             .filter(|s| *s > z + SAME_LEVEL)
             .fold(params.top, f64::min)
     };
-    let work = |(z, flats): &(f64, Vec<f64>), seed: Option<DVec2>, told: bool| {
+    let work = |(z, flats): &(f64, Vec<f64>)| {
         let mut cuts = Vec::with_capacity(1 + flats.len());
         let Some(region) = levels.allowed_at(*z) else {
             return Ok(cuts);
@@ -865,18 +887,19 @@ fn worked_slabs(
         cuts.push(Clearing::cut_level(
             (*z, top_of(*z)),
             region,
-            (&here, known.then_some(&here)),
+            {
+                let stock = level_stock(&here, region, level)?;
+                ((known && level.feed_from_cut).then(|| stock.clone()), stock)
+            },
             level,
-            seed,
+            None,
             Approach {
                 areas: pieces.clone(),
                 ..Approach::default()
             },
         )?);
-        if told {
-            show_level(&params.watch, cuts.last());
-            params.watch.add(share);
-        }
+        show_level(&params.watch, cuts.last());
+        params.watch.add(share);
         for &f in flats {
             let Some(region) = levels.allowed_at(f) else {
                 continue;
@@ -894,49 +917,27 @@ fn worked_slabs(
                 (cutter, level),
                 approach,
             )?;
-            if told {
-                show_level(&params.watch, Some(&cut));
-                params.watch.add(share);
-            }
+            show_level(&params.watch, Some(&cut));
+            params.watch.add(share);
             cuts.push(cut);
         }
         Ok::<_, StrategyError>(cuts)
     };
     // Slabs depend on nothing but their own regions, so they are worked in
     // parallel and emitted in order: the result is the same on any number of
-    // cores.
-    // Timed as the stage `slabs`, each slab a piece of it, and those worked
-    // again as `slabs/again` (decision 0126).
+    // cores. Where the tool is when it comes to a slab is where the one above
+    // ended, which is not known while they are worked side by side: a slab's
+    // first pass starts by a rule of its own shape alone, nearest the lower
+    // corner of where the tool may be, and no slab is worked twice
+    // (decision 0129).
+    // Timed as the stage `slabs`, each slab a piece of it (decision 0126).
     let slabbing = timer.start("slabs");
     let worked: Vec<Result<Vec<LevelCut>, StrategyError>> = slabs
         .par_iter()
-        .map(|slab| slabbing.busy(|| work(slab, None, true)))
+        .map(|slab| slabbing.busy(|| work(slab)))
         .collect();
     slabbing.end();
-    let mut worked: Vec<Vec<LevelCut>> = worked.into_iter().collect::<Result<_, _>>()?;
-    // Where the tool is when it comes to a slab is where the one above ended,
-    // which is not known while they are worked side by side. A slab whose own
-    // level starts from the side, rather than going down into material, is
-    // worked again, in turn, starting nearest there. One going down is not:
-    // a helix goes down where it has most room wherever the tool is, but a
-    // slot's ramp could start at the end of its line nearest the tool, and
-    // knowing where the tool is would need the slab above finished first,
-    // the slabs worked one after another rather than side by side: its
-    // first slot starts where its line does (decision 0066).
-    for s in 1..worked.len() {
-        let from_side = worked
-            .get(s)
-            .and_then(|cuts| cuts.first())
-            .and_then(|cut| cut.passes.first())
-            .is_some_and(|p| !matches!(p.arrive, Arrive::Enter { .. } | Arrive::Ramp { .. }));
-        let seed = worked.get(s - 1).and_then(|cuts| last_end(cuts));
-        if let (true, Some(seed), Some(slab)) = (from_side, seed, slabs.get(s)) {
-            let again = timer.time("slabs/again", || work(slab, Some(seed), false))?;
-            if let Some(cuts) = worked.get_mut(s) {
-                *cuts = again;
-            }
-        }
-    }
+    let worked: Vec<Vec<LevelCut>> = worked.into_iter().collect::<Result<_, _>>()?;
     Ok(worked)
 }
 
@@ -962,10 +963,12 @@ fn tallied(
     };
     for (k, cut) in worked.iter().flat_map(|slab| slab.iter().enumerate()) {
         report.guards += cut.guards;
-        report.leftovers.extend(cut.leftover.map(|l| Leftover {
-            volume: l.area * below_next(l.z).max(0.0),
-            ..l
-        }));
+        report
+            .leftovers
+            .extend(cut.leftovers.iter().map(|&l| Leftover {
+                volume: l.area * below_next(l.z).max(0.0),
+                ..l
+            }));
         if cut.cavities {
             report.cavities += 1;
             report.cavity_mm2 += cut.left;
@@ -1547,6 +1550,22 @@ fn by_area(order: &[Place], worked: &[Vec<LevelCut>], bases: &[Option<&Region>])
     ranked.into_iter().map(|(_, _, place)| place).collect()
 }
 
+/// The stock at a level before anything at it is cut: what of `standing` the
+/// tool can reach from where it may be, `allowed`. What it cannot reach, it
+/// never touches, so none of that is stock here: the reach is drawn within
+/// the tool's true reach, by no more than two of a region's ticks. Drawn
+/// past it, as a region grown errs, it would leave a film along every wall
+/// that no cut can take and every question would still find.
+fn level_stock(
+    standing: &Region,
+    allowed: &Region,
+    p: &LevelParams,
+) -> Result<LevelStock, StrategyError> {
+    use camcraft_geom::contour::TICK;
+    let reach = allowed.offset(p.radius - 2.0 * TICK, TICK);
+    Ok(LevelStock::of(&standing.intersection(&reach)?, p.pitch))
+}
+
 /// Clear flat level `f` of a slab over what the levels of the slab `below` it
 /// left of `standing`, the material at it: the real tool, `cutter`, as wide at
 /// each as it is that far above its tip. It starts nearest where the last of
@@ -1560,53 +1579,56 @@ fn clear_flat(
     (cutter, p): (&Cutter, &LevelParams),
     approach: Approach,
 ) -> Result<LevelCut, StrategyError> {
-    let mut uncut = Tiles::new(standing, TILE_RADII * p.radius)?;
-    // Fed from the cut, the material as it may stand too, where what stands
-    // as it starts is known: what the levels below swept taken out drawn a
-    // hair narrower, erring outward by no more than that hair, so never past
-    // what they swept (decision 0070).
-    let mut inner = (p.feed_from_cut && known)
-        .then(|| Tiles::new(standing, TILE_RADII * p.radius))
-        .transpose()?;
+    let mut exact = level_stock(standing, allowed, p)?;
+    // Fed from the cut, the stock as it may stand too, where what stands as
+    // it starts is known: less only what the levels below are sure to cut
+    // (decision 0070).
+    let mut may = (p.feed_from_cut && known).then(|| exact.clone());
+    let sweep_exact = |stock: &mut LevelStock, line: &[DVec2], wide: f64| {
+        if let &[only] = line {
+            stock.sweep(only, only, wide);
+        }
+        for leg in line.windows(2) {
+            if let &[a, b] = leg {
+                stock.sweep(a, b, wide);
+            }
+        }
+    };
     for cut in below {
         // The real tool's width that far above its tip.
         let wide = cutter.radius_at(f - cut.z);
         if wide <= 0.0 {
             continue;
         }
-        // A little at a time, as the level itself was cleared: the whole sweep
-        // at once is a very large polygon.
-        cut.swept(|line| uncut.subtract_swept(line, wide, p.arc))?;
+        cut.swept(|line| {
+            sweep_exact(&mut exact, line, wide);
+            Ok(())
+        })?;
         // Only what is sure to be cut: each pass and the ramp down to it, not
         // the ways it stays down by, which a pass cut out of the order it was
         // found in is lifted to instead.
-        if let Some(inner) = &mut inner
-            && wide > p.arc
-        {
+        if let Some(may) = &mut may {
             for pass in &cut.passes {
                 if let Arrive::Ramp { way, .. } = &pass.arrive {
-                    inner.subtract_swept(way, wide - p.arc, p.arc)?;
+                    sweep_exact(may, way, wide);
                 }
-                inner.subtract_swept(&pass.points, wide - p.arc, p.arc)?;
+                sweep_exact(may, &pass.points, wide);
             }
         }
         for &(c, r) in &cut.helixes {
-            // Its corners on the circle: within what was swept.
-            if let Some(d) = disc(c, r + wide, p.arc) {
-                let d = Region::union_of(&[d])?;
-                uncut.subtract(&d)?;
-                if let Some(inner) = &mut inner {
-                    inner.subtract(&d)?;
-                }
+            // What its last turn, level at its depth, swept, the tool as wide
+            // as it is here.
+            exact.sweep_round(c, r, wide, p.arc);
+            if let Some(may) = &mut may {
+                may.sweep_round(c, r, wide, p.arc);
             }
         }
     }
-    let inner = inner.map(|i| i.whole()).transpose()?;
     // Where the tool is when it comes to it: where the level below ended.
     Clearing::cut_level(
         (f, top),
         allowed,
-        (&uncut.whole()?, inner.as_ref()),
+        (may, exact),
         p,
         last_end(below),
         approach,
@@ -2058,18 +2080,23 @@ struct LevelParams {
     /// Longest and shortest step.
     longest: f64,
     shortest: f64,
-    /// Material narrower than twice this is not worth a pass: half the
+    /// Stock narrower than twice this is not worth a pass: half the
     /// tolerance, so a wall is never left more than the tolerance past its
     /// stock to leave, at any level. Left thicker, a level below, where
-    /// there is material in front of it, runs the wall exactly and the shank
+    /// there is stock in front of it, runs the wall exactly and the shank
     /// above the flutes rubs what the level above left.
     sliver: f64,
     /// Arc tolerance for the regions derived from the model.
     arc: f64,
+    /// How far a region drawn from the stock may be from it.
+    trace: f64,
     /// Arc tolerance for what the tool has swept: coarser, as the material is
     /// only ever measured against it, and a finer one makes every region after
     /// it slower to work with.
     swept_arc: f64,
+    /// How far smoothing may move a pass or a way after it is made: the
+    /// smoothing tolerance, nought where nothing is smoothed.
+    smoothing: f64,
     /// Arc tolerance for finding where passes start, which only needs to be
     /// near: the steering is exact.
     coarse: f64,
@@ -2108,69 +2135,101 @@ struct LevelParams {
     watch: Watch,
     /// What each level's kinds of work took is added to.
     meters: Meters,
+    /// The side of a cell of the stock's bits, in millimetres.
+    pitch: f64,
+    /// Moves shorter than this are read together for the width they take
+    /// along themselves.
+    joined: f64,
 }
 
+/// How many cells of the stock's tiles the tool's radius is across, where the
+/// load does not ask for finer.
+const RADIUS_CELLS: f64 = 48.0;
+/// The fewest cells the load is across.
+const LOAD_CELLS: f64 = 8.0;
+/// The most cells the tool's radius is across, however light the load.
+const MOST_RADIUS_CELLS: f64 = 256.0;
+/// How far a point of the path may move as a post writes it, in millimetres:
+/// the shipped posts write 3 decimals in millimetres and 4 in inches, and the
+/// coarser, a ten-thousandth of an inch, 0.00254 mm, rounds each axis by up to
+/// half of that, 0.00127 mm, a point by up to that times the square root of
+/// two, 0.0018 mm. A post made to write fewer decimals rounds further.
+pub(super) const POSTED: f64 = 0.0018;
+/// Moves are read together for the width they take along themselves up to
+/// this many cells' length.
+const JOINED_CELLS: f64 = 4.0;
+
 /// What a level's kinds of work took, timed on its own thread as it is
-/// cleared, each a [`Clock`] (decision 0126): the tiles it starts from,
-/// the windows a step reads, the steering (every heading tried for a step,
-/// and its halvings), the widths of cut read along moves, the flushes of
-/// what the trail swept, the situations near and everywhere, the routes
-/// staying down and the entries. A kind timed within another, a flush within
-/// a situation, is in both.
+/// cleared, each a [`Clock`] (decision 0126): laying the stock it starts
+/// from, the steering (every heading tried for a step, and its halvings) and
+/// within it each heading tried, the widths of cut read along moves, each
+/// move swept out of the stock, the next start found along the lines the
+/// tool has stood clear on, the situation everywhere, the routes staying
+/// down, the entries, the passes whole and what is left told as the level
+/// ends. A kind timed within another, the steering within a pass, is in
+/// both.
 #[derive(Debug, Clone, Copy, Default)]
 struct Clocks {
-    tiles: Clock,
-    windows: Clock,
+    setup: Clock,
     steer: Clock,
+    tries: Clock,
     width: Clock,
-    flush: Clock,
-    near: Clock,
+    sweep: Clock,
+    starts: Clock,
     everywhere: Clock,
     routes: Clock,
     entries: Clock,
+    passes: Clock,
+    ending: Clock,
 }
 
 /// The run's meters for [`Clocks`], within the stage `clearing`.
 #[derive(Debug, Clone, Default)]
 struct Meters {
-    tiles: Meter,
-    windows: Meter,
+    setup: Meter,
     steer: Meter,
+    tries: Meter,
     width: Meter,
-    flush: Meter,
-    near: Meter,
+    sweep: Meter,
+    starts: Meter,
     everywhere: Meter,
     routes: Meter,
     entries: Meter,
+    passes: Meter,
+    ending: Meter,
 }
 
 impl Meters {
     fn of(timer: &Timer) -> Self {
         let t = timer.within("clearing");
         Self {
-            tiles: t.meter("tiles"),
-            windows: t.meter("windows"),
+            setup: t.meter("setup"),
             steer: t.meter("steer"),
+            tries: t.meter("steer/tries"),
             width: t.meter("width_along"),
-            flush: t.meter("flush"),
-            near: t.meter("situation_near"),
+            sweep: t.meter("sweep"),
+            starts: t.meter("starts"),
             everywhere: t.meter("situation_everywhere"),
             routes: t.meter("routes"),
             entries: t.meter("entries"),
+            passes: t.meter("passes"),
+            ending: t.meter("ending"),
         }
     }
 
     /// What one level's `clocks` timed, added.
     fn add(&self, c: Clocks) {
-        self.tiles.add(c.tiles);
-        self.windows.add(c.windows);
+        self.setup.add(c.setup);
         self.steer.add(c.steer);
+        self.tries.add(c.tries);
         self.width.add(c.width);
-        self.flush.add(c.flush);
-        self.near.add(c.near);
+        self.sweep.add(c.sweep);
+        self.starts.add(c.starts);
         self.everywhere.add(c.everywhere);
         self.routes.add(c.routes);
         self.entries.add(c.entries);
+        self.passes.add(c.passes);
+        self.ending.add(c.ending);
     }
 }
 
@@ -2192,6 +2251,11 @@ impl LevelParams {
         )
     }
 
+    /// A width under this is cutting air: the air's arc carried over.
+    fn air_width(&self) -> f64 {
+        self.wide(self.air)
+    }
+
     fn new(p: &AdaptiveParams, radius: f64) -> Self {
         let angle = |width: f64| (1.0 - (width / radius).min(2.0)).clamp(-1.0, 1.0).acos();
         let target = angle(p.optimal_load);
@@ -2200,7 +2264,12 @@ impl LevelParams {
             CutDirection::Conventional => !p.climb_right,
         };
         let side = if right { Side::Right } else { Side::Left };
+        let pitch = (radius / RADIUS_CELLS)
+            .min(p.optimal_load.min(2.0 * radius) / LOAD_CELLS)
+            .max(radius / MOST_RADIUS_CELLS);
         Self {
+            pitch,
+            joined: (p.tolerance * SWEPT_ARC_TOLERANCES).max(JOINED_CELLS * pitch),
             radius,
             load: p.optimal_load.min(2.0 * radius),
             radial_stock: p.radial_stock,
@@ -2214,7 +2283,9 @@ impl LevelParams {
                 .min(radius * LONGEST_RADII),
             sliver: p.tolerance * SLIVER_TOLERANCES,
             arc: p.tolerance * ARC_TOLERANCES,
+            trace: p.tolerance * ARC_TOLERANCES,
             swept_arc: p.tolerance * SWEPT_ARC_TOLERANCES,
+            smoothing: p.smoothing.unwrap_or(0.0).max(0.0),
             coarse: (p.tolerance * COARSE_TOLERANCES).max(radius * COARSE_RADII),
             side,
             both_ways: p.direction == CutDirection::BothWays,
@@ -2306,13 +2377,18 @@ struct Pass {
     leads: Vec<Option<f64>>,
     /// Point by point, the width of the cut the move to it takes along
     /// itself, where it was read: the area it newly takes out of the level's
-    /// record over its length ([`Clearing::width_along`]). Nothing for the
+    /// record over its length, the cells it clears counted. Nothing for the
     /// first point, nor for a move it was not read on.
     widths: Vec<Option<f64>>,
     /// Leg by leg of the way it stays down to it by, the stretch the
     /// steering's books vouch is in air ([`Clearing::vouched`]), where it is
     /// fed from the cut: empty otherwise.
     arrive_air: Vec<AirStretch>,
+    /// Lifted to, where the tool comes down clear of the stock and goes to its
+    /// first point from, or that point itself ([`Clearing::come_down`]).
+    down: Option<DVec2>,
+    /// Lifted after, where it steps to clear of the stock first, if it can.
+    up: Option<DVec2>,
 }
 
 impl Pass {
@@ -2333,6 +2409,8 @@ impl Pass {
             leads,
             widths,
             arrive_air: Vec::new(),
+            down: None,
+            up: None,
         }
     }
 }
@@ -2373,8 +2451,8 @@ struct LevelCut {
     slots: u64,
     /// How often each guard, cap and fallback changed its passes.
     guards: Guards,
-    /// What it left that the tool could reach, and why.
-    leftover: Option<Leftover>,
+    /// What it left that the tool could reach, by why.
+    leftovers: Vec<Leftover>,
 }
 
 impl LevelCut {

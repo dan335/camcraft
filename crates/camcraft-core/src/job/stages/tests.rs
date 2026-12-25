@@ -44,11 +44,12 @@ type Setting = (&'static str, fn(Uses) -> WorkStage, fn(&mut Operation));
 
 /// The paths where `read`, else the links.
 fn paths_if(read: bool) -> WorkStage {
-    if read {
-        WorkStage::Paths
-    } else {
-        WorkStage::Linked
-    }
+    paths_or(read, WorkStage::Linked)
+}
+
+/// The paths where `read`, else `later`.
+fn paths_or(read: bool, later: WorkStage) -> WorkStage {
+    if read { WorkStage::Paths } else { later }
 }
 
 /// Every setting that first reaches a stage after the paths, and a few
@@ -147,14 +148,14 @@ fn settings() -> Vec<Setting> {
         ),
         (
             "smoothing",
-            |_| WorkStage::Passes,
+            |u| paths_or(u.paths_read.smoothing, WorkStage::Passes),
             |op| {
                 op.passes.smoothing = !op.passes.smoothing;
             },
         ),
         (
             "smoothing tolerance",
-            |_| WorkStage::Passes,
+            |u| paths_or(u.paths_read.smoothing, WorkStage::Passes),
             |op| {
                 op.passes.smoothing_tolerance = Some(0.123);
             },
@@ -194,6 +195,20 @@ fn settings() -> Vec<Setting> {
             },
         ),
     ]
+}
+
+/// The adaptive clearings' own paths read the smoothing, as they keep clear of
+/// the stock by as far as it may move a pass; no other strategy's do.
+#[test]
+fn only_the_adaptive_clearings_paths_read_the_smoothing() {
+    for name in STRATEGIES {
+        let uses = StrategySpec::named(name).unwrap().uses();
+        assert_eq!(
+            uses.paths_read.smoothing,
+            name.starts_with("adaptive"),
+            "{name}"
+        );
+    }
 }
 
 /// A setting changed is seen by the stage it first reaches and every one

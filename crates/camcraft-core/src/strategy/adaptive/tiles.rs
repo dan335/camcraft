@@ -3,20 +3,6 @@
 
 use super::*;
 
-/// A window of the regions around the tool, which every step reads.
-#[derive(Debug, Clone, Default)]
-pub(super) struct Window {
-    pub(super) lo: DVec2,
-    pub(super) hi: DVec2,
-    pub(super) uncut: Region,
-    /// `uncut`'s edges indexed, so a step reads only those near it: made again
-    /// whenever `uncut` changes, every few dozen steps, and read by each try
-    /// of each.
-    pub(super) uncut_index: Indexed,
-    /// Where the tool may be, indexed: it does not change.
-    pub(super) allowed_index: Indexed,
-}
-
 /// How wide a tile is, in tool radii: wide enough that a pass's step reads
 /// few, narrow enough that each holds little.
 pub(super) const TILE_RADII: f64 = 16.0;
@@ -62,6 +48,26 @@ impl Tiles {
         Ok(())
     }
 
+    /// How many tiles of `size` cover `extent`: refused past [`MOST_TILES`],
+    /// never cut short.
+    // Tile counts are held to 4096 a side, so the conversions are exact.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    fn count(extent: f64, size: f64) -> Result<usize, StrategyError> {
+        let n = (extent / size).ceil().max(1.0);
+        if n > MOST_TILES as f64 {
+            return Err(StrategyError::TooMany {
+                what: "tiles of stock a side",
+                count: n,
+                most: MOST_TILES,
+            });
+        }
+        Ok(n as usize)
+    }
+
     /// `region` in tiles of `size`: refused where it would take more than
     /// [`MOST_TILES`] a side, as the counts would no longer be exact.
     // Tile counts are held to 4096 a side, so the conversions are exact.
@@ -82,18 +88,10 @@ impl Tiles {
         };
         // Bounded: a tile is at least a tool wide, and a region needing more
         // than the most a side is refused, never cut short.
-        let count = |extent: f64| -> Result<usize, StrategyError> {
-            let n = (extent / size).ceil().max(1.0);
-            if n > MOST_TILES as f64 {
-                return Err(StrategyError::TooMany {
-                    what: "tiles of stock a side",
-                    count: n,
-                    most: MOST_TILES,
-                });
-            }
-            Ok(n as usize)
-        };
-        let (nx, ny) = (count(hi.x - lo.x)?, count(hi.y - lo.y)?);
+        let (nx, ny) = (
+            Self::count(hi.x - lo.x, size)?,
+            Self::count(hi.y - lo.y, size)?,
+        );
         // A row at a time, so each tile is cut from a row, not the whole; the
         // rows in parallel, in order.
         let rows = (0..ny)
@@ -140,61 +138,9 @@ impl Tiles {
         )
     }
 
-    /// What of the region lies in the box from `lo` to `hi`.
-    pub(super) fn window(&self, lo: DVec2, hi: DVec2) -> Result<Region, StrategyError> {
-        let (xs, ys) = self.range(lo, hi);
-        let mut pieces = Vec::new();
-        for j in ys {
-            for i in xs.clone() {
-                if let Some(c) = self.cells.get(j * self.nx + i).filter(|c| !c.is_empty()) {
-                    pieces.push(c.clone());
-                }
-            }
-        }
-        Region::union_all(&pieces)
-            .and_then(|r| r.intersection(&Region::rectangle(lo, hi)))
-            .map_err(StrategyError::from)
-    }
-
     /// The whole region.
     pub(super) fn whole(&self) -> Result<Region, StrategyError> {
         Region::union_all(&self.cells).map_err(StrategyError::from)
-    }
-
-    /// The square of tile `k`, its lower and upper corner.
-    #[allow(clippy::cast_precision_loss)]
-    pub(super) fn square(&self, k: usize) -> (DVec2, DVec2) {
-        let (i, j) = ((k % self.nx.max(1)) as f64, (k / self.nx.max(1)) as f64);
-        let lo = self.lo + DVec2::new(i, j) * self.size;
-        (lo, lo + DVec2::splat(self.size))
-    }
-
-    /// The square of tile `k`, and beyond the tiles by `beyond` where it is on
-    /// their edge: what of a region grown by up to `beyond` is the tile's own,
-    /// none of it lost past the outermost tiles.
-    pub(super) fn square_beyond(&self, k: usize, beyond: f64) -> (DVec2, DVec2) {
-        let (mut lo, mut hi) = self.square(k);
-        let (i, j) = (k % self.nx.max(1), k / self.nx.max(1));
-        if i == 0 {
-            lo.x -= beyond;
-        }
-        if j == 0 {
-            lo.y -= beyond;
-        }
-        if i + 1 >= self.nx {
-            hi.x += beyond;
-        }
-        if j + 1 >= self.ny {
-            hi.y += beyond;
-        }
-        (lo, hi)
-    }
-
-    /// Each tile's place within the box from `lo` to `hi`, in order.
-    pub(super) fn within(&self, lo: DVec2, hi: DVec2) -> Vec<usize> {
-        let (xs, ys) = self.range(lo, hi);
-        ys.flat_map(|j| xs.clone().map(move |i| j * self.nx + i))
-            .collect()
     }
 
     /// Take `cut` out of every tile it touches.
