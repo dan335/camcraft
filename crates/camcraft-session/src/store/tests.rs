@@ -692,6 +692,57 @@ fn what_a_store_holds() {
     }
 }
 
+/// Where the time of a run goes, afresh and after the cutting feed of one
+/// operation alone is changed, for each operation in turn, on the job the
+/// feeds written after the paths (decision 0130) is judged by: what each
+/// operation was made as, its own stages in seconds, and what the keep made
+/// and handed back.
+/// `cargo test --release -p camcraft-session --lib store::tests::a_feed_changed_timed -- --ignored --nocapture`
+#[test]
+#[ignore = "a timing, run by hand: a feed changed on a large bowl"]
+fn a_feed_changed_timed() {
+    let file = "fixtures/bench/bowl-both.camcraft";
+    let path = repo(file);
+    let job = read_job(&path).unwrap();
+    let all: Vec<usize> = (0..job.setups.len()).collect();
+    let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+    let models = models_of(&loaded);
+    let say = |what: &str, runs: &[SetupRun], keep: &Keep| {
+        println!("{what}:");
+        for (_, ran) in runs {
+            println!("  run: {}", stages_said(&ran.timings.run));
+            for (op, stages) in ran.result.operations.iter().zip(&ran.timings.operations) {
+                println!("  {} {:?}: {}", op.name, op.made, stages_said(stages));
+            }
+        }
+        println!("  the keep: {} bytes, {:?}", keep.held(), keep.all_counts());
+    };
+    let mut store = Store::default();
+    let before = run_all(&job, &models, &mut store);
+    say("afresh", &before, store.keep());
+    for op in 0..job.setups[0].operations.len() {
+        let mut changed = job.clone();
+        changed.setups[0].operations[op].passes.feed += 100.0;
+        let mut kept = store.clone();
+        let runs = run_all(&changed, &models, &mut kept);
+        let name = &job.setups[0].operations[op].name;
+        say(
+            &format!("the cutting feed of '{name}' changed"),
+            &runs,
+            kept.keep(),
+        );
+    }
+}
+
+/// Each of `stages` with the seconds it took, as the report gives them.
+fn stages_said(stages: &[camcraft_geom::timer::StageTime]) -> String {
+    let said: Vec<String> = stages
+        .iter()
+        .filter_map(|s| Some(format!("{} {:.2}", s.stage, s.wall?.as_secs_f64())))
+        .collect();
+    said.join(", ")
+}
+
 /// How long each held job takes, in seconds, run afresh, run again keeping
 /// every operation after what its stocks are made of changed, and read again
 /// alone after the same change, where it can be.
