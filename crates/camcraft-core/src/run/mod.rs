@@ -918,6 +918,11 @@ impl<'a> Shared<'a> {
             resolved,
             ..self.work(op, &tooled, before, watch.within("plan/passes"))
         };
+        // Its tool and its machine as its strategy's own paths see them.
+        let (shaping_tool, shaping_machine) = (
+            tooled.spec.as_shaping(),
+            self.machine.map(Machine::as_shaping),
+        );
         // What it cuts and its strategy's own paths are asked for only where
         // its passes are made: passes handed back are linked as they are.
         let mut picking_span = Some(picking_span);
@@ -943,7 +948,14 @@ impl<'a> Shared<'a> {
                     "paths",
                     |s| s.paths,
                     &watch,
-                    || lay_operation(&seeing(&as_paths), &target, stock, &timer),
+                    || {
+                        let work = Work {
+                            spec: &shaping_tool,
+                            generated_for: shaping_machine.as_ref(),
+                            ..seeing(&as_paths)
+                        };
+                        lay_operation(&work, &target, stock, &timer)
+                    },
                 )?;
                 paths_made = made;
                 plan_laid(&seeing(&as_passes), &laid, &timer)

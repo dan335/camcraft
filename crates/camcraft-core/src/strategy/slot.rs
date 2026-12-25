@@ -32,7 +32,8 @@ use std::f64::consts::PI;
 
 use glam::{DVec2, DVec3};
 
-use crate::path::toolpath::{Facts, Lay, MoveRole, Toolpath, ToolpathError};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::levels::stepped_levels;
 use crate::strategy::{StrategyError, at_least_zero, check};
@@ -266,10 +267,6 @@ pub struct SlotParams {
     /// The deepest a level may be below the one above, in millimetres; the
     /// floor alone when `None`.
     pub stepdown: Option<f64>,
-    /// Cutting feed, along the floor, in mm/min.
-    pub feed: f64,
-    /// Feed down the ramp, in mm/min.
-    pub ramp_feed: f64,
     /// The steepest the ramp may fall, in radians from level.
     pub ramp_angle: f64,
     /// The most the ramp may fall there and back along the slot, in
@@ -308,8 +305,6 @@ const MOST_LEGS: f64 = 10_000.0;
 
 fn check_params(p: &SlotParams) -> Result<(), StrategyError> {
     check("tool radius", p.radius)?;
-    check("feed", p.feed)?;
-    check("ramp feed", p.ramp_feed)?;
     check("ramp stepdown", p.ramp_stepdown)?;
     check("tolerance", p.tolerance)?;
     at_least_zero("ramp clearance height", p.ramp_clearance)?;
@@ -333,10 +328,10 @@ fn check_params(p: &SlotParams) -> Result<(), StrategyError> {
 /// middle starts, its levels one after another, and at the end, where asked,
 /// the floor again and the tool backed off the wall. A tool narrower than a
 /// slot leaves its walls.
-pub fn slot(slots: &[Slot], p: &SlotParams) -> Result<(Toolpath, SlotReport), SlotError> {
+pub fn slot(slots: &[Slot], p: &SlotParams) -> Result<(RatedPath, SlotReport), SlotError> {
     check_params(p)?;
     let tol = p.tolerance;
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = SlotReport::default();
     for s in slots {
         let at = s.middle.start;
@@ -376,7 +371,7 @@ pub fn slot(slots: &[Slot], p: &SlotParams) -> Result<(Toolpath, SlotReport), Sl
             lay: Some(Lay::Other),
             ..Facts::none()
         };
-        path.link_to(at.truncate().extend(high), p.ramp_feed, facts)?;
+        path.link_to(at.truncate().extend(high), Rate::RAMP, facts)?;
         let mut last = flat.raised(s.bottom);
         for &z in &zs {
             let fall = high - z;
@@ -393,24 +388,24 @@ pub fn slot(slots: &[Slot], p: &SlotParams) -> Result<(Toolpath, SlotReport), Sl
                 let from = high - fall * f64::from(k) / f64::from(n);
                 let to = high - fall * f64::from(k + 1) / f64::from(n);
                 let way = if forward { &flat } else { &back };
-                way.cut_falling(&mut path, (from, to), MoveRole::Ramp, p.ramp_feed)?;
+                way.cut_falling(&mut path, (from, to), MoveRole::Ramp, Rate::RAMP)?;
                 forward = !forward;
                 report.legs += 1;
             }
             last = (if forward { &flat } else { &back }).raised(z);
-            last.cut_into(&mut path, MoveRole::Cut, p.feed)?;
+            last.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?;
             forward = !forward;
             report.passes += 1;
             high = z;
         }
         if p.repeat {
             last = last.reversed();
-            last.cut_into(&mut path, MoveRole::Cut, p.feed)?;
+            last.cut_into(&mut path, MoveRole::Cut, Rate::CUT)?;
             report.passes += 1;
         }
         if p.backoff > 0.0 {
             last.back_from_end(p.backoff)
-                .cut_into(&mut path, MoveRole::Lead, p.feed)?;
+                .cut_into(&mut path, MoveRole::Lead, Rate::CUT)?;
         }
     }
     Ok((path, report))

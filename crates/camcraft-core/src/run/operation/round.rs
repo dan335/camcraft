@@ -36,11 +36,9 @@ fn round_params(work: &Work<'_>, asked: RoundAsked) -> RoundParams {
         finishing: work.resolved.passes.finishing.map(|f| WallFinish {
             passes: 1,
             stepover: f.stepover,
-            feed: work.resolved.feeds.feed,
             repeat: false,
         }),
         repeat: asked.repeat,
-        feed: work.resolved.feeds.feed,
         kept_on_right: work.kept_on_right(),
         leads: work.resolved.linking.leads.map(level_leads),
         to_centre: asked.lead_to_center,
@@ -156,7 +154,6 @@ pub(super) fn thread_paths(
         leads: work.resolved.linking.leads.map(level_leads),
         helical: asked.helical,
         to_centre: asked.lead_to_center,
-        feed: work.resolved.feeds.feed,
     };
     let (path, mut report) = thread(walls, &p).map_err(in_op(name))?;
     // The floor under each hole's middle, where it has one, against the

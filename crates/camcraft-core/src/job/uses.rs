@@ -258,6 +258,7 @@ impl StrategySpec {
                     leads: false,
                     entry: true,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -287,6 +288,7 @@ impl StrategySpec {
                     leads: false,
                     entry: true,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -328,6 +330,7 @@ impl StrategySpec {
                     leads: false,
                     entry: false,
                     holder: true,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -369,6 +372,7 @@ impl StrategySpec {
                     leads: false,
                     entry: true,
                     holder: true,
+                    smoothing: true,
                 },
                 ..cuts_loops
             },
@@ -389,6 +393,7 @@ impl StrategySpec {
                     leads: true,
                     entry: false,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -412,6 +417,7 @@ impl StrategySpec {
                     leads: true,
                     entry: true,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -504,6 +510,7 @@ impl StrategySpec {
                     leads: true,
                     entry: false,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -528,6 +535,7 @@ impl StrategySpec {
                     leads: true,
                     entry: false,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -559,6 +567,7 @@ impl StrategySpec {
                     leads: true,
                     entry: false,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -584,6 +593,7 @@ impl StrategySpec {
                     leads: false,
                     entry: true,
                     holder: false,
+                    smoothing: false,
                 },
                 ..cuts_loops
             },
@@ -686,6 +696,7 @@ impl StrategySpec {
                     leads: false,
                     entry: true,
                     holder: false,
+                    smoothing: true,
                 },
                 ..cuts_loops
             },
@@ -882,11 +893,12 @@ pub struct Uses {
     pub paths_read: PathsRead,
 }
 
-/// Which of the settings that most strategies first read when their passes
-/// are linked a strategy's own paths read ([`Uses::paths_read`]). One its
+/// Which of the settings that most strategies first read after their paths
+/// are made a strategy's own paths read ([`Uses::paths_read`]). One its
 /// paths read reaches the key of its paths, so changing it makes them
-/// again; one they do not first reaches its links, so changing it links
-/// its passes again and makes nothing else
+/// again; one they do not first reaches its passes, as smoothing does, or
+/// its links, as the others do, so changing it makes those again and
+/// leaves its paths
 /// ([`Operation::seen_by`](super::Operation::seen_by)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PathsRead {
@@ -914,6 +926,13 @@ pub struct PathsRead {
     /// kept off the fixtures, and the keys hold the machine
     /// ([`machine_shapes`](crate::run::machine_shapes)).
     pub holder: bool,
+    /// Whether its passes are smoothed and how far from them that may go
+    /// ([`Passes::smoothing`](super::Passes::smoothing),
+    /// [`Passes::smoothing_tolerance`](super::Passes::smoothing_tolerance)).
+    /// The adaptive clearings': they go down and travel only where the stock
+    /// is clear by as much as smoothing may move a pass, so where they do
+    /// is laid out with it.
+    pub smoothing: bool,
 }
 
 impl PathsRead {
@@ -922,6 +941,7 @@ impl PathsRead {
         leads: false,
         entry: false,
         holder: false,
+        smoothing: false,
     };
 }
 

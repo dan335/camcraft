@@ -197,14 +197,14 @@ impl PassSpan {
 /// One pass of a path, its moves borrowed: how the tool got there, the moves
 /// that got it there, its own moves and what it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PassRef<'a> {
+pub struct PassRef<'a, F = f64> {
     /// How the tool got there.
     pub way_in: Join,
     /// The moves that got it there: none for [`Join::Head`], the one link
     /// for [`Join::Open`].
-    pub join_moves: &'a [Move],
+    pub join_moves: &'a [Move<F>],
     /// The pass's own moves.
-    pub body: &'a [Move],
+    pub body: &'a [Move<F>],
     /// What the pass is.
     pub facts: Facts,
 }

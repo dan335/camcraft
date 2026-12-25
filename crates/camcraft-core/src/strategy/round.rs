@@ -51,9 +51,8 @@ use std::f64::consts::{PI, TAU};
 use camcraft_geom::ring::Span;
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::path::toolpath::{
-    Arc, Facts, Hand, Lay, MoveRole, PLUNGE_RATIO, Toolpath, ToolpathError,
-};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, PLUNGE_RATIO, ToolpathError};
 use crate::strategy::levels::stepped_levels;
 use crate::strategy::nesting::take_nearest;
 use crate::strategy::planar::{LeadArc, WallFinish};
@@ -380,8 +379,6 @@ pub struct RoundParams {
     pub finishing: Option<WallFinish>,
     /// Whether the last pass is cut twice.
     pub repeat: bool,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Whether the material kept is on the tool's right: climbing with a
     /// clockwise spindle.
     pub kept_on_right: bool,
@@ -435,13 +432,8 @@ pub struct RoundReport {
     pub no_room_to_lead: u64,
 }
 
-/// One pass round a wall: the radius of its circle, as the tool's centre goes,
-/// and its feed.
-type Pass = (f64, f64);
-
 fn check_params(p: &RoundParams) -> Result<(), StrategyError> {
     check("tool radius", p.radius)?;
-    check("feed", p.feed)?;
     if !p.leave.is_finite() {
         return Err(StrategyError::BadParameter {
             name: "stock to leave",
@@ -453,7 +445,6 @@ fn check_params(p: &RoundParams) -> Result<(), StrategyError> {
     }
     if let Some(f) = &p.finishing {
         check("finishing stepover", f.stepover)?;
-        check("finishing feed", f.feed)?;
     }
     if let Some(l) = &p.leads {
         l.check()?;
@@ -464,7 +455,7 @@ fn check_params(p: &RoundParams) -> Result<(), StrategyError> {
 /// The passes round `round`, in the order cut; how wide a core they leave
 /// standing in the middle of a hole, if any; and how many past its middle
 /// were left out.
-fn passes(round: &Round, p: &RoundParams) -> Result<(Vec<Pass>, Option<f64>, u64), RoundError> {
+fn passes(round: &Round, p: &RoundParams) -> Result<(Vec<f64>, Option<f64>, u64), RoundError> {
     let out = if round.boss { 1.0 } else { -1.0 };
     let wall = round.radius + out * (p.radius + p.leave);
     if !round.boss && (wall.is_nan() || wall <= LEAST_RADIUS) {
@@ -475,22 +466,19 @@ fn passes(round: &Round, p: &RoundParams) -> Result<(Vec<Pass>, Option<f64>, u64
             tool: 2.0 * p.radius,
         });
     }
-    let (count, step, last_feed) = p
-        .finishing
-        .map_or((0, 0.0, p.feed), |f| (f.passes, f.stepover, f.feed));
-    let mut all: Vec<Pass> = Vec::new();
+    let (count, step) = p.finishing.map_or((0, 0.0), |f| (f.passes, f.stepover));
+    let mut all: Vec<f64> = Vec::new();
     let roughing = wall + out * f64::from(count) * step;
     for k in (0..p.stepovers.max(1)).rev() {
-        all.push((roughing + out * f64::from(k) * p.stepover, p.feed));
+        all.push(roughing + out * f64::from(k) * p.stepover);
     }
     for j in (0..count).rev() {
-        let feed = if j == 0 { last_feed } else { p.feed };
-        all.push((wall + out * f64::from(j) * step, feed));
+        all.push(wall + out * f64::from(j) * step);
     }
     let asked = all.len();
     if round.boss {
         // Further out is further from the wall: nothing to keep from.
-        all.retain(|(r, _)| r.is_finite());
+        all.retain(|r| r.is_finite());
     } else {
         // A pass past the middle, or within a sliver of it, is left out, never
         // the one at the wall.
@@ -498,7 +486,7 @@ fn passes(round: &Round, p: &RoundParams) -> Result<(Vec<Pass>, Option<f64>, u64
         all = all
             .into_iter()
             .enumerate()
-            .filter(|&(i, (r, _))| i == last || r > SLIVER)
+            .filter(|&(i, r)| i == last || r > SLIVER)
             .map(|(_, pass)| pass)
             .collect();
     }
@@ -512,7 +500,7 @@ fn passes(round: &Round, p: &RoundParams) -> Result<(Vec<Pass>, Option<f64>, u64
         None
     } else {
         all.first()
-            .map(|(r, _)| r - p.radius)
+            .map(|r| r - p.radius)
             .filter(|&gap| gap > 1.0e-6)
             .map(|gap| 2.0 * gap)
     };
@@ -658,15 +646,9 @@ fn leads(
 }
 
 /// A span at height `z`, from where the path is.
-fn level(
-    path: &mut Toolpath,
-    span: &Span,
-    z: f64,
-    role: MoveRole,
-    feed: f64,
-) -> Result<(), ToolpathError> {
+fn level(path: &mut RatedPath, span: &Span, z: f64, role: MoveRole) -> Result<(), ToolpathError> {
     match *span {
-        Span::Line { to } => path.feed_to(dvec3(to.x, to.y, z), role, feed),
+        Span::Line { to } => path.feed_to(dvec3(to.x, to.y, z), role, Rate::CUT),
         Span::Arc { to, centre, sweep } => path.arc_to(
             dvec3(to.x, to.y, z),
             Arc {
@@ -675,7 +657,7 @@ fn level(
                 sweep,
             },
             role,
-            feed,
+            Rate::CUT,
         ),
     }
 }
@@ -688,7 +670,7 @@ pub fn bore(
     rounds: &[Round],
     down: Down,
     p: &RoundParams,
-) -> Result<(Toolpath, RoundReport), RoundError> {
+) -> Result<(RatedPath, RoundReport), RoundError> {
     check_params(p)?;
     match down {
         Down::Pitch(pitch) => check("pitch", pitch)?,
@@ -701,7 +683,7 @@ pub fn bore(
         }
         Down::Angle(_) => {}
     }
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = RoundReport::default();
     for round in rounds {
         let depth = round.top - round.bottom;
@@ -717,7 +699,7 @@ pub fn bore(
         report.levels = report.levels.max(1);
         let ccw = anticlockwise(round, p);
         let way = if ccw { 1.0 } else { -1.0 };
-        for (rho, feed) in all {
+        for rho in all {
             // By its angle: the circle the tool's outer
             // edge sweeps, its diameter times the angle's tangent, a turn.
             let pitch = match down {
@@ -751,7 +733,6 @@ pub fn bore(
                 (rho, total),
                 (lead.as_ref(), off.as_deref()),
                 circle_facts(p, Lay::Other, false),
-                feed,
             )?;
             report.passes += 1;
         }
@@ -762,22 +743,21 @@ pub fn bore(
 /// One bore pass round `round`: down a helix round the circle of `rho` from
 /// the top to the bottom, turning `total` radians, anticlockwise when positive.
 fn helix(
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     round: &Round,
     (rho, total): (f64, f64),
     (lead, off): (Option<&Lead>, Option<&[Span]>),
     facts: Facts,
-    feed: f64,
 ) -> Result<(), RoundError> {
     let c = round.at;
     let (top, bottom) = (round.top, round.bottom);
     let start = on_circle(c, rho, 0.0);
     let arrive = lead.map_or(start, |l| l.start);
-    path.link_to(dvec3(arrive.x, arrive.y, top), feed, facts)?;
+    path.link_to(dvec3(arrive.x, arrive.y, top), Rate::CUT, facts)?;
     for span in lead.map_or(&[][..], |l| l.lead_in.as_slice()) {
-        level(path, span, top, MoveRole::Lead, feed)?;
+        level(path, span, top, MoveRole::Lead)?;
     }
-    round_about(path, c, rho, (0.0, total), (top, bottom), feed)?;
+    round_about(path, c, rho, (0.0, total), (top, bottom))?;
     // Once round level at the bottom: the helix leaves
     // the floor a turn's fall higher on one side than the other.
     round_about(
@@ -786,10 +766,9 @@ fn helix(
         rho,
         (total, total + TAU.copysign(total)),
         (bottom, bottom),
-        feed,
     )?;
     for span in off.unwrap_or(&[]) {
-        level(path, span, bottom, MoveRole::Lead, feed)?;
+        level(path, span, bottom, MoveRole::Lead)?;
     }
     Ok(())
 }
@@ -801,12 +780,12 @@ pub fn circular(
     rounds: &[Round],
     levels_asked: Levels,
     p: &RoundParams,
-) -> Result<(Toolpath, RoundReport), RoundError> {
+) -> Result<(RatedPath, RoundReport), RoundError> {
     check_params(p)?;
     if let Some(d) = levels_asked.stepdown {
         check("stepdown", d)?;
     }
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut report = RoundReport::default();
     // Its last pass is cut twice at the last level only.
     let once = RoundParams {
@@ -841,7 +820,7 @@ pub fn circular(
             {
                 at_level.push(wall);
             }
-            for &(rho, feed) in &at_level {
+            for &rho in &at_level {
                 let (lead, off) = leads(round, rho, (0.0, 0.0), ccw, p);
                 if p.leads.is_some() && (lead.is_none() || off.is_none()) {
                     report.no_room_to_lead += 1;
@@ -852,7 +831,6 @@ pub fn circular(
                     (rho, z, way),
                     (lead.as_ref(), off.as_deref()),
                     circle_facts(p, Lay::AtLevel(z), true),
-                    feed,
                 )?;
                 report.passes += 1;
             }
@@ -865,22 +843,21 @@ pub fn circular(
 /// +X, anticlockwise when `way` is positive: a link to where the lead onto it
 /// starts, the lead, the circle, and the lead off.
 fn ring(
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     c: DVec2,
     (rho, z, way): (f64, f64, f64),
     (lead, off): (Option<&Lead>, Option<&[Span]>),
     facts: Facts,
-    feed: f64,
 ) -> Result<(), RoundError> {
     let start = on_circle(c, rho, 0.0);
     let arrive = lead.map_or(start, |l| l.start);
-    path.link_to(dvec3(arrive.x, arrive.y, z), feed, facts)?;
+    path.link_to(dvec3(arrive.x, arrive.y, z), Rate::CUT, facts)?;
     for span in lead.map_or(&[][..], |l| l.lead_in.as_slice()) {
-        level(path, span, z, MoveRole::Lead, feed)?;
+        level(path, span, z, MoveRole::Lead)?;
     }
-    round_about(path, c, rho, (0.0, TAU.copysign(way)), (z, z), feed)?;
+    round_about(path, c, rho, (0.0, TAU.copysign(way)), (z, z))?;
     for span in off.unwrap_or(&[]) {
-        level(path, span, z, MoveRole::Lead, feed)?;
+        level(path, span, z, MoveRole::Lead)?;
     }
     Ok(())
 }
@@ -891,12 +868,11 @@ fn ring(
 /// no move ends where it starts, seen from above, and each is one a program
 /// writes as it is.
 fn round_about(
-    path: &mut Toolpath,
+    path: &mut RatedPath,
     c: DVec2,
     rho: f64,
     (from, to): (f64, f64),
     (high, low): (f64, f64),
-    feed: f64,
 ) -> Result<(), ToolpathError> {
     let total = to - from;
     let n = (2.0 * total.abs() / TAU - 1.0e-9).ceil().max(1.0);
@@ -912,7 +888,7 @@ fn round_about(
                 sweep: total / f64::from(n),
             },
             MoveRole::Cut,
-            feed,
+            Rate::CUT,
         )?;
     }
     Ok(())

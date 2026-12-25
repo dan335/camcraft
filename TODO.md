@@ -225,6 +225,67 @@ Left as they are for now (Dan, 2026-12-18); decision 0118 has the measurements.
   small change to the program or the part can change the turns, and today's
   choice is not always the better one. No fix is chosen.
 
+## Found 2026-12-23 with adaptive clearing on the exact stock, for later
+
+Decision 0129 has the design.
+
+- **Adaptive: a small way judged by all the tool does.** A small way is
+  judged as the whole of what the tool does to reach and take the piece, the
+  leg and the way together, on the stock as it stands, from its first bite to
+  its last, held to the limit throughout, by the same `bites` a pass is
+  judged by. Three cases show it: a strip on `ops_3d` at Z15.5 (X29.7
+  Y-20.4), weighed after being shrunk; a piece on the busy level at Z6
+  (X72.9 Y58.9), which the leg to it takes and the way along it does not; and
+  a crumb 0.15 mm square in open ground, to which no way down is found.
+- Adaptive: a small piece of stock left between passes is sometimes not
+  taken though it could be: it is weighed after being shrunk, or by the way
+  along it and not the way to it, or no way down to it is found in open
+  ground. (The item above is its mend.) Three such pieces are left at the
+  hole's rim by the pass round the band in
+  `a_carried_adaptive_clears_only_what_stands`, where one pass took it all
+  before, and three small passes come back for them (drawn in the trial's
+  `b2/band.png`, and as it was in `b2/band-main.png`).
+- Adaptive, with feed from the cut on: a way across that passes close round
+  stock is fed as a cut, not at the fastest feed, when smoothing is on and
+  stay-down clearance is 0. (0 is what a job file that leaves it out has; a
+  new operation in the app has 2 mm.)
+- Adaptive: at a sharp corner a pass can turn away from the stock and go
+  round in a circle, where straight on would have taken more; a mend is
+  written and tested, but held back.
+- Adaptive: where a pass starts, it can run about half a millimetre along the
+  wall before it goes into the stock.
+- Adaptive: a way from one pass to the next that has to go round posts can be
+  longer than it needs to be.
+- Adaptive: whether a way to the next pass stays down goes by its length, not
+  by which is quicker. On a small pocket open on two sides seven ways of 23 mm
+  are fed, and the pocket takes 24.1 s where lifting took 21.6.
+- Adaptive: among many posts the passes change lane more often than they did,
+  and such a level takes about 4 % longer to cut.
+- **Adaptive: one width for "in air" and "takes nothing".** A pass asks the two
+  by different widths (decision 0129, point 12), so over a film between them it
+  goes on for more than a tool radius before it ends. It was tried with one:
+  a pass ends after a radius of moves that each take under a sliver's width.
+  The ends over a film were gone, but six posted files of the eleven jobs
+  moved (the bowl, the dish, the light pocket, the narrow channel, ops-3d and
+  the pocket at a 0.6 mm load), the busy level lifted 4 times where it lifts 3 now
+  and 2 before the exact stock, and the time was 0.999 of what it is.
+- Adaptive: the pocket at a 0.6 mm load had one move fed 15.5 % slower than in the
+  build before it (F1245.2 to F1052.2, 0.016 mm from X-11.995 Y6.979 to
+  Y6.995, at Z5 and at Z4), seen on an early build of the exact stock. The move
+  is a side of a triangle 0.058 mm round that ends where it began. Look whether
+  it is still there and, if so, whether the slower feed is right.
+- **CC248: a crumb or a strip.** What is left is told where it is wider than
+  the job's tolerance, however little of it there is. The full-width pocket is
+  told of a post at X-8.939 Y3.918 that stands through Z5 and Z4: 0.017 mm² in
+  area, 0.18 by 0.17 mm, 0.11 mm at its widest, and 0.1 mm³ in all. To tell a
+  crumb like that from a strip as wide, the rule would have to ask how long a
+  piece is too, by its area over its width, 0.15 mm for the post, or how much
+  it holds. Decide which, and from what size it is worth telling.
+- **The air test on finer points.** `no_move_fed_as_air_comes_near_the_stock`
+  reads the stock at points 0.01 mm apart. A copy that reads 0.001 mm apart
+  near the tool passed (decision 0129, point 8); it could take the test's
+  place.
+
 ## Found 2026-12-19 with tabs on the layout, for later
 
 Decision 0120 has the design.
@@ -786,8 +847,8 @@ is reasoned from the code and wants a test or a measurement first.
     (`camcraft_session::store`) the app holds for each setup and the command
     line for each time it is run. Stage 4: the read-off is a function of its
     own, called alone on the last run where only the material, the machine's
-    motion or spindle, or the post changed. Not yet: stage 5 (narrower keys,
-    a feed change keeping the passes).
+    motion or spindle, or the post changed. Stage 5, 2026-12-24 (decision
+    0130): a changed feed keeps an operation's own paths.
 13. **A machine.** Nothing knows travel, feed or spindle limits, the tool
     changer or the table; the rapid rate is a constant in the app; fixtures
     have nowhere to live. Change: one machine a setup, read by the checks, the

@@ -58,6 +58,7 @@ Uses {
         leads: true,
         entry: false,
         holder: false,
+        smoothing: false,
     },
 }
 ```

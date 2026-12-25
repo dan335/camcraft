@@ -53,7 +53,7 @@ guards! {
     /// A pass ended as it turned a full circle on the spot without taking
     /// the load (`Orbit`).
     Orbits = "orbits", true, "a pass ended going round on the spot";
-    /// Of them, the second from within `SAME_START_RADII` of the same start,
+    /// Of them, the second from within the shortest step of the same start,
     /// which is then not started from again.
     OrbitsAgain = "orbits_again", true, "a start was given up after going round on the spot twice";
     /// A pass along material too narrow to load the tool, taken after a pass
@@ -76,7 +76,9 @@ guards! {
     AirEnds = "air_ends", false, "a pass ended in the air";
     /// A pass ended after going the tool's radius engaged while taking less
     /// than a sliver's width along the way, cut back to where it last took.
-    IdleEnds = "idle_ends", true, "a pass ended taking nothing, though the tool was in the stock";
+    /// An ordinary end, as one in air is: what it ran out over is a film
+    /// thinner than is worth a pass (decision 0129).
+    IdleEnds = "idle_ends", false, "a pass ended taking nothing, though the tool was in the stock";
 
     // Links staying down.
     /// A straight link refused as it would bring the tool into what is left
@@ -159,8 +161,13 @@ guards! {
     /// A pass started or ended a third of the tool off the material, where
     /// the linker lifts.
     StandOffs = "stand_offs", false, "a stand-off was made";
-    /// A stand-off not made, as it would leave where the tool may be.
+    /// A stand-off not made, as it would leave where the tool may be or bring
+    /// the tool into stock.
     StandOffSkipped = "stand_off_skipped", true, "a lifted pass end was left against the stock, with no room to stand off";
+    /// A start left, as lifted to it the tool had nowhere clear of the stock to
+    /// come down: neither beside it, nor at it, nor back along the line it was
+    /// found on.
+    NoWayDown = "no_way_down", true, "a pass was left out, as the tool could not come down to it clear of the stock";
 
     // Where a ring of where the tool stands clear is opened.
     /// A ring opened at its point nearest the tool, as none of its first
@@ -198,6 +205,9 @@ guards! {
     SmallTouchesOther = "small_touches_other", true, "a way along thin stock was refused for touching another piece";
     /// A way along such material refused as it would take none of it.
     SmallTakesNone = "small_takes_none", false, "a way along thin stock was refused, as it took none";
+    /// A way along thin stock that would have taken more than the limit
+    /// somewhere, counted before it is cut, went no further than there.
+    SmallOverLimit = "small_over_limit", true, "a way along thin stock was ended where it would take more than the limit";
     /// A pass, steered or along thin material, shorter than the tool is
     /// across.
     ShortPasses = "short_passes", false, "a pass was shorter than the tool is wide";

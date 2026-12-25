@@ -83,7 +83,7 @@ pub(crate) fn steep(drop: f64, flat: f64, ratio: f64) -> bool {
 
 /// `moves`, each with where it starts: the first at `from`, each after it
 /// where the one before ends.
-pub fn starting_at(from: DVec3, moves: &[Move]) -> impl Iterator<Item = (DVec3, &Move)> {
+pub fn starting_at<F>(from: DVec3, moves: &[Move<F>]) -> impl Iterator<Item = (DVec3, &Move<F>)> {
     moves
         .iter()
         .scan(from, |at, m| Some((std::mem::replace(at, m.to), m)))
@@ -187,20 +187,35 @@ pub enum MoveKind {
     Arc(Arc),
 }
 
-/// One move of the tool.
+/// What a path's moves say their feed as: a number in mm/min, as every path
+/// but a strategy's own has it, or, there, how it is worked out
+/// ([`Rate`](super::rate::Rate)).
+pub trait FeedKind: Copy + PartialEq + std::fmt::Debug {
+    /// The feed in mm/min that no move can be fed at, where it is one: zero,
+    /// negative, or not finite.
+    fn refused(self) -> Option<f64>;
+}
+
+impl FeedKind for f64 {
+    fn refused(self) -> Option<f64> {
+        (!is_positive(self)).then_some(self)
+    }
+}
+
+/// One move of the tool, its feed said as `F`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Move {
+pub struct Move<F = f64> {
     /// Where the tool ends up. This is the tool *tip*, in setup space.
     pub to: DVec3,
     /// Straight or arc.
     pub kind: MoveKind,
     /// Why this move exists.
     pub role: MoveRole,
-    /// Feed rate in mm/min, or `None` for a rapid.
-    pub feed: Option<f64>,
+    /// Feed rate, in mm/min once it is written, or `None` for a rapid.
+    pub feed: Option<F>,
 }
 
-impl Move {
+impl<F: FeedKind> Move<F> {
     /// The point a fraction `t` of the way along it, from `from`.
     pub fn point_at(&self, from: DVec3, t: f64) -> DVec3 {
         match self.kind {
@@ -322,21 +337,61 @@ pub enum ToolpathError {
 /// Two paths are equal when their moves are and they say the same of every
 /// pass: a path that has lost what its passes are is not the path it was.
 /// [`same_moves`](Self::same_moves) compares the moves alone.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Toolpath {
-    moves: Vec<Move>,
+///
+/// Its feeds are numbers in mm/min, but for a strategy's own path, which says
+/// how each is worked out ([`RatedPath`](super::rate::RatedPath)).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Toolpath<F = f64> {
+    moves: Vec<Move<F>>,
     /// A span for each pass, contiguous and in order over `moves`.
     spans: Vec<PassSpan>,
 }
 
-impl Toolpath {
+impl<F> Default for Toolpath<F> {
+    fn default() -> Self {
+        Self {
+            moves: Vec::new(),
+            spans: Vec::new(),
+        }
+    }
+}
+
+impl<F: FeedKind> Toolpath<F> {
     /// An empty path.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// The same path with each move's feed said as `feed` says it of the
+    /// move and where it starts, the first as if from where it ends: nowhere
+    /// else is it changed.
+    pub(super) fn fed_as<G: FeedKind>(
+        &self,
+        mut feed: impl FnMut(F, (DVec3, DVec3)) -> G,
+    ) -> Result<Toolpath<G>, ToolpathError> {
+        let start = self.moves.first().map_or(DVec3::ZERO, |m| m.to);
+        let moves = starting_at(start, &self.moves)
+            .map(|(from, m)| {
+                let feed = m.feed.map(|f| feed(f, (from, m.to)));
+                match feed.and_then(FeedKind::refused) {
+                    Some(f) => Err(ToolpathError::BadFeed(f)),
+                    None => Ok(Move {
+                        to: m.to,
+                        kind: m.kind,
+                        role: m.role,
+                        feed,
+                    }),
+                }
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Toolpath {
+            moves,
+            spans: self.spans.clone(),
+        })
+    }
+
     /// The moves, in order.
-    pub fn moves(&self) -> &[Move] {
+    pub fn moves(&self) -> &[Move<F>] {
         &self.moves
     }
 
@@ -360,7 +415,7 @@ impl Toolpath {
     /// Rapids must carry no feed and everything else must carry one, so an
     /// unfeedable move cannot reach a post processor and become a silent rapid into
     /// the work.
-    pub fn push(&mut self, m: Move) -> Result<(), ToolpathError> {
+    pub fn push(&mut self, m: Move<F>) -> Result<(), ToolpathError> {
         if !m.to.is_finite() {
             return Err(ToolpathError::NonFiniteTarget(m.to));
         }
@@ -378,8 +433,11 @@ impl Toolpath {
         }
         let wants_feed = m.role != MoveRole::Rapid;
         match (wants_feed, m.feed) {
-            (true, Some(f)) if is_positive(f) => {}
-            (true, Some(f)) => return Err(ToolpathError::BadFeed(f)),
+            (true, Some(f)) => {
+                if let Some(f) = f.refused() {
+                    return Err(ToolpathError::BadFeed(f));
+                }
+            }
             (false, None) => {}
             (expected, _) => {
                 return Err(ToolpathError::FeedMismatch {
@@ -422,7 +480,7 @@ impl Toolpath {
     /// [`push`](Self::push) indexes them, told nothing; what another path
     /// said of its passes is kept only by [`append_path`](Self::append_path).
     /// Moves before the first link carry on this path's last pass.
-    pub fn append(&mut self, moves: &[Move]) -> Result<(), ToolpathError> {
+    pub fn append(&mut self, moves: &[Move<F>]) -> Result<(), ToolpathError> {
         moves.iter().try_for_each(|m| self.push(*m))
     }
 
@@ -432,7 +490,7 @@ impl Toolpath {
     /// Its moves before its first link, if it has any, carry on this path's
     /// last pass, as [`append`](Self::append)'s do, and what either path said
     /// of that pass is dropped: it is no longer the pass either described.
-    pub fn append_path(&mut self, other: &Toolpath) -> Result<(), ToolpathError> {
+    pub fn append_path(&mut self, other: &Toolpath<F>) -> Result<(), ToolpathError> {
         self.append_spans(&other.moves, &other.spans)
     }
 
@@ -440,7 +498,7 @@ impl Toolpath {
     /// move, and keep what it is: how it was come to and what it was told. A
     /// head, onto a path that is not empty, carries on its last pass, as
     /// [`append_path`](Self::append_path) has it.
-    pub fn append_pass(&mut self, pass: PassRef<'_>) -> Result<(), ToolpathError> {
+    pub fn append_pass(&mut self, pass: PassRef<'_, F>) -> Result<(), ToolpathError> {
         let moves = [pass.join_moves, pass.body].concat();
         let joined = pass.join_moves.len();
         let span = PassSpan {
@@ -454,7 +512,7 @@ impl Toolpath {
 
     /// Append `moves`, validating each, indexed as `spans` index them, which
     /// must fit them as [`check`](Self::check) holds.
-    fn append_spans(&mut self, moves: &[Move], spans: &[PassSpan]) -> Result<(), ToolpathError> {
+    fn append_spans(&mut self, moves: &[Move<F>], spans: &[PassSpan]) -> Result<(), ToolpathError> {
         let base = self.moves.len();
         let kept = self.spans.len();
         self.append(moves)?;
@@ -537,7 +595,7 @@ impl Toolpath {
     ///
     /// Where they are not, the index is left as it is and the fault said
     /// ([`ToolpathError::BrokenPasses`]).
-    pub(crate) fn tell_as(&mut self, before: &Toolpath) -> Result<(), ToolpathError> {
+    pub(crate) fn tell_as(&mut self, before: &Toolpath<F>) -> Result<(), ToolpathError> {
         if self.spans.len() != before.spans.len() {
             return Err(ToolpathError::BrokenPasses {
                 pass: self.spans.len().min(before.spans.len()),
@@ -563,7 +621,7 @@ impl Toolpath {
 
     /// Append a link to `to` at `feed`, as [`feed_to`](Self::feed_to) writes a
     /// [`MoveRole::Link`], opening a pass that `facts` says what it is.
-    pub fn link_to(&mut self, to: DVec3, feed: f64, facts: Facts) -> Result<(), ToolpathError> {
+    pub fn link_to(&mut self, to: DVec3, feed: F, facts: Facts) -> Result<(), ToolpathError> {
         self.feed_to(to, MoveRole::Link, feed)?;
         self.tell(facts);
         Ok(())
@@ -571,14 +629,14 @@ impl Toolpath {
 
     /// Whether `other` has the same moves, whatever either says of its passes:
     /// the same cut.
-    pub fn same_moves(&self, other: &Toolpath) -> bool {
+    pub fn same_moves(&self, other: &Toolpath<F>) -> bool {
         self.moves == other.moves
     }
 
     /// The path in passes, each with how the tool got there, the moves that
     /// got it there, its own moves and what it is: first the head, the moves
     /// before the first link, if there are any.
-    pub fn pass_list(&self) -> impl Iterator<Item = PassRef<'_>> {
+    pub fn pass_list(&self) -> impl Iterator<Item = PassRef<'_, F>> {
         self.spans.iter().map(|s| PassRef {
             way_in: s.way_in,
             join_moves: self.moves.get(s.join.clone()).unwrap_or_default(),
@@ -615,7 +673,8 @@ impl Toolpath {
             ) else {
                 return broken(k, "it runs past the last move, or backwards");
             };
-            let links = |moves: &[Move]| moves.iter().filter(|m| m.role == MoveRole::Link).count();
+            let links =
+                |moves: &[Move<F>]| moves.iter().filter(|m| m.role == MoveRole::Link).count();
             let wrong = match s.way_in {
                 Join::Head if k > 0 => Some("a head after the first pass"),
                 Join::Head if !join.is_empty() => Some("a head with moves before it"),
@@ -673,7 +732,7 @@ impl Toolpath {
     }
 
     /// Append a straight feeding move.
-    pub fn feed_to(&mut self, to: DVec3, role: MoveRole, feed: f64) -> Result<(), ToolpathError> {
+    pub fn feed_to(&mut self, to: DVec3, role: MoveRole, feed: F) -> Result<(), ToolpathError> {
         self.push(Move {
             to,
             kind: MoveKind::Linear,
@@ -688,7 +747,7 @@ impl Toolpath {
         to: DVec3,
         arc: Arc,
         role: MoveRole,
-        feed: f64,
+        feed: F,
     ) -> Result<(), ToolpathError> {
         self.push(Move {
             to,
@@ -706,7 +765,7 @@ impl Toolpath {
         to: DVec3,
         arc: Arc,
         role: MoveRole,
-        feed: f64,
+        feed: F,
         tolerance: f64,
     ) -> Result<(), ToolpathError> {
         if principal(arc.axis) {
@@ -729,7 +788,7 @@ impl Toolpath {
 
     /// Its moves, each with where it starts: `None` for the first, which
     /// starts wherever the tool is.
-    pub fn steps(&self) -> impl Iterator<Item = (Option<DVec3>, &Move)> {
+    pub fn steps(&self) -> impl Iterator<Item = (Option<DVec3>, &Move<F>)> {
         self.moves
             .iter()
             .scan(None, |at, m| Some((at.replace(m.to), m)))
@@ -739,7 +798,7 @@ impl Toolpath {
     /// first whatever comes before the first link, if anything does. While
     /// every join is a head or a link, these are the passes of
     /// [`pass_list`](Self::pass_list), each with its link.
-    pub fn passes(&self) -> impl Iterator<Item = &[Move]> {
+    pub fn passes(&self) -> impl Iterator<Item = &[Move<F>]> {
         self.moves.chunk_by(|_, m| m.role != MoveRole::Link)
     }
 

@@ -763,7 +763,11 @@ fn band_cuts(result: &SetupResult) -> Vec<DVec3> {
 /// The bottom's grid, laid on the top's, has a row of cells a few hundredths
 /// past the block's edge, which its fresh block reaches: they take what the
 /// top left at the edge, so no wall stands there for pocket clearing, which
-/// reads the stock as it stands, to reach for.
+/// reads the stock as it stands, to reach for. Adaptive clearing is given what
+/// was carried grown by a cell of its grid, so never less than stands: the
+/// hole's edge reads a cell further in, and a pass that takes stock at that
+/// edge starts where the tool touches it so. Its first cut can end up to a cell
+/// inside the hole for that, and no further; pocket clearing's none.
 fn a_carried_band_cuts_only_what_stands(strategy: &str) {
     let job = deeper_band(strategy);
     let threads = Threads::all().unwrap();
@@ -775,12 +779,17 @@ fn a_carried_band_cuts_only_what_stands(strategy: &str) {
     let fresh = run_from(&off, 1, &[], &threads).unwrap();
     // Deep, anywhere: up to the block's edge and past it.
     let deep = |p: &&DVec3| p.z > 7.5;
-    let in_hole = |p: &&DVec3| p.truncate().length() < 3.0 - 1e-6;
+    let start = carried.keyframes[0].unpack().unwrap();
+    let grown = if strategy == "adaptive" {
+        start.top().pitch()
+    } else {
+        0.0
+    };
+    let in_hole = |p: &&DVec3| p.truncate().length() < 3.0 - grown - 1e-6;
     let (c, f) = (band_cuts(&carried), band_cuts(&fresh));
     assert!(f.iter().any(|p| deep(&p)), "{strategy}");
     assert!(f.iter().any(|p| in_hole(&p)), "{strategy}");
     let stray: Vec<&DVec3> = c.iter().filter(|p| deep(p) || in_hole(p)).collect();
-    let start = carried.keyframes[0].unpack().unwrap();
     assert!(
         stray.is_empty(),
         "{strategy}: {} cuts where nothing stands, the first at {:?}, over {:?}",

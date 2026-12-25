@@ -1,4 +1,5 @@
 use super::*;
+use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::toolpath::Arc;
 use camcraft_core::strategy::drilling::{DrillParams, Hole, drill, hole_bottoms};
 use glam::{DVec3, dvec2, dvec3};
@@ -139,10 +140,9 @@ fn in_a_hole_it_starts_at_the_hole() {
     let params = DrillParams {
         peck: Some(2.0),
         by_depth: None,
-        feed: 100.0,
-        retract_feed: 100.0,
     };
     let path = drill(&[hole(0.0), hole(10.0)], &params).unwrap();
+    let path = path.written(&FeedNumbers::all(100.0)).unwrap();
     let second = path.spans()[1].clone();
     for k in second.join.start..second.body.end {
         assert_eq!(start(&path, k), second.join.start, "move {k}");

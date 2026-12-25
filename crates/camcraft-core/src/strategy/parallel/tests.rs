@@ -10,7 +10,6 @@ use glam::dvec3;
 fn params() -> ParallelParams {
     ParallelParams {
         angle: 0.0,
-        feed: 1000.0,
         lay: LayParams {
             seed: 1.0,
             tolerance: 0.01,
@@ -42,10 +41,6 @@ fn rejects_unusable_parameters() {
     for bad in [
         laid(0.0, 0.01),
         laid(1.0, -1.0),
-        ParallelParams {
-            feed: f64::NAN,
-            ..params()
-        },
         ParallelParams {
             angle: f64::INFINITY,
             ..params()

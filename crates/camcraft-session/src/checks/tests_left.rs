@@ -101,10 +101,10 @@ fn stock_left_in_a_hole_no_tool_fits_is_warned() {
     let [place] = big.result.opened.as_slice() else {
         panic!("{:?}", big.result.opened)
     };
-    // The hole, 8 mm across, less the reach of its wall all round, standing
-    // 16 mm: the tube's 15 and the stock's 1 over it.
+    // The hole, 8 mm across, less the reach of its wall all round, standing the
+    // tube's 15 mm: the stock's 1 over it is cleared with the tube's top.
     assert!(place.area_mm2 > 35.0 && place.area_mm2 < 50.3, "{place:?}");
-    assert!((place.tallest_mm - 16.0).abs() < 0.01, "{place:?}");
+    assert!((place.tallest_mm - 15.0).abs() < 0.01, "{place:?}");
     assert!(place.lo.x > -4.0 && place.hi.x < 4.0, "{place:?}");
     let fits = ran(&tube(8.0, "flat-6"), 0);
     assert!(found(&fits, "CC258").is_none(), "{:?}", fits.checks);

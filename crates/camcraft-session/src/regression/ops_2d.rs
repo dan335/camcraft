@@ -740,15 +740,15 @@ fn new_2d_adaptive() {
         &job,
         &[(
             "adaptive",
-            // Recorded anew when SolidCraft's kernel came to mesh the part (decision
-            // 0118): it lifts 5 times where it lifted 7, along the pocket's edge, feeds
-            // 0.4% more and leaves the same.
+            // Recorded anew when adaptive clearing came to measure its cuts on the
+            // exact stock (decision 0129): it feeds 0.5% less, lifts as often and
+            // leaves the same.
             Recorded {
                 lifts: 5,
-                fed: 1551.3,
+                fed: 1543.3,
                 lowest: 12.5,
                 most_left: 10.0,
-                left: 15712.3,
+                left: 15710.5,
             },
         )],
     );
@@ -767,12 +767,15 @@ fn new_2d_adaptive_on_an_open_pocket() {
         &job,
         &[(
             "adaptive_open",
+            // Recorded anew with decision 0129: seven of its passes are gone back to
+            // the start of by a feed 0.2 mm up, 150 mm in all, where the tool lifted
+            // for all but two; it feeds 1% further in the cut and leaves the same.
             Recorded {
-                lifts: 9,
-                fed: 362.4,
+                lifts: 5,
+                fed: 501.8,
                 lowest: 14.5,
                 most_left: 10.0,
-                left: 24250.1,
+                left: 24249.8,
             },
         )],
     );

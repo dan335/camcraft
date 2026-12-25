@@ -441,7 +441,7 @@ fn read_alone_as_run(
 ///   from another is not read alone: what it starts from is held by what is
 ///   read of that one, its material among it.
 /// - The feed of the last operation of a setup no other starts from: it
-///   alone is made again.
+///   alone is made again, from its paths handed back (decision 0130).
 /// - An operation added last to that setup, with a tool no narrower than
 ///   its others': it alone is made.
 /// - Each machine's spindle nose made wide: every operation before the
@@ -550,7 +550,7 @@ fn edits_hold(file: &str) {
             "{file}, a feed: setup {i} for {m:?}: {made:?}"
         );
         if i == last {
-            assert_eq!(made[op], Made::Generated, "{file}, a feed");
+            assert_eq!(made[op], Made::Replanned, "{file}, a feed");
         }
     }
 
@@ -690,6 +690,57 @@ fn what_a_store_holds() {
              results beside what they share: {results} bytes"
         );
     }
+}
+
+/// Where the time of a run goes, afresh and after the cutting feed of one
+/// operation alone is changed, for each operation in turn, on the job the
+/// feeds written after the paths (decision 0130) is judged by: what each
+/// operation was made as, its own stages in seconds, and what the keep made
+/// and handed back.
+/// `cargo test --release -p camcraft-session --lib store::tests::a_feed_changed_timed -- --ignored --nocapture`
+#[test]
+#[ignore = "a timing, run by hand: a feed changed on a large bowl"]
+fn a_feed_changed_timed() {
+    let file = "fixtures/bench/bowl-both.camcraft";
+    let path = repo(file);
+    let job = read_job(&path).unwrap();
+    let all: Vec<usize> = (0..job.setups.len()).collect();
+    let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+    let models = models_of(&loaded);
+    let say = |what: &str, runs: &[SetupRun], keep: &Keep| {
+        println!("{what}:");
+        for (_, ran) in runs {
+            println!("  run: {}", stages_said(&ran.timings.run));
+            for (op, stages) in ran.result.operations.iter().zip(&ran.timings.operations) {
+                println!("  {} {:?}: {}", op.name, op.made, stages_said(stages));
+            }
+        }
+        println!("  the keep: {} bytes, {:?}", keep.held(), keep.all_counts());
+    };
+    let mut store = Store::default();
+    let before = run_all(&job, &models, &mut store);
+    say("afresh", &before, store.keep());
+    for op in 0..job.setups[0].operations.len() {
+        let mut changed = job.clone();
+        changed.setups[0].operations[op].passes.feed += 100.0;
+        let mut kept = store.clone();
+        let runs = run_all(&changed, &models, &mut kept);
+        let name = &job.setups[0].operations[op].name;
+        say(
+            &format!("the cutting feed of '{name}' changed"),
+            &runs,
+            kept.keep(),
+        );
+    }
+}
+
+/// Each of `stages` with the seconds it took, as the report gives them.
+fn stages_said(stages: &[camcraft_geom::timer::StageTime]) -> String {
+    let said: Vec<String> = stages
+        .iter()
+        .filter_map(|s| Some(format!("{} {:.2}", s.stage, s.wall?.as_secs_f64())))
+        .collect();
+    said.join(", ")
 }
 
 /// How long each held job takes, in seconds, run afresh, run again keeping
@@ -963,6 +1014,33 @@ fn a_spirals_report_is_kept_with_its_paths() {
         assert_eq!(plans, ["relink"], "{file}");
         assert_eq!(told(&linked), told(&first), "{file}: linked again");
     }
+}
+
+/// An adaptive clearing goes down and travels clear of the stock by as much
+/// as smoothing may move a pass, so its paths are made with the smoothing:
+/// changed, on or off or how far, they are made again, and the run is the
+/// run made afresh ([`run_keeping`] holds it so). A link setting still
+/// leaves them.
+#[test]
+fn an_adaptive_clearings_paths_are_made_again_when_its_smoothing_changes() {
+    let path = repo("fixtures/jobs/slotted.camcraft");
+    let mut job = read_job(&path).unwrap();
+    let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+    let models = models_of(&loaded);
+    let mut store = SetupStore::new(Arc::default());
+    let keep = Arc::clone(store.kept_in());
+    let mut holds = |job: &Job, made: [u64; 3], what: &str| {
+        run_keeping(&mut store, job, None, &models);
+        assert_eq!(stages_made(&keep), made, "{what}");
+    };
+    holds(&job, [1, 1, 1], "first");
+    job.setups[0].operations[0].passes.smoothing ^= true;
+    holds(&job, [2, 2, 2], "smoothing");
+    job.setups[0].operations[0].passes.smoothing = true;
+    job.setups[0].operations[0].passes.smoothing_tolerance = Some(0.031);
+    holds(&job, [3, 3, 3], "smoothing tolerance");
+    job.setups[0].operations[0].heights.clearance.offset += 2.0;
+    holds(&job, [3, 3, 3], "a link setting");
 }
 
 /// A layout's tabs changed: every operation is made again, since each cuts

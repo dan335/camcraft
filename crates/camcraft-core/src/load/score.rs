@@ -394,7 +394,9 @@ fn inside(met: &Engagement, i: usize) -> f64 {
 /// How many cells of the raster a bite is gathered over before its
 /// cross-section is judged: the simulator's volume of a move is its cells'
 /// columns, known to a cell's width of the band it cuts, so over eight cells
-/// of travel it is known to an eighth.
+/// of travel it is known to an eighth. One closed sooner, where the tool
+/// leaves the stock, is judged by what the raster proves of it
+/// ([`Scorecard::bitten`]).
 pub const BITE_CELLS: f64 = 8.0;
 
 /// A stretch of moves of one kind in material, gathered until it has gone a
@@ -551,12 +553,23 @@ impl Scorecard {
     /// The bite gathered so far, if any: its cross-section, what it took over
     /// how far it went, against the most so far and against the limit's,
     /// `limit`.
+    ///
+    /// The cells a move is counted to take lie within half a cell's diagonal
+    /// of what it does take, so a bite can be counted a diagonal longer than
+    /// it went. Over [`BITE_CELLS`] that is little; one closed sooner is
+    /// taken to have gone that much further, so its cross-section is what it
+    /// is known to be at least.
     fn bitten(&mut self, bite: &mut Option<Stretch>, moves: &[Move], limit: f64) {
         let Some(b) = bite.take() else { return };
         if b.length <= 0.0 {
             return;
         }
-        let section = b.removed / b.length;
+        let beyond = if b.length < BITE_CELLS * self.raster {
+            self.raster * std::f64::consts::SQRT_2
+        } else {
+            0.0
+        };
+        let section = b.removed / (b.length + beyond);
         if section > limit {
             self.over_limit += 1;
             self.over.push((b.first, b.last, section / limit));

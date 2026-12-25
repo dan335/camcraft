@@ -20,7 +20,7 @@
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
 use camcraft_core::strategy::drilling::{
-    Back, DrillParams, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
+    Back, DrillFeeds, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
 };
 use glam::{DVec2, DVec3, dvec3};
 
@@ -536,11 +536,9 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
         radius: 0.0,
         through: false,
     };
-    let params = DrillParams {
-        peck: d.peck,
-        by_depth: None,
-        feed: d.feed,
-        retract_feed: d.feed,
+    let feeds = DrillFeeds {
+        down: d.feed,
+        out: d.feed,
     };
     let same = |m: &Move, w: &Move| {
         m.role == w.role
@@ -554,7 +552,7 @@ fn as_cycle(join: &[Move], body: &[Move], d: &DrillCycles) -> Option<Drilled> {
     // as a peck cycle does: either is the cycle's.
     let drills_as = |pecks: Pecks| -> Option<usize> {
         let mut made = Toolpath::new();
-        drill_hole(&mut made, 0, &hole, pecks, &params).ok()?;
+        drill_hole(&mut made, 0, &hole, pecks, feeds).ok()?;
         let want = made.moves().get(1..)?;
         let drills = body.get(..want.len())?;
         drills

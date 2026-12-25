@@ -42,7 +42,7 @@ use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::job::PassOrder;
-use crate::path::toolpath::Toolpath;
+use crate::path::rate::RatedPath;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::nesting::Nested;
 use crate::strategy::pocket_clearing::{Concentric, Cut, at_level};
@@ -56,8 +56,6 @@ pub struct FlatParams {
     pub stepover: f64,
     /// Chordal tolerance, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Heights of the flat faces, with the stock to leave down on them.
     pub flats: Vec<f64>,
     /// Whether the material cut is on the tool's right: climbing with a
@@ -76,7 +74,6 @@ impl Default for FlatParams {
         Self {
             stepover: 1.0,
             tolerance: 0.01,
-            feed: 1000.0,
             flats: Vec::new(),
             kept_on_right: true,
             order: PassOrder::OutsideIn,
@@ -113,10 +110,9 @@ pub fn flat_finish(
     reach: &mut LevelReach<'_>,
     area: &Region,
     params: &FlatParams,
-) -> Result<(Toolpath, FlatReport), StrategyError> {
+) -> Result<(RatedPath, FlatReport), StrategyError> {
     check("stepover", params.stepover)?;
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     let mut report = FlatReport::default();
     // Below a flat by this much, the flat is under the tool: more than the
     // heights of one face's triangles differ by, and a small part of the
@@ -132,7 +128,7 @@ pub fn flat_finish(
     flats.dedup_by(|lower, higher| *higher - *lower < 2.0 * under);
     report.flats = flats.len() as u64;
     if area.is_empty() {
-        return Ok((Toolpath::new(), report));
+        return Ok((RatedPath::new(), report));
     }
 
     let rings = Concentric {
@@ -209,9 +205,7 @@ pub fn flat_finish(
             Ok((trees, too_short))
         })
         .collect();
-    let mut cut = Cut {
-        emit: Emit::new(params.feed),
-    };
+    let mut cut = Cut { emit: Emit::new() };
     for (worked, &z) in worked.into_iter().zip(&flats) {
         let (trees, too_short) = worked?;
         report.too_short += too_short;
@@ -240,7 +234,7 @@ mod tests {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
     use crate::cutter::tool::Flat;
-    use crate::path::toolpath::MoveRole;
+    use crate::path::toolpath::{MoveRole, Toolpath};
     use crate::strategy::adaptive::flat_heights;
     use camcraft_geom::mesh::TriMesh;
     use camcraft_geom::synthetic;
@@ -260,7 +254,7 @@ mod tests {
         EffectiveTool::new(&Flat::new(r).unwrap(), Allowance::new(radial, 0.0).unwrap()).unwrap()
     }
 
-    fn run(mesh: &TriMesh, tool: &EffectiveTool, params: &FlatParams) -> (Toolpath, FlatReport) {
+    fn run(mesh: &TriMesh, tool: &EffectiveTool, params: &FlatParams) -> (RatedPath, FlatReport) {
         let mut reach = LevelReach::new(mesh, tool, TOLERANCE).unwrap();
         let area = Region::rectangle(dvec2(-20.0, -20.0), dvec2(20.0, 20.0));
         flat_finish(&mut reach, &area, params).unwrap()
@@ -425,7 +419,7 @@ mod tests {
     /// (`load/sense.rs`) reads taking material on the tool's right, its left,
     /// and both or ahead.
     fn read_rings(
-        path: &Toolpath,
+        path: &RatedPath,
         radius: f64,
         mut stock: camcraft_sim::stock::Stock,
     ) -> Vec<(Vec<DVec3>, [u32; 3])> {

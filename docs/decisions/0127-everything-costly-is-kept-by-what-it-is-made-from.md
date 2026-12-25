@@ -131,8 +131,10 @@ cell, and smoothing added to hide one.
      it.
    Each stage's key is written from the operation **as that stage sees
    it** (`Operation::seen_by`): the operation with every setting that first
-   reaches a later stage at its default. Order, reverse, smoothing and feed
-   optimization first reach *passes*; the clearance and retract heights and
+   reaches a later stage at its default. Order, reverse and feed
+   optimization first reach *passes*, and so does smoothing but for the two
+   adaptive clearings, whose own paths keep clear of the stock by as much as
+   smoothing may move them (decision 0129); the clearance and retract heights and
    the retraction policy first reach *linked*; a layout's tabs first reach
    *passes*, but for a clearing that plans round them. The leads, how an
    operation goes into material (the entry, the helix's diameter, the
@@ -265,8 +267,9 @@ operations from the last.
 
 ## Not done here
 
-- **Feeds written last** (stage 5): a changed feed still makes an
-  operation's paths again.
+- **Feeds written last** (stage 5): since done, by
+  [0130](0130-feeds-written-after-the-paths.md): a changed feed first reaches
+  an operation's passes.
 - The fields behind the world's questions, which two other branches are
   rebuilding.
 - A setup cut tool by tool has no stage keys: its operations are worked out

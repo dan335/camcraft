@@ -435,8 +435,6 @@ pub(super) fn slot_paths(
     let params = SlotParams {
         radius: work.tool.cutter_radius(),
         stepdown: work.resolved.passes.stepdown,
-        feed: work.resolved.feeds.feed,
-        ramp_feed: work.resolved.feeds.ramp,
         ramp_angle: work.resolved.linking.ramp_angle.to_radians(),
         ramp_stepdown,
         ramp_clearance,
@@ -482,7 +480,6 @@ pub(super) fn trace_paths(
         both_ways: asked.both_ways,
         repeat: asked.repeat,
         preserve_order: asked.preserve_order,
-        feed: work.resolved.feeds.feed,
         tolerance: curve_tolerance(work.job),
     };
     let (path, report) = trace(curves, &params).map_err(in_op(name))?;
@@ -710,7 +707,6 @@ pub(super) fn engrave_paths(
         depth: 0.0,
         sharp_corner: asked.sharp_corner_angle.to_radians(),
         stepdown: work.resolved.passes.stepdown,
-        feed: work.resolved.feeds.feed,
         tolerance,
     };
     // As resolved: as given, or 0.95 of how deep the flank reaches. None only
@@ -743,7 +739,7 @@ pub(super) fn engrave_paths(
 /// the part, by more than `tolerance`: where, and how far.
 fn cuts_into_part(
     work: &Work<'_>,
-    path: &Toolpath,
+    path: &RatedPath,
     tolerance: f64,
 ) -> Result<Option<(f64, f64, f64)>, RunError> {
     let seat = work.seat()?;
@@ -831,7 +827,6 @@ pub(super) fn chamfer_paths(
         lead: asked.lead,
         preserve_order: asked.preserve_order,
         kept_on_right: work.kept_on_right(),
-        feed: work.resolved.feeds.feed,
         tolerance,
         lift: grown
             .is_some()

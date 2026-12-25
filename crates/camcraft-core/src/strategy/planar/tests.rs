@@ -22,7 +22,6 @@ fn params() -> PlanarParams {
     PlanarParams {
         stepdown: Some(2.0),
         stepover: 2.0,
-        feed: 1000.0,
         arc: 0.01,
         radius: 1.5,
         kept_on_right: true,
@@ -34,7 +33,7 @@ fn params() -> PlanarParams {
 }
 
 /// The cutting moves of a path, grouped into passes.
-fn passes(path: &Toolpath) -> Vec<Vec<DVec3>> {
+fn passes(path: &RatedPath) -> Vec<Vec<DVec3>> {
     let mut out: Vec<Vec<DVec3>> = Vec::new();
     for m in path.moves() {
         if m.role == MoveRole::Link {
@@ -165,7 +164,6 @@ fn a_ramped_ring_is_one_spiral() {
         }),
         spiral: Some(Spiral {
             angle: 2f64.to_radians(),
-            feed: 300.0,
             most: Some(2.0),
             above: 1.0,
         }),
@@ -291,7 +289,6 @@ fn two_finishing_passes() -> PlanarParams {
         finishing: Some(WallFinish {
             passes: 2,
             stepover: 0.5,
-            feed: 400.0,
             repeat: true,
         }),
         ..params()
@@ -299,9 +296,9 @@ fn two_finishing_passes() -> PlanarParams {
 }
 
 /// How far the passes of `path` keep from a 40 mm square at 0 to 40, outside
-/// it or inside, each with the feed it cuts at, in the order cut.
-fn off_square(path: &Toolpath) -> Vec<(f64, f64, f64)> {
-    let mut out: Vec<(f64, f64, f64)> = Vec::new();
+/// it or inside, each with how it is fed, in the order cut.
+fn off_square(path: &RatedPath) -> Vec<(f64, f64, Option<Rate>)> {
+    let mut out: Vec<(f64, f64, Option<Rate>)> = Vec::new();
     for m in path.moves() {
         let p = m.to;
         // Square off the nearest side, as a pass along it is.
@@ -310,10 +307,10 @@ fn off_square(path: &Toolpath) -> Vec<(f64, f64, f64)> {
             .fold(f64::MIN, f64::max)
             .abs();
         match m.role {
-            MoveRole::Link => out.push((p.z, f64::NAN, 0.0)),
+            MoveRole::Link => out.push((p.z, f64::NAN, None)),
             MoveRole::Cut => {
                 if let Some(last) = out.last_mut() {
-                    last.2 = m.feed.unwrap_or(0.0);
+                    last.2 = m.feed;
                     // The furthest of any point: along the sides, rounding
                     // no corner, which is nearer each side than they are.
                     if last.1.is_nan() || off > last.1 {
@@ -343,7 +340,8 @@ fn a_profile_finishes_its_wall_at_each_level() {
         assert_eq!(report.levels, plain_report.levels);
         let cuts = off_square(&path);
         assert_eq!(cuts.len(), 8, "{side:?}: {cuts:?}");
-        let want = [(2.5, 1000.0), (2.0, 1000.0), (1.5, 400.0), (1.5, 400.0)];
+        let (cut, finish) = (Some(Rate::CUT), Some(Rate::FINISHING));
+        let want = [(2.5, cut), (2.0, cut), (1.5, finish), (1.5, finish)];
         for (level, z) in cuts.chunks(4).zip([-2.0, -4.0]) {
             for (&(at, off, feed), (want_off, want_feed)) in level.iter().zip(want) {
                 assert_eq!(at, z, "{side:?}: {level:?}");
@@ -388,7 +386,6 @@ fn a_ramped_profile_spirals_its_rough_ring_then_finishes() {
     let p = PlanarParams {
         spiral: Some(Spiral {
             angle: 2f64.to_radians(),
-            feed: 300.0,
             most: Some(2.0),
             above: 1.0,
         }),
@@ -495,7 +492,6 @@ fn a_pocket_finishes_its_walls_after_each_level() {
         finishing: Some(WallFinish {
             passes: 2,
             stepover: 0.3,
-            feed: 500.0,
             repeat: true,
         }),
         leads: Some(LeadArc {
@@ -534,8 +530,8 @@ fn a_pocket_finishes_its_walls_after_each_level() {
     }
     // The finishing feed on the last pass, its leads, and the clearing feed
     // before it.
-    let feeds: Vec<f64> = path.moves().iter().filter_map(|m| m.feed).collect();
-    assert!(feeds.contains(&500.0) && feeds.contains(&1000.0));
+    let feeds: Vec<Rate> = path.moves().iter().filter_map(|m| m.feed).collect();
+    assert!(feeds.contains(&Rate::FINISHING) && feeds.contains(&Rate::CUT));
     assert!(path.moves().iter().any(|m| m.role == MoveRole::Lead));
     // Each lead is in the cleared pocket, clear of the wall.
     for m in path.moves().iter().filter(|m| m.role == MoveRole::Lead) {
@@ -556,7 +552,6 @@ fn a_pocket_goes_round_a_fixture_and_finishes_only_its_walls() {
         finishing: Some(WallFinish {
             passes: 2,
             stepover: 0.3,
-            feed: 500.0,
             repeat: true,
         }),
         leads: Some(LeadArc {
@@ -580,7 +575,7 @@ fn a_pocket_goes_round_a_fixture_and_finishes_only_its_walls() {
             assert!(!inside.contains(p), "{m:?} goes into the fixture at {p}");
         }
         let on_edge = |p: DVec3| (p.x - 15.0).abs() < 0.05 && p.y > 7.95 && p.y < 13.05;
-        if m.feed == Some(500.0) {
+        if m.feed == Some(Rate::FINISHING) {
             // The last finishing pass is along the walls, 1.5 in from the
             // shape, and nowhere along the fixture.
             let wall = |p: DVec3| {

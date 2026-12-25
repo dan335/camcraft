@@ -27,7 +27,6 @@ fn params() -> ChamferParams<'static> {
         lead: 0.6,
         preserve_order: false,
         kept_on_right: true,
-        feed: 1000.0,
         tolerance: 0.01,
         lift: None,
         walls: None,

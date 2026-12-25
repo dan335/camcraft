@@ -13,6 +13,7 @@ use camcraft_core::cutter::dropcutter::DropCutter;
 use camcraft_core::cutter::surfaces::PartSurfaces;
 use camcraft_core::cutter::tool::{Ball, Flat, ToolProfile};
 use camcraft_core::path::linker::{ClearancePlane, LinkParams, NoPart, Unchanging, link};
+use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::simadapt::sim_moves;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::strategy::lay::LayParams;
@@ -22,12 +23,11 @@ use camcraft_geom::synthetic;
 use camcraft_sim::stock::{MoveClass, PartSurface, SimMove, Stock};
 use glam::{dvec2, dvec3};
 
-/// Parallel passes along X, `stepover` apart, to `tolerance`, at `feed`,
+/// Parallel passes along X, `stepover` apart, to `tolerance`,
 /// broken where they would fall half a millimetre at feed.
-fn passes(stepover: f64, tolerance: f64, feed: f64) -> ParallelParams {
+fn passes(stepover: f64, tolerance: f64) -> ParallelParams {
     ParallelParams {
         angle: 0.0,
-        feed,
         lay: LayParams {
             seed: stepover,
             tolerance,
@@ -57,13 +57,9 @@ fn a_finished_dome_matches_the_part() {
     let tool = EffectiveTool::new(&Ball::new(2.0).unwrap(), Allowance::none()).unwrap();
 
     let (lo, hi) = (dvec2(-7.0, -7.0), dvec2(7.0, 7.0));
-    let (raw, strategy) = parallel_finish(
-        &surfaces.under(&tool).unwrap(),
-        lo,
-        hi,
-        &passes(0.5, 0.02, 1000.0),
-    )
-    .unwrap();
+    let (raw, strategy) =
+        parallel_finish(&surfaces.under(&tool).unwrap(), lo, hi, &passes(0.5, 0.02)).unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     assert!(strategy.is_clean());
 
     let top = sphere_r + 5.0;
@@ -129,6 +125,7 @@ fn a_scalloped_dome_matches_the_part() {
         },
     )
     .unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     assert!(report.is_clean(), "{report:?}");
     assert!(report.passes > 10, "{report:?}");
 
@@ -209,7 +206,7 @@ fn a_rapid_through_the_part_is_detected() {
     let tool = EffectiveTool::new(&Ball::new(2.0).unwrap(), Allowance::none()).unwrap();
     let mut stock = Stock::block(lo, hi, 5.0, -5.0, PITCH).unwrap();
 
-    let mut t = Toolpath::new();
+    let mut t = Toolpath::<f64>::new();
     t.rapid_to(dvec3(-5.0, 0.0, 0.0)).unwrap();
     t.rapid_to(dvec3(5.0, 0.0, 0.0)).unwrap();
     let sim = stock.apply(&sim_moves(&t), &tool);
@@ -236,13 +233,9 @@ fn stock_to_leave_shows_up_in_the_material() {
         Allowance::isotropic(leave).unwrap(),
     )
     .unwrap();
-    let (raw, _) = parallel_finish(
-        &surfaces.under(&tool).unwrap(),
-        lo,
-        hi,
-        &passes(0.5, 0.01, 1000.0),
-    )
-    .unwrap();
+    let (raw, _) =
+        parallel_finish(&surfaces.under(&tool).unwrap(), lo, hi, &passes(0.5, 0.01)).unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     let (path, _) = link(
         &raw,
         &ClearancePlane::new(10.0).unwrap(),
@@ -283,7 +276,7 @@ fn stock_to_leave_beside_stays_on_the_wall() {
     .unwrap();
     // A wall's centre line: the tool's radius and the stock out from a wall at
     // x = 3.5, cut down to Z0 in a block topped at Z5.
-    let mut t = Toolpath::new();
+    let mut t = Toolpath::<f64>::new();
     t.rapid_to(dvec3(0.0, -8.0, 10.0)).unwrap();
     t.feed_to(dvec3(0.0, -8.0, 0.0), MoveRole::Plunge, 300.0)
         .unwrap();
@@ -314,13 +307,9 @@ fn an_unlinked_path_reports_its_unplanned_traverses() {
     let tool = EffectiveTool::new(&Ball::new(2.0).unwrap(), Allowance::none()).unwrap();
     let (lo, hi) = (dvec2(-6.0, -6.0), dvec2(6.0, 6.0));
 
-    let (raw, _) = parallel_finish(
-        &surfaces.under(&tool).unwrap(),
-        lo,
-        hi,
-        &passes(1.0, 0.01, 1000.0),
-    )
-    .unwrap();
+    let (raw, _) =
+        parallel_finish(&surfaces.under(&tool).unwrap(), lo, hi, &passes(1.0, 0.01)).unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     assert!(raw.has_unplanned_links());
     assert!(raw.moves().iter().any(|m| m.role == MoveRole::Link));
 
@@ -421,6 +410,7 @@ fn patterns_on_a_dome_match_the_part() {
     for curves in patterns {
         let (raw, report) =
             project(&surfaces.under(&tool).unwrap(), &area, &curves, &params).unwrap();
+        let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
         assert!(report.is_clean(), "{report:?}");
         assert!(report.passes > 0, "{report:?}");
         machines_clean(
@@ -462,6 +452,7 @@ fn a_contoured_dome_matches_the_part() {
         },
     )
     .unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     assert!(report.passes > 10, "{report:?}");
     let budget = 0.02 + synthetic::uv_sphere_max_sag(sphere_r, 160, 220) + PITCH;
     machines_clean(&mesh, &tool, &raw, (lo, hi), (sphere_r + 5.0, 0.0), budget);
@@ -496,6 +487,7 @@ fn flats_are_cut_to_the_part() {
         },
     )
     .unwrap();
+    let raw = raw.written(&FeedNumbers::all(1000.0)).unwrap();
     assert_eq!(report.cleared, 2, "{report:?}");
     machines_clean(&mesh, &tool, &raw, (lo, hi), (8.0, -1.0), 0.02 + PITCH);
 }

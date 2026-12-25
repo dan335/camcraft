@@ -22,7 +22,7 @@ fn rough(
     radius: f64,
     stock: &HeightMap,
     params: &ClearingParams,
-) -> Result<(Toolpath, ClearingReport), StrategyError> {
+) -> Result<(RatedPath, ClearingReport), StrategyError> {
     let tool = flat(radius);
     let mut reach = LevelReach::new(mesh, &tool, TOLERANCE).unwrap();
     let sweep = Region::rectangle(LO, HI);
@@ -71,10 +71,6 @@ fn rejects_unusable_parameters() {
         },
         ClearingParams {
             stepover: -1.0,
-            ..params(10.0, 0.0)
-        },
-        ClearingParams {
-            feed: f64::NAN,
             ..params(10.0, 0.0)
         },
         params(0.0, 10.0),
@@ -146,7 +142,7 @@ fn a_tall_boss_is_cut_around_not_through() {
     no_cut_below_the_cl_surface(&mesh, &flat(radius), &path);
 }
 
-fn no_cut_below_the_cl_surface(mesh: &TriMesh, tool: &EffectiveTool, path: &Toolpath) {
+fn no_cut_below_the_cl_surface(mesh: &TriMesh, tool: &EffectiveTool, path: &RatedPath) {
     let dc = DropCutter::new(mesh);
     let mut prev: Option<DVec3> = None;
     for m in path.moves() {
@@ -254,7 +250,7 @@ fn rest_roughing_clips_rings_to_the_material_left() {
     let full = rough(&mesh, radius, &full_stock(6.0), &params(6.0, 0.0))
         .unwrap()
         .0;
-    let cut = |p: &Toolpath| p.moves().iter().filter(|m| m.role == MoveRole::Cut).count();
+    let cut = |p: &RatedPath| p.moves().iter().filter(|m| m.role == MoveRole::Cut).count();
     assert!(cut(&path) < cut(&full), "clipping removed nothing");
 }
 
@@ -328,7 +324,7 @@ fn levels_never_go_below_the_bottom() {
 }
 
 /// Each run of cutting in `path`, with the level it is at.
-fn passes_of(path: &Toolpath) -> Vec<(f64, Vec<DVec2>)> {
+fn passes_of(path: &RatedPath) -> Vec<(f64, Vec<DVec2>)> {
     let mut out: Vec<(f64, Vec<DVec2>)> = Vec::new();
     for m in path.moves() {
         match m.role {
@@ -415,7 +411,7 @@ fn signed_area(points: &[DVec2]) -> f64 {
 
 /// A pocket, walled in by the machining boundary: a square 16 wide, in a
 /// block with nothing to keep, one level down.
-fn pocket(kept_on_right: bool) -> Toolpath {
+fn pocket(kept_on_right: bool) -> RatedPath {
     let mesh = synthetic::plane(0.0, 20.0);
     let tool = flat(2.0);
     let mut reach = LevelReach::new(&mesh, &tool, TOLERANCE).unwrap();
@@ -642,7 +638,7 @@ fn left_round_the_boss(before: f64, floor: f64) -> HeightMap {
 }
 
 /// Clearing round the boss again with a tool leaving `leave`.
-fn again(stock: &HeightMap, leave: f64) -> (Toolpath, ClearingReport) {
+fn again(stock: &HeightMap, leave: f64) -> (RatedPath, ClearingReport) {
     let radius = 2.0;
     let tool = EffectiveTool::new(
         &Flat::new(radius).unwrap(),

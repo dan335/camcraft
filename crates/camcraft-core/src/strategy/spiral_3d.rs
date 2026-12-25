@@ -88,7 +88,8 @@ use rayon::prelude::*;
 
 use crate::control::Watch;
 use crate::cutter::surfaces::Seat;
-use crate::path::toolpath::Toolpath;
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::Move;
 use crate::strategy::ground::{self, Ground};
 use crate::strategy::lay::LayReport;
 use crate::strategy::{GroundFaults, StrategyError, check};
@@ -107,8 +108,6 @@ pub struct Spiral3dParams {
     pub stepover: f64,
     /// Chordal tolerance along the spiral, in millimetres.
     pub tolerance: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Largest Z drop, in millimetres, that may be cut rather than linked.
     pub max_cut_step: f64,
     /// From the middle out; else from the outside in, the same path the
@@ -134,7 +133,6 @@ impl Default for Spiral3dParams {
         Self {
             stepover: 0.5,
             tolerance: 0.01,
-            feed: 1000.0,
             max_cut_step: 0.5,
             outward: true,
             anticlockwise: true,
@@ -548,17 +546,16 @@ pub fn spiral_3d_finish(
     seat: &Seat<'_>,
     area: &Region,
     params: &Spiral3dParams,
-) -> Result<(Toolpath, Spiral3dReport), StrategyError> {
+) -> Result<(RatedPath, Spiral3dReport), StrategyError> {
     check("stepover", params.stepover)?;
     check("tolerance", params.tolerance)?;
-    check("feed", params.feed)?;
     check("max_cut_step", params.max_cut_step)?;
     let mut report = Spiral3dReport {
         stepover: params.stepover,
         ..Default::default()
     };
     let Some(bounds) = area.bounds() else {
-        return Ok((Toolpath::new(), report));
+        return Ok((RatedPath::new(), report));
     };
     let watch = params.watch.part(0.0, 0.3);
     let asked = ground::Asked {
@@ -628,7 +625,7 @@ pub fn spiral_3d_finish(
             centre,
         });
     }
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     for i in in_order(&cut, bounds.0) {
         let Some(spiral) = cut.get(i) else { continue };
         path.append_path(&spiral.path)?;
@@ -650,7 +647,7 @@ const FLAT_SHARE: f64 = 0.05;
 /// One spiral as cut: its path, what was found of it, and the centre it goes
 /// round, seen from above.
 struct Spiral {
-    path: Toolpath,
+    path: RatedPath,
     found: SpiralFound,
     centre: DVec2,
 }
@@ -660,8 +657,7 @@ impl Spiral {
     /// it cut nothing.
     fn ends(&self) -> (DVec2, DVec2) {
         let moves = self.path.moves();
-        let at =
-            |m: Option<&crate::path::toolpath::Move>| m.map_or(self.centre, |m| m.to.truncate());
+        let at = |m: Option<&Move<Rate>>| m.map_or(self.centre, |m| m.to.truncate());
         (at(moves.first()), at(moves.last()))
     }
 }

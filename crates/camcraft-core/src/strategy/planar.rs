@@ -41,7 +41,8 @@ use camcraft_geom::ring::{Ring, Span};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::job::{Own, Picks, ProfileSide, Resolved};
-use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, Toolpath};
+use crate::path::rate::{Rate, RatedPath};
+use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use crate::path::walls::{Wall, WallCount, WallGrain};
 use crate::strategy::nesting::{distance, nearest, take_nearest};
 use crate::strategy::{StrategyError, at_least_zero, check, innermost, overlapping};
@@ -134,8 +135,6 @@ pub struct PlanarParams {
     pub stepdown: Option<f64>,
     /// Distance between a pocket's rings, in millimetres.
     pub stepover: f64,
-    /// Cutting feed, in mm/min.
-    pub feed: f64,
     /// Chordal tolerance of a pocket's inner rings, which err inward.
     pub arc: f64,
     /// The tool's radius, which a pocket's middle must be within to be cut.
@@ -168,8 +167,6 @@ pub struct WallFinish {
     pub passes: u32,
     /// The distance between them, in millimetres.
     pub stepover: f64,
-    /// Feed along the last, in mm/min.
-    pub feed: f64,
     /// Whether the last is cut twice.
     pub repeat: bool,
 }
@@ -180,8 +177,6 @@ pub struct WallFinish {
 pub struct Spiral {
     /// How steeply it goes down, in radians from level.
     pub angle: f64,
-    /// Feed rate going down, in mm/min.
-    pub feed: f64,
     /// The most it goes down in once round the ring, in millimetres, if limited.
     pub most: Option<f64>,
     /// How far above the ring's top it comes onto the ring, in millimetres.
@@ -347,7 +342,7 @@ pub fn profile(
     areas: &[Area],
     side: ProfileSide,
     params: &PlanarParams,
-) -> Result<(Toolpath, PlanarReport), StrategyError> {
+) -> Result<(RatedPath, PlanarReport), StrategyError> {
     check_params(params, areas)?;
     let mut report = PlanarReport::default();
     // Outside, what is kept is the side the region is on: the left of a ring as
@@ -400,7 +395,7 @@ pub fn profile(
         ProfileSide::On => false,
     };
 
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut at: Option<DVec2> = None;
     let points: Vec<Vec<DVec2>> = rings.iter().map(|(r, ..)| r.points(params.arc)).collect();
     let loops: Vec<&[DVec2]> = points.iter().map(Vec::as_slice).collect();
@@ -451,7 +446,7 @@ pub fn profile(
                 &ring,
                 area.top,
                 levels,
-                params.feed,
+                Rate::CUT,
                 &spiral,
                 leads.as_ref(),
                 &fit,
@@ -464,17 +459,12 @@ pub fn profile(
         }
         for &z in levels {
             report.walls += read;
-            report.passes += cut_first(
-                &first,
-                z,
-                params.feed,
-                ring_facts(z, hand, *area),
-                &mut path,
-            )?;
+            report.passes +=
+                cut_first(&first, z, Rate::CUT, ring_facts(z, hand, *area), &mut path)?;
             emit(
                 &ring,
                 z,
-                params.feed,
+                Rate::CUT,
                 leads.as_ref(),
                 ring_facts(z, hand, *area),
                 &mut path,
@@ -498,7 +488,7 @@ pub fn profile(
 #[derive(Debug, Clone, Default)]
 struct OffWall {
     rough: Vec<Ring>,
-    finish: Vec<(Vec<Ring>, f64)>,
+    finish: Vec<(Vec<Ring>, Rate)>,
 }
 
 /// The passes off the wall of each of `area`'s rings, a profile `side` of its
@@ -548,7 +538,7 @@ fn off_walls(
             if k == f.passes {
                 wall.rough = rings;
             } else if !rings.is_empty() {
-                let feed = if k == 0 { f.feed } else { params.feed };
+                let feed = if k == 0 { Rate::FINISHING } else { Rate::CUT };
                 wall.finish.push((rings, feed));
             }
         }
@@ -580,7 +570,7 @@ struct Finished<'a> {
 struct OffPass {
     ring: Ring,
     leads: Option<RingLeads>,
-    feed: f64,
+    feed: Rate,
     twice: bool,
     first: Vec<Vec<DVec2>>,
     /// What reading it against the grain came to, at one level.
@@ -600,7 +590,7 @@ impl Finished<'_> {
         ),
         at: Option<DVec2>,
         report: &mut PlanarReport,
-        path: &mut Toolpath,
+        path: &mut RatedPath,
     ) -> Result<Option<DVec2>, StrategyError> {
         // Each ring started nearest where the one before it left the tool,
         // or on long grain where it reads the grain.
@@ -609,7 +599,7 @@ impl Finished<'_> {
         // Only the passes at the walls cut faces first: the rough rings are
         // off them, and may be ramped down round and round.
         let mut pass =
-            |ring: &Ring, feed: f64, (twice, at_wall): (bool, bool), report: &mut PlanarReport| {
+            |ring: &Ring, feed: Rate, (twice, at_wall): (bool, bool), report: &mut PlanarReport| {
                 let ring = started(ring, from, walls, params.radius);
                 let (ring, leads) = fitted_leads(ring, self.asked, fit, report);
                 from = leads
@@ -634,7 +624,7 @@ impl Finished<'_> {
             .off
             .rough
             .iter()
-            .map(|r| pass(r, params.feed, (false, false), report))
+            .map(|r| pass(r, Rate::CUT, (false, false), report))
             .collect();
         let count = self.off.finish.len();
         let mut finish: Vec<OffPass> = Vec::new();
@@ -689,7 +679,7 @@ impl Finished<'_> {
         passes: &[OffPass],
         z: f64,
         report: &mut PlanarReport,
-        path: &mut Toolpath,
+        path: &mut RatedPath,
     ) -> Result<Option<DVec2>, StrategyError> {
         let mut at = None;
         for p in passes {
@@ -913,7 +903,7 @@ pub fn pocket(
     areas: &[Area],
     kept: &[Region],
     params: &PlanarParams,
-) -> Result<(Toolpath, PlanarReport), StrategyError> {
+) -> Result<(RatedPath, PlanarReport), StrategyError> {
     check_params(params, areas)?;
     let mut report = PlanarReport::default();
     // The material kept, the wall, is outward of every ring: on the right of a
@@ -943,13 +933,13 @@ pub fn pocket(
             let rings = exact_rings(&region, &moved(&area.rings, -d), close);
             (region, rings)
         };
-        let finish: Vec<(Vec<WallPass>, f64)> = match params.finishing {
+        let finish: Vec<(Vec<WallPass>, Rate)> = match params.finishing {
             None => Vec::new(),
             Some(f) => {
                 let mut finish = Vec::new();
                 for j in (0..f.passes).rev() {
                     let (_, rings) = inset(f64::from(j) * f.stepover);
-                    let feed = if j == 0 { f.feed } else { params.feed };
+                    let feed = if j == 0 { Rate::FINISHING } else { Rate::CUT };
                     let rings: Vec<Ring> = rings.iter().map(|r| wound(r, reverse)).collect();
                     let passes = wall_passes(rings, room.as_ref(), params.arc)?;
                     if !passes.is_empty() {
@@ -1015,7 +1005,7 @@ pub fn pocket(
         });
     }
 
-    let mut path = Toolpath::new();
+    let mut path = RatedPath::new();
     let mut at: Option<DVec2> = None;
     let mut left: Vec<usize> = (0..cleared.len()).collect();
     // The nearest area next, by where its middle is first cut.
@@ -1036,7 +1026,7 @@ pub fn pocket(
                     };
                     let ring = at.map_or_else(|| ring.clone(), |p| ring.starting_near(p));
                     let facts = ring_facts(z, Some(pocket_hand(params)), area.index);
-                    emit(&ring, z, params.feed, None, facts, &mut path)?;
+                    emit(&ring, z, Rate::CUT, None, facts, &mut path)?;
                     report.passes += 1;
                     at = Some(ring.start());
                 }
@@ -1059,7 +1049,7 @@ fn finish_walls(
     params: &PlanarParams,
     mut at: Option<DVec2>,
     report: &mut PlanarReport,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
 ) -> Result<Option<DVec2>, StrategyError> {
     let Some(f) = params.finishing else {
         return Ok(at);
@@ -1146,7 +1136,7 @@ struct PocketArea {
     middle: Vec<DVec2>,
     levels: Vec<f64>,
     /// Its finishing passes, the innermost first, each with its feed.
-    finish: Vec<(Vec<WallPass>, f64)>,
+    finish: Vec<(Vec<WallPass>, Rate)>,
     /// Which of the areas it is.
     index: usize,
     /// Where the setup's fixtures keep the tool's centre out of it, if they
@@ -1207,9 +1197,9 @@ fn wall_passes(
 fn emit_stretch(
     stretch: &[DVec2],
     z: f64,
-    feed: f64,
+    feed: Rate,
     facts: Facts,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
 ) -> Result<(), StrategyError> {
     let Some((start, rest)) = stretch.split_first() else {
         return Ok(());
@@ -1226,7 +1216,6 @@ fn check_params(params: &PlanarParams, areas: &[Area]) -> Result<(), StrategyErr
         check("stepdown", d)?;
     }
     check("stepover", params.stepover)?;
-    check("feed", params.feed)?;
     check("arc tolerance", params.arc)?;
     check("tool radius", params.radius)?;
     if let Some(s) = &params.spiral {
@@ -1238,7 +1227,6 @@ fn check_params(params: &PlanarParams, areas: &[Area]) -> Result<(), StrategyErr
                 value: s.angle,
             });
         }
-        check("ramp feed", s.feed)?;
         if let Some(most) = s.most {
             check("ramp stepdown", most)?;
         }
@@ -1249,7 +1237,6 @@ fn check_params(params: &PlanarParams, areas: &[Area]) -> Result<(), StrategyErr
     }
     if let Some(f) = &params.finishing {
         check("finishing stepover", f.stepover)?;
-        check("finishing feed", f.feed)?;
     }
     if let Some(a) = areas.iter().find(|a| !a.top.is_finite()) {
         return Err(StrategyError::BadParameter {
@@ -1448,12 +1435,12 @@ fn emit_spiral(
     ring: &Ring,
     top: f64,
     levels: &[f64],
-    feed: f64,
+    feed: Rate,
     spiral: &Spiral,
     leads: Option<&RingLeads>,
     fit: &impl Fn(&Ring) -> Option<RingLeads>,
     facts: Facts,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
 ) -> Result<DVec2, StrategyError> {
     let z0 = top + spiral.above;
     let at = |p: DVec2, z: f64| dvec3(p.x, p.y, z);
@@ -1503,7 +1490,7 @@ fn emit_spiral(
             } else {
                 (z_from - gone * slope).max(z)
             };
-            cut(span, h, MoveRole::Ramp, spiral.feed, path)?;
+            cut(span, h, MoveRole::Ramp, Rate::RAMP, path)?;
             from = span.to();
         }
         // Then once round at the level, from where the ramp reached it: the
@@ -1582,8 +1569,8 @@ fn cut(
     span: &Span,
     z: f64,
     role: MoveRole,
-    feed: f64,
-    path: &mut Toolpath,
+    feed: Rate,
+    path: &mut RatedPath,
 ) -> Result<(), StrategyError> {
     match *span {
         Span::Line { to } => path.feed_to(dvec3(to.x, to.y, z), role, feed)?,
@@ -1600,7 +1587,7 @@ fn cut(
 }
 
 /// A lead's spans at height `z`, from where the path is.
-fn lead(spans: &[Span], z: f64, feed: f64, path: &mut Toolpath) -> Result<(), StrategyError> {
+fn lead(spans: &[Span], z: f64, feed: Rate, path: &mut RatedPath) -> Result<(), StrategyError> {
     for span in spans {
         cut(span, z, MoveRole::Lead, feed, path)?;
     }
@@ -1651,9 +1638,9 @@ fn first_cuts(
 fn cut_first(
     lines: &[Vec<DVec2>],
     z: f64,
-    feed: f64,
+    feed: Rate,
     facts: Facts,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
 ) -> Result<u64, StrategyError> {
     let facts = Facts {
         closed: Some(false),
@@ -1712,10 +1699,10 @@ fn pocket_hand(params: &PlanarParams) -> Hand {
 fn emit(
     ring: &Ring,
     z: f64,
-    feed: f64,
+    feed: Rate,
     leads: Option<&RingLeads>,
     facts: Facts,
-    path: &mut Toolpath,
+    path: &mut RatedPath,
 ) -> Result<(), StrategyError> {
     // The strategy does not plan how to arrive; the linker does. With a lead, it
     // arrives where the lead starts, and goes along it onto the ring.

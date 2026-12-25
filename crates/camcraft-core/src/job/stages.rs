@@ -11,15 +11,19 @@
 //!
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use super::{Entry, Heights, Linking, Operation, Passes, Resolved};
+use std::collections::BTreeMap;
+
+use super::{Entry, Feeds, Heights, Linking, MachineSpeeds, Operation, Own, Passes, Resolved};
 
 /// A stage of an operation's work, kept by what it is made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WorkStage {
-    /// What it cuts, and its strategy's own paths.
+    /// What it cuts, and its strategy's own paths, which say how each move
+    /// is fed and hold no feed in mm/min ([`Rate`](crate::path::rate::Rate)).
     Paths,
-    /// The paths kept to its heights and faces and clear of the fixtures,
-    /// put in order, lifted over the tabs, smoothed and slowed at corners.
+    /// Those paths with their feeds written, kept to its heights and faces
+    /// and clear of the fixtures, put in order, lifted over the tabs,
+    /// smoothed and slowed at corners.
     Passes,
     /// The passes linked over the stock as it stands, and cut into it.
     Linked,
@@ -48,25 +52,30 @@ impl Operation {
     /// leaves the key, and what is kept under it, as they were.
     ///
     /// Every setting is named here, so one added to an operation has to be
-    /// given the stage it first reaches. Order, reverse, smoothing and feed
-    /// optimization first reach [`WorkStage::Passes`]; the clearance and
-    /// retract heights and the retraction policy first reach
-    /// [`WorkStage::Linked`]; the leads, how it goes into material and how
-    /// the rest of the tool is kept clear first reach
+    /// given the stage it first reaches. Every feed and the spindle's speed
+    /// first reach [`WorkStage::Passes`], where the feeds of its strategy's
+    /// own paths are written (decision 0130), and so do the preset it was
+    /// given its settings from and the expressions they are worked out by,
+    /// which reach nothing but through the settings, seen as they come to.
+    /// Order, reverse and feed optimization first reach it too; the clearance
+    /// and retract heights and the retraction policy first reach
+    /// [`WorkStage::Linked`]; smoothing, the leads, how it goes into
+    /// material and how the rest of the tool is kept clear first reach
     /// [`WorkStage::Paths`] where its strategy's own paths read them, as
     /// its row says ([`Uses::paths_read`](super::Uses::paths_read)), and
-    /// [`WorkStage::Linked`] where they do not; every other,
-    /// [`WorkStage::Paths`].
+    /// where they do not, smoothing [`WorkStage::Passes`] and the others
+    /// [`WorkStage::Linked`]; every other, [`WorkStage::Paths`].
     #[must_use]
     pub fn seen_by(&self, stage: WorkStage) -> Operation {
         let (passes_first, linked) = (stage.sees(WorkStage::Passes), stage.sees(WorkStage::Linked));
         // What its own paths read is seen from them; what they do not, from
-        // its links.
+        // its passes or its links.
         let read = self.strategy.uses().paths_read;
-        let (leads_seen, entry_seen, holder_seen) = (
+        let (leads_seen, entry_seen, holder_seen, smoothing_seen) = (
             linked || read.leads,
             linked || read.entry,
             linked || read.holder,
+            passes_first || read.smoothing,
         );
         let Operation {
             name,
@@ -123,7 +132,7 @@ impl Operation {
             ramp_stepdown,
         } = linking;
         let blank = (Heights::default(), Passes::default(), Linking::default());
-        Operation {
+        let seen = Operation {
             name: name.clone(),
             strategy: *strategy,
             tool: tool.clone(),
@@ -147,9 +156,9 @@ impl Operation {
                 max_cut_step: *max_cut_step,
                 rpm: *rpm,
                 finishing: *finishing,
-                smoothing: at(passes_first, smoothing, blank.1.smoothing),
+                smoothing: at(smoothing_seen, smoothing, blank.1.smoothing),
                 smoothing_tolerance: at(
-                    passes_first,
+                    smoothing_seen,
                     smoothing_tolerance,
                     blank.1.smoothing_tolerance,
                 ),
@@ -177,7 +186,57 @@ impl Operation {
             enabled: *enabled,
             locates: locates.clone(),
             expressions: expressions.clone(),
+        };
+        if passes_first {
+            seen
+        } else {
+            seen.without_feeds()
         }
+    }
+
+    /// Whether how fast it goes can change where it goes, and so the material
+    /// it leaves: where its moves are fitted, moves that go at one feed being
+    /// fitted together, and where its feeds are eased against the grain,
+    /// moves being cut where the feed changes. No other operation's moves are
+    /// (decision 0130).
+    pub fn feeds_place_it(&self) -> bool {
+        self.passes.smoothing || self.passes.use_grain
+    }
+
+    /// It as what meets the material it leaves sees it: a clearing after it of
+    /// what was left, and a setup that starts from what its setup leaves. Its
+    /// feeds are left out but where they can change that material
+    /// ([`Operation::feeds_place_it`]), where it is seen whole.
+    #[must_use]
+    pub fn seen_after(&self) -> Operation {
+        if self.feeds_place_it() {
+            self.clone()
+        } else {
+            self.clone().without_feeds()
+        }
+    }
+
+    /// It with every feed, and what only feeds are worked out from, as a new
+    /// operation has it; and with neither the preset it was given its
+    /// settings from nor the expressions they are worked out by, which reach
+    /// nothing but through the settings, seen as they come to.
+    fn without_feeds(mut self) -> Self {
+        let (passes, linking) = (Passes::default(), Linking::default());
+        self.preset = None;
+        self.expressions = BTreeMap::new();
+        self.passes.feed = passes.feed;
+        self.passes.rpm = passes.rpm;
+        self.passes.against_grain_feed = passes.against_grain_feed;
+        if let Some(finishing) = &mut self.passes.finishing {
+            finishing.feed = None;
+        }
+        if let Some(corners) = &mut self.passes.feed_optimization {
+            corners.reduced_feed = None;
+        }
+        self.linking.plunge_feed = linking.plunge_feed;
+        self.linking.ramp_feed = linking.ramp_feed;
+        self.linking.retract_feed = linking.retract_feed;
+        self
     }
 }
 
@@ -190,10 +249,31 @@ impl Resolved {
     pub fn seen_by(&self, stage: WorkStage) -> Resolved {
         let mut seen = self.clone();
         if !stage.sees(WorkStage::Passes) {
-            seen.passes.smoothing = None;
+            if !self.uses.paths_read.smoothing {
+                seen.passes.smoothing = None;
+            }
             seen.passes.feed_optimization = None;
             seen.linking.reorders = false;
             seen.linking.reverses = false;
+            seen.feeds = Feeds {
+                feed: 0.0,
+                plunge: 0.0,
+                retract: 0.0,
+                ramp: 0.0,
+                rpm: 0,
+            };
+            if let Some(finishing) = &mut seen.passes.finishing {
+                finishing.feed = 0.0;
+            }
+            // Whether its feeds are eased, and whether its machine says how
+            // it moves, are left: only by how much, and how fast, are feeds.
+            seen.passes.against_grain = seen.passes.against_grain.map(|_| 1.0);
+            if let Own::Adaptive { machine, .. } | Own::Adaptive2d { machine, .. } = &mut seen.own {
+                *machine = machine.map(|_| MachineSpeeds {
+                    top: [0.0; 3],
+                    limit: 0.0,
+                });
+            }
         }
         if !stage.sees(WorkStage::Linked) {
             let blank = Heights::default();
