@@ -90,9 +90,11 @@ stay-down clearance is 0.
 could reach and left (CC248) gave one reason for a whole level. It now gives
 each reason with how much was left for it: no pass along it took any, taking
 it would go over the load limit, or no room was found to go down to it. How
-wide a piece is, is now measured to the job's tolerance. A piece too small for
-one decimal is told as small as it is, 0.04 mm², where the note said 0.0 mm²
-was left. The note on where it used a fallback (CC247) no longer names a pass
+wide a piece is, is now measured to the job's tolerance. How much is left is
+now all that stands there. Before, the note left out half the tolerance along
+every edge, which made a narrow piece look far smaller than it was. A piece too
+small for one decimal is told as small as it is, 0.04 mm², where the note said
+0.0 mm² was left. The note on where it used a fallback (CC247) no longer names a pass
 that ended over a film of stock too thin to be worth cutting: that is an
 ordinary way for a pass to end.
 

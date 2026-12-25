@@ -274,21 +274,13 @@ Decision 0129 has the design.
   Y6.995, at Z5 and at Z4), seen on an early build of the exact stock. The move
   is a side of a triangle 0.058 mm round that ends where it began. Look whether
   it is still there and, if so, whether the slower feed is right.
-- **CC248 tells less than is left.** It gives a piece's width as the stock
-  stands, but its area and volume of the piece less half the job's tolerance
-  all round. The full-width pocket is told of 0.00014 mm² on Z5 and again on
-  Z4, 0.11 mm wide, at X-8.939 Y3.918. Counted from the posted program, on
-  points 0.001 mm apart, it is one post standing through both levels:
-  0.0165 mm² in area, 0.18 by 0.17 mm, 0.11 mm at its widest, and 0.1 mm³ in
-  all. The area and volume should be of the stock as it stands, as the width
-  is (`tell_left`). CC115, the log's line and the scorecard take the same
-  figure.
 - **CC248: a crumb or a strip.** What is left is told where it is wider than
-  the job's tolerance, however little of it there is. To tell a crumb like that
-  post from a strip as wide, the rule would have to ask how long a piece is
-  too, by its true area over its width, 0.15 mm for the post, or how much it
-  holds. Decide which, and from what size it is worth telling. It needs the
-  item above first: by the area told now, the post is 0.001 mm long.
+  the job's tolerance, however little of it there is. The full-width pocket is
+  told of a post at X-8.939 Y3.918 that stands through Z5 and Z4: 0.017 mm² in
+  area, 0.18 by 0.17 mm, 0.11 mm at its widest, and 0.1 mm³ in all. To tell a
+  crumb like that from a strip as wide, the rule would have to ask how long a
+  piece is too, by its area over its width, 0.15 mm for the post, or how much
+  it holds. Decide which, and from what size it is worth telling.
 - **The air test on finer points.** `no_move_fed_as_air_comes_near_the_stock`
   reads the stock at points 0.01 mm apart. A copy that reads 0.001 mm apart
   near the tool passed (decision 0129, point 8); it could take the test's

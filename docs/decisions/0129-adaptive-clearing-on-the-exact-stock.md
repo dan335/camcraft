@@ -87,7 +87,10 @@ left corner.
 **10. What is left is told with the reason for each piece.** CC248 told one
 reason for a whole level. It now tells, for each reason, how much was left: no
 pass along it took any, taking it would go over the load limit, or no
-room was found to go down to it.
+room was found to go down to it. Which pieces are told goes by what is wider
+than the job's tolerance, but how much is of the stock as it stands: the area
+used to be of the piece less half the tolerance all round, 0.00014 mm² for a
+post of 0.017. Where two such pieces are of the same stock, each has its share.
 
 **11. The scorecard judges a short bite by what it can prove.** It reads a
 simulated stock made of cells, and called a bite over the limit when its last
@@ -127,23 +130,24 @@ Eleven jobs, before and after: the bowl is a 380 mm bowl roughed with a 6 mm
 tool, and the rest are the held jobs and the made-up parts of
 [decision 0066](0066-adaptive-clearing-without-hacks.md). Times are the
 roughing's time on the machine as the run counts it. "Of limit" is the largest
-cut as a share of the most a cut may be. "Left" is the area CC248 tells, of
-each piece less half the job's tolerance all round, so there is more than it
-says.
+cut as a share of the most a cut may be. "Left now" is the area CC248 tells,
+summed over the levels, of the stock as it stands. The build before told the
+area of each piece less half the job's tolerance all round, so its figures are
+not set beside these.
 
-| Job | Time, s | Lifts | Largest cut, of limit | Counted over | Left, mm² |
+| Job | Time, s | Lifts | Largest cut, of limit | Counted over | Left now, mm² |
 |---|---|---|---|---|---|
-| bowl | 8834.4 → 8884.0 | 129 → 133 | 0.56 → 0.52 | 0 → 0 | 0.0 → 0.0 |
-| dish | 143.0 → 144.3 | 5 → 4 | 0.59 → 0.53 | 0 → 0 | 0.0 → 0.0 |
-| ops-3d | 186.5 → 184.9 | 7 → 7 | 0.60 → 0.49 | 0 → 0 | 75.2 → 75.1 |
-| slotted plate | 243.6 → 246.4 | 4 → 4 | 0.92 → 0.95 | 0 → 0 | 0.0 → 0.0 |
-| light pocket | 601.0 → 595.4 | 4 → 2 | 1.90 → 0.49 | 1 → 0 | 0.0 → 1.7 |
-| pocket at a 0.6 mm load | 160.2 → 153.2 | 2 → 2 | 0.44 → 0.44 | 0 → 0 | 0.0 → 0.0 |
-| narrow channel | 73.9 → 74.4 | 3 → 3 | 0.49 → 0.62 | 0 → 0 | 0.0 → 0.0 |
-| level of many posts | 658.6 → 688.5 | 2 → 3 | 0.61 → 0.62 | 0 → 0 | 0.0 → 0.0 |
-| gentle circle | 266.0 → 261.1 | 1 → 2 | 1.08 → 1.08 | 2 → 1 | 0.0 → 0.0 |
-| free ring | 7.2 → 7.2 | 1 → 1 | 1.05 → 0.85 | 2 → 0 | 0.1 → 0.0 |
-| full-width pocket | 38.2 → 37.5 | 4 → 2 | 0.84 → 0.84 | 0 → 0 | 0.0 → 0.0 |
+| bowl | 8834.4 → 8884.0 | 129 → 133 | 0.56 → 0.52 | 0 → 0 | 0 |
+| dish | 143.0 → 144.3 | 5 → 4 | 0.59 → 0.53 | 0 → 0 | 0 |
+| ops-3d | 186.5 → 184.9 | 7 → 7 | 0.60 → 0.49 | 0 → 0 | 77.3 |
+| slotted plate | 243.6 → 246.4 | 4 → 4 | 0.92 → 0.95 | 0 → 0 | 0 |
+| light pocket | 601.0 → 595.4 | 4 → 2 | 1.90 → 0.49 | 1 → 0 | 5.7 |
+| pocket at a 0.6 mm load | 160.2 → 153.2 | 2 → 2 | 0.44 → 0.44 | 0 → 0 | 0 |
+| narrow channel | 73.9 → 74.4 | 3 → 3 | 0.49 → 0.62 | 0 → 0 | 0 |
+| level of many posts | 658.6 → 688.5 | 2 → 3 | 0.61 → 0.62 | 0 → 0 | 0.4 |
+| gentle circle | 266.0 → 261.1 | 1 → 2 | 1.08 → 1.08 | 2 → 1 | 0 |
+| free ring | 7.2 → 7.2 | 1 → 1 | 1.05 → 0.85 | 2 → 0 | 0.1 |
+| full-width pocket | 38.2 → 37.5 | 4 → 2 | 0.84 → 0.84 | 0 → 0 | 0.034 |
 
 The time is the same on average (0.998 of what it was); the level of many
 posts is the slowest against it, by 4.5 %.
@@ -199,7 +203,7 @@ why the times without it differ so; it was not timed again on a quiet one.
   to the next are then longer than staying down allows.
 - In a sharp corner of where the tool may be, a thin crescent of stock can
   stand round the tool. Every move into the corner meets all of it at once, over
-  the limit, so it is left and told (the light pocket, 1.7 mm² in all). It
+  the limit, so it is left and told (the light pocket, 5.7 mm² in all). It
   used to be cut by one move at 1.9 times the limit.
 - Among many posts the passes change lanes more often, and the busy level takes
   longer to cut.
