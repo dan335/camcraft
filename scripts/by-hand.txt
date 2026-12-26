@@ -22,6 +22,7 @@ camcraft-session fixtures_clamped::measure
 camcraft-session finish_sides::measure
 camcraft-session finish_sides::open_passes
 camcraft-session flat_rings::measure
+camcraft-session post::tests::readback_job_from_the_environment
 camcraft-session store::tests::what_a_store_holds
 camcraft-session store::tests::read_alone_timed
 camcraft-session store::tests::a_feed_changed_timed

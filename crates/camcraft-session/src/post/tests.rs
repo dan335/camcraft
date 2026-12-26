@@ -1815,12 +1815,12 @@ fn a_hole_the_holder_skips_gets_no_cycle() {
 
 /// A job of your own, each setup run and read back for every built-in post:
 /// `CAMCRAFT_READBACK_JOB=path/to/job.camcraft cargo test -p camcraft-session
-/// readback_job`. Nothing is checked when it is not set.
+/// --lib readback_job -- --ignored`. It fails when no job is named.
 #[test]
+#[ignore = "a tool, run by hand: reads back the job named in CAMCRAFT_READBACK_JOB"]
 fn readback_job_from_the_environment() {
-    let Ok(path) = std::env::var("CAMCRAFT_READBACK_JOB") else {
-        return;
-    };
+    let path = std::env::var("CAMCRAFT_READBACK_JOB")
+        .unwrap_or_else(|_| panic!("name the job to read back in CAMCRAFT_READBACK_JOB"));
     let path = PathBuf::from(path);
     let job = crate::read_job(&path).unwrap();
     let dir = path.parent().unwrap_or(Path::new("."));

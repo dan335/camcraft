@@ -4590,5 +4590,5 @@ programs broken on purpose, one fault each, to show each fault is caught. To
 read back a job of your own, every setup for every built-in post:
 
 ```sh
-CAMCRAFT_READBACK_JOB=path/to/job.camcraft cargo test -p camcraft-session readback_job
+CAMCRAFT_READBACK_JOB=path/to/job.camcraft cargo test -p camcraft-session --lib readback_job -- --ignored
 ```
