@@ -240,7 +240,8 @@ fn a_half_turn_only_where_it_fits() {
         }
     }
     assert!(!arcs(&joins(&zigzag(1.0), &Step)));
-    // Wider than the tool (radius 3).
+    // As wide as the tool (radius 3), and wider.
+    assert!(arcs(&joins(&zigzag(6.0), &FlatPart(0.0))));
     assert!(!arcs(&joins(&zigzag(7.0), &FlatPart(0.0))));
     // One way: the second pass runs as the first did.
     let mut one_way = Toolpath::new();

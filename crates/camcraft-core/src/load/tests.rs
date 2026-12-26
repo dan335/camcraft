@@ -1972,7 +1972,8 @@ fn signed(grain: DVec2, n: DVec3, spindle: SpindleDirection) -> f64 {
 /// with where it turns it the other way; and a wall it calls against is one
 /// the old rule notes, 20° to 80°, and with one the old rule notes for the
 /// other spindle. Only within a millionth of a degree of a bound, where the
-/// two work the angle out by different sums, is either let differ.
+/// two work the angle out by different sums, is either let differ. The bounds
+/// themselves are held as numbers, just inside each and outside it.
 #[test]
 fn the_measure_agrees_with_the_wall_rule_everywhere() {
     let grains = [
@@ -2017,6 +2018,15 @@ fn the_measure_agrees_with_the_wall_rule_everywhere() {
         }
     }
     assert!(checked > 100_000);
+    let band = |deg: f64| {
+        let line = DVec2::from_angle(-deg.to_radians());
+        let n = line.perp().extend(0.0);
+        lean(DVec2::X, n, SpindleDirection::Clockwise).band
+    };
+    assert_eq!(band(10.0), Band::Neutral);
+    assert_eq!(band(20.0 + 1e-9), Band::Against);
+    assert_eq!(band(80.0 - 1e-9), Band::Against);
+    assert_eq!(band(85.0), Band::Neutral);
 }
 
 /// The roughness the oak study found, by the angle the fibres meet the
