@@ -227,22 +227,23 @@ fn a_loose_fit_beyond_the_files_claim_is_not_excused() {
 
 /// Where the kernel stops short of the tolerance at a limit of its own, the
 /// refusal says so, and how close it got: the bowl's revolved face, 380 mm
-/// across, at 0.0025 mm (tangency-labs/solidcraft#34645). At a tolerance
-/// coarser than that it reads.
+/// across, at 0.0005 mm (tangency-labs/solidcraft#34645). At 0.0025 mm, which
+/// the kernel stopped short of before its release 0.71.0, it reads.
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_kernels_limit_is_said() {
-    let err = load_step(fixture("bowl_01.step"), 0.0025).unwrap_err();
+    let err = load_step(fixture("bowl_01.step"), 0.0005).unwrap_err();
     let StepError::KernelLimit { face, off, .. } = &err else {
         panic!("{err}");
     };
     assert_eq!(*face, 1, "{err}");
-    assert!(*off > 0.0025 && *off < 0.0175, "{err}");
+    assert!(*off > 0.0005 && *off < 0.0025, "{err}");
     assert!(
         err.to_string()
             .ends_with("so the file reads only at a coarser tolerance"),
         "{err}"
     );
-    load_step(fixture("bowl_01.step"), 0.0175).unwrap();
+    load_step(fixture("bowl_01.step"), 0.0025).unwrap();
 }
 
 /// A body the file states as closed must close. `ops_block` with a face left
