@@ -304,3 +304,24 @@ fn rows(
 /// The least and the most a tool's name is given.
 const MIN_NAME: f32 = 72.0;
 const MOST_NAME: f32 = 320.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tool is called what the tool library calls it now, and, once it is
+    /// deleted there or the library cannot be read, what it was called.
+    #[test]
+    fn a_tool_gone_from_the_library_keeps_its_name() {
+        let tool = ToolSpec {
+            id: Some("a".into()),
+            ..ToolSpec::default()
+        };
+        let held = TableTool::of("1/4 upcut", &tool);
+        let mut library = Folder::default();
+        assert_eq!(called(&held, Some(&library)), "1/4 upcut");
+        assert_eq!(called(&held, None), "1/4 upcut");
+        library.tools.insert("quarter upcut".into(), tool);
+        assert_eq!(called(&held, Some(&library)), "quarter upcut");
+    }
+}

@@ -435,6 +435,9 @@ fn no_control_of_a_job_writes_the_machine_library() {
 
     let mut check = |what: &str, doc: &mut Document, tools: &ToolManager| {
         doc.checkpoint();
+        // The job's copy too, before following the library puts it right.
+        let copy = &doc.job.machines[&name];
+        assert_eq!(copy.tool_table, held["my router"].tool_table, "{what}");
         doc.follow_libraries(&libraries(tools, &machines));
         machines.settle();
         machines.save_library();
