@@ -67,6 +67,39 @@ impl App {
         d.setups.get_mut(&name)
     }
 
+    /// Ask about replacing tool `old` of the showing job with `new`, as
+    /// picking it does. Only the snapshot harness asks.
+    pub fn replace_for_snapshot(&mut self, old: &str, new: crate::document::NewTool) {
+        if let Some(id) = self.doc().map(|d| d.id) {
+            let folder = Vec::new();
+            let old = old.to_string();
+            self.replacing = Some(crate::tools::replace::ReplaceTool::new(
+                id, old, new, folder,
+            ));
+        }
+    }
+
+    /// Close that dialog. Only the snapshot harness asks.
+    pub fn close_replace_for_snapshot(&mut self) {
+        self.replacing = None;
+    }
+
+    /// Pick the tool to replace tool `old` of the showing job with, as its
+    /// button does. Only the snapshot harness asks.
+    pub fn pick_replacement_for_snapshot(&mut self, old: &str, machine: Option<&str>) {
+        if let Some(id) = self.doc().map(|d| d.id) {
+            self.ask_to_replace(id, old.to_string(), machine.map(str::to_string), None);
+        }
+    }
+
+    /// Put `tool` in the tool library as `name`. Only the snapshot harness
+    /// asks.
+    pub fn library_tool_for_snapshot(&mut self, name: &str, tool: camcraft_core::job::ToolSpec) {
+        self.tools.edit_for_test(|lib| {
+            lib.tools.insert(name.to_string(), tool);
+        });
+    }
+
     /// The showing job. Only the snapshot harness asks.
     pub fn doc_for_snapshot(&mut self) -> Option<&mut Document> {
         self.doc_mut()

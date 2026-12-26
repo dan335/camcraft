@@ -535,7 +535,7 @@ fn label(path: &str) -> String {
 /// Every setting of `value` as a job file has it, by its place: what is
 /// compared. Keys of `expressions` are settings' places themselves, so they
 /// stay whole after it (`expressions.passes.stepover`).
-fn leaves_of<T: Serialize + ?Sized>(value: &T) -> BTreeMap<String, Value> {
+pub(super) fn leaves_of<T: Serialize + ?Sized>(value: &T) -> BTreeMap<String, Value> {
     let mut out = BTreeMap::new();
     match Value::try_from(value) {
         Ok(Value::Table(t)) => leaves(&t, "", &mut out),

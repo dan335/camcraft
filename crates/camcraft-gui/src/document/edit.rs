@@ -895,20 +895,7 @@ impl Document {
     /// new copy under a free name, which follows the library's tool from then
     /// on ([`Document::follow_libraries`]). Returns the name in the job.
     pub fn adopt_tool(&mut self, hint: &str, spec: &ToolSpec) -> String {
-        let name = adopt(&mut self.job.tools, hint, spec, |t| match &spec.id {
-            Some(id) => t.id.as_ref() == Some(id),
-            None => t == spec,
-        });
-        // Called something else here than in the library: what a machine's
-        // tool table finds it by.
-        if name != hint
-            && let Some(t) = self.job.tools.get_mut(&name)
-            && t.id.is_some()
-            && t.library_name.is_none()
-        {
-            t.library_name = Some(hint.to_string());
-        }
-        name
+        adopt_tool(&mut self.job.tools, hint, spec)
     }
 
     // ---- machines -------------------------------------------------------------
@@ -935,36 +922,14 @@ impl Document {
     /// [`Document::add_operation`] and [`Document::use_tool`] give them. What
     /// each of its settings shows as changed from, and goes back to.
     pub fn operation_defaults(&self, setup: &str, index: usize) -> Option<Operation> {
-        let op = self.operation(setup, index)?;
-        let strategy = StrategySpec::named(op.strategy.name()).unwrap_or(op.strategy);
-        let spec = self.job.tool_for(op);
-        let (material, machine) = self.made_in(setup);
-        let preset = spec.and_then(|t| {
-            op.preset
-                .as_deref()
-                .and_then(|p| presets::named(t, p, material, machine))
-        });
-        let mut fresh = Operation::fresh_for(
-            op.name.clone(),
-            strategy,
-            (op.tool.clone(), spec, preset.as_deref()),
-            self.made_for(setup),
-        );
-        // As one of the job's: its variables, its unit, the tool it names.
-        self.job.work_out_operation(&mut fresh);
-        Some(fresh)
+        defaults_of(&self.job, setup, index)
     }
 
     /// What a new operation in `setup` is made for: the metal its stock is,
     /// where it is one, whether its machine roughs conventional, and the
     /// job's unit.
     pub fn made_for(&self, setup: &str) -> MadeFor {
-        self.setup_index(setup)
-            .map(|i| MadeFor::of(&self.job, i))
-            .unwrap_or(MadeFor {
-                unit: self.job.unit,
-                ..MadeFor::default()
-            })
+        made_for(&self.job, setup)
     }
 
     /// The material a new operation in `setup` is cut in and the machine it
@@ -1031,25 +996,7 @@ impl Document {
     /// would load one and cut with the other's program, so the job is refused
     /// (its `DuplicateToolNumberOn`). Its name in the job, and the number.
     pub fn number_clash(&self, machine: &str, tool: &str) -> Option<(String, u32)> {
-        let written: Vec<&str> = self
-            .job
-            .outputs
-            .iter()
-            .filter(|o| o.machine == machine)
-            .flat_map(|o| self.job.tools_written_by(o))
-            .collect();
-        if !written.contains(&tool) {
-            return None;
-        }
-        let numbers = self.job.tool_numbers_on(Some(machine));
-        let number = numbers.get(tool)?.number;
-        written
-            .into_iter()
-            .find(|other| {
-                numbers.get(other).is_some_and(|n| n.number == number)
-                    && !self.job.one_cutter(tool, other)
-            })
-            .map(|other| (other.to_string(), number))
+        number_clash_of(&self.job, machine, tool)
     }
 
     /// The names of the tools the job's operations use.
@@ -1075,6 +1022,92 @@ pub fn made_in<'a>(job: &'a Job, setup: &str) -> (Option<Material>, ForMachine<'
         .iter()
         .position(|s| s.name == setup)
         .map_or((None, None), |i| presets::made_in(job, i))
+}
+
+/// Another cutter the NC programs of `job` on machine `machine` write under
+/// the number of `tool`, and the number ([`Document::number_clash`]).
+pub(super) fn number_clash_of(job: &Job, machine: &str, tool: &str) -> Option<(String, u32)> {
+    let written: Vec<&str> = job
+        .outputs
+        .iter()
+        .filter(|o| o.machine == machine)
+        .flat_map(|o| job.tools_written_by(o))
+        .collect();
+    if !written.contains(&tool) {
+        return None;
+    }
+    let numbers = job.tool_numbers_on(Some(machine));
+    let number = numbers.get(tool)?.number;
+    written
+        .into_iter()
+        .find(|other| {
+            numbers.get(other).is_some_and(|n| n.number == number) && !job.one_cutter(tool, other)
+        })
+        .map(|other| (other.to_string(), number))
+}
+
+/// What a new operation in setup `setup` of `job` is made for
+/// ([`Document::made_for`]).
+fn made_for(job: &Job, setup: &str) -> MadeFor {
+    job.setups
+        .iter()
+        .position(|s| s.name == setup)
+        .map(|i| MadeFor::of(job, i))
+        .unwrap_or(MadeFor {
+            unit: job.unit,
+            ..MadeFor::default()
+        })
+}
+
+/// What operation `index` of setup `setup` of `job` would be, new
+/// ([`Document::operation_defaults`]).
+pub(super) fn defaults_of(job: &Job, setup: &str, index: usize) -> Option<Operation> {
+    let op = job
+        .setups
+        .iter()
+        .find(|s| s.name == setup)?
+        .operations
+        .get(index)?;
+    let strategy = StrategySpec::named(op.strategy.name()).unwrap_or(op.strategy);
+    let spec = job.tool_for(op);
+    let (material, machine) = made_in(job, setup);
+    let preset = spec.and_then(|t| {
+        op.preset
+            .as_deref()
+            .and_then(|p| presets::named(t, p, material, machine))
+    });
+    let mut fresh = Operation::fresh_for(
+        op.name.clone(),
+        strategy,
+        (op.tool.clone(), spec, preset.as_deref()),
+        made_for(job, setup),
+    );
+    // As one of the job's: its variables, its unit, the tool it names.
+    job.work_out_operation(&mut fresh);
+    Some(fresh)
+}
+
+/// The name in `tools` of library tool `spec`, called `hint` there: of the
+/// copy it has already, or of one added ([`Document::adopt_tool`]).
+pub(super) fn adopt_tool(
+    tools: &mut BTreeMap<String, ToolSpec>,
+    hint: &str,
+    spec: &ToolSpec,
+) -> String {
+    let name = adopt(tools, hint, spec, |t| match &spec.id {
+        Some(id) => t.id.as_ref() == Some(id),
+        None => t == spec,
+    });
+    // Called something else here than in the library: what a machine's tool
+    // table finds it by.
+    if name != hint
+        && let Some(t) = tools.get_mut(&name)
+        && t.id.is_some()
+        && t.library_name.is_none()
+    {
+        t.library_name = Some(hint.to_string());
+    }
+    name
 }
 
 /// The name in `items` of the one `same` takes for `item`, or, where none

@@ -61,6 +61,10 @@ pub enum Outcome {
 pub enum For {
     /// An operation: its job, its setup and its place there.
     Operation(DocId, String, usize),
+    /// Another tool of the job, by name, that is to be replaced with it in
+    /// the operations that use it; the tools shown under their numbers on
+    /// this machine of the job's.
+    Replace(DocId, String, Option<String>),
     /// The tool table of one of the person's machines, by name: under this
     /// number in place of the tool there, or, for none, under the next.
     Machine(String, Option<u32>),
@@ -156,10 +160,41 @@ impl ToolPicker {
         }
     }
 
+    /// A picker for the tool to use instead of tool `old` of `job`, `doc`, the
+    /// tools under their numbers on its machine `machine`: opening on the
+    /// job's tools where it has others.
+    pub fn to_replace(doc: DocId, old: String, machine: Option<String>, job: &Job) -> Self {
+        Self {
+            target: For::Replace(doc, old, machine),
+            source: if job.tools.len() > 1 {
+                Source::Job
+            } else {
+                Source::Library(Vec::new())
+            },
+            filter: String::new(),
+            chosen: None,
+            preset: None,
+        }
+    }
+
+    /// Whether what is chosen, `picked`, is the tool of `job` to be replaced.
+    fn is_the_old(&self, job: Option<&Job>, picked: &Picked) -> bool {
+        match (&self.target, job) {
+            (For::Replace(_, old, _), Some(job)) => match picked {
+                Picked::Job(name) => name == old,
+                Picked::Library(_, _, spec) => {
+                    spec.id.is_some() && job.tools.get(old).is_some_and(|t| t.id == spec.id)
+                }
+            },
+            _ => false,
+        }
+    }
+
     /// Its title, and what its answer is called.
     fn words(&self) -> (String, &'static str) {
         match &self.target {
             For::Operation(..) => ("Select tool".into(), "Use this tool"),
+            For::Replace(_, old, _) => (format!("Replace {old} with"), "Continue…"),
             For::Machine(machine, None) => (format!("Add a tool to {machine}"), "Add this tool"),
             For::Machine(machine, Some(n)) => (
                 format!("Choose the tool for T{n} on {machine}"),
@@ -178,6 +213,7 @@ impl ToolPicker {
     ) -> Outcome {
         let mut outcome = Outcome::Open;
         let (title, answer) = self.words();
+        let for_operation = matches!(self.target, For::Operation(..));
         let modal = egui::Modal::new(egui::Id::new("tool-picker")).show(ctx, |ui| {
             // A fixed size throughout. The tool's picture fills the width it is
             // given and a divider the height, and a window sizes itself to what it
@@ -227,15 +263,20 @@ impl ToolPicker {
                             }
                         });
                     });
+                    let found = self.picked(over.job, library);
+                    let old = found
+                        .as_ref()
+                        .is_some_and(|p| self.is_the_old(over.job, p));
                     picked.replace(Some((
-                        self.picked(over.job, library),
+                        (found, old),
                         self.preset.clone(),
                         matches!(self.chosen, Some((Source::Library(_), _, _))),
                     )));
                 },
                 |ui| {
-                    let (picked, preset, from_library) =
-                        picked.take().unwrap_or((None, None, false));
+                    let ((picked, old), preset, from_library) =
+                        picked.take().unwrap_or(((None, false), None, false));
+                    let picked = picked.filter(|_| !old);
                     let r = ui
                         .add_enabled_ui(picked.is_some(), |ui| {
                             widgets::button(ui, Variant::Primary, Size::Md, None, answer)
@@ -249,7 +290,9 @@ impl ToolPicker {
                     if widgets::button(ui, Variant::Ghost, Size::Md, None, "Cancel").clicked() {
                         outcome = Outcome::Cancelled;
                     }
-                    if from_library && over.job.is_some() {
+                    if old {
+                        ui.label(hint_text("This is the tool you are replacing."));
+                    } else if from_library && for_operation {
                         ui.label(hint_text(
                             "This tool is in the tool library. Change it in the Tools window, and the change applies to every job that uses it.",
                         ));

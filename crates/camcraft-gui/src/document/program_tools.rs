@@ -31,6 +31,9 @@ pub struct ProgramTool {
     pub used_by: Vec<(String, Vec<String>)>,
     /// How it stands in the machine's tool table.
     pub loaded: Loaded,
+    /// The tool library's id of the tool the machine has loaded under that
+    /// number, where its table says one.
+    pub held_id: Option<String>,
     /// Another cutter the programs on that machine write under its number,
     /// which refuses the job.
     pub clash: Option<String>,
@@ -80,6 +83,10 @@ impl Document {
                     number,
                     used_by,
                     loaded,
+                    held_id: machine
+                        .tool_table
+                        .get(&number.number)
+                        .and_then(|held| held.id.clone()),
                     clash: self.number_clash(&o.machine, tool).map(|(other, _)| other),
                 })
             })

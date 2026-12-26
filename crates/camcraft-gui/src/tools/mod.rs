@@ -5,4 +5,5 @@ pub mod drawing;
 pub mod editor;
 pub mod manager;
 pub mod picker;
+pub mod replace;
 pub mod table;

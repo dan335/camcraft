@@ -11,6 +11,7 @@
 use camcraft_core::job::limits::output as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{NotAsLoaded, NumberFrom};
+use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use crate::document::{Loaded, ProgramTool};
@@ -18,7 +19,12 @@ use crate::help::Help as _;
 use crate::help::topics::output as topics;
 use crate::ui::field;
 use crate::ui::theme;
-use crate::ui::widgets::{self, Level, hint};
+use crate::ui::widgets::{self, Level, Size, Variant, hint};
+
+/// What Replace does, on its hover: in an NC program's Tools list and on an
+/// operation's Tool tab.
+pub(super) const REPLACE_SAID: &str =
+    "Use another tool instead, in every operation of this job that uses this one.";
 
 /// What was done in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,11 +32,20 @@ pub(super) enum Done {
     /// This number was typed for the tool, or, for none, the one typed was
     /// taken back.
     Number(String, Option<u32>),
+    /// Another tool is wanted instead of this one: the tool library's of
+    /// this id, or, for none, one to be chosen.
+    Replace(String, Option<String>),
 }
 
 /// The card listing `tools`, those an NC program writes for `machine`: what
-/// was done in it, in order.
-pub(super) fn show(ui: &mut egui::Ui, machine: &str, tools: &[ProgramTool]) -> Vec<Done> {
+/// was done in it, in order. The tool library, of `libraries`, is where the
+/// tool a machine now has instead is offered from.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    machine: &str,
+    tools: &[ProgramTool],
+    libraries: &Libraries<'_>,
+) -> Vec<Done> {
     let mut done = Vec::new();
     widgets::topic_card(
         ui,
@@ -48,7 +63,7 @@ pub(super) fn show(ui: &mut egui::Ui, machine: &str, tools: &[ProgramTool]) -> V
                 }
                 // Its widgets its own, whichever machine and place it has.
                 ui.push_id((machine, &tool.tool), |ui| {
-                    row(ui, machine, tool, &mut done);
+                    row(ui, machine, tool, libraries, &mut done);
                 });
             }
         },
@@ -57,7 +72,13 @@ pub(super) fn show(ui: &mut egui::Ui, machine: &str, tools: &[ProgramTool]) -> V
 }
 
 /// One tool of the list.
-fn row(ui: &mut egui::Ui, machine: &str, tool: &ProgramTool, done: &mut Vec<Done>) {
+fn row(
+    ui: &mut egui::Ui,
+    machine: &str,
+    tool: &ProgramTool,
+    libraries: &Libraries<'_>,
+    done: &mut Vec<Done>,
+) {
     let typed = tool.number.from == NumberFrom::Typed;
     ui.horizontal(|ui| {
         let mut n = tool.number.number;
@@ -79,8 +100,19 @@ fn row(ui: &mut egui::Ui, machine: &str, tool: &ProgramTool, done: &mut Vec<Done
         {
             done.push(Done::Number(tool.tool.clone(), None));
         }
-        ui.add(egui::Label::new(egui::RichText::new(&tool.tool).strong()).truncate())
-            .on_hover_text(&tool.tool);
+        // The button first, from the right, so a long name is cut before it.
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Replace…")
+                .on_hover_text(REPLACE_SAID)
+                .clicked()
+            {
+                done.push(Done::Replace(tool.tool.clone(), None));
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(&tool.tool).strong()).truncate())
+                    .on_hover_text(&tool.tool);
+            });
+        });
     });
     hint(ui, &used_by(tool));
     if typed {
@@ -91,6 +123,16 @@ fn row(ui: &mut egui::Ui, machine: &str, tool: &ProgramTool, done: &mut Vec<Done
         );
     }
     on_the_machine(ui, machine, tool);
+    // The machine now has another cutter there: that one is offered, never
+    // put in by itself.
+    if let (Loaded::Not(NotAsLoaded::AnotherCutter(held)), Some(id)) = (&tool.loaded, &tool.held_id)
+        && libraries.tool(id).is_some()
+        && widgets::button(ui, Variant::Secondary, Size::Sm, None, "Replace with it…")
+            .on_hover_text(format!("Replace {} with {held} in this job.", tool.tool))
+            .clicked()
+    {
+        done.push(Done::Replace(tool.tool.clone(), Some(id.clone())));
+    }
     if let Some(other) = &tool.clash {
         let said = format!(
             "'{}' and '{other}' are both T{} on {machine}. Give one of them another number.",

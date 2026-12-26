@@ -1204,6 +1204,162 @@ fn output_panel_tools() {
     }
 }
 
+/// The Checks window with the warning that tools are not as the machine has
+/// them loaded (CC264): one's number is another cutter's, and one is not in
+/// the table; at a normal and a narrow window.
+#[test]
+#[ignore = "runs a job and writes a UI snapshot; run it by name"]
+fn checks_tools_not_as_loaded() {
+    use crate::document::Selection;
+    use camcraft_core::job::{TableTool, ToolSpec};
+    let dir = output_dir().join("cc264");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
+    job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
+    let machine = job.outputs[0].machine.clone();
+    let m = job.machines.get_mut(&machine).unwrap();
+    let held = ToolSpec {
+        diameter: 6.35,
+        ..ToolSpec::default()
+    };
+    m.tool_table.insert(1, TableTool::of("1/4 downcut", &held));
+    m.tool_numbers.insert("rough-6-flat".into(), 1);
+    let path = dir.join("cc264.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+    for (suffix, size) in [
+        ("", egui::vec2(1400.0, 1000.0)),
+        ("_narrow", egui::vec2(900.0, 700.0)),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        h.state_mut().open_job(&ctx, path.clone());
+        settle(&mut h);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.select(Selection::Setup("top".into()));
+        doc.active = Some("top".into());
+        h.run_steps(2);
+        h.state_mut().start_run(&ctx);
+        settle(&mut h);
+        let ran = h.state().outcome().expect("the run produced a result");
+        let mut found = ran.checks.groups.iter().flat_map(|g| &g.findings);
+        assert!(found.any(|f| f.code == "CC264"));
+        h.state_mut().checks_for_snapshot(true);
+        h.run_steps(4);
+        shoot(&mut h, &format!("checks_cc264{suffix}"));
+    }
+}
+
+/// Replacing a tool: the picker, then the dialog with a tool of the same
+/// size, another size with a preset and settings set by hand, and one an
+/// operation cannot use; the offer of the tool the machine now has instead;
+/// and the buttons on an operation's Tool tab. Each at a normal and a narrow
+/// window.
+#[test]
+#[ignore = "writes a UI snapshot; run it by name"]
+fn replace_tool() {
+    use crate::document::{NewTool, Selection};
+    use camcraft_core::job::{Material, MaterialKind, Preset, TableTool, ToolKind, ToolSpec};
+    let path = job_of_many_tools("replace-tool");
+    for (suffix, size) in [
+        ("", egui::vec2(1400.0, 1250.0)),
+        ("_narrow", egui::vec2(900.0, 700.0)),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        h.state_mut().open_job(&ctx, path.clone());
+        settle(&mut h);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        // The rough's tool in the finish too, and in a facing.
+        let mut face = doc.job.setups[0].operations[1].clone();
+        face.name = "face the top".into();
+        face.strategy = camcraft_core::job::StrategySpec::named("face").unwrap();
+        doc.job.setups[0].operations.insert(0, face);
+        for op in doc.job.setups[0].operations.iter_mut().take(3) {
+            op.tool = Some("rough-6-flat".into());
+        }
+        doc.job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
+        doc.checkpoint();
+        doc.select(Selection::Operation("top".into(), 1));
+        h.run_steps(4);
+        shoot(&mut h, &format!("replace_tool_tab{suffix}"));
+
+        let old = "rough-6-flat";
+        let rough = h.state_mut().doc_for_snapshot().unwrap().job.tools[old].clone();
+        let same = ToolSpec {
+            id: Some("same".into()),
+            presets: Vec::new(),
+            ..rough.clone()
+        };
+        let hardwood = Preset {
+            name: "hardwood, slow".into(),
+            material: Some(MaterialKind::Hardwood),
+            rpm: Some(16_000),
+            feed: Some(2400.0),
+            ..Preset::default()
+        };
+        let bigger = ToolSpec {
+            id: Some("bigger".into()),
+            diameter: 6.35,
+            flutes: Some(3),
+            flute_length: Some(25.0),
+            stickout: Some(38.0),
+            presets: vec![hardwood],
+            ..rough.clone()
+        };
+        let ball = ToolSpec {
+            id: Some("ball".into()),
+            kind: ToolKind::Ball,
+            ..bigger.clone()
+        };
+        for (shot, name, spec) in [
+            ("same_size", "6 mm upcut", same),
+            ("another_size", "1/4 upcut", bigger),
+            ("cannot", "1/4 ball", ball),
+        ] {
+            let new = NewTool::OfLibrary(name.into(), Box::new(spec));
+            h.state_mut().replace_for_snapshot(old, new);
+            h.run_steps(4);
+            shoot(&mut h, &format!("replace_tool_{shot}{suffix}"));
+            h.state_mut().close_replace_for_snapshot();
+            h.run_steps(2);
+        }
+        h.state_mut()
+            .pick_replacement_for_snapshot(old, Some("router"));
+        h.run_steps(4);
+        shoot(&mut h, &format!("replace_tool_picker{suffix}"));
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+
+        // The machine now has another tool of the library under the number.
+        let tool = ToolSpec {
+            id: Some("quarter-downcut".into()),
+            diameter: 6.35,
+            ..ToolSpec::default()
+        };
+        h.state_mut()
+            .library_tool_for_snapshot("1/4 downcut", tool.clone());
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let machine = doc.job.outputs[0].machine.clone();
+        let m = doc.job.machines.get_mut(&machine).unwrap();
+        m.tool_table.insert(1, TableTool::of("1/4 downcut", &tool));
+        m.tool_numbers.insert(old.into(), 1);
+        doc.checkpoint();
+        doc.select(Selection::Output("masso".into()));
+        h.run_steps(4);
+        h.hover_at(egui::pos2(size.x - 150.0, size.y / 2.0));
+        h.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -300.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(20);
+        shoot(&mut h, &format!("replace_tool_offer{suffix}"));
+    }
+}
+
 /// Where the labels of the cards of an NC program's panel start, in the
 /// harness's window, the panel at its ordinary width.
 const PANEL_LABELS: f32 = 1042.0;

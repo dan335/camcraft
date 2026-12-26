@@ -51,7 +51,9 @@ use camcraft_session::{Posting, SessionError};
 use eframe::egui;
 
 use crate::browser::{self, BrowserAction};
-use crate::document::{Document, Level, Load, ModelSlot, Showing, Status, Wanted, next_key};
+use crate::document::{
+    Document, Level, Load, ModelSlot, NewTool, Showing, Status, Wanted, next_key,
+};
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
 use crate::machines::MachineManager;
@@ -63,6 +65,7 @@ use crate::settings::Settings;
 use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{For, Numbers, Outcome, Over, Picked, ToolPicker};
+use crate::tools::replace::{self, ReplaceTool};
 use crate::ui::field::pending;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -150,6 +153,8 @@ pub struct App {
     /// The machine library, in a window inside the app when open.
     machines: MachineManager,
     picker: Option<ToolPicker>,
+    /// Replacing a tool of a job with the one picked, while it is asked about.
+    replacing: Option<ReplaceTool>,
     settings: Settings,
     /// Where everything the shared folder holds is kept now.
     shared: Shared,
@@ -234,6 +239,7 @@ impl App {
             tools: ToolManager::at(shared.places().tools.clone()),
             machines: MachineManager::at(shared.places().machines.clone()),
             picker: None,
+            replacing: None,
             settings,
             shared,
             themes,
@@ -840,7 +846,7 @@ impl App {
         // Esc stops picking, and leaves the tree's row last clicked selected
         // alone where several are, unless a window over everything wants it,
         // or a field: Escape there is the field's.
-        let modal = self.prompt.is_some() || self.picker.is_some();
+        let modal = self.prompt.is_some() || self.picker.is_some() || self.replacing.is_some();
         if !pending::text_has_keyboard(ctx) && !modal && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.picking.escape();
             if let Some(doc) = self.doc_mut() {
@@ -1000,6 +1006,11 @@ impl App {
                         self.tools.refresh();
                     }
                 }
+                PropAction::ReplaceTool {
+                    tool,
+                    machine,
+                    with,
+                } => self.ask_to_replace(id, tool, machine, with.as_deref()),
                 PropAction::UseMachine(output, which) => {
                     if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id)
                         && let Some(name) =
@@ -1293,7 +1304,7 @@ impl App {
         let target = picker.target.clone();
         // Over a job, its tools in the job's unit; a machine is of no job.
         let doc = match &target {
-            For::Operation(id, ..) => {
+            For::Operation(id, ..) | For::Replace(id, ..) => {
                 let Some(doc) = self.docs.iter_mut().find(|d| d.id == *id) else {
                     self.picker = None;
                     return;
@@ -1313,6 +1324,10 @@ impl App {
                     numbers: Numbers::Job(on),
                 }
             }
+            (For::Replace(_, _, machine), Some(doc)) => Over {
+                job: Some(&doc.job),
+                numbers: Numbers::Job(machine.clone()),
+            },
             (For::Machine(name, _), _) => Over {
                 job: None,
                 numbers: Numbers::Machine(self.machines.followed().and_then(|m| m.get(name))),
@@ -1340,6 +1355,13 @@ impl App {
                 };
                 doc.use_tool(&setup, op, name, preset.as_deref());
             }
+            (For::Replace(id, old, _), _) => {
+                let (new, folder) = match picked {
+                    Picked::Job(name) => (NewTool::OfJob(name), Vec::new()),
+                    Picked::Library(folder, name, spec) => (NewTool::OfLibrary(name, spec), folder),
+                };
+                self.replacing = Some(ReplaceTool::new(id, old, new, folder));
+            }
             (For::Machine(machine, under), _) => {
                 if let Picked::Library(folder, name, spec) = picked {
                     libraries::load_tool(
@@ -1351,6 +1373,58 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Ask to replace tool `tool` of job `id`: with the tool library's of id
+    /// `with`, or, for none, one to be picked, the tools under their numbers
+    /// on the job's machine `machine`.
+    fn ask_to_replace(
+        &mut self,
+        id: DocId,
+        tool: String,
+        machine: Option<String>,
+        with: Option<&str>,
+    ) {
+        // As it is now, another computer's changes to a shared one included.
+        self.tools.refresh();
+        let Some(doc) = self.docs.iter().find(|d| d.id == id) else {
+            return;
+        };
+        let Some(with) = with else {
+            self.picker = Some(ToolPicker::to_replace(id, tool, machine, &doc.job));
+            return;
+        };
+        let found = self.tools.followed().and_then(|lib| lib.find_id(with));
+        if let Some((folder, name, spec)) = found {
+            let new = NewTool::OfLibrary(name.to_string(), Box::new(spec.clone()));
+            self.replacing = Some(ReplaceTool::new(id, tool, new, folder));
+        }
+    }
+
+    /// The dialog that replaces a tool, while it is open.
+    fn replace_tool(&mut self, ctx: &egui::Context) {
+        let Some(dialog) = self.replacing.as_mut() else {
+            return;
+        };
+        let Some(doc) = self.docs.iter_mut().find(|d| d.id == dialog.doc) else {
+            self.replacing = None;
+            return;
+        };
+        let outcome = dialog.show(ctx, doc, Measure::of(doc.job.unit));
+        if outcome == replace::Outcome::Open {
+            return;
+        }
+        let Some(dialog) = self.replacing.take() else {
+            return;
+        };
+        if let replace::Outcome::Replace(chosen) = outcome {
+            libraries::replace_tool(
+                doc,
+                &mut self.tools,
+                (&dialog.old, dialog.new, &dialog.folder),
+                &chosen,
+            );
         }
     }
 
@@ -1775,6 +1849,7 @@ impl eframe::App for App {
             self.close_after_save = None;
         }
         self.tool_picker(&ctx);
+        self.replace_tool(&ctx);
         self.prompts(&ctx);
 
         if self.docs.is_empty() {

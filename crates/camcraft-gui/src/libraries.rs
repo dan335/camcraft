@@ -11,7 +11,7 @@
 use camcraft_core::job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::follow::{Libraries, Place, links_by_name};
 
-use crate::document::{Document, Level};
+use crate::document::{At, Document, Level, NewTool};
 use crate::machines::{MachineManager, Which};
 use crate::tools::manager::ToolManager;
 
@@ -91,6 +91,27 @@ pub fn adopt_tool(
     };
     tools.save_library();
     doc.adopt_tool(name, &spec)
+}
+
+/// Replace tool `old` of `doc` with `new`, of the folder at `folder` where it
+/// is the tool library's, in the operations `chosen`
+/// ([`Document::replace_tool`]): given an id where it has none, so the job's
+/// copy follows it. Its name in the job; none where nothing was replaced.
+pub fn replace_tool(
+    doc: &mut Document,
+    tools: &mut ToolManager,
+    (old, new, folder): (&str, NewTool, &[String]),
+    chosen: &[At],
+) -> Option<String> {
+    let new = match new {
+        NewTool::OfLibrary(name, mut spec) => {
+            spec.id = tools.give_id(folder, &name).or(spec.id);
+            tools.save_library();
+            NewTool::OfLibrary(name, spec)
+        }
+        of_job @ NewTool::OfJob(_) => of_job,
+    };
+    doc.replace_tool(old, &new, chosen)
 }
 
 /// Load the tool library's tool `name` of the folder at `folder`, `spec`, in

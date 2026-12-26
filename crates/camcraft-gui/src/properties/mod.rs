@@ -75,6 +75,17 @@ pub enum PropAction {
     ShowOutputFolder(String),
     /// Pick a tool for operation `index` of setup `setup`.
     PickTool(String, usize),
+    /// Replace the job's tool `tool` in the operations that use it: with the
+    /// tool library's of id `with`, or, for none, one to be picked, the tools
+    /// shown under their numbers on the job's machine `machine`.
+    ReplaceTool {
+        /// The tool to replace.
+        tool: String,
+        /// The machine whose numbers the picker shows.
+        machine: Option<String>,
+        /// The tool to use instead, where that is known.
+        with: Option<String>,
+    },
     /// Use machine `which` of the machine library or the System ones for NC
     /// program `name`: `(name, which)`.
     UseMachine(String, Which),

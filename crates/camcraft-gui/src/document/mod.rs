@@ -27,6 +27,7 @@ mod outputs;
 mod parts;
 mod program_tools;
 pub mod progress;
+mod replace;
 mod run;
 mod setup_state;
 mod several;
@@ -119,6 +120,14 @@ mod tests_progress;
 )]
 mod tests_regen;
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::float_cmp
+)]
+mod tests_replace;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests_several;
 #[cfg(test)]
@@ -185,6 +194,7 @@ pub use moves::Carry;
 use crate::undo::History;
 pub use outputs::{FileToLook, OutputState};
 pub use program_tools::{Loaded, ProgramTool};
+pub use replace::{At, NewNumber, NewTool, Replaced, Replacing, Speeds, cut_settings};
 use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{

@@ -9,6 +9,7 @@ use eframe::egui;
 
 use crate::document::Document;
 use crate::help::topics::feeds;
+use crate::properties::program_tools::REPLACE_SAID;
 use crate::properties::{PropAction, number_said};
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
@@ -35,16 +36,34 @@ pub(super) fn tool(
     form(ui, "op-tool", |ui| {
         widgets::row(ui, &feeds::TOOL, |ui| {
             if let Some(t) = tool_name {
-                ui.strong(t);
                 if let Some(n) = doc.tool_number(setup, t) {
                     widgets::tag(ui, &format!("T{}", n.number))
                         .on_hover_text(number_said(on.as_deref()));
                 }
-            }
-            if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Select tool…").clicked() {
-                actions.push(PropAction::PickTool(setup.to_string(), index));
+                ui.add(egui::Label::new(egui::RichText::new(t).strong()).truncate())
+                    .on_hover_text(t);
+            } else {
+                select_tool(ui, (setup, index), actions);
             }
         });
+        // Under it, the ways to change it: here, or wherever it is used.
+        if let Some(t) = tool_name {
+            ui.label("");
+            ui.horizontal(|ui| {
+                select_tool(ui, (setup, index), actions);
+                if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Replace tool…")
+                    .on_hover_text(REPLACE_SAID)
+                    .clicked()
+                {
+                    actions.push(PropAction::ReplaceTool {
+                        tool: t.to_string(),
+                        machine: on.clone(),
+                        with: None,
+                    });
+                }
+            });
+            ui.end_row();
+        }
         if let Some(t) = tool_name {
             preset_row(ui, doc, setup, index, t);
         }
@@ -104,6 +123,16 @@ pub(super) fn tool(
             feed_speed(ui, &mut d, m, (op, turning), cutter);
         });
         d.apply(op);
+    }
+}
+
+/// The button that picks a tool for operation `index` of `setup` alone.
+fn select_tool(ui: &mut egui::Ui, (setup, index): (&str, usize), actions: &mut Vec<PropAction>) {
+    if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Select tool…")
+        .on_hover_text("Choose the tool for this operation only.")
+        .clicked()
+    {
+        actions.push(PropAction::PickTool(setup.to_string(), index));
     }
 }
 

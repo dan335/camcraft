@@ -167,7 +167,7 @@ pub(super) fn show(
 
     let mut done = Vec::new();
     if let Some(tools) = &tools {
-        done = program_tools::show(ui, &o.machine, tools);
+        done = program_tools::show(ui, &o.machine, tools, libraries);
         ui.add_space(theme::SPACE_3);
     }
 
@@ -276,6 +276,14 @@ pub(super) fn show(
     for done in done {
         match done {
             Done::Number(tool, number) => doc.type_tool_number(name, &tool, number),
+            Done::Replace(tool, with) => {
+                let machine = doc.output(name).map(|o| o.machine.clone());
+                actions.push(PropAction::ReplaceTool {
+                    tool,
+                    machine,
+                    with,
+                });
+            }
         }
     }
 

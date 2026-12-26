@@ -455,6 +455,19 @@ fn no_control_of_a_job_writes_the_machine_library() {
     let picked = adopt_tool(&mut doc, &mut tools, (&router, "rough-6-flat"), rough);
     doc.use_tool("top", 1, picked, None);
     check("a tool selected", &mut doc, &tools);
+    // Replace tool, with a tool of the library: one the machine has loaded,
+    // and one it does not.
+    let ball = &library["finish-6-ball"];
+    let mut old = "rough-6-flat".to_string();
+    for (name, spec) in [("finish-6-ball", ball), ("rough-6-flat", rough)] {
+        let users: Vec<At> = (0..doc.job.setups[0].operations.len())
+            .filter(|i| doc.job.setups[0].operations[*i].tool.as_deref() == Some(&old))
+            .map(|i| ("top".to_string(), i))
+            .collect();
+        let new = NewTool::OfLibrary(name.into(), Box::new(spec.clone()));
+        old = replace_tool(&mut doc, &mut tools, (&old, new, &router), &users).unwrap();
+        check("a tool replaced", &mut doc, &tools);
+    }
     // Undone, redone, and saved.
     doc.undo();
     check("undone", &mut doc, &tools);
