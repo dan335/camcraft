@@ -510,10 +510,30 @@ impl<'a> Left<'a> {
         }
         // The cells joined to the nearest that it touches, nearest first.
         let near = least + TOUCHING * pitch;
-        let mut seen = std::collections::HashSet::from([(bx, by)]);
-        let mut next = std::collections::VecDeque::from([(bx, by)]);
+        // Each is looked at once: marked by a bit for its place in a square
+        // round the nearest. A cell touched lies within the rim of the axis,
+        // so within twice that of the nearest, and one looked at one past it.
+        let half = 2 * rim + 2;
+        let wide = 2 * half + 1;
+        let mut seen = vec![0_u64; usize::try_from(wide * wide / 64 + 1).unwrap_or(0)];
+        let mut unseen = |ix: i64, iy: i64| {
+            let place = (iy - by + half) * wide + (ix - bx + half);
+            let bit = 1_u64 << (place % 64);
+            usize::try_from(place / 64)
+                .ok()
+                .and_then(|k| seen.get_mut(k))
+                .is_some_and(|word| {
+                    let new = *word & bit == 0;
+                    *word |= bit;
+                    new
+                })
+        };
+        unseen(bx, by);
+        let mut next = vec![(bx, by)];
+        let mut at = 0;
         let mut touching = Vec::new();
-        while let Some((ix, iy)) = next.pop_front() {
+        while let Some(&(ix, iy)) = next.get(at) {
+            at += 1;
             let Some((g, cell)) = gap(ix, iy) else {
                 continue;
             };
@@ -525,8 +545,8 @@ impl<'a> Left<'a> {
                 break;
             }
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                if seen.insert((ix + dx, iy + dy)) {
-                    next.push_back((ix + dx, iy + dy));
+                if unseen(ix + dx, iy + dy) {
+                    next.push((ix + dx, iy + dy));
                 }
             }
         }

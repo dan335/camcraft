@@ -63,6 +63,9 @@ struct Shared {
     /// Whether each operation is to read what of the tool is in material
     /// along its path as it is cut ([`Control::read_chips`]).
     chips: AtomicBool,
+    /// Whether the material is simulated on a coarser grid
+    /// ([`Control::simulate_coarsely`]).
+    coarse: AtomicBool,
     /// Whether every stage of each operation's work is given all of its
     /// settings, rather than its view of them ([`Control::see_whole`]).
     #[cfg(test)]
@@ -89,6 +92,7 @@ impl Control {
                 done: (0..operations).map(|_| AtomicU32::new(0)).collect(),
                 shown: (0..operations).map(|_| Mutex::new(Vec::new())).collect(),
                 chips: AtomicBool::new(false),
+                coarse: AtomicBool::new(false),
                 #[cfg(test)]
                 whole: AtomicBool::new(false),
                 run: Timer::new(),
@@ -130,6 +134,22 @@ impl Control {
     /// [decision 0056]: ../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
     pub fn read_chips(&self) {
         self.shared.chips.store(true, Ordering::Relaxed);
+    }
+
+    /// Simulate the material on a grid three times as coarse as the job
+    /// asks for. For tests alone, never for a program that is to be cut: a
+    /// small stock is given two million cells however simple its job, and a
+    /// test that holds two runs of a small case the same, each run dozens of
+    /// times, holds as much on fewer. Two runs are held the same only where
+    /// both ask it or neither does.
+    pub fn simulate_coarsely(&self) {
+        self.shared.coarse.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the material is simulated on a coarser grid
+    /// ([`Control::simulate_coarsely`]).
+    pub(crate) fn simulates_coarsely(&self) -> bool {
+        self.shared.coarse.load(Ordering::Relaxed)
     }
 
     /// Give every stage of each operation's work all of the operation's

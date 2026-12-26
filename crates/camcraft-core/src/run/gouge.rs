@@ -140,6 +140,7 @@ fn incursion<'s>(
     let each: Vec<(Verdict, f64)> = moves
         .par_iter()
         .zip(starts.par_iter())
+        .with_max_len(AT_ONCE)
         .map(|(m, &from)| {
             if m.role == MoveRole::Rapid {
                 return (Verdict::default(), 0.0);
@@ -181,6 +182,12 @@ fn all_round<'s>(keep: &impl Fn(f64) -> KeepOut<'s>, slack: f64, p: DVec3, rise:
     }
     clear
 }
+
+/// The most moves one thread takes at once. A move that goes in takes a
+/// thousand times as long as one that does not, and those that do come
+/// together, as the turns of a helix: more at once would leave them all to
+/// one thread.
+const AT_ONCE: usize = 4;
 
 /// How near [`all_round`] finds how far a tool is into the part, in
 /// millimetres.

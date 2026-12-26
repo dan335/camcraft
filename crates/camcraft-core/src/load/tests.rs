@@ -2977,3 +2977,44 @@ fn the_mills_own_chart_is_inside_the_limits() {
     assert!((bend - 0.0092).abs() < 0.0002, "{bend}");
     assert!(bend < power::ROUGHING_BEND);
 }
+
+/// The profile read many cells at a time is the profile read cell by cell, to
+/// the bit: over rough ground with holes in it, by a ball, a bullnose, a
+/// pointed and a tipped V-bit, going every way, from clear of the ground to
+/// deep in it, over its edge as well.
+#[test]
+fn many_cells_at_once_read_as_each_does() {
+    use crate::cutter::tool::{Bullnose, Cone};
+    let rough = |p: DVec2| {
+        if (p - dvec2(6.0, 3.0)).length() < 1.5 {
+            return f64::NAN;
+        }
+        1.5 * (0.7 * p.x).sin() * (0.9 * p.y).cos() + 0.4 * (5.1 * p.x + 3.3 * p.y).sin()
+    };
+    let tools: [Cutter; 4] = [
+        ball(),
+        Bullnose::new(R, 1.0).unwrap().into(),
+        Cone::new(R, 0.0, 0.8).unwrap().into(),
+        Cone::new(R, 1.0, 0.5).unwrap().into(),
+    ];
+    let mut met = 0;
+    for pitch in [0.11, 0.37] {
+        let s = stock(pitch, rough);
+        for tool in &tools {
+            let rec = Recorder::new(tool, Some(2), &s).unwrap();
+            for (k, z) in (0_u32..).zip([-3.0, -1.0, 0.0, 0.5, 1.2, 1.89, 3.0]) {
+                for turn in 0..24 {
+                    let a = f64::from(turn) * PI / 12.0;
+                    let at = dvec2(1.37 * f64::from(turn) - 3.0, 0.83 * f64::from(k) + 0.013);
+                    for rise in [0.0, 0.6, -0.6, -1.0e3] {
+                        let dir = DVec2::from_angle(a).extend(rise).normalize();
+                        let [many, each] = rec.both_profiles(&s, at.extend(z), dir);
+                        assert_eq!(many, each, "{tool:?} at {at:?}, {z}, going {dir:?}");
+                        met += u32::from(each.is_some());
+                    }
+                }
+            }
+        }
+    }
+    assert!(met > 1000, "met the ground {met} times");
+}

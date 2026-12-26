@@ -33,6 +33,10 @@ pub(super) const FINEST_PITCH: f64 = 0.02;
 /// Cells across the smallest tool: its slot is this many cells wide.
 pub(super) const CELLS_PER_TOOL: f64 = 8.0;
 
+/// How many times coarser the grid is where a test asks for a coarser one
+/// ([`Control::simulate_coarsely`](crate::control::Control::simulate_coarsely)).
+pub(super) const COARSER: f64 = 3.0;
+
 /// The grid pitch for the material over a stock `size` across, at `tolerance`,
 /// for a setup whose narrowest tool is `narrowest` across.
 ///

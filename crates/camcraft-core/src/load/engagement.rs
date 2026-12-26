@@ -133,6 +133,16 @@ const FULL_WIDTH: f64 = 0.95;
 /// the profile, small enough to stay at hand.
 const UNDER: usize = 1024;
 
+/// How many cells of a row the profile is first held over together: as many
+/// as are compared in a few instructions, and few enough that the profile
+/// rises little across them.
+const FEW: usize = 16;
+
+/// How much lower than tabled the profile is taken over cells passed over
+/// together, in millimetres: past any rounding of where they lie, so that
+/// none is passed over that would be read on its own.
+const LESS: f64 = 1.0e-9;
+
 /// Samples a move must have before they are read in parallel, where each
 /// reads the profile over the tool's footprint: each then costs several
 /// microseconds (a 9.5 mm ball on 0.13 mm cells, about ten), and sharing
@@ -1363,6 +1373,130 @@ impl Recorder {
                 continue;
             };
             let lowest = tip.z + lowest + IN_MATERIAL;
+            let cells = cells_across(lo, hi, origin.x, pitch, field.nx());
+            let row = data
+                .get(start + *cells.start() as usize..=start + *cells.end() as usize)
+                .unwrap_or_default();
+            let x_of = |ix: u32| origin.x + f64::from(ix) * pitch - tip.x;
+            // The cells a few at a time: where the highest of them stands no
+            // higher than the profile comes over the nearest to the axis, it
+            // is clear of them all, as it is of nearly all of them wherever a
+            // tool goes over what it has cut.
+            let few = (*cells.start()..)
+                .step_by(FEW)
+                .zip(row.chunks(FEW))
+                .filter(|&(first, few)| {
+                    let a = x_of(first);
+                    #[allow(clippy::cast_precision_loss)]
+                    let b = a + (few.len() - 1) as f64 * pitch;
+                    let near = a.max(-b).max(0.0);
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let k = ((near * near + dy * dy) * per_square) as usize;
+                    let highest = few
+                        .iter()
+                        .fold(f32::NEG_INFINITY, |m, &h| if h > m { h } else { m });
+                    self.under
+                        .get(k)
+                        .is_some_and(|&u| f64::from(highest) > tip.z + u + IN_MATERIAL - LESS)
+                })
+                .flat_map(|(first, few)| (first..).zip(few));
+            for (ix, &h) in few {
+                let h = f64::from(h);
+                if h.is_nan() || h <= lowest {
+                    continue;
+                }
+                let off = DVec2::new(x_of(ix), dy);
+                // As low as the profile comes over the cell, cheaply first.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let k = (off.length_squared() * per_square) as usize;
+                if self
+                    .under
+                    .get(k)
+                    .is_none_or(|&u| h <= tip.z + u + IN_MATERIAL)
+                {
+                    continue;
+                }
+                let d = off.length();
+                let Some((under, normal)) = self.tool.surface_at(d) else {
+                    continue;
+                };
+                if h <= tip.z + under + IN_MATERIAL {
+                    continue;
+                }
+                // `f · n`, the normal `normal.x` out from the axis and
+                // `normal.y` up.
+                let out = if d > 0.0 { off / d } else { DVec2::ZERO };
+                let lead = normal.x * ahead.dot(out) + normal.y * dir.z;
+                if lead <= 0.0 {
+                    continue;
+                }
+                let s = found.get_or_insert_default();
+                s.lead = s.lead.max(lead);
+                s.depth = s.depth.max(depth.depth(ix, iy, h, tip.z));
+                // What it sweeps away going along: the profile's surface over
+                // the cell, its footprint over how level it lies there, times
+                // how squarely it moves into the material.
+                if level != DVec2::ZERO {
+                    let swept = lead / normal.y.max(MOST_UPRIGHT);
+                    s.profile.0 += swept;
+                    s.profile.1 += swept * level.perp_dot(off) / r;
+                }
+            }
+        }
+        found
+    }
+
+    /// What [`Recorder::profile`] reads, each cell looked at on its own: what
+    /// passing over many at once is held to.
+    #[cfg(test)]
+    fn profile_cell_by_cell<D: Depth>(
+        &self,
+        field: &HeightMap,
+        depth: D,
+        tip: DVec3,
+        dir: DVec3,
+    ) -> Option<Sample> {
+        let (r, pitch, origin) = (self.radius, field.pitch(), field.origin());
+        let data = field.data();
+        let ahead = dir.truncate();
+        let level = ahead.normalize_or_zero();
+        // Going level or up, only what is ahead of the axis can move into
+        // the material: the profile's normal leans out from the axis.
+        let ahead_only = dir.z >= 0.0;
+        #[allow(clippy::cast_precision_loss)]
+        let per_square = UNDER as f64 / (r * r);
+        let mut found: Option<Sample> = None;
+        for Row {
+            dy,
+            across,
+            start,
+            iy,
+        } in rows_under(field, tip, r)
+        {
+            if across < 0.0 {
+                continue;
+            }
+            let w = across.sqrt();
+            let (mut lo, mut hi) = (tip.x - w, tip.x + w);
+            if ahead_only {
+                // Where (x − tip.x)·ahead.x + dy·ahead.y > 0.
+                if ahead.x.abs() > 1.0e-12 {
+                    let x0 = tip.x - dy * ahead.y / ahead.x;
+                    if ahead.x > 0.0 {
+                        lo = lo.max(x0);
+                    } else {
+                        hi = hi.min(x0);
+                    }
+                } else if dy * ahead.y <= 0.0 {
+                    continue;
+                }
+            }
+            // The profile only rises away from the axis, so nothing on the
+            // row is lower than it is straight across from the axis.
+            let Some(lowest) = self.tool.height_at(dy.abs()) else {
+                continue;
+            };
+            let lowest = tip.z + lowest + IN_MATERIAL;
             for ix in cells_across(lo, hi, origin.x, pitch, field.nx()) {
                 let Some(&h) = data.get(start + ix as usize) else {
                     continue;
@@ -1410,6 +1544,21 @@ impl Recorder {
             }
         }
         found
+    }
+
+    /// The profile's reading at a sample with its tip at `tip`, going along
+    /// `dir`, a unit vector, in `stock`: as it is read, and cell by cell.
+    #[cfg(test)]
+    pub(crate) fn both_profiles(
+        &self,
+        stock: &Stock,
+        tip: DVec3,
+        dir: DVec3,
+    ) -> [Option<Sample>; 2] {
+        [
+            self.profile(stock.top(), Top, tip, dir),
+            self.profile_cell_by_cell(stock.top(), Top, tip, dir),
+        ]
     }
 }
 

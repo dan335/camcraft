@@ -58,9 +58,14 @@ fn machine(job: &Job) -> Option<&str> {
     job.machines.contains_key(FED_ON).then_some(FED_ON)
 }
 
-/// Setup 0 of `job` run for its machine with `models`, as `plans` say.
+/// Setup 0 of `job` run for its machine with `models`, as `plans` say, its
+/// material on a coarser grid, on which a run costs a fraction: but for the
+/// circular pocket's, whose feed against the grain moves nothing on it.
 fn run(job: &Job, models: &Models<'_>, plans: &[Plan]) -> Ran {
     let control = camcraft_core::control::Control::new(job.setups[0].operations.len());
+    if job.setups[0].operations[0].strategy.name() != "circular" {
+        control.simulate_coarsely();
+    }
     run_setup_watched(
         job,
         0,
