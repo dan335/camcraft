@@ -33,7 +33,7 @@ mod tree;
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::ToolSpec;
+use camcraft_core::job::{Machine, ToolSpec};
 #[cfg(all(test, feature = "ui-snapshots"))]
 use camcraft_session::library::system::SYSTEM;
 use camcraft_session::library::system::is_system;
@@ -41,6 +41,7 @@ use camcraft_session::library::{Folder, FolderPath, Library, LibraryError, folde
 use camcraft_session::shared::Kept;
 use eframe::egui;
 
+use crate::machines::tool_table::loaded_on;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{WorkFor, tool_fields};
 use crate::ui::field;
@@ -137,6 +138,10 @@ pub struct ToolManager {
     /// What a preset is worked out for, and a new tool's speed: the open
     /// job's stock and machine, set by the app each frame.
     pub work_for: WorkFor,
+    /// The person's machines that have a tool table, by name, set by the app
+    /// each frame ([`crate::libraries::machines_with_tools`]): where a tool
+    /// is loaded.
+    pub loaded_in: Vec<(String, Machine)>,
 }
 
 impl ToolManager {
@@ -182,6 +187,7 @@ impl ToolManager {
             closing: false,
             import_requested: false,
             work_for: WorkFor::default(),
+            loaded_in: Vec::new(),
         };
         manager.say_repeated(&repeated);
         manager
@@ -549,9 +555,9 @@ impl ToolManager {
             return;
         };
 
-        // Which tool this is: its folder, then its name, edited in place,
-        // beside its number. A name another tool of the folder has, or none,
-        // is refused in the field, which says why.
+        // Which tool this is: its folder, then its name, edited in place. A
+        // name another tool of the folder has, or none, is refused in the
+        // field, which says why.
         let locked = is_system(&folder);
         breadcrumb(ui, &folder);
         ui.horizontal(|ui| {
@@ -587,6 +593,19 @@ impl ToolManager {
                     .clicked()
                 {
                     self.duplicate(&folder, &name);
+                }
+            });
+        }
+        // Where it is loaded, which its machine says: shown, never set here.
+        let loaded = loaded_on(&self.loaded_in, &name, &original);
+        if !loaded.is_empty() {
+            ui.add_space(theme::SPACE_2);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(widgets::hint_text("Loaded as"));
+                for (machine, n) in loaded {
+                    widgets::tag(ui, &format!("T{n} on {machine}")).on_hover_text(
+                        "You change this in the machine library, on the machine's Tools tab.",
+                    );
                 }
             });
         }

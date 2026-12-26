@@ -2,18 +2,21 @@
 //! its machines: the only place a machine is edited, which every job that
 //! has it follows.
 //!
-//! The fields are on tabs, as a tool's are: what it is, its nose with a
-//! drawing of it holding a bit, what its spindle does, and how it moves. A tab
-//! with something wrong on it carries a red dot.
+//! The fields are on tabs, as a tool's are: what it is, the tools loaded in it
+//! ([`super::tool_table`]), its nose with a drawing of it holding a bit, what
+//! its spindle does, and how it moves. A tab with something wrong on it
+//! carries a red dot.
 
 use camcraft_core::job::entries::Range;
 use camcraft_core::job::limits::machine as limits;
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{Coolant, Machine, MachineFault, ToolKind, ToolSpec};
+use camcraft_session::library::Folder;
 use eframe::egui;
 
 use crate::help::Help;
 use crate::help::topics::machine as topics;
+use crate::machines::tool_table;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::segments;
 use crate::ui::field;
@@ -24,29 +27,42 @@ use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 
 /// The tabs, in order.
 const GENERAL: usize = 0;
-const NOSE: usize = 1;
-const SPINDLE: usize = 2;
-const MOTION: usize = 3;
+const TOOLS: usize = 1;
+const NOSE: usize = 2;
+const SPINDLE: usize = 3;
+const MOTION: usize = 4;
+
+/// What a machine's fields ask of the window that holds them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Asked {
+    /// A machine profile file, for its post.
+    pub profile: bool,
+    /// What its Tools tab came to.
+    pub tools: tool_table::Edited,
+}
 
 /// How wide the drawing of the nose is, beside its segments.
 const PICTURE: f32 = 280.0;
 
 /// Every field of `machine`, on tabs, edited in place, lengths shown in `m`
 /// and kept in millimetres. `system` are the machines whose noses a nose can
-/// start from. A machine that is not `editable` shows its fields greyed, its
-/// tabs still to look through. Whether a profile file was asked for, for its
-/// post.
+/// start from, and `tools` the tool library its tool table is filled from,
+/// none where that could not be read. A machine that is not `editable` shows
+/// its fields greyed, its tabs still to look through.
 pub fn machine_fields(
     ui: &mut egui::Ui,
     machine: &mut Machine,
-    system: &[(&str, Machine)],
+    (system, tools): (&[(&str, Machine)], Option<&Folder>),
     m: Measure,
     editable: bool,
-) -> bool {
-    let mut profile = false;
+) -> Asked {
+    let mut asked = Asked::default();
     let fault = machine.fault();
     let tabs = [
         Tab::new("General"),
+        Tab::new("Tools")
+            .count(machine.tool_table.len())
+            .flagged(matches!(fault, Some(MachineFault::ToolZero))),
         Tab::new("Nose")
             .count(machine.nose.len())
             .flagged(matches!(fault, Some(MachineFault::Nose(_)))),
@@ -61,13 +77,17 @@ pub fn machine_fields(
         widgets::error(ui, &format!("Not kept until fixed: {fault}."));
         ui.add_space(theme::SPACE_3);
     }
+    if page == TOOLS {
+        asked.tools = tool_table::show(ui, machine, tools, m, editable);
+        return asked;
+    }
     ui.add_enabled_ui(editable, |ui| match page {
         NOSE => nose(ui, machine, system, m),
         SPINDLE => spindle(ui, machine, system),
         MOTION => motion(ui, machine, m),
-        _ => profile = general(ui, machine),
+        _ => asked.profile = general(ui, machine),
     });
-    profile
+    asked
 }
 
 /// What the machine is, and its post. Whether a profile file was asked for.
@@ -816,7 +836,7 @@ mod tests {
                     }
                     let id = ui.id().with("machine-page");
                     ui.data_mut(|d| d.insert_temp(id, MOTION));
-                    machine_fields(ui, machine, &[], Measure::Metric, true);
+                    machine_fields(ui, machine, (&[], None), Measure::Metric, true);
                 },
                 machine,
             );
@@ -1038,7 +1058,7 @@ mod tests {
                         fonts = true;
                         return;
                     }
-                    m.ui(ui);
+                    m.ui(ui, None);
                 },
                 manager,
             );

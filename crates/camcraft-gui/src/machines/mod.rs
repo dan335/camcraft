@@ -9,7 +9,7 @@
 //! The machines are listed on the left, the person's own and under them the
 //! System machines, built in, which cannot be changed and are copied out of.
 //! The one selected is edited in place on the right ([`editor`]): what it is,
-//! its spindle's nose with a drawing of it holding a bit, what its spindle
+//! the tools loaded in it ([`tool_table`]), its spindle's nose with a drawing of it holding a bit, what its spindle
 //! does, and how it moves. The
 //! library saves itself whenever an edit is finished and every machine checks
 //! clean, beside the tool library, in the user's app-data folder or the shared
@@ -27,11 +27,13 @@ mod library;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests;
+pub mod tool_table;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::Machine;
+use camcraft_session::library::Folder;
 use camcraft_session::library::machines::{
     MachineLibrary, MachineLibraryError, clear_repeated_ids,
 };
@@ -133,6 +135,10 @@ pub struct MachineManager {
     /// The machine of the person's, by name, a profile file was asked for,
     /// for its post: the app opens the file dialog.
     pub profile_requested: Option<String>,
+    /// The machine of the person's, by name, a tool of the tool library was
+    /// asked for, for its tool table, and the number it is for
+    /// ([`tool_table::ToolWanted`]): the app opens the picker.
+    pub tool_requested: Option<(String, tool_table::ToolWanted)>,
 }
 
 impl MachineManager {
@@ -174,6 +180,7 @@ impl MachineManager {
             message: library::repeated_said(&repeated),
             closing: false,
             profile_requested: None,
+            tool_requested: None,
         }
     }
 
@@ -286,15 +293,16 @@ impl MachineManager {
     }
 
     /// Show the window, if open, inside `area`: under the button that opens
-    /// and closes it.
-    pub fn show(&mut self, ctx: &egui::Context, area: egui::Rect) {
+    /// and closes it. `tools` is the tool library machines' tool tables are
+    /// filled from, none where it could not be read.
+    pub fn show(&mut self, ctx: &egui::Context, area: egui::Rect, tools: Option<&Folder>) {
         crate::ui::typed::without_formulas(
             "a machine is in the library, which has no variables",
-            || self.show_window(ctx, area),
+            || self.show_window(ctx, area, tools),
         );
     }
 
-    fn show_window(&mut self, ctx: &egui::Context, area: egui::Rect) {
+    fn show_window(&mut self, ctx: &egui::Context, area: egui::Rect, tools: Option<&Folder>) {
         // Opened: another computer may have changed the library since.
         if self.open && !self.was_open {
             self.refresh();
@@ -315,7 +323,7 @@ impl MachineManager {
             .min_size(egui::vec2(860.0, 500.0).min(screen.size()))
             .max_size(screen.size())
             .constrain_to(screen)
-            .show(ctx, |ui| self.ui(ui));
+            .show(ctx, |ui| self.ui(ui, tools));
         if !open {
             self.save_library();
             if self.dirty() {
@@ -326,8 +334,8 @@ impl MachineManager {
         }
     }
 
-    /// The whole window, in `ui`.
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    /// The whole window, in `ui`, beside the tool library `tools`.
+    pub fn ui(&mut self, ui: &mut egui::Ui, tools: Option<&Folder>) {
         let bar = egui::Frame::new()
             .fill(theme::egui_color(theme::surface_1()))
             .inner_margin(egui::Margin::symmetric(12, 8));
@@ -354,7 +362,7 @@ impl MachineManager {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| self.editor(ui));
+                    .show(ui, |ui| self.editor(ui, tools));
             });
         // A field writes only what is taken from it, on Enter or on leaving
         // it, or at the end of a drag: each frame's edits, once nothing is
@@ -526,7 +534,7 @@ impl MachineManager {
         }
     }
 
-    fn editor(&mut self, ui: &mut egui::Ui) {
+    fn editor(&mut self, ui: &mut egui::Ui, tools: Option<&Folder>) {
         let Some(which) = self.selected.clone() else {
             let mut new = false;
             widgets::empty_state(
@@ -611,10 +619,23 @@ impl MachineManager {
         });
         ui.add_space(theme::SPACE_5);
         let mut machine = original.clone();
-        if machine_fields(ui, &mut machine, &self.system, self.measure, !locked)
-            && let Which::Mine(name) = &which
-        {
-            self.profile_requested = Some(name.clone());
+        let asked = machine_fields(
+            ui,
+            &mut machine,
+            (&self.system, tools),
+            self.measure,
+            !locked,
+        );
+        if let Which::Mine(name) = &which {
+            if asked.profile {
+                self.profile_requested = Some(name.clone());
+            }
+            if let Some(under) = asked.tools.wanted {
+                self.tool_requested = Some((name.clone(), under));
+            }
+        }
+        if let Some(said) = asked.tools.said {
+            self.message = Some(Said::ok(said));
         }
         // The edit lands under whatever name the machine has now.
         if machine != original

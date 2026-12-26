@@ -3,8 +3,9 @@
 
 use std::path::PathBuf;
 
-use camcraft_core::job::{HolderSegment, Machine};
+use camcraft_core::job::{HolderSegment, Machine, TableTool, ToolSpec};
 
+use super::tool_table::{loaded_on, renumber};
 use super::{MachineManager, Which};
 use crate::ui::widgets::Level;
 
@@ -215,4 +216,99 @@ fn a_deleted_machine_comes_back_on_undo() {
     m.undo();
     assert!(m.library.edited.is_empty(), "before any was made");
     assert!(!m.library.can_undo());
+}
+
+/// A flat end mill `diameter` across, of the tool library, its id `id`.
+fn cutter(id: &str, diameter: f64) -> ToolSpec {
+    ToolSpec {
+        id: Some(id.into()),
+        diameter,
+        ..ToolSpec::default()
+    }
+}
+
+/// The machine library with one machine, `router`, whose table holds
+/// `rougher` as T3 and `finisher` as T5.
+fn loaded(name: &str) -> MachineManager {
+    let mut m = MachineManager::with_library(fresh(name));
+    m.new_machine();
+    m.rename("machine", "router").unwrap();
+    m.library.checkpoint();
+    for (n, name, id, d) in [(3, "rougher", "a", 6.0), (5, "finisher", "b", 3.0)] {
+        m.load_tool("router", Some(n), TableTool::of(name, &cutter(id, d)));
+    }
+    m
+}
+
+/// The names in `router`'s tool table, by number.
+fn held(m: &MachineManager) -> Vec<(u32, String)> {
+    let table = &m.library.edited["router"].tool_table;
+    table.iter().map(|(n, t)| (*n, t.name.clone())).collect()
+}
+
+fn as_held(rows: &[(u32, &str)]) -> Vec<(u32, String)> {
+    rows.iter().map(|(n, t)| (*n, (*t).to_string())).collect()
+}
+
+/// A number typed that another tool has swaps the two, so none is lost; a
+/// free one moves the tool.
+#[test]
+fn a_taken_tool_number_swaps_the_two_tools() {
+    let mut table = loaded("swap").library.edited["router"].tool_table.clone();
+    let names = |t: &std::collections::BTreeMap<u32, TableTool>| {
+        t.iter()
+            .map(|(n, t)| (*n, t.name.clone()))
+            .collect::<Vec<_>>()
+    };
+    renumber(&mut table, 3, 5);
+    assert_eq!(names(&table), as_held(&[(3, "finisher"), (5, "rougher")]));
+    renumber(&mut table, 3, 8);
+    assert_eq!(names(&table), as_held(&[(5, "rougher"), (8, "finisher")]));
+    renumber(&mut table, 5, 5);
+    renumber(&mut table, 1, 5);
+    assert_eq!(names(&table), as_held(&[(5, "rougher"), (8, "finisher")]));
+}
+
+/// A tool added goes one above the highest number, not into a gap; one put
+/// under a number takes the place of the tool there; each is saved, is one
+/// step to undo, and is said. The same library tool is not loaded twice.
+#[test]
+fn a_tool_is_loaded_in_a_machine_and_undone() {
+    let mut m = loaded("load");
+    m.load_tool("router", None, TableTool::of("vee", &cutter("c", 10.0)));
+    let three = as_held(&[(3, "rougher"), (5, "finisher"), (6, "vee")]);
+    assert_eq!(held(&m), three);
+    assert!(!m.dirty(), "saved");
+    m.load_tool("router", Some(5), TableTool::of("ball", &cutter("d", 4.0)));
+    assert_eq!(
+        held(&m),
+        as_held(&[(3, "rougher"), (5, "ball"), (6, "vee")])
+    );
+    m.undo();
+    assert_eq!(held(&m), three, "one step");
+
+    m.load_tool("router", None, TableTool::of("vee", &cutter("c", 10.0)));
+    assert_eq!(held(&m), three, "refused");
+    let said = m.message.as_ref().unwrap();
+    assert_eq!(said.level, Level::Err);
+    assert!(said.text.contains("already T6"), "{}", said.text);
+    // Put back under the number it has, it is as it was.
+    m.load_tool("router", Some(6), TableTool::of("vee", &cutter("c", 10.0)));
+    assert_eq!(held(&m), three);
+    m.undo();
+    m.undo();
+    assert_eq!(held(&m), as_held(&[(3, "rougher")]), "the finisher's");
+}
+
+/// The tool library says where a tool is loaded: the tool itself, and a copy
+/// of it of the same name and shape; not one of its name and another shape.
+#[test]
+fn a_tool_and_its_copies_are_loaded_as_one_number() {
+    let m = loaded("where");
+    let machines = [("router".to_string(), m.library.edited["router"].clone())];
+    let on = |name: &str, tool: &ToolSpec| loaded_on(&machines, name, tool);
+    assert_eq!(on("renamed", &cutter("a", 6.0)), [("router", 3)], "by id");
+    assert_eq!(on("rougher", &cutter("z", 6.0)), [("router", 3)], "a copy");
+    assert!(on("rougher", &cutter("z", 8.0)).is_empty(), "another size");
+    assert!(on("other", &cutter("z", 6.0)).is_empty(), "another name");
 }

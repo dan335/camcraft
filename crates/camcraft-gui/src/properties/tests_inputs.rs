@@ -172,19 +172,24 @@ fn every_input_of_the_libraries_is_a_field() {
     seen += strays(&mut h, "tool library", false, &mut wrong);
     let machine = Machine {
         nose: vec![taper()],
+        tool_table: std::iter::once((
+            3,
+            camcraft_core::job::TableTool::of("flat-6", &camcraft_core::job::ToolSpec::default()),
+        ))
+        .collect(),
         ..Machine::default()
     };
-    for page in 0..4_usize {
+    for page in 0..5_usize {
         let mut h = drawing(machine.clone(), |ui, machine| {
             let id = ui.id().with("machine-page");
             ui.data_mut(|d| d.insert_temp(id, page));
-            machine_fields(ui, machine, &[], Measure::Metric, true);
+            machine_fields(ui, machine, (&[], None), Measure::Metric, true);
         });
         seen += strays(&mut h, &format!("machine, tab {page}"), false, &mut wrong);
     }
     let mut machines = MachineManager::with_library(dir.join("machines.toml"));
     machines.show_for_snapshot("router", machine);
-    let mut h = drawing(machines, |ui, machines| machines.ui(ui));
+    let mut h = drawing(machines, |ui, machines| machines.ui(ui, None));
     seen += strays(&mut h, "machine library", false, &mut wrong);
     wrong.sort();
     wrong.dedup();

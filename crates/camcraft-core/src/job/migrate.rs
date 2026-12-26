@@ -1037,7 +1037,8 @@ fn tools_lose_their_numbers(file: &mut toml::Table, notes: &mut Vec<String>) -> 
     if had {
         notes.push(
             "A tool has no number of its own any more, so the numbers its tools had are not \
-             used: each has the number its machine's tool table gives it, or the next free one."
+             used: each has the number its machine's tool table gives it, or one above \
+             the highest number in use."
                 .into(),
         );
     }

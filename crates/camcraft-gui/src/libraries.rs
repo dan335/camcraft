@@ -8,7 +8,7 @@
 //!
 //! [decision 0077]: ../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
-use camcraft_core::job::ToolSpec;
+use camcraft_core::job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::follow::{Libraries, Place, links_by_name};
 
 use crate::document::{Document, Level};
@@ -91,6 +91,42 @@ pub fn adopt_tool(
     };
     tools.save_library();
     doc.adopt_tool(name, &spec)
+}
+
+/// Load the tool library's tool `name` of the folder at `folder`, `spec`, in
+/// the person's machine `machine`, under `under` in its tool table, or the
+/// next number: given an id where it has none, for the table to find it by.
+/// Only the machine library asks: a job never changes a machine.
+pub fn load_tool(
+    machines: &mut MachineManager,
+    tools: &mut ToolManager,
+    (machine, under): (&str, Option<u32>),
+    ((folder, name), spec): ((&[String], &str), &ToolSpec),
+) {
+    let mut held = TableTool::of(name, spec);
+    held.id = tools.give_id(folder, name).or(held.id);
+    tools.save_library();
+    machines.load_tool(machine, under, held);
+}
+
+/// The person's machines, each with the tools its table holds named and
+/// shaped as the tool library has them now, for the tool library to say
+/// where a tool is loaded.
+pub fn machines_with_tools(
+    tools: &ToolManager,
+    machines: &MachineManager,
+) -> Vec<(String, Machine)> {
+    let libs = libraries(tools, machines);
+    let all = libs.machines.into_iter().flatten();
+    all.filter(|(_, m)| !m.tool_table.is_empty())
+        .map(|(name, m)| {
+            let machine = Machine {
+                tool_table: libs.tool_table(m),
+                ..m.clone()
+            };
+            (name.clone(), machine)
+        })
+        .collect()
 }
 
 /// Use machine `which` of the machine library or the System ones for `doc`:

@@ -26,6 +26,8 @@ topics! {
         "Turn this on if your machine's screws have play. Climb cutting pulls the cutter into that play. New clearing operations in metal then cut conventional.";
     FASTEST_FEED: "Fastest feed",
         "The fastest feed camcraft uses while cutting. It is often below the top speeds, as a machine is less stiff when it cuts. Adaptive and metal presets use it.";
+    TOOL_NUMBER: "Number",
+        "The T number this tool is loaded under in this machine. If another tool has the number you type, the two tools swap numbers.";
     HOLDERS: "Tools in holders",
         "Turn this on for a tool changer, where each tool sits in its own holder. The nose is then checked above each holder. Off, the bit sits in the nose's collet.";
     NOSE_SECTION: "Nose section",

@@ -367,3 +367,46 @@ fn machines_follow_their_library() {
         Some(id)
     );
 }
+
+/// A tool of the library loaded in a machine is given an id for the table to
+/// find it by, so that the tool library's new name for it is the table's in a
+/// job; a tool deleted from the library stays in the machine's table.
+#[test]
+fn a_loaded_tool_is_found_by_its_id() {
+    let (mut doc, _) = quick_example();
+    let dir = scratch("loaded");
+    let mut tools = library_of(&doc.job, &dir);
+    let mut machines = machines_in(&dir, &[("my router", Machine::default())]);
+    let router = vec!["router".to_string()];
+    let spec = tools.followed().unwrap().at(&router).unwrap().tools["rough-6-flat"].clone();
+    assert_eq!(spec.id, None, "none yet");
+    let at = ((router.as_slice(), "rough-6-flat"), &spec);
+    load_tool(&mut machines, &mut tools, ("my router", Some(3)), at);
+    let table = |m: &MachineManager| m.followed().unwrap()["my router"].tool_table.clone();
+    let id = table(&machines)[&3].id.clone();
+    assert!(id.is_some());
+    let given = &tools.followed().unwrap().at(&router).unwrap().tools["rough-6-flat"];
+    assert_eq!(given.id, id, "the library's tool has the same");
+
+    // The job cut on that machine has its table, the tool called what the
+    // library calls it now.
+    let which = Which::Mine("my router".into());
+    let name = adopt_machine(&mut doc, &mut machines, &which).unwrap();
+    tools.edit_for_test(|lib| {
+        let tools = &mut lib.at_mut(&router).unwrap().tools;
+        let tool = tools.remove("rough-6-flat").unwrap();
+        tools.insert("upcut".into(), tool);
+    });
+    doc.follow_libraries(&libraries(&tools, &machines));
+    assert_eq!(doc.job.machines[&name].tool_table[&3].name, "upcut");
+    let shown = machines_with_tools(&tools, &machines);
+    assert_eq!(shown[0].1.tool_table[&3].name, "upcut");
+
+    // Deleted: the cutter may still be in the machine.
+    tools.edit_for_test(|lib| {
+        lib.at_mut(&router).unwrap().tools.remove("upcut");
+    });
+    doc.follow_libraries(&libraries(&tools, &machines));
+    assert_eq!(table(&machines)[&3].id, id, "it stays");
+    assert!(doc.job.machines[&name].tool_table.contains_key(&3));
+}

@@ -703,6 +703,21 @@ impl App {
         self.tools.folders_for_snapshot();
     }
 
+    /// Open the tool library on the first tool of `tools`, its machines what
+    /// `machines` makes them. Only the snapshot harness asks.
+    pub fn loaded_for_snapshot(
+        &mut self,
+        tools: camcraft_session::library::Folder,
+        machines: impl FnOnce(&mut std::collections::BTreeMap<String, camcraft_core::job::Machine>),
+    ) {
+        let first = tools.walk().into_iter().find_map(|(_, _, t)| t.id.clone());
+        self.tools.edit_for_test(|lib| *lib = tools);
+        self.machines.edit_for_test(machines);
+        if let Some(id) = first {
+            self.tools.show_id(&id);
+        }
+    }
+
     /// Use a machine library kept at `path`, holding `machine` as `name`. Only
     /// the snapshot harness asks.
     pub fn machines_for_snapshot(

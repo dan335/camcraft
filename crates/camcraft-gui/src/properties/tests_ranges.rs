@@ -84,6 +84,14 @@ fn with<T: AsFile>(thing: &T, paths: &str, value: f64, whole: bool) -> Result<T,
         toml::Value::Float(value)
     };
     for path in paths.split(',').map(str::trim) {
+        // A tool's number in a machine's tool table is where it is there,
+        // not a value: the tool is moved to it.
+        if path.starts_with("tool_table.") {
+            let tool = settings::at(&table, path).cloned();
+            settings::put(&mut table, path, None);
+            settings::put(&mut table, &format!("tool_table.{value}"), tool);
+            continue;
+        }
         settings::put(&mut table, path, Some(value.clone()));
     }
     T::read(&toml::to_string(&table).map_err(|e| e.to_string())?)
@@ -417,11 +425,17 @@ fn every_machine_fields_range_is_the_checks() {
             .next()
             .map(|k| k.motion),
         nose: vec![taper()],
+        tool_table: std::iter::once((
+            3,
+            camcraft_core::job::TableTool::of("flat-6", &ToolSpec::default()),
+        ))
+        .collect(),
         ..Machine::default()
     };
     let mut wrong = Vec::new();
+    let mut numbered = false;
     let mut tried = 0;
-    for page in 0..4_usize {
+    for page in 0..5_usize {
         let mut fonts = false;
         let mut h = Harness::builder()
             .with_size(egui::vec2(720.0, 1000.0))
@@ -434,11 +448,12 @@ fn every_machine_fields_range_is_the_checks() {
                     }
                     let id = ui.id().with("machine-page");
                     ui.data_mut(|d| d.insert_temp(id, page));
-                    machine_fields(ui, machine, &[], Measure::Metric, true);
+                    machine_fields(ui, machine, (&[], None), Measure::Metric, true);
                 },
                 machine.clone(),
             );
         let fields = drawn(&mut h);
+        numbered |= (fields.iter()).any(|f| f.setting.as_deref() == Some("tool_table.3"));
         let now = Library(h.state().clone());
         let said = |m: &Library<Machine>| m.0.fault().map(|f| format!("{f:?}")).unwrap_or_default();
         let what = format!("machine, tab {page}");
@@ -457,4 +472,8 @@ fn every_machine_fields_range_is_the_checks() {
         wrong.join("\n")
     );
     assert!(tried > 15, "{tried} ends tried");
+    assert!(
+        numbered,
+        "a tool's number in the tool table is among them, T0 refused"
+    );
 }

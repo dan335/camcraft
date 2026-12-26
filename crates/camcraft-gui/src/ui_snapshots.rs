@@ -3214,7 +3214,7 @@ fn machine_library() {
                         .ctx()
                         .fonts(|f| f.definitions().font_data.contains_key("plex"))
                     {
-                        m.ui(ui);
+                        m.ui(ui, None);
                     }
                 },
                 manager,
@@ -3302,7 +3302,7 @@ fn machine_library() {
 
     // The spindles to start from: the System mills.
     manager.show_for_snapshot("my router", Machine::default());
-    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0));
+    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0), None);
     h.get_by_label("Spindle").click();
     h.run_steps(3);
     h.get_by_label("Start from…").click();
@@ -3322,7 +3322,7 @@ fn machine_library() {
 
     // The noses to start from, grouped: collet spindles, then tool changers.
     manager.show_for_snapshot("my router", Machine::default());
-    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0));
+    let mut h = machine_window(manager, egui::vec2(1080.0, 720.0), None);
     h.get_by_label("Nose").click();
     h.run_steps(3);
     h.get_by_label("Start from…").click();
@@ -3986,21 +3986,22 @@ fn analyze_no_flutes() {
 }
 
 /// The machine library's window, `size`, drawing `manager` once the theme's
-/// fonts are in.
+/// fonts are in, beside the tool library `tools`.
 fn machine_window(
     manager: crate::machines::MachineManager,
     size: egui::Vec2,
+    tools: Option<camcraft_session::library::Folder>,
 ) -> Harness<'static, crate::machines::MachineManager> {
     let mut h = Harness::builder()
         .with_size(size)
         .wgpu_setup(graphics())
         .build_ui_state(
-            |ui, m: &mut crate::machines::MachineManager| {
+            move |ui, m: &mut crate::machines::MachineManager| {
                 if ui
                     .ctx()
                     .fonts(|f| f.definitions().font_data.contains_key("plex"))
                 {
-                    m.ui(ui);
+                    m.ui(ui, tools.as_ref());
                 }
             },
             manager,
@@ -4008,6 +4009,132 @@ fn machine_window(
     crate::ui::theme::apply(&h.ctx);
     h.run_steps(3);
     h
+}
+
+/// A tool library with a folder of tools, each with an id: what a machine's
+/// tool table is filled from.
+fn tools_to_load() -> camcraft_session::library::Folder {
+    use camcraft_core::job::{ToolKind, ToolSpec};
+    let mut root = camcraft_session::library::Folder::default();
+    let at = root.create(&[], "Shop router").unwrap();
+    for (id, name, kind, diameter) in [
+        ("a", "1/4 upcut", ToolKind::Flat, 6.35),
+        (
+            "b",
+            "1/4 compression spiral, two flutes, long",
+            ToolKind::Flat,
+            6.35,
+        ),
+        ("c", "60 degree V-bit", ToolKind::Cone, 12.7),
+        ("d", "1/8 ball", ToolKind::Ball, 3.175),
+    ] {
+        root.at_mut(&at).unwrap().tools.insert(
+            name.into(),
+            ToolSpec {
+                id: Some(id.into()),
+                kind,
+                diameter,
+                angle: (kind == ToolKind::Cone).then_some(60.0),
+                ..ToolSpec::default()
+            },
+        );
+    }
+    root
+}
+
+/// A machine's Tools tab: its tool table filled, with a tool no longer in the
+/// tool library, at the window's ordinary size and at its least; two tools
+/// having swapped numbers; empty; empty where the controller uses no tool
+/// numbers; and a System machine's, read-only.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn machine_tools() {
+    use crate::machines::MachineManager;
+    use camcraft_core::job::{Machine, TableTool};
+
+    let library = output_dir().join("snapshot-machine-tools.toml");
+    let _ = std::fs::remove_file(&library);
+    let tools = tools_to_load();
+    let mut router = Machine {
+        description: "4 by 4 ft router".into(),
+        post: "masso".into(),
+        ..Machine::default()
+    };
+    for (n, (_, name, tool)) in [1, 2, 3, 12].into_iter().zip(tools.walk()) {
+        router.tool_table.insert(n, TableTool::of(name, tool));
+    }
+    let mut gone = TableTool::of("3/8 downcut", &camcraft_core::job::ToolSpec::default());
+    gone.id = Some("deleted".into());
+    router.tool_table.insert(7, gone);
+
+    let sizes = [
+        ("", egui::vec2(1080.0, 700.0)),
+        ("_narrow", egui::vec2(860.0, 500.0)),
+    ];
+    for (suffix, size) in sizes {
+        let mut manager = MachineManager::with_library(library.clone());
+        manager.show_for_snapshot("My router", router.clone());
+        let mut h = machine_window(manager, size, Some(tools.clone()));
+        h.get_by_label("Tools").click();
+        h.run_steps(3);
+        shoot(&mut h, &format!("machine_tools{suffix}"));
+
+        let mut manager = MachineManager::with_library(library.clone());
+        manager.show_for_snapshot(
+            "My router",
+            Machine {
+                post: "masso".into(),
+                ..Machine::default()
+            },
+        );
+        let mut h = machine_window(manager, size, Some(tools.clone()));
+        h.get_by_label("Tools").click();
+        h.run_steps(3);
+        shoot(&mut h, &format!("machine_tools_empty{suffix}"));
+        h.state_mut()
+            .library_edit_for_snapshot()
+            .get_mut("My router")
+            .unwrap()
+            .post = "grbl".into();
+        h.run_steps(3);
+        shoot(&mut h, &format!("machine_tools_optional{suffix}"));
+
+        let mut manager = MachineManager::with_library(library.clone());
+        manager.system_for_snapshot("80 mm ER20 spindle");
+        let mut h = machine_window(manager, size, Some(tools.clone()));
+        h.get_by_label("Tools").click();
+        h.run_steps(3);
+        shoot(&mut h, &format!("machine_tools_system{suffix}"));
+    }
+}
+
+/// The tool library saying where a tool is loaded, as it says it on every
+/// machine whose tool table holds it or a copy of it.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn tool_library_loaded_as() {
+    use camcraft_core::job::{Machine, TableTool};
+
+    let dir = output_dir().join("loaded-as");
+    let mut h = harness();
+    h.run_steps(2);
+    h.state_mut().own_libraries_for_snapshot(&dir);
+    let tools = tools_to_load();
+    let (_, name, tool) = tools.walk().into_iter().next().unwrap();
+    let (name, tool) = (name.to_string(), tool.clone());
+    h.state_mut()
+        .loaded_for_snapshot(tools.clone(), |machines| {
+            for (machine, n) in [("My router", 3), ("The big gantry mill in the shed", 12)] {
+                let mut m = Machine {
+                    post: "masso".into(),
+                    ..Machine::default()
+                };
+                m.tool_table.insert(n, TableTool::of(name.clone(), &tool));
+                machines.insert(machine.into(), m);
+            }
+        });
+    h.run_steps(5);
+    shoot(&mut h, "tool_library_loaded_as");
 }
 
 /// A machine that does not say how it moves, on its Motion tab: its rows
@@ -4032,7 +4159,7 @@ fn machine_motion_kinds() {
         },
     );
     let wide = egui::vec2(1080.0, 720.0);
-    let mut h = machine_window(manager, wide);
+    let mut h = machine_window(manager, wide, None);
     h.get_by_label("Motion").click();
     h.run_steps(3);
     shoot(&mut h, "machine_motion_kinds");
@@ -4069,7 +4196,7 @@ fn machine_motion_kinds() {
 
     // In inches: the figures started from, then the menu over rows not said.
     manager.measure = crate::ui::measure::Measure::Imperial;
-    let mut h = machine_window(manager, wide);
+    let mut h = machine_window(manager, wide, None);
     h.get_by_label("Motion").click();
     h.run_steps(3);
     shoot(&mut h, "machine_motion_started_imperial");
@@ -4077,7 +4204,7 @@ fn machine_motion_kinds() {
     if let Some(m) = manager.library_edit_for_snapshot().get_mut("my router") {
         m.motion = None;
     }
-    let mut h = machine_window(manager, wide);
+    let mut h = machine_window(manager, wide, None);
     h.get_by_label("Motion").click();
     h.run_steps(3);
     h.get_by_label("Start from…").click();
@@ -4087,7 +4214,7 @@ fn machine_motion_kinds() {
     // The menu at the window's least width.
     let mut manager = h.into_state();
     manager.measure = crate::ui::measure::Measure::Metric;
-    let mut h = machine_window(manager, egui::vec2(860.0, 720.0));
+    let mut h = machine_window(manager, egui::vec2(860.0, 720.0), None);
     h.get_by_label("Motion").click();
     h.run_steps(3);
     h.get_by_label("Start from…").click();

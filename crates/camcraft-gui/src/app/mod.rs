@@ -62,7 +62,7 @@ use crate::properties::{self, HeightPlanes, PropAction, ViewPicks};
 use crate::settings::Settings;
 use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
-use crate::tools::picker::{Outcome, Picked, ToolPicker};
+use crate::tools::picker::{For, Numbers, Outcome, Over, Picked, ToolPicker};
 use crate::ui::field::pending;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -1290,16 +1290,36 @@ impl App {
         let Some(picker) = self.picker.as_mut() else {
             return;
         };
-        let (id, setup, op) = picker.target.clone();
-        let library = self.tools.library();
-        let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
-            self.picker = None;
-            return;
+        let target = picker.target.clone();
+        // Over a job, its tools in the job's unit; a machine is of no job.
+        let doc = match &target {
+            For::Operation(id, ..) => {
+                let Some(doc) = self.docs.iter_mut().find(|d| d.id == *id) else {
+                    self.picker = None;
+                    return;
+                };
+                Some(doc)
+            }
+            For::Machine(..) => None,
         };
-        // Over the job, its tools in the job's unit.
-        let m = Measure::of(doc.job.unit);
-        let on = doc.shown_machine_of(&setup);
-        let (picked, preset) = match picker.show(ctx, (&doc.job, on.as_deref()), library, m) {
+        let m = doc
+            .as_ref()
+            .map_or(self.settings.measure, |d| Measure::of(d.job.unit));
+        let over = match (&target, &doc) {
+            (For::Operation(_, setup, _), Some(doc)) => {
+                let on = doc.shown_machine_of(setup);
+                Over {
+                    job: Some(&doc.job),
+                    numbers: Numbers::Job(on),
+                }
+            }
+            (For::Machine(name, _), _) => Over {
+                job: None,
+                numbers: Numbers::Machine(self.machines.followed().and_then(|m| m.get(name))),
+            },
+            _ => return,
+        };
+        let (picked, preset) = match picker.show(ctx, &over, self.tools.library(), m) {
             Outcome::Open => return,
             Outcome::Cancelled => {
                 self.picker = None;
@@ -1310,13 +1330,28 @@ impl App {
                 (tool, preset)
             }
         };
-        let name = match picked {
-            Picked::Job(name) => name,
-            Picked::Library(folder, name, spec) => {
-                libraries::adopt_tool(doc, &mut self.tools, (&folder, &name), &spec)
+        match (target, doc) {
+            (For::Operation(_, setup, op), Some(doc)) => {
+                let name = match picked {
+                    Picked::Job(name) => name,
+                    Picked::Library(folder, name, spec) => {
+                        libraries::adopt_tool(doc, &mut self.tools, (&folder, &name), &spec)
+                    }
+                };
+                doc.use_tool(&setup, op, name, preset.as_deref());
             }
-        };
-        doc.use_tool(&setup, op, name, preset.as_deref());
+            (For::Machine(machine, under), _) => {
+                if let Picked::Library(folder, name, spec) = picked {
+                    libraries::load_tool(
+                        &mut self.machines,
+                        &mut self.tools,
+                        (&machine, under),
+                        ((&folder, &name), &spec),
+                    );
+                }
+            }
+            _ => {}
+        }
     }
 
     /// The showing setup's state, while the view shows it: not while a
@@ -1705,13 +1740,20 @@ impl eframe::App for App {
             egui::pos2(screen.left(), tabs.response.rect.bottom()),
             egui::pos2(screen.right(), self.dock_top.min(screen.bottom())),
         );
+        if self.tools.open {
+            self.tools.loaded_in = libraries::machines_with_tools(&self.tools, &self.machines);
+        }
         self.tools.show(&ctx, under);
-        self.machines.show(&ctx, under);
+        self.machines.show(&ctx, under, self.tools.followed());
         if std::mem::take(&mut self.tools.import_requested) {
             self.dialog.open(FileRequest::ImportTools);
         }
         if let Some(machine) = self.machines.profile_requested.take() {
             self.dialog.open(FileRequest::Profile(machine));
+        }
+        if let Some((machine, under)) = self.machines.tool_requested.take() {
+            self.picker = Some(ToolPicker::for_machine(machine, under));
+            self.tools.refresh();
         }
         self.settings
             .show(&ctx, &mut self.settings_open, &self.shared, under);

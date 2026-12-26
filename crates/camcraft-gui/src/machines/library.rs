@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::Machine;
+use camcraft_core::job::{Machine, TableTool};
 use camcraft_session::library::machines::{MachineLibrary, clear_repeated_ids};
 use camcraft_session::library::{free_name, new_id};
 use camcraft_session::shared::Kept;
 
-use super::{LOCKED, MachineManager, Said, Which};
+use super::{LOCKED, MachineManager, Said, Which, tool_table};
 use crate::ui::widgets::Level;
 use crate::undo::Edited;
 
@@ -186,6 +186,29 @@ impl MachineManager {
         self.take(library, file);
         self.message = Some(Said::ok(format!("kept in {}", path.display())));
         Ok(())
+    }
+
+    /// Load `tool`, of the tool library, in the person's machine `machine`:
+    /// under `under` in its tool table, in place of the tool there, or, for
+    /// none, under the next number. One step to undo, and said; refused, and
+    /// said, where the table has that tool already.
+    pub fn load_tool(&mut self, machine: &str, under: Option<u32>, tool: TableTool) {
+        let Some(m) = self.library.edited.get(machine) else {
+            return;
+        };
+        let name = tool.name.clone();
+        let mut table = m.tool_table.clone();
+        self.message = Some(match tool_table::load(&mut table, under, tool) {
+            Ok(n) => {
+                if let Some(m) = self.library.edit().get_mut(machine) {
+                    m.tool_table = table;
+                }
+                self.library.checkpoint();
+                self.save_library();
+                Said::ok(format!("'{name}' is now T{n} on {machine}"))
+            }
+            Err(why) => Said::err(why),
+        });
     }
 
     /// Give the person's machine `name` an id where it has none, for a job
