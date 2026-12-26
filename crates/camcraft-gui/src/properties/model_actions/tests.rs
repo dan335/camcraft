@@ -138,21 +138,6 @@ fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
     assert_eq!(h.state().1, None);
 }
 
-/// From the keyboard: the button takes the focus and Enter presses it.
-#[test]
-fn face_up_is_started_and_stopped_from_the_keyboard() {
-    let (mut h, _) = panel();
-    h.run();
-    h.run();
-    for armed in [true, false] {
-        h.get_by_label("Face up…").focus();
-        h.run();
-        h.key_press(egui::Key::Enter);
-        h.run();
-        assert_eq!(h.state().1.is_some(), armed);
-    }
-}
-
 /// Tab goes from Face up… to Face down…, each ringed where the keyboard is;
 /// Space presses them as Enter does, and Split into its parts on the model's
 /// panel too.
