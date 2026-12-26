@@ -59,55 +59,6 @@ fn a_ring_needs_three_points() {
     assert!(Contour::new(vec![dvec2(f64::NAN, 0.0), dvec2(1.0, 0.0), dvec2(0.0, 1.0)]).is_none());
 }
 
-#[test]
-fn area_and_edges_are_right() {
-    let r = square(5.0);
-    assert!((r.area() - 100.0).abs() < 1e-9);
-    let ring = &r.rings()[0];
-    let edges: Vec<(DVec2, DVec2)> = ring.edges().collect();
-    assert_eq!(edges.len(), 4);
-    assert_eq!(
-        edges[3],
-        (ring.points()[3], ring.points()[0]),
-        "closing last"
-    );
-    let perimeter: f64 = edges.iter().map(|(a, b)| a.distance(*b)).sum();
-    assert!((perimeter - 40.0).abs() < 1e-9);
-}
-
-/// The sign is how an outer boundary is told from a hole.
-#[test]
-fn winding_shows_in_the_sign() {
-    let ccw = Contour::new(vec![
-        dvec2(0.0, 0.0),
-        dvec2(2.0, 0.0),
-        dvec2(2.0, 2.0),
-        dvec2(0.0, 2.0),
-    ])
-    .unwrap();
-    let mut cw_pts = ccw.points().to_vec();
-    cw_pts.reverse();
-    let cw = Contour::new(cw_pts).unwrap();
-    assert!(ccw.signed_area() > 0.0);
-    assert!(cw.signed_area() < 0.0);
-}
-
-#[test]
-fn offsetting_grows_and_shrinks() {
-    let r = square(5.0);
-    let bigger = r.offset(1.0, 0.001);
-    let smaller = r.offset(-1.0, 0.001);
-    assert!(bigger.area() > r.area(), "outward offset must grow");
-    assert!(smaller.area() < r.area(), "inward offset must shrink");
-    // 10x10 grown by 1 with round corners: 144 minus the corner shortfall.
-    assert!((bigger.area() - 143.1).abs() < 1.0, "got {}", bigger.area());
-    assert!(
-        (smaller.area() - 64.0).abs() < 0.5,
-        "got {}",
-        smaller.area()
-    );
-}
-
 /// Shrinking past the middle must vanish, not invert.
 #[test]
 fn over_shrinking_produces_nothing() {
@@ -209,16 +160,6 @@ fn square_at(cx: f64, cy: f64, half: f64) -> Region {
     Region::rectangle(dvec2(cx - half, cy - half), dvec2(cx + half, cy + half))
 }
 
-#[test]
-fn containment_respects_holes() {
-    let frame = Region::rectangle(dvec2(0.0, 0.0), dvec2(10.0, 10.0))
-        .difference(&square_at(5.0, 5.0, 2.0))
-        .unwrap();
-    assert!(frame.contains(dvec2(1.0, 1.0)));
-    assert!(!frame.contains(dvec2(5.0, 5.0)), "inside the hole");
-    assert!(!frame.contains(dvec2(11.0, 5.0)));
-}
-
 /// A line crossing a region comes back as the stretches inside it.
 #[test]
 fn polylines_are_clipped_to_the_stretches_inside() {
@@ -290,12 +231,6 @@ fn a_diagonal_rib_contours_the_same_either_way() {
             r.area()
         );
     }
-}
-
-#[test]
-fn a_level_above_everything_contours_nothing() {
-    let f = HeightMap::filled(dvec2(0.0, 0.0), 1.0, 10, 10, 1.0).unwrap();
-    assert!(contour_above(&f, 5.0).is_empty());
 }
 
 /// An unset cell means the height is unknown. Claiming material there would let

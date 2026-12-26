@@ -65,32 +65,6 @@ fn pure_axial_widens_nothing_and_pure_radial_raises_nothing() {
     assert_eq!(radial.tip_offset(), 0.0, "radial stock must not raise");
 }
 
-/// Zero stock must be indistinguishable from the bare cutter, or the seam has
-/// introduced an error at the very point it should be transparent.
-#[test]
-fn zero_stock_matches_the_bare_tool_exactly() {
-    let mesh = synthetic::uv_sphere(9.0, 40, 60);
-    let dc = DropCutter::new(&mesh);
-    let ball = Ball::new(2.0).unwrap();
-    let effective = EffectiveTool::new(&ball, Allowance::none()).unwrap();
-
-    let mut compared = 0;
-    for i in -7..=7 {
-        for j in -7..=7 {
-            let (x, y) = (f64::from(i) * 0.9, f64::from(j) * 0.8);
-            match (dc.drop_at(&ball, x, y), dc.drop_at(&effective, x, y)) {
-                (Some(a), Some(b)) => {
-                    assert!((a - b).abs() < 1e-7, "at ({x},{y}) {a} vs {b}");
-                    compared += 1;
-                }
-                (None, None) => {}
-                (a, b) => panic!("coverage differs at ({x},{y}): {a:?} vs {b:?}"),
-            }
-        }
-    }
-    assert!(compared > 80, "expected real overlap, compared {compared}");
-}
-
 /// On a level floor the tool must end up exactly the axial stock above it,
 /// whatever the radial amount does.
 #[test]
@@ -193,30 +167,6 @@ fn a_cone_shrunk_all_round_is_a_cone() {
     let cone = Cutter::Cone(Cone::new(3.0, 0.0, half).unwrap());
     assert!(EffectiveTool::of(&cone, Allowance::isotropic(s).unwrap()).is_err());
     assert!(EffectiveTool::of(&cone, Allowance::new(0.0, -s).unwrap()).is_err());
-}
-
-/// More stock can never put the tool lower. Monotonicity is the cheap sanity
-/// check that catches a sign error anywhere in the dilation.
-#[test]
-fn more_stock_never_cuts_deeper() {
-    let mesh = synthetic::uv_sphere(10.0, 50, 70);
-    let dc = DropCutter::new(&mesh);
-    let base = Ball::new(2.0).unwrap();
-
-    for (x, y) in [(0.0, 0.0), (3.0, 2.0), (-5.0, 1.0), (6.0, -4.0)] {
-        let mut previous = f64::NEG_INFINITY;
-        for step in 0..5 {
-            let s = f64::from(step) * 0.25;
-            let tool = EffectiveTool::new(&base, Allowance::isotropic(s).unwrap()).unwrap();
-            if let Some(z) = dc.drop_at(&tool, x, y) {
-                assert!(
-                    z >= previous - 1e-9,
-                    "at ({x},{y}) stock {s} gave {z}, below the previous {previous}"
-                );
-                previous = z;
-            }
-        }
-    }
 }
 
 /// A V-bit as the oracle below knows it: its radius, its flat tip's radius

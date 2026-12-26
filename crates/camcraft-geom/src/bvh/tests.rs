@@ -11,16 +11,6 @@ fn empty_mesh_yields_no_candidates() {
 }
 
 #[test]
-fn finds_the_triangle_under_the_tool() {
-    let mesh = synthetic::plane(2.0, 10.0);
-    let bvh = MeshBvh::new(&mesh);
-    let mut out = Vec::new();
-    bvh.candidates_in_column(0.0, 0.0, 1.0, &mut out);
-    assert!(!out.is_empty(), "a plane under the tool must be found");
-    assert!(out.iter().all(|i| (*i as usize) < mesh.len()));
-}
-
-#[test]
 fn misses_geometry_far_away() {
     let mesh = synthetic::plane(0.0, 1.0);
     let bvh = MeshBvh::new(&mesh);

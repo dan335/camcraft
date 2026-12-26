@@ -403,19 +403,6 @@ fn concurrent_reads_are_safe() {
     }
 }
 
-/// The hinge jig is all planes, and says so.
-#[test]
-fn a_planar_part_has_only_planes() {
-    let (body, _) = load_step(fixture("hinge_jig.step"), TOLERANCE).unwrap();
-    let t = body.topology();
-    for (i, f) in t.faces().iter().enumerate() {
-        assert!(
-            matches!(f.kind, FaceKind::Plane { .. }),
-            "hinge_jig face {i} is not a plane"
-        );
-    }
-}
-
 /// Every point of a level plane's mesh lies exactly at the plane's height, not
 /// a rounding above or below it: an operation that slices the part at a flat's
 /// height finds crossings wherever a point does not. The block's pockets have

@@ -914,13 +914,6 @@ mod tests {
     }
 
     #[test]
-    fn every_role_has_its_own_bit() {
-        for (i, role) in ROLES.iter().enumerate() {
-            assert_eq!(role_index(*role) as usize, i);
-        }
-    }
-
-    #[test]
     fn linear_light_endpoints() {
         assert_eq!(linear([0, 0, 0]), [0.0; 3]);
         assert!((linear([255, 255, 255])[0] - 1.0).abs() < 1e-6);

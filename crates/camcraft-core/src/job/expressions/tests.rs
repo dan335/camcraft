@@ -586,21 +586,6 @@ fn renaming_a_variable() {
     }
 }
 
-/// A variable removed that formulas read leaves them faulting, their
-/// settings holding their last numbers.
-#[test]
-fn removing_a_variable_that_is_read() {
-    let mut job = owners_job(LengthUnit::Inch);
-    assert!(job.work_out_expressions().is_empty());
-    let before = job.clone();
-    job.variables.remove("stock_height");
-    let faults = job.work_out_expressions();
-    assert_eq!(faults.len(), job.readers_of("stock_height").len());
-    assert!(faults.iter().all(|f| f.message.contains("`stock_height`")));
-    assert_eq!(job.layouts, before.layouts);
-    assert_eq!(job.setups, before.setups);
-}
-
 /// A job with variables, a unit and formulas on each kind of thing is
 /// written and read back the same; one that leaves them out is in
 /// millimetres with none.

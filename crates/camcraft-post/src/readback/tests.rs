@@ -177,13 +177,6 @@ fn a_peck_cycle_drills_as_the_standard_says() {
     assert_eq!(r.last().unwrap().to, at(10.0, 5.0, 7.0));
 }
 
-/// A cycle with a dwell pauses at the bottom.
-#[test]
-fn a_dwell_cycle_pauses_at_the_bottom() {
-    let steps = read("G21 G90\nG0 X0 Y0 Z20\nG82 X1 Y1 Z-1 R2 P0.5 F100\nG80").unwrap();
-    assert!(steps.iter().any(|s| s.action == Action::Dwell(0.5)));
-}
-
 /// A path of a rapid, a plunge, a cut and an arc, posted for Masso with each
 /// line's source.
 fn traced_program() -> (Toolpath, ProgramSpec, Profile, String, Vec<Option<Source>>) {

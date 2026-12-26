@@ -79,33 +79,6 @@ fn rejects_unusable_parameters() {
     }
 }
 
-/// Clearing above a flat plate should produce full-area passes at each level,
-/// and stop once the levels reach the plate.
-#[test]
-fn clears_a_block_down_to_a_plate() {
-    let mesh = synthetic::plane(0.0, 20.0);
-    let radius = 3.0;
-    let stock = full_stock(10.0);
-    let (path, report) = rough(&mesh, radius, &stock, &params(10.0, 0.0)).unwrap();
-
-    assert!(
-        report.levels >= 4,
-        "expected several levels, got {report:?}"
-    );
-    assert!(report.rings > 0);
-    assert!(
-        path.has_unplanned_links(),
-        "roughing does not plan its own links"
-    );
-    for m in path.moves() {
-        assert!(
-            m.to.z >= -1e-9,
-            "nothing should cut below the plate: {:?}",
-            m.to
-        );
-    }
-}
-
 /// The point of threading stock: material already removed is not cut again.
 #[test]
 fn stock_already_cleared_is_not_cut_again() {

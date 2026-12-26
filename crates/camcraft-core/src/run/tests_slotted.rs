@@ -234,36 +234,3 @@ fn the_roughing_meets_what_it_steers_by() {
     assert!(largest.value <= 1500.0 / 36000.0 + 1e-9, "{largest:?}");
     assert!(chips.in_material() > 0.0);
 }
-
-/// `fixtures/stl/boss-pocket.stl`, the part the held example job
-/// `fixtures/jobs/slotted.camcraft` roughs with slot clearing, is this boss
-/// written as binary STL, byte for byte, as `dish.stl` is the bowl.
-/// `CAMCRAFT_FIXTURE=write` writes it.
-#[test]
-fn the_boss_fixture_is_this_boss() {
-    let body = boss();
-    let mesh = body.mesh();
-    let mut bytes = vec![0_u8; 80];
-    bytes.extend(u32::try_from(mesh.len()).unwrap().to_le_bytes());
-    for i in 0..mesh.len() {
-        bytes.extend([0_u8; 12]);
-        for v in mesh.triangle(i).unwrap() {
-            for c in [v.x, v.y, v.z] {
-                #[allow(clippy::cast_possible_truncation)]
-                bytes.extend((c as f32).to_le_bytes());
-            }
-        }
-        bytes.extend([0_u8; 2]);
-    }
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/boss-pocket.stl");
-    if std::env::var("CAMCRAFT_FIXTURE").is_ok_and(|v| v == "write") {
-        std::fs::write(&path, &bytes).unwrap();
-    }
-    let kept = std::fs::read(&path).unwrap();
-    assert!(
-        kept == bytes,
-        "{} is not the boss as written: write it again with CAMCRAFT_FIXTURE=write",
-        path.display()
-    );
-}

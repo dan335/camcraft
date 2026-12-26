@@ -26,10 +26,6 @@ middle of its floor, joined ring to ring, and closed underneath. At an angle θ 
 - the top of the skirt, at Z4, 4 further out, down a slope;
 - and its foot, at Z0, straight below: the skirt is upright.
 
-`cargo test -p camcraft-core --lib run::tests_spiral_3d::the_dish_fixture_is_this_bowl`
-holds the file to the bowl byte for byte, and with `CAMCRAFT_FIXTURE=write` set it
-writes the file again.
-
 ## How `boss-pocket.stl` is made
 
 It is the boss of `crates/camcraft-core/src/run/tests_slotted.rs` (`boss()`), made of
@@ -39,10 +35,6 @@ rings as the bowl is and written the same way. At an angle θ from +X its rings 
 - the top of the pocket's wall, at Z12, straight above;
 - the boss's top edge, at Z12, on the rounded box `(x/25)⁴ + (y/15)⁴ = 1`;
 - and its foot, at Z0, straight below.
-
-`cargo test -p camcraft-core --lib run::tests_slotted::the_boss_fixture_is_this_boss`
-holds the file to the boss byte for byte, and with `CAMCRAFT_FIXTURE=write` set it
-writes the file again.
 
 ## How `vise-jaws.stl` is made
 

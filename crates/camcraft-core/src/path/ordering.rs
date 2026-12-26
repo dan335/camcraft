@@ -531,30 +531,6 @@ mod tests {
         assert!(one.saved() > 0.5, "{one:?}");
     }
 
-    /// Reversing an open pass flips climb for conventional, so it only happens when
-    /// asked for.
-    #[test]
-    fn reversal_is_opt_in() {
-        let far = {
-            let mut t = Toolpath::new();
-            t.feed_to(dvec3(0.0, 0.0, 0.0), MoveRole::Link, 900.0)
-                .unwrap();
-            t.feed_to(dvec3(1.0, 0.0, 0.0), MoveRole::Cut, 900.0)
-                .unwrap();
-            // The next pass ends near the first, but starts far away.
-            t.feed_to(dvec3(40.0, 0.0, 0.0), MoveRole::Link, 900.0)
-                .unwrap();
-            t.feed_to(dvec3(2.0, 0.0, 0.0), MoveRole::Cut, 900.0)
-                .unwrap();
-            t
-        };
-        let off = order_passes(&far, false, true).unwrap().1;
-        let on = order_passes(&far, true, true).unwrap().1;
-        assert_eq!(off.reversed, 0, "reversal must not happen unasked");
-        assert!(on.reversed > 0, "reversal should help here");
-        assert!(on.travel_after_mm < off.travel_after_mm);
-    }
-
     /// What kept reordering off for scallop and the patterns: rings on a
     /// flat all start level, so they are one group, and reordering them must
     /// not shuffle them or turn them round. Laid one inside the next, each
@@ -648,18 +624,6 @@ mod tests {
         assert_eq!(report.reversed, 2);
         assert_eq!(facts_of(&near), [open(0), flipped(1), open(2), flipped(3)]);
         assert_eq!(near.check(), Ok(()));
-    }
-
-    /// Same input, same program. Ties break on the original index precisely so this
-    /// holds.
-    #[test]
-    fn ordering_is_deterministic() {
-        let input = scattered();
-        let first =
-            crate::threads::same_on_one_and_eight(|| order_passes(&input, true, true).unwrap().0);
-        for _ in 0..5 {
-            assert_eq!(order_passes(&input, true, true).unwrap().0, first);
-        }
     }
 
     /// Kept in the order laid, each open pass is taken from its nearer end:

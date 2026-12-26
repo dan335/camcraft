@@ -3365,37 +3365,6 @@ fn rail_jig_chips(dir: &Path) -> PathBuf {
     path
 }
 
-/// The bar's tabs on the example job before it is generated, Playback and
-/// Analyze greyed and nothing said, and after, as they always are; on the
-/// dark palette and a light one.
-#[test]
-#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
-fn playback_tabs() {
-    let mut h = harness();
-    let ctx = h.ctx.clone();
-    h.state_mut()
-        .open_job(&ctx, repo("examples/rail-jig.camcraft"));
-    settle(&mut h);
-    let (_, colors) = crate::ui::themes::BUNDLED
-        .iter()
-        .find(|(n, _)| *n == "white")
-        .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    let both = |h: &mut Harness<'_, App>, name: &str| {
-        h.run_steps(3);
-        shoot(h, name);
-        crate::ui::theme::set_palette(&ctx, light);
-        h.run_steps(3);
-        shoot(h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
-        h.run_steps(3);
-    };
-    both(&mut h, "tabs_not_generated");
-    h.state_mut().start_run(&ctx);
-    settle(&mut h);
-    both(&mut h, "tabs_generated");
-}
-
 /// The made-up dish in maple whose grain runs along X, roughed and finished
 /// by the grain finish and its 3D spiral: the toolpaths coloured by how each
 /// finishing move meets the grain, the roughing's not read, with the
@@ -6036,80 +6005,6 @@ impl eframe::App for HandStock {
             self.viewport.show(ui, frame.wgpu_render_state(), &content);
         });
         self.uploaded = !self.hidden && frame.wgpu_render_state().is_some();
-    }
-}
-
-/// How long a stock at the cap takes to lay out what lies beneath its tops,
-/// and its first frame drawn, uploading it all, against the next; with
-/// nothing beneath, a flip, and a side carry.
-///
-/// `CAMCRAFT_TIME_BENEATH=1 cargo test --release -p camcraft-gui --features ui-snapshots --bin camcraft-gui ui_snapshots::material_beneath_upload_timed -- --ignored --nocapture`
-#[test]
-#[ignore = "a measurement, run by hand; run with --features ui-snapshots"]
-fn material_beneath_upload_timed() {
-    use camcraft_sim::stock::{Stock, UnderBuilder};
-    use glam::dvec2;
-    use std::time::Instant;
-    // Minutes and gigabytes: only when asked for, not with every picture.
-    if std::env::var_os("CAMCRAFT_TIME_BENEATH").is_none() {
-        println!("skipped: set CAMCRAFT_TIME_BENEATH to time it");
-        return;
-    }
-    // 8001 by 8001 at 0.05 mm, as decision 0079 measured.
-    let n = 8001u32;
-    let base = || Stock::block(dvec2(0.0, 0.0), dvec2(400.0, 400.0), 64.0, 0.0, 0.05).unwrap();
-    for (name, voids) in [
-        ("nothing beneath", None),
-        ("flip", Some(0)),
-        ("side", Some(2)),
-    ] {
-        let stock = match voids {
-            None => base(),
-            Some(voids) => {
-                let mut b = UnderBuilder::new(base());
-                for iy in 0..n {
-                    for ix in 0..n {
-                        if (ix * 97 + iy * 31) % 100 < 94 {
-                            let h = 2.0 + f32::from(u16::try_from((ix ^ iy) % 50).unwrap());
-                            if voids == 0 {
-                                b.remove(ix, iy, -1.0, h);
-                            } else {
-                                b.remove(ix, iy, h, h + 3.0);
-                                b.remove(ix, iy, h - 1.5, h - 0.5);
-                            }
-                        }
-                    }
-                }
-                b.build().unwrap()
-            }
-        };
-        let t = Instant::now();
-        let beneath = crate::stock::beneath::Kept::default().of(&stock);
-        let laid = t.elapsed();
-        let bytes = beneath.as_ref().map_or(0, |b| b.bytes());
-        let mut h = Harness::builder()
-            .with_size(egui::vec2(1000.0, 760.0))
-            .wgpu_setup(graphics())
-            .build_eframe(move |cc| {
-                let mut s = HandStock::with(cc, &stock, beneath);
-                s.hidden = true;
-                s
-            });
-        h.run_steps(3);
-        let _ = h.render();
-        h.state_mut().hidden = false;
-        let mut frames = Vec::new();
-        for _ in 0..9 {
-            let t = Instant::now();
-            h.step();
-            let drawn = h.render().is_ok();
-            frames.push((t.elapsed().as_secs_f64(), drawn));
-        }
-        println!(
-            "{name}: laid out in {:.3} s, {} MB; frames (s, drawn): {frames:?}",
-            laid.as_secs_f64(),
-            bytes >> 20,
-        );
     }
 }
 

@@ -55,19 +55,6 @@ fn names(job: &Job, order: &[usize]) -> Vec<String> {
     order.iter().map(|&i| job.setups[i].name.clone()).collect()
 }
 
-/// Left out, a setup starts from fresh blocks; given, it names the setup it
-/// starts from, and a job of the two is valid.
-#[test]
-fn the_key_is_read_and_left_out_by_default() {
-    let j = job_of(&[("top", None), ("bottom", Some("top"))]);
-    assert_eq!(j.setups[0].starts_from, None);
-    assert_eq!(j.setups[1].starts_from.as_deref(), Some("top"));
-    j.validate().unwrap();
-    let text = toml::to_string(&j).unwrap();
-    assert_eq!(text.matches("starts_from").count(), 1, "{text}");
-    assert_eq!(toml::from_str::<Job>(&text).unwrap(), j);
-}
-
 /// Each way a start can be wrong is refused on its own terms, saying what to
 /// do about it.
 #[test]

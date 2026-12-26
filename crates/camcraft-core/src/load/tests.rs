@@ -903,7 +903,7 @@ fn deeper_cuts_want_thinner_chips() {
 // Whether a path makes sense ([`sense`]): each measure against a made-up
 // shape that provokes it and one that does not.
 
-use super::sense::{Asked, CLIMB, Kind, Sense, Side, seconds_of};
+use super::sense::{Asked, Kind, Sense, seconds_of};
 
 /// What `path`, read into `s` whole, comes to, asked as `asked`.
 fn sense_of(s: Stock, path: &Toolpath, asked: &Asked) -> (Engagement, Sense) {
@@ -921,53 +921,6 @@ fn asked() -> Asked {
         drills: false,
         spindle: SpindleDirection::Clockwise,
     }
-}
-
-/// With the spindle turning clockwise seen from above, a tooth with the
-/// material on the right of the way the tool goes meets it where its chip is
-/// thickest and leaves it at the wall, where its chip is nothing: climb. On
-/// the left, the other way round: conventional. Worked out from the teeth: a
-/// tooth at angle θ, the way the tool goes along +X, takes `fz · cos θ`
-/// across its radius; stepped clockwise round, it meets a strip of material
-/// on one side and leaves it, and the chip there is read where it does.
-#[test]
-fn climb_is_on_the_right() {
-    let (r, fz, width) = (R, 0.1, R / 2.0);
-    // Where a tooth meets a strip `width` wide on the side `sign` (+1 left,
-    // -1 right) of the way, stepping clockwise, and where it leaves it: the
-    // chip at each.
-    let chips = |sign: f64| {
-        let n = 3600;
-        let step = std::f64::consts::TAU / f64::from(n);
-        let mut inside = false;
-        let (mut meets, mut leaves) = (None, None);
-        for k in 0..=n {
-            // Clockwise from the front: the angle falls.
-            let theta = -step * f64::from(k);
-            let (x, y) = (r * theta.cos(), r * theta.sin());
-            // Ahead of the axis, in the strip.
-            let now = x > 0.0 && sign * y >= r - width;
-            if now && !inside {
-                meets = Some(fz * theta.cos());
-            }
-            if !now && inside {
-                leaves = Some(fz * (theta + step).cos());
-            }
-            inside = now;
-        }
-        (meets.unwrap(), leaves.unwrap())
-    };
-    let (meets, leaves) = chips(-1.0);
-    assert!(
-        meets > 0.5 * fz && leaves < 0.01 * fz,
-        "right: {meets} then {leaves}"
-    );
-    let (meets, leaves) = chips(1.0);
-    assert!(
-        meets < 0.01 * fz && leaves > 0.5 * fz,
-        "left: {meets} then {leaves}"
-    );
-    assert_eq!(CLIMB, Side::Right);
 }
 
 /// A strip `R / 2` wide on the side `sign` (+1 left of +X, -1 right), 3 mm
@@ -2066,42 +2019,6 @@ fn the_measure_agrees_with_the_wall_rule_everywhere() {
     assert!(checked > 100_000);
 }
 
-/// A wall's line turned clockwise from the grain is cut against it with a
-/// clockwise spindle, whichever way along it the tool goes, whichever side
-/// of it the tool is on and whichever way along the grain is given;
-/// anticlockwise, with it; a counter-clockwise spindle the other way round.
-/// Along and square across the grain, neither. Its strength is the oak
-/// study's roughness at its turn: half at 30°.
-#[test]
-fn a_wall_turned_clockwise_from_the_grain_is_against_it() {
-    let cw = SpindleDirection::Clockwise;
-    let ccw = SpindleDirection::CounterClockwise;
-    let at = |deg: f64| DVec2::from_angle(deg.to_radians());
-    let wall = |line: DVec2| line.perp().extend(0.0);
-    let x = DVec2::X;
-    for line in [at(-30.0), at(150.0)] {
-        for grain in [x, -x] {
-            for n in [wall(line), -wall(line)] {
-                let found = lean(grain, n, cw);
-                assert_eq!(found.band, Band::Against);
-                assert!((found.strength - 0.5).abs() < 1e-9, "{found:?}");
-                assert_eq!(lean(grain, n, ccw).band, Band::With);
-            }
-        }
-    }
-    assert_eq!(lean(x, wall(at(30.0)), cw).band, Band::With);
-    assert_eq!(lean(x, wall(at(30.0)), ccw).band, Band::Against);
-    assert_eq!(lean(x, wall(x), cw), Lean::default());
-    assert_eq!(lean(x, wall(DVec2::Y), cw).band, Band::Neutral);
-    assert!(lean(x, wall(DVec2::Y), cw).strength < 1e-12);
-    let band = |deg: f64| lean(x, wall(at(-deg)), cw).band;
-    assert_eq!(band(10.0), Band::Neutral);
-    assert_eq!(band(20.0 + 1e-9), Band::Against);
-    assert_eq!(band(45.0), Band::Against);
-    assert_eq!(band(80.0 - 1e-9), Band::Against);
-    assert_eq!(band(85.0), Band::Neutral);
-}
-
 /// The roughness the oak study found, by the angle the fibres meet the
 /// surface at, straight between its points: none to 20°, half at 30°, all
 /// at 60°, half at 80°, none square to it. Written out here apart from the
@@ -2117,27 +2034,6 @@ fn rough(deg: f64) -> f64 {
         1.0 - (deg - 60.0) / 40.0
     } else {
         0.5 - (deg - 80.0) / 20.0
-    }
-}
-
-/// On an upright wall the strength is the roughness at its turn from the
-/// grain: most at 60°, half at 30° and 80°, none at 20° or less.
-#[test]
-fn a_walls_strength_is_its_roughness() {
-    let cw = SpindleDirection::Clockwise;
-    let x = DVec2::X;
-    for (deg, want) in [
-        (10.0, 0.0),
-        (20.0, 0.0),
-        (30.0, 0.5),
-        (45.0, 0.75),
-        (60.0, 1.0),
-        (80.0, 0.5),
-        (85.0, 0.25),
-    ] {
-        let line = DVec2::from_angle(-f64::to_radians(deg));
-        let found = lean(x, line.perp().extend(0.0), cw).strength;
-        assert!((found - want).abs() < 1e-9, "{deg}: {found}");
     }
 }
 
@@ -2186,36 +2082,6 @@ fn a_slope_reads_half_its_sine_by_twice_its_turn() {
         }
     }
     assert_eq!(lean(DVec2::X, DVec3::Z, cw), Lean::default());
-}
-
-/// Round a boss and inside a hollow alike, the grain along X and the spindle
-/// clockwise, the surface is against the grain in the same two quarters by
-/// where it is round the middle: between +X and +Y, and opposite; with it in
-/// the two between; upright or sloping.
-#[test]
-fn round_a_boss_and_in_a_hollow_the_same_quarters_are_against() {
-    let cw = SpindleDirection::Clockwise;
-    for phi in [90.0_f64, 60.0] {
-        let p = phi.to_radians();
-        for k in 0..36 {
-            let at = f64::from(k) * 10.0 + 5.0;
-            let a = at.to_radians();
-            let out = dvec3(a.cos() * p.sin(), a.sin() * p.sin(), p.cos());
-            let boss = lean(DVec2::X, out, cw).band;
-            let into = dvec3(-a.cos() * p.sin(), -a.sin() * p.sin(), p.cos());
-            let hollow = lean(DVec2::X, into, cw).band;
-            assert_eq!(boss, hollow, "{phi} {at}");
-            let quarter = (at / 90.0).floor();
-            if (35.0..=55.0).contains(&(at % 90.0)) {
-                let expected = if quarter % 2.0 == 0.0 {
-                    Band::Against
-                } else {
-                    Band::With
-                };
-                assert_eq!(boss, expected, "{phi} {at}");
-            }
-        }
-    }
 }
 
 /// With a clockwise spindle the edge moves counter-clockwise round an

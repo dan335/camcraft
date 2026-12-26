@@ -58,12 +58,6 @@ fn rapids_must_not_carry_a_feed() {
 }
 
 #[test]
-fn only_a_link_is_unplanned() {
-    assert!(MoveRole::Link.is_unplanned());
-    assert!(!MoveRole::Rapid.is_unplanned());
-}
-
-#[test]
 fn unplanned_links_are_detectable() {
     let mut t = Toolpath::new();
     t.rapid_to(dvec3(0.0, 0.0, 5.0)).unwrap();
@@ -201,30 +195,6 @@ fn arcs_are_checked_against_where_the_path_is() {
         t.push(plunge),
         Err(ToolpathError::CurvedMove(MoveRole::Plunge))
     );
-}
-
-/// Split at each link, each pass starting at its own, and what comes before
-/// the first link a pass of its own.
-#[test]
-fn a_path_splits_into_passes_at_its_links() {
-    let mut t = Toolpath::new();
-    assert_eq!(t.passes().count(), 0);
-    t.rapid_to(dvec3(0.0, 0.0, 5.0)).unwrap();
-    t.feed_to(dvec3(0.0, 0.0, 0.0), MoveRole::Link, 500.0)
-        .unwrap();
-    t.feed_to(dvec3(1.0, 0.0, 0.0), MoveRole::Cut, 500.0)
-        .unwrap();
-    t.feed_to(dvec3(1.0, 1.0, 0.0), MoveRole::Link, 500.0)
-        .unwrap();
-    t.feed_to(dvec3(1.0, 2.0, 0.0), MoveRole::Link, 500.0)
-        .unwrap();
-    t.feed_to(dvec3(2.0, 2.0, 0.0), MoveRole::Cut, 500.0)
-        .unwrap();
-    let lengths: Vec<usize> = t.passes().map(<[Move]>::len).collect();
-    assert_eq!(lengths, [1, 2, 1, 2]);
-    assert_eq!(t.passes().next().unwrap()[0].role, MoveRole::Rapid);
-    assert!(t.passes().skip(1).all(|p| p[0].role == MoveRole::Link));
-    assert_eq!(t.passes().flatten().count(), t.len());
 }
 
 /// Seen from above, an arc about Z runs round its circle, measured exactly

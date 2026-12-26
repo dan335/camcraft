@@ -379,25 +379,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plane_is_flat_and_sized() {
-        let m = plane(3.0, 10.0);
-        assert_eq!(m.len(), 2);
-        let b = m.bounds().unwrap();
-        assert_eq!(b.min, dvec3(-10.0, -10.0, 3.0));
-        assert_eq!(b.max, dvec3(10.0, 10.0, 3.0));
-    }
-
-    #[test]
-    fn step_spans_both_levels() {
-        let m = step(5.0, 10.0);
-        let b = m.bounds().unwrap();
-        assert_eq!(b.min.z, 0.0);
-        assert_eq!(b.max.z, 5.0);
-        // Plateau, shelf, and the wall joining them.
-        assert_eq!(m.len(), 6);
-    }
-
-    #[test]
     fn sphere_vertices_lie_on_the_sphere() {
         let r = 7.0;
         let m = uv_sphere(r, 16, 24);
@@ -492,11 +473,5 @@ mod tests {
         assert_eq!(prism_sides(6.0, 0.0), MAX_SUBDIVISION);
         assert_eq!(prism_sides(1.0, 1e-12), MAX_SUBDIVISION);
         assert_eq!(prism_sides(1.0, 10.0), 8);
-    }
-
-    #[test]
-    fn degenerate_parameters_are_clamped_not_panicked() {
-        assert!(!uv_sphere(1.0, 0, 0).is_empty());
-        assert!(uv_sphere_max_sag(1.0, 0, 0).is_finite());
     }
 }

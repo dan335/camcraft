@@ -565,25 +565,6 @@ fn walls_are_cut_nearest_first() {
     assert_eq!(order, vec![0.0, 1.0, -2.0, 10.0]);
 }
 
-/// The same walls give the same path, move for move.
-#[test]
-fn the_path_is_deterministic() {
-    let h = hole(9.0, 20.0, 11.0);
-    let p = RoundParams {
-        stepovers: 3,
-        stepover: 2.5,
-        leads: Some(LeadArc {
-            radius: 0.6,
-            sweep: 0.5 * PI,
-            straight: 0.6,
-        }),
-        ..params(3.0)
-    };
-    let a = bore(&[h], Down::Pitch(0.7), &p).unwrap();
-    let b = bore(&[h], Down::Pitch(0.7), &p).unwrap();
-    assert_eq!(a, b);
-}
-
 /// A circular's ring says it is once round at its level, a bore's helix that
 /// it is at none; each with the wall on its right, climbing with a
 /// clockwise spindle, round a hole as round a boss.

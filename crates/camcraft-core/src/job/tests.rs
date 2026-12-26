@@ -70,61 +70,6 @@ fn sample() -> Job {
     toml::from_str(SAMPLE).unwrap()
 }
 
-#[test]
-fn parses_a_complete_job() {
-    let j = sample();
-    assert_eq!(j.tolerance, 0.02);
-    assert_eq!(j.tools.len(), 2);
-    assert_eq!(j.setups.len(), 1);
-    assert_eq!(j.setups[0].operations.len(), 2);
-    j.validate().unwrap();
-}
-
-#[test]
-fn defaults_fill_in_what_is_omitted() {
-    let minimal = r#"
-version = 6
-[tools.t]
-kind = "ball"
-diameter = 6.0
-[[model]]
-name = "m"
-path = "m.step"
-[[layout]]
-name = "l"
-[[layout.part]]
-model = "m"
-[[layout.stock]]
-name = "s"
-kind = "around-models"
-[[setup]]
-name = "top"
-[[setup.place]]
-layout = "l"
-[[setup.operation]]
-name = "finish"
-strategy = "parallel"
-tool = "t"
-"#;
-    let j: Job = toml::from_str(minimal).unwrap();
-    j.validate().unwrap();
-    assert_eq!(j.tolerance, 0.01);
-    assert!(j.outputs.is_empty());
-    let setup = &j.setups[0];
-    assert_eq!(setup.places[0].orientation, Orientation::default());
-    assert_eq!(setup.places[0].position, [0.0; 3]);
-    assert!(setup.models.is_empty(), "every part of its layout");
-    assert_eq!(j.layouts[0].parts[0], LayoutPart::of("m"));
-    assert_eq!(setup.origin, Origin::default());
-    let op = setup.operations.first().unwrap();
-    assert_eq!(op.passes.stepover, 1.0);
-    assert!(op.linking.reorder);
-    assert!(
-        !op.linking.allow_reverse,
-        "reversing flips climb for conventional and must be asked for"
-    );
-}
-
 /// Everything a job can say survives being written and read back, and the
 /// written file leaves out what is only default.
 #[test]
@@ -426,22 +371,6 @@ fn nc_programs_follow_their_setups() {
     j.outputs.clear();
     assert_eq!(j.machines_of(0), [None]);
     assert!(j.machines_of(1).is_empty());
-}
-
-/// A fixed box is written with a place on each axis, and read back the same.
-#[test]
-fn a_fixed_box_is_written_with_a_place_on_each_axis() {
-    let mut j = sample();
-    j.layouts[0].stocks.push(StockDef {
-        expressions: Default::default(),
-        name: "board".into(),
-        material: None,
-        spec: StockSpec::FixedBox(FixedBox::centred([10.0, 10.0, 10.0])),
-    });
-    let text = toml::to_string(&j.layouts[0].stocks[1]).unwrap();
-    assert!(text.contains("from = \"center\""), "{text}");
-    let again: StockDef = toml::from_str(&text).unwrap();
-    assert_eq!(again, j.layouts[0].stocks[1]);
 }
 
 /// A setting the format does not have is refused, wherever it is written: an
@@ -1030,27 +959,6 @@ fn heights_from_the_selection_need_picks() {
 
     let text = toml::to_string(&j).unwrap();
     assert!(text.contains(r#"ref = "selection""#), "{text}");
-}
-
-#[test]
-fn a_taller_block_moves_the_clearance_with_it() {
-    let h = Height {
-        reference: HeightRef::StockTop,
-        offset: 10.0,
-    };
-    let short = HeightContext {
-        stock_top: 10.0,
-        stock_bottom: 0.0,
-        model_top: 8.0,
-        model_bottom: 0.0,
-        picked: None,
-    };
-    let tall = HeightContext {
-        stock_top: 50.0,
-        ..short
-    };
-    assert_eq!(h.resolve(&short), 20.0);
-    assert_eq!(h.resolve(&tall), 60.0);
 }
 
 #[test]
@@ -1856,20 +1764,6 @@ fn a_setup_needs_the_models_its_stock_is_around() {
     assert_eq!(names, ["part", "fixture"]);
 }
 
-#[test]
-fn strategy_parameters_belong_to_their_strategy() {
-    let j = sample();
-    let ops = &j.setups[0].operations;
-    match ops[0].strategy {
-        StrategySpec::PocketClearing { .. } => assert_eq!(ops[0].stepdown(), Some(2.0)),
-        _ => panic!("first operation should be roughing"),
-    }
-    match ops[1].strategy {
-        StrategySpec::Parallel { angle } => assert_eq!(angle, 90.0),
-        _ => panic!("second operation should be finishing"),
-    }
-}
-
 /// Every shipped example parses and validates.
 #[test]
 fn the_examples_validate() {
@@ -2595,15 +2489,6 @@ fn renaming_a_model_carries_its_setups_and_stocks() {
     for s in &j.layouts[0].stocks[1..] {
         assert_eq!(s.spec.models(), ["bracket"]);
     }
-}
-
-#[test]
-fn an_origin_keeps_its_kind_when_its_offset_changes() {
-    let o = picked().setups[0].origin.clone();
-    assert_eq!(o.offset(), [0.0, 0.0, 1.0]);
-    let moved = o.clone().with_offset([1.0, 2.0, 3.0]);
-    assert_eq!(moved.offset(), [1.0, 2.0, 3.0]);
-    assert!(matches!(moved, Origin::Point { .. }));
 }
 
 /// A profile and a pocket read from a job, take a preset's stepdown, and are

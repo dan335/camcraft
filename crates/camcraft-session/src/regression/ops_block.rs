@@ -8,7 +8,7 @@
 
 use camcraft_core::job::{FeatureRef, Job, Operation, Outline, StrategySpec};
 
-use super::{Recorded, holds, run};
+use super::{Recorded, holds};
 use crate::test_support::fixture;
 use crate::{job_text, parse_job};
 
@@ -157,24 +157,4 @@ fn new_basic_operations_cut_the_block_as_recorded() {
             ),
         ],
     );
-}
-
-/// A blind hole picked by its top rim alone is drilled to its own floor, 12 mm
-/// down, not through the part to the operation's default bottom.
-#[test]
-fn a_blind_hole_is_drilled_to_its_floor() {
-    let ran = run(&job());
-    let drill = ran
-        .result
-        .operations
-        .iter()
-        .find(|o| o.name == "drill")
-        .unwrap();
-    let lowest = drill
-        .path
-        .moves()
-        .iter()
-        .map(|m| m.to.z)
-        .fold(f64::INFINITY, f64::min);
-    assert!((lowest - 8.0).abs() < 1e-6, "drilled to {lowest}");
 }

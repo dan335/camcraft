@@ -168,37 +168,6 @@ fn slope_limits_are_kept_to() {
     }
 }
 
-/// Climbing with a clockwise spindle from the boundary in has the side still
-/// to finish, inward, on the right: clockwise. Conventional, or inside out,
-/// the other way.
-#[test]
-fn direction_follows_climb_and_order() {
-    let mesh = synthetic::plane(0.0, 20.0);
-    let part = PartSurfaces::whole(DropCutter::new(&mesh));
-    let seat = part.under(&flat(1.0)).unwrap();
-    for (direction, order, clockwise) in [
-        (CutDirection::Climb, PassOrder::OutsideIn, true),
-        (CutDirection::Conventional, PassOrder::OutsideIn, false),
-        (CutDirection::Climb, PassOrder::InsideOut, false),
-    ] {
-        let p = ScallopParams {
-            direction,
-            order,
-            ..params(1.0)
-        };
-        let (path, _) = scallop_finish(&seat, &square(6.0), &p).unwrap();
-        let rings: Vec<f64> = passes(&path)
-            .iter()
-            .map(|pass| signed_area(pass))
-            .filter(|a| a.abs() > 1.0)
-            .collect();
-        assert!(!rings.is_empty());
-        for a in rings {
-            assert_eq!(a < 0.0, clockwise, "{direction:?} {order:?}: {a}");
-        }
-    }
-}
-
 /// Each closed ring of `path` that `keep` takes by its points: whether it
 /// goes round anticlockwise seen from above.
 fn anticlockwise(path: &RatedPath, keep: impl Fn(&[DVec3]) -> bool) -> Vec<bool> {

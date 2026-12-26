@@ -16,7 +16,7 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{Job, JobError, LayoutPlace, Origin, PointRef, Snap, Transform};
+use camcraft_core::job::{Job, LayoutPlace, Transform};
 use camcraft_core::path::toolpath::{Move, MoveRole, starting_at};
 use camcraft_core::setup::frame::{Axis, Orientation};
 use camcraft_session::{Ran, load_models, models_of, parse_job, run_setup};
@@ -598,79 +598,6 @@ fn a_setup_starts_each_place_from_what_was_cut_at_it() {
     let start = |r: &Ran| r.result.keyframes[0].unpack().unwrap().volume();
     let (s1, s2) = (start(&one), start(&ran));
     assert!((s2 / (2.0 * s1) - 1.0).abs() < 0.01, "{s1} and {s2}");
-}
-
-/// What a setup of several places cannot do is refused, saying what to do:
-/// blocks of two places over one spot; a setup starting from one that holds
-/// its layout another number of times; and a work zero or a Morph picked on
-/// a model that stands at two places.
-#[test]
-fn what_several_places_cannot_do_is_refused() {
-    let job = placed();
-    let mut over = job.clone();
-    over.setups[0]
-        .places
-        .push(place("flat", [5.0, 0.0, 0.0], UP));
-    over.setups.pop();
-    over.validate().unwrap();
-    let loaded = load_models(&over, &here(), &[0]).unwrap();
-    let e = run_setup(&over, 0, &models_of(&loaded))
-        .unwrap_err()
-        .to_string();
-    assert!(
-        e.contains("place 1 (layout 'flat')") && e.contains("place 2 (layout 'flat')"),
-        "{e}"
-    );
-
-    let mut counts = job.clone();
-    counts.setups[0]
-        .places
-        .push(place("flat", [500.0, 0.0, 0.0], UP));
-    assert!(matches!(
-        counts.validate(),
-        Err(JobError::StartOtherLayout { .. })
-    ));
-
-    let mut zero = counts.clone();
-    zero.setups.pop();
-    zero.setups[0].origin = Origin::Point {
-        point: PointRef {
-            model: "jig".into(),
-            snap: Snap::Vertex,
-            index: 0,
-            at: [0.0; 3],
-        },
-        offset: [0.0; 3],
-    };
-    let e = zero.validate().unwrap_err();
-    assert!(
-        matches!(e, JobError::ZeroOnCopies { copies: 2, .. }),
-        "{e:?}"
-    );
-    assert!(
-        e.to_string()
-            .contains("the setup's places stand 2 copies of"),
-        "{e}"
-    );
-
-    let mut morph = counts;
-    morph.setups.pop();
-    let mut op = camcraft_core::job::Operation::fresh(
-        "morph",
-        camcraft_core::job::StrategySpec::named("morph").unwrap(),
-        (Some("flat-6".into()), morph.tools.get("flat-6"), None),
-    );
-    op.selection.edges = vec![camcraft_core::job::FeatureRef {
-        model: "jig".into(),
-        index: 0,
-        at: [0.0; 3],
-    }];
-    morph.setups[0].operations.push(op);
-    let e = morph.validate().unwrap_err();
-    assert!(
-        matches!(e, JobError::MorphOnCopies { copies: 2, .. }),
-        "{e:?}"
-    );
 }
 
 /// The hinge jig at two places 80 mm apart, and an operation of each

@@ -868,36 +868,4 @@ impl Stock {
         });
         places
     }
-
-    /// Write the field as a 16-bit grayscale PGM, for eyeballing.
-    ///
-    /// Cheap to produce and worth a great deal when a number looks wrong and the
-    /// question is *where*.
-    #[cfg(test)]
-    pub(crate) fn to_pgm(&self) -> String {
-        let (nx, ny) = (self.field.nx(), self.field.ny());
-        let mut lo = f64::MAX;
-        let mut hi = f64::MIN;
-        for v in self.field.data() {
-            let h = f64::from(*v);
-            if h.is_finite() {
-                lo = lo.min(h);
-                hi = hi.max(h);
-            }
-        }
-        let span = if hi > lo { hi - lo } else { 1.0 };
-        let mut s = format!("P2\n{nx} {ny}\n65535\n");
-        for iy in (0..ny).rev() {
-            for ix in 0..nx {
-                let v = self.field.get(ix, iy).unwrap_or(lo);
-                let t = ((v - lo) / span * 65535.0).clamp(0.0, 65535.0);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let t = t as u32;
-                s.push_str(&t.to_string());
-                s.push(' ');
-            }
-            s.push('\n');
-        }
-        s
-    }
 }

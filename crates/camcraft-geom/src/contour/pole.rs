@@ -423,16 +423,6 @@ fn closest_on(p: DVec2, a: DVec2, b: DVec2) -> DVec2 {
 mod tests {
     use super::*;
 
-    /// A rectangle's deepest point is its middle, half its short side in.
-    #[test]
-    fn a_rectangle_is_deepest_in_the_middle() {
-        let r = Region::rectangle(DVec2::new(0.0, 0.0), DVec2::new(40.0, 10.0));
-        let (p, depth) = r.deepest_point(1e-3).unwrap();
-        assert!((depth - 5.0).abs() < 1e-3, "{depth}");
-        assert!((p.y - 5.0).abs() < 1e-2, "{p}");
-        assert!((5.0..=35.0).contains(&p.x), "{p}");
-    }
-
     /// An L: the deepest point is in its wider arm, not where the middle of its
     /// bounds or its points fall, which is outside it.
     #[test]

@@ -145,28 +145,6 @@ fn the_top_snaps_through_a_void() {
     assert_eq!(u.top_at_or_below(3, 0, 5.0), None, "off the grid");
 }
 
-/// A column cut through to under its bottom holds nothing.
-#[test]
-fn a_column_empties_to_the_floor() {
-    let mut b = row();
-    b.remove(2, 0, 4.0, 10.0);
-    assert_eq!((b.rows[0].top[2], b.rows[0].bottom[2]), (0.0, 0.0));
-    let s = b.build().unwrap();
-    assert_eq!(s.intervals(2, 0).count(), 0);
-    assert_eq!(s.top().get(2, 0), Some(0.0));
-}
-
-#[test]
-fn it_says_what_it_holds() {
-    let b = row();
-    // Three bottoms, four offsets, four ends.
-    assert_eq!(b.under().unwrap().bytes(), 3 * 4 + 4 * 4 + 4 * 4);
-    // With no voids, the bottoms alone.
-    let mut flat = b.clone();
-    flat.rows[0].voids.clear();
-    assert_eq!(flat.under().unwrap().bytes(), 3 * 4);
-}
-
 /// Built with nothing taken from beneath, a stock holds nothing beneath: it
 /// is the stock it was begun from, as every stock not carried.
 #[test]

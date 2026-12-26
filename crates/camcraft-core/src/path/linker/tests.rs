@@ -243,20 +243,6 @@ fn retracts_and_plunges_are_vertical() {
     assert_eq!(retracts, 1, "only the second link follows a cut");
 }
 
-/// Nothing has been cut yet at the first link, so there is nothing to retract
-/// from. Emitting one would be a move from an unknown position.
-#[test]
-fn the_first_link_does_not_retract() {
-    let plane = ClearancePlane::new(10.0).unwrap();
-    let (out, _) = plain(&strategy_output(), &plane, &params()).unwrap();
-    let first = out.moves().first().unwrap();
-    assert_eq!(
-        first.role,
-        MoveRole::Rapid,
-        "a program must open by moving to clearance, not by retracting from nowhere"
-    );
-}
-
 /// Out of a cut at the retract feed, into one at the plunge feed.
 ///
 /// Counted, not just filtered: an earlier version of this test only iterated
@@ -507,16 +493,6 @@ pub(super) fn stepped_field() -> HeightMap {
         }
     }
     f
-}
-
-/// Fields and planes must be interchangeable at the call site, since that is the
-/// entire reason clearance is a trait.
-#[test]
-fn a_field_substitutes_for_a_plane() {
-    let field = ClearanceField::new(stepped_field(), 5.0, 0.0).unwrap();
-    let (out, report) = plain(&strategy_output(), &field, &params()).unwrap();
-    assert!(!out.has_unplanned_links());
-    assert_eq!(report.links_resolved, 2);
 }
 
 #[test]

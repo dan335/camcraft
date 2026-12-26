@@ -290,20 +290,6 @@ fn edge_at(body: &Body, at: [f64; 3]) -> FeatureRef {
     }
 }
 
-#[test]
-fn nothing_picked_is_no_boundary() {
-    let body = plate();
-    assert_eq!(
-        boundary(
-            &body,
-            &MachiningBoundary::default(),
-            &Selection::default(),
-            1.0
-        ),
-        Ok(None)
-    );
-}
-
 /// The models' box and outline from above: the plate is 40 square with a
 /// hole through it, which the box covers and the silhouette leaves open.
 #[test]

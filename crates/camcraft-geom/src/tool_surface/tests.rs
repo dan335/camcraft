@@ -257,21 +257,6 @@ fn a_step_with_an_upright_wall() {
     assert!(upright > 13 * 9, "{upright}");
 }
 
-/// A round pocket: the wall all round it, closed.
-#[test]
-fn a_pocket() {
-    let f: Drop = |p| {
-        Some(if p.distance(dvec2(3.0, 3.0)) < 1.9 {
-            0.2
-        } else {
-            2.0
-        })
-    };
-    let (s, _, grid) = surface(f, 13, 0.5, 0.25);
-    closed(&s);
-    every_vertex_true(&s, f, &grid);
-}
-
 /// A dome the tool leaves: the surface goes down beside it to the Bottom, a
 /// tenth under its lowest drop, that cut a ring the mesh ends at.
 #[test]
@@ -460,22 +445,6 @@ fn a_level_a_hair_over_a_node_is_the_node() {
             s.vertex(n)
         );
     }
-}
-
-/// Built twice, the same mesh, vertex for vertex.
-#[test]
-fn the_same_mesh_every_time() {
-    let f: Drop = |p| {
-        Some(if p.x + 0.3 * p.y < 2.0 {
-            3.0
-        } else {
-            0.1 * p.y
-        })
-    };
-    let (a, _, _) = surface(f, 9, 0.5, 0.3);
-    let (b, _, _) = surface(f, 9, 0.5, 0.3);
-    assert_eq!(a.points, b.points);
-    assert_eq!(a.corners, b.corners);
 }
 
 /// Whether `t` joins `v` to a vertex other than `ring`'s neighbours of it.

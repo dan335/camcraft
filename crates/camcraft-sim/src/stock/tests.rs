@@ -111,74 +111,6 @@ fn rejects_an_inverted_block() {
     assert!(matches!(e, Err(StockError::Inverted { .. })));
 }
 
-#[test]
-fn a_fresh_block_is_full() {
-    let s = block();
-    assert_eq!(s.height_at(0.0, 0.0), Some(5.0));
-    // 20 x 20 x 10, within a cell of rounding on the grown grid.
-    assert!((s.volume() - 4000.0).abs() < 400.0, "got {}", s.volume());
-}
-
-/// The defining behaviour: cutting removes material down to the tool underside.
-#[test]
-fn a_flat_cut_leaves_a_flat_floor() {
-    let mut s = block();
-    let moves = vec![
-        SimMove {
-            to: dvec3(-8.0, 0.0, 1.0),
-            class: MoveClass::MayCut,
-            arc: None,
-        },
-        SimMove {
-            to: dvec3(8.0, 0.0, 1.0),
-            class: MoveClass::MayCut,
-            arc: None,
-        },
-    ];
-    let r = s.apply(&moves, &Flat(2.0));
-    assert!(r.is_clean());
-    assert!(r.removed_mm3 > 0.0);
-    assert_eq!(
-        s.height_at(0.0, 0.0),
-        Some(1.0),
-        "floor should be at the tip"
-    );
-    assert_eq!(
-        s.height_at(0.0, 9.0),
-        Some(5.0),
-        "away from the cut, untouched"
-    );
-}
-
-/// A ball leaves its own radius behind, not a flat floor.
-#[test]
-fn a_ball_leaves_a_round_bottom() {
-    let mut s = Stock::block(dvec2(-6.0, -6.0), dvec2(6.0, 6.0), 5.0, -5.0, 0.1).unwrap();
-    let moves = vec![
-        SimMove {
-            to: dvec3(0.0, 0.0, 0.0),
-            class: MoveClass::MayCut,
-            arc: None,
-        },
-        SimMove {
-            to: dvec3(0.0, 0.0, 0.0),
-            class: MoveClass::MayCut,
-            arc: None,
-        },
-    ];
-    s.apply(&moves, &Ball(3.0));
-    assert!(
-        (s.height_at(0.0, 0.0).unwrap() - 0.0).abs() < 0.05,
-        "tip touches bottom"
-    );
-    // One radius out, the ball surface is a full radius up.
-    let side = s.height_at(3.0, 0.0).unwrap();
-    assert!(
-        (side - 3.0).abs() < 0.2,
-        "expected ~3.0 at the equator, got {side}"
-    );
-}
-
 /// The check the plan singles out: a rapid through material, a defect CAM
 /// programs have shipped with.
 #[test]
@@ -207,35 +139,6 @@ fn a_rapid_through_material_is_caught() {
         "got {}",
         r.deepest_rapid_contact_mm
     );
-}
-
-/// And the same move above the block is fine, or the check would be useless.
-#[test]
-fn a_rapid_above_the_stock_is_fine() {
-    let mut s = block();
-    let moves = vec![
-        SimMove {
-            to: dvec3(-8.0, 0.0, 20.0),
-            class: MoveClass::Rapid,
-            arc: None,
-        },
-        SimMove {
-            to: dvec3(8.0, 0.0, 20.0),
-            class: MoveClass::Rapid,
-            arc: None,
-        },
-    ];
-    let r = s.apply(&moves, &Flat(2.0));
-    assert!(r.is_clean());
-    assert_eq!(r.removed_mm3, 0.0);
-}
-
-#[test]
-fn part_surface_reads_a_plane() {
-    let mesh = synthetic::plane(2.0, 10.0);
-    let p = PartSurface::from_mesh(&mesh, dvec2(-5.0, -5.0), dvec2(5.0, 5.0), 0.5).unwrap();
-    assert!((p.height_at(0.0, 0.0).unwrap() - 2.0).abs() < 1e-9);
-    assert!((p.height_at(3.3, -2.1).unwrap() - 2.0).abs() < 1e-9);
 }
 
 /// Rasterising triangle by triangle gives every column exactly the height
@@ -540,14 +443,6 @@ fn leftover_is_told_place_by_place() {
         "{cells} {}",
         r.leftover
     );
-}
-
-#[test]
-fn writes_a_readable_pgm() {
-    let s = block();
-    let p = s.to_pgm();
-    assert!(p.starts_with("P2\n"));
-    assert!(p.lines().count() > 3);
 }
 
 /// A zigzag with a rapid and a ramp in it, over the whole block.

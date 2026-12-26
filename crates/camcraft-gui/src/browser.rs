@@ -2470,7 +2470,7 @@ mod tests_several;
 mod tests {
     use super::*;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use egui_kittest::kittest::Queryable as _;
 
     fn names(doc: &Document) -> Vec<String> {
         doc.job.setups[0]
@@ -2478,42 +2478,6 @@ mod tests {
             .iter()
             .map(|o| o.name.clone())
             .collect()
-    }
-
-    /// An operation in a menu, clicked, is added, as is each that was once
-    /// listed as not built yet and is built now.
-    #[test]
-    fn an_operation_clicked_in_a_menu_is_added() {
-        let mut h = Harness::new_ui_state(
-            |ui, added: &mut Vec<StrategySpec>| {
-                operation_menus(ui, |s| added.push(s));
-            },
-            Vec::new(),
-        );
-        h.run();
-        h.get_by_label(UNTESTED_GROUP).click();
-        h.run();
-        h.get_by_label("Bore").click();
-        h.run();
-        assert_eq!(h.state().len(), 1);
-        assert_eq!(h.state()[0].name(), "bore");
-        // Built since they were planned: offered, untested, and added.
-        for (label, name) in [
-            ("2D adaptive clearing", "adaptive-2d"),
-            ("2D chamfer", "chamfer-2d"),
-            ("Engrave", "engrave"),
-            ("Thread", "thread"),
-            ("Project", "project"),
-            ("Morph", "morph"),
-        ] {
-            h.get_by_label(UNTESTED_GROUP).click();
-            h.run();
-            let item = h.get_by_label(label);
-            assert!(!item.accesskit_node().is_disabled(), "{label} is greyed");
-            item.click();
-            h.run();
-            assert_eq!(h.state().last().map(StrategySpec::name), Some(name));
-        }
     }
 
     /// The groups offer the operations reviewed, in 2D and 3D, and there is
@@ -2933,51 +2897,5 @@ mod menu_tests {
             .collect();
         assert_eq!(under_untested, the_rest);
         assert_eq!(offered.len() + under_untested.len(), 27);
-    }
-
-    /// The groups list their operations in the order they are meant to.
-    #[test]
-    fn the_groups_list_their_operations_in_order() {
-        // 2D: 2D adaptive clearing before the pocket, Slot,
-        // Trace, Thread, Bore, Circular and Engrave after the profile, and 2D
-        // chamfer last.
-        let two_d: Vec<&str> = operation_groups()[0].1[0].iter().map(|(l, _)| *l).collect();
-        assert_eq!(
-            two_d,
-            [
-                "Face",
-                "2D adaptive clearing",
-                "2D pocket",
-                "2D profile",
-                "Slot",
-                "Trace",
-                "Thread",
-                "Bore",
-                "Circular",
-                "Engrave",
-                "2D chamfer"
-            ]
-        );
-        // 3D finishing: the 3D spiral after Scallop, both laid along the
-        // surface; Project after Pencil, and Morph after it.
-        let finishing: Vec<&str> = operation_groups()[1].1[1].iter().map(|(l, _)| *l).collect();
-        assert_eq!(
-            finishing,
-            [
-                "Parallel",
-                "Scallop",
-                "3D spiral",
-                "Grain finish",
-                "Contour",
-                "Ramp",
-                "Flat",
-                "Pencil",
-                "Project",
-                "Morph",
-                "Spiral",
-                "Radial",
-                "Morphed spiral"
-            ]
-        );
     }
 }

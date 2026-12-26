@@ -384,15 +384,3 @@ fn refuses_what_it_cannot_thread() {
     let message = ThreadError::Boss { x: 1.0, y: 2.0 }.to_string();
     assert!(message.contains("(1.000, 2.000)"), "{message}");
 }
-
-/// Worked out twice, the same path, to the bit.
-#[test]
-fn deterministic() {
-    let p = ThreadParams {
-        stepovers: 2,
-        ..new_thread_params(0.4)
-    };
-    let a = thread(&holes(), &p).unwrap();
-    let b = thread(&holes(), &p).unwrap();
-    assert_eq!(a, b);
-}

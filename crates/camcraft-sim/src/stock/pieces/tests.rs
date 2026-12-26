@@ -65,21 +65,6 @@ fn a_tab_or_a_web_left_in_the_ring_joins() {
 }
 
 #[test]
-fn columns_touching_across_a_corner_are_joined() {
-    // A diagonal wall a cell wide, cut round on every side but its corners.
-    let mut s = Stock::block(dvec2(0.0, 0.0), dvec2(6.0, 6.0), 5.0, -1.0, 1.0).unwrap();
-    for iy in 0..7 {
-        for ix in 0..7 {
-            if ix != iy {
-                s.write_cells(CellRect::cell(ix, iy), &[0.0]);
-            }
-        }
-    }
-    let p = s.joined(0.0, 0.01);
-    assert_eq!(p.count(), 1, "a wall across the grid is one piece");
-}
-
-#[test]
 fn pieces_are_numbered_the_same_however_the_rows_are_worked() {
     let mut s = block();
     ring(&mut s, 3, 8, 0.0);

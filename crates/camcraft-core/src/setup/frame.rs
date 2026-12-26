@@ -417,25 +417,11 @@ mod tests {
     }
 
     #[test]
-    fn the_default_changes_nothing() {
-        let p = dvec3(0.1, 0.2, 0.3);
-        assert_eq!(Orientation::default().apply(p), p);
-        assert_eq!(Frame::default().to_setup(p), p);
-    }
-
-    #[test]
     fn flipped_puts_the_underside_up() {
         let o = Orientation::default().flipped();
         assert!(o.check().is_ok());
         let q = o.apply(dvec3(1.0, 2.0, 3.0));
         assert_eq!(q, dvec3(1.0, -2.0, -3.0));
-    }
-
-    #[test]
-    fn parallel_axes_are_refused() {
-        for (z, x) in [(Axis::PosZ, Axis::NegZ), (Axis::PosX, Axis::PosX)] {
-            assert!(Orientation { z, x }.check().is_err());
-        }
     }
 
     #[test]

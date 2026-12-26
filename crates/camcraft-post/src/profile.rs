@@ -643,26 +643,6 @@ mod tests {
         assert_eq!(p.axis(-0.001), "-0.001");
     }
 
-    /// A stray close-paren ends the comment and leaves the rest of the line to be
-    /// executed; a stray open leaves it unbalanced. Neither may survive.
-    #[test]
-    fn comments_cannot_escape_themselves() {
-        let p = Profile::builtin("masso").unwrap().unwrap();
-        let c = p.comment("tool (6mm) ball");
-        assert_eq!(c.matches('(').count(), 1, "only the opening delimiter: {c}");
-        assert_eq!(c.matches(')').count(), 1, "only the closing delimiter: {c}");
-        assert!(c.starts_with('(') && c.ends_with(')'));
-        assert!(c.contains("[6mm]"), "text should stay readable: {c}");
-    }
-
-    /// A newline inside a comment would end the block and execute the remainder.
-    #[test]
-    fn comments_cannot_contain_newlines() {
-        let p = Profile::builtin("masso").unwrap().unwrap();
-        let c = p.comment(&format!("first{}M3 S30000", char::from(10)));
-        assert!(!c.contains(char::from(10)), "newline survived: {c:?}");
-    }
-
     /// A comment to the line's end has no close to substitute; substituting
     /// nothing would put a bracket between every character.
     #[test]

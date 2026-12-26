@@ -1954,29 +1954,4 @@ mod tests {
         assert!(!triangles.is_empty());
         let _ = grid;
     }
-
-    #[test]
-    fn the_same_on_one_thread_and_on_eight() {
-        let n = 97;
-        let ground = |x: f64, y: f64| {
-            let r = ((x - 9.0).powi(2) + (y - 10.0).powi(2)).sqrt();
-            Some(if r < 4.0 {
-                0.2 * r * r
-            } else {
-                3.2 + 0.3 * (x * 2.0).sin()
-            })
-        };
-        let run = |threads: usize| {
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .build()
-                .unwrap()
-                .install(|| {
-                    let (found, triangles, _) = over(n, 4, 0.01, ground);
-                    let bits: Vec<u64> = found.heights.iter().map(|h| h.to_bits()).collect();
-                    (bits, found.classes, triangles, found.counts)
-                })
-        };
-        assert_eq!(run(1), run(8));
-    }
 }

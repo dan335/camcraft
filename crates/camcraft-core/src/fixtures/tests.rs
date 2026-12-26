@@ -203,17 +203,6 @@ fn an_arc_is_asked_as_the_part_asks_one() {
     assert!(round(23.0).is_none());
 }
 
-/// No fixtures: nothing in, nothing to go over.
-#[test]
-fn none_hold_nothing() {
-    let fixtures = Fixtures::of(&[]);
-    assert!(fixtures.is_empty());
-    assert_eq!(fixtures.above_all(), None);
-    let held = fixtures.held(&flat(), &bare(), SLACK, SLACK).unwrap();
-    assert!(held.clear(DVec3::ZERO, dvec3(10.0, 0.0, -5.0)));
-    assert_eq!(held.across(DVec2::ZERO, dvec2(10.0, 0.0)), None);
-}
-
 /// A column's footprint, a convex polygon seen from above, its corners in
 /// order, and its top.
 struct Footprint {

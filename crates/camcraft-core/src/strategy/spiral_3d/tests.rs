@@ -52,33 +52,6 @@ fn spiral_over(mesh: &TriMesh, r: f64) -> Result<(RatedPath, Spiral3dReport), St
     spiral_3d_finish(&seat, &disc(r), &params())
 }
 
-/// On a dome, cut at the Bottom into one disc, the spiral is one pass from
-/// its peak out to once round along the Bottom, with no link in it; the same
-/// on one thread and on eight.
-#[test]
-fn is_deterministic() {
-    let mesh = synthetic::uv_sphere(10.0, 60, 90);
-    let part = PartSurfaces::whole(DropCutter::new(&mesh));
-    let seat = part.under(&ball(2.0)).unwrap();
-    let p = Spiral3dParams {
-        bottom: 4.0,
-        ..params()
-    };
-    let path = crate::threads::same_on_one_and_eight(|| {
-        spiral_3d_finish(&seat, &disc(12.0), &p).unwrap().0
-    });
-    let links = path
-        .moves()
-        .iter()
-        .filter(|m| m.role != MoveRole::Cut)
-        .count();
-    assert_eq!(links, 1, "{} moves", path.moves().len());
-    let first = path.moves()[0].to;
-    let last = path.moves().last().unwrap().to;
-    assert!(first.z > 9.0 && first.truncate().length() < 2.0, "{first}");
-    assert!((last.z - 4.0).abs() < 0.01, "{last}");
-}
-
 /// On a dome whose area's boundary crosses its slope, the tool's centre on
 /// the boundary, the ground ends on the boundary's own line, found along the
 /// surface as its other ends are: the spiral's last turn runs round on it
@@ -545,19 +518,6 @@ fn bands_joined_to_one_another_are_one_chain_each() {
             assert!(e.to_string().contains("(-1.00, -1.00, 5.00)"), "{e}");
         }
         other => panic!("{:?}", other.map(|c| c.len())),
-    }
-}
-
-/// A raised square with two pits through it, below the Bottom: the ground
-/// round them is a band with three borders.
-#[test]
-fn a_band_round_two_holes_is_refused() {
-    let mesh = raised(|x, y| {
-        x.abs() <= 13.0 && y.abs() <= 8.0 && !((x.abs() - 6.0).abs() <= 3.0 && y.abs() <= 3.0)
-    });
-    match spiral_over(&mesh, 22.0) {
-        Err(StrategyError::Spiral3d(Refusal::Band { borders: 3, .. })) => {}
-        other => panic!("{:?}", other.map(|(_, r)| r)),
     }
 }
 

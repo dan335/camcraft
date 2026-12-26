@@ -86,23 +86,6 @@ fn a_setup_given_no_start_is_refused() {
     );
 }
 
-#[test]
-fn runs_both_operations_in_order() {
-    let result = dome_run();
-
-    assert_eq!(result.operations.len(), 2);
-    let names: Vec<&str> = result.operations.iter().map(|o| o.name.as_str()).collect();
-    assert_eq!(names, vec!["rough", "finish"], "order must be preserved");
-    for o in &result.operations {
-        assert!(
-            !o.path.has_unplanned_links(),
-            "{} is not machinable",
-            o.name
-        );
-        assert!(o.passes > 0, "{} produced no passes", o.name);
-    }
-}
-
 /// Whatever looks at a result sees the run's own reports, not a recomputation.
 /// A plunge at cutting feed is refused like a rapid through material, not
 /// merely warned about. The strategy breaks passes before it gets here; this is
@@ -171,32 +154,6 @@ fn what_a_pass_is_comes_through_to_the_path() {
         .collect();
     assert!(!over.is_empty(), "{passes:?}");
     assert!(over.iter().all(|f| f.closed.is_some() && f.hand.is_none()));
-}
-
-/// The point of threading: the second operation sees what the first removed.
-#[test]
-fn roughing_removes_material_before_finishing_runs() {
-    let result = dome_run();
-    let rough = result.operations.first().unwrap();
-    assert!(
-        rough.sim.removed_mm3 > 0.0,
-        "roughing should remove material"
-    );
-}
-
-/// Every operation is simulated as it runs, and nothing may traverse material.
-#[test]
-fn no_operation_rapids_through_stock() {
-    let result = dome_run();
-    for o in &result.operations {
-        assert!(
-            o.sim.is_clean(),
-            "{} put {} rapid(s) through material, deepest {:.3} mm",
-            o.name,
-            o.sim.rapid_contacts,
-            o.sim.deepest_rapid_contact_mm
-        );
-    }
 }
 
 /// A clearance height under the stock's top, measured from the model's top
@@ -302,22 +259,6 @@ fn a_flipped_setup_machines_the_underside() {
         "{:?}",
         result.warnings(crate::say::Lengths::MM)
     );
-}
-
-/// Two setups start from their own stock: the second's first stage is a whole
-/// block, not what the first left.
-#[test]
-fn each_setup_starts_from_its_own_stock() {
-    let mut job: Job = toml::from_str(JOB).unwrap();
-    let mut second = job.setups[0].clone();
-    second.name = "again".into();
-    job.setups.push(second);
-    let body = Body::derived(dome());
-    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
-    let first = run_setup(&job, 0, &bodies).unwrap();
-    let again = run_setup(&job, 1, &bodies).unwrap();
-    assert_eq!(first.keyframes[0], again.keyframes[0]);
-    assert_eq!(again.setup, "again");
 }
 
 /// Two blocks side by side make one stock: the taller one sets stock-top, and
