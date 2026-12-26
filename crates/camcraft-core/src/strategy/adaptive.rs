@@ -85,7 +85,8 @@ use crate::path::rate::{Found, Rate, RatedPath};
 use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use crate::setup::{SAME_FLAT_TOLERANCES, merged_highest};
 use crate::strategy::levels::{
-    MATERIAL_THICKNESS, SAME_LEVEL, even_slabs, sort_levels, with_fine_levels, within_most_levels,
+    MATERIAL_THICKNESS, SAME_LEVEL, even_levels, even_slabs, sort_levels, with_fine_levels,
+    within_most_levels,
 };
 use crate::strategy::reach::LevelReach;
 use crate::strategy::{StrategyError, check, check_levels};
@@ -795,7 +796,7 @@ fn clear_levels(
     let mut report = tallied(&worked, &levels, params);
     report.closest_levels = closest(params.top, levels.all);
     // Its slabs' depth, as the levels were spaced: the first below the top.
-    report.slab = super::planar::levels(params.top, params.bottom, Some(params.stepdown))
+    report.slab = even_levels(params.top, params.bottom, Some(params.stepdown))
         .first()
         .map(|z| params.top - z);
     report.guards.target = level.target;

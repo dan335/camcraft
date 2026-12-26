@@ -3,7 +3,7 @@
 //! takes in, the fine levels between them, and when two levels are one.
 
 use crate::is_positive;
-use crate::strategy::{StrategyError, planar};
+use crate::strategy::StrategyError;
 
 /// Levels closer than this are one, in millimetres.
 pub(crate) const SAME_LEVEL: f64 = 1.0e-6;
@@ -41,11 +41,35 @@ pub(crate) fn sort_levels(levels: &mut Vec<f64>, down: bool) {
 /// millimetres. Far below any tolerance, far above the grid's f32 storage error.
 pub(crate) const MATERIAL_THICKNESS: f64 = 1.0e-3;
 
-/// Z levels from `top` down to `bottom`, `stepdown` apart, the last at `bottom`,
-/// each with the flat levels among `flats` that lie between it and the one above,
-/// lowest first: each is cut after the level just below it. Bounded, so a tiny
-/// stepdown against a tall part cannot run away.
-pub(crate) fn slabs(top: f64, bottom: f64, stepdown: f64, flats: &[f64]) -> Vec<(f64, Vec<f64>)> {
+/// The levels from `top` down to `bottom`, evenly spaced no more than `stepdown`
+/// apart, the last at `bottom`: `bottom` alone with no stepdown. None when
+/// `bottom` is not below `top`.
+pub(crate) fn even_levels(top: f64, bottom: f64, stepdown: Option<f64>) -> Vec<f64> {
+    let span = top - bottom;
+    if !(span > 1e-9 && bottom.is_finite()) {
+        return Vec::new();
+    }
+    // Bounded, so a tiny stepdown cannot run away.
+    let count = stepdown
+        .map_or(1.0, |d| (span / d - 1e-9).ceil())
+        .clamp(1.0, 10_000.0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = count as u32;
+    (1..=count)
+        .map(|i| {
+            if i == count {
+                bottom
+            } else {
+                top - span * f64::from(i) / f64::from(count)
+            }
+        })
+        .collect()
+}
+
+/// The levels from `top` down to `bottom`, each a whole `stepdown` below the
+/// one above but the last, at `bottom`. Bounded, so a tiny stepdown against a
+/// tall part cannot run away.
+fn whole_levels(top: f64, bottom: f64, stepdown: f64) -> Vec<f64> {
     let count = ((top - bottom) / stepdown).ceil().clamp(1.0, 10_000.0);
     // Clamped to a small whole number, so the narrowing is exact.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -63,12 +87,29 @@ pub(crate) fn slabs(top: f64, bottom: f64, stepdown: f64, flats: &[f64]) -> Vec<
             break;
         }
     }
-    with_flats(levels, top, bottom, flats)
+    levels
 }
 
-/// Z levels from `top` down to `bottom`, as [`slabs`] has them but evenly
-/// spaced: the fewest no more than `stepdown` apart, each as deep as the
-/// rest, the last at `bottom` ([`planar::levels`]). A depth that is not a
+/// The levels a 2D cut goes down through from `top` to `bottom`: whole
+/// stepdowns and what is left ([`whole_levels`]), or, `even`, the depth shared
+/// out ([`even_levels`]); `bottom` alone with no stepdown, and none when
+/// `bottom` is not below `top`.
+pub(crate) fn stepped_levels(top: f64, bottom: f64, stepdown: Option<f64>, even: bool) -> Vec<f64> {
+    match stepdown {
+        Some(d) if !even && top - bottom > 1.0e-9 => whole_levels(top, bottom, d),
+        d => even_levels(top, bottom, d),
+    }
+}
+
+/// The levels from `top` down to `bottom` a whole `stepdown` apart
+/// ([`whole_levels`]), each with the flat levels among `flats` that lie
+/// between it and the one above, lowest first: each is cut after the level
+/// just below it.
+pub(crate) fn slabs(top: f64, bottom: f64, stepdown: f64, flats: &[f64]) -> Vec<(f64, Vec<f64>)> {
+    with_flats(whole_levels(top, bottom, stepdown), top, bottom, flats)
+}
+
+/// As [`slabs`], but evenly spaced ([`even_levels`]). A depth that is not a
 /// whole number of stepdowns is shared out, rather than left to a last slab
 /// as thin as the remainder: that one costs a whole level of passes for
 /// little material, and is never more levels than [`slabs`] makes.
@@ -78,12 +119,8 @@ pub(crate) fn even_slabs(
     stepdown: f64,
     flats: &[f64],
 ) -> Vec<(f64, Vec<f64>)> {
-    with_flats(
-        planar::levels(top, bottom, Some(stepdown)),
-        top,
-        bottom,
-        flats,
-    )
+    let levels = even_levels(top, bottom, Some(stepdown));
+    with_flats(levels, top, bottom, flats)
 }
 
 /// `levels`, from the top down, each with the flat levels among `flats` that
@@ -102,20 +139,6 @@ fn with_flats(levels: Vec<f64>, top: f64, bottom: f64, flats: &[f64]) -> Vec<(f6
         sort_levels(flats, false);
     }
     slabs
-}
-
-/// The levels a 2D cut goes down through from `top` to `bottom`: each a whole
-/// `stepdown` below the one above and the last what is left ([`slabs`]), or,
-/// `even`, evenly spaced no more than `stepdown` apart ([`planar::levels`]);
-/// `bottom` alone with no stepdown, and none when `bottom` is not below `top`.
-pub(crate) fn stepped_levels(top: f64, bottom: f64, stepdown: Option<f64>, even: bool) -> Vec<f64> {
-    match stepdown {
-        Some(d) if !even && top - bottom > 1.0e-9 => slabs(top, bottom, d, &[])
-            .into_iter()
-            .map(|(z, _)| z)
-            .collect(),
-        d => planar::levels(top, bottom, d),
-    }
 }
 
 /// `slabs`, as [`slabs`] makes them from the top down to `top`, with the
@@ -149,24 +172,12 @@ pub(crate) fn with_fine_levels(
         let mut bases: Vec<f64> = std::iter::once(*z).chain(fills.iter().copied()).collect();
         sort_levels(&mut bases, false);
         for (k, &base) in bases.iter().enumerate() {
-            match bases.get(k + 1) {
-                Some(&next) => {
-                    let gap = next - base;
-                    let steps = (gap / fine - 1e-9).ceil().max(1.0);
-                    within_most_levels("fine levels", steps)?;
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                    let steps = steps as u32;
-                    fills.extend((1..steps).map(|i| base + gap * f64::from(i) / f64::from(steps)));
-                }
-                None => {
-                    let gap = above - base;
-                    let steps = (gap / fine - 1e-9).ceil().max(1.0);
-                    within_most_levels("fine levels", steps)?;
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                    let steps = steps as u32;
-                    fills.extend((1..steps).map(|i| base + gap * f64::from(i) / f64::from(steps)));
-                }
-            }
+            let gap = bases.get(k + 1).copied().unwrap_or(above) - base;
+            let steps = (gap / fine - 1e-9).ceil().max(1.0);
+            within_most_levels("fine levels", steps)?;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let steps = steps as u32;
+            fills.extend((1..steps).map(|i| base + gap * f64::from(i) / f64::from(steps)));
         }
         sort_levels(fills, false);
         above = *z;
@@ -178,6 +189,19 @@ pub(crate) fn with_fine_levels(
 #[allow(clippy::float_cmp, clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn levels_are_even_and_end_at_the_bottom() {
+        assert_eq!(
+            even_levels(0.0, -5.0, Some(2.0)),
+            vec![-5.0 / 3.0, -10.0 / 3.0, -5.0]
+        );
+        assert_eq!(even_levels(0.0, -4.0, Some(2.0)), vec![-2.0, -4.0]);
+        assert_eq!(even_levels(0.0, -1.0, Some(2.0)), vec![-1.0]);
+        assert_eq!(even_levels(0.0, -5.0, None), vec![-5.0], "the bottom alone");
+        assert!(even_levels(0.0, 0.0, Some(2.0)).is_empty());
+        assert!(even_levels(0.0, 1.0, None).is_empty());
+    }
 
     /// Fine levels go up from each level and from each flat in its slab, as
     /// many as keep each step within the fine stepdown, evenly, to the level

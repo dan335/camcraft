@@ -57,7 +57,7 @@ use glam::{DVec2, DVec3};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use crate::strategy::curve::{Curve, Piece};
-use crate::strategy::planar::levels;
+use crate::strategy::levels::even_levels;
 use crate::strategy::{StrategyError, check};
 
 /// A shape to engrave: its outline, the outside first, the shape on the left of
@@ -1115,7 +1115,7 @@ pub fn engrave(
             p,
             top: shape.top,
         };
-        let floors = levels(shape.top, shape.top - p.depth, p.stepdown);
+        let floors = even_levels(shape.top, shape.top - p.depth, p.stepdown);
         report.levels = report.levels.max(floors.len() as u64);
         let mut walks: Vec<Vec<Curve>> = Vec::with_capacity(outline.rings.len());
         for ring in 0..outline.rings.len() {

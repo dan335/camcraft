@@ -225,19 +225,6 @@ fn a_ramped_ring_is_one_spiral() {
     }
 }
 
-#[test]
-fn levels_are_even_and_end_at_the_bottom() {
-    assert_eq!(
-        levels(0.0, -5.0, Some(2.0)),
-        vec![-5.0 / 3.0, -10.0 / 3.0, -5.0]
-    );
-    assert_eq!(levels(0.0, -4.0, Some(2.0)), vec![-2.0, -4.0]);
-    assert_eq!(levels(0.0, -1.0, Some(2.0)), vec![-1.0]);
-    assert_eq!(levels(0.0, -5.0, None), vec![-5.0], "the bottom alone");
-    assert!(levels(0.0, 0.0, Some(2.0)).is_empty());
-    assert!(levels(0.0, 1.0, None).is_empty());
-}
-
 /// Cutting a part out: its hole first, then its outline, each all the way
 /// down, climbing: clockwise round the outside, anticlockwise round the hole.
 #[test]

@@ -44,6 +44,7 @@ use crate::job::{Own, Picks, ProfileSide, Resolved};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use crate::path::walls::{Wall, WallCount, WallGrain};
+use crate::strategy::levels::even_levels;
 use crate::strategy::nesting::{distance, nearest, take_nearest};
 use crate::strategy::{StrategyError, at_least_zero, check, innermost, overlapping};
 
@@ -359,7 +360,7 @@ pub fn profile(
     let mut finishing: Vec<Option<OffWall>> = Vec::new();
     let finish = params.finishing.filter(|_| side != ProfileSide::On);
     for (i, area) in areas.iter().enumerate() {
-        let levels = levels(area.top, area.bottom, params.stepdown);
+        let levels = even_levels(area.top, area.bottom, params.stepdown);
         if levels.is_empty() {
             report.too_shallow += 1;
             continue;
@@ -912,7 +913,7 @@ pub fn pocket(
     // Each area's rings, from its middle out, with its levels.
     let mut cleared: Vec<PocketArea> = Vec::new();
     for (index, area) in areas.iter().enumerate() {
-        let levels = levels(area.top, area.bottom, params.stepdown);
+        let levels = even_levels(area.top, area.bottom, params.stepdown);
         if levels.is_empty() {
             report.too_shallow += 1;
             continue;
@@ -1245,31 +1246,6 @@ fn check_params(params: &PlanarParams, areas: &[Area]) -> Result<(), StrategyErr
         });
     }
     Ok(())
-}
-
-/// The levels from `top` down to `bottom`, evenly spaced no more than `stepdown`
-/// apart, the last at `bottom`: `bottom` alone with no stepdown. None when
-/// `bottom` is not below `top`.
-pub(crate) fn levels(top: f64, bottom: f64, stepdown: Option<f64>) -> Vec<f64> {
-    let span = top - bottom;
-    if !(span > 1e-9 && bottom.is_finite()) {
-        return Vec::new();
-    }
-    // Bounded, so a tiny stepdown cannot run away.
-    let count = stepdown
-        .map_or(1.0, |d| (span / d - 1e-9).ceil())
-        .clamp(1.0, 10_000.0);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let count = count as u32;
-    (1..=count)
-        .map(|i| {
-            if i == count {
-                bottom
-            } else {
-                top - span * f64::from(i) / f64::from(count)
-            }
-        })
-        .collect()
 }
 
 /// The rings the same distance in from a pocket's walls.

@@ -89,7 +89,8 @@ use std::f64::consts::PI;
 use crate::job::FaceDirection;
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
-use crate::strategy::planar::{PlanarReport, levels};
+use crate::strategy::levels::even_levels;
+use crate::strategy::planar::PlanarReport;
 use crate::strategy::{StrategyError, check};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
@@ -345,7 +346,7 @@ pub fn face(params: &FaceParams) -> Result<(RatedPath, PlanarReport), StrategyEr
 
     let mut report = PlanarReport::default();
     let asked = params.levels;
-    let zs = levels(asked.top, asked.bottom, asked.stepdown);
+    let zs = even_levels(asked.top, asked.bottom, asked.stepdown);
     let lines = passes(params)?;
     if zs.is_empty() {
         report.too_shallow = 1;
