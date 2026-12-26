@@ -4,7 +4,7 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.26.0 — 2026-12-26
 
 **Generating again after a small change does less work.** Changing how an
 operation is ordered or smoothed, or a layout's tabs, no longer works its
@@ -15,13 +15,13 @@ out again. Changing a feed, a spindle speed, a tool's flutes or how fast the
 machine moves keeps the toolpaths too, whatever the operation, but in a setup
 cut tool by tool: only the feeds are written anew. The cut simulation is kept
 as well, for that operation and those after it, wherever the tool goes
-exactly where it went, and so is how it meets the grain, so the new program
-is ready much sooner; a changed
-number of flutes simulates that operation again. Generating one operation
-alone no longer simulates the others again where the stock they cut is the
-same. A later setup that starts from the one changed is kept as it was cut,
-unless the changed operation is smoothed or uses the grain direction, as its
-feeds may then move its cuts a little.
+exactly where it went, and so is how it meets the grain: a new feed for the
+3D Spiral of a 380 mm bowl is ready in about two seconds. A changed number of
+flutes simulates that operation again. Generating one operation alone no
+longer simulates the others again where the stock they cut is the same. A
+later setup that starts from the one changed is kept as it was cut, unless
+the changed operation is smoothed or uses the grain direction, as its feeds
+may then move its cuts a little.
 Changing how the tool goes between cuts (the clearance and retract
 heights, or the retraction policy) only links the operation again, and so
 does changing its leads, how it enters the stock (entry, helix diameter,
@@ -45,7 +45,7 @@ the grain direction does, is quicker too. No program changes.
 
 **The 3D Spiral works out many times faster.** On a 380 mm bowl with a
 6 mm ball at a 0.6 mm stepover it took over twelve minutes to work out and
-now takes about 15 seconds, in less memory. The surface the spiral is
+now takes 15 to 30 seconds, in less memory. The surface the spiral is
 laid on used to be sampled a third of a stepover apart everywhere. It is
 now sampled that finely only where the part needs it (along edges, bends
 and the feet of walls) and coarsely over smooth ground, and the turns are
@@ -122,13 +122,6 @@ strategy's own steps, such as the 3D Spiral's surface, solves and turns or
 the Adaptive's slabs and steering. The command line's log gives a line for
 the run and one for each operation with its four largest stages, and its
 JSON report has them all under `timings`. Timing changes no program.
-
-**STEP files are read by a newer kernel.** SolidCraft's kernel is now its
-release 0.71.0. A large round part can be read at a finer tolerance than
-before: the 380 mm bowl reads at 0.0025 mm, where it was refused. Faces keep
-their numbers, so what a job picked still stands. Some programs move by a
-few thousandths of a millimetre, and a cut-out may start up to about 0.2 mm
-further along its outline.
 
 **A bench set for generation speed.** `scripts/bench.sh` (or
 `scripts\bench.ps1` on Windows) builds the release command line, runs
@@ -268,7 +261,7 @@ and programs do not change.
 **STEP files are read by SolidCraft's kernel.** camcraft read STEP files
 with ogeom, which could take no more fixes under a licence camcraft can
 ship, and which refused some real parts outright. They are now read and
-meshed by SolidCraft's kernel, solidcore. Parts that ogeom refused now
+meshed by SolidCraft's kernel, solidcore, at its release 0.71.0. Parts that ogeom refused now
 read, and every part that read before still reads with the same faces, so
 saved picks still find what they picked. camcraft still measures every
 face against the file for itself, and now also holds each face to its
@@ -276,9 +269,7 @@ edges: a face filled straight across a notch is refused. A solid whose
 triangles do not close, with a hole a tool could drop through however small,
 is refused, naming the face. Where the kernel cannot mesh a face as finely
 as the tolerance asks, the message says so and names the machining
-tolerance that reads it. `bowl_01` is
-refused at a tessellation tolerance of 0.0025 mm for now, and reads at
-0.07 mm machining tolerance or coarser. Programs made from STEP parts move,
+tolerance that reads it. Programs made from STEP parts move,
 most by a few thousandths of a millimetre; programs made from STL files do
 not change. A profile may start, and put its tabs, elsewhere along the same
 outline. Roughing may leave a slab up to a stepdown thick over the crown of a

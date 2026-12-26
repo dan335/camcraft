@@ -5,6 +5,17 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
+## State, 2026-12-26, at release 0.26.0
+
+CHANGELOG.md has what went in since 0.25.0 in full. Next: the operations
+that do not yet use the shared patterns are moved onto them, one at a time.
+For the owner to decide:
+
+- Whether a new pocket or 2D adaptive should start on what is picked, not on
+  the models' outline: with the outline, a floor picked is not what is cleared.
+- Whether the full run should also run the app's 185 tests that need the
+  feature `ui-snapshots`, which no gate runs: about 4 s, and a build.
+
 ## State, 2026-12-16, before release 0.25.0
 
 What went in since 0.24.0; CHANGELOG.md has each in full. Some programs

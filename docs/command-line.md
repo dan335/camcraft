@@ -81,7 +81,7 @@ was given it. No other path of the computer it ran on is in it.
 | `setups` | Each setup run, once for each machine it was generated for, in the order they ran (below). |
 | `programs` | Each NC program the command kept to (below). `post` gives one, named `post`. |
 | `compared` | Each comparison `compare` made (below); empty for the others. |
-| `resumed` | The program `job --from-operation` wrote, resuming a setup partway (below); `null` where none was asked for, or none was written. Added after 0.25.0. |
+| `resumed` | The program `job --from-operation` wrote, resuming a setup partway (below); `null` where none was asked for, or none was written. Added in 0.26.0. |
 
 ### A model: `models[]`
 
@@ -122,7 +122,7 @@ setup's.
 | `warnings` | What the run said is worth a person's attention, as the log says it. |
 | `notes` | What the run said happened, line by line, as the log says it: for people, not for a program to read. |
 | `threads` | How many threads the run worked on: the one figure of the computer, not the job. |
-| `timings` | Where the run's time went, stage by stage (below). Of the computer, not the job, like `threads`. Added after 0.25.0. |
+| `timings` | Where the run's time went, stage by stage (below). Of the computer, not the job, like `threads`. Added in 0.26.0. |
 | `operations` | Each operation, in the order cut (below): as listed, or tool by tool where the setup groups them by tool and that moves any (`group_by_tool`, [decision 0122](decisions/0122-group-operations-by-tool.md)), as its check CC262 then says. |
 
 ### Where the time went: `setups[].timings`
