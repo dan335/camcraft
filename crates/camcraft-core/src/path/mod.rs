@@ -8,6 +8,7 @@
 
 pub mod avoid;
 pub mod corners;
+pub mod fed;
 pub mod fit;
 pub mod grain;
 pub mod held;

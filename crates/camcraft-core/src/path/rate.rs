@@ -262,7 +262,7 @@ impl RatedPath {
     /// tool is, is fed as if it went nowhere. Refused where a feed comes to one no
     /// machine can be told ([`ToolpathError::BadFeed`]).
     pub fn written(&self, numbers: &FeedNumbers) -> Result<Toolpath, ToolpathError> {
-        self.fed_as(|rate, ends| mm_per_min(rate, ends, numbers))
+        self.fed_as(|_, rate, ends| mm_per_min(rate, ends, numbers))
     }
 }
 

@@ -8,7 +8,7 @@ use crate::load::plunges::PlungeWatch;
 use crate::world::World;
 
 /// How `work`'s operation links, as it is resolved ([`Resolved::linking`]),
-/// arriving and leaving at `clearance_z`.
+/// arriving and leaving at its clearance height, `clearance_z`.
 ///
 /// [`Resolved::linking`]: crate::job::Resolved::linking
 pub(super) fn link_params(work: &Work<'_>, clearance_z: f64) -> LinkParams {
@@ -83,21 +83,19 @@ pub(super) struct Cutting<'a> {
 }
 
 impl<'a> Cutting<'a> {
-    /// Cutting into `stock` with `tool`, as `spec` describes it, watching
-    /// `body`, the rest of the tool, where it has one, to the job's
-    /// `tolerance`, and, where `chips`, reading what the tool meets as it
-    /// goes; and, where `spec` says it does not cut at its centre, where it
-    /// goes straight down into material.
+    /// Cutting into `stock` with `tool`, of `flutes` flutes, watching `body`,
+    /// the rest of the tool, where it has one, to the job's `tolerance`, and,
+    /// where `chips`, reading what the tool meets as it goes; and, with
+    /// `plunges`, where it goes straight down into material.
     pub(super) fn new(
         stock: &'a mut Stock,
-        (tool, spec): (&'a EffectiveTool, &ToolSpec),
+        (tool, flutes, plunges): (&'a EffectiveTool, Option<u32>, Option<PlungeWatch>),
         body: Option<&'a Body>,
         tolerance: f64,
         chips: bool,
     ) -> Self {
         let guard = body.map(|b| Guard::new(stock, b, tolerance));
-        let recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
-        let plunges = PlungeWatch::if_watched(spec, tool);
+        let recorder = Recorder::if_read(chips, tool.base(), flutes, stock);
         Self {
             stock,
             tool,
@@ -138,7 +136,7 @@ impl Material for Cutting<'_> {
         deeper
     }
 
-    fn cut(&mut self, moves: &[Move]) {
+    fn cut<F: FeedKind>(&mut self, moves: &[Move<F>]) {
         let sim = sim_moves_of(moves);
         let mut watch = Reading::new(self.recorder.as_mut(), moves, self.next)
             .with_plunges(self.plunges.as_mut());
@@ -239,7 +237,7 @@ impl Surface for OnPart<'_> {
         })
     }
 
-    fn keeps_out(&self, from: DVec3, m: &Move) -> Option<bool> {
+    fn keeps_out<F: FeedKind>(&self, from: DVec3, m: &Move<F>) -> Option<bool> {
         Some(self.keep.keeps_out(from, m))
     }
 }

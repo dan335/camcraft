@@ -19,6 +19,7 @@ mod fine;
 mod gouge;
 mod hold;
 mod meant;
+mod named;
 mod opened;
 mod operation;
 mod pitch;
@@ -137,6 +138,7 @@ use crate::job::{
     Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Resolved, Setup, StrategySpec,
     ToolSpec, WorkStage,
 };
+use crate::keep::Key;
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Grains, Reading, Recorder};
 use crate::path::simadapt::sim_moves;
@@ -158,8 +160,8 @@ pub use operation::{
     Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
 };
 pub use result::{
-    CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress, SetupResult,
-    Skipped, Stage, Stages, Stood, StrategyDetail, TabHeld, TabsHeld, TopStands,
+    Between, CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress,
+    SetupResult, Skipped, Stage, Stages, Stood, StrategyDetail, TabHeld, TabsHeld, TopStands,
 };
 pub(crate) use start::StartKey;
 pub use start::{prepare_from, standing_of};
@@ -516,6 +518,11 @@ pub fn run_prepared_from(
             own_pitch,
         ),
     };
+    let lefts: Vec<&Left> = started_from
+        .iter()
+        .filter_map(|s| from.iter().find(|l| l.setup == *s))
+        .collect();
+    let named = named::start(prepared, &lefts, (&blocks, floor, own_pitch));
     // What an operation worked out at once with the ones before it is given:
     // the stock uncut, which none of them reads.
     let uncut = stock.clone();
@@ -654,7 +661,7 @@ pub fn run_prepared_from(
         let ran = shared.run(
             (cut, &order),
             (plan_cut, &mut early),
-            (&mut stock, origin, sim_pitch, budget),
+            ((&mut stock, named), origin, sim_pitch, budget),
             control,
             progress,
         );
@@ -664,7 +671,7 @@ pub fn run_prepared_from(
         }
         ran
     });
-    let (operations, (keyframes, stood, workholding), base) = match ran {
+    let (operations, (keyframes, named, stood, workholding), base) = match ran {
         Ok(ran) => ran,
         Err(e) if e.is_stopped() => return Err(RunError::Stopped),
         Err(e) => return Err(e),
@@ -735,6 +742,7 @@ pub fn run_prepared_from(
         stock_max: hi,
         heights: ctx,
         keyframes,
+        named,
         threads: threads.count(),
         started_from,
         tabs: tabs.held(&stock),
@@ -823,13 +831,14 @@ struct Shared<'a> {
     whole: bool,
 }
 
-/// The material a run cuts into, the first cell and the pitch of the grid it
-/// is simulated on, and the budget it is verified to.
-type Material<'s> = (&'s mut Stock, DVec2, f64, f64);
+/// The material a run cuts into and what it is called ([`named`]), the first
+/// cell and the pitch of the grid it is simulated on, and the budget it is
+/// verified to.
+type Material<'s> = ((&'s mut Stock, Key), DVec2, f64, f64);
 
-/// The material after each operation, the first the stock uncut, and what
-/// stood of it at each.
-type Keyframes = (Vec<Arc<PackedStock>>, Vec<Stood>, Workholding);
+/// The material after each operation, the first the stock uncut, what each is
+/// called and what stood of it at each.
+type Keyframes = (Vec<Arc<PackedStock>>, Vec<Key>, Vec<Stood>, Workholding);
 
 impl<'a> Shared<'a> {
     /// Operation `op`'s work, with `tooled`, telling `watch`.
@@ -930,40 +939,25 @@ impl<'a> Shared<'a> {
         // its passes are made: passes handed back are linked as they are.
         let mut picking_span = Some(picking_span);
         let mut paths_made = false;
-        let (planned, passes_made) = asked(
-            stages,
-            "passes",
-            |s| s.passes,
-            &watch,
-            || {
-                let (target, _) = asked(
-                    stages,
-                    "target",
-                    |s| s.target,
-                    &watch,
-                    || self.target(op, &picking, &tooled, &as_paths),
-                )?;
+        let (planned, passes_made) =
+            asked(stages.map(|s| (s, s.passes)), "passes", &watch, || {
+                let (target, _) = asked(stages.map(|s| (s, s.target)), "target", &watch, || {
+                    self.target(op, &picking, &tooled, &as_paths)
+                })?;
                 if let Some(span) = picking_span.take() {
                     span.end();
                 }
-                let (laid, made) = asked(
-                    stages,
-                    "paths",
-                    |s| s.paths,
-                    &watch,
-                    || {
-                        let work = Work {
-                            spec: &shaping_tool,
-                            generated_for: shaping_machine.as_ref(),
-                            ..seeing(&as_paths)
-                        };
-                        lay_operation(&work, &target, stock, &timer)
-                    },
-                )?;
+                let (laid, made) = asked(stages.map(|s| (s, s.paths)), "paths", &watch, || {
+                    let work = Work {
+                        spec: &shaping_tool,
+                        generated_for: shaping_machine.as_ref(),
+                        ..seeing(&as_paths)
+                    };
+                    lay_operation(&work, &target, stock, &timer)
+                })?;
                 paths_made = made;
                 plan_laid(&seeing(&as_passes), &laid, &timer)
-            },
-        )?;
+            })?;
         drop(picking_span);
         // How it came to be, as the report says: worked out; its passes
         // worked out again from its paths handed back; or its passes
@@ -1086,21 +1080,22 @@ impl<'a> Shared<'a> {
     }
 
     /// `op`'s passes, `planned`, linked over `stock` and cut into it, and the
-    /// material after, packed: on the run's threads, telling `watch`.
+    /// material after, packed, with what it is called, as the material before
+    /// is called `before`: on the run's threads, telling `watch`. Asked of the
+    /// keep `plan` gives, where it gives one.
     fn cut(
         &self,
-        op: &Operation,
+        (op, plan): (&Operation, &Plan),
         tooled: &Tooled<'a>,
         planned: &Arc<Planned>,
-        stock: &mut Stock,
+        (stock, before): (&mut Stock, &Key),
         watch: &Watch,
-    ) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
+    ) -> Result<(OperationResult, (Arc<PackedStock>, Key)), RunError> {
         self.threads.install(|| {
             let work = self.work(op, tooled, &[], Watch::default());
-            let timer = watch.timer();
-            let made = timer.time("cut", || cut_operation(&work, planned, stock, watch))?;
-            let packed = timer.time("pack", || PackedStock::pack(stock));
-            Ok((made, Arc::new(packed)))
+            watch.timer().time("cut", || {
+                cut_operation(&work, planned, plan.stages(), (stock, before), watch)
+            })
         })
     }
 
@@ -1159,7 +1154,7 @@ impl<'a> Shared<'a> {
             impl Fn(usize) -> &'p Plan,
             &mut [Option<Receiver<Planning<'a>>>],
         ),
-        (stock, origin, sim_pitch, budget): Material<'_>,
+        ((stock, first_named), origin, sim_pitch, budget): Material<'_>,
         control: &Control,
         progress: &mut dyn FnMut(Progress<'_>),
     ) -> Result<(Vec<OperationResult>, Keyframes, PartSurface), RunError> {
@@ -1178,6 +1173,9 @@ impl<'a> Shared<'a> {
         })?;
         starting.end();
         let mut keyframes = vec![first];
+        // What the material is called as it stands, and was at each keyframe.
+        let mut now_named = first_named;
+        let mut named = vec![first_named];
         let mut stood = vec![stood_first];
         let begun = SetupResult {
             setup: setup.name.clone(),
@@ -1197,6 +1195,7 @@ impl<'a> Shared<'a> {
             stock_max: hi,
             heights: *self.heights,
             keyframes: keyframes.clone(),
+            named: named.clone(),
             threads: self.threads.count(),
             started_from: self.started_from.to_vec(),
             tabs: None,
@@ -1206,9 +1205,6 @@ impl<'a> Shared<'a> {
         progress(Progress::Begun(&begun));
 
         let mut operations: Vec<OperationResult> = Vec::with_capacity(setup.operations.len());
-        // Whether the material is as the run the kept operations came from
-        // left it here: so long as every operation so far was kept, it is.
-        let mut as_before = true;
         // Whether an operation the job has on was left out of the run so far.
         let mut left_out = false;
         for (p, op) in setup.operations.iter().enumerate() {
@@ -1233,39 +1229,40 @@ impl<'a> Shared<'a> {
                     let resolved = spec.map(|t| op.resolve(t, job, self.machine));
                     operations.push(not_made(op, (resolved.as_ref(), spec), made));
                     // Nothing cut: the material is as it was, and so is its
-                    // keyframe; but not as it was when it was made.
+                    // keyframe and what it is called.
                     let same = match keyframes.last() {
                         Some(last) => Arc::clone(last),
                         None => self.threads.install(|| Arc::new(PackedStock::pack(stock))),
                     };
                     keyframes.push(same);
-                    as_before = false;
                 }
                 Plan::Keep(kept) => {
                     progress(Progress::Stage(Stage::Cutting(i)));
                     let _keeping = watch.timer().start("keep");
-                    let (made, after) = self.threads.install(|| {
+                    let (made, (after, called)) = self.threads.install(|| {
                         keep(
                             job,
                             (op, self.machine),
                             kept,
-                            (as_before, watch.reads_chips()),
-                            stock,
+                            watch.reads_chips(),
+                            (stock, &now_named),
                         )
                     })?;
                     keyframes.push(after);
+                    now_named = called;
                     operations.push(made);
                 }
-                Plan::Relink(planned) => {
+                Plan::Relink(planned, _) => {
                     progress(Progress::Stage(Stage::Cutting(i)));
                     let tooled = self
                         .threads
                         .install(|| self.tooled(op, &self.picking(op)))?;
-                    let (mut made, after) = self.cut(op, &tooled, planned, stock, &watch)?;
+                    let (mut made, (after, called)) =
+                        self.cut((op, plan), &tooled, planned, (stock, &now_named), &watch)?;
                     made.made = Made::Relinked;
                     operations.push(made);
                     keyframes.push(after);
-                    as_before = false;
+                    now_named = called;
                 }
                 Plan::Generate | Plan::Make(_) => {
                     let planned = match early.get_mut(p).and_then(Option::take) {
@@ -1298,12 +1295,17 @@ impl<'a> Shared<'a> {
                     };
                     let (tooled, planned, how) = planned?;
                     progress(Progress::Stage(Stage::Cutting(i)));
-                    let (mut made, after) =
-                        self.cut(op, &tooled, &planned, stock, &watch.part(PLANNING, 1.0))?;
+                    let (mut made, (after, called)) = self.cut(
+                        (op, plan),
+                        &tooled,
+                        &planned,
+                        (stock, &now_named),
+                        &watch.part(PLANNING, 1.0),
+                    )?;
                     made.made = how;
                     operations.push(made);
                     keyframes.push(after);
-                    as_before = false;
+                    now_named = called;
                 }
             }
             // What stands after it: as before it where it cut nothing.
@@ -1325,6 +1327,7 @@ impl<'a> Shared<'a> {
                 }),
             };
             stood.push(now);
+            named.push(now_named);
             watch.report(1.0);
             if let (Some(op), Some(after), Some(now)) =
                 (operations.last(), keyframes.last(), stood.last())
@@ -1333,13 +1336,14 @@ impl<'a> Shared<'a> {
                     index: i,
                     op,
                     after,
+                    named: now_named,
                     stood: now,
                 });
             }
             // Made, it is drawn as made: what it showed while worked out goes.
             control.forget_shown(i);
         }
-        Ok((operations, (keyframes, stood, holding.done()), base))
+        Ok((operations, (keyframes, named, stood, holding.done()), base))
     }
 }
 
@@ -1351,22 +1355,21 @@ fn staged<'p>(plan: &'p Plan, setup: &Setup) -> Option<&'p Stages> {
     plan.stages().filter(|_| !setup.group_by_tool)
 }
 
-/// A stage of an operation's work, named `what`: asked of the keep `stages`
-/// gives, by the key `key` picks of them, and made by `make` where the keep
-/// does not hold it; made and kept nowhere where `stages` is none. A make
+/// A stage of an operation's work, named `what`: asked of the keep of
+/// `stages` by the key beside them, and made by `make` where the keep does
+/// not hold it; made and kept nowhere where there are none. A make
 /// the run was stopped in leaves nothing kept, whatever it came to. With
 /// whether it was made here, rather than handed back.
 fn asked<T: crate::keep::Kept>(
-    stages: Option<&Stages>,
+    stages: Option<(&Stages, Key)>,
     what: &'static str,
-    key: impl Fn(&Stages) -> crate::keep::Key,
     watch: &Watch,
     make: impl FnOnce() -> Result<T, RunError>,
 ) -> Result<(Arc<T>, bool), RunError> {
     match stages {
-        Some(stages) => {
+        Some((stages, key)) => {
             let mut made = false;
-            let it = stages.keep.get_or_make(what, key(stages), || {
+            let it = stages.keep.get_or_make(what, key, || {
                 made = true;
                 let it = make()?;
                 if watch.stopped() {
@@ -1381,10 +1384,11 @@ fn asked<T: crate::keep::Kept>(
 }
 
 /// Operation `op` as `kept` from an earlier run, and the material after it,
-/// cut on `machine`. The material it left is put back where the material
-/// before it is what it cut (`as_before`), on the same grid, and the tool is
-/// held as it was; else it is cut again, into `stock`, what the tool meets
-/// read again where the run reads it (`chips`). Kept from a run for another
+/// cut on `machine`, with what that material is called. The material it left
+/// is put back where the material before it, `stock`, is what it cut, being
+/// called the same (`before`), and the tool is held as it was; else it is cut
+/// again, into `stock`, what the tool meets read again where the run reads it
+/// (`chips`). Kept from a run for another
 /// machine that holds the tool otherwise, its moves are as they were, since
 /// it is kept only where the machine cannot change them
 /// ([`machine_shapes`]), and what the rest of the tool meets is read anew as
@@ -1393,9 +1397,9 @@ fn keep(
     job: &Job,
     (op, machine): (&Operation, Option<&Machine>),
     kept: &Kept,
-    (as_before, chips): (bool, bool),
-    stock: &mut Stock,
-) -> Result<(OperationResult, Arc<PackedStock>), RunError> {
+    chips: bool,
+    (stock, before): (&mut Stock, &Key),
+) -> Result<(OperationResult, (Arc<PackedStock>, Key)), RunError> {
     let mut made = kept.result.clone();
     made.made = Made::Kept;
     let (spec, tool) = tool_of(job, op)?;
@@ -1403,45 +1407,43 @@ fn keep(
     // What the tool met is read where this run reads it, whatever the run
     // it was kept from did: kept without it, it is cut again to read it.
     let read_alike = !chips || made.engagement.is_some();
-    let put_back = kept
-        .after
-        .as_ref()
-        .filter(|after| as_before && held_alike && read_alike && after.restore(stock).is_some());
-    let after = match put_back {
-        Some(after) => Arc::clone(after),
-        None if !held_alike => {
-            // Held otherwise, it is kept from a run for another machine, or
-            // for this one with another nose: kept only where the machine
-            // cannot change its moves, as whoever asked for it kept must
-            // have seen to. Kept on the machine it was made for, as most
-            // are, it never comes here, whatever the machine shapes.
-            debug_assert!(
-                !machine_shapes(op),
-                "'{}' is kept from a run for a machine that holds its tool otherwise, and the machine shapes its moves",
-                op.name
-            );
-            // As this run resolves it, which is as the run it was kept from
-            // did: the machine reaches what it resolves to only where it
-            // shapes its moves.
-            let r = op.resolve(spec, job, machine);
-            operation::held_anew((job, &r), (spec, &tool), machine, &mut made, (stock, chips));
-            Arc::new(PackedStock::pack(stock))
-        }
-        None => {
-            // Cut again into other material, it meets other material: what
-            // it meets is read again as it cuts.
-            let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
-            let mut plunges = PlungeWatch::if_watched(spec, &tool);
-            let sim = sim_moves(&made.path);
-            let mut reading = Reading::new(recorder.as_mut(), made.path.moves(), 0)
-                .with_plunges(plunges.as_mut());
-            made.sim = stock.apply_watched(&sim, &tool, &mut reading);
-            made.engagement = recorder.map(|r| Arc::new(r.finish()));
-            made.plunges = plunges.map(|w| Arc::new(w.finish()));
-            Arc::new(PackedStock::pack(stock))
-        }
-    };
-    Ok((made, after))
+    let put_back = kept.between.as_ref().filter(|b| {
+        b.before == *before && held_alike && read_alike && b.after.restore(stock).is_some()
+    });
+    if let Some(b) = put_back {
+        return Ok((made, (Arc::clone(&b.after), b.after_named)));
+    }
+    let after_named = named::cut(before, &made.path, &tool);
+    if held_alike {
+        // Cut again into other material, it meets other material: what
+        // it meets is read again as it cuts.
+        let mut recorder = Recorder::if_read(chips, tool.base(), spec.flutes, stock);
+        let mut plunges = PlungeWatch::if_watched(spec, &tool);
+        let sim = sim_moves(&made.path);
+        let mut reading =
+            Reading::new(recorder.as_mut(), made.path.moves(), 0).with_plunges(plunges.as_mut());
+        made.sim = stock.apply_watched(&sim, &tool, &mut reading);
+        made.engagement = recorder.map(|r| Arc::new(r.finish()));
+        made.plunges = plunges.map(|w| Arc::new(w.finish()));
+    } else {
+        // Held otherwise, it is kept from a run for another machine, or
+        // for this one with another nose: kept only where the machine
+        // cannot change its moves, as whoever asked for it kept must
+        // have seen to. Kept on the machine it was made for, as most
+        // are, it never comes here, whatever the machine shapes.
+        debug_assert!(
+            !machine_shapes(op),
+            "'{}' is kept from a run for a machine that holds its tool otherwise, and the machine shapes its moves",
+            op.name
+        );
+        // As this run resolves it, which is as the run it was kept from
+        // did: the machine reaches what it resolves to only where it
+        // shapes its moves.
+        let r = op.resolve(spec, job, machine);
+        operation::held_anew((job, &r), (spec, &tool), machine, &mut made, (stock, chips));
+    }
+    let after = Arc::new(PackedStock::pack(stock));
+    Ok((made, (after, after_named)))
 }
 
 /// The part as the setup's operations mean to leave it, on the grid: cut

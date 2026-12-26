@@ -237,7 +237,8 @@ on purpose are kept as it does them:
   waiting for the others. That material is not what any key says, so it
   stays outside the key: it is asked of the last run's keys held against
   now's, as before, and nothing such a run cuts over changed material is
-  put in the keep.
+  put in the keep. (Since [0131](0131-a-cut-kept-by-where-the-tool-goes.md)
+  that material has a name, and an operation it was cut into is put back.)
 - A run for one machine of a setup that starts from others keeps what a run
   for another machine linked where the setups it starts from stand for
   that machine, and starts from what they left for it. The key of what a

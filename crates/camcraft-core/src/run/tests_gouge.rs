@@ -167,7 +167,7 @@ fn cut_by_hand(block: Block, (part, top): (TriMesh, f64), path: Toolpath) -> Che
     made.path = Arc::new(path);
     let kept = Plan::Keep(Box::new(Kept {
         result: made,
-        after: None,
+        between: None,
     }));
     checked(&job, part, &[kept])
 }
@@ -412,7 +412,7 @@ fn a_cut_into_a_through_holes_wall_is_a_gouge() {
     made.path = Arc::new(path);
     let kept = Plan::Keep(Box::new(Kept {
         result: made,
-        after: None,
+        between: None,
     }));
     let cut = checked(&job, plate, &[kept]);
     cut.finds_it_at(1);

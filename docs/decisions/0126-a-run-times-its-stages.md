@@ -39,6 +39,8 @@ run's time to be seen, and what is the measure a change is judged by?
    `plan` with `pick`, `passes` (the strategy), `fixtures`, `trim`,
    `order`, `tabs`, `smooth` and `corners`; `wait`, `keep`; `cut` with
    `hold clear`, `grain` and `link and cut`; `pack`, `holding` and `stood`.
+   (`pack` is within `cut` since
+   [0131](0131-a-cut-kept-by-where-the-tool-goes.md).)
    Within `plan/passes`:
    - 3D Spiral: `ground` (`drops`, `surface` with `triangles`, `prisms`,
      `levels` (each level move a piece), `merge` and `cut`; `rings`; `cut`

@@ -281,7 +281,11 @@ Roughly in the order they matter:
    strategy says how each move is fed, not how fast, and the numbers are
    written as its passes are made, so a changed feed keeps an operation's
    own paths; a setup that starts from it keeps its cuts, but where the
-   operation is smoothed or cut by the grain. Not done: reading a setup that
+   operation is smoothed or cut by the grain. Linking, cutting the stock and
+   reading what the tool meets are kept too, by where the tool goes (done,
+   2026-12-25,
+   [decision 0131](docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md)),
+   so a changed feed redoes none of them. Not done: reading a setup that
    starts from another again alone when only what its stock is made of
    changes.
 17. **One tool, described once**

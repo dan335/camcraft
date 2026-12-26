@@ -7,10 +7,10 @@ use camcraft_geom::arc::Arc;
 use glam::{DVec2, DVec3, dvec3};
 
 use super::{Clearance, EntryKind, Linker, Material, Ramp, Surface};
-use crate::path::toolpath::{Hand, Move, MoveKind, MoveRole, starting_at, turns_about_z};
+use crate::path::toolpath::{FeedKind, Hand, Move, MoveKind, MoveRole, starting_at, turns_about_z};
 
 /// How a pass is entered, planned before the height it starts from is known.
-pub(super) enum Way {
+pub(super) enum Way<F> {
     /// Straight down onto its start.
     Plunge,
     /// Straight down onto `top`, then along a vertical arc onto its start.
@@ -41,13 +41,13 @@ pub(super) enum Way {
         /// Where it starts.
         start: DVec3,
         /// Its moves, the last ending where the pass is entered.
-        moves: Vec<Move>,
+        moves: Vec<Move<F>>,
         /// How many of the pass's first moves it replaces.
         skip: usize,
     },
 }
 
-impl Way {
+impl<F> Way<F> {
     /// How many of the pass's first moves it replaces, which are left out.
     pub(super) fn skip(&self) -> usize {
         match self {
@@ -90,23 +90,23 @@ pub(super) struct Helix {
 }
 
 /// A lead along `arc` onto `to`, as the move it is, to be asked of.
-pub(super) fn lead(to: DVec3, arc: Arc) -> Move {
+pub(super) fn lead(to: DVec3, arc: Arc) -> Move<()> {
     Move {
         to,
         kind: MoveKind::Arc(arc),
         role: MoveRole::Lead,
-        feed: Some(1.0),
+        feed: Some(()),
     }
 }
 
 /// A piece of a path: where it starts, and the move from there.
 #[derive(Debug, Clone, Copy)]
-struct Seg {
+struct Seg<F> {
     from: DVec3,
-    m: Move,
+    m: Move<F>,
 }
 
-impl Seg {
+impl<F: FeedKind> Seg<F> {
     /// How far it runs, seen from above.
     fn flat_length(&self) -> f64 {
         self.m.flat_length(self.from)
@@ -141,7 +141,7 @@ impl Seg {
 }
 
 /// The pieces of `moves`, the first starting at `from`.
-fn segs(from: DVec3, moves: &[Move]) -> Vec<Seg> {
+fn segs<F: FeedKind>(from: DVec3, moves: &[Move<F>]) -> Vec<Seg<F>> {
     starting_at(from, moves)
         .map(|(from, m)| Seg { from, m: *m })
         .collect()
@@ -150,7 +150,7 @@ fn segs(from: DVec3, moves: &[Move]) -> Vec<Seg> {
 /// Walk `run` millimetres, seen from above, along `lap`, pieces in the order
 /// walked, round it as often as it takes: the pieces passed, the last cut short
 /// where the walk ends. `None` for a lap with no length.
-fn walk(lap: &[Seg], run: f64) -> Option<Vec<Seg>> {
+fn walk<F: FeedKind>(lap: &[Seg<F>], run: f64) -> Option<Vec<Seg<F>>> {
     // Measured once, however many times round it goes.
     let lengths: Vec<f64> = lap.iter().map(Seg::flat_length).collect();
     let total: f64 = lengths.iter().sum();
@@ -178,14 +178,14 @@ fn walk(lap: &[Seg], run: f64) -> Option<Vec<Seg>> {
     None
 }
 
-impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
+impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> {
     /// How `pass`, starting at `to`, is entered: down a helix or a ramp, where
     /// it is ramped into and one fits; otherwise straight down onto its
     /// vertical lead, where it has one that fits, or onto it. A helix climbs
     /// as the pass does, as `hand`, the side the pass was told its material
     /// is on, says, or where it was not told, as its operation does
     /// ([`LinkParams::helix_ccw`](super::LinkParams::helix_ccw)).
-    pub(super) fn entry(&mut self, to: DVec3, pass: &[Move], hand: Option<Hand>) -> Way {
+    pub(super) fn entry(&mut self, to: DVec3, pass: &[Move<F>], hand: Option<Hand>) -> Way<F> {
         let lead = self.lead_into(to, pass);
         let plain = || match lead {
             Some((top, arc)) => Way::Lead { top, arc },
@@ -209,7 +209,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// lead's top, where a ramp starts, or where its helix starts, from no
     /// higher than `from_z`, if given; where the helix would end, if there is
     /// none.
-    pub(super) fn start_of(&self, way: &Way, to: DVec3, from_z: Option<f64>) -> DVec3 {
+    pub(super) fn start_of(&self, way: &Way<F>, to: DVec3, from_z: Option<f64>) -> DVec3 {
         match way {
             Way::Plunge => to,
             Way::Lead { top, .. } => *top,
@@ -232,7 +232,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// part, above the floor, and, unless it may go down through material,
     /// not in any. Where
     /// it starts, and the arc.
-    fn lead_into(&mut self, to: DVec3, pass: &[Move]) -> Option<(DVec3, Arc)> {
+    fn lead_into(&mut self, to: DVec3, pass: &[Move<F>]) -> Option<(DVec3, Arc)> {
         let t = pass.first().and_then(|m| m.tangent_at(to, 0.0))?;
         let radius = self.p.lead_radius;
         let upright = lead_in(to, t, radius);
@@ -259,11 +259,11 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     fn helix_into(
         &self,
         to: DVec3,
-        pass: &[Move],
+        pass: &[Move<F>],
         lead: Option<(DVec3, Arc)>,
-        ramp: Ramp,
+        ramp: Ramp<F>,
         ccw: bool,
-    ) -> Option<Way> {
+    ) -> Option<Way<F>> {
         let end = lead.map_or(to, |(top, _)| top);
         // The ring where it starts: its first cut, after any lead. The waste is
         // on the side the helix turns towards, as the cut climbs, so a helix
@@ -300,7 +300,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
 
     /// Down along `pass`, from `to`, at the ramp: `None` where it does not
     /// start in material or is too short to ramp along.
-    fn ramp_into(&self, to: DVec3, pass: &[Move], ramp: Ramp) -> Option<Way> {
+    fn ramp_into(&self, to: DVec3, pass: &[Move<F>], ramp: Ramp<F>) -> Option<Way<F>> {
         // A ring with leads is ramped into along the ring itself, from
         // its start, and entered there without its lead.
         let lead_in = pass.iter().take_while(|m| m.role == MoveRole::Lead).count();
@@ -343,7 +343,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         // And the whole circle at its lowest kept out of the part, as the
         // check of the program asks it: two half turns about its axis.
         let start = (centre + DVec2::X * radius).extend(end.z);
-        let half = |to: DVec3| Move {
+        let half = |to: DVec3| Move::<()> {
             to,
             kind: MoveKind::Arc(Arc {
                 centre: centre.extend(end.z),
@@ -351,7 +351,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
                 sweep: PI,
             }),
             role: MoveRole::Ramp,
-            feed: Some(1.0),
+            feed: Some(()),
         };
         let across = (centre - DVec2::X * radius).extend(end.z);
         looks
@@ -446,7 +446,12 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// going down no faster than the ramp's feed down its slope, where a plunge
     /// goes straight in at the plunge feed: too short only where it is next to
     /// nothing, or the ramp would go along it more than [`MAX_RAMP_LEGS`] times.
-    fn ramp_down(&self, to: DVec3, pass: &[Seg], ramp: Ramp) -> Option<(DVec3, Vec<Move>)> {
+    fn ramp_down(
+        &self,
+        to: DVec3,
+        pass: &[Seg<F>],
+        ramp: Ramp<F>,
+    ) -> Option<(DVec3, Vec<Move<F>>)> {
         let length: f64 = pass.iter().map(Seg::flat_length).sum();
         let end = pass.last()?.m.to;
         let closed = end.truncate().distance(to.truncate()) < 1e-6;
@@ -484,7 +489,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         }
         // Walk away from the start: back round a closed pass, out along an open
         // one and back.
-        let lap: Vec<Seg> = if closed {
+        let lap: Vec<Seg<F>> = if closed {
             pass.iter().rev().map(Seg::reversed).collect()
         } else {
             pass.iter()
@@ -495,7 +500,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         let walked = walk(&lap, run)?;
         // Then down it, towards the start: never below the pass itself, so it
         // rides over anything the pass rises over, such as a tab.
-        let pieces: Vec<Seg> = walked.iter().rev().map(Seg::reversed).collect();
+        let pieces: Vec<Seg<F>> = walked.iter().rev().map(Seg::reversed).collect();
         let first = pieces.first()?;
         let start = dvec3(first.from.x, first.from.y, high.max(first.from.z));
         let mut left = run;

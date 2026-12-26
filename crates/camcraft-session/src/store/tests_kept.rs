@@ -58,11 +58,13 @@ fn machine(job: &Job) -> Option<&str> {
     job.machines.contains_key(FED_ON).then_some(FED_ON)
 }
 
-/// Setup 0 of `job` run for its machine with `models`, as `plans` say, its
-/// material on a coarser grid, on which a run costs a fraction: but for the
-/// circular pocket's, whose feed against the grain moves nothing on it.
+/// Setup 0 of `job` run for its machine with `models`, as `plans` say, what
+/// the tool meets read, its material on a coarser grid, on which a run costs
+/// a fraction: but for the circular pocket's, whose feed against the grain
+/// moves nothing on it.
 fn run(job: &Job, models: &Models<'_>, plans: &[Plan]) -> Ran {
     let control = camcraft_core::control::Control::new(job.setups[0].operations.len());
+    control.read_chips();
     if job.setups[0].operations[0].strategy.name() != "circular" {
         control.simulate_coarsely();
     }
@@ -91,12 +93,8 @@ fn programs(ran: &Ran) -> Vec<String> {
 }
 
 /// Setup 0 of `job` run as `store` plans it, and kept in it: what the first
-/// operation's plan was, how it came to be, and the programs.
-fn kept(
-    store: &mut SetupStore,
-    job: &Job,
-    models: &Models<'_>,
-) -> (&'static str, Made, Vec<String>) {
+/// operation's plan was, how it came to be, and the run.
+fn kept(store: &mut SetupStore, job: &Job, models: &Models<'_>) -> (&'static str, Made, Ran) {
     let now = |m: Option<&str>| stage::keys(job, 0, m, models, &[]).map(Arc::new);
     let plans = store.plans(job.setups[0].operations.len(), machine(job), None, &now);
     let ran = run(job, models, &plans);
@@ -104,12 +102,12 @@ fn kept(
     let plan = match plans.first() {
         Some(Plan::Generate) => "generate",
         Some(Plan::Make(_)) => "make",
-        Some(Plan::Relink(_)) => "relink",
+        Some(Plan::Relink(..)) => "relink",
         Some(Plan::Keep(_)) => "keep",
         Some(Plan::Skip) => "skip",
         None => "none",
     };
-    (plan, ran.result.operations[0].made, programs(&ran))
+    (plan, ran.result.operations[0].made, ran)
 }
 
 /// How often the keep was asked for an operation's target, its paths and its
@@ -121,6 +119,13 @@ type Asked = ([u64; 3], [u64; 3]);
 fn asked(keep: &camcraft_core::keep::Keep) -> Asked {
     let counts = ["target", "paths", "passes"].map(|what| keep.counts(what));
     (counts.map(|c| c.made), counts.map(|c| c.kept))
+}
+
+/// How often `keep` was asked for an operation linked and cut (decision
+/// 0131): how often it was made, and how often handed back.
+fn cuts(keep: &camcraft_core::keep::Keep) -> (u64, u64) {
+    let counts = keep.counts("cut");
+    (counts.made, counts.kept)
 }
 
 /// What was asked between `before` and `after`.
@@ -225,6 +230,43 @@ fn same(made: &[String], fresh: &[String], what: &str) {
     }
 }
 
+/// `made` and `fresh`, runs of one job, are the same in all that is read of
+/// them, `what` saying which: the programs, what each operation reports, warns
+/// of and met, the stock after each and what it is called, and the checks.
+/// Only how each came to be is left out.
+fn same_run(made: &Ran, fresh: &Ran, what: &str) {
+    same(&programs(made), &programs(fresh), what);
+    let (a, b) = (&made.result, &fresh.result);
+    for (x, y) in a.operations.iter().zip(&b.operations) {
+        let who = format!("{what}: {}", y.name);
+        assert_eq!(x.path, y.path, "{who}'s passes");
+        assert!(y.engagement.is_some(), "{who}: nothing read");
+        assert!(x.engagement == y.engagement, "{who}: what the tool met");
+        assert_eq!(x.plunges, y.plunges, "{who}: its plunges");
+        let read = |op: &camcraft_core::run::OperationResult| {
+            let mut op = op.clone();
+            op.path = Arc::default();
+            op.planned = None;
+            op.engagement = None;
+            op.made = Made::Generated;
+            format!("{op:?}")
+        };
+        assert_eq!(read(x), read(y), "{who}: its report");
+    }
+    assert!(
+        a.keyframes == b.keyframes,
+        "{what}: the stock after each operation"
+    );
+    assert_eq!(a.named, b.named, "{what}: what the stock is called");
+    assert_eq!(a.verify, b.verify, "{what}: verified");
+    assert_eq!(made.warnings, fresh.warnings, "{what}: warnings");
+    assert_eq!(
+        format!("{:?} {:?}", made.checks, made.cards),
+        format!("{:?} {:?}", fresh.checks, fresh.cards),
+        "{what}: its checks and scorecards"
+    );
+}
+
 /// The test of strategy `strategy`: every run the bits of one made afresh,
 /// and planned, made and handed back as [`reaches`] says; changed back,
 /// every run keeps the operation as linked and makes nothing. All that is
@@ -233,7 +275,7 @@ fn holds(strategy: &str) {
     let (on, job) = case(strategy);
     let model = model_of(on.body());
     let models: Models<'_> = [(on.model(), &model)].into_iter().collect();
-    let afresh = programs(&run(&job, &models, &[]));
+    let afresh = run(&job, &models, &[]);
     let mut store = SetupStore::new(Arc::default());
     let keep = Arc::clone(store.kept_in());
     let (plan, made, base) = kept(&mut store, &job, &models);
@@ -242,7 +284,7 @@ fn holds(strategy: &str) {
         Reaches::Paths.expected(),
         "{strategy} as it is"
     );
-    same(&base, &afresh, &format!("{strategy} as it is"));
+    same_run(&base, &afresh, &format!("{strategy} as it is"));
     let mut all = job.clone();
     let mut changes: Vec<(&str, Job)> = Vec::new();
     for (name, set) in LATER {
@@ -260,9 +302,9 @@ fn holds(strategy: &str) {
         let before = asked(&keep);
         let (plan, how, made) = kept(&mut store, &changed, &models);
         let got = (plan, how, between(before, asked(&keep)));
-        same(
+        same_run(
             &made,
-            &programs(&run(&changed, &models, &[])),
+            &run(&changed, &models, &[]),
             &format!("{strategy} with {name}"),
         );
         let reaches = reaches(strategy, name);
@@ -274,7 +316,7 @@ fn holds(strategy: &str) {
         }
         let before = asked(&keep);
         let (plan, how, made) = kept(&mut store, &job, &models);
-        same(
+        same_run(
             &made,
             &afresh,
             &format!("{strategy} with {name} changed back"),

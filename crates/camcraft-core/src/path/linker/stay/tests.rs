@@ -671,6 +671,7 @@ fn a_half_turn_is_tangent_to_both_passes() {
 fn a_steep_fall_is_counted_across_the_way_and_into_the_pass() {
     let from = dvec3(0.0, 0.0, 1.0);
     let down = [dvec3(0.01, 0.0, 0.7)];
+    let falls_steeply = falls_steeply::<f64>;
     assert!(!falls_steeply(0.0, from, &down, &[], 0.5));
     assert!(falls_steeply(0.3, from, &down, &[], 0.5));
     let gentle = [dvec3(5.0, 0.0, 1.0), dvec3(5.01, 0.0, 0.7)];

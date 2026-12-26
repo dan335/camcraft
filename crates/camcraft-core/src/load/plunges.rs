@@ -21,7 +21,7 @@ use super::engagement::IN_MATERIAL;
 use crate::cutter::allowance::EffectiveTool;
 use crate::cutter::tool::ToolProfile;
 use crate::job::ToolSpec;
-use crate::path::toolpath::{Move, MoveRole, PLUNGE_RATIO, steep};
+use crate::path::toolpath::{FeedKind, Move, MoveRole, PLUNGE_RATIO, steep};
 
 /// How much of the tool's end, across, is read for material under its
 /// middle: the inner half of its diameter. A tool that does not cut at its
@@ -54,6 +54,13 @@ pub struct Plunges {
     pub into: Vec<Plunged>,
 }
 
+impl Plunges {
+    /// About how many bytes it holds, itself and all it owns.
+    pub(crate) fn bytes(&self) -> usize {
+        size_of::<Self>() + self.into.len() * size_of::<Plunged>()
+    }
+}
+
 /// What reads, as a run cuts an operation's path, which of its moves go
 /// straight down into material ([`Plunges`]).
 #[derive(Debug, Clone)]
@@ -68,7 +75,7 @@ pub struct PlungeWatch {
 
 /// Where move `i` of `moves` starts, and the move, where it goes straight down
 /// other than at a rapid.
-fn straight_down(moves: &[Move], i: usize) -> Option<(DVec3, &Move)> {
+fn straight_down<F: FeedKind>(moves: &[Move<F>], i: usize) -> Option<(DVec3, &Move<F>)> {
     let (m, from) = (moves.get(i)?, moves.get(i.checked_sub(1)?)?.to);
     (m.role != MoveRole::Rapid && steep(from.z - m.to.z, m.flat_length(from), PLUNGE_RATIO))
         .then_some((from, m))
@@ -88,14 +95,20 @@ impl PlungeWatch {
 
     /// Whether it looks at the stock before move `i` of `moves`: only where
     /// it goes straight down.
-    pub(crate) fn looks(&self, moves: &[Move], i: usize) -> bool {
+    pub(crate) fn looks<F: FeedKind>(&self, moves: &[Move<F>], i: usize) -> bool {
         straight_down(moves, i).is_some()
     }
 
     /// Move `i` of `moves`, the first of them move `first` of the path, read
     /// against `stock` as it stands before the move cuts, where it goes
     /// straight down.
-    pub(crate) fn read(&mut self, stock: &Stock, moves: &[Move], first: usize, i: usize) {
+    pub(crate) fn read<F: FeedKind>(
+        &mut self,
+        stock: &Stock,
+        moves: &[Move<F>],
+        first: usize,
+        i: usize,
+    ) {
         let Some((from, m)) = straight_down(moves, i) else {
             return;
         };

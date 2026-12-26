@@ -6,7 +6,7 @@ use glam::DVec2;
 
 use crate::is_positive;
 use crate::must::{AT_LEAST_ZERO, POSITIVE};
-use crate::path::toolpath::ToolpathError;
+use crate::path::toolpath::{FeedKind, ToolpathError};
 
 /// When a link is made without lifting clear.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,20 +50,21 @@ pub enum EntryKind {
 
 /// Ramping into material along the pass about to be cut.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Ramp {
+pub struct Ramp<F = f64> {
     /// How steeply the ramp descends, in radians from level.
     pub angle: f64,
-    /// Feed rate along it, in mm/min.
-    pub feed: f64,
+    /// Feed rate along it, in mm/min once it is written.
+    pub feed: F,
 }
 
-/// How to resolve a link.
+/// How to resolve a link, its feeds said as `F`: in mm/min, or as marks that
+/// are written as numbers after ([`Fed`](crate::path::fed::Fed)).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LinkParams {
+pub struct LinkParams<F = f64> {
     /// Feed rate for coming up out of a cut, in mm/min.
-    pub retract_feed: f64,
+    pub retract_feed: F,
     /// Feed rate for descending into material, in mm/min.
-    pub plunge_feed: f64,
+    pub plunge_feed: F,
     /// Tool radius, passed to the clearance source.
     pub tool_radius: f64,
     /// How far above the material the tool stops rapiding down and feeds, and up
@@ -79,7 +80,7 @@ pub struct LinkParams {
     /// lead-in and lead-out are each on or off.
     pub lead_out_radius: Option<f64>,
     /// Ramping into material, where a pass starts in it; `None` plunges.
-    pub ramp: Option<Ramp>,
+    pub ramp: Option<Ramp<F>>,
     /// How a pass that starts in material is entered, with a ramp.
     pub entry: EntryKind,
     /// The radius of a helical entry, as the tool's centre goes, in millimetres.
@@ -126,10 +127,10 @@ pub struct LinkParams {
     pub floor: Option<f64>,
 }
 
-impl LinkParams {
+impl<F: FeedKind> LinkParams<F> {
     /// Lift clear for every link and plunge straight in: nothing but the feeds and
     /// the tool, the rest at its plainest.
-    pub fn plain(retract_feed: f64, plunge_feed: f64, tool_radius: f64) -> Self {
+    pub fn plain(retract_feed: F, plunge_feed: F, tool_radius: f64) -> Self {
         Self {
             retract_feed,
             plunge_feed,
@@ -163,9 +164,9 @@ impl LinkParams {
 
     /// Refused where a parameter is outside its usable range, the first that
     /// is.
-    pub(super) fn validate(&self) -> Result<(), LinkError> {
-        positive("retract_feed", self.retract_feed)?;
-        positive("plunge_feed", self.plunge_feed)?;
+    pub(crate) fn validate(&self) -> Result<(), LinkError> {
+        feedable("retract_feed", self.retract_feed)?;
+        feedable("plunge_feed", self.plunge_feed)?;
         positive("tool_radius", self.tool_radius)?;
         positive("tolerance", self.tolerance)?;
         positive("max_cut_step", self.max_cut_step)?;
@@ -183,7 +184,7 @@ impl LinkParams {
             }
         }
         if let Some(r) = self.ramp {
-            positive("ramp feed", r.feed)?;
+            feedable("ramp feed", r.feed)?;
             if !(r.angle > 0.0 && r.angle < FRAC_PI_2) {
                 return Err(LinkError::BadParameter {
                     name: "ramp angle",
@@ -206,6 +207,17 @@ fn positive(name: &'static str, value: f64) -> Result<(), LinkError> {
             must: POSITIVE,
             value,
         })
+}
+
+/// `feed`, for the parameter called `name`, if a move can be fed at it.
+fn feedable<F: FeedKind>(name: &'static str, feed: F) -> Result<(), LinkError> {
+    feed.refused().map_or(Ok(()), |value| {
+        Err(LinkError::BadParameter {
+            name,
+            must: POSITIVE,
+            value,
+        })
+    })
 }
 
 /// Linking could not proceed.

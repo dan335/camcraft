@@ -170,7 +170,9 @@ pub enum Plan {
     /// operation, its tool and the part were then, they are now; and, for a
     /// strategy that clears what the operations before it left
     /// ([`Uses::rest`](crate::job::Uses::rest)), those operations too.
-    Relink(Arc<Planned>),
+    ///
+    /// With the keep its cut is asked of, where one is given ([`Stages`]).
+    Relink(Arc<Planned>, Option<Stages>),
     /// Keep what an earlier run made of it, unchanged since.
     Keep(Box<Kept>),
     /// Leave it out.
@@ -183,10 +185,11 @@ impl Plan {
         matches!(self, Plan::Generate | Plan::Make(_))
     }
 
-    /// The keys its stages are kept by, where it gives them.
+    /// The keep its stages are kept in and their keys, where it gives them.
     pub fn stages(&self) -> Option<&Stages> {
         match self {
             Plan::Make(stages) => Some(stages),
+            Plan::Relink(_, stages) => stages.as_ref(),
             _ => None,
         }
     }
@@ -195,9 +198,12 @@ impl Plan {
 /// Where the stages of an operation's work are kept, and the key of each
 /// ([decision 0127]): what it cuts, its strategy's own paths, and its passes
 /// ready to link. Each key is written from everything its stage is made
-/// from, by whoever plans the run; the run only asks.
+/// from, by whoever plans the run; the run only asks. The last stage, its
+/// passes linked and cut into the stock, is kept there too, by a key the run
+/// writes itself, from where the tool goes ([decision 0131]).
 ///
 /// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+/// [decision 0131]: ../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 #[derive(Debug, Clone)]
 pub struct Stages {
     /// What keeps them, and what the setup's world keeps its answers in.
@@ -218,10 +224,21 @@ pub struct Stages {
 pub struct Kept {
     /// What it made of it.
     pub result: OperationResult,
-    /// The material as it left it, where it is known: put back as it was
-    /// rather than cut again, where everything before it is kept too and the
-    /// material is on the same grid.
-    pub after: Option<Arc<PackedStock>>,
+    /// The material it was cut into and what it left of it, where they are
+    /// known ([`SetupResult::between`]): put back as it left it rather than
+    /// cut again, where the material before it is the same.
+    pub between: Option<Between>,
+}
+
+/// The material before an operation, by what it is called, and after it.
+#[derive(Debug, Clone)]
+pub struct Between {
+    /// What the material it was cut into is called ([`SetupResult::named`]).
+    pub before: Key,
+    /// What the material it left is called.
+    pub after_named: Key,
+    /// The material it left.
+    pub after: Arc<PackedStock>,
 }
 
 impl crate::keep::Kept for Kept {
@@ -231,7 +248,7 @@ impl crate::keep::Kept for Kept {
     fn bytes(&self) -> usize {
         std::mem::size_of::<Self>()
             + self.result.path.len() * std::mem::size_of::<crate::path::toolpath::Move>()
-            + self.after.as_ref().map_or(0, |after| after.bytes())
+            + self.between.as_ref().map_or(0, |b| b.after.bytes())
     }
 }
 
@@ -500,6 +517,13 @@ pub struct SetupResult {
     /// starts from, packed (a full sheet's raw heights are hundreds of megabytes,
     /// and machined material packs small) and shared with it rather than copied.
     pub keyframes: Vec<Arc<PackedStock>>,
+    /// What the material at each keyframe is called, one for each: a key of
+    /// what made it, the blocks or the setups it started from and each path
+    /// cut into it with its tool ([decision 0131]). Two materials of one
+    /// name are the same bit for bit.
+    ///
+    /// [decision 0131]: ../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
+    pub named: Vec<Key>,
     /// How many threads the run worked on: every operation's work was found,
     /// from inside it, to be on them.
     pub threads: usize,
@@ -548,6 +572,8 @@ pub struct Left {
     /// The material when its last operation was done: its last keyframe,
     /// shared, not copied.
     pub material: Arc<PackedStock>,
+    /// What it is called ([`SetupResult::named`]).
+    pub named: Key,
 }
 
 /// What stood of a setup's stock at one of its keyframes (decision 0108):
@@ -669,6 +695,18 @@ impl SetupResult {
                 .last()
                 .map_or_else(|| self.standing.clone(), |s| s.blocks.clone()),
             material: Arc::clone(self.keyframes.last()?),
+            named: *self.named.get(self.keyframes.len().checked_sub(1)?)?,
+        })
+    }
+
+    /// The material before and after its operation `place`, by its place
+    /// among [`SetupResult::operations`]: for a later run to keep it with
+    /// ([`Kept`]). `None` where it has no such operation.
+    pub fn between(&self, place: usize) -> Option<Between> {
+        Some(Between {
+            before: *self.named.get(place)?,
+            after_named: *self.named.get(place + 1)?,
+            after: Arc::clone(self.keyframes.get(place + 1)?),
         })
     }
 
@@ -739,6 +777,8 @@ pub enum Progress<'a> {
         op: &'a OperationResult,
         /// The material after it.
         after: &'a Arc<PackedStock>,
+        /// What that stock is called ([`SetupResult::named`]).
+        named: Key,
         /// What stood of the stock after it.
         stood: &'a Stood,
     },

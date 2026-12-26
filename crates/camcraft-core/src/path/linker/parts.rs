@@ -9,6 +9,7 @@ use camcraft_geom::mesh::distance_to_segment;
 use glam::{DVec2, DVec3};
 
 use super::Clearance;
+use crate::path::toolpath::{FeedKind, Move};
 
 /// The separate parts of a setup: the connected pieces of its part's shadow
 /// from above. Copies of a model on a sheet, two models side by side, or one
@@ -121,7 +122,7 @@ impl<C: Clearance> Clearance for BetweenParts<'_, C> {
         self.inner.keeps_clear(from, way)
     }
 
-    fn keeps_off(&self, from: DVec3, moves: &[crate::path::toolpath::Move]) -> bool {
+    fn keeps_off<F: FeedKind>(&self, from: DVec3, moves: &[Move<F>]) -> bool {
         self.inner.keeps_off(from, moves)
     }
 

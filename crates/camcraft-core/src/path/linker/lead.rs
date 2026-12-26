@@ -16,6 +16,7 @@ use camcraft_geom::arc::Arc;
 use glam::DVec3;
 
 use super::{Clearance, Linker, Material, Surface};
+use crate::path::toolpath::FeedKind;
 
 /// What a lead off the part came to ([`Linker::lead_off_the_part`]).
 pub(super) enum OffThePart {
@@ -41,7 +42,7 @@ impl OffThePart {
     }
 }
 
-impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
+impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> {
     /// The lead of `radius` off the part at `p`, for a pass running along
     /// `t` there: out of the pass where it ends at `p`, or, `onto` it, into
     /// the pass where it starts at `p`. `upright` is where the vertical lead

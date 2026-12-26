@@ -336,7 +336,7 @@ pub(super) fn group<'a, 'p>(
                         }
                         None => Reach::Anywhere,
                     },
-                    (None, Plan::Relink(planned)) => match radius(shared.job, op) {
+                    (None, Plan::Relink(planned, _)) => match radius(shared.job, op) {
                         Some(r) => passes_reach(&grid, planned.passes(), top, r),
                         None => Reach::Anywhere,
                     },

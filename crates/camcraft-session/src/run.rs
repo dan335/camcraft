@@ -341,13 +341,18 @@ pub fn run_setup_from(
             Progress::Stage(stage) => underway(Underway::Stage(stage)),
             Progress::Begun(begun) => so_far = Some(begun.clone()),
             Progress::Made {
-                op, after, stood, ..
+                op,
+                after,
+                named,
+                stood,
+                ..
             } => {
                 let Some(result) = so_far.as_mut() else {
                     return;
                 };
                 result.operations.push(op.clone());
                 result.keyframes.push(std::sync::Arc::clone(after));
+                result.named.push(named);
                 result.stood.push(stood.clone());
                 let mut warnings = result.warnings(camcraft_core::say::Lengths(job.unit));
                 warnings.extend(model_warnings.iter().cloned());

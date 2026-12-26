@@ -1580,7 +1580,7 @@ fn the_grain_turned_lays_a_grain_finish_again() {
     let plans = doc.plans(0, None);
     assert!(matches!(plans[0], Plan::Keep(_)), "the roughing kept");
     assert!(
-        !matches!(plans[1], Plan::Keep(_) | Plan::Relink(_)),
+        !matches!(plans[1], Plan::Keep(_) | Plan::Relink(..)),
         "the grain finish laid again: {:?}",
         plans[1]
     );
@@ -1647,7 +1647,7 @@ fn one_operation_is_generated_alone() {
             .map(|p| match p {
                 Plan::Generate => "generate",
                 Plan::Make(_) => "make",
-                Plan::Relink(_) => "relink",
+                Plan::Relink(..) => "relink",
                 Plan::Keep(_) => "keep",
                 Plan::Skip => "skip",
             })
@@ -1668,7 +1668,7 @@ fn one_operation_is_generated_alone() {
     assert!(
         doc.plans(0, None)
             .iter()
-            .all(|p| matches!(p, Plan::Keep(k) if k.after.is_some()))
+            .all(|p| matches!(p, Plan::Keep(k) if k.between.is_some()))
     );
 
     doc.job.setups[0].operations[0].passes.feed += 100.0;
@@ -2674,6 +2674,7 @@ fn what_a_run_has_made_so_far_shows_at_once() {
     let mut first = ran.clone();
     first.result.operations.truncate(1);
     first.result.keyframes.truncate(2);
+    first.result.named.truncate(2);
     first.finished = false;
     let scene = Scene::build(
         &doc.job,

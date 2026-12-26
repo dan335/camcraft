@@ -143,8 +143,9 @@ Each operation's own stages are `plan` (working out its passes) with
 long the run waited for passes worked out at once with the operations before
 it, which overlaps `plan`); `keep` (an operation kept from an earlier run);
 `cut` (linked over the stock and cut into it) with `cut/hold clear`,
-`cut/grain` and `cut/link and cut`; `pack` (the stock after it, kept),
-`holding` and `stood`. Its strategy's own stages are within `plan/passes`:
+`cut/grain`, `cut/link and cut` and `cut/pack` (the stock after it, kept),
+the last two missing where they were kept from an earlier run; `holding` and
+`stood`. Its strategy's own stages are within `plan/passes`:
 Adaptive, 3D Spiral, Scallop, Parallel, Pocket Clearing and Contour name
 theirs, and the decision lists them.
 
@@ -786,7 +787,7 @@ in them.
               {"stage": "cut/hold clear", "wall_s": 4e-07, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "cut/grain", "wall_s": 1e-07, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "cut/link and cut", "wall_s": 5.5227269, "count": 1, "thread_s": null, "pieces": 0},
-              {"stage": "pack", "wall_s": 0.0030929, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/pack", "wall_s": 0.0030929, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "holding", "wall_s": 0.0201557, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "stood", "wall_s": 0.0017173, "count": 1, "thread_s": null, "pieces": 0}
             ]
@@ -813,7 +814,7 @@ in them.
               {"stage": "cut/hold clear", "wall_s": 0.0602657, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "cut/grain", "wall_s": 4e-07, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "cut/link and cut", "wall_s": 0.7833079, "count": 1, "thread_s": null, "pieces": 0},
-              {"stage": "pack", "wall_s": 0.0034228, "count": 1, "thread_s": null, "pieces": 0},
+              {"stage": "cut/pack", "wall_s": 0.0034228, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "holding", "wall_s": 0.0179976, "count": 1, "thread_s": null, "pieces": 0},
               {"stage": "stood", "wall_s": 0.0017642, "count": 1, "thread_s": null, "pieces": 0}
             ]

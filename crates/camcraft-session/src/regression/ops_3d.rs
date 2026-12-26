@@ -151,7 +151,7 @@ fn roughed(job: &Job) -> Kept {
         let ran = run(&prefix);
         let kept = Kept {
             result: ran.result.operations[0].clone(),
-            after: ran.result.keyframes.get(1).cloned(),
+            between: ran.result.between(0),
         };
         (prefix.clone(), kept)
     });
@@ -167,7 +167,7 @@ fn roughed(job: &Job) -> Kept {
 fn holds(job: &Job, recorded: &Recorded) -> Ran {
     let loaded = load_models(job, here(), &[0]).unwrap();
     let kept = roughed(job);
-    let after = kept.after.clone();
+    let after = kept.between.as_ref().map(|b| Arc::clone(&b.after));
     let plans = [Plan::Keep(Box::new(kept)), Plan::Generate];
     let ran = run_setup_planned(job, 0, &models_of(&loaded), &plans, &mut |_| {}).unwrap();
     // The material the roughing left, put back as it was, not cut again.

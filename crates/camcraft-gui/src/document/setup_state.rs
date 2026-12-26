@@ -682,6 +682,7 @@ impl SetupState {
         let result = &mut ran.ran.result;
         result.operations.truncate(kept);
         result.keyframes.truncate(kept + 1);
+        result.named.truncate(kept + 1);
         keep_first(&mut ran.scene, kept);
         ran.marks = marks(&ran.ran, &ran.scene);
         ran.scene_key = next_key();

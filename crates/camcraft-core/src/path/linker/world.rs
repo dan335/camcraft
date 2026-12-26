@@ -4,7 +4,7 @@ use camcraft_geom::heightmap::HeightMap;
 use glam::{DVec2, DVec3};
 
 use super::clearance::highest_under;
-use crate::path::toolpath::Move;
+use crate::path::toolpath::{FeedKind, Move};
 
 /// The material an operation cuts, as it stands while its moves are linked.
 pub trait Material {
@@ -26,7 +26,8 @@ pub trait Material {
 
     /// Cut `moves` into the material. The first is where the tool already is:
     /// the last move of the previous call, or the program's start.
-    fn cut(&mut self, moves: &[Move]);
+    /// How they are fed is not its to read.
+    fn cut<F: FeedKind>(&mut self, moves: &[Move<F>]);
 }
 
 /// No material anywhere: every entry is into air.
@@ -38,7 +39,7 @@ impl Material for Air {
         None
     }
 
-    fn cut(&mut self, _moves: &[Move]) {}
+    fn cut<F: FeedKind>(&mut self, _moves: &[Move<F>]) {}
 }
 
 /// Material that stays as a height field says, whatever is cut: for tests.
@@ -50,7 +51,7 @@ impl Material for Unchanging {
         highest_under(&self.0, from, to, radius).top
     }
 
-    fn cut(&mut self, _moves: &[Move]) {}
+    fn cut<F: FeedKind>(&mut self, _moves: &[Move<F>]) {}
 }
 
 /// The part, as the tool meets it: where its tip rests without gouging.
@@ -96,7 +97,7 @@ pub trait Surface {
     /// the part to the tolerance: the question the check of the program asks
     /// of every move ([`crate::cutter::keep_out`]). `None` where the surface
     /// cannot tell, being a stand-in for the part and not the part itself.
-    fn keeps_out(&self, _from: DVec3, _m: &Move) -> Option<bool> {
+    fn keeps_out<F: FeedKind>(&self, _from: DVec3, _m: &Move<F>) -> Option<bool> {
         None
     }
 }

@@ -121,7 +121,7 @@ fn a_run_reports_how_deep_a_cutting_move_plunges() {
         pass.feed_to(DVec3::new(x, -14.0, z), role, 1000.0).unwrap();
     }
     let made = dome_run().operations[0].planned.clone().unwrap();
-    let plans = [Plan::Relink(Arc::new(made.with_passes(pass)))];
+    let plans = [Plan::Relink(Arc::new(made.with_passes(pass)), None)];
     let body = Body::derived(dome());
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();

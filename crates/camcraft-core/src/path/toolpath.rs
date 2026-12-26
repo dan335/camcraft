@@ -39,6 +39,7 @@ pub use camcraft_geom::arc::Arc;
 use glam::DVec3;
 
 use crate::is_positive;
+use crate::keep::Writer;
 
 mod pass;
 
@@ -190,7 +191,7 @@ pub enum MoveKind {
 /// What a path's moves say their feed as: a number in mm/min, as every path
 /// but a strategy's own has it, or, there, how it is worked out
 /// ([`Rate`](super::rate::Rate)).
-pub trait FeedKind: Copy + PartialEq + std::fmt::Debug {
+pub trait FeedKind: Copy + PartialEq + std::fmt::Debug + Send + Sync {
     /// The feed in mm/min that no move can be fed at, where it is one: zero,
     /// negative, or not finite.
     fn refused(self) -> Option<f64>;
@@ -199,6 +200,14 @@ pub trait FeedKind: Copy + PartialEq + std::fmt::Debug {
 impl FeedKind for f64 {
     fn refused(self) -> Option<f64> {
         (!is_positive(self)).then_some(self)
+    }
+}
+
+/// No feed at all: a move only asked about, whether it would keep clear, which
+/// is never made as it is.
+impl FeedKind for () {
+    fn refused(self) -> Option<f64> {
+        None
     }
 }
 
@@ -363,16 +372,17 @@ impl<F: FeedKind> Toolpath<F> {
     }
 
     /// The same path with each move's feed said as `feed` says it of the
-    /// move and where it starts, the first as if from where it ends: nowhere
-    /// else is it changed.
+    /// move, by its place in the path, and where it starts, the first as if
+    /// from where it ends: nowhere else is it changed.
     pub(super) fn fed_as<G: FeedKind>(
         &self,
-        mut feed: impl FnMut(F, (DVec3, DVec3)) -> G,
+        mut feed: impl FnMut(usize, F, (DVec3, DVec3)) -> G,
     ) -> Result<Toolpath<G>, ToolpathError> {
         let start = self.moves.first().map_or(DVec3::ZERO, |m| m.to);
         let moves = starting_at(start, &self.moves)
-            .map(|(from, m)| {
-                let feed = m.feed.map(|f| feed(f, (from, m.to)));
+            .enumerate()
+            .map(|(i, (from, m))| {
+                let feed = m.feed.map(|f| feed(i, f, (from, m.to)));
                 match feed.and_then(FeedKind::refused) {
                     Some(f) => Err(ToolpathError::BadFeed(f)),
                     None => Ok(Move {
@@ -388,6 +398,58 @@ impl<F: FeedKind> Toolpath<F> {
             moves,
             spans: self.spans.clone(),
         })
+    }
+
+    /// Where the tool goes along it and what its passes are, written to `w`:
+    /// all of it but its feeds, of each only whether there is one.
+    pub(crate) fn write_shape(&self, w: &mut Writer) {
+        // A few thousand moves at a time, so that a long path is not copied
+        // whole.
+        const AT_ONCE: usize = 4096;
+        w.count(self.moves.len());
+        let mut part: Vec<u8> = Vec::new();
+        for moves in self.moves.chunks(AT_ONCE) {
+            part.clear();
+            for Move {
+                to,
+                kind,
+                role,
+                feed,
+            } in moves
+            {
+                let mut points = |p: &DVec3| {
+                    for x in p.to_array() {
+                        part.extend(x.to_bits().to_le_bytes());
+                    }
+                };
+                points(to);
+                let arc = match kind {
+                    MoveKind::Linear => 0,
+                    MoveKind::Arc(Arc {
+                        centre,
+                        axis,
+                        sweep,
+                    }) => {
+                        points(centre);
+                        points(axis);
+                        part.extend(sweep.to_bits().to_le_bytes());
+                        1
+                    }
+                };
+                part.extend([arc, *role as u8, u8::from(feed.is_some())]);
+            }
+            w.bytes(&part);
+        }
+        w.count(self.spans.len());
+        for span in &self.spans {
+            w.shown(span);
+        }
+    }
+
+    /// About how many bytes it holds beside its own size: its moves and its
+    /// passes.
+    pub(crate) fn bytes(&self) -> usize {
+        self.moves.len() * size_of::<Move<F>>() + self.spans.len() * size_of::<PassSpan>()
     }
 
     /// The moves, in order.

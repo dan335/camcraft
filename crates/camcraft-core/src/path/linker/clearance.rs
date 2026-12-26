@@ -7,7 +7,7 @@ use glam::{DVec2, DVec3};
 use super::LinkError;
 use crate::is_positive;
 use crate::must::{AT_LEAST_ZERO, FINITE};
-use crate::path::toolpath::Move;
+use crate::path::toolpath::{FeedKind, Move};
 
 /// How high the tool must be to cross safely.
 pub trait Clearance {
@@ -32,7 +32,7 @@ pub trait Clearance {
     /// `moves`, arcs as they are: asked of a lead, a helix, a ramp and a
     /// link that stays down, each before it is made. Nothing is in the way
     /// unless the clearance knows of something, so by default it does.
-    fn keeps_off(&self, from: DVec3, moves: &[Move]) -> bool {
+    fn keeps_off<F: FeedKind>(&self, from: DVec3, moves: &[Move<F>]) -> bool {
         let _ = (from, moves);
         true
     }

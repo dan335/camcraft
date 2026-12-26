@@ -35,10 +35,10 @@ fn operations_are_kept_skipped_and_turned_off() {
 
     // Kept, cut again; and kept with the material it left, put back: the
     // same either way.
-    for after in [None, both.result.keyframes.get(1).cloned()] {
+    for between in [None, both.result.between(0)] {
         let first = Box::new(Kept {
             result: both.result.operations[0].clone(),
-            after,
+            between,
         });
         let plans = [Plan::Keep(first), Plan::Generate];
         let kept = run_setup_planned(&job, 0, &models, &plans, &mut |_| {}).unwrap();
@@ -55,7 +55,7 @@ fn operations_are_kept_skipped_and_turned_off() {
     // The second's passes, linked again over the material the first leaves:
     // the same program, and the same material, as working them out again.
     let planned = both.result.operations[1].planned.clone().unwrap();
-    let plans = [Plan::Generate, Plan::Relink(planned)];
+    let plans = [Plan::Generate, Plan::Relink(planned, None)];
     let relinked = run_setup_planned(&job, 0, &models, &plans, &mut |_| {}).unwrap();
     assert_eq!(relinked.result.operations[1].made, Made::Relinked);
     assert_eq!(

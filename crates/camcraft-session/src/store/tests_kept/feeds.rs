@@ -4,7 +4,8 @@
 //! worked out from, changed alone, each run held to the bits of one made
 //! afresh; and what each run made and what it handed back, counted. And, its
 //! moves not fitted and not eased by the grain, a feed changed moves nothing:
-//! every move goes where it went, and the material after it is the same.
+//! every move goes where it went, the material after it is the same, and the
+//! operation is not linked, cut or read again (decision 0131).
 
 use std::sync::Arc;
 
@@ -21,8 +22,11 @@ use crate::{Models, Ran, stage};
 /// it is the machine's, which only what is fed from the cut reads.
 type Change = (&'static str, bool, fn(&mut Job));
 
+/// The one of [`CHANGES`] that what the tool met is read with.
+const FLUTES: &str = "the tool's flutes";
+
 const CHANGES: [Change; 6] = [
-    ("the tool's flutes", false, |job| {
+    (FLUTES, false, |job| {
         for tool in job.tools.values_mut() {
             tool.flutes = Some(tool.flutes.unwrap_or(2) + 1);
         }
@@ -335,16 +339,24 @@ fn holds(strategy: &str) {
         if changed == base {
             continue;
         }
-        let before = asked(&keep);
+        let (before, cut) = (asked(&keep), cuts(&keep));
         let (plan, how, made) = kept(&mut store, &changed, &models);
         let got = (plan, how, between(before, asked(&keep)));
-        same(
+        same_run(
             &made,
-            &programs(&run(&changed, &models, &[])),
+            &run(&changed, &models, &[]),
             &format!("{strategy} with {name}"),
         );
-        if made != first {
+        if programs(&made) != programs(&first) {
             moved.push(name);
+        }
+        // Fitted or eased by its feeds, it may go elsewhere; where it goes
+        // where it went it is cut again only to read it with other flutes.
+        let cut_again = cuts(&keep).0 > cut.0;
+        if went(&made) == went(&first) && cut_again != (name == FLUTES) {
+            wrong.push(format!(
+                "{name}: cut again {cut_again}, going where it went"
+            ));
         }
         let expected = if machines && !read {
             // Not its to read: the operation as it was linked.
@@ -412,6 +424,26 @@ fn holds(strategy: &str) {
         was.result.keyframes == now.result.keyframes,
         "{strategy}: a feed changed the material left"
     );
+
+    // And so, with a keep, it is not linked, cut or read again: every feed
+    // changed at once, but the flutes, which what it met is read with.
+    let mut changed = base.clone();
+    for (_, set) in FEEDS {
+        set(&mut changed.setups[0].operations[0]);
+    }
+    for (_, _, set) in CHANGES.iter().filter(|(name, _, _)| *name != FLUTES) {
+        set(&mut changed);
+    }
+    let mut store = SetupStore::new(Arc::default());
+    let keep = Arc::clone(store.kept_in());
+    let (_, _, was) = kept(&mut store, &base, &models);
+    assert_eq!(cuts(&keep), (1, 0), "{strategy}: cut once");
+    let (_, how, now) = kept(&mut store, &changed, &models);
+    let what = format!("{strategy}, neither fitted nor eased, every feed changed");
+    assert_eq!(how, Made::Replanned, "{what}");
+    assert_eq!(cuts(&keep), (1, 1), "{what}: cut again");
+    same_run(&now, &run(&changed, &models, &[]), &what);
+    assert_ne!(programs(&was), programs(&now), "{what}");
 }
 
 /// Where every move of a run goes and how, but for how fast: as debug text,
@@ -479,23 +511,37 @@ fn both(stores: &mut [SetupStore; 2], job: &Job, models: &Models<'_>) -> [(Ran, 
 /// Setup `index` of `job` run from `from` as `store` plans it, and kept.
 fn one_of(
     store: &mut SetupStore,
+    at: (&Job, usize),
+    models: &Models<'_>,
+    from: &[&Ran],
+) -> (Ran, Asked) {
+    alone(store, at, None, models, from)
+}
+
+/// As [`one_of`], or, for operation `only`, it alone.
+fn alone(
+    store: &mut SetupStore,
     (job, index): (&Job, usize),
+    only: Option<usize>,
     models: &Models<'_>,
     from: &[&Ran],
 ) -> (Ran, Asked) {
     let starts: Vec<&crate::stage::SetupKeys> = from.iter().map(|r| &r.keys).collect();
     let now = |m: Option<&str>| stage::keys(job, index, m, models, &starts).map(Arc::new);
     let count = job.setups[index].operations.len();
-    let plans = store.plans(count, Some(FED_ON), None, &now);
+    let plans = store.plans(count, Some(FED_ON), only, &now);
     let keep = Arc::clone(store.kept_in());
     let before = asked(&keep);
+    let control = camcraft_core::control::Control::new(count);
+    control.simulate_coarsely();
+    control.read_chips();
     let ran = crate::run_setup_from(
         job,
         (index, Some(FED_ON)),
         models,
         &plans,
         (crate::LaidOut::Nothing, from),
-        &camcraft_core::control::Control::new(count),
+        &control,
         &camcraft_core::threads::Threads::all().unwrap(),
         &mut |_| {},
     )
@@ -553,21 +599,8 @@ fn a_feed_changed_reaches_what_comes_after_only_where_moves_are_fitted() {
             ("the first setup", &first_now, &first_fresh),
             ("the second setup", &second_now, &second_fresh),
         ] {
-            same(
-                &programs(now),
-                &programs(fresh),
-                &format!("{what}, fitted {fitted}"),
-            );
-            assert!(
-                now.result.keyframes == fresh.result.keyframes,
-                "{what}, fitted {fitted}: the material left"
-            );
             // What is read of it too: that what it starts from passed.
-            assert_eq!(
-                format!("{:?}", now.checks),
-                format!("{:?}", fresh.checks),
-                "{what}, fitted {fitted}: its checks"
-            );
+            same_run(now, fresh, &format!("{what}, fitted {fitted}"));
         }
         assert_ne!(programs(&first), programs(&first_now), "the feed changed");
         if fitted {
@@ -582,6 +615,127 @@ fn a_feed_changed_reaches_what_comes_after_only_where_moves_are_fitted() {
             assert_eq!(asked_second, ([0; 3], [0; 3]));
         }
     }
+}
+
+/// Both setups of [`after_another`], and in the first a finish over the bowl
+/// after its two clearings, smoothed, cut by the grain and its holder pulled
+/// away from the stock: what works its moves out on the stock as it stands.
+fn then_finished() -> (cases::On, Job) {
+    let (on, mut job) = after_another(false);
+    let (_, finish) = case(camcraft_core::job::GRAIN_FINISH);
+    let finish = with_feeds_read(finish, true);
+    let mut op = finish.setups[0].operations[0].clone();
+    op.name = "finish".into();
+    let ball = op.tool.clone().unwrap();
+    job.tools.insert(ball.clone(), finish.tools[&ball].clone());
+    let (_, pulled) = LATER
+        .iter()
+        .find(|(name, _)| *name == "holder pulled away")
+        .unwrap();
+    pulled(&mut op);
+    job.setups[0].operations.push(op);
+    (on, job)
+}
+
+/// On a setup of two clearings and a finish that is smoothed, cut by the
+/// grain and keeps its holder clear, with a setup after it: whatever changes,
+/// every run is the bits of one made afresh. A feed of the first clearing
+/// changed, nothing is linked or cut again, in either setup. More stock left
+/// by it, the finish after it, its own passes as they were, is cut again, as
+/// the stock before it is another. And the first clearing run alone at
+/// another feed, the two after it are put back as they were cut.
+#[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+fn a_cut_is_kept_only_over_the_stock_it_was_cut_into() {
+    let (on, job) = then_finished();
+    let model = model_of(on.body());
+    let models: Models<'_> = [(on.model(), &model)].into_iter().collect();
+    let stores = || {
+        let keep: Arc<camcraft_core::keep::Keep> = Arc::default();
+        [SetupStore::new(Arc::clone(&keep)), SetupStore::new(keep)]
+    };
+    let mut kept_in = stores();
+    let keep = Arc::clone(kept_in[0].kept_in());
+    let [(first, _), _] = both(&mut kept_in, &job, &models);
+    let finish = &first.result.operations[2];
+    assert!(finish.path.len() > 20, "{:?}", finish.warnings);
+    assert_eq!(cuts(&keep), (4, 0), "each cut once");
+    let of = |i: usize, set: fn(&mut camcraft_core::job::Operation)| {
+        let mut changed = job.clone();
+        set(&mut changed.setups[0].operations[i]);
+        changed
+    };
+    let against = |[(a, _), (b, _)]: &[(Ran, Asked); 2], changed: &Job, what: &str| {
+        let [(x, _), (y, _)] = both(&mut stores(), changed, &models);
+        same_run(a, &x, &format!("{what}: the first setup"));
+        same_run(b, &y, &format!("{what}: the second setup"));
+    };
+
+    let what = "the first clearing's feed";
+    let changed = of(0, |op| op.passes.feed = 1111.0);
+    let now = both(&mut kept_in, &changed, &models);
+    assert_eq!(cuts(&keep), (4, 3), "{what}: cut again");
+    assert_ne!(programs(&now[0].0), programs(&first), "{what}");
+    against(&now, &changed, what);
+
+    let what = "the finish's feed";
+    let changed = of(2, |op| op.passes.feed = 1111.0);
+    let read = keep.counts("grain").made;
+    assert!(read > 0, "nothing read against the grain");
+    let now = both(&mut kept_in, &changed, &models);
+    assert_eq!(keep.counts("grain").made, read, "{what}: read again");
+    assert_ne!(programs(&now[0].0), programs(&first), "{what}");
+    against(&now, &changed, what);
+
+    // Other stock before the finish, its own passes the very same.
+    let what = "more stock left by the first clearing";
+    let changed = of(0, |op| op.passes.stock_to_leave.radial = 1.5);
+    let now = both(&mut kept_in, &changed, &models);
+    against(&now, &changed, what);
+    let what = "more stock left by the second";
+    let changed = of(1, |op| op.passes.stock_to_leave.axial = 0.8);
+    let before = cuts(&keep);
+    let now = both(&mut kept_in, &changed, &models);
+    assert_eq!(now[0].0.result.operations[2].made, Made::Relinked, "{what}");
+    assert!(cuts(&keep).0 >= before.0 + 2, "{what}: not cut again");
+    against(&now, &changed, what);
+
+    // The finish above reads the stock to keep its holder clear, so other
+    // stock is another path. With its holder let be, it goes where it went
+    // over whatever stands before it: only the name of the stock tells its
+    // cut, and its reading against the grain, from the ones before.
+    for by_the_grain in [false, true] {
+        let what = format!("other stock under one path, by the grain {by_the_grain}");
+        let mut plain = job.clone();
+        let op = &mut plain.setups[0].operations[2];
+        op.passes.holder = Default::default();
+        op.passes.use_grain = by_the_grain;
+        let [(was, _), _] = both(&mut kept_in, &plain, &models);
+        plain.setups[0].operations[1].passes.stock_to_leave.axial = 0.8;
+        let now = both(&mut kept_in, &plain, &models);
+        let finish = |ran: &Ran| ran.result.operations[2].clone();
+        let (a, b) = (finish(&was), finish(&now[0].0));
+        assert_eq!(b.made, Made::Relinked, "{what}");
+        assert!(a.engagement != b.engagement, "{what}: the same stock met");
+        against(&now, &plain, &what);
+    }
+
+    // Back as it was, and the first alone at another feed.
+    let [(as_it_was, _), _] = both(&mut kept_in, &job, &models);
+    let changed = of(0, |op| op.passes.feed = 1222.0);
+    let (alone, _) = alone(&mut kept_in[0], (&changed, 0), Some(0), &models, &[]);
+    assert_eq!(made(&alone), [Made::Replanned, Made::Kept, Made::Kept]);
+    let frames = as_it_was
+        .result
+        .keyframes
+        .iter()
+        .zip(&alone.result.keyframes);
+    assert!(
+        frames.skip(1).all(|(a, b)| Arc::ptr_eq(a, b)),
+        "the two after it cut again"
+    );
+    let [(fresh, _), _] = both(&mut stores(), &changed, &models);
+    same_run(&alone, &fresh, "the first alone");
 }
 
 /// One test for each strategy, so that each says for itself what it found.

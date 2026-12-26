@@ -344,7 +344,7 @@ impl<C: Clearance> Clearance for ClearOfFixtures<'_, C> {
             })
     }
 
-    fn keeps_off(&self, from: DVec3, moves: &[Move]) -> bool {
+    fn keeps_off<F: FeedKind>(&self, from: DVec3, moves: &[Move<F>]) -> bool {
         self.inner.keeps_off(from, moves)
             && self.held.is_none_or(|h| {
                 let mut at = from;

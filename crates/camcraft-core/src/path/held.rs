@@ -23,7 +23,9 @@ use glam::{DVec2, DVec3};
 
 use super::LEAST_CUT;
 use super::linker::Clearance;
-use super::toolpath::{Facts, Lay, Move, MoveKind, MoveRole, Toolpath, ToolpathError, starting_at};
+use super::toolpath::{
+    Facts, FeedKind, Lay, Move, MoveKind, MoveRole, Toolpath, ToolpathError, starting_at,
+};
 use crate::cutter::assembly::Body;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::tool::{Flat, ToolError};
@@ -142,7 +144,7 @@ impl<C: Clearance> Clearance for HeldClearance<'_, C> {
         })
     }
 
-    fn keeps_off(&self, from: DVec3, moves: &[crate::path::toolpath::Move]) -> bool {
+    fn keeps_off<F: FeedKind>(&self, from: DVec3, moves: &[Move<F>]) -> bool {
         self.inner.keeps_off(from, moves)
     }
 

@@ -27,7 +27,7 @@ fn kinds(plans: &[Plan]) -> Vec<&'static str> {
         .map(|p| match p {
             Plan::Generate => "generate",
             Plan::Make(_) => "make",
-            Plan::Relink(_) => "relink",
+            Plan::Relink(..) => "relink",
             Plan::Keep(_) => "keep",
             Plan::Skip => "skip",
         })
@@ -87,13 +87,16 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
     assert_eq!(kinds(&kept), ["keep", "keep"]);
     assert!(
         kept.iter()
-            .all(|p| matches!(p, Plan::Keep(k) if k.after.is_some()))
+            .all(|p| matches!(p, Plan::Keep(k) if k.between.is_some()))
     );
     assert_eq!(kinds(&plans(&store, &job, Some(1))), ["keep", "relink"]);
     let Plan::Keep(k) = &plans(&store, &job, Some(1))[0] else {
         panic!("kept")
     };
-    assert!(k.after.is_none(), "cut again into what is before it");
+    assert!(
+        k.between.is_some(),
+        "put back where the stock before it is the one it cut"
+    );
 
     job.setups[0].operations[0].passes.feed += 100.0;
     assert_eq!(kinds(&plans(&store, &job, None)), ["make", "relink"]);
@@ -186,7 +189,7 @@ fn an_operation_as_linked_is_kept_by_the_material_it_met() {
         .map(|(i, op)| {
             camcraft_core::keep::Kept::bytes(&camcraft_core::run::Kept {
                 result: op.clone(),
-                after: ran.result.keyframes.get(i + 1).cloned(),
+                between: ran.result.between(i),
             })
         })
         .sum();

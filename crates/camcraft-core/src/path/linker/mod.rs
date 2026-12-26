@@ -79,7 +79,7 @@ pub use parts::{BetweenParts, Parts};
 pub use world::{Air, Material, NoPart, Surface, Unchanging};
 
 use crate::control::{Watch, share};
-use crate::path::toolpath::{Entry, Facts, Join, Linked, Move, MoveRole, Toolpath};
+use crate::path::toolpath::{Entry, Facts, FeedKind, Join, Linked, Move, MoveRole, Toolpath};
 use crate::path::trim::ON_HEIGHT;
 use camcraft_geom::arc::Arc;
 
@@ -88,13 +88,13 @@ use camcraft_geom::arc::Arc;
 ///
 /// Cutting moves pass through byte for byte: linking decides how to travel between
 /// cuts and must never alter the cuts themselves.
-pub fn link<C: Clearance, M: Material, S: Surface>(
-    path: &Toolpath,
+pub fn link<C: Clearance, M: Material, S: Surface, F: FeedKind>(
+    path: &Toolpath<F>,
     clearance: &C,
     material: &mut M,
     surface: &S,
-    params: &LinkParams,
-) -> Result<(Toolpath, LinkReport), LinkError> {
+    params: &LinkParams<F>,
+) -> Result<(Toolpath<F>, LinkReport), LinkError> {
     link_watched(
         path,
         clearance,
@@ -107,14 +107,18 @@ pub fn link<C: Clearance, M: Material, S: Surface>(
 
 /// As [`link`], telling `watch` how far it has got, pass by pass, and stopping
 /// between passes once it is to.
-pub fn link_watched<C: Clearance, M: Material, S: Surface>(
-    path: &Toolpath,
+///
+/// A link is made the same however its feeds are said (`F`): in mm/min, or as
+/// marks of where each feed comes from ([`Fed`](crate::path::fed::Fed)). It
+/// writes each feed where it goes, and nothing here can read one as a number.
+pub fn link_watched<C: Clearance, M: Material, S: Surface, F: FeedKind>(
+    path: &Toolpath<F>,
     clearance: &C,
     material: &mut M,
     surface: &S,
-    params: &LinkParams,
+    params: &LinkParams<F>,
     watch: &Watch,
-) -> Result<(Toolpath, LinkReport), LinkError> {
+) -> Result<(Toolpath<F>, LinkReport), LinkError> {
     params.validate()?;
     let mut l = Linker {
         clearance,
@@ -161,23 +165,23 @@ pub fn link_watched<C: Clearance, M: Material, S: Surface>(
 }
 
 /// The feed of the last feeding move, the pass just cut.
-fn last_feed(moves: &[Move]) -> Option<f64> {
+fn last_feed<F: FeedKind>(moves: &[Move<F>]) -> Option<F> {
     moves.iter().rev().find_map(|m| m.feed)
 }
 
 /// One linking in progress.
-struct Linker<'a, C, M, S> {
+struct Linker<'a, C, M, S, F> {
     clearance: &'a C,
     material: &'a mut M,
     surface: &'a S,
-    p: &'a LinkParams,
-    out: Toolpath,
+    p: &'a LinkParams<F>,
+    out: Toolpath<F>,
     report: LinkReport,
     /// How many of `out`'s moves are cut into the material.
     cut: usize,
 }
 
-impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
+impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> {
     /// Resolve the link from `at`, where the last pass ended, if any, to `to`,
     /// the start of `pass`, the first way that fits: without lifting
     /// ([`Linker::stay_down`]); otherwise off the last cut and across and down
@@ -190,7 +194,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         &mut self,
         at: Option<DVec3>,
         to: DVec3,
-        pass: &[Move],
+        pass: &[Move<F>],
         facts: &Facts,
     ) -> Result<(usize, Linked), LinkError> {
         self.report.links_resolved += 1;
@@ -292,7 +296,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// normal, where the operation leaves it so and that lead has room, and
     /// otherwise the vertical one, where it fits the part. Returns where the
     /// tool is.
-    fn lead_off(&mut self, from: DVec3, feed: f64) -> Result<DVec3, LinkError> {
+    fn lead_off(&mut self, from: DVec3, feed: F) -> Result<DVec3, LinkError> {
         let Some(t) = self.heading() else {
             return Ok(from);
         };
@@ -340,10 +344,10 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     fn across_and_in(
         &mut self,
         top: Option<DVec3>,
-        way: &Way,
+        way: &Way<F>,
         to: DVec3,
         clear: bool,
-        feed: f64,
+        feed: F,
     ) -> Result<Entry, LinkError> {
         let start = self.start_of(way, to, None);
         let safe = self.across(top, start)?;
@@ -393,7 +397,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// is left of the way, if any, is fed.
     fn down_to_feed(
         &mut self,
-        way: &Way,
+        way: &Way<F>,
         to: DVec3,
         clear_start: bool,
         start: DVec3,
@@ -443,7 +447,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// From where the tool is, above where `way` starts, down it onto `to`.
     /// Returns how it went down: a helix with no room for it is gone straight
     /// down, onto its lead where it has one.
-    fn descend(&mut self, way: &Way, to: DVec3, feed: f64) -> Result<Entry, LinkError> {
+    fn descend(&mut self, way: &Way<F>, to: DVec3, feed: F) -> Result<Entry, LinkError> {
         let at = self.out.end().unwrap_or(to);
         let entry = match way {
             Way::Plunge => {

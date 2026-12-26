@@ -98,7 +98,8 @@ changed feed has the changed operation's paths ready in 0.16 s for the
 adaptive clearing and 0.27 s for the 3D Spiral, where working them out from
 nothing took 33 s and 39 s in the same run. That run then took 3 s to link and
 cut the clearing and 11 s for the spiral, about as long as it took them from
-nothing, and it is what a changed feed now waits for. Most of the spiral's is
+nothing, and it is what a changed feed then waited for, until
+[0131](0131-a-cut-kept-by-where-the-tool-goes.md). Most of the spiral's is
 the reading of the chips as it cuts, which the app asks for: a build from
 before this change took 3.3 s for it without that reading and 10.9 s with it,
 on the same busy PC. How much more a kept path holds with a
@@ -110,6 +111,8 @@ rate in each move than with a number is not measured.
   still works its operations out again.
 - A clearing after an operation whose feed changed is linked again, though
   the material it meets is the same: a run keeps operations from the first
-  up to one changed, and links or makes every one after it.
+  up to one changed, and links or makes every one after it. Since done, with
+  the changed operation's own linking and cutting, by
+  [0131](0131-a-cut-kept-by-where-the-tool-goes.md): both are handed back.
 - `linked` and `after` hold each operation before whole, for the same
   reason: nothing would be handed back by leaving the feeds out.

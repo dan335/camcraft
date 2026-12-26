@@ -504,7 +504,7 @@ fn a_rerun_from_the_same_start_puts_back_what_it_keeps() {
     let plans = [
         Plan::Keep(Box::new(Kept {
             result: first.operations[0].clone(),
-            after: first.keyframes.get(1).cloned(),
+            between: first.between(0),
         })),
         Plan::Generate,
     ];

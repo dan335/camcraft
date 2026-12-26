@@ -7,12 +7,13 @@ use crate::say::{Lengths, many};
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::timer::Timer;
-use camcraft_sim::stock::{Guard, SimReport, Stock};
+use camcraft_sim::stock::{Guard, PackedStock, SimReport, Stock};
 use glam::{DVec2, DVec3, dvec2};
 
 use super::error::in_op;
 use super::{
-    Contact, LeftBy, Made, OperationResult, PLUNGE_RATIO, RunError, Skipped, StrategyDetail,
+    Contact, LeftBy, Made, OperationResult, PLUNGE_RATIO, RunError, Skipped, Stages,
+    StrategyDetail, asked,
 };
 use crate::control::Watch;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
@@ -25,6 +26,7 @@ use crate::job::{
     HeldClear, HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
     ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
+use crate::keep::Key;
 use crate::load::plunges::PlungeWatch;
 use crate::load::{GrainReading, Grains, Reading, Recorder, THINNEST};
 use crate::path::avoid::machined_only;
@@ -44,7 +46,7 @@ use crate::path::rate::{FeedNumbers, Rate, RatedPath, Speeds};
 use crate::path::simadapt::{sim_moves, sim_moves_of};
 use crate::path::tabs::{LiftParams, lift_over};
 use crate::path::tangent::fit_tangent_arcs;
-use crate::path::toolpath::{Lay, Move, MoveRole, Toolpath};
+use crate::path::toolpath::{FeedKind, Lay, Move, MoveRole, Toolpath};
 use crate::path::trim::within_heights;
 use crate::path::walls::WallGrain;
 use crate::setup::features::{Chain, FeatureError, Picking, picked_chains};
@@ -86,7 +88,9 @@ use crate::world::World;
 
 mod clearing;
 mod curves;
+mod cut;
 mod finishing;
+mod grained;
 mod link;
 mod recipe;
 mod round;
@@ -106,12 +110,14 @@ use curves::{
 pub(super) use curves::{
     Chamfers, chamfers_picked, curve_tolerance, curves_picked, engravings_picked, slots_picked,
 };
+use cut::Cuts;
 use finishing::{
     PencilAsked, contour_paths, flat_paths, grain_paths, morph_paths, morphed_spiral_paths,
     parallel_paths, pencil_paths, project_paths, radial_paths, ramp_paths, scallop_paths,
     spiral_3d_paths, spiral_paths,
 };
-use link::{Cutting, OnPart, link_params};
+use grained::GrainAsked;
+use link::link_params;
 pub(super) use recipe::{Recipe, recipe};
 pub(super) use round::round_walls;
 use round::{RoundAsked, ThreadAsked, bore_paths, circular_paths, thread_paths};
@@ -1290,26 +1296,37 @@ fn corners_slowed(
 
 /// Operation `work`'s passes, `ordered`, cut by the grain where it asks to
 /// *Use grain direction* and the stock gives one ([decision 0097]): read as
-/// [`grain_read`] reads them, each stretch cut conventional against the
+/// [`GrainAsked`] reads them, each stretch cut conventional against the
 /// grain turned to climb where the operation cuts both ways
 /// ([`crate::path::grain::ways`], [`turns_by_grain`]), then fed slower
 /// through what it cuts against the grain ([`crate::path::grain`]), read
 /// anew where any was turned. The passes as cut, what turning them did,
 /// where it was asked, and what easing them did; none where the operation
-/// does not ask, or the stock gives no grain.
+/// does not ask, or the stock gives no grain. Each reading is asked of the
+/// keep `stages` gives, over the stock and what it is called (`over`).
 ///
 /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 fn by_the_grain(
     work: &Work<'_>,
     ordered: &Toolpath,
-    stock: &Stock,
+    stages: Option<&Stages>,
+    over: (&Stock, &Key),
+    watch: &Watch,
 ) -> Result<Option<(Toolpath, Option<Ways>, Eased)>, RunError> {
     let r = work.resolved;
     let (Some(worst), Some(grains)) = (r.passes.against_grain, work.grains()) else {
         return Ok(None);
     };
-    let turning = r.uses.turns_by_grain;
-    let Some(mut read) = grain_read(work, ordered, stock, grains, turning) else {
+    let asked = GrainAsked {
+        path: ordered,
+        tool: work.tool,
+        flutes: work.spec.flutes,
+        spindle: work.spec.spindle,
+        grains,
+        both: r.uses.turns_by_grain,
+    };
+    let mut kept = asked.read(stages, over, watch)?;
+    let Some(read) = &*kept else {
         return Ok(None);
     };
     let mut turned = None;
@@ -1322,16 +1339,21 @@ fn by_the_grain(
         let (path, report) =
             ways(ordered, (&read.ahead, back), &params).map_err(in_op(work.name))?;
         if report.rings + report.passes + report.stretches > 0 {
-            let Some(again) = grain_read(work, &path, stock, grains, false) else {
-                return Ok(None);
+            let asked = GrainAsked {
+                path: &path,
+                both: false,
+                ..asked
             };
-            read = again;
+            kept = asked.read(stages, over, watch)?;
             indexed(work.name, &path)?;
             turned = Some((path, report));
         } else {
             turned = Some((ordered.clone(), report));
         }
     }
+    let Some(read) = &*kept else {
+        return Ok(None);
+    };
     let (path, ways) = match turned {
         Some((path, report)) => (path, Some(report)),
         None => (ordered.clone(), None),
@@ -1353,64 +1375,6 @@ fn by_the_grain(
     };
     let (eased, report) = ease(&path, &read.ahead, &read.met, &params).map_err(in_op(work.name))?;
     Ok(Some((eased, ways, report)))
-}
-
-/// A path read against the grain ([`grain_read`]): as it is cut, and, where
-/// asked, as each move would meet it cut backwards; and what its tool met.
-struct GrainRead {
-    /// As it is cut.
-    ahead: GrainReading,
-    /// Cut backwards, where asked.
-    back: Option<GrainReading>,
-    /// What its tool met.
-    met: crate::load::Engagement,
-}
-
-/// `path`, operation `work`'s passes, read against the grain `grains` lays,
-/// as it is cut and, where `both`, backwards ([`GrainReading::both_ways`]);
-/// none where its tool's meeting the material cannot be read. Read on a copy
-/// of `stock`, the material as it stands before the operation, with the
-/// passes cut into it unlinked: the surface they leave, which the reading
-/// reads, is what linking them leaves, links cutting nothing of it.
-fn grain_read(
-    work: &Work<'_>,
-    path: &Toolpath,
-    stock: &Stock,
-    grains: &Grains,
-    both: bool,
-) -> Option<GrainRead> {
-    let tool = work.tool.base();
-    let mut after = stock.clone();
-    let mut recorder = Recorder::new(tool, work.spec.flutes, &after)?;
-    // Each run of passes between two unplanned links cut on its own, as the
-    // linker cuts what it links: a link is a straight line from one pass to
-    // the next, which the simulator would cut as a rapid, through material
-    // the next pass is to cut, and a move that cuts nothing reads nothing.
-    let moves = path.moves();
-    let mut start = 0;
-    for end in (1..moves.len())
-        .filter(|&k| moves.get(k).is_some_and(|m| m.role == MoveRole::Link))
-        .chain([moves.len()])
-    {
-        let chunk = moves.get(start..end).unwrap_or_default();
-        if chunk.len() > 1 {
-            let mut reading = Reading::new(Some(&mut recorder), chunk, start);
-            after.sweep_watched(&sim_moves_of(chunk), work.tool, &mut reading);
-        }
-        start = end;
-    }
-    let met = recorder.finish();
-    let spindle = work.spec.spindle;
-    let (ahead, back) = if both {
-        let (ahead, back) = GrainReading::both_ways(path, &met, grains, spindle, &after, tool);
-        (ahead, Some(back))
-    } else {
-        (
-            GrainReading::of(path, &met, grains, spindle, &after, tool),
-            None,
-        )
-    };
-    Some(GrainRead { ahead, back, met })
 }
 
 /// `target`, less each feature whose own passes, worked out alone, would
@@ -1558,7 +1522,7 @@ fn nothing_left(work: &Work<'_>) -> Vec<LeftBy> {
 /// ([`Toolpath::check`]): where operation `name`'s path is planned, kept clear
 /// of the holder and linked, so every test that runs an operation holds it.
 /// A release build leaves it to the tests.
-fn indexed(name: &str, path: &Toolpath) -> Result<(), RunError> {
+fn indexed<F: FeedKind>(name: &str, path: &Toolpath<F>) -> Result<(), RunError> {
     if cfg!(debug_assertions) {
         path.check().map_err(in_op(name))?;
     }
@@ -1567,13 +1531,22 @@ fn indexed(name: &str, path: &Toolpath) -> Result<(), RunError> {
 
 /// Link `planned`, operation `work`'s passes, over `stock`, the material as the
 /// operations before it left it, and cut them into it as they are linked,
-/// telling `watch` how far it has got.
+/// telling `watch` how far it has got; and the material after, packed, with
+/// what it is called. The material before is called `before`
+/// ([`super::named`]).
+///
+/// Linking and cutting are asked of the keep `stages` gives, by where the
+/// tool goes and what it goes through ([`Cuts`]); made and kept nowhere where
+/// it gives none. So is the passes' reading against the grain
+/// ([`GrainAsked`]). The rest that reads the material as it stands, the
+/// holder kept clear and holes moved to its top, is worked out each time.
 pub(super) fn cut_operation(
     work: &Work<'_>,
     planned: &Arc<Planned>,
-    stock: &mut Stock,
+    stages: Option<&Stages>,
+    (stock, before): (&mut Stock, &Key),
     watch: &Watch,
-) -> Result<OperationResult, RunError> {
+) -> Result<(OperationResult, (Arc<PackedStock>, Key)), RunError> {
     let name = work.name;
     let Planned {
         ordered,
@@ -1612,80 +1585,55 @@ pub(super) fn cut_operation(
     // Cut by the grain, where it asks: its stretches against it turned to
     // climb where it cuts both ways, and fed slower, read on the material it
     // really cuts, as it stands now.
-    let grained = timer.time("grain", || by_the_grain(work, ordered, stock))?;
+    let grained = timer.time("grain", || {
+        by_the_grain(work, ordered, stages, (stock, before), watch)
+    })?;
     let (ordered, grain_ways, grain_eased) = match &grained {
         Some((path, ways, eased)) => (path, *ways, Some(*eased)),
         None => (ordered, None, None),
     };
     indexed(name, ordered)?;
 
-    // Traverses clear the material as it stood before the operation, and go
-    // from one part of the setup to another as its retraction says; the tool
-    // comes and goes over the highest of it.
-    let stood_z = highest(stock);
-    let (clearance, parts, (arrive_z, retract_z)) = traverses(work, stock, stood_z)?;
-    let clearance = BetweenParts {
-        inner: &clearance,
-        parts: &parts,
-        retract: retract_z,
-    };
-    // From one group of blocks apart to another, never staying down and at
-    // the clearance height, over whatever stands between them that the job
-    // does not know of, as a clamp may.
-    let apart = blocks_apart(work);
-    let clearance = BetweenParts {
-        inner: &clearance,
-        parts: &apart,
-        retract: arrive_z,
-    };
-
-    // Linked over the material as each pass leaves it, and cut into it as linked.
-    let before = stock.volume();
-    let surface = OnPart::new(work.world, work.surfaces, work.tool, work.job.tolerance)?;
-    let tolerance = work.job.tolerance;
+    // Linked over the material and cut into it: the one stage of the work
+    // that is the same whatever the feeds are, so kept without them, and
+    // asked for by where the path goes and what the stock is called
+    // (decision 0131).
     let (assembly, body) = watched(work.job, work.resolved, work.spec, work.held_on());
     let assembly = Some(assembly);
-    // Links lift over the material by the rest of the tool too, where the
-    // operation keeps it clear: the material as it stood before it, as the
-    // cutter's own clearance is.
-    let link_body = work.held_body();
-    let stood = link_body.as_ref().map(|_| stock.clone());
-    let link_guard = link_body
-        .as_ref()
-        .zip(stood.as_ref())
-        .map(|(body, stood)| Guard::new(stood, body, tolerance));
-    let clearance = HeldClearance {
-        inner: &clearance,
-        held: link_guard.as_ref().zip(stood.as_ref()),
+    let (heights, ctx) = (&work.resolved.heights, work.heights);
+    let (clearance_z, retract_z) = (heights.clearance.resolve(ctx), heights.retract.resolve(ctx));
+    let numbers = link_params(work, clearance_z);
+    numbers.validate().map_err(in_op(name))?;
+    let cuts = Cuts {
+        name,
+        path: ordered,
+        world: work.world,
+        surfaces: work.surfaces,
+        tool: work.tool,
+        flutes: work.spec.flutes,
+        plunges: PlungeWatch::if_watched(work.spec, work.tool),
+        watched: body,
+        held: work.held_body(),
+        fixtures: (work.fixtures, work.fixture_body()),
+        heights: (clearance_z, retract_z),
+        retraction: work.resolved.linking.retraction,
+        apart: blocks_apart(work),
+        links: numbers.marked(),
+        tolerance: work.job.tolerance,
+        chips: watch.reads_chips(),
     };
-    // And over every fixture, the whole tool kept all of each clearance
-    // from it: the cutter and the rest of it, as the operation's moves may
-    // read the machine ([`Work::machine`]).
-    let fixtures_held = work.fixtures_held()?;
-    let clearance = ClearOfFixtures {
-        inner: &clearance,
-        held: fixtures_held.as_ref(),
-    };
-    let mut cutting = Cutting::new(
-        stock,
-        (work.tool, work.spec),
-        body.as_ref(),
-        tolerance,
-        watch.reads_chips(),
-    );
-    let (path, mut links) = timer
-        .time("link and cut", || {
-            link_watched(
-                ordered,
-                &clearance,
-                &mut cutting,
-                &surface,
-                &link_params(work, arrive_z),
-                watch,
-            )
-        })
-        .map_err(in_op(name))?;
-    indexed(name, &path)?;
+    let (cut, made) = asked(
+        stages.and_then(|s| Some((s, cuts.key(before)?))),
+        "cut",
+        watch,
+        || cuts.make((&mut *stock, before), watch, &timer),
+    )?;
+    if !made {
+        cut.put_back(stock)?;
+    }
+    // And its feeds, as they are now.
+    let path = cut.path.written(ordered, &numbers).map_err(in_op(name))?;
+    let (mut links, sim) = (cut.links, cut.sim);
     // Adaptive clearing makes its own links at the level, and its own helixes
     // and ramps: they are the operation's as much as the linker's are.
     if let StrategyDetail::Adaptive(r) | StrategyDetail::Adaptive2d(r) = &detail {
@@ -1694,31 +1642,21 @@ pub(super) fn cut_operation(
         links.helixes += r.helixes;
         links.ramps += r.ramps;
     }
-    let sim = SimReport {
-        removed_mm3: (before - cutting.stock.volume()).max(0.0),
-        rapid_contacts: cutting.rapid_contacts,
-        deepest_rapid_contact_mm: cutting.deepest,
-    };
-    let engagement = cutting.recorder.take().map(|r| Arc::new(r.finish()));
-    let plunges = cutting.plunges.take().map(|w| Arc::new(w.finish()));
-    let contacts = body
-        .as_ref()
-        .map_or_else(Vec::new, |b| contacts_of(b, &cutting.contacts));
     let (steep, deepest) = cut_warnings(
         (work.resolved.passes.max_cut_step, Lengths(work.job.unit)),
         &path,
-        (&links, &sim, &contacts),
+        (&links, &sim, &cut.contacts),
         &mut warnings,
     );
 
-    Ok(OperationResult {
+    let made = OperationResult {
         path: Arc::new(path),
         sim,
         passes,
         travel_saved,
         links,
-        clearance_z: arrive_z,
-        stood_z,
+        clearance_z: cut.arrive_z,
+        stood_z: cut.stood_z,
         steep_cut_descents: steep,
         deepest_cut_descent_mm: deepest,
         smoothing,
@@ -1728,9 +1666,9 @@ pub(super) fn cut_operation(
         warnings,
         planned: Some(Arc::clone(planned)),
         assembly,
-        contacts,
-        engagement,
-        plunges,
+        contacts: cut.contacts.clone(),
+        engagement: cut.engagement.clone(),
+        plunges: cut.plunges.clone(),
         fixtures: fixtures.clone(),
         // The rest is the operation's own: its name, strategy, tool and what
         // it resolved to.
@@ -1739,7 +1677,8 @@ pub(super) fn cut_operation(
             (Some(work.resolved), Some(work.spec)),
             Made::Generated,
         )
-    })
+    };
+    Ok((made, (Arc::clone(&cut.after), cut.after_named)))
 }
 
 /// A drilling's report, `detail`, saying which holes keeping the rest of
@@ -1751,48 +1690,6 @@ fn mark_undrilled(kept: &Toolpath, detail: &mut StrategyDetail) {
             .filter(|&i| u32::try_from(i).is_ok_and(|i| !drilled.contains(&i)))
             .collect();
     }
-}
-
-/// What `work`'s traverses keep clear of over `stock`, the material as it
-/// stood before the operation, the highest of which is `stood`, and the parts
-/// of the setup they go between; the height the tool arrives and leaves at,
-/// and the retract height.
-///
-/// Traverses clear the material as it stood before the operation: never
-/// lower than it will stand, so they are safe whatever the operation cuts
-/// first. Between cuts, the safe distance over it, the least it lifts; with a
-/// full one, the retract height or higher. The clearance height is where the
-/// tool arrives and leaves: no lower than the highest of the stock and the
-/// safe distance over it, nor than every fixture's top and its
-/// clearance, where the setup has any, since where the tool comes from to the
-/// first move, goes to after the last and crosses at between tool changes is
-/// not known.
-fn traverses(
-    work: &Work<'_>,
-    stock: &Stock,
-    stood: Option<f64>,
-) -> Result<(ClearanceField, Parts, (f64, f64)), RunError> {
-    let (name, ctx, r) = (work.name, work.heights, work.resolved);
-    let clearance_z = r.heights.clearance.resolve(ctx);
-    let over_stock = stood.map(|z| z + r.linking.safe_distance);
-    let arrive_z = [over_stock, work.fixtures.above_all()]
-        .into_iter()
-        .flatten()
-        .fold(clearance_z, f64::max);
-    let retract_z = r.heights.retract.resolve(ctx);
-    let clearance = ClearanceField::new(stock.top().clone(), r.linking.safe_distance, clearance_z)
-        .map_err(in_op(name))?;
-    // With a minimum retraction, from one part of the setup to another at
-    // the retract height or higher, lifting first; a full one is at it
-    // everywhere already.
-    let (clearance, parts) = match r.linking.retraction {
-        Retraction::Minimum => (
-            clearance,
-            Parts::of(work.prepared.shadow().map_err(in_op(name))?.area()),
-        ),
-        Retraction::Full => (clearance.at_least(retract_z), Parts::default()),
-    };
-    Ok((clearance, parts, (arrive_z, retract_z)))
 }
 
 /// The highest `stock` stands anywhere: `None` where it stands nowhere.
@@ -1810,20 +1707,18 @@ fn highest(stock: &Stock) -> Option<f64> {
 /// The groups of the setup's blocks that `work`'s operation machines apart
 /// ([`Work::groups`]), each the box round its blocks, as parts a link goes
 /// between ([`BetweenParts`]): none where they all meet.
-fn blocks_apart(work: &Work<'_>) -> Parts {
+fn blocks_apart(work: &Work<'_>) -> Vec<(DVec2, DVec2)> {
     let groups = work.groups();
     if groups.len() < 2 {
-        return Parts::default();
+        return Vec::new();
     }
-    Parts::of_pieces(
-        groups
-            .iter()
-            .map(|g| {
-                let (lo, hi, _) = group_box(work.blocks, g);
-                Region::rectangle(lo, hi)
-            })
-            .collect(),
-    )
+    groups
+        .iter()
+        .map(|g| {
+            let (lo, hi, _) = group_box(work.blocks, g);
+            (lo, hi)
+        })
+        .collect()
 }
 
 /// What an operation's `path` is worth a person's attention for once cut,

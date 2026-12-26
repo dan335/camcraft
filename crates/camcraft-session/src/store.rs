@@ -27,13 +27,15 @@
 //! was made from, holding what it made in the keep: what of it stands is
 //! asked of those keys against the keys of the job as it is now
 //! ([`SetupKeys::against`]), as the app asks it every frame, and a run of
-//! one operation alone keeps each other that stands in it, cut again into
-//! the material as that run leaves it before it, which no key says (decision
-//! 0086). A front end that trims a run, as the app does to what an edit
+//! one operation alone keeps each other that stands in it (decision 0086):
+//! put back where the material before it is what it was cut into, by its name
+//! ([`SetupResult::named`], [decision 0131]), and cut again into it where it
+//! is not. A front end that trims a run, as the app does to what an edit
 //! leaves standing, trims it here too ([`SetupStore::cut_back`]).
 //!
 //! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 //! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+//! [decision 0131]: ../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -235,7 +237,7 @@ impl SetupStore {
                 op.made.has_paths().then(|| {
                     Arc::new(Kept {
                         result: op.clone(),
-                        after: result.keyframes.get(i + 1).cloned(),
+                        between: result.between(i),
                     })
                 })
             })
@@ -369,7 +371,8 @@ impl SetupStore {
     /// having the rest worked out, each stage of the work asked of the keep
     /// by its key ([`Plan::Make`]). Or, for operation `only`, makes it
     /// alone, keeps each other that stands in this machine's last run, cut
-    /// again into what is before it, and leaves out the rest ([`Plan::Skip`]).
+    /// again into what is before it where that is not the stock it cut, and
+    /// leaves out the rest ([`Plan::Skip`]).
     pub fn plans(
         &self,
         count: usize,
@@ -379,12 +382,7 @@ impl SetupStore {
     ) -> Vec<Plan> {
         let kept = self.kept(count, machine, now);
         let whole = self.whole(count, machine, now);
-        let keep = |k: &Kept, after: bool| {
-            Plan::Keep(Box::new(Kept {
-                result: k.result.clone(),
-                after: k.after.clone().filter(|_| after),
-            }))
-        };
+        let keep = |k: &Kept| Plan::Keep(Box::new(k.clone()));
         let now_here = now(machine);
         let held_in = self.kept_in();
         // Operation `i` made: its passes linked again where the keep holds
@@ -399,29 +397,32 @@ impl SetupStore {
             let Some(stages) = now.stages(i) else {
                 return Plan::Generate;
             };
-            if let Some(found) = held_in.get::<Planned>(&stages.passes) {
-                return Plan::Relink(found);
-            }
-            if !whole && now.clears_rest(i) {
-                return Plan::Generate;
-            }
-            Plan::Make(Stages {
+            let asked = Stages {
                 keep: Arc::clone(held_in),
                 world: now.world(),
                 target: stages.target,
                 paths: stages.paths,
                 passes: stages.passes,
-            })
+            };
+            if let Some(found) = held_in.get::<Planned>(&stages.passes) {
+                return Plan::Relink(found, Some(asked));
+            }
+            if !whole && now.clears_rest(i) {
+                return Plan::Generate;
+            }
+            Plan::Make(asked)
         };
         let kept_before = |k: usize| (0..k).all(|j| kept.get(j).copied().flatten().is_some());
         (0..count)
             .map(|i| match (only, kept.get(i).copied().flatten()) {
                 (Some(k), _) if i == k => make(i, kept_before(k)),
-                // Kept where what is before it is not: cut again, into it.
-                (Some(_), Some(op)) => keep(op, false),
+                // Kept where what is before it may not be: put back where
+                // the stock it meets is the one it cut, by its name, and
+                // cut again into it where it is not (decision 0131).
+                (Some(_), Some(op)) => keep(op),
                 (Some(_), None) => Plan::Skip,
                 (None, _) => match whole.get(i) {
-                    Some(op) => keep(op.as_ref(), true),
+                    Some(op) => keep(op),
                     None => make(i, true),
                 },
             })

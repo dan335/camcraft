@@ -61,7 +61,7 @@ fn run_for(job: &Job, machine: &str, plans: &[Plan]) -> SetupResult {
 fn kept_from(other: &SetupResult, i: usize) -> Plan {
     Plan::Keep(Box::new(Kept {
         result: other.operations[i].clone(),
-        after: other.keyframes.get(i + 1).cloned(),
+        between: other.between(i),
     }))
 }
 

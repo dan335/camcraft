@@ -97,7 +97,7 @@ use super::sense::Lift;
 use crate::cutter::dropcutter::DropTest;
 use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::path::simadapt::sim_move;
-use crate::path::toolpath::{Move, MoveKind, MoveRole};
+use crate::path::toolpath::{FeedKind, Move, MoveKind, MoveRole};
 
 /// How far material must stand above the tool's surface to be in it, in
 /// millimetres. The material is kept in `f32`, which at a metre from zero
@@ -254,6 +254,16 @@ pub struct Engagement {
 }
 
 impl Engagement {
+    /// About how many bytes it holds, itself and all it owns.
+    pub(crate) fn bytes(&self) -> usize {
+        size_of::<Self>()
+            + self.moves.len() * size_of::<Met>()
+            + self.leads.len()
+            + self.cut_on.len()
+            + self.lifts.len() * size_of::<Lift>()
+            + self.underside.len() * size_of::<f32>()
+    }
+
     /// How many moves that met material were not kept, the operation's
     /// samples having passed what a `u32` counts: none on any but a vast
     /// operation.
@@ -871,10 +881,16 @@ impl Recorder {
     /// it stands ([`Stock::lowers_any`]); and how far above that line it
     /// went. The moves down before it cut nothing, so the stock stands as it
     /// did when the tool left.
-    pub fn watch_lifts(&mut self, stock: &Stock, moves: &[Move], first: usize, i: usize) {
+    pub fn watch_lifts<F: FeedKind>(
+        &mut self,
+        stock: &Stock,
+        moves: &[Move<F>],
+        first: usize,
+        i: usize,
+    ) {
         let lifting =
             |role: MoveRole| matches!(role, MoveRole::Retract | MoveRole::Rapid | MoveRole::Link);
-        let down = |m: &Move| matches!(m.role, MoveRole::Plunge | MoveRole::Ramp);
+        let down = |m: &Move<F>| matches!(m.role, MoveRole::Plunge | MoveRole::Ramp);
         // A stretch's first move is where it starts, and is not watched.
         let (Some(m), Some(before)) = (moves.get(i), i.checked_sub(1).and_then(|k| moves.get(k)))
         else {
@@ -928,7 +944,7 @@ impl Recorder {
     /// material in `field`, as the reading reads it: the sample before the
     /// first whose tool meets material, taking every cell its side meets as
     /// cut, at the reading's own step; `None` where it meets none along it.
-    fn meets_at(&self, field: &HeightMap, start: DVec3, m: &Move) -> Option<f64> {
+    fn meets_at<F: FeedKind>(&self, field: &HeightMap, start: DVec3, m: &Move<F>) -> Option<f64> {
         let length = m.length(start);
         if !(length.is_finite() && length > NO_LENGTH) {
             return None;
@@ -956,10 +972,10 @@ impl Recorder {
     /// simulator says whether they touch material. A move some of whose
     /// samples wait on moves not yet known is kept back until they come
     /// ([`Recorder::follow`]), and so is every move read after it, in order.
-    pub fn read(
+    pub fn read<F: FeedKind>(
         &mut self,
         stock: &Stock,
-        (at, from, m): (usize, DVec3, &Move),
+        (at, from, m): (usize, DVec3, &Move<F>),
         (own, onward): (Pieces<'_>, Pieces<'_>),
     ) {
         if matches!(m.role, MoveRole::Rapid | MoveRole::Link) {
@@ -1687,12 +1703,12 @@ fn cells_across(
 /// cuts, and lets go of what it read of one that cut nothing. Without a
 /// recorder it watches nothing, as [`Unwatched`](camcraft_sim::stock::Unwatched)
 /// does.
-pub struct Reading<'r, 'm> {
+pub struct Reading<'r, 'm, F = f64> {
     recorder: Option<&'r mut Recorder>,
     /// What reads which moves go straight down into material, where the
     /// operation's tool does not cut at its centre ([`PlungeWatch`]).
     plunges: Option<&'r mut PlungeWatch>,
-    moves: &'m [Move],
+    moves: &'m [Move<F>],
     first: usize,
     /// The straight pieces the sweep cuts `moves` as, after the first, in
     /// order ([`Stock::pieces`]); found once, as the sweep starts.
@@ -1701,10 +1717,10 @@ pub struct Reading<'r, 'm> {
     starts: Vec<usize>,
 }
 
-impl<'r, 'm> Reading<'r, 'm> {
+impl<'r, 'm, F: FeedKind> Reading<'r, 'm, F> {
     /// `recorder`, where there is one, watching a sweep of `moves`, the first
     /// of them move `first` of the path.
-    pub fn new(recorder: Option<&'r mut Recorder>, moves: &'m [Move], first: usize) -> Self {
+    pub fn new(recorder: Option<&'r mut Recorder>, moves: &'m [Move<F>], first: usize) -> Self {
         Self {
             recorder,
             plunges: None,
@@ -1741,7 +1757,7 @@ impl<'r, 'm> Reading<'r, 'm> {
     }
 }
 
-impl Watcher for Reading<'_, '_> {
+impl<F: FeedKind> Watcher for Reading<'_, '_, F> {
     fn looks(&self, i: usize) -> bool {
         self.recorder.is_some()
             || self

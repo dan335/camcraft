@@ -398,14 +398,26 @@ fn the_last_cut_is_left_and_the_tool_raised() {
 /// from the move before it, so the pieces sweep what the whole would.
 #[test]
 fn the_material_is_cut_as_it_is_linked() {
+    // As the material is given them, their feeds not its to read.
+    fn unfed<F: FeedKind>(moves: &[Move<F>]) -> Vec<Move<()>> {
+        moves
+            .iter()
+            .map(|m| Move {
+                to: m.to,
+                kind: m.kind,
+                role: m.role,
+                feed: m.feed.map(|_| ()),
+            })
+            .collect()
+    }
     #[derive(Default)]
-    struct Recording(Vec<Vec<Move>>);
+    struct Recording(Vec<Vec<Move<()>>>);
     impl Material for Recording {
         fn highest(&self, _: DVec2, _: DVec2, _: f64) -> Option<f64> {
             None
         }
-        fn cut(&mut self, moves: &[Move]) {
-            self.0.push(moves.to_vec());
+        fn cut<F: FeedKind>(&mut self, moves: &[Move<F>]) {
+            self.0.push(unfed(moves));
         }
     }
     let plane = ClearancePlane::new(10.0).unwrap();
@@ -416,7 +428,7 @@ fn the_material_is_cut_as_it_is_linked() {
     };
     let (out, _) = link(&strategy_output(), &plane, &mut rec, &NoPart, &ending).unwrap();
     assert!(rec.0.len() >= 2, "cut as it went, not once at the end");
-    let mut seen: Vec<Move> = Vec::new();
+    let mut seen: Vec<Move<()>> = Vec::new();
     for piece in &rec.0 {
         if let Some(last) = seen.last() {
             assert_eq!(
@@ -429,7 +441,7 @@ fn the_material_is_cut_as_it_is_linked() {
             seen.extend(piece.iter());
         }
     }
-    assert_eq!(seen.as_slice(), out.moves());
+    assert_eq!(seen, unfed(out.moves()));
 }
 
 /// A clearance below the work cannot produce a safe plunge, and the report has

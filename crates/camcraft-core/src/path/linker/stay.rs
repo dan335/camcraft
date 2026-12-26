@@ -10,18 +10,20 @@ use glam::{DVec2, DVec3, dvec3};
 
 use super::entry::Way;
 use super::{Clearance, LinkError, Linker, Material, StayDown, Surface};
-use crate::path::toolpath::{ARC_END, Arc, Move, MoveKind, MoveRole, PLUNGE_RATIO, steep};
+use crate::path::toolpath::{
+    ARC_END, Arc, FeedKind, Move, MoveKind, MoveRole, PLUNGE_RATIO, steep,
+};
 
 /// A piece of a link: where it goes to, along an arc or straight.
 type Piece = (DVec3, Option<Arc>);
 
 /// A piece of a link as the move it is, to be asked of.
-fn transition(&(to, arc): &Piece) -> Move {
+fn transition(&(to, arc): &Piece) -> Move<()> {
     Move {
         to,
         kind: arc.map_or(MoveKind::Linear, MoveKind::Arc),
         role: MoveRole::Transition,
-        feed: Some(1.0),
+        feed: Some(()),
     }
 }
 
@@ -79,7 +81,7 @@ const TURN_LOOKS: u32 = 32;
 /// the tool's radius: half its radius in at most, and no more.
 const BRUSH: f64 = 0.5;
 
-impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
+impl<C: Clearance, M: Material, S: Surface, F: FeedKind> Linker<'_, C, M, S, F> {
     /// Make the link from `from` to `to`, where `pass` starts, without lifting
     /// clear, the first way that applies and fits, if any: over the part,
     /// round onto the next pass, otherwise straight over the part, or straight
@@ -90,8 +92,8 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
         &mut self,
         from: DVec3,
         to: DVec3,
-        pass: &[Move],
-        feed: f64,
+        pass: &[Move<F>],
+        feed: F,
     ) -> Result<Option<crate::path::toolpath::Linked>, LinkError> {
         use crate::path::toolpath::Linked;
         let ways = Ways::of(self.p.stay_down);
@@ -140,7 +142,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// kept clear of, the turn would cut more than a cut step into the
     /// material, or it may not be fed along ([`Linker::may_feed`]). The
     /// straight line over the part is made instead.
-    fn turn_round(&self, from: DVec3, to: DVec3, pass: &[Move]) -> Option<Vec<Piece>> {
+    fn turn_round(&self, from: DVec3, to: DVec3, pass: &[Move<F>]) -> Option<Vec<Piece>> {
         let out = self.heading()?.truncate().try_normalize()?;
         let into = pass
             .first()?
@@ -176,7 +178,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// `None` where the tool would rest on it on a face it is kept clear of,
     /// rubbing what the passes were cut out over, or it may not be fed along
     /// ([`Linker::may_feed`]).
-    fn over_part(&self, from: DVec3, to: DVec3, pass: &[Move]) -> Option<Vec<Piece>> {
+    fn over_part(&self, from: DVec3, to: DVec3, pass: &[Move<F>]) -> Option<Vec<Piece>> {
         let mut way = self.lifted_onto_part(from, to);
         way.push(to);
         if way.iter().any(|&p| self.surface.rests_avoided(p)) {
@@ -210,7 +212,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
             to: b,
             kind: MoveKind::Linear,
             role: MoveRole::Transition,
-            feed: Some(1.0),
+            feed: Some(()),
         };
         if self.surface.keeps_out(a, &piece) != Some(false) {
             out.push(b);
@@ -277,7 +279,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// `None` where the tool along it would go into the part, it would rub a
     /// face it is kept clear of, or it may not be fed along
     /// ([`Linker::may_feed`]).
-    fn beside_part(&self, from: DVec3, to: DVec3, pass: &[Move]) -> Option<Vec<Piece>> {
+    fn beside_part(&self, from: DVec3, to: DVec3, pass: &[Move<F>]) -> Option<Vec<Piece>> {
         let way = vec![(to, None)];
         let kept = self
             .kept_out(from, &way)
@@ -294,7 +296,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// ([`Linker::ploughs`]), the tool would rub a face it is kept clear of,
     /// beside or over it, as the rings were cut out along it, or it may not be
     /// fed along ([`Linker::may_feed`]).
-    fn level(&self, from: DVec3, to: DVec3, pass: &[Move]) -> Option<Vec<Piece>> {
+    fn level(&self, from: DVec3, to: DVec3, pass: &[Move<F>]) -> Option<Vec<Piece>> {
         let (a, b) = (from.truncate(), to.truncate());
         if (from.z - to.z).abs() > 1e-6
             || self.part_above(a, b, to.z)
@@ -340,10 +342,10 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     pub(super) fn across_and_down(
         &mut self,
         (cut, off): (DVec3, DVec3),
-        way: &Way,
+        way: &Way<F>,
         to: DVec3,
-        (pass, hop): (&[Move], bool),
-        feed: f64,
+        (pass, hop): (&[Move<F>], bool),
+        feed: F,
     ) -> Result<bool, LinkError> {
         let Some(max) = Ways::of(self.p.stay_down).across_and_down else {
             return Ok(false);
@@ -411,7 +413,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     }
 
     /// The straight line from `from` to `to`, where it may be fed along.
-    fn straight(&self, from: DVec3, to: DVec3, pass: &[Move]) -> Option<Vec<Piece>> {
+    fn straight(&self, from: DVec3, to: DVec3, pass: &[Move<F>]) -> Option<Vec<Piece>> {
         let way = vec![(to, None)];
         (self.may_feed(from, &[to], pass) && self.keeps_out(from, &way)).then_some(way)
     }
@@ -480,7 +482,7 @@ impl<C: Clearance, M: Material, S: Surface> Linker<'_, C, M, S> {
     /// with the fall the last cut was making as it ended ([`falls_steeply`]),
     /// and with the rest of the tool clear of the material
     /// ([`Clearance::keeps_clear`]).
-    fn may_feed(&self, from: DVec3, way: &[DVec3], pass: &[Move]) -> bool {
+    fn may_feed(&self, from: DVec3, way: &[DVec3], pass: &[Move<F>]) -> bool {
         let fallen = trailing_fall(self.out.moves());
         !falls_steeply(fallen, from, way, pass, self.p.max_cut_step)
             && self.clearance.keeps_clear(from, way)
@@ -574,7 +576,7 @@ fn looked_along(from: DVec3, pieces: &[Piece]) -> Vec<DVec3> {
 
 /// How far `moves` have been falling steeply at the cutting feed at their end:
 /// a cut coming down a wall, which a link going on down would add to.
-fn trailing_fall(moves: &[Move]) -> f64 {
+fn trailing_fall<F: FeedKind>(moves: &[Move<F>]) -> f64 {
     moves
         .windows(2)
         .rev()
@@ -590,7 +592,13 @@ fn trailing_fall(moves: &[Move]) -> f64 {
 /// it carries on from: the plunge at cutting feed the gate refuses. The gate
 /// judges the whole program, so a descent the way joins, before or after it, is
 /// as much the way's as its own.
-fn falls_steeply(fallen: f64, from: DVec3, way: &[DVec3], pass: &[Move], max: f64) -> bool {
+fn falls_steeply<F: FeedKind>(
+    fallen: f64,
+    from: DVec3,
+    way: &[DVec3],
+    pass: &[Move<F>],
+    max: f64,
+) -> bool {
     let mut depth = fallen;
     let mut at = from;
     for &p in way {

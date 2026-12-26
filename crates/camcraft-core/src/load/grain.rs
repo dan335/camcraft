@@ -33,7 +33,7 @@ use super::engagement::{Engagement, IN_MATERIAL, nearest_cell};
 use super::sense::{SIDES, Side};
 use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::job::SpindleDirection;
-use crate::path::toolpath::{Move, Toolpath};
+use crate::path::toolpath::{FeedKind, Move, Toolpath};
 
 /// The bounds, in degrees, of where a surface is cut with or against the
 /// grain: the fibres must run out of the surface, or into it, at
@@ -802,12 +802,18 @@ pub struct GrainReading {
 }
 
 impl GrainReading {
+    /// About how many bytes it owns, beside its own size.
+    pub(crate) fn bytes(&self) -> usize {
+        self.moves.len() * size_of::<(usize, usize)>()
+            + self.samples.len() * size_of::<Option<Meeting>>()
+    }
+
     /// `path`, as `met` read what its tool, `tool`, met, against the grain
     /// `grain` lays where each sample is, its spindle turning `spindle`; the
     /// surfaces it makes read from `after`, the material when the operation
     /// is done.
-    pub fn of(
-        path: &Toolpath,
+    pub fn of<F: FeedKind>(
+        path: &Toolpath<F>,
         met: &Engagement,
         grain: &Grains,
         spindle: SpindleDirection,
@@ -831,8 +837,8 @@ impl GrainReading {
     /// ([decision 0107]). The two, as cut and backwards.
     ///
     /// [decision 0107]: ../../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
-    pub fn both_ways(
-        path: &Toolpath,
+    pub fn both_ways<F: FeedKind>(
+        path: &Toolpath<F>,
         met: &Engagement,
         grain: &Grains,
         spindle: SpindleDirection,
@@ -860,7 +866,7 @@ impl GrainReading {
 
     /// The reading of `path` whose moves met the grain as `each` says, move
     /// by move, sample by sample.
-    pub(crate) fn of_samples(path: &Toolpath, each: Samples) -> Self {
+    pub(crate) fn of_samples<F: FeedKind>(path: &Toolpath<F>, each: Samples) -> Self {
         let mut out = Self::default();
         for ((from, m), samples) in path.steps().zip(each) {
             let share = match (from, samples.len()) {
@@ -1034,12 +1040,12 @@ impl SurfaceTravel {
 /// which way it goes along the level, where it goes any way along it:
 /// nothing for a sample in no material, and no samples for a move that met
 /// none.
-fn sampled<T: Send>(
-    path: &Toolpath,
+fn sampled<T: Send, F: FeedKind>(
+    path: &Toolpath<F>,
     met: &Engagement,
     read: impl Fn(usize, usize, DVec3, Option<DVec2>) -> T + Sync,
 ) -> Vec<Vec<Option<T>>> {
-    let steps: Vec<(usize, Option<DVec3>, &Move)> = path
+    let steps: Vec<(usize, Option<DVec3>, &Move<F>)> = path
         .steps()
         .enumerate()
         .map(|(i, (from, m))| (i, from, m))
