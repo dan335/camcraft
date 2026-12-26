@@ -22,6 +22,7 @@ mod model_actions;
 mod operation;
 mod output;
 mod parts;
+mod program_tools;
 mod setup;
 mod sheet;
 mod stock;

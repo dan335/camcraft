@@ -1101,41 +1101,107 @@ fn output_panel_per_tool() {
     shoot(&mut h, "output_panel_per_setup_no_tool_change");
 }
 
-/// An NC program's panel with its Tool numbers card: the rough's is typed for
-/// the job, 7, its label amber with ↺; the finish has the one the job gave it,
-/// one above. One file for each tool, so Writes names each file for its
-/// number.
-#[test]
-#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
-fn output_panel_tool_numbers() {
-    use crate::document::Selection;
-    use camcraft_core::job::Files;
-
-    let dir = output_dir().join("output-tool-numbers");
+/// The example with six tools, cut on a machine whose tool table has them
+/// every way it can: as the program uses them, under another number, another
+/// cutter under a number, and not at all; two numbers typed for the job, one
+/// onto another's; written under `name`.
+fn job_of_many_tools(name: &str) -> PathBuf {
+    use camcraft_core::job::{TableTool, ToolSpec};
+    let dir = output_dir().join(name);
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
-    job.outputs[0].files = Files::PerTool;
-    let machine = job.outputs[0].machine.clone();
-    job.machines
-        .get_mut(&machine)
-        .unwrap()
-        .tool_numbers
-        .insert("rough-6-flat".into(), 7);
-    let path = dir.join("output-tool-numbers.camcraft");
-    camcraft_session::write_job(&path, &job).unwrap();
-
-    let mut h = harness();
-    h.run_steps(2);
-    let ctx = h.ctx.clone();
-    h.state_mut().open_job(&ctx, path);
-    settle(&mut h);
-    if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        assert_eq!(doc.output_files("masso"), ["top-01-T7.nc", "top-02-T8.nc"]);
-        doc.select(Selection::Output("masso".into()));
+    let finish = job.setups[0].operations[1].clone();
+    let ball = job.tools["finish-6-ball"].clone();
+    for (tool, diameter) in [
+        ("3 mm ball", 3.0),
+        ("a long-reach ball end mill for the deep corners", 4.0),
+        ("8 mm ball", 8.0),
+    ] {
+        let mut op = finish.clone();
+        op.name = format!("{tool} pass");
+        op.tool = Some(tool.into());
+        op.preset = None;
+        job.setups[0].operations.push(op);
+        let spec = ToolSpec {
+            diameter,
+            id: None,
+            ..ball.clone()
+        };
+        job.tools.insert(tool.into(), spec);
     }
-    h.run_steps(4);
-    shoot(&mut h, "output_panel_tool_numbers");
+    let of = |job: &camcraft_core::job::Job, t: &str| TableTool::of(t, &job.tools[t]);
+    let table = std::collections::BTreeMap::from([
+        (1, of(&job, "rough-6-flat")),
+        (4, of(&job, "3 mm ball")),
+        (
+            7,
+            TableTool::of(
+                "1/4 downcut",
+                &ToolSpec {
+                    diameter: 6.35,
+                    ..ToolSpec::default()
+                },
+            ),
+        ),
+    ]);
+    let machine = job.outputs[0].machine.clone();
+    let m = job.machines.get_mut(&machine).unwrap();
+    m.tool_table = table;
+    m.tool_numbers.insert("3 mm ball".into(), 5);
+    m.tool_numbers.insert("finish-6-ball".into(), 7);
+    let path = dir.join("tools.camcraft");
+    camcraft_session::write_job(&path, &job).unwrap();
+    path
+}
+
+/// An NC program's panel with its Tools list: a tool loaded as the program
+/// uses it, one loaded under another number and one whose number is another
+/// cutter's, both typed for the job, and two not in the table; two tools
+/// typed one number; then a machine with no tool table; in a window of the
+/// ordinary size and in a small one.
+#[test]
+#[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
+fn output_panel_tools() {
+    use crate::document::Selection;
+    let path = job_of_many_tools("output-tools");
+    for (suffix, size) in [
+        ("", egui::vec2(1400.0, 1250.0)),
+        ("_narrow", egui::vec2(900.0, 700.0)),
+    ] {
+        let mut h = harness_of(size, 1.0);
+        h.run_steps(2);
+        let ctx = h.ctx.clone();
+        h.state_mut().open_job(&ctx, path.clone());
+        settle(&mut h);
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.select(Selection::Output("masso".into()));
+        h.run_steps(4);
+        let scroll = |h: &mut Harness<'static, App>, by: f32| {
+            h.hover_at(egui::pos2(size.x - 150.0, size.y / 2.0));
+            h.input_mut().events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -by),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(20);
+        };
+        scroll(&mut h, 300.0);
+        shoot(&mut h, &format!("output_panel_tools{suffix}"));
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.type_tool_number("masso", "3 mm ball", Some(7));
+        h.run_steps(4);
+        shoot(&mut h, &format!("output_panel_tools_clash{suffix}"));
+        let doc = h.state_mut().doc_for_snapshot().unwrap();
+        doc.undo();
+        let machine = doc.job.outputs[0].machine.clone();
+        let m = doc.job.machines.get_mut(&machine).unwrap();
+        m.tool_table.clear();
+        m.tool_numbers.clear();
+        h.run_steps(4);
+        shoot(&mut h, &format!("output_panel_tools_no_table{suffix}"));
+    }
 }
 
 /// Where the labels of the cards of an NC program's panel start, in the

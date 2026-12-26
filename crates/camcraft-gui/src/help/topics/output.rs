@@ -8,8 +8,10 @@ topics! {
         "The machine its setups are cut on: the job's own, one of your machines or a System one. You change a library machine in the Machines window.";
     POST_PROCESSOR: "Post processor",
         "The controller its programs are written for. It belongs to the machine, so change it on the machine, in the machine library.";
-    TOOL_NUMBERS: "Tool numbers",
-        "Each tool's number on this machine. A number you type is for this job only. The others come from the machine's tool table, or are one above the highest.";
+    TOOLS_CARD: "Tools",
+        "The tools this NC program uses, and the T number it calls each one by. The numbers come from the machine's tool table where it has the tool.";
+    TOOL_NUMBER: "Tool number",
+        "The number this program calls the tool by. A number you type is for this job only. It never changes the machine's tool table.";
     FILES_CARD: "Files",
         "What Post writes, and where: the folder, one file for each setup, operation or tool, and the files' names.";
     FOLDER: "Folder",

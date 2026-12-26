@@ -25,6 +25,7 @@ mod measures;
 mod moves;
 mod outputs;
 mod parts;
+mod program_tools;
 pub mod progress;
 mod run;
 mod setup_state;
@@ -98,6 +99,9 @@ mod tests_outputs;
     clippy::float_cmp
 )]
 mod tests_posted_files;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_program_tools;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -180,6 +184,7 @@ pub use moves::Carry;
 
 use crate::undo::History;
 pub use outputs::{FileToLook, OutputState};
+pub use program_tools::{Loaded, ProgramTool};
 use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{

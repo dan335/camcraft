@@ -886,7 +886,7 @@ impl Document {
     /// The content of the machine profile file NC program `o` posts with, as
     /// the worker read it: none where its post is built in, or the file has
     /// not been read.
-    fn profile_content(&self, o: &NcProgram) -> Option<&str> {
+    pub(super) fn profile_content(&self, o: &NcProgram) -> Option<&str> {
         self.profile_path(o)
             .and_then(|p| match self.outputs.profiles.get(&p) {
                 Some(ProfileFile::Read(content)) => Some(content.as_str()),

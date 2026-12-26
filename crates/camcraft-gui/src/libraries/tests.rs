@@ -410,3 +410,59 @@ fn a_loaded_tool_is_found_by_its_id() {
     assert_eq!(table(&machines)[&3].id, id, "it stays");
     assert!(doc.job.machines[&name].tool_table.contains_key(&3));
 }
+
+/// Nothing done in a job writes the machine library: each control of a job
+/// that touches a tool, a number or a machine, tried in turn, leaves the
+/// person's machines and their file as they were.
+#[test]
+fn no_control_of_a_job_writes_the_machine_library() {
+    let (mut doc, examples) = quick_example();
+    let dir = scratch("job-controls");
+    let mut tools = library_of(&doc.job, &dir);
+    let mut machines = machines_in(&dir, &[("my router", Machine::posting("masso"))]);
+    let router = vec!["router".to_string()];
+    let library = tools.followed().unwrap().at(&router).unwrap().tools.clone();
+    let rough = &library["rough-6-flat"];
+    let at = ((router.as_slice(), "rough-6-flat"), rough);
+    load_tool(&mut machines, &mut tools, ("my router", Some(3)), at);
+    // An id for the job to follow the machine by is the one thing given it.
+    let which = Which::Mine("my router".into());
+    let name = adopt_machine(&mut doc, &mut machines, &which).unwrap();
+    let file = dir.join("machines.toml");
+    let was = std::fs::read_to_string(&file).unwrap();
+    assert!(was.contains("tool_table.3"), "{was}");
+    let held = machines.followed().unwrap().clone();
+
+    let mut check = |what: &str, doc: &mut Document, tools: &ToolManager| {
+        doc.checkpoint();
+        doc.follow_libraries(&libraries(tools, &machines));
+        machines.settle();
+        machines.save_library();
+        assert_eq!(*machines.followed().unwrap(), held, "{what}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), was, "{what}");
+        let copy = &doc.job.machines[&name];
+        assert_eq!(copy.tool_table, held["my router"].tool_table, "{what}");
+    };
+    // Its NC program's machine chosen.
+    doc.set_output_machine("masso", &name);
+    check("the machine chosen", &mut doc, &tools);
+    // A number typed in its Tools list, and taken back.
+    doc.type_tool_number("masso", "finish-6-ball", Some(3));
+    check("a number typed", &mut doc, &tools);
+    doc.type_tool_number("masso", "finish-6-ball", None);
+    check("a number taken back", &mut doc, &tools);
+    // An operation's Select tool.
+    let picked = adopt_tool(&mut doc, &mut tools, (&router, "rough-6-flat"), rough);
+    doc.use_tool("top", 1, picked, None);
+    check("a tool selected", &mut doc, &tools);
+    // Undone, redone, and saved.
+    doc.undo();
+    check("undone", &mut doc, &tools);
+    doc.redo();
+    check("redone", &mut doc, &tools);
+    let copy = examples.join(format!("job-controls-{}.camcraft", std::process::id()));
+    let saved = doc.save_to(&copy);
+    let _ = std::fs::remove_file(&copy);
+    saved.unwrap();
+    check("saved", &mut doc, &tools);
+}
