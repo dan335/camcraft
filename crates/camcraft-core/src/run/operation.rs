@@ -826,6 +826,21 @@ impl Planned {
     pub(super) fn passes(&self) -> &Toolpath {
         &self.ordered
     }
+
+    /// This operation's work with `ordered` for its passes, made by hand.
+    #[cfg(test)]
+    pub(super) fn with_passes(&self, ordered: Toolpath) -> Self {
+        Self {
+            ordered,
+            passes: self.passes,
+            detail: self.detail.clone(),
+            warnings: self.warnings.clone(),
+            travel_saved: self.travel_saved,
+            smoothing: self.smoothing,
+            corners: self.corners,
+            fixtures: self.fixtures.clone(),
+        }
+    }
 }
 
 /// `ordered`, an operation's passes, kept clear of the part and of `stock`,

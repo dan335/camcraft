@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use super::pitch::{CELLS_PER_TOOL, FINEST_PITCH, MAX_SIM_CELLS};
 use super::*;
 use crate::job::{Boundary, Height, HeightRef, Outline, StrategySpec};
+use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::setup::PrepareError;
 use crate::testing::JOB;
 use camcraft_geom::synthetic;
@@ -97,6 +98,62 @@ fn a_descent_past_the_allowance_fails_the_operation() {
     assert!(finish.is_clean(), "{:?}", finish.warnings);
     finish.deepest_cut_descent_mm = finish.max_cut_step + 0.01;
     assert!(!finish.is_clean());
+}
+
+/// A run measures how deep a cutting move plunges, from the path it linked:
+/// one pass beside the block that falls straight down twice, 3.5 mm and
+/// 0.25 mm, reports two steep descents and the deeper one's depth, and is not
+/// clean for that alone.
+#[test]
+fn a_run_reports_how_deep_a_cutting_move_plunges() {
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    job.setups[0].operations.truncate(1);
+    let mut pass = Toolpath::new();
+    // The block reaches 9 mm from the middle, and the tool is 3 mm in radius.
+    for (x, z, role) in [
+        (-14.0, 9.0, MoveRole::Link),
+        (-10.0, 9.0, MoveRole::Cut),
+        (-10.0, 5.5, MoveRole::Cut),
+        (-6.0, 5.5, MoveRole::Cut),
+        (-6.0, 5.25, MoveRole::Cut),
+        (-2.0, 5.25, MoveRole::Cut),
+    ] {
+        pass.feed_to(DVec3::new(x, -14.0, z), role, 1000.0).unwrap();
+    }
+    let made = dome_run().operations[0].planned.clone().unwrap();
+    let plans = [Plan::Relink(Arc::new(made.with_passes(pass)))];
+    let body = Body::derived(dome());
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
+    let result = run_prepared_planned(
+        &World::alone(&job, &prepared, &bodies),
+        0,
+        None,
+        &plans,
+        &Control::new(1),
+        &Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap();
+
+    let op = &result.operations[0];
+    assert_eq!(op.made, Made::Relinked);
+    assert_eq!(op.steep_cut_descents, 2, "{:?}", op.path.moves());
+    assert!(
+        (op.deepest_cut_descent_mm - 3.5).abs() < 1e-9,
+        "{}",
+        op.deepest_cut_descent_mm
+    );
+    assert!(op.max_cut_step < 3.5);
+    assert!(
+        op.warnings.iter().any(|w| w.contains("plunges 3.5")),
+        "{:?}",
+        op.warnings
+    );
+    // Nothing else is wrong with it.
+    assert!(op.sim.is_clean() && op.contacts.is_empty());
+    assert!(!op.path.has_unplanned_links());
+    assert!(!op.is_clean());
 }
 
 #[test]
