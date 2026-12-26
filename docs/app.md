@@ -913,9 +913,11 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   - *Tools*, where the machine is the job's: each tool the NC program writes,
     in the order of their numbers, with the operations that use it. Its number
     is the machine's tool table's where the machine has the tool loaded, and
-    otherwise one the job gives it and keeps. A number typed here is for this
-    job only, in every NC program on the machine: a line under it says so, and
-    ↺ takes it back. Nothing here changes the machine library. Something other
+    otherwise one the job gives it and keeps. A number typed here, or
+    set by **Replace…**, is for this job only, in every NC program on the
+    machine: a line under it says so, *T5 is set for this job only*, and ↺ takes
+    it back. The number is typed, not dragged or stepped, as one passed on the
+    way may be another tool's. Nothing here changes the machine library. Something other
     than a whole number from 1 is kept in the field, said so, and not taken.
     Two tools under one number are an error, said under both. Where the
     machine has a tool table and its controller uses tool numbers, a line says
@@ -2095,7 +2097,8 @@ edited on the right, on tabs:
 - *Tools*: the machine's tool table, which says which tool is loaded in it
   under each T number. Jobs cut on the machine use those numbers. Fill it once
   with **Add tool…**, which takes a tool from the tool library and puts it one
-  above the highest number, and type the number the machine has it under. A
+  above the highest number, and type the number the machine has it under. It
+  changes on Enter or on leaving the field, and is not dragged or stepped. A
   number another tool has swaps the two, and the status bar says so.
   **Change…** puts another tool under the same number, and ✕ removes the tool
   from this machine only. One library tool is loaded under one number. A tool

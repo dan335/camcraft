@@ -86,7 +86,10 @@ fn row(
             .of(Quantity::Count)
             .within(limits::TOOL_NUMBER)
             .prefix("T")
-            .setting(format!("tool_numbers.{}", tool.tool));
+            .setting(format!("tool_numbers.{}", tool.tool))
+            // One passed on the way may be another tool's, which would then
+            // be given another number.
+            .typed_only();
         if field::narrow(ui, |ui| ui.add(field))
             .help(&topics::TOOL_NUMBER)
             .changed()
@@ -116,7 +119,7 @@ fn row(
     });
     hint(ui, &used_by(tool));
     if typed {
-        let said = format!("You typed T{} for this job.", tool.number.number);
+        let said = format!("T{} is set for this job only.", tool.number.number);
         ui.add(
             egui::Label::new(egui::RichText::new(said).color(theme::egui_color(theme::accent())))
                 .wrap(),

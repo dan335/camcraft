@@ -11,7 +11,7 @@ topics! {
     TOOLS_CARD: "Tools",
         "The tools this NC program uses, and the T number it calls each one by. The numbers come from the machine's tool table where it has the tool.";
     TOOL_NUMBER: "Tool number",
-        "The number this program calls the tool by. A number you type is for this job only. It never changes the machine's tool table.";
+        "The number this program calls the tool by. A number you type, or Replace sets, is for this job only. The machine's tool table stays as it is.";
     FILES_CARD: "Files",
         "What Post writes, and where: the folder, one file for each setup, operation or tool, and the files' names.";
     FOLDER: "Folder",

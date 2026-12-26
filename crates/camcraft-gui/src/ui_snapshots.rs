@@ -1332,6 +1332,40 @@ fn replace_tool() {
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
 
+        // The new tool loaded under the number typed for the old one, which
+        // one operation still uses, so the old one moves; and then one loaded
+        // under the number typed for another tool of the job.
+        for (shot, number) in [("old_moves", 1), ("clash", 5)] {
+            let ball = ToolSpec {
+                id: Some("loaded-ball".into()),
+                kind: ToolKind::Ball,
+                diameter: 6.35,
+                ..rough.clone()
+            };
+            let doc = h.state_mut().doc_for_snapshot().unwrap();
+            let was = doc.job.clone();
+            let machine = doc.job.outputs[0].machine.clone();
+            let m = doc.job.machines.get_mut(&machine).unwrap();
+            m.tool_table
+                .insert(number, TableTool::of("1/4 ball", &ball));
+            m.tool_numbers.insert(old.into(), 1);
+            let new = NewTool::OfLibrary("1/4 ball".into(), Box::new(ball));
+            h.state_mut().replace_for_snapshot(old, new);
+            h.run_steps(4);
+            h.hover_at(egui::pos2(size.x / 2.0, size.y / 2.0));
+            h.input_mut().events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -2000.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(20);
+            shoot(&mut h, &format!("replace_tool_{shot}{suffix}"));
+            h.state_mut().close_replace_for_snapshot();
+            h.state_mut().doc_for_snapshot().unwrap().job = was;
+            h.run_steps(2);
+        }
+
         // The machine now has another tool of the library under the number.
         let tool = ToolSpec {
             id: Some("quarter-downcut".into()),

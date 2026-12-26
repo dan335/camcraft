@@ -454,6 +454,44 @@ fn escape_cancels_a_drag() {
     assert_eq!(h.state().0, 5.0);
 }
 
+/// A field typed only is not dragged or stepped, and takes what is typed.
+#[test]
+fn a_field_typed_only_is_not_dragged_or_stepped() {
+    let mut h = two_fields(5_u32, |ui, v: &mut u32| {
+        ui.add(number(v).typed_only());
+    });
+    let at = nth(&h, 0).rect().center();
+    drag(&mut h, at, 40.0, false);
+    assert_eq!(h.state().0, 5);
+    click(&mut h, 0);
+    press(&mut h, egui::Key::ArrowUp, egui::Modifiers::NONE);
+    assert_eq!(says_holds(&h, 0), "5");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, 5);
+    type_text(&mut h, "12");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, 12);
+}
+
+/// A field says it changed as its value does, once, and not at each key
+/// typed into it: what writes a setting on that would write it untaken.
+#[test]
+fn it_changes_as_its_value_does_and_not_as_it_is_typed() {
+    let mut h = two_fields((5_u32, 0), |ui, (v, times): &mut (u32, u32)| {
+        if ui.add(number(v)).changed() {
+            *times += 1;
+        }
+    });
+    click(&mut h, 0);
+    type_text(&mut h, "12");
+    assert_eq!(h.state().0, (5, 0));
+    press(&mut h, egui::Key::Escape, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, (5, 0));
+    type_text(&mut h, "12");
+    press(&mut h, egui::Key::Enter, egui::Modifiers::NONE);
+    assert_eq!(h.state().0, (12, 1));
+}
+
 /// Press or let go the pointer's button at `pos`.
 fn button_at<S>(h: &mut Harness<'_, S>, pos: egui::Pos2, pressed: bool) {
     h.input_mut().events.push(egui::Event::PointerButton {

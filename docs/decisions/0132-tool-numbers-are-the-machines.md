@@ -154,12 +154,16 @@ rule that let such a pair pass where every machine numbered them apart.
 
 ## The machine library's page
 
-The table is edited on the machine's Tools tab and nowhere else. Two rules are
+The table is edited on the machine's Tools tab and nowhere else. Three rules are
 the page's:
 
 - **Typing a number another tool has swaps the two**, and says so. Refusing it
   would make a person find a spare number to move one through; dropping the other
   tool would lose it.
+- **The number is typed, never dragged or stepped** (`Number::typed_only`). Those
+  write every number on the way, and each would swap with the tool that has it.
+  The same holds in an NC program's list, where a number passed on the way would
+  make the job give its tool another.
 - **A library tool is loaded once.** A second row of it would leave its number to
   be the lower of the two. Copies of it, with presets of their own, may each be
   loaded.

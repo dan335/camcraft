@@ -33,6 +33,9 @@
 //!   is a click. A drag steps by the field's step from the exact value,
 //!   a tenth with Shift, is shown as it goes and taken once when let go;
 //!   Escape while dragging puts it back.
+//! - A field may be **typed only** ([`Number::typed_only`]): it does not
+//!   drag, Up and Down do nothing and it has no arrows, for a number whose
+//!   every value on the way would do something.
 //! - A field names the setting it edits ([`Number::setting`]), or, alone
 //!   in its row, edits the row's ([`crate::ui::typed`]); it is named by
 //!   it, so the keyboard stays in it as rows and buttons come and go around
@@ -167,6 +170,10 @@ pub struct Number<'a> {
     setting: Option<String>,
     /// It is worked out from another setting ([`Number::worked_out`]).
     derived: bool,
+    /// It changes only as typed and taken ([`Number::typed_only`]).
+    typed_only: bool,
+    /// What it is named, wherever it is ([`Number::id`]).
+    id: Option<egui::Id>,
     id_salt: Option<egui::Id>,
 }
 
@@ -201,6 +208,8 @@ pub fn number<N: egui::emath::Numeric>(value: &mut N) -> Number<'_> {
         decimals_given: false,
         setting: None,
         derived: false,
+        typed_only: false,
+        id: None,
         id_salt: None,
     }
 }
@@ -379,6 +388,24 @@ impl Number<'_> {
     /// formula, as a scale kept even does.
     pub fn setting(mut self, path: impl Into<String>) -> Self {
         self.setting = Some(path.into());
+        self
+    }
+
+    /// Its value changes only as one is typed and taken, by Enter or by
+    /// leaving the field: not by a drag, by Up and Down or by arrows of its
+    /// own, each of which writes every value on the way. For a number that
+    /// says which of several things this is, as a tool's T number does, where
+    /// a value passed on the way does something to another of them.
+    pub fn typed_only(mut self) -> Self {
+        self.typed_only = true;
+        self
+    }
+
+    /// Named `id` wherever it is drawn, and not by its setting: for a field
+    /// whose setting and row change with its value, as a tool's in a
+    /// machine's tool table do, so that the keyboard stays in it.
+    pub fn id(mut self, id: egui::Id) -> Self {
+        self.id = Some(id);
         self
     }
 
@@ -839,14 +866,15 @@ impl egui::Widget for Number<'_> {
         // around it come and go; one that names none by its place in its row.
         // One worked out from a setting stands in a row of its own that
         // names the same setting, and is another field than the setting's.
-        let id = match (self.id_salt, &self.setting, place.key) {
-            (Some(salt), _, _) => ui.id().with(salt),
-            (None, Some(setting), _) => ui.id().with(("field", setting.as_str())),
-            (None, None, Some(key)) if self.derived => {
+        let id = match (self.id, self.id_salt, &self.setting, place.key) {
+            (Some(id), _, _, _) => id,
+            (None, Some(salt), _, _) => ui.id().with(salt),
+            (None, None, Some(setting), _) => ui.id().with(("field", setting.as_str())),
+            (None, None, None, Some(key)) if self.derived => {
                 ui.id().with(("field worked out", key, place.k))
             }
-            (None, None, Some(key)) => ui.id().with(("field", key, place.k)),
-            (None, None, None) => {
+            (None, None, None, Some(key)) => ui.id().with(("field", key, place.k)),
+            (None, None, None, None) => {
                 let id = ui.next_auto_id();
                 ui.skip_ahead_auto_ids(1);
                 id
@@ -912,7 +940,7 @@ impl egui::Widget for Number<'_> {
             unit_wide + gap
         };
         // A whole number has a pair of arrows that step it by a click.
-        let arrows = self.integral && !self.derived;
+        let arrows = self.integral && !self.derived && !self.typed_only;
         let edge = if arrows { ARROWS + theme::SPACE_1 } else { pad };
         let layout = Layout {
             left: pad + before,
@@ -1010,6 +1038,7 @@ impl egui::Widget for Number<'_> {
             }
             // Up and Down step a plain number; on a formula they do nothing.
             if steps != 0.0
+                && !self.typed_only
                 && let Ok(base) = self.kept_of(&e.text)
             {
                 let to = self.stopped(base, base + steps * self.step);
@@ -1150,9 +1179,9 @@ impl egui::Widget for Number<'_> {
                     pending::typing(&ctx, id, e.text != e.from);
                 }
             }
-            if changed {
-                r.mark_changed();
-            }
+            // Changed as its value is, and not as its text is typed, which egui
+            // says of any text edit.
+            r.flags.set(egui::response::Flags::CHANGED, changed);
             shown_text = e.text.clone();
             let refused = e.refused.clone();
             let value = (self.get_set)(None);
@@ -1178,7 +1207,8 @@ impl egui::Widget for Number<'_> {
             }
             r
         } else {
-            let draggable = enabled && input.drag && fx.formula.is_none() && edit.is_none();
+            let draggable =
+                enabled && input.drag && !self.typed_only && fx.formula.is_none() && edit.is_none();
             let sense = if draggable {
                 egui::Sense::click_and_drag()
             } else {
@@ -1368,7 +1398,9 @@ impl egui::Widget for Number<'_> {
             if let Some(v) = most.filter(|v| v.is_finite()) {
                 b.set_max_numeric_value(v);
             }
-            b.set_numeric_value_step(step);
+            if !self.typed_only {
+                b.set_numeric_value_step(step);
+            }
             b.clear_label();
             b.set_value(spoken);
         });

@@ -7,7 +7,7 @@
 //!
 //! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use camcraft_core::job::limits::output::TOOL_NUMBER;
 use camcraft_core::job::quantity::Quantity;
@@ -193,6 +193,10 @@ fn rows(
             },
         );
     };
+    // Each row's widgets are named for its tool, not for its place, so that a
+    // press or the keyboard stays with the tool as numbers change the order.
+    let page = ui.id().with("tool table");
+    let mut seen: HashMap<egui::Id, usize> = HashMap::new();
     egui::Grid::new("machine-tool-table")
         .num_columns(5)
         .spacing([gap, theme::ROW_GAP])
@@ -211,6 +215,12 @@ fn rows(
             ui.end_row();
             for (n, held) in table.iter() {
                 let there = tools.and_then(|t| in_library(held, t));
+                let same = page.with((held.id.as_deref(), held.name.as_str()));
+                // Two of one name with no id, as a file written by hand may
+                // have, are told apart by which comes first.
+                let nth = seen.entry(same).or_default();
+                let row = same.with(*nth);
+                *nth += 1;
                 // Where the library has it, on hover: a copy of the cutter in
                 // another folder is the same tool here.
                 let at = there.as_ref().map(|(at, _, _)| folder_label(at));
@@ -229,7 +239,9 @@ fn rows(
                         .of(Quantity::Count)
                         .within(TOOL_NUMBER)
                         .prefix("T")
-                        .setting(format!("tool_table.{n}"));
+                        .setting(format!("tool_table.{n}"))
+                        .id(row.with("number"))
+                        .typed_only();
                     if field::narrow(ui, |ui| ui.add(field))
                         .help(&topics::TOOL_NUMBER)
                         .changed()
@@ -252,21 +264,24 @@ fn rows(
                 });
                 if editable {
                     cell(ui, actions, &mut |ui| {
-                        if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Change…")
-                            .on_hover_text(format!("choose another tool for T{n}"))
+                        let named = egui::UiBuilder::new().id(row.with("buttons"));
+                        ui.scope_builder(named, |ui| {
+                            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Change…")
+                                .on_hover_text(format!("choose another tool for T{n}"))
+                                .clicked()
+                            {
+                                out.wanted = Some(Some(*n));
+                            }
+                            if widgets::icon_button(
+                                ui,
+                                Icon::X,
+                                "Remove from this machine's tool table",
+                            )
                             .clicked()
-                        {
-                            out.wanted = Some(Some(*n));
-                        }
-                        if widgets::icon_button(
-                            ui,
-                            Icon::X,
-                            "Remove from this machine's tool table",
-                        )
-                        .clicked()
-                        {
-                            taken = Some(*n);
-                        }
+                            {
+                                taken = Some(*n);
+                            }
+                        });
                     });
                 }
                 ui.end_row();
@@ -285,7 +300,20 @@ fn rows(
                 }
             }
         });
+    // The buttons' own row, by the number it was drawn under: before any
+    // tool moves.
+    if let Some(n) = taken {
+        table.remove(&n);
+    }
     if let Some((from, to)) = moved {
+        // The tool to change goes on being the one pressed on.
+        if let Some(Some(n)) = &mut out.wanted {
+            if *n == from {
+                *n = to;
+            } else if *n == to {
+                *n = from;
+            }
+        }
         if from != to
             && let (Some(tool), Some(other)) = (table.get(&from), table.get(&to))
         {
@@ -295,9 +323,6 @@ fn rows(
             ));
         }
         renumber(table, from, to);
-    }
-    if let Some(n) = taken {
-        table.remove(&n);
     }
 }
 
