@@ -37,9 +37,15 @@ fn panel() -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
     panel_of(doc, Selection::Part("Layout 1".into(), 0))
 }
 
-/// As [`panel`], of what `selection` names in `doc`.
+/// As [`panel`], of what `selection` names in `doc`. A model's panel asks for
+/// the model's measures, and turns a spinner until the app's worker has them:
+/// there is no worker here, so they are worked out before it is drawn, and the
+/// panel comes to rest as the app's does.
 fn panel_of(mut doc: Document, selection: Selection) -> (Panel, Rc<RefCell<Vec<PropAction>>>) {
     doc.select(selection);
+    if let Some((_, _, model)) = doc.measures_wanted() {
+        model.measures();
+    }
     let asked: Rc<RefCell<Vec<PropAction>>> = Rc::default();
     let (said, mut fonts) = (asked.clone(), false);
     let h = Harness::builder()
@@ -78,7 +84,8 @@ fn panel_of(mut doc: Document, selection: Selection) -> (Panel, Rc<RefCell<Vec<P
 }
 
 /// Face up… and Face down… each wait for a click on a face of the model, and
-/// a second click on the one waiting stops it. An STL offers no split.
+/// a second click on the one waiting stops it: a part's in its layout, and a
+/// model's own on the model's panel. An STL offers no split.
 #[test]
 fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
     let (mut h, asked) = panel();
@@ -116,10 +123,19 @@ fn face_up_waits_for_a_click_and_a_second_click_stops_it() {
         h.query_by_label_contains("Split into").is_none(),
         "an STL has no parts"
     );
-    assert!(
-        h.query_by_label("Face up…").is_none(),
-        "a part's, not a model's"
+    h.get_by_label("Face up…").click();
+    h.run();
+    assert_eq!(
+        h.state().1,
+        Some(Slot::ModelFaceUp {
+            model: "p".into(),
+            down: false,
+        }),
+        "the model's own, not a part's"
     );
+    h.get_by_label("Face up…").click();
+    h.run();
+    assert_eq!(h.state().1, None);
 }
 
 /// From the keyboard: the button takes the focus and Enter presses it.
