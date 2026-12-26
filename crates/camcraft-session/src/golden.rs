@@ -1,6 +1,7 @@
 //! Whole programs held byte for byte.
 //!
-//! Twenty jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! Twenty-one jobs, the two examples, `fixtures/jobs/ops-3d.camcraft`,
+//! `fixtures/jobs/picked-curves.camcraft`,
 //! `fixtures/jobs/passes.camcraft`, `fixtures/jobs/dish.camcraft`,
 //! `fixtures/jobs/grain.camcraft`, `fixtures/jobs/grain-eased.camcraft`,
 //! `fixtures/jobs/grain-walls.camcraft`, `fixtures/jobs/grain-both.camcraft`,
@@ -30,7 +31,7 @@
 //! it holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
-//! The twenty are `#[ignore]`d for the time they take: the full run
+//! The twenty-one are `#[ignore]`d for the time they take: the full run
 //! (`scripts/check.sh --all`, `scripts/check.ps1`) runs them with every other
 //! ignored test, and its determinism gate holds that each ran and passed, by
 //! the names in `scripts/determinism.txt`; `scripts/golden.sh` runs them alone.
@@ -423,6 +424,15 @@ fn sheet_programs() {
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn ops_3d_programs() {
     holds("ops-3d", "fixtures/jobs/ops-3d.camcraft");
+}
+
+/// The 3D test part roughed the same way, then cut along edges picked on it:
+/// a Morph between two closed curves, and a Project along those and an open
+/// one, raised.
+#[test]
+#[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
+fn picked_curves_programs() {
+    holds("picked-curves", "fixtures/jobs/picked-curves.camcraft");
 }
 
 /// The settings that read a pass for what it is, on three of the parts made

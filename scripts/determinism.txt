@@ -29,6 +29,7 @@ camcraft-sim stock::carry::tests::one_thread_equals_eight
 camcraft-session golden::rail_jig_programs
 camcraft-session golden::sheet_programs
 camcraft-session golden::ops_3d_programs
+camcraft-session golden::picked_curves_programs
 camcraft-session golden::passes_programs
 camcraft-session golden::dish_programs
 camcraft-session golden::grain_programs
