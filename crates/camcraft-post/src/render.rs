@@ -318,6 +318,16 @@ impl<'a> Writer<'a> {
                 self.at = None;
                 self.feed = None;
             }
+            Op::Tools(tools) => {
+                self.comment("Tools");
+                for (number, what) in tools {
+                    self.comment(&if what.is_empty() {
+                        format!("T{number}")
+                    } else {
+                        format!("T{number} - {what}")
+                    });
+                }
+            }
             Op::WorkOffset(n) => {
                 let s = format!("G{n}");
                 self.raw(&s);

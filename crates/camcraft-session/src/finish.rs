@@ -42,7 +42,7 @@ pub struct FinishSpec {
     pub wcs: u8,
     /// Spindle speed.
     pub rpm: u32,
-    /// Tool number.
+    /// The tool's number on the machine, typed for the job.
     pub number: u32,
 }
 
@@ -53,7 +53,7 @@ pub struct FinishSpec {
 /// material. Retracts run at the cutting feed and plunges at a quarter of it.
 /// Its one setup is called `finish`, written by one NC program, `finish`, at
 /// work offset `wcs`, on a machine named after its post that says nothing but
-/// that it posts with [`DEFAULT_POST`].
+/// that it posts with [`DEFAULT_POST`] and the tool's number.
 pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
     const TOOL: &str = "cutter";
     let shape = match spec.tool {
@@ -72,7 +72,6 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
         } else {
             0.0
         },
-        number: spec.number,
         rpm: spec.rpm,
         comment: format!("{}mm {shape}", spec.diameter),
         ..ToolSpec::default()
@@ -142,7 +141,13 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
             }],
             ..NcProgram::new("finish", DEFAULT_POST)
         }],
-        machines: BTreeMap::from([(DEFAULT_POST.to_string(), Machine::default())]),
+        machines: BTreeMap::from([(
+            DEFAULT_POST.to_string(),
+            Machine {
+                tool_numbers: BTreeMap::from([(TOOL.to_string(), spec.number)]),
+                ..Machine::default()
+            },
+        )]),
         ..Job::default()
     }
 }

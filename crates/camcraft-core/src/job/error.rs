@@ -130,6 +130,9 @@ pub enum JobError {
         /// Which segment, from one.
         segment: usize,
     },
+    /// A machine's tool table has a tool under the number nought.
+    #[error("machine '{0}': {fault}", fault = super::MachineFault::ToolZero)]
+    ToolZeroInTable(String),
     /// A machine's fastest feed is not above zero.
     #[error("machine '{0}': its fastest feed must be above zero")]
     BadFastestFeed(String),
@@ -575,25 +578,13 @@ pub enum JobError {
         /// The sheet that arranges it.
         stock: String,
     },
-    /// Two different tools the job uses share one tool number. The machine would
-    /// load one cutter and run the other's program.
+    /// Two different cutters the NC programs on one machine write have one
+    /// number there ([`crate::job::Job::tool_number_on`]), as numbers typed
+    /// for the job can make them.
     #[error(
-        "tools '{first}' and '{second}' are both T{number}; the machine would load one \
-         and cut with the other's program"
-    )]
-    DuplicateToolNumber {
-        /// The number.
-        number: u32,
-        /// One tool.
-        first: String,
-        /// The other.
-        second: String,
-    },
-    /// Two different tools the NC programs on one machine write share one
-    /// number as that machine numbers them ([`crate::job::Job::tool_number_on`]).
-    #[error(
-        "on machine '{machine}', tools '{first}' and '{second}' are both T{number}; the \
-         machine would load one and cut with the other's program"
+        "tools '{first}' and '{second}' are both T{number} on machine '{machine}': the machine \
+         would load one and cut with the other's program. Give one of them another number in \
+         this job"
     )]
     DuplicateToolNumberOn {
         /// The machine.

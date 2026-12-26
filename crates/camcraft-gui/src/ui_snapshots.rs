@@ -1101,10 +1101,10 @@ fn output_panel_per_tool() {
     shoot(&mut h, "output_panel_per_setup_no_tool_change");
 }
 
-/// An NC program's panel with its Tool numbers card: the machine gives the
-/// rough the number its changer keeps it under, 7, its label amber with ↺;
-/// the finish is left empty, its own number greyed in the field. One file for
-/// each tool, so Writes names the rough's file for its number on the machine.
+/// An NC program's panel with its Tool numbers card: the rough's is typed for
+/// the job, 7, its label amber with ↺; the finish has the one the job gave it,
+/// one above. One file for each tool, so Writes names each file for its
+/// number.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn output_panel_tool_numbers() {
@@ -1131,7 +1131,7 @@ fn output_panel_tool_numbers() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        assert_eq!(doc.output_files("masso"), ["top-01-T7.nc", "top-02-T2.nc"]);
+        assert_eq!(doc.output_files("masso"), ["top-01-T7.nc", "top-02-T8.nc"]);
         doc.select(Selection::Output("masso".into()));
     }
     h.run_steps(4);
@@ -1905,7 +1905,6 @@ fn setup_panel() {
                 kind: camcraft_core::job::ToolKind::Drill,
                 diameter: 6.0,
                 angle: Some(118.0),
-                number: 9,
                 material: Some(camcraft_core::job::ToolMaterial::Hss),
                 ..camcraft_core::job::ToolSpec::default()
             },
@@ -2542,13 +2541,12 @@ fn layouts_at_places() {
     let dir = output_dir().join("layouts-at-places");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 6
+        r#"version = 7
 tolerance = 0.05
 
 [tools.rough-6-flat]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [[model]]
 name = "hinge"
@@ -2745,7 +2743,7 @@ fn a_model_turned_shows_at_once_and_the_camera_stays() {
     let dir = output_dir().join("model-turned");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 6
+        r#"version = 7
 tolerance = 0.05
 
 [[model]]
@@ -3058,13 +3056,13 @@ fn tool_manager() {
     let shoot_manager = |manager: ToolManager, name: &str| shoot_tabs(manager, &[(name, None)]);
     let described = ToolSpec {
         id: None,
+        library_name: None,
         kind: ToolKind::Bullnose,
         diameter: 8.0,
         corner: 1.0,
         angle: None,
         tip_diameter: 0.0,
         pitch: None,
-        number: 4,
         rpm: 16000,
         comment: "8mm bullnose r1".into(),
         flutes: Some(3),
@@ -3141,7 +3139,6 @@ fn tool_manager() {
         diameter: 12.7,
         angle: Some(60.0),
         tip_diameter: 0.5,
-        number: 7,
         comment: "1/2in 60° V-bit".into(),
         flutes: Some(2),
         flute_length: Some(14.0),
@@ -4113,7 +4110,6 @@ tolerance = 0.05
 [tools.rough-6-flat]
 kind = "flat"
 diameter = 6.35
-number = 1
 rpm = 16000
 
 [[model]]
@@ -4340,7 +4336,6 @@ tolerance = 0.05
 [tools.rough-6-flat]
 kind = "flat"
 diameter = 6.35
-number = 1
 rpm = 16000
 
 [[model]]
@@ -4408,7 +4403,6 @@ tolerance = 0.05
 [tools.eighth-flat]
 kind = "flat"
 diameter = 3.175
-number = 1
 rpm = 18000
 
 [[model]]
@@ -4593,7 +4587,6 @@ tolerance = 0.05
 [tools.eighth-flat]
 kind = "flat"
 diameter = 3.175
-number = 1
 rpm = 18000
 
 [[model]]
@@ -4684,12 +4677,10 @@ tolerance = 0.05
 [tools.half-inch]
 kind = "flat"
 diameter = 12.7
-number = 1
 
 [tools.sixteenth]
 kind = "flat"
 diameter = 1.5875
-number = 2
 
 [[model]]
 name = "lego"
@@ -5331,7 +5322,6 @@ tolerance = 0.05
 [tools.flat]
 kind = "flat"
 diameter = 6.35
-number = 1
 
 [[model]]
 name = "lego"
@@ -6433,7 +6423,6 @@ tolerance = 0.05
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 20.0
 shank_diameter = 6.0

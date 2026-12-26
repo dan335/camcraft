@@ -113,7 +113,7 @@ pub(crate) fn measure(job: &Job, ran: &Ran, op: &str) -> Measured {
     let material = ran.result.keyframes[index + 1].unpack().unwrap();
     let (profile, wcs) = setup_post(job, 0, ran.machine.as_deref(), here()).unwrap();
     let (text, _) = program(
-        made,
+        &ran.numbered(job, &job.setups[0])[index],
         wcs,
         &crate::post::work_zero(job, &job.setups[0], ran),
         &profile,

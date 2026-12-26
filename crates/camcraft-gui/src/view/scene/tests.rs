@@ -17,7 +17,6 @@ diameter = 4.0
 [tools.ball]
 kind = "ball"
 diameter = 3.0
-number = 2
 [[model]]
 name = "hinge"
 path = "fixtures/step/hinge_jig.step"
@@ -236,7 +235,6 @@ name = "top"
 [tools.drill]
 kind = "drill"
 diameter = 6.0
-number = 5
 rpm = 3000
 [[model]]
 name = "plate"
@@ -365,7 +363,6 @@ rpm = 18000
 [tools.ball]
 kind = "ball"
 diameter = 3.0
-number = 2
 flutes = 2
 rpm = 18000
 [[model]]

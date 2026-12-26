@@ -22,7 +22,6 @@ tolerance = 0.01
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -35,7 +34,6 @@ stickout = 22.5
 kind = "drill"
 diameter = 6.0
 angle = 118.0
-number = 2
 rpm = 3000
 flute_length = 60.0
 shank_diameter = 6.0

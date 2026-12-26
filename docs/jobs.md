@@ -1834,8 +1834,11 @@ kind = "flat"
 diameter = 6.0
 ```
 
-A job whose used tools share a T number is refused, unless every machine
-its NC programs post for numbers them apart
+`library_name` is what the library calls the tool, where the job calls its
+copy something else (`flat-6-2` for a second `flat-6`). The app sets it, and
+only a machine's tool table reads it.
+
+A tool has no number. Its number is what a machine has it loaded as
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)).
 
 A tool's **presets** (`[[tools.<name>.presets]]`) are named sets of speeds
@@ -2494,7 +2497,7 @@ them:
 
 ### Format
 
-A job file says which format it is written in, `version = 6`. What a file of a
+A job file says which format it is written in, `version = 7`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -2502,9 +2505,9 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 6's are recorded in
-`crates/camcraft-core/job-defaults/version-6.txt`, and format 5's, 4's, 3's,
-2's and 1's are kept in `version-5.txt` to `version-1.txt`: what
+So the defaults are part of the format. Format 7's are recorded in
+`crates/camcraft-core/job-defaults/version-7.txt`, and those of formats 6 to
+1 are kept in `version-6.txt` to `version-1.txt`: what
 the least a file may say of each thing reads as, every setting of it, each
 strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
@@ -2604,11 +2607,18 @@ square to the outline, where it was a stretch of the cut lifted at the
 cut's floor, and the clearings and finishes that cut before the profile
 leave it too. A build that writes format 5 does not read format 6.
 
+Format 7 took the number out of the tools: a tool's number is what a machine
+has it loaded as ([decision 0132](decisions/0132-tool-numbers-are-the-machines.md)).
+Read as format 7, a format-6 file's `number` on each tool is dropped, which is
+said in a note, and its machines' `tool_numbers` are kept. Its programs cut as
+they did; the tool numbers in them may be others. A build that writes format 6
+does not read format 7.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 6
-written_by = "camcraft 0.24.0"
+version = 7
+written_by = "camcraft 0.27.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
@@ -2954,9 +2964,10 @@ name = "top"
 
 A machine's `description` is for the person reading it, and its `spindle`
 says what the spindle takes a tool in (`ER20`, `ISO30`); neither changes what
-is cut. Its `tool_numbers` give the job's tools the numbers its changer keeps
-them under, where those are not their own; they change what is posted, not
-what is cut ([Tool numbers on each machine](#tool-numbers-on-each-machine)).
+is cut. Its `tool_table` says which cutter it holds under each number, and its
+`tool_numbers` and `given_numbers` number the job's tools; they change what is
+posted, not what is cut
+([Tool numbers on each machine](#tool-numbers-on-each-machine)).
 
 A machine's `post` (`masso` where left out) is the post every NC program on it
 writes its programs with, its controller's ([Posts](#posts),
@@ -3563,6 +3574,7 @@ ft/min. An operation's own warnings are said the same way.
 | CC261 | warn | A fixture stands where the stock under it was cut away, by an earlier setup this one starts from or by an operation: how much of it presses on nothing, and how much on stock thinner than half the stock's thickness |
 | CC262 | note | The setup's operations are cut tool by tool in an order other than listed: each moved up, the one it now comes after, how many fewer tool changes, and the whole order |
 | CC263 | warn | A pin hole, or a pin a setup turned over is located on, would meet a fixture: where |
+| CC264 | warn | The machine's tool table does not have a tool of the program under the number the program uses: it holds another cutter there, or does not have the tool |
 | CC299 | warn | A warning from reading a model file |
 
 **CC206** is the setup's: what stock stands more than 1 mm over the part
@@ -3727,6 +3739,15 @@ bores it, coming within the fixture's clearance of it seen from above, said
 of the operation boring it; and of a pin standing where a fixture of the
 setup located on it is, said of that setup. Move the fixture clear of the
 line the block turns about.
+
+**CC264** warns of a tool a program uses under a number that is not its number in
+the machine's tool table: the table holds another cutter there, has the tool under
+another number, or has neither. It names both cutters and says to load the tool
+before running. It is said of the setup, and only where the table has something in
+it and the post's control uses the number
+([Tool numbers on each machine](#tool-numbers-on-each-machine)). It is worked out
+from the job as it stands, so it changes with the table and the numbers and the
+setup is not generated again.
 
 **CC257** warns of a setup posted on its machine as one program for each
 operation or each tool, where a later program is zeroed on the top of the
@@ -4104,8 +4125,9 @@ posted = "9f2c…"
   ([Shank, holder and machine](#shank-holder-and-machine), [Posts](#posts)).
   A machine that says nothing but its `post` is, to a run, its checks and its
   programs, no machine at all; one that says nothing else but its
-  `tool_numbers` is no machine to a run and its checks, and its programs
-  differ only in the numbers they post.
+  `tool_table`, `tool_numbers` or `given_numbers` is no machine to a run and
+  its checks, but for CC264, and its programs differ only in the numbers they
+  post.
 - `folder`: where `camcraft job --post` writes its files, relative to the job
   file or absolute; the job file's folder where left out.
 - `files` (`"per-operation"`): `"per-operation"`, a file for each operation
@@ -4146,11 +4168,11 @@ posted = "9f2c…"
 **What decides a setup's files** is fingerprinted, a SHA-256 over it written
 out canonically: its machine's post (a built-in by its name and, above 1, its
 [revision](#posts); a profile file by its content), its
-machine (by name and as it is, but for its post and its `tool_numbers`; one
+machine (by name and as it is, but for its post, its tool table and its numbers; one
 that says nothing else but its post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
 one written (each one before it cuts the stock it cuts), the tools they
-name, each under the number the machine gives it
+name, each its programs write under its number on the machine
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)), the layouts
 it holds, whole, their parts where they stand and their stocks, and each
 model it is made from or a fixture of it is, by its file's content as it was
@@ -4210,50 +4232,87 @@ but their post cut alike, but are two runs.
 
 ### Tool numbers on each machine
 
-A tool's `number` is the job's, and the one it is posted under on a machine
-that says nothing else of it. Where a machine's tool changer keeps the same
-cutter under another number, the machine says so in its `tool_numbers`, the
-job's tool by name, then its number there:
+A tool is a cutter and has no number of its own. The number is the machine's:
+`T3` is what its control knows a loaded tool by
+([decision 0132](decisions/0132-tool-numbers-are-the-machines.md)). Three keys of
+a machine say it:
 
 ```toml
-[machines.mill]
+[machines."My router"]
 post = "masso"
 
-[machines.mill.tool_numbers]
+[machines."My router".tool_table.3]
+id = "3f9a1c0e7b2d4a58"
+name = "1/4 upcut"
+shape = { kind = "flat", diameter = 6.35 }
+
+[machines."My router".tool_numbers]
 flat-6 = 5
-drill-6 = 12
+
+[machines."My router".given_numbers]
+drill-6 = 6
 ```
 
-Every NC program on that machine posts the tool under that number: its tool
-change and length offset (`T5 M6`, `H5`), the tool list in a program's head,
-and a file named for the tool (`top-01-T5`). A tool not listed keeps its own
-number; a machine with no `tool_numbers` posts every tool under its own, as
-every job did before machines could number them. Nothing is generated again
-for a number: a run is the same on either machine, and only what is posted
-differs. A setup's fingerprint takes each tool under the number its NC
-program's machine gives it, so changing a machine's numbers puts only the NC
-programs on that machine out of date, and only where they write the tool.
+- `tool_table`, **the machine's tool table**: the cutter it holds under each
+  number, one a number. It is set in the machine library, and a job's copy of the
+  machine follows it. An entry is a library tool's `id`, its `name` there, and
+  its `shape`: `kind`, `diameter`, and where it has them `corner`, `angle`,
+  `tip_diameter` and `pitch`. A tool of the job is the entry's where it has the
+  same `id`, or the same name in the library and the same shape. So the copies of
+  a cutter that a library keeps for different materials all have its number, and
+  a job posts the same with no library.
+- `tool_numbers`, **typed for this job**: the job's tool, by name, then its
+  number. The machine library has none, and following it keeps them.
+- `given_numbers`, **given by the app** to the tools that have neither, and kept
+  so that they do not change. They are apart from the typed ones so that loading a
+  tool on the machine later takes effect.
 
-The numbers are the job's, not the machine library's: a machine that follows
-the library keeps them, and the library's machines have none. The app saves
-no number for a tool the job no longer uses.
+A tool's number on a machine is the first of these that there is:
+
+1. the number typed for this job;
+2. the number the machine's tool table has it under;
+3. the number it was given before, unless another cutter of the job has come to
+   have it;
+4. one above the highest number in the table and the job. The tools are numbered
+   in the order the operations first use them, turned on or not, then the rest by
+   name.
+
+With no table and nothing typed, tools are therefore numbered from 1 in the order
+they are used. `camcraft job` works out the last kind itself and writes nothing
+for it.
+
+Every NC program on the machine posts the tool under that number: its tool change
+and length offset (`T5 M6`, `H5`), the list of tools at its top, and a file named
+for the tool (`top-01-T5`). Nothing is generated again for a number: only what is
+posted differs. A setup's fingerprint takes the number of each tool its programs
+write, so an NC program goes out of date when one of those changes, or the cutter
+does, and not when something else in the table does.
+
+**A program lists its tools at its top**, each once, in the order of their
+numbers, and calls each what it calls it again where it changes to it: the tool's
+`comment`, or its name in the job where it has none.
+
+```gcode
+(Tools)
+(T3 - 1/4 upcut)
+(T5 - 6 mm flat)
+```
+
+**CC264** warns where the machine's tool table does not have the program's tool
+under the number the program uses it by. It is not given where the table is empty,
+which means it is not in use, nor for a post whose control neither changes tools
+nor looks up a length by number.
 
 A job is refused where:
 
-- a machine's `tool_numbers` names a tool the job does not have, or gives
-  one the number 0 (T0 is no tool);
-- on one machine, two tools that its NC programs write come to one number
-  as it numbers them: it would load one cutter and cut with the other's
-  program;
-- two tools the operations use share a number of the job's own, as ever,
-  unless the job has NC programs and every machine they post for numbers
-  the two apart. So a job may keep two tools of one number of its own where
-  every machine it is cut on keeps them apart; where one machine does not,
-  or where the job has no NC program, it is refused as before. A job whose
-  machines give no numbers is checked exactly as it always was.
+- a machine's `tool_numbers` names a tool the job does not have;
+- a machine gives a tool the number 0, or has one under 0 in its table (T0 is no
+  tool);
+- two cutters that its NC programs write on one machine have one number there, as
+  a typed number can make them: the machine would load one and cut with the
+  other's program. Give one of them another number.
 
-These are refusals of the job, as the job-wide one always was, not checks
-of a run: none has a check code.
+These are refusals of the job, not checks of a run: none has a check code.
 
 ## Posts
 
@@ -4283,10 +4342,10 @@ Each built-in profile says its `revision`, a whole number raised whenever
 what it writes for the same path changes; a test holds each to its golden
 file. A program's fingerprint takes a built-in post by its name and, above
 1, its revision, so a setup posted by a build whose post wrote otherwise
-reads as out of date. The three inch profiles are at 3, raised by 0.19.1's
-feed words and by the lines saying where the work zero is, every other at 2,
-raised by those lines, so a setup posted by a build before either reads as
-out of date. A profile file needs none: its whole content is
+reads as out of date. The three inch profiles are at 4, raised by 0.19.1's
+feed words, by the lines saying where the work zero is and by the list of
+tools; every other is at 3, raised by those lines and that list. So a setup
+posted by a build before any of them reads as out of date. A profile file needs none: its whole content is
 fingerprinted.
 
 Every built-in profile's program begins with its name and, on the second line,
@@ -4298,7 +4357,9 @@ archive. It is the build a saved job's `written_by` names, and what
 `camcraft --version` says. The Centroid profiles' comments hold no `+`, so
 theirs reads `(CAMCRAFT 0.11.1 A1B2C3D)`.
 
-Under the header, before the first operation, every program says where its
+Under the header, every program lists its tools
+([Tool numbers on each machine](#tool-numbers-on-each-machine)). Then, before the
+first operation, it says where its
 work zero is, on which work offset, so the operator reads it before cutting
 ([decision 0101](decisions/0101-the-program-says-its-work-zero.md)):
 

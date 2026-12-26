@@ -22,9 +22,9 @@ pub fn tool_table<'a>(
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
 }
 
-/// A tool's number, in a table's first column: an amber edge on the row when it is
-/// `selected`, as a list row has.
-pub fn number_cell(ui: &mut egui::Ui, tool_number: u32, selected: bool) {
+/// The start of a row's first cell: an amber edge on the row when it is
+/// `selected`, as a list row has, and the room after it.
+pub fn selected_edge(ui: &mut egui::Ui, selected: bool) {
     if selected {
         let r = ui.max_rect();
         ui.painter().rect_filled(
@@ -34,7 +34,6 @@ pub fn number_cell(ui: &mut egui::Ui, tool_number: u32, selected: bool) {
         );
     }
     ui.add_space(theme::SPACE_3);
-    ui.add(number(format!("T{tool_number}")));
 }
 
 /// A tool's name in a table: brightest when `selected`.

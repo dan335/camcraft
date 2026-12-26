@@ -97,7 +97,7 @@ fn an_unknown_format_is_refused() {
     assert!(stderr(&out).contains(".step"), "{}", stderr(&out));
 }
 
-/// Two tools a job uses may not share a T number: the machine would load one cutter
+/// Two tools a job uses may not be typed one T number: the machine would load one cutter
 /// and run the other's program. Refused before anything is computed.
 #[test]
 fn two_tools_on_one_number_are_refused() {
@@ -107,16 +107,19 @@ fn two_tools_on_one_number_are_refused() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft"),
     )
     .unwrap();
-    let clash = example.replace("number = 2", "number = 1").replace(
-        "path = \"../fixtures/step/sled_base.step\"",
-        &format!("path = {:?}", fixture("hinge_jig.step")),
-    );
+    let typed = "[machines.router.tool_numbers]\nrough-6-flat = 4\nfinish-6-ball = 4\n\n";
+    let clash = example
+        .replace("[machines.router]", &format!("{typed}[machines.router]"))
+        .replace(
+            "path = \"../fixtures/step/sled_base.step\"",
+            &format!("path = {:?}", fixture("hinge_jig.step")),
+        );
     assert_ne!(clash, example, "the edit must land");
     std::fs::write(&job, clash).unwrap();
     let out = camcraft(&["job", job.to_str().unwrap()]);
     assert_eq!(out.status.code(), Some(1));
     let err = stderr(&out);
-    assert!(err.contains("T1") && err.contains("load one"), "{err}");
+    assert!(err.contains("T4") && err.contains("load one"), "{err}");
     assert!(
         !err.contains("checks passed") && !err.contains("check(s) FAILED"),
         "nothing is computed for a refused job: {err}"

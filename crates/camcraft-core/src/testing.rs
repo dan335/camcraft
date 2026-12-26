@@ -107,18 +107,16 @@ pub(crate) fn dome() -> TriMesh {
 /// a ball in parallel passes; traverses 6 mm over the stock. Its model is called
 /// `dome`, for the tests to supply.
 pub(crate) const JOB: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.rough]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [tools.finish]
 kind = "ball"
 diameter = 4.0
-number = 2
 
 [[model]]
 name = "dome"

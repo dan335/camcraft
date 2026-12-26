@@ -32,6 +32,25 @@ pub(crate) fn example() -> (Job, PathBuf, Ran) {
     EXAMPLE.clone()
 }
 
+/// `op` as a program writes it with its tool T1, for a test that has no job
+/// at hand.
+pub(crate) fn alone(op: &OperationResult) -> Numbered<'_> {
+    Numbered {
+        op,
+        tool: 1,
+        called: op.tool_comment.clone(),
+    }
+}
+
+/// `job` with number `n` typed for tool `tool` on its first NC program's
+/// machine, as the app types it: the other tools keep the numbers they had.
+pub(super) fn type_number(job: &mut Job, tool: &str, n: u32) {
+    job.keep_tool_numbers();
+    let machine = job.outputs[0].machine.clone();
+    let machine = job.machines.get_mut(&machine).unwrap();
+    machine.tool_numbers.insert(tool.into(), n);
+}
+
 pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-posting-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -72,7 +91,6 @@ tolerance = 0.05
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 
 [machines.router]
@@ -219,11 +237,18 @@ fn a_format_two_job_posts_as_it_did() {
             .map(|g| {
                 let at = g.path.strip_prefix(&dir).unwrap();
                 let at = at.to_string_lossy().replace('\\', "/");
-                let held: String = g
-                    .text
+                // The list of its tools, which it did not have, is its head
+                // and a line for its one tool.
+                let list = g.text.find("(Tools)\n(T1").unwrap();
+                let end = list + g.text[list..].match_indices('\n').nth(1).unwrap().0 + 1;
+                let text = format!("{}{}", &g.text[..list], &g.text[end..]);
+                let held: String = text
                     .split_inclusive('\n')
                     .filter(|l| !l.contains(crate::BUILD_NAME))
                     .filter(|l| !l.starts_with("(Work zero G") && !l.starts_with("(Z0 is "))
+                    // Nor did a change to a tool with no description name it.
+                    .filter(|l| *l != "(flat-6)\n")
+                    .map(|l| l.replace("fit tool 1: flat-6", "fit tool 1"))
                     .collect();
                 let hash = Sha256::digest(held.as_bytes())
                     .iter()
@@ -261,7 +286,6 @@ tolerance = 0.05
 [tools.ball-6]
 kind = "ball"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 30.0
 shank_diameter = 6.0
@@ -414,8 +438,8 @@ fn a_posting_writes_a_program_per_operation() {
 }
 
 /// A tool is posted under the number its NC program's machine gives it: its
-/// tool change and length offset, and the file named for it; a tool the
-/// machine does not list, under its own. The run is the same.
+/// tool change and length offset, the list at the program's top, and the file
+/// named for it; a tool nothing numbers, one above. The run is the same.
 #[test]
 fn a_tool_is_posted_under_its_machines_number() {
     let (job, job_dir, ran) = example();
@@ -423,15 +447,11 @@ fn a_tool_is_posted_under_its_machines_number() {
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerTool;
     let machine = job.outputs[0].machine.clone();
-    job.machines
-        .get_mut(&machine)
-        .unwrap()
-        .tool_numbers
-        .insert("rough-6-flat".into(), 7);
+    let machine = job.machines.get_mut(&machine).unwrap();
+    machine.tool_numbers.insert("rough-6-flat".into(), 7);
     job.validate().unwrap();
-    assert_eq!(ran.result.operations[0].tool_number, 1, "the run's own");
     let p = plan(&job, &ran, &job_dir).unwrap();
-    assert_eq!(names(&p), ["top-01-T7.nc", "top-02-T2.nc"]);
+    assert_eq!(names(&p), ["top-01-T7.nc", "top-02-T8.nc"]);
     // Every tool word, in the tool change and the comment naming the
     // operation's tool, and every length offset (Masso's post writes none).
     let words = |text: &str| -> Vec<String> {
@@ -443,9 +463,9 @@ fn a_tool_is_posted_under_its_machines_number() {
             .collect()
     };
     let (rough, finish) = (&p.programs[0].text, &p.programs[1].text);
-    assert_eq!(words(rough), ["T7", "T7"], "{rough}");
+    assert_eq!(words(rough), ["T7", "T7", "T7"], "{rough}");
     assert!(rough.contains("T7 M6"), "{rough}");
-    assert_eq!(words(finish), ["T2", "T2"], "{finish}");
+    assert_eq!(words(finish), ["T8", "T8", "T8"], "{finish}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -523,16 +543,10 @@ fn a_posting_writes_one_program_for_a_setup_that_asks() {
     assert!(text.starts_with("(top)\n"), "{text}");
     assert_eq!(text.matches("M30").count(), 1, "{text}");
     assert_eq!(text.matches("G21").count(), 1, "{text}");
-    let ops = &ran.result.operations;
     let rough = text.find("(rough - ").unwrap();
     let finish = text.find("(finish - ").unwrap();
     assert!(rough < finish, "{text}");
-    let changes = if ops[0].tool_number == ops[1].tool_number {
-        1
-    } else {
-        2
-    };
-    assert_eq!(text.matches(" M6").count(), changes, "{text}");
+    assert_eq!(text.matches(" M6").count(), 2, "{text}");
     assert_eq!(write_posting(&p, false).unwrap().programs, 1);
     assert_eq!(std::fs::read_to_string(&p.programs[0].path).unwrap(), *text);
 
@@ -748,17 +762,25 @@ fn a_bad_profile_writes_nothing() {
 /// what is written between them is the frame, line for line.
 #[test]
 fn one_program_is_its_operations_for_every_post() {
-    let (_, _, ran) = example();
-    let mut other_tools = ran.clone();
-    other_tools.result.operations[1].tool_number = ran.result.operations[0].tool_number + 1;
-    let mut one_tool = ran.clone();
-    one_tool.result.operations[1].tool_number = ran.result.operations[0].tool_number;
-    one_tool.result.operations[1].rpm = ran.result.operations[0].rpm;
-    let mut two_speeds = one_tool.clone();
-    two_speeds.result.operations[1].rpm = ran.result.operations[0].rpm + 1000;
+    let (job, _, ran) = example();
+    let other_tools = ran.numbered(&job, &job.setups[0]);
+    let at_speed = |rpm: u32| {
+        let mut ran = ran.clone();
+        ran.result.operations[1].rpm = rpm;
+        ran
+    };
+    let rpm = ran.result.operations[0].rpm;
+    let (one_speed, two_speeds) = (at_speed(rpm), at_speed(rpm + 1000));
+    let one_tool = |ran| {
+        let mut ops = Ran::numbered(ran, &job, &job.setups[0]);
+        let first = (ops[0].tool, ops[0].called.clone());
+        (ops[1].tool, ops[1].called) = first;
+        ops
+    };
+    let (one_tool, two_speeds) = (one_tool(&one_speed), one_tool(&two_speeds));
     for name in builtin_posts() {
         let profile = load_profile(name, None).unwrap();
-        for (what, ran) in [
+        for (what, operations) in [
             ("other tools", &other_tools),
             ("one tool", &one_tool),
             ("one tool at two speeds", &two_speeds),
@@ -772,7 +794,7 @@ fn one_program_is_its_operations_for_every_post() {
                 "top",
                 54,
                 &WorkZero::default(),
-                ran,
+                operations,
                 &profile,
             );
             assert!(moves > 1000, "{what} for {name}: {moves} moves compared");
@@ -787,8 +809,7 @@ fn one_program_is_its_operations_for_every_post() {
 /// read back to its own path with its own tool fitted before it starts.
 #[test]
 fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
-    let (job, job_dir, mut ran) = example();
-    ran.result.operations[1].tool_number = ran.result.operations[0].tool_number + 1;
+    let (job, job_dir, ran) = example();
     let dir = scratch("no-tool-change");
     let mut job = into(job, &dir);
     let m = job.outputs[0].machine.clone();
@@ -811,7 +832,7 @@ fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
         job.outputs[0].files = files;
         let p = plan(&job, &ran, &job_dir).unwrap();
         assert_eq!(names(&p), want, "{files:?}");
-        for (g, op) in p.programs.iter().zip(&ran.result.operations) {
+        for (g, op) in p.programs.iter().zip(&ran.numbered(&job, &job.setups[0])) {
             let spec = program_spec(op, 54, &work_zero(&job, &job.setups[0], &ran), &profile);
             readback::check(&g.text, &op.path, &spec, &profile)
                 .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
@@ -832,8 +853,7 @@ fn a_control_with_no_tool_change_gets_a_file_for_each_tool() {
 /// for its tool at its start and none after.
 #[test]
 fn a_control_that_cannot_zero_a_tool_mid_program_gets_a_file_for_each_tool() {
-    let (job, job_dir, mut ran) = example();
-    ran.result.operations[1].tool_number = ran.result.operations[0].tool_number + 1;
+    let (job, job_dir, ran) = example();
     let dir = scratch("grbl-tools");
     let mut job = into(job, &dir);
     let m = job.outputs[0].machine.clone();
@@ -851,7 +871,7 @@ fn a_control_that_cannot_zero_a_tool_mid_program_gets_a_file_for_each_tool() {
     job.outputs[0].files = Files::PerTool;
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert_eq!(names(&p), ["top-01-T1.nc", "top-02-T2.nc"]);
-    for (g, op) in p.programs.iter().zip(&ran.result.operations) {
+    for (g, op) in p.programs.iter().zip(&ran.numbered(&job, &job.setups[0])) {
         let spec = program_spec(op, 54, &work_zero(&job, &job.setups[0], &ran), &profile);
         readback::check(&g.text, &op.path, &spec, &profile)
             .unwrap_or_else(|e| panic!("{} does not read back: {e}", g.path.display()));
@@ -879,9 +899,8 @@ fn a_control_that_cannot_zero_a_tool_mid_program_gets_a_file_for_each_tool() {
 /// of another extension. Posted again as it is, nothing is removed.
 #[test]
 fn a_posting_removes_its_own_programs_it_no_longer_writes() {
-    let (job, job_dir, mut ran) = example();
-    let first = ran.result.operations[0].tool_number;
-    ran.result.operations[1].tool_number = first + 1;
+    let (job, job_dir, ran) = example();
+    let first = 1;
     let dir = scratch("stale");
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerTool;
@@ -921,7 +940,7 @@ fn a_posting_removes_its_own_programs_it_no_longer_writes() {
     let old = dir.join(t(first + 1)).with_extension("tap");
     std::fs::copy(dir.join(t(first + 1)), &old).unwrap();
 
-    ran.result.operations[1].tool_number = first + 2;
+    type_number(&mut job, "finish-6-ball", first + 2);
     let p = post(&job, &ran);
     assert_eq!(names(&p), [format!("top-01-T{first}.nc"), t(first + 2)]);
     let w = write_posting(&p, false).unwrap();
@@ -982,7 +1001,12 @@ fn copies(of: &[(char, u32)]) -> (Job, PathBuf, Ran) {
         op.name = format!("{}-{}", ops[i].name, k + 1);
         let mut result = results[i].clone();
         result.name = op.name.clone();
-        result.tool_number = tool;
+        // A tool of its own for each number asked for.
+        let name = format!("t{tool}");
+        let spec = job.tools[op.tool.as_deref().unwrap()].clone();
+        job.tools.entry(name.clone()).or_insert(spec);
+        type_number(&mut job, &name, tool);
+        op.tool = Some(name);
         job.setups[0].operations.push(op);
         ran.result.operations.push(result);
     }
@@ -1026,15 +1050,10 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
         ]
     );
     let profile = load_profile("cutcontrol", None).unwrap();
-    let by_name = |n: &str| {
-        ran.result
-            .operations
-            .iter()
-            .find(|op| op.name == n)
-            .unwrap()
-    };
+    let numbered = ran.numbered(&job, &job.setups[0]);
+    let by_name = |n: &str| numbered.iter().find(|op| op.name == n).unwrap();
     for g in &p.programs {
-        let ops: Vec<&OperationResult> = g.ops.iter().map(|n| by_name(n)).collect();
+        let ops: Vec<&Numbered<'_>> = g.ops.iter().map(|n| by_name(n)).collect();
         let specs: Vec<ProgramSpec> = ops
             .iter()
             .map(|op| program_spec(op, 54, &work_zero(&job, &job.setups[0], &ran), &profile))
@@ -1048,7 +1067,7 @@ fn a_file_for_each_tool_keeps_the_setups_order() {
         let stem = g.path.file_stem().unwrap().to_string_lossy();
         let lines: Vec<&str> = g.text.lines().collect();
         assert_eq!(lines[0], format!("({stem})"), "{}", g.text);
-        let tool = ops[0].tool_number;
+        let tool = ops[0].tool;
         assert_eq!(
             g.text
                 .matches(&format!("(fit tool {tool} and zero it"))
@@ -1186,7 +1205,14 @@ fn the_work_zero_is_measured_against_the_stock_as_it_stands() {
     assert!((s.max.z - 1.5).abs() < 1e-9, "{s:?}");
     let height = s.max.z - s.min.z;
     let profile = load_profile("masso", None).unwrap();
-    let (text, _) = program(&ran.result.operations[0], 54, &zero, &profile, "01-rough").unwrap();
+    let (text, _) = program(
+        &alone(&ran.result.operations[0]),
+        54,
+        &zero,
+        &profile,
+        "01-rough",
+    )
+    .unwrap();
     let want = format!(
         "(Z0 is {} mm above the bed and 1.5 mm below the top of the stock.)",
         format!("{:.3}", height - 1.5)
@@ -1200,10 +1226,11 @@ fn the_work_zero_is_measured_against_the_stock_as_it_stands() {
 /// cannot post a setup as one program, and says so.
 #[test]
 fn one_program_needs_a_safe_retract() {
-    let (_, _, ran) = example();
+    let (job, _, ran) = example();
     let mut profile = load_profile("masso", None).unwrap();
     profile.safe_retract.clear();
-    let ops: Vec<&OperationResult> = ran.result.operations.iter().collect();
+    let numbered = ran.numbered(&job, &job.setups[0]);
+    let ops: Vec<&Numbered<'_>> = numbered.iter().collect();
     let err = setup_program(&ops, 54, &WorkZero::default(), &profile, "top").unwrap_err();
     assert!(err.to_string().contains("no safe retract"), "{err}");
 }
@@ -1222,7 +1249,6 @@ tolerance = 0.05
 [tools.ball]
 kind = "ball"
 diameter = 6.0
-number = 1
 flute_length = 3.0
 stickout = 4.0
 
@@ -1344,7 +1370,7 @@ fn a_setup_is_generated_for_each_machine_it_is_cut_on() {
             .find(|(n, _)| n.as_deref() == Some(own))
             .unwrap();
         let spec = program_spec(
-            &ran.result.operations[0],
+            &ran.numbered(&job, &job.setups[0])[0],
             54,
             &work_zero(&job, &job.setups[0], ran),
             &profile,
@@ -1364,7 +1390,7 @@ fn a_setup_is_generated_for_each_machine_it_is_cut_on() {
 fn a_program_renders_from_a_run() {
     let ran = run_small();
     let profile = load_profile("masso", None).unwrap();
-    let op = ran.result.operations.first().unwrap();
+    let op = &alone(&ran.result.operations[0]);
     let (text, report) = program(op, 54, &WorkZero::default(), &profile, "01-finish").unwrap();
     assert!(text.contains("G54"));
     assert!(report.motion_blocks > 10);
@@ -1386,7 +1412,6 @@ tolerance = 0.05
 kind = "drill"
 diameter = 6.0
 angle = 118.0
-number = 5
 rpm = 3000
 flute_length = 12.0
 shank_diameter = 6.0
@@ -1435,7 +1460,7 @@ linking = {{ plunge_feed = 300.0 }}
 #[test]
 fn holes_are_cycles_only_where_the_profile_takes_them() {
     let ran = drilled_holes("", "", "");
-    let plain = &ran.result.operations[0];
+    let plain = &alone(&ran.result.operations[0]);
     let mut profile = load_profile("masso", None).unwrap();
     let (moves, _) = program(plain, 54, &WorkZero::default(), &profile, "01-holes").unwrap();
     assert!(!moves.contains("G81"), "{moves}");
@@ -1451,7 +1476,7 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
 
     let pecked = drilled_holes("", "peck = 4.0", "");
     let (cycles, _) = program(
-        &pecked.result.operations[0],
+        &alone(&pecked.result.operations[0]),
         54,
         &WorkZero::default(),
         &profile,
@@ -1462,11 +1487,18 @@ fn holes_are_cycles_only_where_the_profile_takes_them() {
 
     // A report saying it pecks where its path does not: what is posted is
     // the path, as its moves.
-    let mut said = plain.clone();
+    let mut said = plain.op.clone();
     if let StrategyDetail::Drill(r) = &mut said.detail {
         r.peck = Some(4.0);
     }
-    let (text, _) = program(&said, 54, &WorkZero::default(), &profile, "01-holes").unwrap();
+    let (text, _) = program(
+        &alone(&said),
+        54,
+        &WorkZero::default(),
+        &profile,
+        "01-holes",
+    )
+    .unwrap();
     assert!(!text.contains("G8"), "{text}");
 }
 
@@ -1481,7 +1513,7 @@ fn a_dwell_of_nothing_posts_as_none() {
         let posted = |dwell: &str| {
             let ran = drilled_holes("", &format!("{peck}{dwell}"), "");
             program(
-                &ran.result.operations[0],
+                &alone(&ran.result.operations[0]),
                 54,
                 &WorkZero::default(),
                 &profile,
@@ -1532,7 +1564,7 @@ fn a_tools_direction_and_coolant_are_posted() {
     let mut op = ran.result.operations.first().unwrap().clone();
     op.spindle = SpindleDirection::CounterClockwise;
     op.coolant = Coolant::Mist;
-    let (text, _) = program(&op, 54, &WorkZero::default(), &profile, "01-finish").unwrap();
+    let (text, _) = program(&alone(&op), 54, &WorkZero::default(), &profile, "01-finish").unwrap();
     let word = |w: &str| text.split_whitespace().any(|x| x == w);
     assert!(word("M4") && !word("M3"), "{text}");
     assert!(word("M7") && word("M9"), "{text}");
@@ -1547,7 +1579,7 @@ fn reads_back_for_every_post(job: &Job, index: usize, ran: &Ran) -> usize {
     let mut moves = 0;
     for name in builtin_posts() {
         let profile = load_profile(name, None).unwrap();
-        for (i, op) in ran.result.operations.iter().enumerate() {
+        for (i, op) in ran.numbered(job, setup).iter().enumerate() {
             let (text, _) = program(
                 op,
                 DEFAULT_WCS,
@@ -1627,7 +1659,6 @@ tolerance = 0.05
 [tools.quarter]
 kind = "flat"
 diameter = 6.35
-number = 2
 rpm = 16000
 
 [[model]]
@@ -1685,7 +1716,6 @@ tolerance = 0.05
 kind = "drill"
 diameter = 6.0
 angle = 118.0
-number = 5
 rpm = 3000
 flute_length = 30.0
 shank_diameter = 6.0
@@ -1740,7 +1770,7 @@ linking = {{ plunge_feed = 300.0 }}
     );
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let (text, _) = program(op, 54, &WorkZero::default(), &profile, "01-drill").unwrap();
+    let (text, _) = program(&alone(op), 54, &WorkZero::default(), &profile, "01-drill").unwrap();
     assert_eq!(text.matches(" R27.").count(), 2, "{text}");
     assert!(!text.contains(" R22."), "{text}");
 }
@@ -1784,7 +1814,7 @@ fn a_hole_the_holder_skips_gets_no_cycle() {
 
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let (text, _) = program(op, 54, &WorkZero::default(), &profile, "01-drill").unwrap();
+    let (text, _) = program(&alone(op), 54, &WorkZero::default(), &profile, "01-drill").unwrap();
     // Down into a hole: a move to below the top, over its centre.
     let down_at = |x: f64, y: f64| {
         readback::read(&text)

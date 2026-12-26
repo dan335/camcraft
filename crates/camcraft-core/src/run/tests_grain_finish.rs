@@ -18,7 +18,6 @@ tolerance = 0.05
 [tools.ball]
 kind = "ball"
 diameter = 4.0
-number = 1
 
 [[model]]
 name = "bowl"

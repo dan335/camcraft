@@ -5,13 +5,12 @@ use crate::job::StockSpec;
 /// is also around, machined by one setup whose operation picks faces 2 and 9
 /// of it, one in a surface group.
 const HOUSE: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [[model]]
 name = "house"

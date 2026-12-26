@@ -9,7 +9,7 @@ topics! {
     POST_PROCESSOR: "Post processor",
         "The controller its programs are written for. It belongs to the machine, so change it on the machine, in the machine library.";
     TOOL_NUMBERS: "Tool numbers",
-        "Each tool's number in this machine's tool changer, for every NC program on it. If it is empty, the tool's number in the library is used.";
+        "Each tool's number on this machine. A number you type is for this job only. The others come from the machine's tool table, or are free ones.";
     FILES_CARD: "Files",
         "What Post writes, and where: the folder, one file for each setup, operation or tool, and the files' names.";
     FOLDER: "Folder",

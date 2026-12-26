@@ -17,6 +17,8 @@
 //! turns in. The engine only makes arcs a three-axis machine can cut
 //! ([`principal`]), and one that is not is refused rather than guessed at.
 
+use std::collections::BTreeMap;
+
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
 use camcraft_core::strategy::drilling::{
@@ -109,6 +111,12 @@ pub enum Op {
     },
     /// Set the program units.
     Units(ProgramUnits),
+    /// Every tool the program uses, by its number, each once and in the
+    /// numbers' order, with what it is, for the operator to have loaded
+    /// before starting ([decision 0132]).
+    ///
+    /// [decision 0132]: ../../../docs/decisions/0132-tool-numbers-are-the-machines.md
+    Tools(Vec<(u32, String)>),
     /// Select a work offset, 54 for `G54`.
     WorkOffset(u8),
     /// Change to a tool.
@@ -202,7 +210,8 @@ pub struct ProgramSpec {
     pub strategy: String,
     /// Tool number.
     pub tool: u32,
-    /// Tool description for the operator.
+    /// What the tool is, for the operator: said in the program's list of
+    /// tools and again where it is changed to.
     pub tool_comment: String,
     /// Work offset, 54 for `G54`.
     pub wcs: u8,
@@ -305,6 +314,8 @@ pub fn lower(path: &Toolpath, spec: &ProgramSpec) -> Result<Vec<Op>, LowerError>
 /// holding each, in order, as [`lower`] would each alone, but for what comes
 /// between two of them ([decision 0074]).
 ///
+/// At its head, every tool it uses ([`Op::Tools`]).
+///
 /// Before the first, and before one cut at another work offset or zero,
 /// where its work zero is ([`Op::WorkZero`]), where its spec says.
 ///
@@ -319,6 +330,17 @@ pub fn lower(path: &Toolpath, spec: &ProgramSpec) -> Result<Vec<Op>, LowerError>
 /// [decision 0074]: ../../../docs/decisions/0074-one-program-for-a-setup.md
 pub fn lower_all(parts: &[(&Toolpath, &ProgramSpec)]) -> Result<Vec<Op>, LowerError> {
     lower_traced(parts).map(|(ops, _)| ops)
+}
+
+/// The tools `parts` are cut with, each number once, in the numbers' order,
+/// with what the first operation to use it says it is.
+fn tools(parts: &[(&Toolpath, &ProgramSpec)]) -> Vec<(u32, String)> {
+    let mut out = BTreeMap::new();
+    for (_, spec) in parts {
+        out.entry(spec.tool)
+            .or_insert_with(|| spec.tool_comment.clone());
+    }
+    out.into_iter().collect()
 }
 
 /// [`lower_all`], and beside each instruction where it comes from: the
@@ -345,6 +367,7 @@ pub fn lower_traced(
     let mut out = Vec::with_capacity(len);
     let mut from = Vec::with_capacity(len);
     out.push(Op::Units(first.units));
+    out.push(Op::Tools(tools(parts)));
     let mut before: Option<&ProgramSpec> = None;
     for (n, (path, spec)) in parts.iter().enumerate() {
         if let Some(zero) = &spec.work_zero

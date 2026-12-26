@@ -446,7 +446,6 @@ tolerance = 0.01
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -522,7 +521,7 @@ fn arcs_in(job: &Job, setup: usize, op: &camcraft_core::run::OperationResult) ->
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (profile, wcs) = crate::setup_post(job, setup, job.first_machine(setup), dir).unwrap();
     let (program, _) = crate::program(
-        op,
+        &crate::post::tests::alone(op),
         wcs,
         &camcraft_post::work_zero::WorkZero::default(),
         &profile,
@@ -551,7 +550,6 @@ fn bore_and_circular_cut_the_holes_they_are_picked_by() {
 [tools.flat4]
 kind = "flat"
 diameter = 4.0
-number = 2
 rpm = 18000
 flutes = 2
 flute_length = 14.0
@@ -733,7 +731,6 @@ fn adaptive_2d_clears_a_pocket_and_chamfer_2d_breaks_its_rim() {
 kind = "cone"
 angle = 90.0
 diameter = 6.35
-number = 2
 rpm = 18000
 flute_length = 4.0
 shank_diameter = 6.35
@@ -859,7 +856,6 @@ tolerance = 0.05
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -1016,7 +1012,6 @@ tolerance = 0.05
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 3
 flute_length = 20.0

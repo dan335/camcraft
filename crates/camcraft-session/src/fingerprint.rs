@@ -19,10 +19,11 @@
 //!   before fixtures, decision 0080), but for whether it is held down from
 //!   below, which only the checks read, and its operations up to the last one
 //!   written, since each cuts the material the next one cuts and none after
-//!   it changes it; the tools those operations name, each under the number
-//!   the NC program's machine gives it ([`Job::tool_number_on`]), so a
-//!   machine's numbers put only its own NC programs out of date; the layouts the
-//!   setup holds, whole, their parts where they stand and their stocks; and each model it is made from or a fixture of it is
+//!   it changes it; the tools those operations name, and the number each one
+//!   its programs write has on the NC program's machine
+//!   ([`Job::tool_number_on`]): that number alone, so nothing else in the
+//!   machine's tool table puts a program out of date (decision 0132); the
+//!   layouts the setup holds, whole, their parts where they stand and their stocks; and each model it is made from or a fixture of it is
 //!   ([`Job::models_for`]), by its file's content, not its path or the file's
 //!   date, a box by its size. Which
 //!   library tool or machine each is (its `id`) decides nothing written and
@@ -97,7 +98,7 @@ struct Decides<'a> {
     /// The setup whole, but for its operations after the last written: its
     /// fixtures with it, which it writes only where it has some.
     setup: Setup,
-    tools: BTreeMap<&'a str, ToolSpec>,
+    tools: BTreeMap<&'a str, Tool>,
     /// The layouts it holds, whole.
     layouts: Vec<&'a Layout>,
     models: Vec<ModelContent>,
@@ -123,9 +124,20 @@ struct Decides<'a> {
 struct Earlier<'a> {
     machine: Option<Named<'a, Machine>>,
     setup: Setup,
-    tools: BTreeMap<&'a str, ToolSpec>,
+    tools: BTreeMap<&'a str, Tool>,
     layouts: Vec<&'a Layout>,
     models: Vec<ModelContent>,
+}
+
+/// A tool as it decides a program: the cutter, and its number on the NC
+/// program's machine where the setup's programs write it. None for a tool of
+/// an earlier setup, or of an operation the NC program does not write: what
+/// it cut is the same under any number.
+#[derive(Serialize)]
+struct Tool {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    number: Option<u32>,
+    tool: ToolSpec,
 }
 
 /// A post processor: built in, by name, and by its revision where that is
@@ -162,8 +174,9 @@ struct ModelContent {
 /// Version of [`Decides`]: changed whenever what goes into a fingerprint
 /// does, so no fingerprint recorded before reads as current after.
 /// At 2 from layouts (decision 0091): a setup holds layouts, and a model is
-/// a shape alone.
-const WHAT: &str = "camcraft NC program setup, 2";
+/// a shape alone. At 3 from tool tables (decision 0132): a tool has no number
+/// of its own, and one is written only for a tool the programs write.
+const WHAT: &str = "camcraft NC program setup, 3";
 
 /// The fingerprint of setup `entry` as NC program `output` of `job` writes
 /// it: the SHA-256, in hex, of everything that decides its files (see the
@@ -216,7 +229,7 @@ pub fn fingerprint_with(
     let (tools, layouts, models) = what_it_uses(
         job,
         (index, &setup),
-        Some(&output.machine),
+        Some((&output.machine, entry)),
         job_dir,
         contents,
     )?;
@@ -304,8 +317,9 @@ struct OperationDecides<'a> {
     tool: Option<Named<'a, ToolSpec>>,
 }
 
-/// Version of [`OperationDecides`], as [`WHAT`] is of a setup's.
-const OPERATION_WHAT: &str = "camcraft NC program operation, 1";
+/// Version of [`OperationDecides`], as [`WHAT`] is of a setup's. At 2 from
+/// tools without numbers (decision 0132).
+const OPERATION_WHAT: &str = "camcraft NC program operation, 2";
 
 /// The fingerprint of each operation NC program entry `entry` writes of
 /// `job`'s setup, by name, in the setup's order: of the operation alone and
@@ -367,7 +381,7 @@ pub enum Changed {
         moved: Vec<String>,
     },
     /// None of the operations it writes: something else, as the stock, a
-    /// model, the machine, the NC program's settings, the tolerance or
+    /// model, the machine, a tool's number, the NC program's settings, the tolerance or
     /// another operation of the setup that it does not write.
     SomethingElse,
     /// Not known: no operation's fingerprint was recorded when it was
@@ -427,8 +441,8 @@ impl Changed {
             }
             Self::SomethingElse => format!(
                 "setup '{setup}' has changed since it was output, but none of the operations it \
-                 writes: something else, as its stock, a model, the machine, the NC program's \
-                 settings or the tolerance"
+                 writes: something else, as its stock, a model, the machine, a tool's number, the NC \
+                 program's settings or the tolerance"
             ),
             Self::NotRecorded => format!("setup '{setup}' has changed since it was output"),
         }
@@ -515,38 +529,40 @@ fn named_machine<'a>(job: &'a Job, name: Option<&'a str>) -> Option<Named<'a, Ma
 }
 
 /// What setup `setup`, at `index` in `job`, uses as it decides a program:
-/// the tools its operations name, by name, each but for which library tool
-/// it is, and numbered as machine `machine` numbers it where one is given
-/// ([`Job::tool_number_on`]), its own number else; its layouts; and its
-/// models, each by its file's content from `contents`. A tool numbered as
-/// its own is written as it always was, so a job whose machines give no
-/// numbers is fingerprinted as before they could.
+/// the tools its operations name, by name, each but for which library tool it
+/// is; its layouts; and its models, each by its file's content from
+/// `contents`. Where `written` gives the NC program's machine and its entry
+/// for the setup, each tool the entry's programs write has its number there
+/// ([`Job::tool_number_on`]).
 #[allow(clippy::type_complexity)]
 fn what_it_uses<'a>(
     job: &'a Job,
     (index, setup): (usize, &Setup),
-    machine: Option<&str>,
+    written: Option<(&str, &OutputSetup)>,
     job_dir: &Path,
     contents: &mut Contents<'_>,
-) -> Result<
-    (
-        BTreeMap<&'a str, ToolSpec>,
-        Vec<&'a Layout>,
-        Vec<ModelContent>,
-    ),
-    SessionError,
-> {
+) -> Result<(BTreeMap<&'a str, Tool>, Vec<&'a Layout>, Vec<ModelContent>), SessionError> {
+    let numbers: BTreeMap<&str, u32> = written.map_or_else(BTreeMap::new, |(machine, entry)| {
+        let on = job.tool_numbers_on(Some(machine));
+        setup
+            .operations
+            .iter()
+            .filter(|op| op.enabled && entry.takes(&op.name))
+            .filter_map(|op| on.get_key_value(op.tool.as_deref()?))
+            .map(|(name, n)| (*name, n.number))
+            .collect()
+    });
     let tools = setup
         .operations
         .iter()
         .filter_map(|op| op.tool.as_deref())
         .filter_map(|t| job.tools.get_key_value(t))
         .map(|(name, spec)| {
-            let mut it = spec.as_cut();
-            if let Some(n) = machine.and_then(|m| job.tool_number_on(m, name)) {
-                it.number = n;
-            }
-            (name.as_str(), it)
+            let tool = Tool {
+                number: numbers.get(name.as_str()).copied(),
+                tool: spec.as_cut(),
+            };
+            (name.as_str(), tool)
         })
         .collect();
     let layouts = setup

@@ -11,13 +11,12 @@ use crate::setup::Bodies;
 /// time, its layout given `tabs`, and its setup `setup`'s keys.
 fn plate(bottom: f64, tabs: &str, setup: &str) -> String {
     format!(
-        r#"version = 6
+        r#"version = 7
 tolerance = 0.05
 
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 25.0
 shank_diameter = 6.0

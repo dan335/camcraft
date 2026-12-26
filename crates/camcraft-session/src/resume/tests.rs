@@ -377,7 +377,12 @@ fn a_drilling_resumes_at_its_hole_as_a_cycle() {
     let op = &ran.result.operations[0];
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
-    let spec = program_spec(op, 54, &WorkZero::default(), &profile);
+    let spec = program_spec(
+        &crate::post::tests::alone(op),
+        54,
+        &WorkZero::default(),
+        &profile,
+    );
     let second = op.path.spans()[1].clone();
     let asked = second.body.start + 1;
     let s = resume::start(&op.path, asked);

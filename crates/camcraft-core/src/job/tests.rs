@@ -3,20 +3,18 @@ use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::setup::frame::{Axis, Orientation};
 
 const SAMPLE: &str = r#"
-version = 6
+version = 7
 tolerance = 0.02
 
 [tools.rough-6-flat]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 16000
 comment = "6mm flat, carbide"
 
 [tools.finish-4-ball]
 kind = "ball"
 diameter = 4.0
-number = 2
 
 [[model]]
 name = "part"
@@ -397,7 +395,7 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 6\n", "version = 6\nunits = \"mm\"\n");
+    refused("version = 7\n", "version = 7\nunits = \"mm\"\n");
     // A model is a shape: where it stands is a part's.
     refused(
         "path = \"part.step\"\n",
@@ -421,7 +419,9 @@ fn unknown_settings_are_refused() {
         "machine = \"masso\"\n",
         "machine = \"masso\"\npost = \"masso\"\n",
     );
-    refused("number = 2\n", "number = 2\nflute = 2\n");
+    refused("rpm = 16000\n", "rpm = 16000\nflute = 2\n");
+    // A tool's number is a machine's to say.
+    refused("rpm = 16000\n", "rpm = 16000\nnumber = 2\n");
     refused(
         "wcs = 54\n",
         "wcs = 54\norigin = { kind = \"model-origin\", x = 1.0 }\n",
@@ -975,7 +975,7 @@ fn tools_build_into_the_bullnose_family() {
 }
 
 fn vbit() -> ToolSpec {
-    toml::from_str("kind = \"cone\"\ndiameter = 6.35\nangle = 60.0\nnumber = 3\n").unwrap()
+    toml::from_str("kind = \"cone\"\ndiameter = 6.35\nangle = 60.0\n").unwrap()
 }
 
 /// A V-bit reads with its angle, builds into a cone, and names what is wrong
@@ -1008,7 +1008,7 @@ fn a_vbit_is_a_cone() {
 /// flat end mill.
 #[test]
 fn drills_drill_and_only_drill() {
-    let drill: ToolSpec = toml::from_str("kind = \"drill\"\ndiameter = 6.0\nnumber = 4\n").unwrap();
+    let drill: ToolSpec = toml::from_str("kind = \"drill\"\ndiameter = 6.0\n").unwrap();
     assert!(drill.check().is_empty(), "{:?}", drill.check());
     let Cutter::Cone(point) = drill.build().unwrap() else {
         panic!("a drill's point is a cone");
@@ -1040,7 +1040,7 @@ fn stock_to_leave_is_what_the_strategy_uses() {
     let mut j = sample();
     j.tools.insert(
         "d".into(),
-        toml::from_str("kind = \"drill\"\ndiameter = 6.0\nnumber = 4\n").unwrap(),
+        toml::from_str("kind = \"drill\"\ndiameter = 6.0\n").unwrap(),
     );
     let op = &mut j.setups[0].operations[0];
     let leave = op.passes.stock_to_leave;
@@ -1313,7 +1313,6 @@ fn each_strategy_says_what_it_uses() {
 fn a_vbit_is_refused_where_it_cannot_cut() {
     let mut j = sample();
     j.tools.insert("v".into(), vbit());
-    j.tools.get_mut("v").unwrap().number = 5;
     j.setups[0].operations[1].tool = Some("v".into());
     j.validate().unwrap();
     j.setups[0].operations[1].passes.stock_to_leave.radial = 0.2;
@@ -1778,7 +1777,6 @@ const FULL_TOOL: &str = r#"
 kind = "bullnose"
 diameter = 6.0
 corner = 0.5
-number = 3
 rpm = 16000
 comment = "6mm bullnose"
 flutes = 2
@@ -1819,22 +1817,22 @@ stock_to_leave = { radial = 0.0, axial = 0.0 }
 fn tools_cut_alike_where_their_cut_copies_are_equal() {
     let tool: ToolSpec = toml::from_str(FULL_TOOL).unwrap();
     type Edit = fn(&mut ToolSpec);
-    let decide_nothing: [Edit; 6] = [
+    let decide_nothing: [Edit; 7] = [
         |t| t.id = Some("system:one".into()),
+        |t| t.library_name = Some("6 bullnose".into()),
         |t| t.coating = Some(Coating::Tin),
         |t| t.presets[0].material = Some(MaterialKind::Steel),
         |t| t.presets[0].grade = Some(Grade::Mild),
         |t| t.presets[1].worked_out = true,
         |t| t.presets[1].ramp_angle = Some(2.0),
     ];
-    let decide: [Edit; 31] = [
+    let decide: [Edit; 30] = [
         |t| t.kind = ToolKind::Flat,
         |t| t.diameter += 1.0,
         |t| t.corner += 0.1,
         |t| t.angle = Some(90.0),
         |t| t.tip_diameter += 0.1,
         |t| t.pitch = Some(1.0),
-        |t| t.number += 1,
         |t| t.rpm += 1,
         |t| t.comment.push('x'),
         |t| t.flutes = Some(3),
@@ -1902,6 +1900,11 @@ rough_conventional = true
 top_speed = [5000.0, 5000.0, 2000.0]
 acceleration = [700.0, 700.0, 300.0]
 junction_deviation = 0.006
+
+[tool_table.3]
+id = "user:flat"
+name = "1/4 upcut"
+shape = { kind = "flat", diameter = 6.35 }
 "#;
 
 /// Two machines are one as a run reads them ([`Machine::cuts_as`]) exactly
@@ -1912,13 +1915,17 @@ fn machines_cut_alike_where_their_cut_copies_are_equal() {
     let machine: Machine = toml::from_str(FULL_MACHINE).unwrap();
     assert_eq!(machine.fault(), None);
     type Edit = fn(&mut Machine);
-    let decide_nothing: [Edit; 4] = [
+    let decide_nothing: [Edit; 6] = [
         |m| m.id = None,
         |m| m.id = Some("system:other".into()),
         |m| m.post = DEFAULT_POST.into(),
         |m| {
             m.tool_numbers.insert("flat-6".into(), 12);
         },
+        |m| {
+            m.given_numbers.insert("flat-6".into(), 12);
+        },
+        |m| m.tool_table.clear(),
     ];
     let decide: [Edit; 18] = [
         |m| m.description.push('x'),
@@ -2006,7 +2013,6 @@ fn tool_checks_name_the_field_at_fault() {
     assert_eq!(with(|t| t.corner = 4.0), ["corner"]);
     assert_eq!(with(|t| t.diameter = 0.0), ["diameter"]);
     assert_eq!(with(|t| t.rpm = 0), ["rpm"]);
-    assert_eq!(with(|t| t.number = 0), ["number"]);
     assert_eq!(with(|t| t.presets[0].feed = Some(0.0)), ["presets.feed"]);
     // Beside, no less than takes the tool's whole radius, as an
     // operation's check has it.
@@ -2046,198 +2052,6 @@ fn a_bad_tool_field_stops_the_job() {
         job.validate(),
         Err(JobError::BadToolField { ref source, .. }) if source.field == "flutes"
     ));
-}
-
-/// Two tools the job uses may not share a number, in any setup; a spare in the
-/// table may, and one tool used by two operations is one tool.
-#[test]
-fn two_used_tools_may_not_share_a_number() {
-    let clash = SAMPLE.replace("number = 2", "number = 1");
-    assert_ne!(clash, SAMPLE, "the edit must land");
-    let job: Job = toml::from_str(&clash).unwrap();
-    assert!(matches!(
-        job.validate(),
-        Err(JobError::DuplicateToolNumber { number: 1, .. })
-    ));
-
-    let spare = format!("{SAMPLE}\n[tools.spare]\nkind = \"flat\"\ndiameter = 3.0\nnumber = 1\n");
-    let job: Job = toml::from_str(&spare).unwrap();
-    job.validate().unwrap();
-
-    let mut shared = sample();
-    let tool = shared.setups[0].operations[0].tool.clone();
-    shared.setups[0].operations[1].tool = tool;
-    shared.validate().unwrap();
-
-    // Across setups: the machine has one tool table.
-    let mut two = sample();
-    let mut other = two.setups[0].clone();
-    other.name = "bottom".into();
-    two.setups.push(other);
-    two.tools.get_mut("finish-4-ball").unwrap().number = 1;
-    two.setups[0].operations.truncate(1);
-    two.setups[1].operations.remove(0);
-    assert!(matches!(
-        two.validate(),
-        Err(JobError::DuplicateToolNumber { number: 1, .. })
-    ));
-}
-
-/// The sample with a second machine, `router`, and an NC program for it
-/// writing the same setup.
-fn two_machines() -> Job {
-    let mut j = sample();
-    j.machines.insert("router".into(), Machine::default());
-    let mut other = j.outputs[0].clone();
-    other.name = "router".into();
-    other.folder = Some("router".into());
-    other.machine = "router".into();
-    j.outputs.push(other);
-    j
-}
-
-/// The router's tool numbers, of [`two_machines`].
-fn numbers_on_router(j: &mut Job) -> &mut BTreeMap<String, u32> {
-    &mut j.machines.get_mut("router").unwrap().tool_numbers
-}
-
-/// A tool's number on a machine is the one the machine's table gives it, and
-/// its own where the table does not list it, or the machine is not the job's.
-#[test]
-fn a_tool_not_listed_keeps_its_own_number() {
-    let mut j = two_machines();
-    j.machines
-        .get_mut("router")
-        .unwrap()
-        .tool_numbers
-        .insert("finish-4-ball".into(), 7);
-    assert_eq!(j.tool_number_on("router", "finish-4-ball"), Some(7));
-    assert_eq!(j.tool_number_on("router", "rough-6-flat"), Some(1));
-    assert_eq!(j.tool_number_on("masso", "finish-4-ball"), Some(2));
-    assert_eq!(j.tool_number_on("no such", "finish-4-ball"), Some(2));
-    assert_eq!(j.tool_number_on("router", "no such"), None);
-    assert_eq!(
-        j.tools_written_by(&j.outputs[1]),
-        ["rough-6-flat", "finish-4-ball"]
-    );
-    j.validate().unwrap();
-}
-
-/// On one machine, two tools its NC programs write may not come to one
-/// number as it numbers them; another machine's NC programs, and a tool that
-/// machine's NC programs do not write, are not counted.
-#[test]
-fn two_tools_on_one_machine_may_not_share_its_number() {
-    let mut j = two_machines();
-    numbers_on_router(&mut j).insert("finish-4-ball".into(), 1);
-    match j.validate() {
-        Err(JobError::DuplicateToolNumberOn {
-            machine,
-            number: 1,
-            first,
-            second,
-        }) => {
-            assert_eq!(
-                (machine.as_str(), first.as_str(), second.as_str()),
-                ("router", "rough-6-flat", "finish-4-ball")
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    // The router writes only the rough: nothing clashes on it.
-    j.outputs[1].setups[0].operations = Some(vec!["rough".into()]);
-    j.validate().unwrap();
-    // A spare's number clashes with nothing.
-    j.outputs[1].setups[0].operations = None;
-    numbers_on_router(&mut j).insert("finish-4-ball".into(), 3);
-    j.tools.insert(
-        "spare".into(),
-        ToolSpec {
-            number: 3,
-            ..j.tools["rough-6-flat"].clone()
-        },
-    );
-    j.validate().unwrap();
-}
-
-/// A machine's table naming a tool the job does not have is refused, naming
-/// it, and so is a number nought there, as a tool's own is.
-#[test]
-fn a_machines_numbers_name_the_jobs_tools_from_one() {
-    let mut j = two_machines();
-    numbers_on_router(&mut j).insert("gone".into(), 5);
-    match j.validate() {
-        Err(e @ JobError::UnknownNumberedTool { .. }) => {
-            assert_eq!(
-                e.to_string(),
-                "machine 'router' gives tool 'gone' a number, and the job has no such tool"
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    // On a machine no NC program posts for too.
-    j.outputs.pop();
-    assert!(matches!(
-        j.validate(),
-        Err(JobError::UnknownNumberedTool { .. })
-    ));
-    numbers_on_router(&mut j).clear();
-    numbers_on_router(&mut j).insert("rough-6-flat".into(), 0);
-    assert!(matches!(
-        j.validate(),
-        Err(JobError::ZeroToolNumberOn { ref machine, ref tool })
-            if machine == "router" && tool == "rough-6-flat"
-    ));
-}
-
-/// Two used tools of one number of the job's own pass only where every
-/// machine an NC program posts for numbers them apart; a job with no NC
-/// program, or a machine that leaves them alike, refuses them as before.
-#[test]
-fn the_jobs_own_numbers_clash_unless_every_machine_parts_them() {
-    let mut j = two_machines();
-    j.tools.get_mut("finish-4-ball").unwrap().number = 1;
-    let clash = |j: &Job| matches!(j.validate(), Err(JobError::DuplicateToolNumber { .. }));
-    assert!(clash(&j), "no machine parts them");
-    j.machines
-        .get_mut("router")
-        .unwrap()
-        .tool_numbers
-        .insert("finish-4-ball".into(), 4);
-    assert!(clash(&j), "the masso does not");
-    j.machines
-        .get_mut("masso")
-        .unwrap()
-        .tool_numbers
-        .insert("rough-6-flat".into(), 9);
-    j.validate().unwrap();
-    assert!(j.numbers_apart("rough-6-flat", "finish-4-ball"));
-    let mut none = j.clone();
-    none.outputs.clear();
-    assert!(clash(&none), "with no NC program, nothing parts them");
-}
-
-/// A machine's table is written only where it lists a tool, and a job reads
-/// back as it was written, with and without one.
-#[test]
-fn a_machines_numbers_round_trip() {
-    let plain = two_machines();
-    let text = toml::to_string(&plain).unwrap();
-    assert!(!text.contains("tool_numbers"), "{text}");
-    assert_eq!(toml::from_str::<Job>(&text).unwrap(), plain);
-    let mut numbered = plain;
-    numbered
-        .machines
-        .get_mut("router")
-        .unwrap()
-        .tool_numbers
-        .insert("finish-4-ball".into(), 7);
-    let text = toml::to_string(&numbered).unwrap();
-    assert!(
-        text.contains("[machines.router.tool_numbers]\nfinish-4-ball = 7\n"),
-        "{text}"
-    );
-    assert_eq!(toml::from_str::<Job>(&text).unwrap(), numbered);
 }
 
 fn picked() -> Job {
@@ -2974,7 +2788,6 @@ fn bore_and_circular_read_and_write_back() {
         ));
         let mut v = j.clone();
         v.tools.insert("v".into(), vbit());
-        v.tools.get_mut("v").unwrap().number = 5;
         v.setups[0].operations[1].tool = Some("v".into());
         assert!(matches!(v.validate(), Err(JobError::WrongTool { .. })));
     }
@@ -3027,7 +2840,7 @@ fn bore_and_circular_read_and_write_back() {
 /// A thread mill for M12 x 1.75, one 60° tooth 9.14 mm across.
 fn thread_mill() -> ToolSpec {
     toml::from_str(
-        "kind = \"thread-mill\"\ndiameter = 9.14\npitch = 1.75\nnumber = 5\n\
+        "kind = \"thread-mill\"\ndiameter = 9.14\npitch = 1.75\n\
          flute_length = 1.75\nshoulder_length = 22.0\nshank_diameter = 9.525\n",
     )
     .unwrap()
@@ -3283,7 +3096,6 @@ fn slot_and_trace_read_and_write_back() {
         // A V-bit cuts no slot's walls straight; it traces only on the curve.
         let mut v = j.clone();
         v.tools.insert("v".into(), vbit());
-        v.tools.get_mut("v").unwrap().number = 5;
         v.setups[0].operations[1].tool = Some("v".into());
         if name == "slot" {
             assert!(matches!(v.validate(), Err(JobError::WrongTool { .. })));
@@ -3414,7 +3226,6 @@ tool = \"{tool}\"
         );
         let mut j: Job = toml::from_str(&plain).unwrap();
         j.tools.insert("v".into(), vbit());
-        j.tools.get_mut("v").unwrap().number = 5;
         j.validate().unwrap();
         let op = &j.setups[0].operations[1];
         assert_eq!(op.strategy, StrategySpec::named(name).unwrap());
@@ -3609,7 +3420,6 @@ fn engrave_reads_and_writes_back() {
     let with = |own: &str| -> Job {
         let mut j: Job = toml::from_str(&plain.replace(picked, &format!("{picked}{own}"))).unwrap();
         j.tools.insert("v".into(), vbit());
-        j.tools.get_mut("v").unwrap().number = 5;
         j
     };
     let j = with("");
@@ -3842,7 +3652,6 @@ tool = \"finish-4-ball\"
         ))
         .unwrap();
         j.tools.insert("v".into(), vbit());
-        j.tools.get_mut("v").unwrap().number = 5;
         j
     };
     let j = with("");

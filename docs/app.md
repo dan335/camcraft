@@ -911,16 +911,15 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     here afterwards, the job follows it
     ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
   - *Tool numbers*, where the machine is the job's: each tool the NC program
-    writes, by name, with the number it is posted under on this machine, for
-    a machine whose changer keeps a cutter under another number than the
-    job's. Typed, the machine gives the tool that number (its label amber,
-    with a ↺ to take it back), in every NC program on the machine; left empty,
-    the job's own number shows greyed in the field and is the one posted.
-    Something other than a whole number from 1 is kept in the field, said
-    so, and not taken. Each change is one edit to undo, *tool numbers of
-    machine router*. The numbers are the job's: the machine following the
-    machine library keeps them, and saving drops a number for a tool the job
-    no longer uses ([jobs.md](jobs.md#tool-numbers-on-each-machine)).
+    writes, by name, with the number it is posted under on this machine. That
+    is the machine's tool table's where it has the tool, and otherwise one the
+    job gives it and keeps. A number typed here is for this job only (its
+    label amber, with a ↺ to take it back), in every NC program on the
+    machine; nothing here changes the machine library. Something other than a
+    whole number from 1 is kept in the field, said so, and not taken. Each
+    change is one edit to undo, *tool numbers of machine router*. Saving drops
+    a number for a tool the job no longer uses
+    ([jobs.md](jobs.md#tool-numbers-on-each-machine)).
   - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
     elsewhere, shown cut in the middle where it is long, whole on hover, with
     **Beside the job** to put it back; its *Programs*, one for each setup
@@ -1987,22 +1986,21 @@ one id: the later is read as having none, and the status line says which.
 
 The **System library** is always there, above the person's own folders:
 twenty-three common inch router bits (up-cut, down-cut and compression spirals,
-O-flutes, ball noses, V-bits and surfacing bits, T1 to T23; the 3/8" up-cut,
-down-cut and ball nose are T21 to T23), built into the app
+O-flutes, ball noses, V-bits and surfacing bits), built into the app
 (`camcraft_session::library::system`). It is read-only and never written to
 `tools.toml`. **Copy to my library**, or dragging a bit onto a folder, copies it
-into the person's last folder under their next tool number, to change there.
+into the person's last folder, to change there.
 Up-cut, down-cut and compression are flat end mills, whose cutting geometry is the
 same; the flute direction is in the name and description. Each bit has a preset for each material
 it suits (softwood, hardwood, MDF / plywood, and acrylic, HDPE, aluminum or sign
 foam where they fit), each saying the stock material it is for (sign foam
 none), its feed from a conservative chip load at 18,000 rev/min
 (16,000 for 1/2" shanks and surfacing): a start for a hobby router, not a maker's
-chart. After the bits, T24 to T86, come tools for metal, as real tools of
+chart. After the bits come tools for metal, as real tools of
 their sizes are made: solid carbide end mills with 2, 3 and 4 flutes, 3 to
 12 mm and 1/8 to 1/2 in (*Metal end mills*), bull nose end mills (*Metal
 bull nose*), HSS jobber drills (*Metal drills*), 90° chamfer mills, which
-do not cut at the centre (*Metal chamfer mills*), and, T87 to T94, 90° and
+do not cut at the centre (*Metal chamfer mills*), and 90° and
 120° HSS and carbide spot drills (*Metal spot drills*). They have no
 presets: one is worked out in each job for its stock's metal and machine. A
 drill's starts at a drill's speed in mild steel.
@@ -2037,8 +2035,8 @@ tool's Presets tab has **Work out for** the metal: it keeps such a preset in
 the tool, tagged *worked out* until it is changed by hand, and a new tool
 made then turns at the metal's speed, not a router's. A tool's *General*
 tab says its *Coating*, for the person's records. The
-operation's Tool tab names its tool with its tool number beside it, and says
-whether it follows the library ([What a job follows](#what-a-job-follows)). Beside each speed and feed the editor
+operation's Tool tab names its tool with its number on the machine beside it,
+and says whether it follows the library ([What a job follows](#what-a-job-follows)). Beside each speed and feed the editor
 shows surface speed and chip load, and typing either sets the spindle speed or
 feed. Helixes and ramps go down at the ramp feed.
 
@@ -2144,7 +2142,7 @@ follows the library item it came from
 ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)): whenever
 the item changes in the tool or machine library, once the edit is finished,
 or a library is read again or kept in another folder, every open job's copy is
-made the same, every field, its tool number and presets too, and a job opened
+made the same, every field, a tool's presets and a machine's tool table too, and a job opened
 later takes the item as it is then. The operations that use a tool changed so
 are out of date and generated again as any change makes them, and the NC
 programs that write them go amber. Following is no edit to undo, and no undo
@@ -2164,9 +2162,8 @@ NC program posted before stays green.
 
 An operation's Tool tab and an NC program's panel say what their tool or
 machine follows, with **Show in tool library** or **Show in machine library**.
-The Tool tab's **Renumber**, for a tool that follows the library, gives the
-library's tool the new number, which every job that has it follows. What an
-operation copied from a tool's preset stays the operation's.
+A job's copy never changes the library: the numbers typed for a job's tools stay
+in the job. What an operation copied from a tool's preset stays the operation's.
 
 ## Shared folder
 

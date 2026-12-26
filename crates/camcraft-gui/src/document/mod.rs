@@ -525,6 +525,10 @@ pub struct Document {
     /// The job as last seen, and when it last changed: what tells whether
     /// editing has settled ([`Document::settled`]).
     seen: Job,
+    /// The job each run's checks last said its programs of
+    /// ([`Document::check_programs`]): none where a run or a post's profile
+    /// has come since.
+    programs_checked: Option<Job>,
     edited_at: std::time::Instant,
     /// The job as its expressions were last worked out, and those that could
     /// not be ([`Document::work_out_expressions`]).
@@ -638,7 +642,12 @@ impl Document {
     }
 
     /// A job read from `path`, or new when `path` is `None`.
-    pub fn opened(id: DocId, path: Option<PathBuf>, job: Job) -> Self {
+    ///
+    /// The numbers its tools are given are kept in it from here on
+    /// ([`Job::keep_tool_numbers`]), which leaves it saved: the file as it is
+    /// gives the same ones.
+    pub fn opened(id: DocId, path: Option<PathBuf>, mut job: Job) -> Self {
+        job.keep_tool_numbers();
         let active = job.setups.first().map(|s| s.name.clone());
         let selection = active.clone().map_or(Selection::Job, Selection::Setup);
         Self {
@@ -647,6 +656,7 @@ impl Document {
             saved: job.clone(),
             checkpoint: job.clone(),
             seen: job.clone(),
+            programs_checked: None,
             edited_at: std::time::Instant::now(),
             job,
             history: History::default(),
@@ -788,6 +798,7 @@ impl Document {
         job.tools.retain(|name, _| used.contains(name));
         for m in job.machines.values_mut() {
             m.tool_numbers.retain(|name, _| used.contains(name));
+            m.given_numbers.retain(|name, _| used.contains(name));
         }
         write_job(&path, &job)?;
         if another {
@@ -836,10 +847,12 @@ impl Document {
     /// Note an edit as finished: what the job was before it becomes one undo,
     /// named for what changed. What the edit's expressions make of it is
     /// worked out first and is part of it, not a step of its own, which
-    /// undoing would only see worked out again.
+    /// undoing would only see worked out again; so are the numbers a machine
+    /// gives a tool new to it.
     pub fn checkpoint(&mut self) {
         self.work_out_expressions();
         if self.job != self.checkpoint {
+            self.job.keep_tool_numbers();
             let change = history::change(&self.checkpoint, &self.job);
             let before = std::mem::replace(&mut self.checkpoint, self.job.clone());
             self.history.record(Step {

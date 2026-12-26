@@ -4,7 +4,7 @@
 //!
 //! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
-use super::tests::{example, into, names, plan, scratch};
+use super::tests::{example, into, names, plan, scratch, type_number};
 use super::*;
 use crate::fingerprint::{Standing, standing};
 use crate::on_disk::FileNow;
@@ -45,9 +45,8 @@ fn another(job: &Job) -> Job {
 /// still stands as current because its files are still what it wrote.
 #[test]
 fn another_jobs_programs_are_not_removed() {
-    let (job, job_dir, mut ran) = example();
-    let first = ran.result.operations[0].tool_number;
-    ran.result.operations[1].tool_number = first + 1;
+    let (job, job_dir, ran) = example();
+    let first = 1;
     let dir = scratch("two-jobs-removed");
     let mut bracket = into(job, &dir);
     bracket.outputs[0].files = Files::PerTool;
@@ -197,10 +196,9 @@ fn a_job_whose_file_is_not_what_it_wrote_is_not_current() {
 /// looked at.
 #[test]
 fn only_files_recorded_and_still_as_written_are_removed() {
-    let (job, job_dir, mut ran) = example();
-    let first = ran.result.operations[0].tool_number;
+    let (job, job_dir, ran) = example();
+    let first = 1;
     let t = |n: u32| format!("top-02-T{n}.nc");
-    ran.result.operations[1].tool_number = first + 1;
     let dir = scratch("recorded-removed");
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerTool;
@@ -213,7 +211,7 @@ fn only_files_recorded_and_still_as_written_are_removed() {
     let edited = std::fs::read_to_string(dir.join(t(first + 1))).unwrap() + "(edited)\n";
     std::fs::write(dir.join(t(first + 1)), edited).unwrap();
 
-    ran.result.operations[1].tool_number = first + 2;
+    type_number(&mut job, "finish-6-ball", first + 2);
     let written = post(&mut job, &ran, &job_dir).unwrap();
     assert!(written.removed.is_empty(), "{written:?}");
     assert_eq!(written.warnings.len(), 1, "{:?}", written.warnings);
@@ -225,7 +223,7 @@ fn only_files_recorded_and_still_as_written_are_removed() {
     );
 
     // Its own, as written, is removed.
-    ran.result.operations[1].tool_number = first + 3;
+    type_number(&mut job, "finish-6-ball", first + 3);
     let written = post(&mut job, &ran, &job_dir).unwrap();
     assert_eq!(
         written.removed,
@@ -341,9 +339,8 @@ fn a_file_in_the_way_since_rendering_refuses_the_posting() {
 /// written is said to have been left.
 #[test]
 fn into_another_folder_nothing_is_asked_and_nothing_removed() {
-    let (job, job_dir, mut ran) = example();
-    let first = ran.result.operations[0].tool_number;
-    ran.result.operations[1].tool_number = first + 1;
+    let (job, job_dir, ran) = example();
+    let first = 1;
     let out = scratch("another-folder");
     let mut job = job;
     job.outputs[0].files = Files::PerTool;
@@ -364,7 +361,7 @@ fn into_another_folder_nothing_is_asked_and_nothing_removed() {
     };
     post(&job, &ran);
     job.outputs[0].setups[0].wcs = 55;
-    ran.result.operations[1].tool_number = first + 2;
+    type_number(&mut job, "finish-6-ball", first + 2);
     let written = post(&job, &ran);
     assert_eq!(
         (written.programs, written.removed.len()),

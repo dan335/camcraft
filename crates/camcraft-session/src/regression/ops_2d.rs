@@ -31,7 +31,6 @@ tolerance = 0.01
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -43,7 +42,6 @@ stickout = 22.5
 [tools.flat8]
 kind = "flat"
 diameter = 8.0
-number = 3
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -56,7 +54,6 @@ stickout = 22.5
 kind = "cone"
 diameter = 6.0
 angle = 90.0
-number = 4
 rpm = 18000
 flutes = 2
 flute_length = 3.0
@@ -69,7 +66,6 @@ kind = "thread-mill"
 diameter = 9.14
 pitch = 1.75
 angle = 60.0
-number = 5
 rpm = 18000
 comment = "M12-1.75 Thread Mill"
 flutes = 3
@@ -451,8 +447,9 @@ fn helix_starts(steps: &[Step]) -> Vec<[f64; 3]> {
 /// camcraft's program for `op` as `ran` made it, read back.
 fn posted(job: &Job, ran: &Ran, op: &str) -> Vec<Step> {
     let (profile, wcs) = crate::setup_post(job, 0, ran.machine.as_deref(), here()).unwrap();
+    let numbered = ran.numbered(job, &job.setups[0]);
     let (text, _) = crate::program(
-        made(ran, op),
+        numbered.iter().find(|o| o.name == op).unwrap(),
         wcs,
         &crate::post::work_zero(job, &job.setups[0], ran),
         &profile,

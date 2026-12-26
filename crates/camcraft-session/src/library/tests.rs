@@ -236,3 +236,55 @@ fn ids_are_new_found_and_never_shared() {
     lib.save(&path).unwrap();
     assert_eq!(Library::load(&path).unwrap(), lib);
 }
+
+/// A library written before tools lost their numbers opens: the numbers are
+/// left out, in every folder, and everything else is as it was. Written
+/// again, it has none. What else is wrong in a file is still said.
+#[test]
+fn a_library_with_tool_numbers_opens_without_them() {
+    let old = r#"
+[tools.flat-6]
+id = "a1"
+kind = "flat"
+diameter = 6.0
+number = 3
+rpm = 16000
+comment = "number = 3"
+flutes = 2
+vendor = "someone"
+
+[[tools.flat-6.presets]]
+name = "Oak"
+feed = 1200.0
+
+[folders.router.tools."1/4 ball"]
+kind = "ball"
+diameter = 6.35
+number = 3
+
+[folders.router.folders.small.tools.v]
+kind = "cone"
+diameter = 12.7
+angle = 60.0
+number = 17
+"#;
+    let path = Path::new("tools.toml");
+    let read = Library::from_text(old, path).unwrap();
+    let without: String = old
+        .lines()
+        .filter(|l| !l.starts_with("number"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    assert_eq!(read, Library::from_text(&without, path).unwrap());
+    assert_eq!(read.root.count(), 3);
+    let six = &read.root.tools["flat-6"];
+    assert_eq!((six.rpm, six.presets.len()), (16000, 1));
+    assert_eq!(six.comment, "number = 3");
+    let text = read.text().unwrap();
+    assert!(!text.lines().any(|l| l.starts_with("number")), "{text}");
+    assert_eq!(Library::from_text(&text, path).unwrap(), read);
+
+    let wrong = old.replace("flutes = 2", "fluted = 2");
+    let said = Library::from_text(&wrong, path).unwrap_err().to_string();
+    assert!(said.contains("fluted"), "{said}");
+}

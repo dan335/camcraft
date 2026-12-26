@@ -22,7 +22,6 @@ tolerance = 0.05
 [tools.ball]
 kind = "ball"
 diameter = 6.0
-number = 1
 rpm = 18000
 # Longer than the hinge is tall: with the lengths assumed, the shank meets
 # the underside's deep walls (CC108).

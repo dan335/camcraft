@@ -7,14 +7,12 @@
 //! [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
 
 use camcraft_core::job::{Coolant, SpindleDirection};
-use camcraft_core::run::OperationResult;
 use camcraft_post::op::ProgramSpec;
 use camcraft_post::profile::{Profile, ToolChangeStyle};
 use camcraft_post::readback::{self, Action, Motion, Step};
 use camcraft_post::work_zero::WorkZero;
 
-use super::{program, program_name, program_spec, setup_program, setup_program_name};
-use crate::Ran;
+use super::{Numbered, program, program_name, program_spec, setup_program, setup_program_name};
 
 /// `line` without its block number.
 fn bare(line: &str) -> &str {
@@ -131,7 +129,7 @@ fn plane_in<'l>(lines: &[&'l str]) -> &'l str {
 }
 
 /// The operations that were made of a setup whose files are named after
-/// `setup`, as run in `ran`, posted for `profile` at work offset `wcs` as one
+/// `setup`, `operations`, posted for `profile` at work offset `wcs` as one
 /// program and each alone, compared as the module says. How many moves were
 /// compared, none where `profile` cannot change tools inside a program and
 /// the setup cuts with several; it panics, saying where, at the first
@@ -140,12 +138,10 @@ pub(crate) fn one_program_is_its_operations(
     setup: &str,
     wcs: u8,
     zero: &WorkZero,
-    ran: &Ran,
+    operations: &[Numbered<'_>],
     profile: &Profile,
 ) -> usize {
-    let made: Vec<(usize, &OperationResult)> = ran
-        .result
-        .operations
+    let made: Vec<(usize, &Numbered<'_>)> = operations
         .iter()
         .enumerate()
         .filter(|(_, op)| op.made.has_paths())
@@ -153,7 +149,7 @@ pub(crate) fn one_program_is_its_operations(
     if made.is_empty() {
         return 0;
     }
-    let ops: Vec<&OperationResult> = made.iter().map(|&(_, op)| op).collect();
+    let ops: Vec<&Numbered<'_>> = made.iter().map(|&(_, op)| op).collect();
     let name = setup_program_name(setup);
     // A post that cannot change tools inside a program has no one program
     // for a setup of several tools (decision 0111): nothing to compare.
@@ -264,13 +260,28 @@ pub(crate) fn one_program_is_its_operations(
             .iter()
             .map(|l| (*l).to_string())
             .collect();
+        // The list of tools names the one tool alone, and every one in one
+        // program.
+        let after_tools = |head: Vec<String>, tools: usize| -> Vec<String> {
+            let at = head
+                .iter()
+                .position(|l| *l == profile.comment("Tools"))
+                .unwrap_or_else(|| panic!("{at}: lists no tools"));
+            let (before, listed) = head.split_at(at);
+            [before, listed.get(tools + 1..).unwrap_or_default()].concat()
+        };
         if n == 0 {
             let alone_lines = lines(&alone);
             let head: Vec<String> = alone_lines[..mine[0].0 - 1]
                 .iter()
                 .map(|l| l.replace(&profile.escaped(&alone_name), &profile.escaped(&name)))
                 .collect();
-            assert_eq!(one_before, head, "{at}: begins otherwise");
+            let tools: std::collections::BTreeSet<u32> = specs.iter().map(|s| s.tool).collect();
+            assert_eq!(
+                after_tools(one_before, tools.len()),
+                after_tools(head, 1),
+                "{at}: begins otherwise"
+            );
         } else {
             let plane = plane_in(&one_lines[..last_line]);
             let want = frame(profile, &specs[n - 1], &specs[n], plane);

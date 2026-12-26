@@ -25,13 +25,12 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Option<(&'a Group, &'a Finding)> {
 /// cut round by a 6 mm end mill to `bottom` from the block's bottom.
 fn plate(bottom: f64, tabs: &str, (before, keys): (&str, &str)) -> String {
     format!(
-        r#"version = 6
+        r#"version = 7
 tolerance = 0.05
 
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 25.0
 shank_diameter = 6.0

@@ -8,7 +8,7 @@ use eframe::egui;
 
 use super::{COPY_OUT, ToolDrag, ToolManager, breadcrumb, copy_out_hint};
 use crate::tools::drawing::kind_name;
-use crate::tools::table::{column_header, dim, name_cell, number, number_cell, tool_table};
+use crate::tools::table::{column_header, dim, name_cell, number, selected_edge, tool_table};
 use crate::ui::field::choice;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
@@ -16,7 +16,6 @@ use crate::ui::widgets::{self, Icon, Size, Variant};
 /// How the table is ordered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Sort {
-    Number,
     Name,
     Diameter,
 }
@@ -53,9 +52,6 @@ impl ToolManager {
         // Compared in place: a key would copy a folder path per comparison, every
         // frame.
         match self.sort {
-            Sort::Number => rows.sort_by(|(fa, na, ta), (fb, nb, tb)| {
-                (ta.number, na, fa).cmp(&(tb.number, nb, fb))
-            }),
             Sort::Name => rows.sort_by(|(fa, na, _), (fb, nb, _)| (na, fa).cmp(&(nb, fb))),
             Sort::Diameter => rows.sort_by(|a, b| a.2.diameter.total_cmp(&b.2.diameter)),
         }
@@ -190,13 +186,11 @@ impl ToolManager {
         let with_folder = rows.iter().any(|(sub, _, _)| !sub.is_empty());
         let mut actions = Vec::new();
 
-        let mut table = tool_table(ui, "tools-table", egui::Sense::click_and_drag())
-            .column(egui_extras::Column::exact(44.0))
-            .column(
-                egui_extras::Column::initial(116.0)
-                    .at_least(72.0)
-                    .clip(true),
-            );
+        let mut table = tool_table(ui, "tools-table", egui::Sense::click_and_drag()).column(
+            egui_extras::Column::initial(140.0)
+                .at_least(72.0)
+                .clip(true),
+        );
         if with_folder {
             table = table.column(egui_extras::Column::initial(64.0).at_least(40.0).clip(true));
         }
@@ -210,9 +204,8 @@ impl ToolManager {
             .header(theme::CONTROL_MD, |mut header| {
                 header.col(|ui| {
                     ui.add_space(theme::SPACE_3);
-                    sort_header(ui, "T", None, Some(Sort::Number), sort, false);
+                    sort_header(ui, "Name", None, Some(Sort::Name), sort, false);
                 });
-                header.col(|ui| sort_header(ui, "Name", None, Some(Sort::Name), sort, false));
                 if with_folder {
                     header.col(|ui| sort_header(ui, "In", None, None, sort, false));
                 }
@@ -254,8 +247,10 @@ impl ToolManager {
             .is_some_and(|(f, n)| *f == folder && n == name);
         body.row(theme::CONTROL_MD, |mut row| {
             row.set_selected(is);
-            row.col(|ui| number_cell(ui, tool.number, is));
-            row.col(|ui| name_cell(ui, name, is));
+            row.col(|ui| {
+                selected_edge(ui, is);
+                name_cell(ui, name, is);
+            });
             if with_folder {
                 row.col(|ui| {
                     ui.add(dim(sub.join("/")).selectable(false));

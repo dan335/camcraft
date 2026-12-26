@@ -117,7 +117,6 @@ fn a_narrower_tool_keeps_nothing_made_on_the_coarser_grid() {
             ToolSpec {
                 kind: ToolKind::Flat,
                 diameter: 0.2,
-                number: 2,
                 flute_length: Some(1.0),
                 stickout: Some(20.0),
                 ..ToolSpec::default()

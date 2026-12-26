@@ -33,13 +33,12 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Vec<(&'a Group, &'a Finding)> {
 /// 6 mm pins and faced again; `top` and `bottom` added to each setup.
 fn block(margin: f64, flutes: f64, (top, bottom): (&str, &str)) -> String {
     format!(
-        r#"version = 6
+        r#"version = 7
 tolerance = 0.05
 
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = {flutes:?}
 shank_diameter = 6.0

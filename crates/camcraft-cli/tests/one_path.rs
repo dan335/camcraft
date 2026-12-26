@@ -32,13 +32,11 @@ tolerance = 0.1
 [tools.rough]
 kind = "flat"
 diameter = 4.0
-number = 1
 rpm = 16000
 
 [tools.finish]
 kind = "ball"
 diameter = 3.0
-number = 2
 
 [[model]]
 name = "dome"
@@ -374,7 +372,6 @@ tolerance = 0.1
 [tools.cutter]
 {tool}
 diameter = 3.0
-number = 1
 [[model]]
 name = "dome"
 path = "dome.stl"

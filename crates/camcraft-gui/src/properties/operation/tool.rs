@@ -9,7 +9,7 @@ use eframe::egui;
 
 use crate::document::Document;
 use crate::help::topics::feeds;
-use crate::properties::PropAction;
+use crate::properties::{PropAction, number_said};
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
 use crate::ui::field::choice;
@@ -31,12 +31,14 @@ pub(super) fn tool(
     (tool_name, r): (Option<&str>, &Resolved),
     actions: &mut Vec<PropAction>,
 ) {
+    let on = doc.shown_machine_of(setup);
     form(ui, "op-tool", |ui| {
         widgets::row(ui, &feeds::TOOL, |ui| {
             if let Some(t) = tool_name {
                 ui.strong(t);
-                if let Some(spec) = doc.job.tools.get(t) {
-                    widgets::tag(ui, &format!("T{}", spec.number)).on_hover_text("its tool number");
+                if let Some(n) = doc.tool_number(setup, t) {
+                    widgets::tag(ui, &format!("T{}", n.number))
+                        .on_hover_text(number_said(on.as_deref()));
                 }
             }
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Select tool…").clicked() {
@@ -63,29 +65,14 @@ pub(super) fn tool(
     if let Some(standing) = &standing {
         library_line(ui, t, standing, actions);
     }
-    if let Some(clash) = doc.number_clash(t) {
-        let number = doc.job.tools.get(t).map_or(0, |x| x.number);
-        // A System library bit's number is the System library's.
-        let system = matches!(&standing, Some(Standing::Follows(p)) if p.is_system());
-        widgets::diagnostic(
-            ui,
-            widgets::Level::Err,
-            &format!("'{clash}' is also T{number}"),
-            |ui| {
-                let r = ui
-                    .add_enabled_ui(!system, |ui| {
-                        widgets::button(ui, Variant::Secondary, Size::Sm, None, "Renumber")
-                    })
-                    .inner
-                    .on_disabled_hover_text(
-                        "You can't change a System library bit's number. Copy it to your \
-                         library, or renumber the other tool.",
-                    );
-                if r.clicked() {
-                    actions.push(PropAction::Renumber(t.to_string()));
-                }
-            },
+    if let Some(machine) = &on
+        && let Some((clash, number)) = doc.number_clash(machine, t)
+    {
+        let said = format!(
+            "'{clash}' is also T{number} on {machine}. Give one of them another number \
+             in the NC program, under Tool numbers."
         );
+        widgets::diagnostic(ui, widgets::Level::Err, &said, |_| {});
     }
     ui.add_space(theme::SPACE_3);
     let Some(spec) = doc.job.tools.get(t) else {

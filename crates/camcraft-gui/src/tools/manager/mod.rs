@@ -177,7 +177,7 @@ impl ToolManager {
             renaming: None,
             confirm_delete: None,
             filter: String::new(),
-            sort: Sort::Number,
+            sort: Sort::Name,
             message: None,
             closing: false,
             import_requested: false,
@@ -575,7 +575,6 @@ impl ToolManager {
             if let Some(new) = renamed {
                 self.selected = Some((folder.clone(), new));
             }
-            widgets::tag(ui, &format!("T{}", original.number)).on_hover_text("its tool number");
         });
         if locked {
             ui.add_space(theme::SPACE_2);

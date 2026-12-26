@@ -4,7 +4,7 @@ use camcraft_core::arrange::Arrangement;
 use camcraft_core::job::{
     Coating, Coolant, FixtureDef, Grade, Grain, GrainAxis, Holder, HolderSegment, LayoutPart,
     Material, MaterialKind, ModelDef, Motion, Preset, SpindleDirection, StockSpec, StrategySpec,
-    ToolMaterial,
+    TableTool, ToolMaterial,
 };
 use camcraft_core::setup::frame::{Axis, Orientation};
 
@@ -133,7 +133,6 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             ROUGH_TOOL,
         ),
         ("tool pitch", |j| rough(j).pitch = Some(1.0), ROUGH_TOOL),
-        ("tool number", |j| rough(j).number = 7, ROUGH_TOOL),
         ("tool rpm", |j| rough(j).rpm = 12000, ROUGH_TOOL),
         (
             "tool comment",
@@ -265,8 +264,28 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             |j| router(j).id = Some("system:x".into()),
             NOTHING,
         ),
-        // The numbers it gives tools are posted, never cut or read: nothing
-        // is made again for them.
+        // The numbers tools have on it are posted, never cut or read:
+        // nothing is made again for them.
+        (
+            "machine tool table",
+            |j| {
+                let held = TableTool::of("rough-6-flat", &j.tools["rough-6-flat"]);
+                router(j).tool_table.insert(7, held);
+            },
+            NOTHING,
+        ),
+        (
+            "machine given numbers",
+            |j| {
+                router(j).given_numbers.insert("rough-6-flat".into(), 7);
+            },
+            NOTHING,
+        ),
+        (
+            "tool library name",
+            |j| rough(j).library_name = Some("6 mm flat".into()),
+            NOTHING,
+        ),
         (
             "machine tool numbers",
             |j| {

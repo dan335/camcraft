@@ -236,7 +236,7 @@ impl MachineLibrary {
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{HolderSegment, Job, Motion};
+    use camcraft_core::job::{HolderSegment, Job, Motion, TableTool, ToolSpec};
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -272,7 +272,9 @@ mod tests {
             reverses: Some(false),
             coolant: Some(Vec::new()),
             rough_conventional: false,
+            tool_table: BTreeMap::from([(3, TableTool::of("flat-6", &ToolSpec::default()))]),
             tool_numbers: BTreeMap::new(),
+            given_numbers: BTreeMap::new(),
         }
     }
 

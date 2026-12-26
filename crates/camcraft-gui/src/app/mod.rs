@@ -1019,11 +1019,6 @@ impl App {
                         libraries::show_tool(doc, &mut self.tools, &name);
                     }
                 }
-                PropAction::Renumber(name) => {
-                    if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) {
-                        libraries::renumber(doc, &mut self.tools, &name);
-                    }
-                }
                 PropAction::ToggleLog => self.log_open = !self.log_open,
                 PropAction::ToggleChecks => self.checks_open = !self.checks_open,
             }
@@ -1303,7 +1298,8 @@ impl App {
         };
         // Over the job, its tools in the job's unit.
         let m = Measure::of(doc.job.unit);
-        let (picked, preset) = match picker.show(ctx, &doc.job, library, m) {
+        let on = doc.shown_machine_of(&setup);
+        let (picked, preset) = match picker.show(ctx, (&doc.job, on.as_deref()), library, m) {
             Outcome::Open => return,
             Outcome::Cancelled => {
                 self.picker = None;
@@ -1671,6 +1667,7 @@ impl eframe::App for App {
             doc.follow_libraries(&libs);
             doc.work_out_expressions();
             doc.invalidate_changed_operations();
+            doc.check_programs();
         }
         self.generate_wanted(&ctx, editing);
         // What each NC program stands at, and those that post by themselves.

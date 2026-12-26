@@ -22,13 +22,12 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Option<&'a Finding> {
         .find(|f| f.code == code)
 }
 
-const TOOLS: &str = r#"version = 6
+const TOOLS: &str = r#"version = 7
 tolerance = 0.05
 
 [tools.flat-12]
 kind = "flat"
 diameter = 12.0
-number = 1
 rpm = 16000
 flute_length = 30.0
 shank_diameter = 12.0
@@ -37,7 +36,6 @@ stickout = 40.0
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 2
 rpm = 18000
 flute_length = 25.0
 shank_diameter = 6.0

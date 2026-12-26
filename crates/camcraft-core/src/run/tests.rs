@@ -399,7 +399,7 @@ fn drilled_under(over: f64, peck: Option<f64>) -> (SetupResult, Job) {
     .unwrap();
     job.tools.insert(
         "drill".into(),
-        toml::from_str::<ToolSpec>("kind = \"drill\"\ndiameter = 8.0\nnumber = 3\n").unwrap(),
+        toml::from_str::<ToolSpec>("kind = \"drill\"\ndiameter = 8.0\n").unwrap(),
     );
     job.setups[0].operations.retain(|op| op.name == "finish");
     let op = &mut job.setups[0].operations[0];
@@ -814,7 +814,6 @@ fn a_hole_is_threaded_into_its_wall() {
             kind: ToolKind::ThreadMill,
             diameter: 5.0,
             pitch: Some(1.0),
-            number: 3,
             flute_length: Some(1.0),
             shoulder_length: Some(8.0),
             shank_diameter: Some(6.0),
@@ -3012,7 +3011,6 @@ fn vbit() -> crate::job::ToolSpec {
         kind: crate::job::ToolKind::Cone,
         angle: Some(90.0),
         diameter: 6.0,
-        number: 3,
         ..toml::from_str::<Job>(JOB).unwrap().tools["rough"].clone()
     }
 }

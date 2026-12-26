@@ -416,12 +416,25 @@ impl Library {
         Ok((library, Some(text)))
     }
 
-    /// The library `text` read from the file at `path`.
+    /// The library `text` read from the file at `path`. A tool's `number`,
+    /// which every library written before tool tables has, is left out: a tool's
+    /// number is its machine's (decision 0132). Nothing else is.
     pub fn from_text(text: &str, path: &Path) -> Result<Self, LibraryError> {
-        toml::from_str(text).map_err(|source| LibraryError::Parse {
+        let parse = |source| LibraryError::Parse {
             path: path.display().to_string(),
             source,
-        })
+        };
+        // As it is first, so what is wrong in a file with no numbers in it is
+        // shown where it is.
+        let why = match toml::from_str(text) {
+            Ok(library) => return Ok(library),
+            Err(why) => why,
+        };
+        let mut file: toml::Table = toml::from_str(text).map_err(parse)?;
+        if !drop_numbers(&mut file) {
+            return Err(parse(why));
+        }
+        file.try_into().map_err(parse)
     }
 
     /// What the file at `path` holds now, or nothing where there is none.
@@ -480,6 +493,23 @@ impl Library {
              # same [tools.<name>] a job keeps; folders are [folders.<name>].\n\n{body}"
         ))
     }
+}
+
+/// Take the `number` off every tool of `folder` and of the folders in it, as
+/// a library file has them. Whether there was one.
+fn drop_numbers(folder: &mut toml::Table) -> bool {
+    let mut dropped = false;
+    if let Some(toml::Value::Table(tools)) = folder.get_mut("tools") {
+        for tool in tools.iter_mut().filter_map(|(_, t)| t.as_table_mut()) {
+            dropped |= tool.remove("number").is_some();
+        }
+    }
+    if let Some(toml::Value::Table(folders)) = folder.get_mut("folders") {
+        for inner in folders.iter_mut().filter_map(|(_, f)| f.as_table_mut()) {
+            dropped |= drop_numbers(inner);
+        }
+    }
+    dropped
 }
 
 /// A name not yet in `taken`, tools or machines: `base`, or `base-2`, `base-3`

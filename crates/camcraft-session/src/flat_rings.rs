@@ -51,13 +51,12 @@ junction_deviation = 0.006";
 /// by a 6 mm flat end mill turning `spindle`.
 fn on_ops_2d(spindle: &str) -> String {
     format!(
-        r#"version = 6
+        r#"version = 7
 tolerance = 0.05
 
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 2
 flute_length = 25.0

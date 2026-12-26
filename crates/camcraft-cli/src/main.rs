@@ -187,6 +187,29 @@ fn check_gate(ran: &Ran, force: bool, look_first: &str) -> Fallible<()> {
     }
 }
 
+/// Make what the checks of `runs`, of `job` in the folder `job_dir`, say of
+/// their programs true of the job's tools and their numbers
+/// ([`camcraft_session::check_programs`]), posted with `profile` where it is
+/// given in place of each machine's own. A post that cannot be read is said
+/// where it is posted with, not here.
+fn check_programs(
+    job: &JobSpec,
+    job_dir: &Path,
+    profile: Option<&str>,
+    runs: &mut [camcraft_session::SetupRun],
+) {
+    for ((index, machine), ran) in runs {
+        let post = match profile {
+            Some(p) => camcraft_session::load_profile(p, Some(job_dir)).ok(),
+            None => camcraft_session::setup_post(job, *index, machine.as_deref(), job_dir)
+                .ok()
+                .map(|(post, _)| post),
+        };
+        let uses_numbers = post.is_some_and(|p| p.uses_tool_numbers());
+        camcraft_session::check_programs(ran, job, *index, uses_numbers);
+    }
+}
+
 /// Print what the checks found: failures as errors, advisories as warnings and
 /// notes, and a line for what passed.
 fn report_checks(title: &str, checks: &Checks) {

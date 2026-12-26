@@ -829,6 +829,7 @@ impl Document {
     /// their toolpaths laid out for drawing: shown at once, before the rest are
     /// made. Word from a run since superseded is dropped.
     pub fn so_far(&mut self, seq: u64, ran: Ran, scene: Scene) {
+        self.programs_checked = None;
         self.on_run(seq, |state, shown| {
             let Some(running) = state.running.as_mut() else {
                 return;
@@ -999,6 +1000,7 @@ impl Document {
         let Some((setup, machine)) = self.running_as(seq) else {
             return;
         };
+        self.programs_checked = None;
         let who = self.who(&setup, machine.as_deref());
         let mut log: Vec<(Level, String)> = Vec::new();
         self.on_run(seq, |state, shown| {

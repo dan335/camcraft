@@ -63,7 +63,8 @@ pub fn import(text: &str) -> Result<Imported, ImportError> {
     }
 
     let mut out = Imported::default();
-    // Which tool each (description, product, number, diameter) became.
+    // Which tool each (description, product, number, diameter) became. The
+    // number tells two rows' tools apart and is not kept: a tool has none.
     let mut seen: HashMap<(String, String, String, String), usize> = HashMap::new();
     for (i, record) in reader.records().enumerate() {
         let record = record?;
@@ -246,6 +247,7 @@ impl Row<'_> {
         Ok(ToolSpec {
             // Given one as it is put into a folder ([`merge`]).
             id: None,
+            library_name: None,
             kind,
             diameter,
             corner: match kind {
@@ -269,7 +271,6 @@ impl Row<'_> {
                 ToolKind::ThreadMill => self.scaled("tool_threadPitch"),
                 _ => None,
             },
-            number: self.whole("tool_number").unwrap_or(1),
             rpm,
             comment: self.text("tool_description").unwrap_or_default(),
             flutes: self.whole("tool_numberOfFlutes"),

@@ -8,7 +8,8 @@ use camcraft_session::{Store, load_models, models_of, run_setups};
 
 use crate::args::CompareArgs;
 use crate::{
-    Fallible, explain, log_run, operation_named, read_job_saying, report_checks, setup_named,
+    Fallible, check_programs, explain, log_run, operation_named, read_job_saying, report_checks,
+    setup_named,
 };
 
 /// Run the setup `args` name, cut each program given from the material
@@ -47,7 +48,7 @@ pub fn compare(
     // with its program as that one posts it; after every setup it starts
     // from.
     let machine = job.first_machine(setup).map(str::to_string);
-    let runs = run_setups(
+    let mut runs = run_setups(
         &job,
         &[setup],
         &|_| vec![machine.clone()],
@@ -56,6 +57,7 @@ pub fn compare(
         &mut Store::default(),
         &mut log_run,
     )?;
+    check_programs(&job, &job_dir, None, &mut runs);
     if let Some(doc) = doc.as_mut() {
         for ((i, _), ran) in &runs {
             doc.setups

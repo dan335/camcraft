@@ -609,6 +609,7 @@ impl Document {
             }
         };
         self.outputs.profiles.insert(path.to_path_buf(), file);
+        self.programs_checked = None;
     }
 
     /// The machine profile files a posting was rendered with, as it read
@@ -619,6 +620,7 @@ impl Document {
                 .profiles
                 .insert(path.clone(), ProfileFile::Read(content.clone()));
         }
+        self.programs_checked = None;
     }
 
     /// Read machine profile file `path` again, as it is now, where an NC
@@ -626,6 +628,7 @@ impl Document {
     /// job's copy follows, reads it anew.
     pub fn read_profile_again(&mut self, path: &Path) {
         self.outputs.profiles.remove(path);
+        self.programs_checked = None;
     }
 
     /// Where NC program `name` stands, as last worked out
@@ -891,6 +894,39 @@ impl Document {
             })
     }
 
+    /// Make what each run's checks say of its programs true of the job as it
+    /// is ([`camcraft_session::check_programs`]): a tool's number or a
+    /// machine's tool table changed makes nothing again, so no run comes to
+    /// say it. Asked every frame, and does nothing until the job changes.
+    pub fn check_programs(&mut self) {
+        if self.programs_checked.as_ref() == Some(&self.job) {
+            return;
+        }
+        // Whether each machine's post uses tools by number: not where its
+        // profile file has not been read yet.
+        let uses: HashMap<&str, bool> = self
+            .job
+            .outputs
+            .iter()
+            .filter_map(|o| {
+                let post = self.job.post_of(o).ok()?;
+                let uses = camcraft_session::uses_tool_numbers(post, self.profile_content(o))?;
+                Some((o.machine.as_str(), uses))
+            })
+            .collect();
+        for (index, setup) in self.job.setups.iter().enumerate() {
+            let Some(state) = self.setups.get_mut(&setup.name) else {
+                continue;
+            };
+            for run in state.runs_mut() {
+                let on = run.ran.machine.as_deref();
+                let uses = on.and_then(|m| uses.get(m)) == Some(&true);
+                camcraft_session::check_programs(&mut run.ran, &self.job, index, uses);
+            }
+        }
+        self.programs_checked = Some(self.job.clone());
+    }
+
     /// Where NC program `o` writes one file for each setup and its post's
     /// control cannot change tools inside a program
     /// ([`camcraft_session::changes_tools`]): the first setup it writes whose operations
@@ -941,8 +977,8 @@ impl Document {
                     tool: op
                         .tool
                         .as_deref()
-                        .and_then(|t| self.job.tool_number_on(machine, t))
-                        .unwrap_or(0),
+                        .and_then(|t| self.job.tool_number_on(Some(machine), t))
+                        .map_or(0, |n| n.number),
                 })
                 .collect(),
         )

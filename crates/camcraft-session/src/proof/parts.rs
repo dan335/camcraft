@@ -279,7 +279,6 @@ tolerance = 0.05
 [tools.flat]
 kind = "flat"
 diameter = {d}
-number = 1
 rpm = 18000
 flute_length = {f}
 

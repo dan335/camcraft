@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use camcraft_core::job::ToolKind;
+use camcraft_core::job::{NumberFrom, ToolKind};
 use camcraft_core::load::sense::KINDS;
 
 use super::*;
@@ -105,6 +105,7 @@ fn full() -> Document {
             kind: Some(ToolKind::Flat),
             diameter_mm: Some(6.0),
             number: 1,
+            number_from: Some(NumberFrom::Table),
             rpm: 18000,
             comment: "6mm flat".into(),
         },

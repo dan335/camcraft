@@ -13,8 +13,7 @@
 //!   way to it there, or, for one not in it, a way to the library, where a
 //!   machine is made;
 //! - Tool numbers, where its machine is the job's: each tool it writes, with
-//!   its number on the machine, typed where the machine's changer keeps it
-//!   under another than its own, which is shown greyed where none is;
+//!   its number on the machine, where one can be typed for this job;
 //! - Files: the folder, one program for each setup, for each operation or
 //!   for each tool, the names of the files it writes, as posting names them,
 //!   and whether it posts by itself;
@@ -118,17 +117,18 @@ pub(super) fn show(
         .output(name)
         .and_then(|o| doc.job.post_of(o).ok())
         .map(str::to_string);
-    // Its machine, where the job has it, and each tool it writes: its own
-    // number, and the one the machine gives it where it gives one.
+    // Its machine, where the job has it, and each tool it writes: its number
+    // on the machine, and whether that was typed for this job.
     let numbering = doc.output(name).and_then(|o| {
         let m = doc.job.machines.get(&o.machine)?;
+        let numbers = doc.job.tool_numbers_on(Some(&o.machine));
         let tools: Vec<(String, u32, Option<u32>)> = doc
             .job
             .tools_written_by(o)
             .into_iter()
             .map(|t| {
-                let own = doc.job.tools.get(t).map_or(0, |s| s.number);
-                (t.to_string(), own, m.tool_numbers.get(t).copied())
+                let now = numbers.get(t).map_or(0, |n| n.number);
+                (t.to_string(), now, m.tool_numbers.get(t).copied())
             })
             .collect();
         Some((o.machine.clone(), tools))
@@ -314,11 +314,11 @@ pub(super) fn show(
     }
 }
 
-/// The card of the numbers machine `machine` gives `tools`, each a tool the
-/// NC program writes with its own number and the machine's for it, where it
-/// gives one: a row a tool, its number typed, or left empty for its own,
-/// shown greyed. What was typed or emptied: each tool whose number on the
-/// machine is now another, with it, or none for its own.
+/// The card of the numbers `tools` have on machine `machine`, each a tool the
+/// NC program writes with its number there, and the one typed for this job
+/// where one is: a row a tool, whose ↺ takes back what was typed. What was
+/// typed or taken back: each tool whose typed number is now another, with it,
+/// or none.
 fn tool_numbers(
     ui: &mut egui::Ui,
     machine: &str,
@@ -336,16 +336,16 @@ fn tool_numbers(
             }
             // Each machine's card its own form, so its fields are its own.
             form(ui, ("output-tool-numbers", machine), |ui| {
-                for (tool, own, given) in tools {
+                for (tool, number, typed) in tools {
                     let (now, reset) = widgets::setting_row(
                         ui,
                         tool,
                         &topics::TOOL_NUMBERS,
-                        given.is_some(),
-                        |ui| number_field(ui, tool, *own, *given),
+                        typed.is_some(),
+                        |ui| number_field(ui, tool, *number, *typed),
                     );
                     let now = if reset { None } else { now };
-                    if now != *given {
+                    if now != *typed {
                         out.push((tool.clone(), now));
                     }
                 }
@@ -355,11 +355,10 @@ fn tool_numbers(
     out
 }
 
-/// The number the machine gives `tool`, `given`, in a count field from 1:
-/// the tool's own, `own`, where none is given, which the row's ↺ goes back
-/// to. The number as it now stands.
-fn number_field(ui: &mut egui::Ui, tool: &str, own: u32, given: Option<u32>) -> Option<u32> {
-    let mut n = given.unwrap_or(own);
+/// `tool`'s number on the machine, `number`, in a count field from 1. The
+/// number typed for this job as it now stands, `typed` until one is.
+fn number_field(ui: &mut egui::Ui, tool: &str, number: u32, typed: Option<u32>) -> Option<u32> {
+    let mut n = number;
     let r = ui
         .add(
             field::number(&mut n)
@@ -369,7 +368,7 @@ fn number_field(ui: &mut egui::Ui, tool: &str, own: u32, given: Option<u32>) -> 
                 .setting(format!("tool_numbers.{tool}")),
         )
         .help(&topics::TOOL_NUMBERS);
-    if r.changed() { Some(n) } else { given }
+    if r.changed() { Some(n) } else { typed }
 }
 
 /// Room left at the end of a line in a form for a ↺.

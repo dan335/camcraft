@@ -4,6 +4,35 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**Tool numbers belong to the machine.** A tool in the tool library no longer
+has a T number. A machine has a tool table instead: the cutter it holds under
+each number. A job's tool is posted under the number its machine has it loaded
+as, and copies of one cutter, kept in several folders with presets of their
+own, share it. A tool the table does not have is given the next number above
+the highest one, and keeps it. You can type another number for a job on its NC
+program, and that never changes the machine. *Renumber* is gone, and so are the
+System library's numbers. The machine library has no page for the table yet;
+until it has, each job numbers its tools from 1 in the order they are used.
+
+Your tool library opens as it is, without its numbers, and jobs open with the
+numbers typed for their machines kept. The other numbers are not carried over,
+so **check the T numbers of a job's programs against the machine before you run
+them again**. Jobs saved now are format 7, which 0.26.0 cannot open.
+
+**Every program lists its tools at the top**, each with its number, under the
+name it uses again where it changes to it. A tool with no description is now
+called by its name in the job, where the program said nothing.
+
+**A warning where a tool is not as the machine has it loaded** (CC264), for
+example "T3 is the 1/4 upcut on My router. This job uses T3 for the 1/4
+downcut: load it before running."
+
+The JSON report says where each tool's number came from (`number_from`). An NC
+program posted before reads as out of date until it is posted again. The
+toolpaths in it are the same.
+
 ## 0.26.0 — 2026-12-26
 
 **Generating again after a small change does less work.** Changing how an

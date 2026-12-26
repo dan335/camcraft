@@ -1,6 +1,6 @@
 //! The open jobs following their libraries: the owner's case, a job opened
 //! with its tools changed in the library or gone from it, a library not read,
-//! a job made before ids, linking alone changing nothing, undo, renumbering,
+//! a job made before ids, linking alone changing nothing, undo,
 //! and machines.
 
 use std::path::{Path, PathBuf};
@@ -306,44 +306,6 @@ fn a_tool_renamed_or_moved_is_still_followed() {
     );
 }
 
-/// Renumbering a tool the job follows renumbers the library's, and it stays
-/// so: the job follows it. One of no library tool is renumbered in the job.
-#[test]
-fn renumbering_a_linked_tool_renumbers_the_library() {
-    let (mut doc, _) = quick_example();
-    let dir = scratch("renumber");
-    let mut tools = library_of(&doc.job, &dir);
-    let mut machines = machines_in(&dir, &[]);
-    link_opened(&mut doc, &mut tools, &mut machines);
-    // Both tools T1, as a clash is.
-    let router = vec!["router".to_string()];
-    tools.edit_for_test(|lib| {
-        lib.tool_mut(&router, "finish-6-ball").unwrap().number = 1;
-        lib.tool_mut(&router, "rough-6-flat").unwrap().number = 1;
-    });
-    doc.follow_libraries(&libraries(&tools, &machines));
-    assert!(doc.number_clash("finish-6-ball").is_some());
-    renumber(&mut doc, &mut tools, "finish-6-ball");
-    for _ in 0..2 {
-        doc.follow_libraries(&libraries(&tools, &machines));
-    }
-    assert_eq!(doc.job.tools["finish-6-ball"].number, 2, "stays so");
-    assert!(doc.number_clash("finish-6-ball").is_none());
-    let saved = Library::load(&dir.join("tools.toml")).unwrap();
-    assert_eq!(
-        saved.root.at(&router).unwrap().tools["finish-6-ball"].number,
-        2,
-        "in the library"
-    );
-
-    // A tool of no library tool: the job's own copy.
-    let mut own = Document::opened(2, None, doc.job.clone());
-    own.job.tools.get_mut("rough-6-flat").unwrap().id = None;
-    own.job.tools.get_mut("rough-6-flat").unwrap().number = 2;
-    renumber(&mut own, &mut tools, "rough-6-flat");
-    assert_eq!(own.job.tools["rough-6-flat"].number, 3);
-}
-
 /// Machines follow as tools do: one of the person's, changed in the library,
 /// is changed in the job; a job's machine of no library machine is added to
 /// the library, and follows it; one made before ids is linked to the System
@@ -373,10 +335,14 @@ fn machines_follow_their_library() {
     let libs = libraries(&tools, &machines);
     doc.follow_libraries(&libs);
     assert!(doc.job.machines["router"].id.is_some());
+    let followed = &doc.job.machines[&system];
     assert_eq!(
-        doc.job.machines[&system],
-        machines.system()[0].1,
-        "the System one's"
+        *followed,
+        Machine {
+            given_numbers: followed.given_numbers.clone(),
+            ..machines.system()[0].1.clone()
+        },
+        "the System one's, but for the numbers the job gave its tools"
     );
     assert_eq!(
         libs.machine_standing(&doc.job.machines["shop"]),

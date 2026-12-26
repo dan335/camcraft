@@ -473,7 +473,6 @@ fn after_another(fitted: bool) -> (cases::On, Job) {
     job.setups[0].operations[0].passes.stock_to_leave = left(1.0);
     let mut smaller = job.tools["rough"].clone();
     smaller.diameter = 3.0;
-    smaller.number = 7;
     job.tools.insert("smaller".into(), smaller);
     let mut rest = job.setups[0].operations[0].clone();
     rest.name = "rest".into();

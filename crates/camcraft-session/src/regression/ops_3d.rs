@@ -37,7 +37,6 @@ tolerance = 0.01
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -49,7 +48,6 @@ stickout = 22.5
 [tools.ball6]
 kind = "ball"
 diameter = 6.0
-number = 2
 rpm = 18000
 flutes = 3
 flute_length = 20.0
@@ -61,7 +59,6 @@ stickout = 22.5
 [tools.ball12]
 kind = "ball"
 diameter = 12.0
-number = 3
 rpm = 18000
 flutes = 3
 flute_length = 25.0

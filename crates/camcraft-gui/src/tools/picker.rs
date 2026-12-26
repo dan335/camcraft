@@ -14,7 +14,7 @@ use camcraft_session::presets::{self, ForMachine};
 use eframe::egui;
 
 use crate::tools::drawing::{kind_name, paint_tool};
-use crate::tools::table::{column_header, dim, name_cell, number, number_cell, tool_table};
+use crate::tools::table::{column_header, dim, name_cell, number, selected_edge, tool_table};
 use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -68,6 +68,10 @@ pub struct ToolPicker {
     preset: Option<String>,
 }
 
+/// A row of the table: the tool's folder below the source, its name, itself,
+/// and its number on the machine where it has one there.
+type Row<'a> = (FolderPath, &'a str, &'a ToolSpec, Option<u32>);
+
 impl ToolPicker {
     /// A picker for operation `op` of `setup` in job `doc`, opening on the job's
     /// tools, with the operation's own chosen, when it has any.
@@ -94,11 +98,12 @@ impl ToolPicker {
         }
     }
 
-    /// Draw it, and say what it has come to.
+    /// Draw it, and say what it has come to. `machine` is the one its
+    /// operation is cut on, whose numbers the tools are shown under.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
-        job: &Job,
+        (job, machine): (&Job, Option<&str>),
         library: &Folder,
         m: Measure,
     ) -> Outcome {
@@ -133,7 +138,7 @@ impl ToolPicker {
                                     .hint("filter")
                                     .width(ui.available_width()),
                             );
-                            self.table(ui, job, library, m, body.y - 30.0);
+                            self.table(ui, (job, machine), library, m, body.y - 30.0);
                         });
                         ui.separator();
                         ui.vertical(|ui| {
@@ -216,36 +221,56 @@ impl ToolPicker {
         }
     }
 
-    /// The rows showing: folder (below the source), name and tool.
+    /// The rows showing, by number, those with none last: folder (below the
+    /// source), name, tool, and its number on machine `machine`: the job's
+    /// for a tool of the job, the machine's tool table's for the library's.
     fn rows<'a>(
         &self,
-        job: &'a Job,
+        (job, machine): (&'a Job, Option<&str>),
         library: &'a Folder,
-    ) -> Vec<(FolderPath, &'a str, &'a ToolSpec)> {
-        let mut rows: Vec<(FolderPath, &str, &ToolSpec)> = match &self.source {
-            Source::Job => job
-                .tools
-                .iter()
-                .filter(|(n, t)| tool_matches(n, t, &self.filter))
-                .map(|(n, t)| (Vec::new(), n.as_str(), t))
-                .collect(),
+    ) -> Vec<Row<'a>> {
+        let mut rows: Vec<Row<'_>> = match &self.source {
+            Source::Job => {
+                let numbers = job.tool_numbers_on(machine);
+                job.tools
+                    .iter()
+                    .filter(|(n, t)| tool_matches(n, t, &self.filter))
+                    .map(|(n, t)| {
+                        let number = numbers.get(n.as_str()).map(|n| n.number);
+                        (Vec::new(), n.as_str(), t, number)
+                    })
+                    .collect()
+            }
             Source::Library(path) => {
                 let Some(here) = library.at(path) else {
                     return Vec::new();
                 };
+                let machine = job.machine(machine);
                 here.find(true, &self.filter)
+                    .into_iter()
+                    .map(|(sub, n, t)| (sub, n, t, machine.and_then(|m| m.loaded_as(n, t))))
+                    .collect()
             }
         };
         // Compared in place: a key would copy a folder path per comparison, every
         // frame.
-        rows.sort_by(|(fa, na, ta), (fb, nb, tb)| (ta.number, fa, na).cmp(&(tb.number, fb, nb)));
+        rows.sort_by(|(fa, na, _, a), (fb, nb, _, b)| {
+            (a.is_none(), a, fa, na).cmp(&(b.is_none(), b, fb, nb))
+        });
         rows
     }
 
     /// The tools of the source showing, as the tool library lists them, in a
     /// table at most `height` tall. Clicking one chooses it.
-    fn table(&mut self, ui: &mut egui::Ui, job: &Job, library: &Folder, m: Measure, height: f32) {
-        let rows = self.rows(job, library);
+    fn table(
+        &mut self,
+        ui: &mut egui::Ui,
+        (job, machine): (&Job, Option<&str>),
+        library: &Folder,
+        m: Measure,
+        height: f32,
+    ) {
+        let rows = self.rows((job, machine), library);
         if rows.is_empty() {
             ui.label(hint_text(match self.source {
                 Source::Job => "This job has no tools yet. Choose one from the library.",
@@ -285,14 +310,20 @@ impl ToolPicker {
                 });
             })
             .body(|mut body| {
-                for (sub, name, tool) in rows {
+                for (sub, name, tool, tool_number) in rows {
                     let is = self
                         .chosen
                         .as_ref()
                         .is_some_and(|(s, f, n)| *s == self.source && *f == sub && n == name);
                     body.row(theme::CONTROL_MD, |mut row| {
                         row.set_selected(is);
-                        row.col(|ui| number_cell(ui, tool.number, is));
+                        row.col(|ui| {
+                            selected_edge(ui, is);
+                            match tool_number {
+                                Some(n) => ui.add(number(format!("T{n}"))),
+                                None => ui.add(dim("–".into())),
+                            };
+                        });
                         row.col(|ui| name_cell(ui, name, is));
                         row.col(|ui| {
                             ui.add(dim(kind_name(tool.kind).to_string()).selectable(false));

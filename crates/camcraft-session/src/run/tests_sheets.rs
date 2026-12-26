@@ -259,7 +259,6 @@ tolerance = {tolerance:?}
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 flute_length = 20.0
 shoulder_length = 20.0
 shank_diameter = 6.0
@@ -268,7 +267,6 @@ stickout = 30.0
 [tools.ball6]
 kind = "ball"
 diameter = 6.0
-number = 2
 flute_length = 20.0
 shoulder_length = 20.0
 shank_diameter = 6.0
@@ -486,7 +484,6 @@ tolerance = 0.05
 [tools.ball-4]
 kind = "ball"
 diameter = 4.0
-number = 2
 rpm = 18000
 flute_length = 12.0
 shank_diameter = 4.0

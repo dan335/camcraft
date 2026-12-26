@@ -34,7 +34,6 @@ tolerance = 0.01
 [tools.flat6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 20.0
 shank_diameter = 6.0
@@ -79,7 +78,6 @@ tolerance = 0.05
 [tools.ball]
 kind = "ball"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 2.0
 shank_diameter = 6.0

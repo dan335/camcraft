@@ -218,7 +218,7 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Po
                 &entry.file_name(),
                 entry.wcs,
                 &crate::post::work_zero(&spec, &spec.setups[i], ran),
-                ran,
+                &ran.numbered(&spec, &spec.setups[i]),
                 &profile,
             );
         }
@@ -658,7 +658,7 @@ fn model_origin_corner_programs() {
 #[test]
 fn a_program_names_its_build_and_hashes_without_it() {
     let ran = crate::test_support::run_small();
-    let op = ran.result.operations.first().unwrap();
+    let op = &crate::post::tests::alone(ran.result.operations.first().unwrap());
     for name in Profile::builtin_names() {
         let profile = Profile::builtin(name).unwrap().unwrap();
         let text = crate::program(op, 54, &WorkZero::default(), &profile, "01-finish")

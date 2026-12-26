@@ -39,7 +39,6 @@ rpm = 18000
 [tools.ball]
 kind = "ball"
 diameter = 3.0
-number = 2
 flutes = 2
 rpm = 18000
 [[model]]

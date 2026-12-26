@@ -140,6 +140,7 @@ pub mod starting;
 mod starts;
 mod strategy_spec;
 mod tool;
+mod tool_numbers;
 mod uses;
 mod validate;
 
@@ -261,13 +262,14 @@ pub use tool::{
     Coating, Coolant, DRILL_POINT, Holder, HolderSegment, Preset, SpindleDirection, THREAD_PROFILE,
     ToolFieldError, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
+pub use tool_numbers::{CutterShape, NotAsLoaded, NumberFrom, TableTool, ToolNumber};
 pub use uses::{
     Curves, Depths, HeldClear, HelixSize, Holes, KeepsClear, Leave, Links, PathsRead, Reach, Uses,
 };
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 6;
+pub const JOB_VERSION: u32 = 7;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///
@@ -586,19 +588,6 @@ impl Job {
     /// The machine called `name`, where a name is given and the job has it.
     pub fn machine(&self, name: Option<&str>) -> Option<&Machine> {
         name.and_then(|m| self.machines.get(m))
-    }
-
-    /// The number tool `tool` has on machine `machine`: what the machine's
-    /// `tool_numbers` give it, or else the tool's own. None where the job has
-    /// no such tool. The one reader of a machine's tool numbers: everything
-    /// that writes a tool's number into a program for a machine asks here.
-    pub fn tool_number_on(&self, machine: &str, tool: &str) -> Option<u32> {
-        let own = self.tools.get(tool)?.number;
-        let given = self
-            .machines
-            .get(machine)
-            .and_then(|m| m.tool_numbers.get(tool));
-        Some(given.copied().unwrap_or(own))
     }
 
     /// The tools NC program `output` writes programs with, by name, each

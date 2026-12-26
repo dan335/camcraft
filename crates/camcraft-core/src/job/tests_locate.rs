@@ -8,12 +8,9 @@ use super::*;
 /// located on pins; the first cuts with `tools`, each a flat end mill of
 /// that diameter named by it, one operation each.
 fn pinned(tools: &[f64]) -> Job {
-    let mut text = String::from("version = 6\n");
-    for (n, d) in tools.iter().enumerate() {
-        text += &format!(
-            "\n[tools.\"flat {d:?}\"]\nkind = \"flat\"\ndiameter = {d:?}\nnumber = {}\n",
-            n + 1
-        );
+    let mut text = String::from("version = 7\n");
+    for d in tools {
+        text += &format!("\n[tools.\"flat {d:?}\"]\nkind = \"flat\"\ndiameter = {d:?}\n");
     }
     text += r#"
 [[model]]
@@ -145,7 +142,7 @@ fn with_no_tool_that_can_bore_them_the_job_says_so() {
     let mut job = job;
     job.tools.insert(
         "flat 5".into(),
-        toml::from_str("kind = \"flat\"\ndiameter = 5.0\nnumber = 9").unwrap(),
+        toml::from_str("kind = \"flat\"\ndiameter = 5.0").unwrap(),
     );
     job.setups[0].operations[1].tool = Some("flat 5".into());
     assert!(job.keep_pin_holes());

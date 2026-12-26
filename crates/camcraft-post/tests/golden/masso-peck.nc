@@ -2,6 +2,8 @@
 (camcraft 1.2.3+0123abc)
 N10 G90 G94 G17
 N15 G21
+(Tools)
+(T4 - 6mm drill)
 (holes - drill - T4 G54)
 N20 M5
 N25 G28 G91 Z0

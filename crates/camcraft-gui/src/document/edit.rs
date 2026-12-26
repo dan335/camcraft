@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use camcraft_core::job::{
     Job, LayoutPart, LayoutPlace, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation,
-    Origin, OutputSetup, Setup, Shape, StrategySpec, ToolSpec, Transform, starting,
+    Origin, OutputSetup, Setup, Shape, StrategySpec, ToolNumber, ToolSpec, Transform, starting,
 };
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::fs::relative_path;
@@ -895,10 +895,20 @@ impl Document {
     /// new copy under a free name, which follows the library's tool from then
     /// on ([`Document::follow_libraries`]). Returns the name in the job.
     pub fn adopt_tool(&mut self, hint: &str, spec: &ToolSpec) -> String {
-        adopt(&mut self.job.tools, hint, spec, |t| match &spec.id {
+        let name = adopt(&mut self.job.tools, hint, spec, |t| match &spec.id {
             Some(id) => t.id.as_ref() == Some(id),
             None => t == spec,
-        })
+        });
+        // Called something else here than in the library: what a machine's
+        // tool table finds it by.
+        if name != hint
+            && let Some(t) = self.job.tools.get_mut(&name)
+            && t.id.is_some()
+            && t.library_name.is_none()
+        {
+            t.library_name = Some(hint.to_string());
+        }
+        name
     }
 
     // ---- machines -------------------------------------------------------------
@@ -1009,26 +1019,37 @@ impl Document {
         self.work_out_expressions();
     }
 
-    /// Another tool the job's operations use with the same number as tool `name`,
-    /// when `name` is used too: the machine would load one and cut with the other.
-    /// Not one every machine the job posts for numbers apart from it
-    /// ([`camcraft_core::job::Job::numbers_apart`]), as the job's check has it.
-    pub fn number_clash(&self, name: &str) -> Option<String> {
-        let number = self.job.tools.get(name)?.number;
-        let used = self.used_tools();
-        if !used.iter().any(|n| n == name) {
-            return None;
-        }
-        used.into_iter().find(|n| {
-            n != name
-                && self.job.tools.get(n).is_some_and(|t| t.number == number)
-                && !self.job.numbers_apart(name, n)
-        })
+    /// The number job tool `tool` has on the machine setup `setup` is shown
+    /// for ([`Document::shown_machine`]), as its programs there write it.
+    pub fn tool_number(&self, setup: &str, tool: &str) -> Option<ToolNumber> {
+        self.job
+            .tool_number_on(self.shown_machine_of(setup).as_deref(), tool)
     }
 
-    /// A tool number no tool in the job has.
-    pub fn free_number(&self) -> u32 {
-        self.job.tools.values().map(|t| t.number).max().unwrap_or(0) + 1
+    /// Another cutter the NC programs on machine `machine` write under the
+    /// same number as tool `tool`, where they write that too: the machine
+    /// would load one and cut with the other's program, so the job is refused
+    /// (its `DuplicateToolNumberOn`). Its name in the job, and the number.
+    pub fn number_clash(&self, machine: &str, tool: &str) -> Option<(String, u32)> {
+        let written: Vec<&str> = self
+            .job
+            .outputs
+            .iter()
+            .filter(|o| o.machine == machine)
+            .flat_map(|o| self.job.tools_written_by(o))
+            .collect();
+        if !written.contains(&tool) {
+            return None;
+        }
+        let numbers = self.job.tool_numbers_on(Some(machine));
+        let number = numbers.get(tool)?.number;
+        written
+            .into_iter()
+            .find(|other| {
+                numbers.get(other).is_some_and(|n| n.number == number)
+                    && !self.job.one_cutter(tool, other)
+            })
+            .map(|other| (other.to_string(), number))
     }
 
     /// The names of the tools the job's operations use.

@@ -1931,7 +1931,6 @@ fn result_of(
         name: name.to_owned(),
         strategy,
         path: Arc::new(Toolpath::new()),
-        tool_number: spec.map_or(0, |t| t.number),
         rpm: r.map_or(0, |r| r.feeds.rpm),
         tool_comment: spec.map(|t| t.comment.clone()).unwrap_or_default(),
         spindle: spec.map(|t| t.spindle).unwrap_or_default(),

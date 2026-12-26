@@ -9,7 +9,7 @@
 //! [decision 0077]: ../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
 use camcraft_core::job::ToolSpec;
-use camcraft_session::library::follow::{Libraries, Place, Standing, links_by_name};
+use camcraft_session::library::follow::{Libraries, Place, links_by_name};
 
 use crate::document::{Document, Level};
 use crate::machines::{MachineManager, Which};
@@ -116,43 +116,6 @@ pub fn adopt_machine(
         machines.save_library();
     }
     Some(doc.adopt_machine(name, &machine))
-}
-
-/// Give `doc`'s tool `tool` a number no other tool of the job has: in the
-/// tool library, where it follows a tool of the person's there, so it stays
-/// so, and every job that follows it follows; else the job's copy alone.
-pub fn renumber(doc: &mut Document, tools: &mut ToolManager, tool: &str) {
-    let free = doc.free_number();
-    let Some(spec) = doc.job.tools.get(tool) else {
-        return;
-    };
-    let libs = Libraries {
-        tools: tools.followed(),
-        machines: None,
-        system_machines: &[],
-    };
-    if let (Standing::Follows(place), Some(id)) = (libs.tool_standing(spec), spec.id.clone()) {
-        let said = if tools.renumber(&id, free) {
-            (
-                Level::Info,
-                format!("tool '{tool}' is T{free} now, in the tool library"),
-            )
-        } else {
-            (
-                Level::Warn,
-                format!(
-                    "tool '{tool}' is the System library's '{}', which can't be changed: copy it \
-                     to your library to give it another number",
-                    place.name()
-                ),
-            )
-        };
-        doc.note(said.0, said.1);
-        return;
-    }
-    if let Some(spec) = doc.job.tools.get_mut(tool) {
-        spec.number = free;
-    }
 }
 
 /// Open the tool library on `doc`'s tool `tool`, where it follows one there.

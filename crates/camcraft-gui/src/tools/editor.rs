@@ -149,7 +149,6 @@ pub fn tool_fields(
     // show as changed from, and go back to. Its presets are its own.
     let mut new = ToolSpec {
         kind: tool.kind,
-        number: tool.number,
         presets: tool.presets.clone(),
         ..new_tool(m)
     };
@@ -553,15 +552,6 @@ fn speeds(
 }
 
 fn post(ui: &mut egui::Ui, d: &mut Form<ToolSpec>, tool: &mut ToolSpec) {
-    widgets::row(ui, &lib::NUMBER, |ui| {
-        ui.add(
-            field::number(&mut tool.number)
-                .of(Quantity::Count)
-                .within(limits::NUMBER)
-                .prefix("T")
-                .setting("number"),
-        );
-    });
     // A left-hand cutter's counter-clockwise is in the row's help.
     d.row(ui, &lib::SPINDLE_TURNS, "spindle", |ui| {
         choice::select(

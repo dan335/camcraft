@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use camcraft_core::job::TableTool;
+
 use super::*;
 use crate::{parse_job, read_job, write_job};
 
@@ -73,7 +75,7 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     // What it is, held, so a fingerprint taken another way, or on another
     // system, is caught.
     assert_eq!(
-        first, "1221ae15de385ee1cd7aa8e5f39e5e1df1d1ff5de2414e2f5957da44c89caae6",
+        first, "d64dac22f74dd6b1cf920bf4b08886fe7ba33a79c2f7c05d0287912b418fc2bc",
         "the fingerprint of the example job moved: if what goes into it changed on \
          purpose, change WHAT, so none recorded before reads as current"
     );
@@ -82,10 +84,10 @@ fn an_unchanged_job_keeps_its_fingerprint() {
 }
 
 /// A built-in post is taken by its name and, above 1, its revision: Masso in
-/// inches, at 3 since 0.19.1 changed its feed words and the program came to
-/// say its work zero, is taken with its revision, so a setup posted with it
-/// by a build before reads as out of date; Masso, at 2 since the same, too
-/// (the held fingerprint above). A post at 1 is taken by its name alone, as
+/// inches, at 4 since 0.19.1 changed its feed words and a program came to
+/// say its work zero and list its tools, is taken with its revision, so a
+/// setup posted with it by a build before reads as out of date; Masso, at 3,
+/// too (the held fingerprint above). A post at 1 is taken by its name alone, as
 /// every built-in post was before posts had revisions.
 #[test]
 fn a_built_in_post_is_taken_with_its_revision() {
@@ -96,7 +98,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     }
     let revised = Post::Revised {
         name: "masso-inch",
-        revision: 3,
+        revision: 4,
     };
     #[derive(Serialize)]
     struct Of<'a> {
@@ -104,7 +106,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     }
     assert_eq!(
         toml::to_string(&Of { post: revised }).unwrap().trim(),
-        "[post.Revised]\nname = \"masso-inch\"\nrevision = 3"
+        "[post.Revised]\nname = \"masso-inch\"\nrevision = 4"
     );
     assert_eq!(
         toml::to_string(&Of {
@@ -118,7 +120,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
     assert_eq!(
         of(&job, &dir),
-        "3b4e06708dbcbcc37c2a4068c16c558b3086cff846012f38b5e148f1a3f2c54a",
+        "3cadeadd4f23bcb1167d737769f21a30f75e017153a1fb335425215617af7fde",
         "the fingerprint of the example job posted in inches moved"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -277,12 +279,13 @@ fn what_is_written_decides_the_fingerprint() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A tool's number on a machine is in the fingerprint as that machine
-/// numbers it: a machine's table changed moves its own NC programs'
-/// fingerprints and no other machine's; a number the same as the tool's own,
-/// or given a tool the setup does not use, moves nothing.
+/// The number a tool the programs write has on their machine is in the
+/// fingerprint, wherever it comes from, and nothing else of that machine's
+/// tool table is: another tool in it, one of the job's that the programs do
+/// not use, what the table calls a tool, and where the same number comes from
+/// move nothing. No machine's numbers move another's programs.
 #[test]
-fn a_machines_tool_numbers_move_only_its_own_programs() {
+fn a_tools_number_moves_only_the_programs_that_write_it() {
     let dir = scratch("tool-numbers");
     let mut job = job_in(&dir);
     job.machines
@@ -292,32 +295,85 @@ fn a_machines_tool_numbers_move_only_its_own_programs() {
     second.folder = Some("mill".into());
     second.machine = "mill".into();
     job.outputs.push(second);
-    job.tools
-        .insert("spare".into(), job.tools["rough-6-flat"].clone());
-    job.tools.get_mut("spare").unwrap().number = 9;
+    let spare = ToolSpec {
+        diameter: 3.0,
+        ..job.tools["rough-6-flat"].clone()
+    };
+    job.tools.insert("spare".into(), spare);
+    job.keep_tool_numbers();
     let both = |j: &Job| {
+        j.validate().unwrap();
         j.outputs
             .iter()
             .map(|o| fingerprint(j, o, &o.setups[0], &dir).unwrap())
             .collect::<Vec<_>>()
     };
     let first = both(&job);
-    assert_eq!(first[0], of(&job_in(&dir), &dir), "as before tables");
-    let numbered = |tool: &str, n: u32| {
+    let with = |edit: &dyn Fn(&mut Machine, &Job)| {
         let mut j = job.clone();
-        j.machines
-            .get_mut("router")
-            .unwrap()
-            .tool_numbers
-            .insert(tool.into(), n);
-        j.validate().unwrap();
+        edit(j.machines.get_mut("router").unwrap(), &job);
         both(&j)
     };
-    let moved = numbered("finish-6-ball", 7);
-    assert_ne!(moved[0], first[0], "the router's NC program");
-    assert_eq!(moved[1], first[1], "the mill's");
-    assert_eq!(numbered("finish-6-ball", 2), first, "its own number");
-    assert_eq!(numbered("spare", 3), first, "a tool not used");
+    let typed = |tool: &'static str, n: u32| {
+        with(&move |m, _| {
+            m.tool_numbers.insert(tool.into(), n);
+        })
+    };
+    let held = |tool: &'static str, n: u32| {
+        with(&move |m, job| {
+            m.tool_table
+                .insert(n, TableTool::of(tool, &job.tools[tool]));
+        })
+    };
+
+    for moved in [typed("finish-6-ball", 7), held("finish-6-ball", 7)] {
+        assert_ne!(moved[0], first[0], "the router's NC program");
+        assert_eq!(moved[1], first[1], "the mill's");
+    }
+    assert_eq!(
+        typed("finish-6-ball", 7),
+        held("finish-6-ball", 7),
+        "typed or in the table, the program is the same"
+    );
+    assert_eq!(typed("finish-6-ball", 2), first, "the number it had");
+    assert_eq!(typed("spare", 9), first, "a tool not used");
+
+    // A table that has both tools the programs write, and then more.
+    let full = |edit: &dyn Fn(&mut Machine, &Job)| {
+        with(&|m, job| {
+            for (n, tool) in [(4, "rough-6-flat"), (7, "finish-6-ball")] {
+                m.tool_table
+                    .insert(n, TableTool::of(tool, &job.tools[tool]));
+            }
+            edit(m, job);
+        })
+    };
+    let table = full(&|_, _| {});
+    assert_ne!(table[0], first[0]);
+    let more = full(&|m, job| {
+        m.tool_table
+            .insert(9, TableTool::of("spare", &job.tools["spare"]));
+        m.tool_numbers.insert("rough-6-flat".into(), 4);
+    });
+    assert_eq!(more, table, "another tool loaded, and T4 typed as T4");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What the program calls a cutter, and the cutter itself, are in the
+/// fingerprint; what the library calls it is not.
+#[test]
+fn the_cutter_a_program_writes_moves_it() {
+    let dir = scratch("tool-cutter");
+    let job = job_in(&dir);
+    let first = of(&job, &dir);
+    let with = |edit: &dyn Fn(&mut ToolSpec)| {
+        let mut j = job.clone();
+        edit(j.tools.get_mut("finish-6-ball").unwrap());
+        of(&j, &dir)
+    };
+    assert_ne!(with(&|t| t.comment = "another".into()), first);
+    assert_ne!(with(&|t| t.diameter = 5.0), first);
+    assert_eq!(with(&|t| t.library_name = Some("6 ball".into())), first);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -626,7 +682,6 @@ tolerance = 0.05
 [tools.ball-6]
 kind = "ball"
 diameter = 6.0
-number = 2
 rpm = 18000
 comment = "6mm ball"
 flute_length = 20.0
@@ -636,7 +691,6 @@ stickout = 22.5
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 comment = "6mm flat"
 flute_length = 20.0
@@ -735,13 +789,12 @@ name = "scallop-climb"
 fingerprint = "cab35b9f96c705b834c1707c09c4ec5ce31a9eefb62c599f465345fa1e87ccf5"
 "#;
 
-/// A setup posted before format 5 with a scallop in it reads as needing
-/// posting again, once (decision 0096): its record was taken of the job as
-/// format 4 writes it, which leaves out a scallop's both ways and writes its
-/// climb, and format 5 writes the one and leaves out the other. Both
-/// scallops read as changed, the roughing not; recorded anew, it is current.
+/// A setup posted before format 7 reads as needing posting again, once: the
+/// record of each of its operations was taken with its tool's own number,
+/// which a tool has no more (decision 0132). This one was posted in format 4.
+/// Recorded anew, it is current.
 #[test]
-fn a_setup_posted_with_a_scallop_before_format_five_reads_as_changed_once() {
+fn a_setup_posted_before_format_seven_reads_as_changed_once() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut job = parse_job(POSTED_IN_FORMAT_FOUR, "posted").unwrap();
     let entry = job.outputs[0].setups[0].clone();
@@ -752,7 +805,7 @@ fn a_setup_posted_with_a_scallop_before_format_five_reads_as_changed_once() {
     assert_eq!(
         operations_changed(&job, &entry),
         Changed::Operations {
-            changed: vec!["scallop".into(), "scallop-climb".into()],
+            changed: vec!["rough".into(), "scallop".into(), "scallop-climb".into()],
             added: Vec::new(),
             removed: Vec::new(),
             moved: Vec::new(),

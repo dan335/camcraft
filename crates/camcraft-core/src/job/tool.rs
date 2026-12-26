@@ -26,6 +26,12 @@ pub struct ToolSpec {
     /// `camcraft job` never read it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// Its name in the library, where the job calls it something else, as it
+    /// does the second of two library tools of one name: what a machine's
+    /// tool table knows it by ([`super::TableTool::holds`]). Set as the job's
+    /// copy follows its library; a tool of a library has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_name: Option<String>,
     /// Shape.
     pub kind: ToolKind,
     /// Diameter in millimetres.
@@ -44,9 +50,6 @@ pub struct ToolSpec {
     /// thread cut with it rises a turn unless the operation says otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f64>,
-    /// Tool number in the program.
-    #[serde(default = "one_u32")]
-    pub number: u32,
     /// Spindle speed.
     #[serde(default = "default_rpm")]
     pub rpm: u32,
@@ -247,13 +250,13 @@ impl Default for ToolSpec {
     fn default() -> Self {
         Self {
             id: None,
+            library_name: None,
             kind: ToolKind::Flat,
             diameter: 6.0,
             corner: 0.0,
             angle: None,
             tip_diameter: 0.0,
             pitch: None,
-            number: one_u32(),
             rpm: default_rpm(),
             comment: String::new(),
             flutes: None,
@@ -493,10 +496,6 @@ pub struct ToolFieldError {
     pub why: String,
 }
 
-fn one_u32() -> u32 {
-    1
-}
-
 fn default_rpm() -> u32 {
     18000
 }
@@ -566,7 +565,8 @@ pub const THREAD_PROFILE: f64 = 60.0;
 impl ToolSpec {
     /// Whether it and `other` are one tool as what is cut and posted with
     /// them reads them ([`ToolSpec::as_cut`]): the same in everything but
-    /// which library tool each is, its coating and what each preset is for.
+    /// which library tool each is and what it is called there, its coating and
+    /// what each preset is for.
     /// Asked without copying either, as the app asks it of every operation's
     /// tool on every frame.
     // Figures are held to be exactly the same, as the tools' own equality
@@ -577,13 +577,13 @@ impl ToolSpec {
         // other, and in `as_cut` with it: a test holds the two to agree.
         let Self {
             id: _,
+            library_name: _,
             kind,
             diameter,
             corner,
             angle,
             tip_diameter,
             pitch,
-            number,
             rpm,
             comment,
             flutes,
@@ -608,7 +608,6 @@ impl ToolSpec {
             && *angle == other.angle
             && *tip_diameter == other.tip_diameter
             && *pitch == other.pitch
-            && *number == other.number
             && *rpm == other.rpm
             && *comment == other.comment
             && *flutes == other.flutes
@@ -645,6 +644,7 @@ impl ToolSpec {
     pub fn as_cut(&self) -> Self {
         let mut it = self.clone();
         it.id = None;
+        it.library_name = None;
         it.coating = None;
         for preset in &mut it.presets {
             preset.material = None;
@@ -666,6 +666,11 @@ impl ToolSpec {
             presets: Vec::new(),
             ..self.as_cut()
         }
+    }
+
+    /// What the library calls it, for a tool the job calls `name`.
+    pub fn name_in_library<'a>(&'a self, name: &'a str) -> &'a str {
+        self.library_name.as_deref().unwrap_or(name)
     }
 
     /// The radius of its corner, an expression's `tool_cornerRadius`: a ball's is
@@ -786,11 +791,6 @@ impl ToolSpec {
                 ToolError::BadCorner { .. } | ToolError::ConeStock => "corner",
             };
             bad(field, e.to_string());
-        }
-        if !limits::NUMBER.holds(f64::from(self.number)) {
-            // Most controllers read T0 as no tool, with no length offset: every
-            // depth would be off by the tool's length.
-            bad("number", "tool numbers start at 1: T0 is no tool".into());
         }
         if !limits::RPM.holds(f64::from(self.rpm)) {
             bad("rpm", "spindle speed must be greater than zero".into());

@@ -63,19 +63,6 @@ impl Edited<Folder> {
         tools.insert(to.to_string(), tool);
         Ok(())
     }
-
-    /// A tool number none of the person's own tools uses yet. The System
-    /// library's numbers are its own, and do not push theirs up.
-    pub(super) fn next_number(&self) -> u32 {
-        self.edited
-            .walk()
-            .iter()
-            .filter(|(f, _, _)| !is_system(f))
-            .map(|(_, _, t)| t.number)
-            .max()
-            .unwrap_or(0)
-            + 1
-    }
 }
 
 impl ToolManager {
@@ -192,25 +179,6 @@ impl ToolManager {
             }
         });
         Some(id)
-    }
-
-    /// Give the tool whose id is `id` tool number `number`, as an edit of the
-    /// library, and save it: the jobs that follow it follow. Whether it could
-    /// be: a System library bit cannot be changed.
-    pub fn renumber(&mut self, id: &str, number: u32) -> bool {
-        let Some((folder, name, _)) = self.library.edited.find_id(id) else {
-            return false;
-        };
-        if is_system(&folder) {
-            return false;
-        }
-        let name = name.to_string();
-        if let Some(t) = self.library.edit().tool_mut(&folder, &name) {
-            t.number = number;
-        }
-        self.library.checkpoint();
-        self.save_library();
-        true
     }
 
     /// Open the window on the tool whose id is `id`, selected in its folder.
@@ -462,14 +430,12 @@ impl ToolManager {
             self.message = Some(Message::err(LOCKED.into()));
             return;
         }
-        let number = self.library.next_number();
         let Some(here) = self.library.edit().at_mut(&self.folder) else {
             return;
         };
         let name = free_name("tool", &here.tools);
         let mut tool = ToolSpec {
             id: Some(new_id()),
-            number,
             ..crate::tools::editor::new_tool(self.measure)
         };
         // Made while a job in a metal is open, it turns as the metal wants
@@ -489,7 +455,6 @@ impl ToolManager {
             self.copy_tool(folder, name, &to);
             return;
         }
-        let number = self.library.next_number();
         let Some(here) = self.library.edit().at_mut(folder) else {
             return;
         };
@@ -500,7 +465,6 @@ impl ToolManager {
         // Another tool: an id of its own.
         let tool = ToolSpec {
             id: Some(new_id()),
-            number,
             ..tool
         };
         here.tools.insert(copy.clone(), tool);
@@ -517,8 +481,8 @@ impl ToolManager {
         }
     }
 
-    /// Copy tool `name` of `from` into folder `to` under a free name and the next
-    /// tool number, and show it there.
+    /// Copy tool `name` of `from` into folder `to` under a free name, and show
+    /// it there.
     fn copy_tool(&mut self, from: &[String], name: &str, to: &[String]) {
         let Some(tool) = self
             .library
@@ -529,7 +493,6 @@ impl ToolManager {
         else {
             return;
         };
-        let number = self.library.next_number();
         let Some(there) = self.library.edit().at_mut(to) else {
             return;
         };
@@ -537,17 +500,13 @@ impl ToolManager {
         // The person's own now, another tool than the bit: an id of its own.
         let tool = ToolSpec {
             id: Some(new_id()),
-            number,
             ..tool
         };
         there.tools.insert(as_name.clone(), tool);
         let said = if as_name == name {
-            format!("copied '{name}' to {} as T{number}", folder_label(to))
+            format!("copied '{name}' to {}", folder_label(to))
         } else {
-            format!(
-                "copied '{name}' to {} as '{as_name}', T{number}",
-                folder_label(to)
-            )
+            format!("copied '{name}' to {} as '{as_name}'", folder_label(to))
         };
         self.message = Some(Message::ok(said));
         self.folder = to.to_vec();
@@ -581,34 +540,27 @@ pub(super) fn as_read(library: Library) -> (Folder, Vec<String>) {
 #[cfg(test)]
 pub(super) fn fill_for_snapshot(root: &mut Folder) {
     use camcraft_core::job::ToolKind;
-    let tool = |kind, diameter: f64, number, comment: &str| ToolSpec {
+    let tool = |kind, diameter: f64, comment: &str| ToolSpec {
         kind,
         diameter,
-        number,
         comment: comment.into(),
         flutes: Some(2),
         stickout: Some(diameter * 4.0),
         ..ToolSpec::default()
     };
-    for (machine, first) in [("machine_01", 1), ("machine_02", 11)] {
+    for machine in ["machine_01", "machine_02"] {
         let m = root.create(&[], machine).unwrap_or_default();
         let flat = root.create(&m, "flat").unwrap_or_default();
         let ball = root.create(&m, "ball").unwrap_or_default();
         if let Some(f) = root.at_mut(&flat) {
-            f.tools.insert(
-                "flat-6".into(),
-                tool(ToolKind::Flat, 6.0, first, "6mm flat"),
-            );
-            f.tools.insert(
-                "flat-3".into(),
-                tool(ToolKind::Flat, 3.0, first + 1, "3mm flat"),
-            );
+            f.tools
+                .insert("flat-6".into(), tool(ToolKind::Flat, 6.0, "6mm flat"));
+            f.tools
+                .insert("flat-3".into(), tool(ToolKind::Flat, 3.0, "3mm flat"));
         }
         if let Some(f) = root.at_mut(&ball) {
-            f.tools.insert(
-                "ball-6".into(),
-                tool(ToolKind::Ball, 6.0, first + 2, "6mm ball"),
-            );
+            f.tools
+                .insert("ball-6".into(), tool(ToolKind::Ball, 6.0, "6mm ball"));
         }
     }
 }

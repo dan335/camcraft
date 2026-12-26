@@ -84,6 +84,10 @@ inputs leave it out, so linking regenerates no operation. A real change that
 arrives by following, the stickout, makes the operations using the tool out of
 date and their NC programs' fingerprints differ, through what already did.
 
+**Amended 2026-12-26:** a tool has no number any more, and *Renumber* is gone. A
+machine's tool table follows the machine library as the rest of the machine does
+([0132](0132-tool-numbers-are-the-machines.md)). What this record said:
+
 **Tool numbers** follow the library like every other field. The Tool tab's
 *Renumber*, for a tool the job follows, gives the library's tool the number,
 which the job then follows; for one of no library tool, the job's copy, as

@@ -340,7 +340,7 @@ fn a_setting_is_seen_from_the_stage_it_first_reaches_and_by_none_before() {
 #[test]
 fn the_paths_see_no_speed_of_the_tool_or_the_machine() {
     let tool: ToolSpec = toml::from_str(
-        "kind = \"bullnose\"\ndiameter = 6.0\ncorner = 1.0\nnumber = 1\nrpm = 18000\nflutes = 2\n\
+        "kind = \"bullnose\"\ndiameter = 6.0\ncorner = 1.0\nrpm = 18000\nflutes = 2\n\
          flute_length = 20.0\nstickout = 30.0\n\
          presets = [{ name = \"Oak\", feed = 1000.0, rpm = 16000 }]\n",
     )

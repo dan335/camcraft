@@ -358,6 +358,16 @@ pub struct MachineRun {
     analysis: Option<crate::analyze::Analysis>,
 }
 
+impl SetupState {
+    /// Its last run for each machine, to change.
+    pub(super) fn runs_mut(&mut self) -> impl Iterator<Item = &mut RanSetup> {
+        self.others
+            .iter_mut()
+            .filter_map(|(_, m)| m.ran.as_mut())
+            .chain(self.ran.as_mut())
+    }
+}
+
 /// A setup's runs for one machine, to read: those [`SetupState`] keeps in its
 /// own fields, or one of the others'.
 #[derive(Debug, Clone, Copy)]

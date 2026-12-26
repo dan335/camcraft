@@ -5,10 +5,12 @@
 //! in itself and `camcraft job` runs it with no library. In the app, a copy
 //! that knows which library item it is of, by its `id`, is made equal to that
 //! item, every field, whenever the job or the library changes: what the
-//! library says is what the job cuts with; but for a machine's
-//! `tool_numbers`, which number the job's own tools and stay the job's. A
-//! copy whose item is no longer in
-//! the library stays as it is. A copy with no id, from a job made before ids,
+//! library says is what the job cuts with; but for a machine's `tool_numbers`
+//! and `given_numbers`, which number the job's own tools and stay the job's,
+//! and what the library calls the tool, which the copy says where the job
+//! calls it something else. The tools in a machine's tool table are said as
+//! the tool library has them now ([`Libraries::tool_table`]). A copy whose
+//! item is no longer in the library stays as it is. A copy with no id, from a job made before ids,
 //! is linked to the library item of its name once, as the job is opened
 //! ([`links_by_name`]).
 //!
@@ -20,7 +22,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::{Job, Machine, ToolSpec};
+use camcraft_core::job::{Job, Machine, TableTool, ToolSpec};
 use serde::Serialize;
 use toml::Value;
 
@@ -119,6 +121,21 @@ impl Libraries<'_> {
             .map(|(name, m)| (Place::SystemMachine((*name).to_string()), m))
     }
 
+    /// The tool table of `machine` with each tool named and shaped as the
+    /// tool library has it now, by its id: as it is where the library has no
+    /// such tool, which is still in the machine, or was not read.
+    pub fn tool_table(&self, machine: &Machine) -> BTreeMap<u32, TableTool> {
+        let now = |held: &TableTool| {
+            let (at, tool) = self.tool(held.id.as_deref()?)?;
+            Some(TableTool::of(at.name(), tool))
+        };
+        machine
+            .tool_table
+            .iter()
+            .map(|(n, held)| (*n, now(held).unwrap_or_else(|| held.clone())))
+            .collect()
+    }
+
     /// Where a job's tool `tool` stands.
     pub fn tool_standing(&self, tool: &ToolSpec) -> Standing {
         match (&tool.id, self.tools) {
@@ -168,22 +185,32 @@ impl Followed {
 }
 
 /// Make every tool and machine of `job` that is of a library item there
-/// equal to it, every field but a machine's `tool_numbers`, which are the
-/// job's; those of an item not there, or of a library not read, are left.
+/// equal to it, every field but a machine's `tool_numbers` and
+/// `given_numbers`, which are the job's, and a tool's `library_name`, which
+/// says what the library calls it; those of an item not there, or of a library not read, are left.
 /// What was changed, item by item.
 pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
     let mut out = Vec::new();
     for (name, tool) in &mut job.tools {
-        let Some((_, there)) = tool.id.as_deref().and_then(|id| libs.tool(id)) else {
+        let Some((at, there)) = tool.id.as_deref().and_then(|id| libs.tool(id)) else {
             continue;
         };
-        if there != tool {
+        // Asked every frame: compared as they stand before anything is copied.
+        let called = (at.name() != name).then(|| at.name().to_string());
+        let was = std::mem::replace(&mut tool.library_name, there.library_name.clone());
+        let same = there == tool && was == called;
+        tool.library_name = was;
+        if !same {
+            let there = ToolSpec {
+                library_name: called,
+                ..there.clone()
+            };
             out.push(Followed {
                 what: "tool",
                 name: name.clone(),
-                changes: differences(tool, there),
+                changes: differences(tool, &there),
             });
-            tool.clone_from(there);
+            *tool = there;
         }
     }
     for (name, machine) in &mut job.machines {
@@ -192,7 +219,9 @@ pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
         };
         // The numbers it gives the job's tools are the job's own: kept.
         let there = Machine {
+            tool_table: libs.tool_table(there),
             tool_numbers: machine.tool_numbers.clone(),
+            given_numbers: machine.given_numbers.clone(),
             ..there.clone()
         };
         if there != *machine {
@@ -270,7 +299,7 @@ pub struct Link {
 /// The library item each tool and machine of `job` that has no id is to be
 /// linked to, by its name: the person's library first, then the System one;
 /// where several tools there share the name, the one with the same cutting
-/// geometry (its kind, diameter, corner, angle and tip) if exactly one has
+/// geometry ([`ToolSpec::shape`]) if exactly one has
 /// it; otherwise none, and why. A machine is linked only to one that posts
 /// as it does: followed, the job's would take the library's post, and a
 /// program posted for one controller is not to be written for another by
@@ -347,7 +376,7 @@ fn tool_of_name(
             let alike: Vec<_> = several
                 .iter()
                 .copied()
-                .filter(|(_, _, t)| cuts_alike(t, tool))
+                .filter(|(_, _, t)| t.shape().is_as(&tool.shape()))
                 .collect();
             if alike.len() != 1 {
                 return Err(format!(
@@ -365,21 +394,6 @@ fn tool_of_name(
         return Err(format!("no tool in the tool library is called '{name}'"));
     };
     Ok((Place::Tool(folder.clone(), (*n).to_string()), t.id.clone()))
-}
-
-/// Whether two tools have the same cutting geometry: kind, diameter, corner,
-/// angle and tip, each length to a millionth of a millimetre, as an inch
-/// tool's are written out.
-fn cuts_alike(a: &ToolSpec, b: &ToolSpec) -> bool {
-    let near = |x: f64, y: f64| (x - y).abs() < 1e-6;
-    a.kind == b.kind
-        && near(a.diameter, b.diameter)
-        && near(a.corner, b.corner)
-        && match (a.angle, b.angle) {
-            (Some(x), Some(y)) => near(x, y),
-            (x, y) => x.is_none() && y.is_none(),
-        }
-        && near(a.tip_diameter, b.tip_diameter)
 }
 
 #[cfg(test)]

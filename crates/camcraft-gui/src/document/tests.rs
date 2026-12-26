@@ -2077,13 +2077,19 @@ fn tools_are_adopted_as_copies() {
     };
     assert_eq!(doc.adopt_tool("finish-6-ball", &other), "finish-6-ball-2");
     assert_eq!(doc.job.tools.len(), 3);
-    // Used by nothing yet, so no clash.
-    doc.job.tools.get_mut("finish-6-ball-2").unwrap().number = 1;
-    assert_eq!(doc.number_clash("finish-6-ball-2"), None);
-    doc.job.setups[0].operations[1].tool = Some("finish-6-ball-2".into());
     assert_eq!(
-        doc.number_clash("finish-6-ball-2").as_deref(),
-        Some("rough-6-flat")
+        doc.job.tools["finish-6-ball-2"].library_name, None,
+        "of no library tool"
+    );
+    let linked = ToolSpec {
+        id: Some("one".into()),
+        ..other
+    };
+    assert_eq!(doc.adopt_tool("finish-6-ball", &linked), "finish-6-ball-3");
+    assert_eq!(
+        doc.job.tools["finish-6-ball-3"].library_name.as_deref(),
+        Some("finish-6-ball"),
+        "what the library calls it"
     );
 }
 

@@ -179,7 +179,7 @@ theirs, and the decision lists them.
 | `name` | Its name. |
 | `strategy` | Its strategy, as the job file names it. |
 | `made` | How its paths came to be: `generated` (worked out in this run), `replanned` (its strategy's own paths handed back as kept for what they are made from, its feeds written and its passes worked out again from them, and linked: as after a changed feed), `relinked` (its passes handed back as kept, or kept from the last run, and linked again), `kept` (kept from the last run as it was), `skipped` or `disabled` (turned off). |
-| `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number`, `rpm` (the speed its run uses; 0 for an operation left out of the run that names no tool), `comment`. |
+| `tool` | `name` in the job's tools, `kind`, `diameter_mm`, `number` (the one its programs write on the setup's machine; 0 where it names no tool the job has), `number_from` (where that came from: `typed` for this job, `table`, the machine's tool table, `given` to the tool before and kept in the job file, or `worked-out` now; [jobs.md](jobs.md#tool-numbers-on-each-machine)), `rpm` (the speed its run uses; 0 for an operation left out of the run that names no tool), `comment` (what its programs call it: its description, or its name in the job where it has none). |
 | `passes` | Cutting passes. |
 | `moves` | Moves in its path. |
 | `fed_mm`, `rapid_mm` | How far it feeds, and goes at rapid. |
@@ -832,6 +832,7 @@ in them.
             "kind": "flat",
             "diameter_mm": 6.0,
             "number": 1,
+            "number_from": "worked-out",
             "rpm": 16000,
             "comment": "6mm flat"
           },
@@ -955,6 +956,7 @@ in them.
             "kind": "ball",
             "diameter_mm": 6.0,
             "number": 2,
+            "number_from": "worked-out",
             "rpm": 18000,
             "comment": "6mm ball"
           },

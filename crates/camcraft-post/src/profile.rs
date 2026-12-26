@@ -424,6 +424,14 @@ impl Profile {
         self.tool_change == ToolChangeStyle::M6
     }
 
+    /// Whether the control takes a tool's number for something: it changes
+    /// to it, or looks up its length by it. Where it does neither, the number
+    /// only orders the files and tells the operator which tool to fit, so
+    /// what a machine has loaded under it does not matter.
+    pub fn uses_tool_numbers(&self) -> bool {
+        self.changes_tools_in_program() || self.length_offset
+    }
+
     fn number(&self, v: f64, decimals: u8) -> String {
         let mut s = format!("{v:.*}", decimals as usize);
         // "-0.000" is the same position as "0.000" and reads like an error.
@@ -498,14 +506,14 @@ mod tests {
     /// Masso in inches is its own file, and the Masso profile in everything but
     /// its name, units and feed, written to a hundredth of an inch a minute,
     /// and its revision, one above Masso's since 0.19.1 wrote its feed words
-    /// so: 3, both raised once more by the lines saying the work zero.
+    /// so: 4, both raised with it since by what every program says at its top.
     #[test]
     fn masso_inch_is_masso_in_inches() {
         let masso = Profile::builtin("masso").unwrap().unwrap();
         let inch = Profile::builtin("masso-inch").unwrap().unwrap();
         let expected = Profile {
             name: "Masso (inch)".into(),
-            revision: 3,
+            revision: 4,
             units: ProgramUnits::Inch,
             format: Format {
                 feed_decimals: 2,
@@ -519,14 +527,14 @@ mod tests {
     /// The Avid profile in inches is its own file, and the millimetre one in
     /// everything but its name, units and feed, written to a whole number in
     /// millimetres and to a hundredth in inches, and its revision, one above
-    /// the millimetre one's since 0.19.1 wrote its feed words so: 3.
+    /// the millimetre one's since 0.19.1 wrote its feed words so: 4.
     #[test]
     fn centroid_avid_inch_is_centroid_avid_in_inches() {
         let mm = Profile::builtin("centroid-avid").unwrap().unwrap();
         let inch = Profile::builtin("centroid-avid-inch").unwrap().unwrap();
         let expected = Profile {
             name: "Centroid CNC12 (Avid CNC, inch)".into(),
-            revision: 3,
+            revision: 4,
             units: ProgramUnits::Inch,
             format: Format {
                 feed_decimals: 2,
@@ -543,14 +551,14 @@ mod tests {
     /// slow feeds of metal, and a tenth posts 4 mm/min as F0.2, 5.08 mm/min,
     /// a quarter too fast, and 3 mm/min as F0.1, 2.54; to a hundredth, F0.12,
     /// 3.05 mm/min, is 1.6% off. Its revision is one above the millimetre
-    /// one's, since 0.19.1 wrote its feed words so: 3.
+    /// one's, since 0.19.1 wrote its feed words so: 4.
     #[test]
     fn cutcontrol_inch_is_cutcontrol_in_inches() {
         let mm = Profile::builtin("cutcontrol").unwrap().unwrap();
         let inch = Profile::builtin("cutcontrol-inch").unwrap().unwrap();
         let expected = Profile {
             name: "CutControl (inch)".into(),
-            revision: 3,
+            revision: 4,
             units: ProgramUnits::Inch,
             format: Format {
                 feed_decimals: 2,

@@ -372,6 +372,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     let fine_s = carded.elapsed().as_secs_f64();
     let mut rows = Vec::new();
     let fixtures = camcraft_core::fixtures::Fixtures::of(&ran.prepared.fixtures);
+    let numbered = ran.numbered(&spec, &spec.setups[0]);
     for (i, (op, op_spec)) in ran
         .result
         .operations
@@ -412,7 +413,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
         let (mut program_bytes, mut feed_words) = (0, 0);
         if let Ok((profile, wcs)) = crate::setup_post(&spec, 0, ran.machine.as_deref(), &dir)
             && let Ok((text, _)) = crate::program(
-                op,
+                &numbered[i],
                 wcs,
                 &crate::post::work_zero(&spec, &spec.setups[0], &ran),
                 &profile,

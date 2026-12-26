@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::ToolKind;
+use camcraft_core::job::{NumberFrom, ToolKind};
 use camcraft_core::load::State;
 use camcraft_core::load::sense::KINDS;
 use camcraft_core::run::Made;
@@ -319,8 +319,11 @@ pub struct ToolReport {
     pub kind: Option<ToolKind>,
     /// Its diameter, in millimetres.
     pub diameter_mm: Option<f64>,
-    /// Its number in the program.
+    /// Its number on the machine the setup was generated for, as its programs
+    /// write it.
     pub number: u32,
+    /// Where that came from: `null` where the job has no such tool.
+    pub number_from: Option<NumberFrom>,
     /// Its spindle speed, in revolutions a minute.
     pub rpm: u32,
     /// What the program's comment calls it.

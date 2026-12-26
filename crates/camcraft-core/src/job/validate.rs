@@ -44,6 +44,7 @@ impl Job {
             Some(super::MachineFault::FastestFeed) => {
                 Err(JobError::BadFastestFeed(name.to_string()))
             }
+            Some(super::MachineFault::ToolZero) => Err(JobError::ToolZeroInTable(name.to_string())),
             Some(super::MachineFault::Spindle(fault)) => Err(JobError::BadSpindle {
                 machine: name.to_string(),
                 fault,
@@ -367,56 +368,31 @@ impl Job {
         Ok(())
     }
 
-    /// Check the numbers tools are posted under: each machine's
-    /// `tool_numbers` name tools of the job and no number nought; on each
-    /// machine an NC program posts for, no two tools its NC programs write
-    /// come to one number as it numbers them; and the job's own numbers.
+    /// Check the numbers tools are posted under: those a job types for a
+    /// machine name tools of the job; none it types or keeps is nought; and on
+    /// each machine an NC program posts for, no two cutters its NC
+    /// programs write have one number ([`Job::tool_number_on`]).
     ///
-    /// Only tools the operations use reach a machine, so only they must not
-    /// share a number; a table may keep a spare with any number it likes. A
-    /// machine's tool table is one, so each is across every setup. Two used
-    /// tools of one number of the job's own are refused, across every setup,
-    /// unless the job has NC programs and every machine they post for numbers
-    /// the two apart ([`Job::numbers_apart`]): a job with no machine's numbers
-    /// is checked as it always was.
+    /// Only the tools a machine's NC programs write reach it, so only they
+    /// must not share a number, across every setup: the job may keep a spare
+    /// with any number it likes. Two copies of one cutter may
+    /// ([`Job::one_cutter`]).
     pub fn check_tool_numbers(&self) -> Result<(), JobError> {
         for (machine, m) in &self.machines {
-            for (tool, &number) in &m.tool_numbers {
-                if !self.tools.contains_key(tool) {
-                    return Err(JobError::UnknownNumberedTool {
-                        machine: machine.clone(),
-                        tool: tool.clone(),
-                    });
-                }
+            // One given to a tool since taken out of the job numbers nothing.
+            if let Some(tool) = m.tool_numbers.keys().find(|t| !self.tools.contains_key(*t)) {
+                return Err(JobError::UnknownNumberedTool {
+                    machine: machine.clone(),
+                    tool: tool.clone(),
+                });
+            }
+            for (tool, &number) in m.tool_numbers.iter().chain(&m.given_numbers) {
                 if !limits::output::TOOL_NUMBER.holds(f64::from(number)) {
                     return Err(JobError::ZeroToolNumberOn {
                         machine: machine.clone(),
                         tool: tool.clone(),
                     });
                 }
-            }
-        }
-        // The tools the operations use, each once, in the order first used.
-        let mut used: Vec<&str> = Vec::new();
-        for op in self.setups.iter().flat_map(|s| &s.operations) {
-            if let Some((name, _)) = op.tool.as_deref().and_then(|t| self.tools.get_key_value(t))
-                && !used.contains(&name.as_str())
-            {
-                used.push(name);
-            }
-        }
-        let own = |t: &str| self.tools.get(t).map_or(0, |s| s.number);
-        for (j, &second) in used.iter().enumerate() {
-            let clash = used
-                .iter()
-                .take(j)
-                .find(|&&first| own(first) == own(second) && !self.numbers_apart(first, second));
-            if let Some(first) = clash {
-                return Err(JobError::DuplicateToolNumber {
-                    number: own(second),
-                    first: (*first).to_string(),
-                    second: second.to_string(),
-                });
             }
         }
         // On each machine, the tools its NC programs write, as it numbers them.
@@ -435,9 +411,14 @@ impl Job {
                     }
                 }
             }
-            let on = |t: &str| self.tool_number_on(machine, t).unwrap_or(0);
+            let numbers = self.tool_numbers_on(Some(machine));
+            let on = |t: &str| numbers.get(t).map_or(0, |n| n.number);
             for (j, &second) in written.iter().enumerate() {
-                if let Some(first) = written.iter().take(j).find(|&&f| on(f) == on(second)) {
+                let clash = written
+                    .iter()
+                    .take(j)
+                    .find(|&&first| on(first) == on(second) && !self.one_cutter(first, second));
+                if let Some(first) = clash {
                     return Err(JobError::DuplicateToolNumberOn {
                         machine: machine.to_string(),
                         number: on(second),
@@ -448,17 +429,6 @@ impl Job {
             }
         }
         Ok(())
-    }
-
-    /// Whether tools `first` and `second` are numbered apart wherever they
-    /// are posted: the job has NC programs, and each machine one posts for
-    /// gives the two different numbers ([`Job::tool_number_on`]). Two tools of
-    /// one number of the job's own may then both be used.
-    pub fn numbers_apart(&self, first: &str, second: &str) -> bool {
-        !self.outputs.is_empty()
-            && self.outputs.iter().all(|o| {
-                self.tool_number_on(&o.machine, first) != self.tool_number_on(&o.machine, second)
-            })
     }
 
     /// Check setup `index` can run, given [`check_common`](Self::check_common)

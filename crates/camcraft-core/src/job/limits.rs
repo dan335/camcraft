@@ -168,9 +168,6 @@ pub mod output {
 pub mod tool {
     use super::*;
 
-    /// The number it is posted under: most controllers read T0 as no tool,
-    /// with no length offset, and every depth would be off by its length.
-    pub const NUMBER: Range = from(1.0, "at least 1: T0 is no tool");
     /// The spindle speed it cuts at, and a preset's, in rev/min.
     pub const RPM: Range = from(1.0, "greater than zero");
     /// How many flutes it has.

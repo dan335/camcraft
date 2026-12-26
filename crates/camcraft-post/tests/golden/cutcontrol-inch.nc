@@ -2,6 +2,8 @@
 (camcraft 1.2.3+0123abc)
 G90 G94 G17
 G20
+(Tools)
+(T3 - 6mm ball [carbide])
 (Work zero G54: stock, front left corner, bottom)
 (Z0 is on the bed, under the stock. Touch off Z on the bed.)
 (finish - parallel - T3 G54)

@@ -892,3 +892,59 @@ fn a_program_is_known_as_camcrafts_by_its_head() {
         "(top)\n(camcraft 0.19.1)\nN10 G90\n"
     ));
 }
+
+/// Every built-in post lists the program's tools at its top, under its header
+/// and before anything moves: each once, by number, whatever order they are
+/// cut in, called what the change to it calls it, its comment kept inside its
+/// comment; one with no name, by its number. Each reads back to its path.
+#[test]
+fn a_program_lists_its_tools() {
+    let mut path = Toolpath::new();
+    path.rapid_to(dvec3(0.0, 0.0, 10.0)).unwrap();
+    path.feed_to(dvec3(0.0, 0.0, 1.0), MoveRole::Plunge, 300.0)
+        .unwrap();
+    path.feed_to(dvec3(10.0, 0.0, 1.0), MoveRole::Cut, 1200.0)
+        .unwrap();
+    path.rapid_to(dvec3(10.0, 0.0, 10.0)).unwrap();
+    for name in Profile::builtin_names() {
+        let p = Profile::builtin(name).unwrap().unwrap();
+        let spec = |tool: u32, comment: &str| ProgramSpec {
+            tool,
+            tool_comment: comment.into(),
+            units: p.units,
+            ..ProgramSpec::default()
+        };
+        // A control that changes no tool has one tool a program.
+        let changes = p.changes_tools_in_program();
+        let specs = if changes {
+            vec![
+                spec(12, "ball (long)"),
+                spec(3, "downcut"),
+                spec(12, "ball (long)"),
+                spec(4, ""),
+            ]
+        } else {
+            vec![spec(12, "ball (long)"), spec(12, "ball (long)")]
+        };
+        let parts: Vec<_> = specs.iter().map(|s| (&path, s)).collect();
+        let (ops, from) = crate::op::lower_traced(&parts).unwrap();
+        let (text, _, lines) = render_traced(&ops, &from, &p, "top", BUILD).unwrap();
+        crate::readback::check_traced(&text, &parts, &p, &lines).unwrap();
+
+        let all: Vec<&str> = text.lines().collect();
+        let at = all.iter().position(|l| *l == p.comment("Tools")).unwrap();
+        let want: &[&str] = if changes {
+            &["T3 - downcut", "T4", "T12 - ball (long)"]
+        } else {
+            &["T12 - ball (long)"]
+        };
+        let want: Vec<String> = want.iter().map(|t| p.comment(t)).collect();
+        assert_eq!(all[at + 1..=at + want.len()], want, "{name}:\n{text}");
+        let after = all[at + 1 + want.len()];
+        assert!(!want.iter().any(|t| t == after), "{name}: {after}");
+        let said = text.matches(&p.comment("Tools")).count();
+        assert_eq!(said, 1, "{name}: listed once");
+        let first = all.iter().position(|l| l.contains("G0 ")).unwrap();
+        assert!(at < first, "{name}:\n{text}");
+    }
+}

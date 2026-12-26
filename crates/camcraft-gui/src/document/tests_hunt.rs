@@ -30,7 +30,7 @@ fn generate(doc: &mut Document, name: &str, machine: Option<&str>) {
 
 /// A wedge roughed and finished, the finish's stepover a formula.
 const JOB: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [variables]
@@ -39,7 +39,6 @@ so = 1.0
 [tools.ball-6]
 kind = "ball"
 diameter = 6.0
-number = 2
 rpm = 18000
 flute_length = 35.0
 shank_diameter = 6.0
@@ -48,7 +47,6 @@ stickout = 45.0
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 35.0
 shank_diameter = 6.0
@@ -284,19 +282,14 @@ const EDITS: &[(&str, &str, &str)] = &[
     ),
     ("tolerance", "tolerance = 0.05", "tolerance = 0.08"),
     (
-        "ball's number",
-        "kind = \"ball\"\ndiameter = 6.0\nnumber = 2",
-        "kind = \"ball\"\ndiameter = 6.0\nnumber = 7",
-    ),
-    (
         "flat's diameter",
         "kind = \"flat\"\ndiameter = 6.0",
         "kind = \"flat\"\ndiameter = 5.0",
     ),
     (
         "ball's speed",
-        "number = 2\nrpm = 18000",
-        "number = 2\nrpm = 12000",
+        "kind = \"ball\"\ndiameter = 6.0\nrpm = 18000",
+        "kind = \"ball\"\ndiameter = 6.0\nrpm = 12000",
     ),
     (
         "the machine numbers a tool",

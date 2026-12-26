@@ -7,20 +7,18 @@
 # against a thicker blank without editing a number, and still reads correctly in six
 # months. Absolute values are available but have to be asked for.
 
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.rough-6-flat]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 16000
 comment = "6mm flat"
 
 [tools.finish-6-ball]
 kind = "ball"
 diameter = 6.0
-number = 2
 rpm = 18000
 comment = "6mm ball"
 

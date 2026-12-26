@@ -23,13 +23,12 @@ use crate::testing::flat;
 /// bottom, and the hole cut right through. From the bottom, turned over: the
 /// block faced to the plate, and the band cleared to 5 mm under its top.
 const TWO_SIDES: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [[model]]
 name = "plate"
@@ -403,7 +402,7 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     let mut job = two_sides();
     job.tools.insert(
         "fine".into(),
-        toml::from_str("kind = \"flat\"\ndiameter = 0.1\nnumber = 2").unwrap(),
+        toml::from_str("kind = \"flat\"\ndiameter = 0.1").unwrap(),
     );
     let mut fine = job.setups[1].operations[0].clone();
     fine.name = "fine".into();

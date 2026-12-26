@@ -27,7 +27,6 @@
 //!
 //! [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
-use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{
@@ -261,13 +260,13 @@ pub(crate) fn cut_zero(
 ) -> Option<Finding> {
     let setup = job.setups.get(index)?;
     let machine = machine?;
+    let numbered = numbered_on(job, Some(machine), setup, &result.operations);
     let mut programs: Vec<String> = Vec::new();
     for output in job.outputs.iter().filter(|o| o.machine == machine) {
         if output.files == Files::PerSetup {
             continue;
         }
         for entry in output.setups.iter().filter(|e| e.name == setup.name) {
-            let numbered = numbered_on(job, machine, setup, &result.operations);
             for (name, _, _, places) in setup_programs(output.files, setup, entry, &numbered) {
                 let first = places.first().copied().unwrap_or(0);
                 let zero = work_zero_of(job, setup, result, first);
@@ -328,20 +327,79 @@ fn nearest_corner(stock: &Aabb, uncut: [bool; 4]) -> Option<Corner> {
         .map(|(c, _)| c)
 }
 
+/// An operation as its run made it, and what its tool is to the program that
+/// writes it: a run knows a cutter, and only the machine it is posted for
+/// says its number, so that a number changed makes nothing again.
+#[derive(Debug, Clone)]
+pub struct Numbered<'r> {
+    /// The operation.
+    pub op: &'r OperationResult,
+    /// Its tool's number on the machine ([`Job::tool_number_on`]), 0 where it
+    /// names no tool the job has.
+    pub tool: u32,
+    /// What the program calls the tool (`called`).
+    pub called: String,
+}
+
+impl std::ops::Deref for Numbered<'_> {
+    type Target = OperationResult;
+
+    fn deref(&self) -> &OperationResult {
+        self.op
+    }
+}
+
+/// What a program calls the job's tool `name`, described by `comment`, in the
+/// list at its top and where it changes to it: its description, written for
+/// the operator, or where it has none its name in the job, as a number alone
+/// says nothing of what to load.
+pub fn called(name: &str, comment: &str) -> String {
+    let comment = comment.trim();
+    if comment.is_empty() { name } else { comment }.to_string()
+}
+
+/// `operations`, what a run made of `setup` of `job` in the order `setup` has
+/// them, each with its tool as machine `machine` numbers it
+/// ([`Job::tool_numbers_on`]).
+pub(crate) fn numbered_on<'r>(
+    job: &Job,
+    machine: Option<&str>,
+    setup: &Setup,
+    operations: &'r [OperationResult],
+) -> Vec<Numbered<'r>> {
+    let numbers = job.tool_numbers_on(machine);
+    operations
+        .iter()
+        .enumerate()
+        .map(|(k, op)| {
+            let name = setup.operations.get(k).and_then(|o| o.tool.as_deref());
+            Numbered {
+                op,
+                tool: name.and_then(|t| numbers.get(t)).map_or(0, |n| n.number),
+                called: called(name.unwrap_or_default(), &op.tool_comment),
+            }
+        })
+        .collect()
+}
+
+impl Ran {
+    /// Its operations as they are posted for the machine it was generated
+    /// for, in the order cut: `setup` is the one of `job` it ran.
+    pub fn numbered(&self, job: &Job, setup: &Setup) -> Vec<Numbered<'_>> {
+        let cut = self.result.cut_setup(setup);
+        numbered_on(job, self.machine.as_deref(), &cut, &self.result.operations)
+    }
+}
+
 /// Everything one operation's program needs besides its path, for `profile`:
 /// cut at work offset `G<wcs>`, whose zero and the stock round it are
 /// `zero` ([`work_zero`]).
-pub fn program_spec(
-    op: &OperationResult,
-    wcs: u8,
-    zero: &WorkZero,
-    profile: &Profile,
-) -> ProgramSpec {
+pub fn program_spec(op: &Numbered<'_>, wcs: u8, zero: &WorkZero, profile: &Profile) -> ProgramSpec {
     ProgramSpec {
         op_name: op.name.clone(),
         strategy: op.strategy.to_string(),
-        tool: op.tool_number,
-        tool_comment: op.tool_comment.clone(),
+        tool: op.tool,
+        tool_comment: op.called.clone(),
         wcs,
         rpm: op.rpm,
         spin: op.spindle,
@@ -377,7 +435,7 @@ pub fn program_spec(
 /// program that does not cut the path it was posted from is refused, never
 /// written.
 pub fn program(
-    op: &OperationResult,
+    op: &Numbered<'_>,
     wcs: u8,
     zero: &WorkZero,
     profile: &Profile,
@@ -391,7 +449,7 @@ pub fn program(
 /// it ([`readback::check_traced`]): one for each line, none where a line
 /// moves no part of the path. The text is [`program`]'s.
 pub fn program_traced(
-    op: &OperationResult,
+    op: &Numbered<'_>,
     wcs: u8,
     zero: &WorkZero,
     profile: &Profile,
@@ -442,7 +500,7 @@ pub fn setup_program_name(setup: &str) -> String {
 /// [decision 0074]: ../../../docs/decisions/0074-one-program-for-a-setup.md
 /// [decision 0111]: ../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
 pub fn setup_program(
-    ops: &[&OperationResult],
+    ops: &[&Numbered<'_>],
     wcs: u8,
     zero: &WorkZero,
     profile: &Profile,
@@ -455,7 +513,7 @@ pub fn setup_program(
 /// does ([`Source::op`] the operation's place in `ops`), as
 /// [`program_traced`] says of one. The text is [`setup_program`]'s.
 pub fn setup_program_traced(
-    ops: &[&OperationResult],
+    ops: &[&Numbered<'_>],
     wcs: u8,
     zero: &WorkZero,
     profile: &Profile,
@@ -475,15 +533,15 @@ pub fn setup_program_traced(
 /// tool and the profile cannot change tools inside a program, or where the
 /// profile has no safe retract.
 pub(crate) fn one_program_of(
-    ops: &[&OperationResult],
+    ops: &[&Numbered<'_>],
     profile: &Profile,
     name: &str,
 ) -> Result<(), SessionError> {
     if !profile.changes_tools_in_program() {
         let mut tools: Vec<u32> = Vec::new();
         for op in ops {
-            if !tools.contains(&op.tool_number) {
-                tools.push(op.tool_number);
+            if !tools.contains(&op.tool) {
+                tools.push(op.tool);
             }
         }
         if tools.len() > 1 {
@@ -824,8 +882,8 @@ pub fn expected_in_the_way(
                     tool: op
                         .tool
                         .as_deref()
-                        .and_then(|t| job.tool_number_on(&output.machine, t))
-                        .unwrap_or(0),
+                        .and_then(|t| job.tool_number_on(Some(&output.machine), t))
+                        .map_or(0, |n| n.number),
                 })
                 .collect();
             let wrote = wrote_of(entry, None);
@@ -1042,7 +1100,7 @@ pub fn plan_posting_with<'r>(
             // Its operations in the order cut (decision 0122).
             let cut = ran.result.cut_setup(setup);
             let setup: &Setup = &cut;
-            let numbered = numbered_on(job, &output.machine, setup, &ran.result.operations);
+            let numbered = numbered_on(job, machine, setup, &ran.result.operations);
             let mut files: Vec<PostedFile> = Vec::new();
             for (name, whose, ops, places) in setup_programs(output.files, setup, entry, &numbered)
             {
@@ -1104,43 +1162,6 @@ pub fn plan_posting_with<'r>(
     Ok(out)
 }
 
-/// The operations `ran` made of `setup` of `job`, each its tool numbered as
-/// machine `machine` numbers it ([`Job::tool_number_on`]), in the setup's
-/// order. A run carries each tool's own number, the job's: what a machine
-/// numbers it is no stage's, so a machine's numbers make nothing again, and
-/// are put on the operations only here, as they are posted for it. Only a
-/// tool the machine numbers otherwise than the job is renumbered: the others
-/// keep the run's number, so a job whose machines number nothing posts
-/// exactly what its run says. One not renumbered is not copied.
-pub(crate) fn numbered_on<'r>(
-    job: &Job,
-    machine: &str,
-    setup: &Setup,
-    operations: &'r [OperationResult],
-) -> Vec<Cow<'r, OperationResult>> {
-    operations
-        .iter()
-        .enumerate()
-        .map(|(k, op)| {
-            let number = setup
-                .operations
-                .get(k)
-                .and_then(|o| o.tool.as_deref())
-                .and_then(|t| {
-                    let on = job.tool_number_on(machine, t)?;
-                    (job.tools.get(t)?.number != on).then_some(on)
-                });
-            match number {
-                Some(n) if n != op.tool_number => Cow::Owned(OperationResult {
-                    tool_number: n,
-                    ..op.clone()
-                }),
-                _ => Cow::Borrowed(op),
-            }
-        })
-        .collect()
-}
-
 /// The programs `files` asks for of `setup`, as NC program entry `entry`
 /// writes it from `made`, the operations of its run as the NC program's
 /// machine numbers their tools ([`numbered_on`]): each one's name, whose it
@@ -1152,12 +1173,11 @@ pub(crate) fn setup_programs<'r>(
     files: Files,
     setup: &Setup,
     entry: &OutputSetup,
-    made: &'r [Cow<'r, OperationResult>],
-) -> Vec<(String, String, Vec<&'r OperationResult>, Vec<usize>)> {
+    made: &'r [Numbered<'r>],
+) -> Vec<(String, String, Vec<&'r Numbered<'r>>, Vec<usize>)> {
     let taken = entry.taken(setup);
-    let made: Vec<(usize, &OperationResult)> = made
+    let made: Vec<(usize, &Numbered<'_>)> = made
         .iter()
-        .map(AsRef::as_ref)
         .enumerate()
         .filter(|(k, op)| taken.contains(k) && op.made.has_paths())
         .collect();
@@ -1166,13 +1186,13 @@ pub(crate) fn setup_programs<'r>(
         .map(|&(k, op)| Made {
             place: k,
             name: op.name.as_str(),
-            tool: op.tool_number,
+            tool: op.tool,
         })
         .collect();
     program_names(files, entry, &named)
         .into_iter()
         .map(|(name, places)| {
-            let ops: Vec<&OperationResult> = made
+            let ops: Vec<&Numbered<'_>> = made
                 .iter()
                 .filter(|(k, _)| places.contains(k))
                 .map(|&(_, op)| op)
@@ -1188,7 +1208,7 @@ pub(crate) fn setup_programs<'r>(
                         .map(|op| op.name.as_str())
                         .collect::<Vec<_>>()
                         .join("', '"),
-                    op.tool_number
+                    op.tool
                 ),
                 _ => format!("setup '{}'", setup.name),
             };
@@ -1208,7 +1228,7 @@ pub(crate) fn setup_programs<'r>(
 fn one_of_setup(
     (job, setup, ran): (&Job, &Setup, &Ran),
     (files, wcs, profile, output): (Files, u8, &Profile, Option<&str>),
-    (name, ops, places): (&str, &[&OperationResult], &[usize]),
+    (name, ops, places): (&str, &[&Numbered<'_>], &[usize]),
 ) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
     let first = places.first().copied().unwrap_or(0);
     let zero = WorkZero {
@@ -1312,7 +1332,7 @@ pub(crate) struct Shown<'j, 'r> {
     pub files: Files,
     /// The run's operations, each tool numbered as the machine numbers it
     /// ([`numbered_on`]).
-    pub made: Vec<Cow<'r, OperationResult>>,
+    pub made: Vec<Numbered<'r>>,
 }
 
 /// How the programs of `ran`, a run of `setup` of `job`, are posted where
@@ -1360,7 +1380,7 @@ pub(crate) fn shown<'j, 'r>(
             profile: output_profile(job, o, job_dir, None)?,
             entry: entry.clone(),
             files: o.files,
-            made: numbered_on(job, &o.machine, setup, &ran.result.operations),
+            made: numbered_on(job, machine, setup, &ran.result.operations),
         },
         None => Shown {
             output: None,
@@ -1370,7 +1390,7 @@ pub(crate) fn shown<'j, 'r>(
                 ..OutputSetup::new(setup.name.clone())
             },
             files: Files::PerSetup,
-            made: ran.result.operations.iter().map(Cow::Borrowed).collect(),
+            made: numbered_on(job, machine, setup, &ran.result.operations),
         },
     })
 }
@@ -1453,6 +1473,13 @@ pub fn program_extension(post: &str, content: Option<&str>) -> Option<String> {
 /// them; none where that is not known.
 pub fn changes_tools(post: &str, content: Option<&str>) -> Option<bool> {
     Some(post_profile(post, content)?.changes_tools_in_program())
+}
+
+/// Whether programs for machine profile `post` use tools by their numbers
+/// ([`Profile::uses_tool_numbers`]), `post` and `content` as
+/// [`program_extension`] takes them; none where that is not known.
+pub fn uses_tool_numbers(post: &str, content: Option<&str>) -> Option<bool> {
+    Some(post_profile(post, content)?.uses_tool_numbers())
 }
 
 /// Machine profile `post`: a built-in one, or, where it names a file, the

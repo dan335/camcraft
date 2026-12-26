@@ -272,7 +272,7 @@ fn a_vbit_keeps_clear_of_faces_avoided_and_cuts_faces_machined_to_size() {
     let mut job = finishing(&[PLATEAU, WALL], (1.0, 0.5));
     job.tools.insert(
         "vee".into(),
-        toml::from_str("kind = \"cone\"\ndiameter = 6.0\nangle = 90.0\nnumber = 3\n").unwrap(),
+        toml::from_str("kind = \"cone\"\ndiameter = 6.0\nangle = 90.0\n").unwrap(),
     );
     job.setups[0].operations[0].tool = Some("vee".into());
     let result = run_setup(&job, 0, &bodies).unwrap();

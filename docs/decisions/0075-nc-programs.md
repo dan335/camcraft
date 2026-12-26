@@ -291,6 +291,11 @@ run keeping every operation took under a second. With the finish trimmed,
 the finish is worked out for each machine and the roughing kept: 60 s
 before, 51 s now.
 
+**Amended 2026-12-26: a tool has no number of its own.**
+[Decision 0132](0132-tool-numbers-are-the-machines.md) gives machines a tool
+table and takes the number out of the tools, so the job's own numbers below, and
+the rule for when two of them may clash, no longer hold.
+
 **Amended 2026-12-08: each machine may number the job's tools.** A tool's
 `number` is the job's, and the one it is posted under on a machine that says
 nothing else of it; a machine's `tool_numbers` give a tool of the job, by

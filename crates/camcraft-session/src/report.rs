@@ -226,6 +226,8 @@ fn operation_report(
 ) -> OperationReport {
     let spec = job.setups.get(setup).and_then(|s| s.operations.get(i));
     let tool = spec.and_then(|s| job.tool_for(s));
+    let tool_name = spec.and_then(|s| s.tool.as_deref());
+    let number = tool_name.and_then(|t| job.tool_number_on(machine, t));
     let motion = crate::timing::motion_of(job, machine).map(|(_, m)| m);
     let worked = Worked::of(op, i, motion, stock);
     let path = &op.path;
@@ -317,9 +319,10 @@ fn operation_report(
             name: spec.and_then(|s| s.tool.clone()),
             kind: tool.map(|t| t.kind),
             diameter_mm: tool.map(|t| t.diameter),
-            number: op.tool_number,
+            number: number.map_or(0, |n| n.number),
+            number_from: number.map(|n| n.from),
             rpm: op.rpm,
-            comment: op.tool_comment.clone(),
+            comment: crate::post::called(tool_name.unwrap_or_default(), &op.tool_comment),
         },
         passes: op.passes,
         moves: path.len(),

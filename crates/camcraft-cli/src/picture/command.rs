@@ -9,8 +9,8 @@ use camcraft_session::{Ran, Store, chips, load_models, models_of, run_setups};
 use crate::args::PictureArgs;
 use crate::picture;
 use crate::{
-    Fallible, explain, listed, log_run, operation_named, read_job_saying, report_checks,
-    setup_named, writable, write_to,
+    Fallible, check_programs, explain, listed, log_run, operation_named, read_job_saying,
+    report_checks, setup_named, writable, write_to,
 };
 
 /// A picture's size, `W` or `WxH`, in pixels.
@@ -161,7 +161,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
     // Coloured by the grain, the run reads what each tool met, as the
     // surfaces each operation makes are read from it.
     let by_grain = args.color_by == picture::ColorBy::Grain;
-    let runs = run_setups(
+    let mut runs = run_setups(
         &job,
         &[setup],
         &|_| vec![machine.clone()],
@@ -170,6 +170,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         &mut Store::default(),
         &mut log_run,
     )?;
+    check_programs(&job, &job_dir, None, &mut runs);
     let ran = runs
         .iter()
         .find(|((i, _), _)| *i == setup)

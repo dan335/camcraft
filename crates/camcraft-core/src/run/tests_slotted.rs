@@ -54,7 +54,6 @@ tolerance = 0.05
 [tools.flat]
 kind = "flat"
 diameter = 6.0
-number = 1
 flute_length = 20.0
 
 [[model]]

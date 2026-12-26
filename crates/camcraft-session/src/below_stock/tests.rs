@@ -43,7 +43,6 @@ tolerance = 0.05
 [tools.ball-6]
 kind = "ball"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 30.0
 shank_diameter = 6.0
@@ -254,7 +253,6 @@ fn a_cut_out_and_a_hole_through_are_asked_for() {
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 2
 rpm = 18000
 flute_length = 25.0
 shank_diameter = 6.0
@@ -264,7 +262,6 @@ stickout = 30.0
 kind = "drill"
 diameter = 16.0
 angle = 118.0
-number = 3
 rpm = 3000
 flute_length = 40.0
 shank_diameter = 16.0

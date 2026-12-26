@@ -59,14 +59,21 @@ fn a_tool_follows_its_library() {
         [Followed {
             what: "tool",
             name: "mine".into(),
-            changes: vec!["stickout 25.0 → 30.0".into()],
+            changes: vec![
+                "library_name none → \"flat-6\"".into(),
+                "stickout 25.0 → 30.0".into()
+            ],
         }]
     );
     assert_eq!(
         followed[0].line(),
-        "tool 'mine' follows the tool library: stickout 25.0 → 30.0"
+        "tool 'mine' follows the tool library: library_name none → \"flat-6\", stickout 25.0 → 30.0"
     );
-    assert_eq!(job.tools["mine"], flat(Some("t6"), 6.0, 30.0));
+    let there = ToolSpec {
+        library_name: Some("flat-6".into()),
+        ..flat(Some("t6"), 6.0, 30.0)
+    };
+    assert_eq!(job.tools["mine"], there, "and what the library calls it");
     assert_eq!(
         job.tools["gone"], before.tools["gone"],
         "not in the library"
@@ -108,14 +115,18 @@ fn a_tool_renamed_or_moved_is_still_followed() {
     root.at_mut(&other)
         .unwrap()
         .tools
-        .insert("six".into(), ToolSpec { number: 7, ..tool });
+        .insert("six".into(), ToolSpec { rpm: 9000, ..tool });
     let none = BTreeMap::new();
     let read = libs(Some(&root), Some(&none), &[]);
     let mut job = Job::default();
     job.tools.insert("mine".into(), flat(Some("t6"), 6.0, 30.0));
     let followed = follow(&mut job, &read);
-    assert_eq!(followed[0].changes, ["number 1 → 7"]);
-    assert_eq!(job.tools["mine"].number, 7, "its number too");
+    assert_eq!(
+        followed[0].changes,
+        ["library_name none → \"six\"", "rpm 18000 → 9000"]
+    );
+    assert_eq!(job.tools["mine"].library_name.as_deref(), Some("six"));
+    assert!(follow(&mut job, &read).is_empty(), "followed once");
     assert_eq!(
         read.tool_standing(&job.tools["mine"]),
         Standing::Follows(Place::Tool(vec!["machine_02".into()], "six".into()))
@@ -321,5 +332,76 @@ fn a_tool_followed_leaves_formulas_alone() {
     assert!(
         op.passes.stepdown.is_some_and(|d| near(d, 0.125 * 25.4)),
         "the variable, in inches"
+    );
+}
+
+/// A job's machine takes its library machine's tool table, and keeps the
+/// numbers typed for the job and those it was given. Each tool in the table
+/// is said as the tool library has it now, by its id; one gone from there, or
+/// a tool library not read, as the table has it. A table changed changes the
+/// job's; nothing a job does changes the library's.
+#[test]
+fn a_machines_tool_table_follows() {
+    let mut root = library();
+    let held =
+        |name: &str, id: &str, diameter: f64| TableTool::of(name, &flat(Some(id), diameter, 30.0));
+    let mut machines = BTreeMap::new();
+    machines.insert(
+        "router".to_string(),
+        Machine {
+            id: Some("m1".into()),
+            tool_table: BTreeMap::from([
+                (3, held("flat-6", "t6", 6.0)),
+                (4, held("sold", "x9", 4.0)),
+            ]),
+            ..Machine::default()
+        },
+    );
+    let library = machines.clone();
+    let mut job = Job::default();
+    let ours = Machine {
+        id: Some("m1".into()),
+        tool_numbers: BTreeMap::from([("a".into(), 5)]),
+        given_numbers: BTreeMap::from([("b".into(), 6)]),
+        ..Machine::default()
+    };
+    job.machines.insert("mine".into(), ours.clone());
+
+    let followed = follow(&mut job, &libs(Some(&root), Some(&machines), &[]));
+    assert_eq!(followed.len(), 1);
+    assert_eq!(
+        job.machines["mine"].tool_table,
+        library["router"].tool_table
+    );
+    assert_eq!(job.machines["mine"].tool_numbers, ours.tool_numbers);
+    assert_eq!(job.machines["mine"].given_numbers, ours.given_numbers);
+    assert!(follow(&mut job, &libs(Some(&root), Some(&machines), &[])).is_empty());
+
+    // The tool renamed and ground down in the library: the same tool.
+    let m = root.at_mut(&["machine_01".into()]).unwrap();
+    let mut six = m.tools.remove("flat-6").unwrap();
+    six.diameter = 5.9;
+    m.tools.insert("reground".into(), six);
+    follow(&mut job, &libs(Some(&root), Some(&machines), &[]));
+    assert_eq!(
+        job.machines["mine"].tool_table,
+        BTreeMap::from([
+            (3, held("reground", "t6", 5.9)),
+            (4, held("sold", "x9", 4.0))
+        ])
+    );
+    let unread = libs(None, Some(&machines), &[]);
+    assert_eq!(
+        unread.tool_table(&library["router"]),
+        library["router"].tool_table
+    );
+
+    // Another tool loaded as T3 in the library.
+    let router = machines.get_mut("router").unwrap();
+    router.tool_table.insert(3, held("flat-3", "t3", 3.0));
+    follow(&mut job, &libs(Some(&root), Some(&machines), &[]));
+    assert_eq!(
+        job.machines["mine"].tool_table[&3],
+        held("flat-3", "t3", 3.0)
     );
 }

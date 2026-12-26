@@ -90,6 +90,7 @@ const STEPS: &[Step] = &[
     to_layouts,
     scallop_cut_both_ways,
     tabs_to_layouts,
+    tools_lose_their_numbers,
 ];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
@@ -1013,6 +1014,32 @@ fn tabs_to_layouts(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<()
                 ));
             }
         }
+    }
+    Ok(())
+}
+
+/// Format 6 to 7: a tool has no number of its own ([decision 0132]).
+///
+/// A format-6 tool said the number it was posted under. What number a cutter
+/// is loaded as is its machine's to say, so each is dropped, and the tools
+/// are numbered as [`super::Job::tool_numbers_on`] has it. The numbers typed
+/// for a job on a machine (`tool_numbers`) are kept.
+///
+/// [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
+fn tools_lose_their_numbers(file: &mut toml::Table, notes: &mut Vec<String>) -> Result<(), String> {
+    let tools = file.get_mut("tools").and_then(toml::Value::as_table_mut);
+    let mut had = false;
+    for tool in tools.into_iter().flat_map(|t| t.iter_mut().map(|(_, v)| v)) {
+        had |= tool
+            .as_table_mut()
+            .is_some_and(|t| t.remove("number").is_some());
+    }
+    if had {
+        notes.push(
+            "A tool has no number of its own any more, so the numbers its tools had are not \
+             used: each has the number its machine's tool table gives it, or the next free one."
+                .into(),
+        );
     }
     Ok(())
 }

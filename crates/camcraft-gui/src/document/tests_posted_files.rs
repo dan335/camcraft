@@ -20,13 +20,12 @@ use crate::worker::{Reply, Request, execute};
 /// setup beside the job, as a new job's does; `SETUP` stands for the setup's
 /// name.
 const JOB: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.ball-6]
 kind = "ball"
 diameter = 6.0
-number = 2
 rpm = 18000
 flute_length = 35.0
 shank_diameter = 6.0
@@ -35,7 +34,6 @@ stickout = 45.0
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 rpm = 18000
 flute_length = 35.0
 shank_diameter = 6.0

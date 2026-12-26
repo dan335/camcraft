@@ -246,11 +246,6 @@ fn a_new_library_has_the_system_bits() {
     // Twenty-three router bits and seventy-one tools for metal.
     assert_eq!(m.library.edited.count(), 94);
     assert!(!m.dirty());
-    assert_eq!(
-        m.library.next_number(),
-        1,
-        "its numbers are not the person's"
-    );
 }
 
 /// Nothing in the System library can be deleted, renamed, moved or added to;
@@ -289,7 +284,7 @@ fn the_system_library_cannot_be_changed() {
     );
 }
 
-/// Copying a bit out puts it, numbered as the person's next, in the folder of
+/// Copying a bit out puts it in the folder of
 /// theirs last shown, and shows it there to be changed; and it is saved.
 #[test]
 fn a_system_bit_is_copied_to_the_folder_last_shown() {
@@ -297,13 +292,10 @@ fn a_system_bit_is_copied_to_the_folder_last_shown() {
     let path = dir.join("library.toml");
     let _ = std::fs::remove_file(&path);
     let mut m = ToolManager::with_library(path.clone());
-    m.library.edit().tools.insert(
-        "mine".into(),
-        ToolSpec {
-            number: 4,
-            ..ToolSpec::default()
-        },
-    );
+    m.library
+        .edit()
+        .tools
+        .insert("mine".into(), ToolSpec::default());
     let folder = m.library.edit().create(&[], "machine_01").unwrap();
     m.apply(TreeAction::Select(folder.clone()));
     let balls = system("Ball");
@@ -312,9 +304,8 @@ fn a_system_bit_is_copied_to_the_folder_last_shown() {
     m.duplicate(&balls, "1/8 ball");
 
     let here = &m.library.edited.at(&folder).unwrap().tools;
-    assert_eq!(here["1/8 ball"].number, 5);
-    assert_eq!(here["1/8 ball-2"].number, 6);
     assert_eq!(here["1/8 ball"].presets.len(), 4);
+    assert_eq!(here["1/8 ball-2"].presets.len(), 4);
     assert_eq!(m.folder, folder);
     assert_eq!(m.selected, Some((folder.clone(), "1/8 ball-2".into())));
 

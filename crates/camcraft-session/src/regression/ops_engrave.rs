@@ -25,7 +25,6 @@ tolerance = 0.01
 kind = "cone"
 diameter = 6.0
 angle = 90.0
-number = 4
 rpm = 18000
 flutes = 2
 shank_diameter = 6.0

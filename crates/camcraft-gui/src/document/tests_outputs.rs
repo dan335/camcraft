@@ -202,9 +202,9 @@ fn numbers(doc: &mut Document) -> &mut std::collections::BTreeMap<String, u32> {
 
 /// The numbers an NC program's machine gives tools: the files named for a
 /// tool take the machine's number; an edit of them is one undo, named for
-/// the machine and shown in its NC program; two tools of one number of the
-/// job's own that the machine numbers apart are no clash in the Tool tab;
-/// and saved, a machine keeps no number for a tool the job no longer uses.
+/// the machine and shown in its NC program; two tools typed one number are a
+/// clash; and saved, a machine keeps no number for a tool the job no longer
+/// uses.
 #[test]
 fn a_machines_tool_numbers_name_files_and_are_undone() {
     let (mut doc, _) = quick_example();
@@ -228,17 +228,17 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
     );
     doc.redo();
 
-    doc.job.tools.get_mut("finish-6-ball").unwrap().number = 1;
-    assert_eq!(doc.number_clash("rough-6-flat"), None, "numbered apart");
-    numbers(&mut doc).clear();
+    assert_eq!(doc.number_clash(&machine, "rough-6-flat"), None);
+    numbers(&mut doc).insert("rough-6-flat".into(), 12);
     assert_eq!(
-        doc.number_clash("rough-6-flat").as_deref(),
-        Some("finish-6-ball")
+        doc.number_clash(&machine, "rough-6-flat"),
+        Some(("finish-6-ball".into(), 12))
     );
+    assert!(doc.job.validate().is_err(), "and the job is refused");
+    numbers(&mut doc).clear();
 
     let dir = std::env::temp_dir().join(format!("camcraft-doc-numbers-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    doc.job.tools.get_mut("finish-6-ball").unwrap().number = 2;
     numbers(&mut doc).insert("finish-6-ball".into(), 12);
     doc.job.setups[0].operations.pop();
     doc.save_to(&dir.join("job.camcraft")).unwrap();
@@ -247,6 +247,8 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
         saved.machines[&machine].tool_numbers.is_empty(),
         "the finish is gone"
     );
+    let given = &saved.machines[&machine].given_numbers;
+    assert_eq!(given.keys().collect::<Vec<_>>(), ["rough-6-flat"]);
     saved.validate().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }

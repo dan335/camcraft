@@ -241,10 +241,12 @@ pub(super) fn show(
 
     let tool_name = op.tool.clone();
     let spec = doc.job.tool_for(op);
+    let on = doc.shown_machine_of(setup);
     let tool_trouble = spec.is_none()
         || tool_name
-            .as_ref()
-            .is_some_and(|t| doc.number_clash(t).is_some());
+            .as_deref()
+            .zip(on.as_deref())
+            .is_some_and(|(t, m)| doc.number_clash(m, t).is_some());
     let diameter = spec.map(|t| t.diameter);
     // Which way the spindle turns, clockwise before a tool is chosen.
     let spindle = spec.map(|t| t.spindle).unwrap_or_default();

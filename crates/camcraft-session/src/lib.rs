@@ -74,6 +74,7 @@ pub mod store;
 #[cfg(test)]
 mod test_support;
 pub mod timing;
+mod tool_table;
 mod workholding;
 
 pub use camcraft_import::step::StepBody;
@@ -91,12 +92,12 @@ pub use model::{
     units_of,
 };
 pub use post::{
-    InTheWay, Listed, Listing, Made, Naming, NotOurs, Posted, Posting, ProfileRead, Program,
-    Written, Wrote, builtin_posts, changes_tools, expected_in_the_way, is_builtin_post, listing,
-    load_profile, operation_program_name, output_folder, output_profile, plan_posting,
+    InTheWay, Listed, Listing, Made, Naming, NotOurs, Numbered, Posted, Posting, ProfileRead,
+    Program, Written, Wrote, builtin_posts, changes_tools, expected_in_the_way, is_builtin_post,
+    listing, load_profile, operation_program_name, output_folder, output_profile, plan_posting,
     plan_posting_with, program, program_extension, program_name, program_names, program_spec,
     program_traced, setup_post, setup_program, setup_program_name, setup_program_traced,
-    tool_program_name, work_zero, work_zero_at, write_posting,
+    tool_program_name, uses_tool_numbers, work_zero, work_zero_at, write_posting,
 };
 pub use resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
 pub use run::{
@@ -105,3 +106,4 @@ pub use run::{
     run_setups, start_machine,
 };
 pub use store::{SetupStore, Store};
+pub use tool_table::check_programs;

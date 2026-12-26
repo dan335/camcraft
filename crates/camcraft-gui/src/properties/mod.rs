@@ -83,9 +83,6 @@ pub enum PropAction {
     ShowMachine(String),
     /// Open the tool library on the job's tool `name`.
     ShowTool(String),
-    /// Give the job's tool `name` a number no other tool of the job has:
-    /// in the tool library, where it follows a tool there.
-    Renumber(String),
     /// Fill `slot` by picking in the view.
     Arm(Slot),
     /// Stop picking.
@@ -708,6 +705,13 @@ fn job(
 
     ui.add_space(theme::SPACE_4);
     let used = doc.used_tools();
+    // Each under its number on the machine the setup in hand is for.
+    let machine = doc
+        .active
+        .as_deref()
+        .or_else(|| doc.job.setups.first().map(|s| s.name.as_str()))
+        .and_then(|s| doc.shown_machine_of(s));
+    let numbers = doc.job.tool_numbers_on(machine.as_deref());
     widgets::card(
         ui,
         Some("Tools in this job"),
@@ -724,7 +728,11 @@ fn job(
                 .spacing([theme::SPACE_3, theme::ROW_GAP])
                 .show(ui, |ui| {
                     for (name, t) in &doc.job.tools {
-                        widgets::tag(ui, &format!("T{}", t.number));
+                        match numbers.get(name.as_str()) {
+                            Some(n) => widgets::tag(ui, &format!("T{}", n.number))
+                                .on_hover_text(number_said(machine.as_deref())),
+                            None => ui.label(""),
+                        };
                         ui.label(name);
                         ui.label(
                             widgets::mono(
@@ -1549,4 +1557,13 @@ mod tests {
         assert_eq!(groups(&h), 1);
         assert_eq!(h.state().1, None);
     }
+}
+
+/// What a tool's T number, shown beside it, is: its number on machine
+/// `machine`, where there is one.
+pub(super) fn number_said(machine: Option<&str>) -> String {
+    machine.map_or_else(
+        || "its tool number".into(),
+        |m| format!("its tool number on {m}"),
+    )
 }

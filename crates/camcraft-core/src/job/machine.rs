@@ -26,7 +26,9 @@ use serde::{Deserialize, Serialize};
 
 use super::entries::Range;
 use super::limits::machine as limits;
-use super::{Coolant, HolderSegment, is_default};
+use super::limits::output::TOOL_NUMBER;
+use super::tool_numbers::by_number;
+use super::{Coolant, HolderSegment, TableTool, is_default};
 
 /// A machine a setup is cut on.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -101,14 +103,33 @@ pub struct Machine {
     /// play should: climbing pulls the table into the cutter by the play.
     #[serde(default, skip_serializing_if = "is_default")]
     pub rough_conventional: bool,
-    /// The number a tool of the job, by its name, has on this machine, where
-    /// its changer keeps the cutter under another than the tool's own: a
-    /// tool not listed has its own number here too. Read only through
-    /// [`super::Job::tool_number_on`], by what posts a program. It numbers
-    /// the job's tools, so it is the job's alone: following the machine
-    /// library keeps it as the job has it. It moves no cut.
+    /// Its tool table: the cutter it holds under each number, one a number,
+    /// as its changer is loaded or its control lists them ([decision 0132]).
+    /// The machine's own, set in the machine library and followed from there
+    /// as the rest of it is; empty where the person keeps none, and then it
+    /// is not in use. Read through [`super::Job::tool_numbers_on`]. It moves
+    /// no cut.
+    ///
+    /// [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        with = "by_number"
+    )]
+    pub tool_table: BTreeMap<u32, TableTool>,
+    /// The number typed in this job for a tool of the job, by its name, over
+    /// the tool table's. It numbers the job's tools, so it is the job's
+    /// alone: following the machine library keeps it as the job has it, and
+    /// no library machine has any. It moves no cut.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tool_numbers: BTreeMap<String, u32>,
+    /// The number each tool of the job that is neither typed one nor in the
+    /// tool table was given, by its name, kept so that it does not change
+    /// ([`super::Job::keep_tool_numbers`]). The job's alone, as
+    /// [`Machine::tool_numbers`] is, and apart from it, so that a tool loaded
+    /// on the machine later takes the table's number. It moves no cut.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub given_numbers: BTreeMap<String, u32>,
 }
 
 /// The post processor a machine that does not say is written with.
@@ -141,7 +162,9 @@ impl Default for Machine {
             reverses: None,
             coolant: None,
             rough_conventional: false,
+            tool_table: BTreeMap::new(),
             tool_numbers: BTreeMap::new(),
+            given_numbers: BTreeMap::new(),
         }
     }
 }
@@ -172,7 +195,9 @@ impl Machine {
         Self {
             id: None,
             post: default_post(),
+            tool_table: BTreeMap::new(),
             tool_numbers: BTreeMap::new(),
+            given_numbers: BTreeMap::new(),
             ..self.clone()
         }
     }
@@ -221,7 +246,9 @@ impl Machine {
             reverses,
             coolant,
             rough_conventional,
+            tool_table: _,
             tool_numbers: _,
+            given_numbers: _,
         } = self;
         *description == other.description
             && *spindle == other.spindle
@@ -314,6 +341,13 @@ impl Machine {
         if let Some(fault) = self.spindle_fault() {
             return Some(MachineFault::Spindle(fault));
         }
+        if self
+            .tool_table
+            .keys()
+            .any(|n| !TOOL_NUMBER.holds(f64::from(*n)))
+        {
+            return Some(MachineFault::ToolZero);
+        }
         self.motion
             .as_ref()
             .and_then(Motion::fault)
@@ -386,6 +420,8 @@ pub enum MachineFault {
     FastestFeed,
     /// A figure of its spindle.
     Spindle(SpindleFault),
+    /// Its tool table has a tool under the number nought.
+    ToolZero,
     /// A figure of how it moves.
     Motion(MotionFault),
 }
@@ -399,6 +435,10 @@ impl std::fmt::Display for MachineFault {
             ),
             Self::FastestFeed => write!(f, "its fastest feed must be above zero"),
             Self::Spindle(fault) => fault.fmt(f),
+            Self::ToolZero => write!(
+                f,
+                "its tool table has a tool as T0: tool numbers start at 1, T0 is no tool"
+            ),
             Self::Motion(fault) => fault.fmt(f),
         }
     }

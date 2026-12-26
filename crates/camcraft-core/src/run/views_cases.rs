@@ -58,18 +58,16 @@ pub(super) const STRATEGIES: [&str; 27] = [
 /// with a ball in parallel passes; traverses 6 mm over the stock. Its model is
 /// called `dome`. camcraft-core's own test job.
 const JOB: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.rough]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [tools.finish]
 kind = "ball"
 diameter = 4.0
-number = 2
 
 [[model]]
 name = "dome"
@@ -111,18 +109,16 @@ heights = { clearance = { ref = "stock-top", offset = 6.0 } }
 /// The bowl grain finished with a 4 mm ball, its stock's grain along Y; a
 /// 6 mm flat beside it.
 const BOWL_JOB: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.ball]
 kind = "ball"
 diameter = 4.0
-number = 1
 
 [tools.rough]
 kind = "flat"
 diameter = 6.0
-number = 2
 
 [[model]]
 name = "bowl"
@@ -406,13 +402,12 @@ fn picks_at(body: &Body, faces: &[[f64; 3]], edges: &[[f64; 3]]) -> Selection {
 }
 
 /// A 90° V-bit 6 mm across, its flutes `flutes` long.
-fn v_bit(number: u32, flutes: Option<f64>) -> ToolSpec {
+fn v_bit(flutes: Option<f64>) -> ToolSpec {
     let job: Job = toml::from_str(JOB).unwrap();
     ToolSpec {
         kind: ToolKind::Cone,
         diameter: 6.0,
         angle: Some(90.0),
-        number,
         flute_length: flutes,
         ..job.tools["rough"].clone()
     }
@@ -548,11 +543,11 @@ pub(super) fn case(strategy: &str) -> (On, Job) {
         ..job.tools["rough"].clone()
     };
     job.tools.insert("small".into(), small);
-    job.tools.insert("vee".into(), v_bit(1, Some(10.0)));
-    job.tools.insert("vbit".into(), v_bit(3, None));
+    job.tools.insert("vee".into(), v_bit(Some(10.0)));
+    job.tools.insert("vbit".into(), v_bit(None));
     job.tools.insert(
         "drill".into(),
-        toml::from_str::<ToolSpec>("kind = \"drill\"\ndiameter = 8.0\nnumber = 3\n").unwrap(),
+        toml::from_str::<ToolSpec>("kind = \"drill\"\ndiameter = 8.0\n").unwrap(),
     );
     job.tools.insert(
         "mill".into(),
@@ -560,7 +555,6 @@ pub(super) fn case(strategy: &str) -> (On, Job) {
             kind: ToolKind::ThreadMill,
             diameter: 5.0,
             pitch: Some(1.0),
-            number: 4,
             flute_length: Some(1.0),
             shoulder_length: Some(8.0),
             shank_diameter: Some(6.0),

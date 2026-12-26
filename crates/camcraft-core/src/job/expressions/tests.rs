@@ -8,8 +8,7 @@ use crate::job::{
 };
 
 pub(super) fn tool() -> ToolSpec {
-    toml::from_str("kind = \"flat\"\ndiameter = 6.0\nnumber = 1\nrpm = 18000\nflute_length = 20.0")
-        .unwrap()
+    toml::from_str("kind = \"flat\"\ndiameter = 6.0\nrpm = 18000\nflute_length = 20.0").unwrap()
 }
 
 /// An expression is worked out into its setting, reading the tool, and
@@ -618,7 +617,7 @@ fn a_job_with_variables_round_trips() {
 /// A tool of `kind` and `more`, 6.35 across.
 fn a_tool(kind: &str, more: &str) -> ToolSpec {
     toml::from_str(&format!(
-        "kind = \"{kind}\"\ndiameter = 6.35\nnumber = 1\nrpm = 18000\n{more}"
+        "kind = \"{kind}\"\ndiameter = 6.35\nrpm = 18000\n{more}"
     ))
     .unwrap()
 }

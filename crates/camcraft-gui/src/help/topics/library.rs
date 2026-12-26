@@ -63,8 +63,6 @@ topics! {
         Figure::ToolDim(ToolDim::Holder);
     TOOL_SPINDLE: "Spindle",
         "The spindle speed for this tool. Operations use it unless their preset sets another.";
-    NUMBER: "Tool number",
-        "The T number the program uses to call this tool. Each tool in a job needs a different number.";
     SPINDLE_TURNS: "Spindle turns",
         "Which way the spindle turns. Almost every cutter turns clockwise (M3). A left-hand cutter turns counter-clockwise (M4).";
     COOLANT: "Coolant",

@@ -16,8 +16,8 @@ use camcraft_session::{
 
 use crate::args::JobArgs;
 use crate::{
-    Fallible, check_gate, explain, log_measures, log_notes, log_run, operation_named,
-    read_job_saying, report_checks, report_program, setup_named,
+    Fallible, check_gate, check_programs, explain, log_measures, log_notes, log_run,
+    operation_named, read_job_saying, report_checks, report_program, setup_named,
 };
 
 /// Run the setups of the job `args` name, check each, and write its NC
@@ -164,7 +164,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         }
         machines
     };
-    let runs: Vec<SetupRun> = run_setups(
+    let mut runs: Vec<SetupRun> = run_setups(
         &job,
         &chosen,
         &machines,
@@ -173,6 +173,7 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         &mut Store::default(),
         &mut log_run,
     )?;
+    check_programs(&job, &job_dir, args.profile.as_deref(), &mut runs);
 
     for ((i, machine), ran) in &runs {
         let name = job.setups.get(*i).map_or("setup", |s| s.name.as_str());

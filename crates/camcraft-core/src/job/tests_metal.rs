@@ -11,7 +11,6 @@ tolerance = 0.05
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [[model]]
 name = "part"

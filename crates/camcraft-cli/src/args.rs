@@ -312,7 +312,7 @@ pub struct PostArgs {
     #[arg(long, default_value_t = 54)]
     pub wcs: u8,
 
-    /// Tool number, from 1: T0 is no tool on most controllers.
+    /// The tool's number on the machine, from 1: T0 is no tool on most controllers.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..))]
     pub tool_number: u32,
 

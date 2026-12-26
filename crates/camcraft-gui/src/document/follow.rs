@@ -31,9 +31,13 @@ impl Document {
     pub fn follow_libraries(&mut self, libs: &Libraries<'_>) {
         let followed = follow::follow(&mut self.job, libs);
         if !followed.is_empty() {
-            follow::follow(&mut self.checkpoint, libs);
-            for step in self.history.steps_mut() {
-                follow::follow(&mut step.job, libs);
+            // A tool now in a machine's tool table has no number given it.
+            self.job.keep_tool_numbers();
+            let checkpoint = std::iter::once(&mut self.checkpoint);
+            let steps = self.history.steps_mut().map(|step| &mut step.job);
+            for job in checkpoint.chain(steps) {
+                follow::follow(job, libs);
+                job.keep_tool_numbers();
             }
             for f in &followed {
                 self.note(Level::Info, f.line());

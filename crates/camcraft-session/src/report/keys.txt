@@ -347,6 +347,7 @@ setups[].operations[].tool.diameter_mm
 setups[].operations[].tool.kind
 setups[].operations[].tool.name
 setups[].operations[].tool.number
+setups[].operations[].tool.number_from
 setups[].operations[].tool.rpm
 setups[].operations[].warnings
 setups[].passed

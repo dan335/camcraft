@@ -17,18 +17,16 @@ use crate::setup::pins::{LEAST_APART, PIN_CLEARANCE, PIN_WALL};
 /// From the top: faced, and the hole cut through. Turned over about X and
 /// located on 6 mm pins: faced again.
 const PINNED: &str = r#"
-version = 6
+version = 7
 tolerance = 0.05
 
 [tools.flat-6]
 kind = "flat"
 diameter = 6.0
-number = 1
 
 [tools.flat-4]
 kind = "flat"
 diameter = 4.0
-number = 2
 
 [[model]]
 name = "plate"

@@ -36,7 +36,6 @@ tolerance = 0.05
 [tools.rough-6-flat]
 kind = "flat"
 diameter = 6.35
-number = 1
 [[model]]
 name = "lego"
 path = "fixtures/step/lego_4x2_01.step"

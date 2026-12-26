@@ -11,13 +11,11 @@ tolerance = 0.02
 [tools.ball]
 kind = "ball"
 diameter = 4.0
-number = 1
 
 [tools.vee]
 kind = "cone"
 diameter = 6.0
 angle = 90.0
-number = 2
 
 [[model]]
 name = "part"

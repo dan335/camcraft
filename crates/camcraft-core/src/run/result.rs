@@ -262,8 +262,6 @@ pub struct OperationResult {
     /// The machinable path: shared, by what draws it, replays it and rests
     /// against it, rather than copied.
     pub path: Arc<Toolpath>,
-    /// Tool number, for the post.
-    pub tool_number: u32,
     /// Spindle speed.
     pub rpm: u32,
     /// Tool description.

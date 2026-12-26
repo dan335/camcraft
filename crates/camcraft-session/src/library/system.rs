@@ -303,7 +303,7 @@ const fn surfacing(
     }
 }
 
-/// The bits, in tool-number order.
+/// The router bits.
 #[rustfmt::skip]
 const BITS: [Bit; 23] = [
     flat("1/16 upcut", 0.0625, 2, 0.25, 0.1875, 1.5, Size::Tiny, UPCUT,
@@ -347,7 +347,6 @@ const BITS: [Bit; 23] = [
         "1\" spoilboard surfacing bit, 1/4\" shank"),
     surfacing("2-inch surfacing", 2.0, 0.5, 0.375, 2.5,
         "2\" spoilboard surfacing bit, 1/2\" shank"),
-    // Added after the first twenty, so their numbers stay as they were.
     flat("3/8 upcut", 0.375, 2, 0.375, 1.0, 3.0, Size::Quarter, UPCUT,
         "3/8\" up-cut spiral, 2 flute, 3/8\" shank: roughing deeper parts"),
     flat("3/8 downcut", 0.375, 2, 0.375, 1.0, 3.0, Size::Quarter, &WOOD,
@@ -356,21 +355,19 @@ const BITS: [Bit; 23] = [
         "3/8\" ball nose, 2 flute, 3/8\" shank: 3D finishing of larger, deeper parts"),
 ];
 
-/// The System library: its folders of bits, numbered T1 to T23, and of
-/// metal tools after them.
+/// The System library: its folders of router bits and of metal tools.
 pub fn system_library() -> Folder {
     let mut library = Folder::default();
-    for (number, bit) in (1..).zip(&BITS) {
+    for bit in &BITS {
         library
             .folders
             .entry(bit.folder.to_string())
             .or_default()
             .tools
-            .insert(bit.name.to_string(), tool(bit, number));
+            .insert(bit.name.to_string(), tool(bit));
     }
-    let after = u32::try_from(BITS.len()).unwrap_or(u32::MAX);
-    for (number, metal) in (after + 1..).zip(metal_tools()) {
-        let tool = metal.spec(number);
+    for metal in metal_tools() {
+        let tool = metal.spec();
         library
             .folders
             .entry(metal.folder.to_string())
@@ -515,7 +512,7 @@ const SPOT_DRILLS: [(f64, f64, f64, f64, ToolMaterial, &str); 8] = [
     (6.35, 90.0, 17.0, 70.1, ToolMaterial::Carbide, "1/4 in"),
 ];
 
-/// The System library's tools for metal, in the order they are numbered.
+/// The System library's tools for metal.
 fn metal_tools() -> Vec<MetalTool> {
     let mut out = Vec::new();
     for (d, flute, overall, shank, size) in METRIC_MILLS.into_iter().chain(INCH_MILLS) {
@@ -643,7 +640,7 @@ fn metal_tools() -> Vec<MetalTool> {
 }
 
 impl MetalTool {
-    fn spec(&self, number: u32) -> ToolSpec {
+    fn spec(&self) -> ToolSpec {
         // Its speed as it starts, before a job works one out: the least any
         // source gives its material in mild steel, the most cautious; a
         // drill's, a drill's.
@@ -665,7 +662,6 @@ impl MetalTool {
             diameter: self.diameter,
             corner: self.corner,
             angle: self.angle,
-            number,
             rpm,
             comment: self.comment.clone(),
             flutes: Some(self.flutes),
@@ -680,7 +676,7 @@ impl MetalTool {
     }
 }
 
-fn tool(bit: &Bit, number: u32) -> ToolSpec {
+fn tool(bit: &Bit) -> ToolSpec {
     let d = bit.diameter * MM_PER_INCH;
     // A cone's flutes run the length of the cone.
     let flute_length = match bit.angle {
@@ -693,7 +689,6 @@ fn tool(bit: &Bit, number: u32) -> ToolSpec {
         diameter: d,
         angle: bit.angle,
         tip_diameter: bit.tip * MM_PER_INCH,
-        number,
         rpm: bit.rpm,
         comment: bit.comment.into(),
         flutes: Some(bit.flutes),
@@ -746,7 +741,6 @@ fn inches(v: f64) -> String {
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9 * a.abs().max(b.abs()).max(1.0)
@@ -839,27 +833,12 @@ mod tests {
         }
     }
 
-    /// The twenty-three router bits keep their numbers, T1 to T23, and the
-    /// seventy-one metal tools come after them: 39 end mills, 7 bull nose,
-    /// 13 drills and 4 chamfer mills as before, T24 to T86, and 8 spot
-    /// drills, T87 to T94.
+    /// Twenty-three router bits and seventy-one metal tools: 39 end mills, 7
+    /// bull nose, 13 drills, 4 chamfer mills and 8 spot drills.
     #[test]
-    fn twenty_three_bits_numbered_once_each() {
+    fn twenty_three_bits_and_seventy_one_metal_tools() {
         let lib = system_library();
-        let numbers: BTreeSet<u32> = lib.walk().iter().map(|(_, _, t)| t.number).collect();
         assert_eq!(lib.count(), 23 + 71);
-        assert_eq!(numbers, (1..=94).collect());
-        for (folder, name, number) in [
-            (END_MILLS, "1/16 upcut", 1),
-            (SURFACING, "2-inch surfacing", 20),
-            (BALL, "3/8 ball", 23),
-            (METAL_END_MILLS, "3 mm 2-flute end mill", 24),
-            (METAL_CHAMFER, "1/2 in 90° chamfer mill", 86),
-            (METAL_SPOT_DRILLS, "6 mm 90° HSS spot drill", 87),
-            (METAL_SPOT_DRILLS, "1/4 in 90° carbide spot drill", 94),
-        ] {
-            assert_eq!(bit(&lib, folder, name).number, number, "{name}");
-        }
         assert_eq!(
             lib.folders.keys().collect::<Vec<_>>(),
             [
@@ -1044,17 +1023,16 @@ mod tests {
     }
 
     /// The 3/8" bits sit on 3/8" shanks, turn at 16,000 rev/min as the other
-    /// bits on shanks over 1/4" do, and come after the first twenty.
+    /// bits on shanks over 1/4" do.
     #[test]
     fn the_three_eighths_bits() {
         let lib = system_library();
-        for (folder, name, number) in [
-            (END_MILLS, "3/8 upcut", 21),
-            (END_MILLS, "3/8 downcut", 22),
-            (BALL, "3/8 ball", 23),
+        for (folder, name) in [
+            (END_MILLS, "3/8 upcut"),
+            (END_MILLS, "3/8 downcut"),
+            (BALL, "3/8 ball"),
         ] {
             let tool = bit(&lib, folder, name);
-            assert_eq!(tool.number, number, "{name}");
             assert!(close(tool.diameter, 9.525), "{name}");
             assert!(close(tool.shank_diameter.unwrap(), 9.525), "{name}");
             assert_eq!(tool.rpm, 16000, "{name}");

@@ -427,8 +427,9 @@ pub fn compare(
 
     // Posted as the first NC program that writes it on the machine it ran for.
     let (profile, wcs) = setup_post(job, setup, ran.machine.as_deref(), job_dir)?;
+    let numbered = ran.numbered(job, s);
     let (text, _) = program(
-        made,
+        numbered.get(index).ok_or_else(missing)?,
         wcs,
         &crate::post::work_zero(job, s, ran),
         &profile,

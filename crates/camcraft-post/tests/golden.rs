@@ -166,38 +166,38 @@ fn drilling_cycles_are_stable() {
 const REVISIONS: &[(&str, u32, &str)] = &[
     (
         "masso",
-        2,
-        "90467d26c6d252b38377306e7102c36b02535787f4b49ef673c3d0702d73fc68",
+        3,
+        "0bec8df53c9f7b3a1caa661acf882cfebeb357ae1780e761aa0e0baf5d8b6976",
     ),
     (
         "masso-inch",
-        3,
-        "71a2f1a693bf61e8b5ad1e7213bcf0dd48755ca9780dc5ba44d36cd872aaaa98",
+        4,
+        "8f883c8e397198070f9c1a05091b160cf5fa616fdbb70a2645730549bfaf0f74",
     ),
     (
         "grbl",
-        2,
-        "2c801e207e6a884a2e0669b4bb42eeacc1d0a5e598a7eef61afad6cd389a01a4",
+        3,
+        "a4b71875811a625af0766a068acdb54e18cf53d69fe20d37d8365f2838b0432e",
     ),
     (
         "centroid-avid",
-        2,
-        "1d000e436c62f6a3f6d3250ce8399b35d9b2c25b906a838a3380bc8971d2d02f",
+        3,
+        "45cf7843e0c0dd3572fe4eb97f62b1a5f00b16e3a6fc2c09ae7097ebccc63d60",
     ),
     (
         "centroid-avid-inch",
-        3,
-        "875b62e5d8a7eac24591e4b192d534f390aab834853d5a2901af48db0ecb4133",
+        4,
+        "ebbb322e213f15a7f59927ccfb85b595ac6ded124b00a96dcf7fc8f593189553",
     ),
     (
         "cutcontrol",
-        2,
-        "8003cd7c4e3bcb283efd47f0c6e4ec06625e6bc3b3a92036bab74a1418a83e23",
+        3,
+        "4be06a18d9e3b0708cd487f8cd62fa45d048fa9c1bbe7c5fabc4e9540cf420ba",
     ),
     (
         "cutcontrol-inch",
-        3,
-        "fecb8d8e953e89f7d402a2b8ceb33e6e5b67e3bcbeed11494e0b126b62cce93c",
+        4,
+        "1756063987e8f540394e23dd139d9dd28c141def86a31111e3ab1ac363f44cc5",
     ),
 ];
 
