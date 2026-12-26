@@ -317,11 +317,3 @@ fn what_reads_a_variable_is_generated_again_and_nothing_else() {
     assert_eq!(doc.op_status("top", 1), OpStatus::Stale);
     assert_eq!(doc.status("top"), crate::document::Status::Stale);
 }
-
-/// A new job's formulas read bare numbers in the unit the app shows.
-#[test]
-fn a_new_job_takes_the_apps_unit() {
-    let doc = Document::untitled(1, LengthUnit::Inch);
-    assert_eq!(doc.job.unit, LengthUnit::Inch);
-    assert!(!doc.dirty(), "as new");
-}

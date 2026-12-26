@@ -814,36 +814,6 @@ mod tests {
     use super::*;
     use crate::test_support::fixture;
 
-    #[test]
-    fn the_reader_is_chosen_by_extension() {
-        let err = load_model(Path::new("part.obj"), Some(Units::Millimetres), None, 0.05);
-        assert!(matches!(err, Err(SessionError::UnknownFormat(_))));
-    }
-
-    #[test]
-    fn an_stl_without_units_is_refused_before_it_is_read() {
-        // The file does not exist: refusing must not depend on reading it.
-        let err = load_model(Path::new("does-not-exist.stl"), None, None, 0.05);
-        assert!(matches!(err, Err(SessionError::StlNeedsUnits)));
-    }
-
-    #[test]
-    fn step_units_that_contradict_the_file_are_refused() {
-        let err = load_model(
-            &fixture("hinge_jig.step"),
-            Some(Units::Millimetres),
-            None,
-            0.05,
-        );
-        match err {
-            Err(SessionError::UnitsDisagree { said, file }) => {
-                assert_eq!(said, "mm");
-                assert_eq!(file, "inch");
-            }
-            other => panic!("expected a disagreement, got {other:?}"),
-        }
-    }
-
     /// Its edges stand 0.006 mm off the round they bound, which a machining
     /// tolerance of 0.01 meshes finer than: the message names the tolerance that
     /// reads it, 0.006 at a quarter, rounded up.

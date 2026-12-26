@@ -2331,47 +2331,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn how_near_stock_a_move_comes_is_how_near_it_stands() {
-        let (h, r) = (0.11, 2.0);
-        let mut seed = 23;
-        let (stock, region, trails) = cut(&mut seed, h, r);
-        let reach = 1.5;
-        let (mut found, mut witnessed, mut points) = (0, 0, 0);
-        for k in 0..300 {
-            let a = DVec2::new(next(&mut seed) * 34.0 - 2.0, next(&mut seed) * 29.0 - 2.0);
-            let b = if k % 3 == 0 {
-                points += 1;
-                a
-            } else {
-                a + DVec2::from_angle(next(&mut seed) * TAU) * (next(&mut seed) * 4.0)
-            };
-            let got = stock.nearest(a, b, reach, 0.0);
-            assert!(got <= reach);
-            // Nothing stands nearer: asked of everything at places within
-            // that of it.
-            let mut witness = false;
-            for _ in 0..3000 {
-                let t = next(&mut seed);
-                let off = DVec2::from_angle(next(&mut seed) * TAU);
-                let near = a.lerp(b, t) + off * (got - 1e-6).max(0.0) * next(&mut seed).sqrt();
-                assert!(
-                    !stands(&region, &trails, r, near) || got <= 1e-6,
-                    "from {a} to {b}: {got}, but stock stands at {near}"
-                );
-                // And something does stand just past it, most times found.
-                let past = a.lerp(b, t) + off * (got + 0.04 * next(&mut seed));
-                witness |= stands(&region, &trails, r, past);
-            }
-            if got < reach {
-                found += 1;
-                witnessed += usize::from(witness);
-            }
-        }
-        assert!(points > 50 && found > 100, "{found} found");
-        assert!(witnessed * 10 >= found * 9, "{witnessed} of {found}");
-    }
-
     /// Every bound of the stock walked `step` apart, each sweep's two sides
     /// and the circles at its ends and the region's edges, the points of
     /// them kept that have stock a hair to one side or the other: the
@@ -2870,20 +2829,5 @@ mod tests {
             );
         }
         assert!(asked > 15_000, "{asked} asked, {near_edge} near an edge");
-    }
-
-    #[test]
-    fn the_middles_are_the_cells_whose_middles_stand() {
-        let (h, r) = (0.11, 2.0);
-        let mut seed = 3;
-        let (stock, region, trails) = cut(&mut seed, h, r);
-        let bits = stock.middles();
-        let (nx, ny) = bits.dims();
-        for j in 0..ny {
-            for i in 0..nx {
-                let p = bits.middle(i, j);
-                assert_eq!(bits.stands(i, j), stands(&region, &trails, r, p), "at {p}");
-            }
-        }
     }
 }

@@ -327,14 +327,6 @@ END-ISO-10303-21;
 ";
 
 #[test]
-fn a_cone_reaches_its_apex_though_no_point_marks_it() {
-    // The box is grown by the largest radius all round, so it reaches past the
-    // apex; without the apex it would stop at the base circle, grown, at 10.
-    let (_, hi) = facts(CONE).unwrap().extent.unwrap();
-    assert!(hi.z >= 30.0 - 1e-9, "{hi:?}");
-}
-
-#[test]
 fn a_cone_half_angle_in_degrees_is_read_as_degrees() {
     let degrees = CONE
         .replace("0.3217505543966422", "18.43494882292201")

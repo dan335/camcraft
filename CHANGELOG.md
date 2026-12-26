@@ -32,6 +32,12 @@ go first. The JSON report says of an operation whose toolpaths were kept
 and whose passes were worked out again that it was `replanned`, and of one
 whose passes were kept that it was `relinked`. No program changes.
 
+**Checking a job takes less time.** The check that the tool stays out of the
+model, and out of the stock an operation is to leave, now spreads the moves
+that do go in over the processor's cores, where a run of them used to wait
+for one. Reading how the tool meets the grain, which an operation that uses
+the grain direction does, is quicker too. No program changes.
+
 **The 3D Spiral works out many times faster.** On a 380 mm bowl with a
 6 mm ball at a 0.6 mm stepover it took over twelve minutes to work out and
 now takes about 15 seconds, in less memory. The surface the spiral is

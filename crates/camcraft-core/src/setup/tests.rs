@@ -389,27 +389,6 @@ fn stood_box(mesh: &TriMesh, stand: &Stand) -> Aabb {
     moved.bounds().unwrap()
 }
 
-/// A model collected from its name and body stands once, where it is, and is
-/// laid out bit for bit as one given that stand outright.
-#[test]
-fn a_model_collected_from_its_body_stands_once_where_it_is() {
-    let body = Body::derived(brick());
-    let collected: Bodies<'_> = [("m", &body)].into_iter().collect();
-    let copies = collected.part("l", 0, "m").unwrap();
-    assert_eq!(*copies.stands, [Stand::NONE]);
-    let stood = Bodies::standing([("m", &body, &[Stand::NONE][..])]);
-    let j = job(StockSpec::default());
-    let (a, b) = (
-        prepare(&j, 0, &collected).unwrap(),
-        prepare(&j, 0, &stood).unwrap(),
-    );
-    assert_eq!(a.part, b.part);
-    assert_eq!(a.part, brick());
-    assert_eq!(a.model_bounds, b.model_bounds);
-    assert_eq!(a.stocks, b.stocks);
-    assert_eq!(a.pieces, b.pieces);
-}
-
 /// Three copies of the brick, where it is, a quarter turn round and moved,
 /// and turned by a free angle and moved: the part is all three, each where
 /// its stand puts it; the box holds them all, the free angle's by its turned

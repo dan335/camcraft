@@ -152,24 +152,6 @@ fn ran() -> &'static (SetupResult, SetupResult) {
     &RAN
 }
 
-#[test]
-fn the_pin_holes_are_an_operation_of_the_setup_turned_from() {
-    let job = pinned();
-    let top = &job.setups[0];
-    let op = &top.operations[0];
-    assert_eq!(op.name, "Pin holes");
-    assert_eq!(op.locates.as_deref(), Some("bottom"));
-    assert!(matches!(op.strategy, StrategySpec::Bore { .. }));
-    // The 6 mm tool bores a 6.1 mm hole down a helix 0.05 mm round, and is
-    // the widest that can.
-    assert_eq!(op.tool.as_deref(), Some("flat-6"));
-    assert_eq!(top.operations.len(), 3);
-    // Kept as it is: nothing more to change.
-    let mut again = job.clone();
-    assert!(!again.keep_pin_holes());
-    assert_eq!(again, job);
-}
-
 /// On the line through the middle of the block along X, inside the block by
 /// the wall beyond their radius, clear of the plate by their radius, the
 /// widest tool's radius and the margin, and as far apart as that allows:

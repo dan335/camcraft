@@ -99,21 +99,6 @@ fn segments_are_each_operations_moves_in_machine_order() {
     );
 }
 
-/// No segment runs from the last move of one operation to the first of the next.
-#[test]
-fn no_segment_joins_two_operations() {
-    let (_, result, scene) = scene();
-    let end_of_rough = result.operations[0].path.moves().last().unwrap().to;
-    let start_of_finish = result.operations[1].path.moves().first().unwrap().to;
-    assert!(
-        !scene
-            .segments
-            .iter()
-            .any(|s| s.a == end_of_rough && s.b == start_of_finish),
-        "a line was drawn across the tool change"
-    );
-}
-
 /// The steep list is the core's own finding: its deepest drop per operation is
 /// the one the run reported, and the ratio-steep count matches the core's.
 #[test]

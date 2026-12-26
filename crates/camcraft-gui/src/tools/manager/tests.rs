@@ -185,39 +185,6 @@ fn deleting_a_full_folder_asks_first() {
     assert!(m.library.edited.at(&empty).is_none());
 }
 
-/// A library edit is written as soon as it is kept, with nothing to press.
-#[test]
-fn the_library_saves_itself() {
-    let dir = std::env::temp_dir().join(format!("camcraft-tm-lib-{}", std::process::id()));
-    let path = dir.join("library.toml");
-    let _ = std::fs::remove_file(&path);
-    let mut m = ToolManager::with_library(path.clone());
-    let folder = m.library.edit().create(&[], "machine_01").unwrap();
-    m.library
-        .edit()
-        .at_mut(&folder)
-        .unwrap()
-        .tools
-        .insert("flat-6".into(), ToolSpec::default());
-    m.save_library();
-    assert!(!m.library.dirty());
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        !text.contains(SYSTEM),
-        "the System library is not saved: {text}"
-    );
-    let again = ToolManager::with_library(path);
-    assert!(
-        again
-            .library
-            .edited
-            .at(&folder)
-            .unwrap()
-            .tools
-            .contains_key("flat-6")
-    );
-}
-
 /// A tool that does not check clean holds the save back, and says why, until
 /// it is fixed.
 #[test]

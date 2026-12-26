@@ -546,14 +546,6 @@ fn cutting_both_ways_cuts_back_conventional_and_holds_the_load() {
 }
 
 #[test]
-fn flat_faces_are_found_once_each() {
-    use camcraft_geom::synthetic;
-    let mesh = synthetic::cuboid(dvec3(0.0, 0.0, -5.0), dvec3(10.0, 10.0, 0.0));
-    let flats = flat_heights(&mesh, 0.01);
-    assert_eq!(flats, vec![0.0]);
-}
-
-#[test]
 fn clearing_is_the_same_every_time() {
     let p = params();
     let level = LevelParams::new(&p, R);

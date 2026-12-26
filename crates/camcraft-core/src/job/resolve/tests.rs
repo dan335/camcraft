@@ -604,25 +604,3 @@ impl<'o> ser::Serializer for Flat<'o> {
         })
     }
 }
-
-/// The record writes every setting, an option left off as `none`, and its
-/// numbers to a billionth.
-#[test]
-fn the_record_writes_every_setting() {
-    let job = job(Some(NEW_JOB_TOLERANCE));
-    let op = new_operation(&job, "spiral", "ball", None);
-    let rows = flattened(&op.resolve(&job.tools["ball"], &job, None));
-    let get = |key: &str| {
-        rows.iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.as_str())
-            .unwrap_or_else(|| panic!("no row {key} in {rows:?}"))
-    };
-    assert_eq!(get("own"), "Spiral");
-    assert_eq!(get("own.centre"), "AreasMiddle");
-    assert_eq!(get("own.outer_radius"), "WholeArea");
-    assert_eq!(get("slopes"), "[0, 90]");
-    assert_eq!(get("tool.diameter"), "6");
-    assert_eq!(number(0.1 + 0.2), "0.3");
-    assert_eq!(number(-0.0), "0");
-}

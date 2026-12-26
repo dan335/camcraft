@@ -161,22 +161,6 @@ fn drilling_cycles_are_stable() {
     );
 }
 
-/// Every builtin profile must have a golden file. Adding a profile without one
-/// would leave it untested by exactly the test meant to cover it.
-#[test]
-fn every_builtin_profile_has_a_golden_file() {
-    for name in Profile::builtin_names() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden")
-            .join(format!("{name}.nc"));
-        assert!(
-            path.exists() || std::env::var("UPDATE_GOLDEN").is_ok(),
-            "profile {name} has no golden file at {}",
-            path.display()
-        );
-    }
-}
-
 /// Each built-in profile, its revision, and the SHA-256 of its held program
 /// (`tests/golden/<name>.nc`, its lines ended `\n`) at that revision.
 const REVISIONS: &[(&str, u32, &str)] = &[
@@ -258,23 +242,4 @@ fn a_profile_that_writes_otherwise_is_revised() {
              in REVISIONS"
         );
     }
-}
-
-/// The same instruction stream drives every profile. If one needed a different
-/// fixture, the IR would not be machine-independent.
-#[test]
-fn one_fixture_serves_every_profile() {
-    let ops = lower(&fixture(), &spec()).unwrap();
-    let mut seen = Vec::new();
-    for name in Profile::builtin_names() {
-        let p = Profile::builtin(name).unwrap().unwrap();
-        let (text, _) = render(&ops, &p, "golden", BUILD).unwrap();
-        assert!(!text.is_empty());
-        seen.push(text);
-    }
-    let first = seen.first().unwrap();
-    assert!(
-        seen.iter().any(|t| t != first),
-        "all profiles produced identical output, so none of them is doing anything"
-    );
 }

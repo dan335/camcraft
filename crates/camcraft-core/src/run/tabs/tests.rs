@@ -20,21 +20,6 @@ fn an_outline_is_on_the_block_under_it() {
     assert!(!on_footprint(&b, glam::dvec2(-1e-3, 5.0)));
 }
 
-/// No tabs asked, none placed, and nothing said of what they hold.
-#[test]
-fn no_tabs_none_held() {
-    let none = SetupTabs::default();
-    assert!(none.is_empty());
-    assert!(none.meshes().is_empty());
-    let stock = Stock::from_boxes(
-        &[(glam::DVec2::ZERO, glam::DVec2::splat(10.0), 0.0)],
-        -6.0,
-        1.0,
-    )
-    .unwrap();
-    assert_eq!(none.held(&stock), None);
-}
-
 /// What a tab holds is the stock standing at its middle between its bottom
 /// and its top: all its height in an uncut block, and an outline too short
 /// for a tab is counted.

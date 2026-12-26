@@ -595,7 +595,14 @@ pub(super) fn case(strategy: &str) -> (On, Job) {
     }
     match strategy {
         "bore" | "circular" => op.passes.stepover = 5.7,
-        "pocket" | "adaptive-2d" => op.passes.stepdown = Some(2.0),
+        // The block's whole outline cleared, not the slot: in the slot the
+        // tool has no room for its leads, its order or its corners to show.
+        "pocket" => op.passes.stepdown = Some(2.0),
+        // The slot, whose floor is picked.
+        "adaptive-2d" => {
+            op.outline = cc::job::Outline::Selection;
+            op.passes.stepdown = Some(2.0);
+        }
         "profile" => {
             op.passes.stepdown = Some(2.0);
             job.layouts[0].stocks[0].spec = StockSpec::AroundModels {

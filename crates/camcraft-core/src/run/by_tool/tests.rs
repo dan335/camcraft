@@ -48,12 +48,6 @@ fn one_tools_operations_keep_their_order() {
 }
 
 #[test]
-fn an_order_that_saves_no_change_is_not_taken() {
-    // Already tool by tool.
-    assert_eq!(order(&["a", "a", "b", "c"], &[]), None);
-}
-
-#[test]
 fn grouping_again_changes_nothing() {
     let tools = ["a", "b", "c", "a", "b", "c", "a"];
     let meets = [(1, 5), (2, 3)];

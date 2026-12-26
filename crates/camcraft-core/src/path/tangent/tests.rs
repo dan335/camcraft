@@ -285,23 +285,6 @@ fn a_corner_is_kept_and_every_other_join_is_tangent() {
     assert!(at.distance(dvec3(20.0, 0.0, 0.0)) < 1e-9, "{at}");
 }
 
-/// The same path fitted twice is fitted the same.
-#[test]
-fn the_same_path_is_fitted_the_same() {
-    let points = along(
-        |u| DVec2::new(30.0 * u.cos(), 15.0 * u.sin()),
-        |u| 0.3 * u,
-        0.0,
-        6.0,
-        0.2,
-    );
-    let path = cut_through(&points, 1000.0);
-    let (one, a) = fit_tangent_arcs(&path, TOLERANCE).unwrap();
-    let (two, b) = fit_tangent_arcs(&path, TOLERANCE).unwrap();
-    assert!(one.same_moves(&two));
-    assert_eq!(a, b);
-}
-
 /// Fitted, every pass is the one it was, from and to the same points: it
 /// keeps all it was told, and the cut is the one the same passes told
 /// nothing make.

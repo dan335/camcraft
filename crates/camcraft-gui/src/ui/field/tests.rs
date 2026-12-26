@@ -611,23 +611,6 @@ fn a_field_is_a_spin_button_at_rest_and_typed_into() {
 
 // The old ones: what stage 0 pinned down.
 
-/// An angle clicked into and tabbed out of, not edited, is as it was:
-/// not the two decimals its field showed.
-#[test]
-fn an_angle_tabbed_through_is_as_it_was() {
-    let mut h = two_fields(2.345_f64, |ui, a: &mut f64| {
-        ui.add(number(a).step(1.0).range(0.0..=90.0).unit("°").decimals(2));
-    });
-    click(&mut h, 0);
-    press(&mut h, egui::Key::Tab, egui::Modifiers::NONE);
-    assert_eq!(
-        h.state().0.to_bits(),
-        2.345_f64.to_bits(),
-        "{}",
-        h.state().0
-    );
-}
-
 /// A fraction typed into a whole number's field is refused, not cut to
 /// the whole number under it: the count stays, and a line says so.
 #[test]

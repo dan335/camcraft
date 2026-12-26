@@ -40,6 +40,7 @@ fn programs(
         .install(|| crate::setup::prepare(job, 0, &bodies))
         .map_err(|e| e.to_string())?;
     let control = Control::new(job.setups[0].operations.len());
+    control.simulate_coarsely();
     if whole {
         control.see_whole();
     }

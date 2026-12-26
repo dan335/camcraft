@@ -110,7 +110,7 @@ logs where each copy stands, so what was cut is on record.
   lies in an L's corner or a ring's hole. The tests hold true shape to what
   rectangles cannot do: two Ls, one turned half round, use less of the sheet
   than their boxes would (`two_ls_use_less_of_the_sheet_than_their_boxes`), and
-  a disc stands in a ring's hole (`a_disc_stands_in_a_rings_hole`).
+  a disc stands in a ring's hole (`copies_of_a_part_with_a_hole_take_others_inside_it`).
 - **No-fit polygons.** Exact placements, but each needs the polygon of every
   pair of outlines at every pair of turns each may take, and a part at a 15°
   step has 24 turns; holes and outlines that are not convex make each polygon

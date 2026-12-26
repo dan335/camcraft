@@ -106,8 +106,8 @@ operations read.
    (`M3`), and with it the right is climb: a tooth comes round from the
    front to the right, meets the material where its chip, `fz · cos θ`
    across its radius, is thickest and leaves it at the wall, where it is
-   nothing (`climb_is_on_the_right` steps a tooth round past a strip on
-   each side and reads the chip where it meets and leaves it). Noted where
+   nothing (`the_side_the_material_is_on_is_read` holds that a strip on the
+   right is read as climbing, and one on the left as against it). Noted where
    an operation is asked to cut one way and a pass, a run of cuts, spends
    more than half its cutting on the other side: more than half is the
    definition of mostly. What it cuts on both sides or ahead counts as not

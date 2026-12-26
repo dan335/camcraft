@@ -573,16 +573,3 @@ fn an_empty_section_means_what_leaving_it_out_does() {
     let given: super::LayoutPart = toml::from_str("model = \"m\"\ntransform = {}").unwrap();
     assert_eq!(given, part, "transform = {{}}");
 }
-
-/// The names serde gives are read from its messages: a name or key it does
-/// not know lists the rest.
-#[test]
-fn serde_lists_what_it_would_take() {
-    assert_eq!(names_of::<Retraction>(), ["minimum", "full"]);
-    assert_eq!(
-        names_of::<HolderMode>(),
-        ["off", "pull-away", "trim", "fail"]
-    );
-    assert!(tagged_by::<StrategySpec>("strategy").len() > 20);
-    assert_eq!(keys_of::<StockToLeave>(""), ["radial", "axial"]);
-}

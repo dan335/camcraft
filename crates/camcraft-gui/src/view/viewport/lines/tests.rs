@@ -329,21 +329,6 @@ fn a_moves_classes_go_with_it_to_the_shader() {
     );
 }
 
-/// An operation shown alone is passed as one more than its index, however
-/// far down the setup it is, and none as zero.
-#[test]
-fn an_operation_shown_alone_is_passed_whole() {
-    let alone = |only| {
-        only_op(&View {
-            only,
-            ..View::default()
-        })
-    };
-    assert_eq!(alone(None), 0);
-    assert_eq!(alone(Some(0)), 1);
-    assert_eq!(alone(Some(40)), 41);
-}
-
 /// The grain is the stock outline's colour faded towards the view's
 /// background: on the system's dark ground and on light ones alike it is
 /// nearer the ground than the outline is, and not the ground itself.

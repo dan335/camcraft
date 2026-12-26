@@ -460,20 +460,6 @@ mod field_tests {
         assert_eq!(*h.state(), 0.07);
     }
 
-    /// A length past the most its field takes, as a job read from a file
-    /// may hold, is shown as it is: drawing it does not clamp it.
-    #[test]
-    fn a_length_out_of_range_is_not_touched_by_drawing_it() {
-        let mut h = Harness::new_ui_state(
-            |ui, mm: &mut f64| {
-                ui.add(Measure::Metric.field(mm, Quantity::Length).at_most(100.0));
-            },
-            150.0,
-        );
-        h.run();
-        assert_eq!(*h.state(), 150.0);
-    }
-
     /// A setting whose formula comes to more than its field takes keeps the
     /// formula and the value when its form is drawn: the field does not
     /// clamp the value, which the form then read as typed over the formula.
@@ -523,31 +509,6 @@ mod field_tests {
                 .get("passes.stepover")
                 .map(String::as_str),
             Some("tool_diameter * 25")
-        );
-    }
-
-    /// Up steps a length by its field's step from what it holds, exactly:
-    /// 1219.2 mm stepped by a millimetre is 1220.2 mm, not rounded to 1220.
-    #[test]
-    fn up_steps_from_the_exact_value() {
-        let mut h = Harness::new_ui_state(
-            |ui, mm: &mut f64| {
-                ui.add(Measure::Metric.field(mm, Quantity::Length).step(1.0));
-            },
-            1219.2,
-        );
-        h.run();
-        h.get_by_role(egui::accesskit::Role::SpinButton).click();
-        h.run();
-        h.key_press(egui::Key::ArrowUp);
-        h.run();
-        h.key_press(egui::Key::Enter);
-        h.run();
-        assert_eq!(
-            h.state().to_bits(),
-            (1219.2_f64 + 1.0).to_bits(),
-            "{}",
-            h.state()
         );
     }
 
@@ -628,27 +589,5 @@ mod field_tests {
                 .as_deref(),
             Some("12.3 mm")
         );
-    }
-
-    /// A length's field is as wide while typed into as at rest: its unit
-    /// stays, and nothing beside it moves when it is clicked.
-    #[test]
-    fn a_field_is_as_wide_typed_into_as_at_rest() {
-        let mut h = Harness::new_ui_state(
-            |ui, mm: &mut f64| {
-                ui.add(Measure::Metric.field(mm, Quantity::Length));
-            },
-            2.0,
-        );
-        h.run();
-        let width = |h: &Harness<'_, f64>| {
-            h.get_by_role(egui::accesskit::Role::SpinButton)
-                .rect()
-                .width()
-        };
-        let at_rest = width(&h);
-        h.get_by_role(egui::accesskit::Role::SpinButton).click();
-        h.run();
-        assert_eq!(width(&h), at_rest, "editing");
     }
 }

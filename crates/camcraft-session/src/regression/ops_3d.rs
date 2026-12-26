@@ -18,7 +18,9 @@ use std::sync::{Arc, OnceLock};
 use camcraft_core::job::{
     FeatureRef, Job, Operation, ProjectDirection, StrategySpec, SurfaceAction, SurfaceGroup,
 };
+use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::{Kept, Plan};
+use glam::{DVec2, DVec3};
 
 use super::{Recorded, here, measure, passed, run};
 use crate::test_support::fixture;
@@ -176,6 +178,33 @@ fn holds(job: &Job, recorded: &Recorded) -> Ran {
     finish.clean();
     finish.as_recorded(recorded);
     ran
+}
+
+/// The area each closed pass of `ran`'s finish goes round, seen from above, in
+/// square millimetres, as the linked path cuts it: above nothing where it
+/// runs anticlockwise, below where it runs clockwise. An open pass, which
+/// ends more than a millimetre from where it starts, is left out.
+fn loops(ran: &Ran) -> Vec<f64> {
+    let mut passes: Vec<Vec<DVec2>> = Vec::new();
+    let mut at = DVec3::ZERO;
+    let mut cutting = false;
+    for m in ran.result.operations[1].path.moves() {
+        if m.role == MoveRole::Cut {
+            if !cutting {
+                passes.push(vec![at.truncate()]);
+            }
+            let along = m.chords(at, 0.01);
+            let pass = passes.last_mut().unwrap();
+            pass.extend(along.iter().map(|p| p.truncate()));
+        }
+        cutting = m.role == MoveRole::Cut;
+        at = m.to;
+    }
+    passes
+        .iter()
+        .filter(|p| p[0].distance(p[p.len() - 1]) < 1.0)
+        .map(|p| p.windows(2).map(|w| w[0].perp_dot(w[1])).sum::<f64>() / 2.0)
+        .collect()
 }
 
 /// The faces grouped, each by a point on it: the dome's top, the pocket's
@@ -422,7 +451,7 @@ fn projecting(change: impl FnOnce(&mut Operation)) -> impl FnOnce(&mut Operation
 
 #[test]
 fn a_new_project() {
-    holds(
+    let ran = holds(
         &job("project", "ball6", projecting(new)),
         &Recorded {
             lifts: 3,
@@ -432,6 +461,11 @@ fn a_new_project() {
             left: 1452.5,
         },
     );
+    // The dome's foot and the floor's edge, clockwise; the round's edge is
+    // open.
+    let turned = loops(&ran);
+    assert_eq!(turned.len(), 2, "{turned:?}");
+    assert!(turned.iter().all(|a| *a < 0.0), "{turned:?}");
 }
 
 #[test]
@@ -441,7 +475,7 @@ fn a_project_the_other_way() {
             *direction = ProjectDirection::OtherWay;
         }
     };
-    holds(
+    let ran = holds(
         &job("project", "ball6", projecting(other)),
         &Recorded {
             lifts: 3,
@@ -451,6 +485,10 @@ fn a_project_the_other_way() {
             left: 1452.5,
         },
     );
+    // Anticlockwise, where a new one's are clockwise.
+    let turned = loops(&ran);
+    assert_eq!(turned.len(), 2, "{turned:?}");
+    assert!(turned.iter().all(|a| *a > 0.0), "{turned:?}");
 }
 
 #[test]
@@ -518,7 +556,7 @@ fn morphing(
 
 #[test]
 fn a_new_morph() {
-    holds(
+    let ran = holds(
         &job("morph", "ball6", morphing(&CLOSED, new)),
         &Recorded {
             lifts: 1,
@@ -528,6 +566,10 @@ fn a_new_morph() {
             left: 1456.3,
         },
     );
+    // Each pass the other way from the one before.
+    let turned = loops(&ran);
+    assert!(turned.len() > 10, "{turned:?}");
+    assert!(turned.windows(2).all(|w| w[0] * w[1] < 0.0), "{turned:?}");
 }
 
 /// Every pass clockwise.
@@ -539,7 +581,7 @@ fn a_morph_one_way() {
             *direction = ProjectDirection::OneWay;
         }
     };
-    holds(
+    let ran = holds(
         &job("morph", "ball6", morphing(&CLOSED, one_way)),
         &Recorded {
             lifts: 1,
@@ -549,6 +591,9 @@ fn a_morph_one_way() {
             left: 1456.3,
         },
     );
+    let turned = loops(&ran);
+    assert!(turned.len() > 10, "{turned:?}");
+    assert!(turned.iter().all(|a| *a < 0.0), "{turned:?}");
 }
 
 #[test]

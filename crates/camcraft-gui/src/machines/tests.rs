@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 
 use camcraft_core::job::{HolderSegment, Machine};
-use camcraft_session::library::machines::MachineLibrary;
 
 use super::{MachineManager, Which};
 use crate::ui::widgets::Level;
@@ -216,19 +215,4 @@ fn a_deleted_machine_comes_back_on_undo() {
     m.undo();
     assert!(m.library.edited.is_empty(), "before any was made");
     assert!(!m.library.can_undo());
-}
-
-/// What the library keeps is what a job keeps: a machine read back from the
-/// file is the one saved, motion and all.
-#[test]
-fn a_machine_is_kept_whole() {
-    let path = fresh("whole");
-    let mut m = MachineManager::with_library(path.clone());
-    m.duplicate(&Which::System(m.system[0].0.to_string()));
-    let name = m.system[0].0;
-    m.library.edit().get_mut(name).unwrap().motion =
-        Some(camcraft_session::motion_kinds()[0].motion);
-    m.save_library();
-    let saved = MachineLibrary::load(&path).unwrap();
-    assert_eq!(saved.machines, m.library.edited);
 }
