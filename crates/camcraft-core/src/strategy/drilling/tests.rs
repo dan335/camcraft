@@ -229,24 +229,6 @@ fn the_most_pecks_reach_the_bottom() {
     assert!(drill(&[deep(10.002)], &params).is_err());
 }
 
-#[test]
-fn holes_are_drilled_nearest_first() {
-    let at = |x: f64| Hole {
-        at: dvec2(x, 0.0),
-        top: 1.0,
-        start: 1.0,
-        bottom: 0.0,
-        radius: 1.0,
-        through: false,
-    };
-    let order: Vec<f64> = nearest_first(&[at(0.0), at(10.0), at(3.0), at(4.0)])
-        .iter()
-        .map(|h| h.at.x)
-        .collect();
-    assert_eq!(order, [0.0, 3.0, 4.0, 10.0]);
-    assert!(nearest_first(&[]).is_empty());
-}
-
 /// A hole picked by both rims opens where a rim's own wall ends at its lowest
 /// rim and opens there; a hole picked by its top rim alone opens as its
 /// wall's end says.

@@ -23,7 +23,6 @@ use glam::{DVec2, DVec3, dvec3};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, FeedKind, Lay, MoveRole, Toolpath};
 use crate::setup::features::Chain;
-use crate::strategy::nesting::take_nearest;
 use crate::strategy::{StrategyError, check};
 
 /// How far above a hole's top a drill starts feeding, and backs out to between
@@ -323,22 +322,6 @@ pub fn holes(
             },
         )
         .collect()
-}
-
-/// `holes` in drilling order: the first, then always the nearest not yet drilled.
-/// Ties go to the earlier, so the order does not depend on anything but the holes.
-pub fn nearest_first(holes: &[Hole]) -> Vec<Hole> {
-    let mut left: Vec<Hole> = holes.to_vec();
-    let mut out = Vec::with_capacity(left.len());
-    let mut at = match left.first() {
-        Some(h) => h.at,
-        None => return out,
-    };
-    while let Some(h) = take_nearest(&mut left, |h| h.at.distance_squared(at)) {
-        at = h.at;
-        out.push(h);
-    }
-    out
 }
 
 /// What a drilling operation did, as a report: what was asked and what came

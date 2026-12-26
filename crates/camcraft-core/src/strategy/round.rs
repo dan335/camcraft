@@ -54,7 +54,6 @@ use glam::{DVec2, DVec3, dvec3};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, PLUNGE_RATIO, ToolpathError};
 use crate::strategy::levels::stepped_levels;
-use crate::strategy::nesting::take_nearest;
 use crate::strategy::planar::{LeadArc, WallFinish};
 use crate::strategy::{StrategyError, check};
 
@@ -347,21 +346,6 @@ fn fitted_wall(w: &Wall, tol: f64) -> Result<(DVec2, f64, bool), RoundError> {
         })
         .sum();
     Ok((at, radius, facing > 0.0))
-}
-
-/// `rounds` in the order cut: the first, then always the nearest not yet cut.
-/// Ties go to the earlier, so the order depends on nothing but the rounds.
-pub fn nearest_first(rounds: &[Round]) -> Vec<Round> {
-    let mut left: Vec<Round> = rounds.to_vec();
-    let mut out = Vec::with_capacity(left.len());
-    let Some(mut at) = left.first().map(|r| r.at) else {
-        return out;
-    };
-    while let Some(r) = take_nearest(&mut left, |r| r.at.distance_squared(at)) {
-        at = r.at;
-        out.push(r);
-    }
-    out
 }
 
 /// How the passes round each wall are laid out, a bore's and a circular's.

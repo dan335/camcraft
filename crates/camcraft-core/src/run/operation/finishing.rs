@@ -119,6 +119,13 @@ pub(super) fn sampling_warnings(report: &LayReport, warnings: &mut Vec<String>) 
     }
 }
 
+/// That a finish of no `passes` found nothing to finish, and `why`.
+fn if_nothing(passes: u64, why: &str, warnings: &mut Vec<String>) {
+    if passes == 0 {
+        warnings.push(format!("This operation found nothing to finish. {why}"));
+    }
+}
+
 /// What went wrong building the ground that the path should say.
 fn ground_warnings(faults: &crate::strategy::GroundFaults, warnings: &mut Vec<String>) {
     if let Some((summary, detail)) = faults.left_out() {
@@ -218,13 +225,11 @@ pub(super) fn scallop_paths(
     // the Bottom, where it is cut, so its rings go on down there too.
     let seat = work.seat()?;
     let (path, report) = scallop_finish(&seat, &area, &params).map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. No part of the model lies within the \
-             boundary and the slopes set."
-                .into(),
-        );
-    }
+    if_nothing(
+        report.passes,
+        "No part of the model lies within the boundary and the slopes set.",
+        warnings,
+    );
     sampling_warnings(&report.sweep, warnings);
     ground_warnings(&report.faults, warnings);
     if report.unreached > 0 {
@@ -270,13 +275,11 @@ pub(super) fn spiral_3d_paths(
     };
     let seat = work.seat()?;
     let (path, report) = spiral_3d_finish(&seat, &area, &params).map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. No part of the model lies within the \
-             boundary."
-                .into(),
-        );
-    }
+    if_nothing(
+        report.passes,
+        "No part of the model lies within the boundary.",
+        warnings,
+    );
     for (name, spiral) in report.named() {
         for said in spiral.said(report.stepover, crate::say::Lengths(work.job.unit)) {
             let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
@@ -332,11 +335,11 @@ pub(super) fn grain_paths(
     };
     let seat = work.seat()?;
     let (path, report) = grain_finish(&seat, &area, &params).map_err(in_op(name))?;
-    if report.passes == 0 && report.refused.is_none() {
-        warnings.push(
-            "This operation found nothing to finish. No part of the model lies within the \
-             boundary."
-                .into(),
+    if report.refused.is_none() {
+        if_nothing(
+            report.passes,
+            "No part of the model lies within the boundary.",
+            warnings,
         );
     }
     sampling_warnings(&report.lines, warnings);
@@ -356,6 +359,15 @@ pub(super) fn grain_paths(
         ground_warnings(&ring.faults, warnings);
     }
     Ok((path, report.passes, StrategyDetail::GrainFinish(report)))
+}
+
+/// How closely the region that finds the walls is drawn: to so many
+/// `tolerances`, but a quarter of the tool's radius at most, and never finer
+/// than one.
+fn drawn_to(work: &Work<'_>, tolerances: f64) -> f64 {
+    (tolerances * work.job.tolerance)
+        .min(work.tool.max_radius() / 4.0)
+        .max(work.job.tolerance)
 }
 
 /// Rings round the walls passes laid over the part leave out, up to `slope_to`: a
@@ -381,10 +393,7 @@ fn steep_walls(
     }
     // As contour finishing finds its walls: coarser bands are enough to find
     // them, since every point of a ring is pulled onto the part exactly.
-    let coarse = (10.0 * job.tolerance)
-        .min(work.tool.max_radius() / 4.0)
-        .max(job.tolerance);
-    let mut reach = work.reach(coarse)?;
+    let mut reach = work.reach(drawn_to(work, 10.0))?;
     // The band the passes leave, grown to overlap them; and where the part
     // ends below an edge, which the passes stop at: within the tool's width
     // inside where it stops touching the part, and a little past, where the
@@ -438,10 +447,7 @@ pub(super) fn contour_paths(
     // the part exactly. Coarser bands, ten tolerances or a quarter of the tool,
     // make it an order of magnitude cheaper, and miss only gaps narrower than
     // that the tool would have squeezed into.
-    let coarse = (10.0 * job.tolerance)
-        .min(work.tool.max_radius() / 4.0)
-        .max(job.tolerance);
-    let mut reach = work.round_fixtures(work.reach(coarse)?)?;
+    let mut reach = work.round_fixtures(work.reach(drawn_to(work, 10.0))?)?;
     let area = finish_area(work, limit, false)?;
     let r = work.resolved;
     let (top, bottom) = r.heights.levels_3d(work.heights);
@@ -494,13 +500,11 @@ pub(super) fn contour_paths(
         finishing.as_ref(),
     )
     .map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. No wall lies within the boundary, the \
-             heights and the slopes set."
-                .into(),
-        );
-    }
+    if_nothing(
+        report.passes,
+        "No wall lies within the boundary, the heights and the slopes set.",
+        warnings,
+    );
     Ok((path, report.passes, StrategyDetail::Contour(report)))
 }
 
@@ -523,10 +527,7 @@ pub(super) fn ramp_paths(
     // 0.11 mm between the dome's foot and the pocket's fillets at Z10
     // (decision 0027). At three, a ball's region has a third of the bands it
     // would at one, and overstates by about three tolerances.
-    let fine = (3.0 * job.tolerance)
-        .min(work.tool.max_radius() / 4.0)
-        .max(job.tolerance);
-    let mut reach = work.round_fixtures(work.reach(fine)?)?;
+    let mut reach = work.round_fixtures(work.reach(drawn_to(work, 3.0))?)?;
     let area = finish_area(work, limit, false)?;
     let (top, bottom) = work.resolved.heights.levels_3d(work.heights);
     let (slope_from, slope_to) = work.slopes();
@@ -549,13 +550,11 @@ pub(super) fn ramp_paths(
         walls: work.walls(),
     };
     let (path, report) = ramp(&mut reach, &work.seat()?, &area, &params).map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. No wall lies within the boundary, the \
-             heights and the slopes set."
-                .into(),
-        );
-    }
+    if_nothing(
+        report.passes,
+        "No wall lies within the boundary, the heights and the slopes set.",
+        warnings,
+    );
     Ok((path, report.passes, StrategyDetail::Ramp(report)))
 }
 
@@ -604,13 +603,11 @@ pub(super) fn pencil_paths(
         ..Default::default()
     };
     let (path, report) = pencil(&work.seat()?, &finder, &area, &params).map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. There is no inside corner within the \
-             boundary at the angle set."
-                .into(),
-        );
-    }
+    if_nothing(
+        report.passes,
+        "There is no inside corner within the boundary at the angle set.",
+        warnings,
+    );
     sampling_warnings(&report.sweep, warnings);
     Ok((path, report.passes, StrategyDetail::Pencil(report)))
 }
@@ -642,17 +639,12 @@ pub(super) fn flat_paths(
         min_ring_length: 2.0 * job.tolerance,
     };
     let (path, report) = flat_finish(&mut reach, &area, &params).map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(if report.flats == 0 {
-            "This operation found nothing to finish. The model has no flat face between the \
-             Top and the Bottom."
-                .into()
-        } else {
-            "This operation found nothing to finish. No flat face within the boundary has room \
-             for the tool."
-                .into()
-        });
-    }
+    let why = if report.flats == 0 {
+        "The model has no flat face between the Top and the Bottom."
+    } else {
+        "No flat face within the boundary has room for the tool."
+    };
+    if_nothing(report.passes, why, warnings);
     Ok((path, report.passes, StrategyDetail::Flat(report)))
 }
 
@@ -742,12 +734,7 @@ fn dropped(
         project(&work.seat()?, &kept, curves, &params).map_err(in_op(name))?;
     report.walls = with_walls(work, limit, band.as_ref(), slope_to, &mut path)?;
     report.passes += report.walls;
-    if report.passes == 0 {
-        warnings.push(format!(
-            "This operation found nothing to finish. {}",
-            how.nothing
-        ));
-    }
+    if_nothing(report.passes, how.nothing, warnings);
     sampling_warnings(&report.sweep, warnings);
     Ok((path, report))
 }

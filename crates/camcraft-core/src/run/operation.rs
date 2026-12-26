@@ -57,7 +57,7 @@ use crate::strategy::adaptive::{
 };
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::drilling::{
-    DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes, nearest_first,
+    DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes,
 };
 use crate::strategy::face::{FaceParams, Held, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
@@ -65,6 +65,7 @@ use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
 use crate::strategy::lay::{LayParams, LayReport, follow};
 use crate::strategy::morph::{MorphParams, MorphedSpiralReport, morphed_spiral};
 use crate::strategy::morph_curves::{MorphCurvesReport, passes_between};
+use crate::strategy::nesting::nearest_first;
 use crate::strategy::parallel::{ParallelParams, parallel_finish_within};
 use crate::strategy::patterns::{Centred, radial, reaching, spiral};
 use crate::strategy::pencil::{PencilParams, pencil};

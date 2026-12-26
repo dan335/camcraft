@@ -10,9 +10,7 @@ use crate::job::BoreDown;
 use crate::job::ThreadHand;
 use crate::setup::Seat;
 use crate::setup::features::{self, find_face};
-use crate::strategy::round::{
-    Down, ExactWall, Levels, RoundParams, Wall, bore, circular, nearest_first, rounds,
-};
+use crate::strategy::round::{Down, ExactWall, Levels, RoundParams, Wall, bore, circular, rounds};
 use crate::strategy::thread::{ThreadParams, thread};
 
 /// What a bore or a circular asks of each wall: how many passes out to it,
@@ -273,7 +271,7 @@ pub(in crate::run) fn round_walls(
         }
         r.bottom += axial;
     }
-    Ok(nearest_first(&found))
+    Ok(nearest_first(found, |r| r.at))
 }
 
 /// What `face`, whose model carries its surface, exactly is as a round wall,

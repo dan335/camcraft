@@ -165,6 +165,21 @@ pub(crate) fn take_nearest<T>(items: &mut Vec<T>, distance: impl Fn(&T) -> f64) 
     Some(items.remove(nearest(items, distance)))
 }
 
+/// `items`, each at `at`, in the order cut: the first, then always the nearest
+/// to the last not yet cut. Ties go to the earlier, so the order depends on
+/// nothing but the items.
+pub(crate) fn nearest_first<T>(mut items: Vec<T>, at: impl Fn(&T) -> DVec2) -> Vec<T> {
+    let mut out = Vec::with_capacity(items.len());
+    let Some(mut last) = items.first().map(&at) else {
+        return out;
+    };
+    while let Some(item) = take_nearest(&mut items, |i| at(i).distance_squared(last)) {
+        last = at(&item);
+        out.push(item);
+    }
+    out
+}
+
 /// `items` in nearest-next order: from `from`, always the one starting nearest
 /// where the last ended, seen from above, `ends` giving where each starts and
 /// ends; ties to the earlier.
@@ -197,6 +212,17 @@ pub(crate) fn distance(to: Option<DVec2>, at: Option<DVec2>) -> f64 {
 mod tests {
     use super::*;
     use glam::dvec2;
+
+    /// Holes and round walls are cut from the first picked, then always the
+    /// nearest not yet cut, ties to the earlier.
+    #[test]
+    fn the_first_then_always_the_nearest() {
+        let order = |xs: &[f64]| nearest_first(xs.to_vec(), |&x| dvec2(x, 0.0));
+        assert_eq!(order(&[0.0, 10.0, 3.0, 4.0]), [0.0, 3.0, 4.0, 10.0]);
+        assert_eq!(order(&[0.0, 10.0, 1.0, -2.0]), [0.0, 1.0, -2.0, 10.0]);
+        assert_eq!(order(&[0.0, 2.0, -2.0]), [0.0, 2.0, -2.0]);
+        assert!(order(&[]).is_empty());
+    }
 
     /// Collects what it is asked to cut, the tool ending at each region's pass.
     struct Log(Vec<i32>, Option<DVec2>);

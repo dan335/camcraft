@@ -551,20 +551,6 @@ fn an_exact_wall_is_what_the_model_says() {
     ));
 }
 
-/// Walls are cut from the first picked, then always the nearest not yet cut.
-#[test]
-fn walls_are_cut_nearest_first() {
-    let at = |x: f64| Round {
-        at: dvec2(x, 0.0),
-        ..hole(3.0, 1.0, 0.0)
-    };
-    let order: Vec<f64> = nearest_first(&[at(0.0), at(10.0), at(1.0), at(-2.0)])
-        .iter()
-        .map(|r| r.at.x)
-        .collect();
-    assert_eq!(order, vec![0.0, 1.0, -2.0, 10.0]);
-}
-
 /// A circular's ring says it is once round at its level, a bore's helix that
 /// it is at none; each with the wall on its right, climbing with a
 /// clockwise spindle, round a hole as round a boss.

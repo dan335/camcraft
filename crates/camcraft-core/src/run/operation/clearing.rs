@@ -1036,7 +1036,7 @@ pub(in crate::run) fn drill_holes(
             .unwrap_or((op_bottom, false))
     };
     let found = holes(&chains, circle, bottom, job.tolerance.max(0.01)).map_err(in_op(name))?;
-    Ok(nearest_first(&found))
+    Ok(nearest_first(found, |h| h.at))
 }
 
 /// Where the round wall below the rim `edge` of `body` ends, as `height` measures
