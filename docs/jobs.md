@@ -4262,7 +4262,8 @@ drill-6 = 6
   a cutter that a library keeps for different materials all have its number, and
   a job posts the same with no library.
 - `tool_numbers`, **typed for this job**: the job's tool, by name, then its
-  number. The machine library has none, and following it keeps them.
+  number, on its NC program or by replacing a tool. The machine library has none,
+  and following it keeps them.
 - `given_numbers`, **given by the app** to the tools that have neither, and kept
   so that they do not change. They are apart from the typed ones so that loading a
   tool on the machine later takes effect.

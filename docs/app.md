@@ -910,16 +910,24 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     the library, **Open machine library**, where a machine is made: chosen
     here afterwards, the job follows it
     ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
-  - *Tool numbers*, where the machine is the job's: each tool the NC program
-    writes, by name, with the number it is posted under on this machine. That
-    is the machine's tool table's where it has the tool, and otherwise one the
-    job gives it and keeps. A number typed here is for this job only (its
-    label amber, with a ↺ to take it back), in every NC program on the
-    machine; nothing here changes the machine library. Something other than a
-    whole number from 1 is kept in the field, said so, and not taken. Each
-    change is one edit to undo, *tool numbers of machine router*. Saving drops
-    a number for a tool the job no longer uses
+  - *Tools*, where the machine is the job's: each tool the NC program writes,
+    in the order of their numbers, with the operations that use it. Its number
+    is the machine's tool table's where the machine has the tool loaded, and
+    otherwise one the job gives it and keeps. A number typed here is for this
+    job only, in every NC program on the machine: a line under it says so, and
+    ↺ takes it back. Nothing here changes the machine library. Something other
+    than a whole number from 1 is kept in the field, said so, and not taken.
+    Two tools under one number are an error, said under both. Where the
+    machine has a tool table and its controller uses tool numbers, a line says
+    how the tool stands on the machine: loaded under that number, loaded under
+    another, not in the tool table, or that the number is now another tool's.
+    Saving drops a number for a tool the job no longer uses
     ([jobs.md](jobs.md#tool-numbers-on-each-machine)).
+
+    **Replace…** puts another tool in the job instead of that one
+    ([Replacing a tool](#replacing-a-tool)). Where the machine now has another
+    tool under the number, and that tool is in the tool library, **Replace with
+    it…** does so with that tool. camcraft never changes a tool by itself.
   - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
     elsewhere, shown cut in the middle where it is long, whole on hover, with
     **Beside the job** to put it back; its *Programs*, one for each setup
@@ -2084,6 +2092,18 @@ edited on the right, on tabs:
   machines post for Masso, a spindle or a kind of mill saying nothing of the
   controller of the machine it is on, but for the Langmuir MR-1, sold with
   one control, which posts `cutcontrol`.
+- *Tools*: the machine's tool table, which says which tool is loaded in it
+  under each T number. Jobs cut on the machine use those numbers. Fill it once
+  with **Add tool…**, which takes a tool from the tool library and puts it one
+  above the highest number, and type the number the machine has it under. A
+  number another tool has swaps the two, and the status bar says so.
+  **Change…** puts another tool under the same number, and ✕ removes the tool
+  from this machine only. One library tool is loaded under one number. A tool
+  since deleted from the tool library stays, marked *Not in the tool library*,
+  as the cutter may still be in the machine. The table may be left empty: each
+  job then numbers its own tools. Each change is one edit to undo. The tool
+  library shows where a tool is loaded, *T3 on My router*
+  ([decision 0132](decisions/0132-tool-numbers-are-the-machines.md)).
 - *Nose*: first a line saying what the nose is (the end of the spindle that
   reaches down around the tool, and the body above it) and that camcraft
   checks it never hits the stock or a fixture; then its *Nose sections*.
@@ -2164,6 +2184,36 @@ An operation's Tool tab and an NC program's panel say what their tool or
 machine follows, with **Show in tool library** or **Show in machine library**.
 A job's copy never changes the library: the numbers typed for a job's tools stay
 in the job. What an operation copied from a tool's preset stays the operation's.
+
+## Replacing a tool
+
+An operation's Tool tab has **Select tool…**, which changes the tool of that
+operation alone, and **Replace tool…**, which changes it wherever the job uses
+it, as **Replace…** does in an NC program's *Tools*. Choose the new tool, from
+the job or the tool library, then **Continue…**. A window then shows what will
+happen, and nothing has changed until **Replace** is pressed:
+
+- *What is different*: type, diameter, corner radius, angle, tip diameter,
+  pitch, flutes, cutting length and stickout, only those that differ. Where the
+  cutter's type or size differs, it says the toolpaths will change.
+- *Operations*: every operation of the job that uses the old tool, ticked.
+  Untick one to leave it as it is. One the new tool cannot cut says why, and
+  starts unticked. An operation that bores holes for pins keeps its tool where
+  the new one cannot bore them.
+- Each operation's speeds and feeds: those of the new tool's preset for the
+  stock's material where it has one, or worked out for a metal, as a new
+  operation's are; otherwise the operation keeps its own, its spindle speed too.
+  Values you set yourself are kept either way, and listed.
+- *Tool number*, for each machine that cuts with the new tool. A tool the
+  machine has loaded has the machine's number. Otherwise the new tool takes the
+  old one's number, for this job only, where no NC program on that machine uses
+  the old tool any more. Where one still does, the new tool gets a number of its
+  own.
+
+It is one edit, and one undo puts back the tools, the numbers and the feeds. A
+tool nothing uses any more is dropped from the job when it is saved, as any is.
+Neither library is changed, but for the `id` a library tool is given the first
+time a job uses it.
 
 ## Shared folder
 

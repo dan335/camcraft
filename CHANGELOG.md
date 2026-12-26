@@ -11,10 +11,15 @@ has a T number. A machine has a tool table instead: the cutter it holds under
 each number. A job's tool is posted under the number its machine has it loaded
 as, and copies of one cutter, kept in several folders with presets of their
 own, share it. A tool the table does not have is given the next number above
-the highest one, and keeps it. You can type another number for a job on its NC
-program, and that never changes the machine. *Renumber* is gone, and so are the
-System library's numbers. The machine library has no page for the table yet;
-until it has, each job numbers its tools from 1 in the order they are used.
+the highest one, and keeps it. *Renumber* is gone, and so are the System
+library's numbers.
+
+**Fill in the table once for each machine.** Open **Machines**, choose your
+machine and its **Tools** tab, press **Add tool…** for each tool you keep in
+the machine, and type the number the machine has it under. Typing a number
+another tool has swaps the two. The tool library then shows where a tool is
+loaded. You can leave the table empty: each job then numbers its own tools
+from 1, in the order they are used.
 
 Your tool library opens as it is, without its numbers, and jobs open with the
 numbers typed for their machines kept. The other numbers are not carried over,
@@ -28,6 +33,18 @@ called by its name in the job, where the program said nothing.
 **A warning where a tool is not as the machine has it loaded** (CC264), for
 example "T3 is the 1/4 upcut on My router. This job uses T3 for the 1/4
 downcut: load it before running."
+
+**An NC program lists its tools**, in place of its tool numbers: each with the
+operations that use it and whether the machine has it loaded. You can type
+another number for a job there. That never changes the machine.
+
+**Replace tool…** puts another tool in every operation of a job that uses the
+old one, or only those you tick. It is on an NC program's list of tools and on
+an operation's Tool tab. Before anything changes, it shows how the two tools
+differ, which operations the new one cannot cut, where each operation's speeds
+and feeds come from, and the number the tool gets. The values you set yourself
+are kept. One undo takes it all back. Where the machine now has another tool
+under a number the job uses, the list offers that tool.
 
 The JSON report says where each tool's number came from (`number_from`). An NC
 program posted before reads as out of date until it is posted again. The

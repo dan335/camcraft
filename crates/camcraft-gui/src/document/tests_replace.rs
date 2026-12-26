@@ -325,6 +325,31 @@ fn an_operation_the_new_tool_cannot_cut_is_said() {
     );
 }
 
+/// An operation boring the holes of pins keeps its tool where the new one
+/// cannot bore them, since the app would choose it one that can.
+#[test]
+fn pin_holes_keep_a_tool_that_can_bore_them() {
+    use camcraft_core::job::{Locate, Pins, Setup};
+    let mut doc = example();
+    let mut back = Setup::new("back");
+    back.starts_from = Some("top".into());
+    back.locate = Locate::Pins(Pins {
+        pin: 8.0,
+        ..Pins::default()
+    });
+    doc.job.setups.push(back);
+    doc.job.setups[0].operations[0].locates = Some("back".into());
+    let shown = |doc: &Document, diameter: f64| {
+        let new = library("new", flat("a", diameter, vec![]));
+        doc.replacing(OLD, &new, &[]).unwrap().operations
+    };
+    let ops = shown(&doc, 12.0);
+    assert!(ops[0].fixed && !ops[1].fixed);
+    let why = ops[0].cannot.as_deref().unwrap();
+    assert!(why.contains("too wide to bore"), "{why}");
+    assert!(!shown(&doc, 7.0)[0].fixed);
+}
+
 /// Nothing is replaced where nothing is chosen, or by the tool itself, and
 /// looking at what would be done changes nothing.
 #[test]

@@ -1,8 +1,6 @@
 # 0132 — A tool's number is its machine's
 
-**Status:** the engine, the files and the posted programs, built 2026-12-26 on
-branch `tool-table`. The machine library's page for the table, the list of
-tools on an NC program's panel and *Replace tool* are still to come.
+**Status:** accepted; built 2026-12-26 on branch `tool-table`
 · **Milestone:** unreleased
 
 Amends [0075](0075-nc-programs.md), whose machines numbered a job's tools over
@@ -153,6 +151,62 @@ A job is still refused where two cutters its NC programs write on one machine ha
 one number. Only numbers typed for the job can do that now, or a typed one and the
 table's. The refusal of two tools with one number of their own is gone, with the
 rule that let such a pair pass where every machine numbered them apart.
+
+## The machine library's page
+
+The table is edited on the machine's Tools tab and nowhere else. Two rules are
+the page's:
+
+- **Typing a number another tool has swaps the two**, and says so. Refusing it
+  would make a person find a spare number to move one through; dropping the other
+  tool would lose it.
+- **A library tool is loaded once.** A second row of it would leave its number to
+  be the lower of the two. Copies of it, with presets of their own, may each be
+  loaded.
+
+A tool added goes one above the highest number, for the reason a given number
+does.
+
+## Nothing in a job writes the machine library
+
+An NC program's panel lists its tools and says how each stands on the machine. A
+number typed there is `tool_numbers`, the job's. A test does each thing a job's
+controls can do to a tool, a number or a machine and holds the machine library,
+in memory and on disk, to what it was
+(`no_control_of_a_job_writes_the_machine_library`).
+
+## Replace tool
+
+It uses another tool in the operations of a job that use one, all or those
+ticked, as one edit. One function does it (`document/replace.rs`): on a copy of
+the job for the dialog to show, and on the job when it is asked for, so what is
+shown is what happens.
+
+- **What an operation cannot do** is what the job's check refuses
+  (`Operation::cannot_use`), asked with the new speeds and feeds. Such an
+  operation starts unticked and may be ticked, as the person may mean to change
+  its settings next. One that bores pins' holes with a tool that cannot is fixed:
+  the app would choose its tool again.
+- **Speeds and feeds** are chosen as a new operation's are
+  (`presets::choose`), but a tool's first preset, for no stated reason but being
+  first, is not taken over values the operation already has. Without one the
+  operation keeps its own, and the old tool's spindle speed is written in where
+  it had left the speed to the tool.
+- **What the person set** is what differs from the operation as it would be new
+  with its old tool and preset, of the settings a preset can set. A value left
+  out is not one a person set. It is put back after the preset, formulas too.
+- **The number.** Where the machine has the new tool loaded, that is its number.
+  Otherwise it takes the old tool's, typed for the job, where no program on that
+  machine writes the old tool any more: the cutter is most often changed in the
+  same place. Where one still does, or a copy of the old cutter has the number,
+  the new tool is given a number of its own, so that two cutters never share one.
+  A tool the job already used keeps the number it had. An old tool still in use,
+  typed the number the machine has the new one under, gives it up, and the dialog
+  says so.
+
+Where a machine's table now holds another cutter under a number a job uses, the
+list says so and offers that tool. Changing it unasked would change toolpaths
+because of an edit made for some other job.
 
 ## Considered
 
