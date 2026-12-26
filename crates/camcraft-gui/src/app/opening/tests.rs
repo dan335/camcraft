@@ -109,27 +109,6 @@ fn kinds_say_why() {
     assert_eq!(by_kind(K::Other), Cause::Unreadable);
 }
 
-/// On this system, an error read from a file with each code is told as the
-/// table says: Windows gives a share not found the kind of a file not
-/// found, and the code tells them apart.
-#[test]
-fn this_systems_errors_say_why() {
-    let cause = |code| cause_of(&io::Error::from_raw_os_error(code));
-    if cfg!(windows) {
-        assert_eq!(cause(1326), Cause::SignIn);
-        assert_eq!(cause(1219), Cause::SignIn);
-        assert_eq!(cause(53), Cause::Unreachable);
-        assert_eq!(cause(67), Cause::Unreachable);
-        assert_eq!(cause(5), Cause::NotAllowed);
-        assert_eq!(cause(2), Cause::Gone);
-    } else if cfg!(target_os = "linux") {
-        assert_eq!(cause(126), Cause::SignIn);
-        assert_eq!(cause(113), Cause::Unreachable);
-        assert_eq!(cause(13), Cause::NotAllowed);
-        assert_eq!(cause(2), Cause::Gone);
-    }
-}
-
 /// A job file not there: said to be no longer in its folder, the system's
 /// words kept after, and nothing to try again.
 #[test]

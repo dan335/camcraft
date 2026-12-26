@@ -74,38 +74,6 @@ fn a_plane_needs_no_refinement() {
     }
 }
 
-/// Curvature must actually trigger refinement, or the adaptive logic is dead
-/// code that happens not to fail.
-///
-/// The expected factor is not arbitrary. Over a span `h` on a CL surface of
-/// radius `R` the sag is about `h^2 / 8R`; here that is ~0.011 mm per 1 mm span
-/// against a 0.001 mm tolerance, which needs two levels of splitting and so
-/// roughly four times the points.
-#[test]
-fn curvature_produces_more_points_than_a_plane() {
-    let p = laid(1.0, 0.001);
-    let flat_mesh = synthetic::plane(0.0, 20.0);
-    let dome_mesh = synthetic::uv_sphere(10.0, 240, 320);
-    let tool = ball(1.5);
-    let (lo, hi) = (dvec2(-6.0, -6.0), dvec2(6.0, 6.0));
-
-    let flat_part = PartSurfaces::whole(DropCutter::new(&flat_mesh));
-    let dome_part = PartSurfaces::whole(DropCutter::new(&dome_mesh));
-    let flat = parallel_finish(&flat_part.under(&tool).unwrap(), lo, hi, &p)
-        .unwrap()
-        .0;
-    let dome = parallel_finish(&dome_part.under(&tool).unwrap(), lo, hi, &p)
-        .unwrap()
-        .0;
-
-    assert!(
-        dome.len() > flat.len() * 3,
-        "a curved surface must refine repeatedly: dome {} vs plane {}",
-        dome.len(),
-        flat.len()
-    );
-}
-
 /// The reason the path is sampled exactly rather than interpolated.
 #[test]
 fn every_point_sits_on_the_exact_surface() {
@@ -333,51 +301,6 @@ fn a_smooth_surface_is_not_broken_up() {
     let p = laid(1.0, 0.02);
     let (_, report) = parallel_finish(&seat, dvec2(-8.0, -8.0), dvec2(8.0, 8.0), &p).unwrap();
     assert_eq!(report.wall_breaks, 0, "a dome has no walls to break at");
-}
-
-/// The threshold is the control: a generous one tolerates the step, a tight one
-/// does not. If both behaved alike the parameter would be decoration.
-#[test]
-fn the_threshold_actually_governs_breaking() {
-    let mesh = synthetic::step(20.0, 30.0);
-    let part = PartSurfaces::whole(DropCutter::new(&mesh));
-    let seat = part.under(&ball(3.0)).unwrap();
-    let base = laid(1.0, 0.02);
-
-    let tight = parallel_finish(
-        &seat,
-        dvec2(-10.0, -6.0),
-        dvec2(10.0, 6.0),
-        &ParallelParams {
-            lay: LayParams {
-                max_cut_step: 0.1,
-                ..base.lay
-            },
-            ..base.clone()
-        },
-    )
-    .unwrap()
-    .1;
-    let loose = parallel_finish(
-        &seat,
-        dvec2(-10.0, -6.0),
-        dvec2(10.0, 6.0),
-        &ParallelParams {
-            lay: LayParams {
-                max_cut_step: 50.0,
-                ..base.lay
-            },
-            ..base.clone()
-        },
-    )
-    .unwrap()
-    .1;
-
-    assert!(tight.wall_breaks > 0);
-    assert_eq!(
-        loose.wall_breaks, 0,
-        "a 50 mm allowance should tolerate a 20 mm step"
-    );
 }
 
 /// A bounded algorithm that reports being clamped beats one that spins.

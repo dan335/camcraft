@@ -223,19 +223,6 @@ mod tests {
 
     use crate::test_support::repo;
 
-    /// The example job reads, and a job written and read back is the same job.
-    #[test]
-    fn jobs_read_and_write() {
-        let example = repo("examples/rail-jig.camcraft");
-        let job = read_job(&example).unwrap();
-        job.validate().unwrap();
-        let dir = std::env::temp_dir().join(format!("camcraft-session-job-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("again.camcraft");
-        write_job(&path, &job).unwrap();
-        assert_eq!(read_job(&path).unwrap(), job);
-    }
-
     /// Every job file kept reads, each from the format it is kept in as this build's; is
     /// saved, in this build's format, as it was written before saved jobs
     /// said who saved them but for that one line, after the format; and

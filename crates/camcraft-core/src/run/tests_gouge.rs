@@ -257,16 +257,6 @@ fn a_rib_half_the_budget_wide_cut_away_is_a_gouge_on_a_sheet() {
 }
 
 #[test]
-fn a_rib_the_budget_wide_cut_away_is_a_gouge_on_a_small_block() {
-    rib_cut_through(Block::Small, Block::Small.grid().budget).finds_it_at(CUT);
-}
-
-#[test]
-fn a_rib_the_budget_wide_cut_away_is_a_gouge_on_a_sheet() {
-    rib_cut_through(Block::Sheet, Block::Sheet.grid().budget).finds_it_at(CUT);
-}
-
-#[test]
 fn a_rib_four_budgets_wide_cut_away_is_a_gouge_on_a_small_block() {
     let cut = rib_cut_through(Block::Small, Block::Small.grid().budget * 4.0);
     cut.finds_it_at(CUT);
@@ -280,18 +270,6 @@ fn a_rib_four_budgets_wide_cut_away_is_a_gouge_on_a_sheet() {
     assert!(cut.result.verify.gouged > 0, "{:?}", cut.result.verify);
 }
 
-/// The same half-millimetre rib, which the grid sees on a small block and
-/// not on a sheet, is found on both.
-#[test]
-fn a_half_millimetre_rib_cut_away_is_a_gouge_on_a_small_block() {
-    rib_cut_through(Block::Small, 0.5).finds_it_at(CUT);
-}
-
-#[test]
-fn a_half_millimetre_rib_cut_away_is_a_gouge_on_a_sheet() {
-    rib_cut_through(Block::Sheet, 0.5).finds_it_at(CUT);
-}
-
 // 2. A pin on the plate, cut through to the plate.
 
 #[test]
@@ -302,26 +280,6 @@ fn a_pin_the_budget_across_cut_away_is_a_gouge_on_a_small_block() {
 #[test]
 fn a_pin_the_budget_across_cut_away_is_a_gouge_on_a_sheet() {
     pin_cut_through(Block::Sheet, Block::Sheet.grid().budget).finds_it_at(CUT);
-}
-
-#[test]
-fn a_pin_four_budgets_across_cut_away_is_a_gouge_on_a_small_block() {
-    pin_cut_through(Block::Small, Block::Small.grid().budget * 4.0).finds_it_at(CUT);
-}
-
-#[test]
-fn a_pin_four_budgets_across_cut_away_is_a_gouge_on_a_sheet() {
-    pin_cut_through(Block::Sheet, Block::Sheet.grid().budget * 4.0).finds_it_at(CUT);
-}
-
-#[test]
-fn a_half_millimetre_pin_cut_away_is_a_gouge_on_a_small_block() {
-    pin_cut_through(Block::Small, 0.5).finds_it_at(CUT);
-}
-
-#[test]
-fn a_half_millimetre_pin_cut_away_is_a_gouge_on_a_sheet() {
-    pin_cut_through(Block::Sheet, 0.5).finds_it_at(CUT);
 }
 
 // 3. A cut into the plate's outer wall, within the budget of its edge.

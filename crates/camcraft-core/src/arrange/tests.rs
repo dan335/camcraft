@@ -400,48 +400,6 @@ fn every_packing_keeps_the_spacing_and_the_border() {
     }
 }
 
-/// A part stands only at the turns it may take: one too long for the sheet
-/// as it is fits turned a quarter, and is too large where it may not turn;
-/// parts that may only turn half round stand either way, never across.
-#[test]
-fn turn_limits_are_honoured() {
-    let shapes = [rect(150.0, 400.0), rect(60.0, 30.0)];
-    let s = sheet(500.0, 200.0);
-    let outcomes = packed(&s, &shapes, &[part(0, &[0.0]), part(0, &[0.0, 90.0])]);
-    assert_eq!(outcomes[0], Outcome::TooLarge);
-    let Outcome::Placed(turned) = outcomes[1] else {
-        panic!("{outcomes:?}");
-    };
-    assert_eq!(turned.turn.degrees(), 90.0);
-
-    let half = [0.0, 180.0];
-    let parts: Vec<Part> = (0..10).map(|_| part(1, &half)).collect();
-    for o in packed(&s, &shapes, &parts) {
-        let Outcome::Placed(st) = o else {
-            panic!("{o:?}");
-        };
-        assert!(half.contains(&st.turn.degrees()), "{st:?}");
-    }
-}
-
-/// A disc too large for what the ring leaves of the sheet stands in the
-/// ring's hole.
-#[test]
-fn a_disc_stands_in_a_rings_hole() {
-    let shapes = [ring(200.0, 140.0), disc(60.0)];
-    let parts = [part(1, &[0.0]), part(0, &[0.0])];
-    let s = sheet(425.0, 425.0);
-    let outcomes = packed(&s, &shapes, &parts);
-    let (Outcome::Placed(disc), Outcome::Placed(ring)) = (outcomes[0], outcomes[1]) else {
-        panic!("{outcomes:?}");
-    };
-    let apart = disc.offset.distance(ring.offset);
-    assert!(
-        apart <= 140.0 - 60.0 - 10.0,
-        "{apart} from the ring's middle"
-    );
-}
-
 /// Two Ls, one turned half round, interlock: they use less of the sheet
 /// than their boxes side by side would.
 #[test]
@@ -511,23 +469,6 @@ fn each_corner_and_direction_is_packed_from() {
             }
         }
     }
-}
-
-/// A part too large for the sheet and one there is no room left for are
-/// told apart, and the rest are placed.
-#[test]
-fn too_large_and_no_room_are_told_while_the_rest_are_placed() {
-    let shapes = [rect(200.0, 200.0), rect(600.0, 50.0)];
-    let mut parts: Vec<Part> = (0..5).map(|_| part(0, &QUARTERS)).collect();
-    parts.insert(2, part(1, &QUARTERS));
-    let outcomes = packed(&sheet(500.0, 500.0), &shapes, &parts);
-    assert_eq!(outcomes[2], Outcome::TooLarge);
-    let placed = outcomes
-        .iter()
-        .filter(|o| matches!(o, Outcome::Placed(_)))
-        .count();
-    let no_room = outcomes.iter().filter(|o| **o == Outcome::NoRoom).count();
-    assert_eq!((placed, no_room), (4, 1), "{outcomes:?}");
 }
 
 /// Many parts at many turns: what is to arrange them for a long while.

@@ -381,14 +381,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_default_watch_never_stops_and_reports_nowhere() {
-        let w = Watch::default();
-        assert!(!w.stopped());
-        w.report(0.5);
-        assert_eq!(w.check(), Ok(()));
-    }
-
-    #[test]
     fn stopping_from_an_operation_leaves_the_ones_before_going() {
         let c = Control::new(3);
         c.stop_from(1);

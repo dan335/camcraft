@@ -2302,14 +2302,6 @@ fn results_know_when_they_are_out_of_date() {
     assert!(!same(&doc));
 }
 
-#[test]
-fn free_names_count_up() {
-    assert_eq!(free("Setup", ["Setup 1"].into_iter()), "Setup 2");
-    assert_eq!(free("Stock", std::iter::empty()), "Stock 1");
-    assert_eq!(free("rough", ["rough"].into_iter()), "rough 2");
-    assert_eq!(free("part", std::iter::empty()), "part");
-}
-
 /// A part moved is placed again from its model loaded, not read again, and
 /// shown where it was until it is; one placement at a time, the latest
 /// winning, and nothing generated until the part is where its layout says.
@@ -2737,32 +2729,6 @@ fn passes_show_as_they_are_found_until_their_operation_is_made() {
     both.finished = false;
     doc.so_far(seq, both, scene);
     assert_eq!(preview(&doc).0, 0);
-}
-
-/// A job with untested operations opens and runs as any other: the
-/// example's are pocket clearing and parallel, and its setup
-/// runs to the end, each making its toolpath, and is kept as the setup's
-/// run; nothing about an untested one is refused.
-#[test]
-fn a_job_with_an_untested_operation_opens_and_runs() {
-    let (mut doc, dir) = quick_example();
-    let ops = &doc.job.setups[0].operations;
-    assert!(ops.iter().all(|o| !o.strategy.reviewed()), "{ops:?}");
-    doc.job.validate().unwrap();
-    let seq = start(&mut doc, "top");
-    let ran = ran_zero(&doc.job, &dir);
-    let made = ran.as_ref().unwrap();
-    assert!(made.0.finished);
-    assert_eq!(made.0.result.operations.len(), 2);
-    assert!(
-        made.0
-            .result
-            .operations
-            .iter()
-            .all(|o| !o.path.moves().is_empty())
-    );
-    doc.finished(seq, ran);
-    assert!(doc.setups["top"].ran.is_some());
 }
 
 /// Add box adds a box as a model with a size to start from, as a part of

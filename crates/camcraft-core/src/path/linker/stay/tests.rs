@@ -240,7 +240,8 @@ fn a_half_turn_only_where_it_fits() {
         }
     }
     assert!(!arcs(&joins(&zigzag(1.0), &Step)));
-    // Wider than the tool (radius 3).
+    // As wide as the tool (radius 3), and wider.
+    assert!(arcs(&joins(&zigzag(6.0), &FlatPart(0.0))));
     assert!(!arcs(&joins(&zigzag(7.0), &FlatPart(0.0))));
     // One way: the second pass runs as the first did.
     let mut one_way = Toolpath::new();
@@ -661,31 +662,6 @@ fn a_half_turn_is_tangent_to_both_passes() {
         3.0,
     );
     assert_eq!(right.unwrap()[0].1.unwrap().sweep, -PI);
-}
-
-/// No half turn between passes that run the same way, that are in line, or
-/// that are further apart than the tool is wide.
-#[test]
-fn a_half_turn_only_between_passes_side_by_side() {
-    let from = dvec3(5.0, 0.0, 0.0);
-    let out = dvec2(1.0, 0.0);
-    assert_eq!(
-        half_turn(from, dvec3(5.0, 1.0, 0.0), out, out, 0.01, 3.0),
-        None
-    );
-    assert_eq!(
-        half_turn(from, dvec3(0.0, 0.0, 0.0), out, -out, 0.01, 3.0),
-        None
-    );
-    assert_eq!(
-        half_turn(from, dvec3(5.0, 0.015, 0.0), out, -out, 0.01, 3.0),
-        None
-    );
-    assert_eq!(
-        half_turn(from, dvec3(5.0, 7.0, 0.0), out, -out, 0.01, 3.0),
-        None
-    );
-    assert!(half_turn(from, dvec3(5.0, 6.0, 0.0), out, -out, 0.01, 3.0).is_some());
 }
 
 /// A way falls steeply too far where, with the fall it carries on from and

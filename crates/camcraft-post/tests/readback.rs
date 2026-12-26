@@ -44,14 +44,16 @@ fn reads_back(path: &Toolpath, spec: &ProgramSpec, profile: &Profile, what: &str
     }
 }
 
-/// `parts` posted as one program named `name`, with each line's source.
+/// `parts` posted as one program named `name`, with each line's source; the
+/// report counts the lines there are.
 fn traced(
     parts: &[(&Toolpath, &ProgramSpec)],
     profile: &Profile,
     name: &str,
 ) -> (String, Vec<Option<Source>>) {
     let (ops, from) = lower_traced(parts).unwrap();
-    let (text, _, lines) = render_traced(&ops, &from, profile, name, BUILD).unwrap();
+    let (text, report, lines) = render_traced(&ops, &from, profile, name, BUILD).unwrap();
+    assert_eq!(report.lines, u64::try_from(lines.len()).unwrap(), "{name}");
     (text, lines)
 }
 

@@ -20,7 +20,7 @@
 //!   the way it goes or the left: where its end cuts by where that cut
 //!   lies, where only its side does by the side's
 //!   ([`Met::sides`](super::engagement::Met)); with a clockwise spindle, on
-//!   the right is climb ([`CLIMB`]), with a counter-clockwise one on the
+//!   the right is climb ([`Side`]), with a counter-clockwise one on the
 //!   left. A pass its strategy lays whichever way the one before left the
 //!   tool, as lines back and forth are, is not held to the way asked.
 //! - **Turning back.** Consecutive moves in material whose ways differ by
@@ -45,15 +45,11 @@ use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 /// as the app's estimate of a program's time takes it.
 pub const ASSUMED_RAPID: f64 = 5000.0;
 
-/// Which side of the way the tool goes is climb, its spindle turning
-/// clockwise seen from above as every program here turns it (`M3`): the
-/// material on its right. A tooth comes round from the front to the right,
-/// so on the right it meets the material where the chip is thickest and
-/// leaves it at the wall, where the chip is nothing (`climb_is_on_the_right`
-/// works it out from the teeth's paths).
-pub const CLIMB: Side = Side::Right;
-
-/// Which side of the way the tool goes the material is.
+/// Which side of the way the tool goes the material is. With the spindle
+/// turning clockwise seen from above (`M3`), the right is climb: a tooth
+/// comes round from the front to the right, so on the right it meets the
+/// material where the chip is thickest and leaves it at the wall, where the
+/// chip is nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     /// On its right only.
@@ -193,7 +189,7 @@ pub struct Asked {
     /// Whether it drills: its plunge is its cut.
     pub drills: bool,
     /// Which way its tool's spindle turns, seen from above: which side of
-    /// the way it goes is climbing, the right turning clockwise ([`CLIMB`]),
+    /// the way it goes is climbing, the right turning clockwise ([`Side`]),
     /// the left the other way.
     pub spindle: SpindleDirection,
 }
@@ -374,8 +370,8 @@ impl Sense {
             ..Self::default()
         };
         // How many of move `i`'s samples cut on each side, by `SIDES`, as a
-        // clockwise spindle has them: climbing on the side climbing is,
-        // `CLIMB`, the right, whichever way the spindle turns. At the surface,
+        // clockwise spindle has them: climbing on the side climbing is, the
+        // right, whichever way the spindle turns. At the surface,
         // as its reading says; from where the cut lies, the sides turned
         // over for a spindle turning counter-clockwise, which climbs with the
         // material on its left.

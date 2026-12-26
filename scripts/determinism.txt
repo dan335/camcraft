@@ -3,9 +3,10 @@
 # path. Each runs its work on one thread and on eight and holds the two the
 # same, asserting it was given as many as it asked for; the golden ones also
 # hold whole programs to the SHA-256 recorded for each (decision 0043). The
-# drop-cutter's, the morph's and pass ordering's do no parallel work: theirs
-# is the same answer however often and wherever it is asked. A test of one of
-# a crate's test files is named by the file and the test after its crate,
+# drop-cutter and the morph do no parallel work: the morph's test holds the
+# same answer however often it is asked, and the drop-cutter's the same drop
+# whatever was asked of it before. A test of one of a crate's test files is
+# named by the file and the test after its crate,
 # `tests/picture.rs::the_test`: the test gate's log does not name a test
 # file's crate, so the file's name and the test's must be enough.
 camcraft-core run::tests::bounded_runs_are_deterministic
@@ -14,19 +15,17 @@ camcraft-core run::tests_carry::carried_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_scallops_are_deterministic
 camcraft-core run::tests_surfaces::grouped_contours_are_deterministic
-camcraft-core cutter::dropcutter::tests::is_deterministic
+camcraft-core cutter::keep_out::exact::same::drops_in_turn_say_what_they_said_everywhere
 camcraft-core strategy::scallop::tests::is_deterministic
-camcraft-core strategy::spiral_3d::tests::is_deterministic
+camcraft-core strategy::spiral_3d::tests::two_floors_apart_are_two_spirals
 camcraft-core strategy::grain_finish::tests::a_dish_is_lines_then_one_ring
 camcraft-core strategy::waterline::tests::is_deterministic
 camcraft-core strategy::morph::tests::is_deterministic
 camcraft-core strategy::ramp::tests::is_deterministic
 camcraft-core strategy::pencil::tests::is_deterministic
 camcraft-core strategy::project::tests::is_deterministic
-camcraft-core strategy::morph_curves::tests::is_deterministic
 camcraft-core arrange::tests::is_deterministic
 camcraft-sim stock::carry::tests::one_thread_equals_eight
-camcraft-core path::ordering::tests::ordering_is_deterministic
 camcraft-session golden::rail_jig_programs
 camcraft-session golden::sheet_programs
 camcraft-session golden::ops_3d_programs

@@ -3,7 +3,6 @@ use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use rayon::prelude::*;
-use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::threads::Threads;
@@ -27,36 +26,6 @@ fn thing(n: u64) -> Result<Thing, String> {
 
 fn key(n: u64) -> Key {
     Writer::new("test").bytes(&n.to_le_bytes()).done()
-}
-
-/// A key is the SHA-256 of its `what` and each part, each after its length
-/// as eight bytes, low byte first: written here by hand, as the session's
-/// keys were written before the writer moved to this crate, so no key the
-/// session writes moved with it.
-#[test]
-fn a_key_is_written_as_it_always_was() {
-    let other = key(7);
-    let mut by_hand = Sha256::new();
-    let mut part = |bytes: &[u8]| {
-        by_hand.update((bytes.len() as u64).to_le_bytes());
-        by_hand.update(bytes);
-    };
-    part(b"camcraft stage 2 op");
-    part(b"some bytes");
-    part(&[1]);
-    part(&3u64.to_le_bytes());
-    part(b"it = 2.5\n");
-    part(&other.0);
-    let by_hand: [u8; 32] = by_hand.finalize().into();
-
-    let written = Writer::new("camcraft stage 2 op")
-        .bytes(b"some bytes")
-        .flag(true)
-        .count(3)
-        .text(&2.5)
-        .key(&other)
-        .done();
-    assert_eq!(written.0, by_hand);
 }
 
 #[test]

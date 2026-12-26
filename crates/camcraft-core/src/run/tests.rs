@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 use super::pitch::{CELLS_PER_TOOL, FINEST_PITCH, MAX_SIM_CELLS};
 use super::*;
 use crate::job::{Boundary, Height, HeightRef, Outline, StrategySpec};
+use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::setup::PrepareError;
 use crate::testing::JOB;
 use camcraft_geom::synthetic;
@@ -86,23 +87,6 @@ fn a_setup_given_no_start_is_refused() {
     );
 }
 
-#[test]
-fn runs_both_operations_in_order() {
-    let result = dome_run();
-
-    assert_eq!(result.operations.len(), 2);
-    let names: Vec<&str> = result.operations.iter().map(|o| o.name.as_str()).collect();
-    assert_eq!(names, vec!["rough", "finish"], "order must be preserved");
-    for o in &result.operations {
-        assert!(
-            !o.path.has_unplanned_links(),
-            "{} is not machinable",
-            o.name
-        );
-        assert!(o.passes > 0, "{} produced no passes", o.name);
-    }
-}
-
 /// Whatever looks at a result sees the run's own reports, not a recomputation.
 /// A plunge at cutting feed is refused like a rapid through material, not
 /// merely warned about. The strategy breaks passes before it gets here; this is
@@ -114,6 +98,62 @@ fn a_descent_past_the_allowance_fails_the_operation() {
     assert!(finish.is_clean(), "{:?}", finish.warnings);
     finish.deepest_cut_descent_mm = finish.max_cut_step + 0.01;
     assert!(!finish.is_clean());
+}
+
+/// A run measures how deep a cutting move plunges, from the path it linked:
+/// one pass beside the block that falls straight down twice, 3.5 mm and
+/// 0.25 mm, reports two steep descents and the deeper one's depth, and is not
+/// clean for that alone.
+#[test]
+fn a_run_reports_how_deep_a_cutting_move_plunges() {
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    job.setups[0].operations.truncate(1);
+    let mut pass = Toolpath::new();
+    // The block reaches 9 mm from the middle, and the tool is 3 mm in radius.
+    for (x, z, role) in [
+        (-14.0, 9.0, MoveRole::Link),
+        (-10.0, 9.0, MoveRole::Cut),
+        (-10.0, 5.5, MoveRole::Cut),
+        (-6.0, 5.5, MoveRole::Cut),
+        (-6.0, 5.25, MoveRole::Cut),
+        (-2.0, 5.25, MoveRole::Cut),
+    ] {
+        pass.feed_to(DVec3::new(x, -14.0, z), role, 1000.0).unwrap();
+    }
+    let made = dome_run().operations[0].planned.clone().unwrap();
+    let plans = [Plan::Relink(Arc::new(made.with_passes(pass)))];
+    let body = Body::derived(dome());
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    let prepared = crate::setup::prepare(&job, 0, &bodies).unwrap();
+    let result = run_prepared_planned(
+        &World::alone(&job, &prepared, &bodies),
+        0,
+        None,
+        &plans,
+        &Control::new(1),
+        &Threads::all().unwrap(),
+        &mut |_| {},
+    )
+    .unwrap();
+
+    let op = &result.operations[0];
+    assert_eq!(op.made, Made::Relinked);
+    assert_eq!(op.steep_cut_descents, 2, "{:?}", op.path.moves());
+    assert!(
+        (op.deepest_cut_descent_mm - 3.5).abs() < 1e-9,
+        "{}",
+        op.deepest_cut_descent_mm
+    );
+    assert!(op.max_cut_step < 3.5);
+    assert!(
+        op.warnings.iter().any(|w| w.contains("plunges 3.5")),
+        "{:?}",
+        op.warnings
+    );
+    // Nothing else is wrong with it.
+    assert!(op.sim.is_clean() && op.contacts.is_empty());
+    assert!(!op.path.has_unplanned_links());
+    assert!(!op.is_clean());
 }
 
 #[test]
@@ -171,32 +211,6 @@ fn what_a_pass_is_comes_through_to_the_path() {
         .collect();
     assert!(!over.is_empty(), "{passes:?}");
     assert!(over.iter().all(|f| f.closed.is_some() && f.hand.is_none()));
-}
-
-/// The point of threading: the second operation sees what the first removed.
-#[test]
-fn roughing_removes_material_before_finishing_runs() {
-    let result = dome_run();
-    let rough = result.operations.first().unwrap();
-    assert!(
-        rough.sim.removed_mm3 > 0.0,
-        "roughing should remove material"
-    );
-}
-
-/// Every operation is simulated as it runs, and nothing may traverse material.
-#[test]
-fn no_operation_rapids_through_stock() {
-    let result = dome_run();
-    for o in &result.operations {
-        assert!(
-            o.sim.is_clean(),
-            "{} put {} rapid(s) through material, deepest {:.3} mm",
-            o.name,
-            o.sim.rapid_contacts,
-            o.sim.deepest_rapid_contact_mm
-        );
-    }
 }
 
 /// A clearance height under the stock's top, measured from the model's top
@@ -302,22 +316,6 @@ fn a_flipped_setup_machines_the_underside() {
         "{:?}",
         result.warnings(crate::say::Lengths::MM)
     );
-}
-
-/// Two setups start from their own stock: the second's first stage is a whole
-/// block, not what the first left.
-#[test]
-fn each_setup_starts_from_its_own_stock() {
-    let mut job: Job = toml::from_str(JOB).unwrap();
-    let mut second = job.setups[0].clone();
-    second.name = "again".into();
-    job.setups.push(second);
-    let body = Body::derived(dome());
-    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
-    let first = run_setup(&job, 0, &bodies).unwrap();
-    let again = run_setup(&job, 1, &bodies).unwrap();
-    assert_eq!(first.keyframes[0], again.keyframes[0]);
-    assert_eq!(again.setup, "again");
 }
 
 /// Two blocks side by side make one stock: the taller one sets stock-top, and

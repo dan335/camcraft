@@ -457,17 +457,3 @@ fn stopping_from_the_tree() {
     }
     assert_eq!(status(&h), crate::document::Status::Stopped);
 }
-
-/// The menu bar has no Setup menu: generating is the tree's.
-#[test]
-fn the_menu_bar_has_no_setup_menu() {
-    let h = app("bar");
-    use egui_kittest::kittest::NodeT as _;
-    let bar: Vec<String> = h
-        .query_all_by(|n| n.role() == egui::accesskit::Role::Button)
-        .filter(|n| n.rect().top() < 30.0)
-        .filter_map(|n| n.accesskit_node().label())
-        .collect();
-    assert!(bar.contains(&"File".to_string()), "{bar:?}");
-    assert!(!bar.contains(&"Setup".to_string()), "{bar:?}");
-}

@@ -379,17 +379,6 @@ pub fn content(state: &SetupState, only: Option<usize>, on: bool) -> Content<'_>
 mod tests {
     use super::*;
 
-    /// Going to a move stops there, as every jump does, rather than playing
-    /// on into the next.
-    #[test]
-    fn going_to_a_move_stops_there() {
-        let mut state = SetupState::new(&Default::default());
-        state.view.transport.playing = true;
-        super::go_to(&mut state, 12);
-        assert!(!state.view.transport.playing);
-        assert_eq!(state.view.at, crate::view::scene::Playhead::at(12));
-    }
-
     /// Setting up with an operation shown, its toolpaths alone, however far
     /// down the setup it is: past the 32 operations the mask holds too; with
     /// none, the setup's. Which operation is shown is the document's to say

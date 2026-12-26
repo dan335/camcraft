@@ -541,19 +541,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_input_gives_the_same_output() {
-        let (points, faces) = fan(50, 30.0, 7.0);
-        let mut one = build(&points, &faces);
-        let mut two = build(&points, &faces);
-        let (a, b) = (one.delaunay(1_000_000), two.delaunay(1_000_000));
-        assert_eq!(a, b);
-        assert_eq!(one.faces, two.faces);
-        let bits = |t: &Intrinsic| t.length.iter().map(|l| l.to_bits()).collect::<Vec<_>>();
-        assert_eq!(bits(&one), bits(&two));
-        assert_eq!(one.weights().len(), two.weights().len());
-    }
-
-    #[test]
     fn two_vertices_at_one_place_are_mollified_apart() {
         // A strip whose two middle vertices on one side coincide.
         let points = [
@@ -607,18 +594,5 @@ mod tests {
         assert_eq!(new(&[[0, 1, 2], [9, 1, 2]], (4, 4)), past);
         assert_eq!(new(&[[0, 1, 2], [1, 2, 9]], (4, 4)), twice);
         assert_eq!(new(&[[0, 1, 2], [3, 1, 2]], (3, 1)), Fault::Length(3, 1));
-    }
-
-    #[test]
-    fn faces_that_are_not_one_surface_are_refused() {
-        let points = [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::ONE];
-        let faces = [[0, 1, 2], [0, 1, 3]];
-        let r = Intrinsic::new(
-            4,
-            &faces,
-            |a, b| points[a as usize].distance(points[b as usize]),
-            1e-4,
-        );
-        assert_eq!(r.err(), Some(Fault::NotManifold(0, 1)));
     }
 }

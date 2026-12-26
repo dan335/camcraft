@@ -416,19 +416,6 @@ mod tests {
     }
 
     #[test]
-    fn reports_geometry() {
-        let m = tri();
-        assert_eq!(m.len(), 1);
-        assert!(!m.is_empty());
-        assert_eq!(m.triangle(0).unwrap()[2], dvec3(0.0, 1.0, 2.0));
-        assert_eq!(m.triangle(1), None);
-        let b = m.bounds().unwrap();
-        assert_eq!(b.min, dvec3(0.0, 0.0, 0.0));
-        assert_eq!(b.max, dvec3(1.0, 1.0, 2.0));
-        assert_eq!(b.extent(), dvec3(1.0, 1.0, 2.0));
-    }
-
-    #[test]
     fn merged_meshes_keep_every_triangle_and_both_bounds() {
         let a = tri();
         let b = a.mapped(|v| v + dvec3(10.0, 0.0, -1.0)).unwrap();

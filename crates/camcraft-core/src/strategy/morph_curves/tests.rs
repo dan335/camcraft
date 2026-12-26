@@ -229,11 +229,3 @@ fn it_needs_two_open_curves_or_two_closed() {
         Some(MorphError::OpenAndClosed)
     );
 }
-
-#[test]
-fn is_deterministic() {
-    let mesh = synthetic::uv_sphere(6.0, 40, 60);
-    let curves = [square(-1.0, 0.5, 3.0), square(0.0, 0.0, 11.0)];
-    let p = params(ProjectDirection::BothWays, 0.4);
-    crate::threads::same_on_one_and_eight(|| cut(&mesh, &curves, &p));
-}

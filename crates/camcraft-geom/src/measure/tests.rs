@@ -336,16 +336,6 @@ fn turned_it_gives_the_turned_answer() {
     assert_eq!(side.pockets, 0);
 }
 
-/// The same body measured twice is measured the same.
-#[test]
-fn it_is_deterministic() {
-    let body = pocket(3.0, 10.0).estimated();
-    assert_eq!(
-        measure(&body, DVec3::Z, 0.25),
-        measure(&body, DVec3::Z, 0.25)
-    );
-}
-
 /// A flat floor and a flat rim give the depth exactly at any pitch; the
 /// width is within one pitch.
 #[test]

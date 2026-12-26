@@ -38,8 +38,7 @@ fn jaws() -> [TriMesh; 2] {
 
 /// `fixtures/stl/vise-jaws.stl`, the vise of the held job
 /// `fixtures/jobs/clamped.camcraft`, is these jaws written as binary STL,
-/// byte for byte, as `dish.stl` is its bowl. `CAMCRAFT_FIXTURE=write`
-/// writes it.
+/// byte for byte. `CAMCRAFT_FIXTURE=write` writes it.
 #[test]
 fn the_vise_fixture_is_these_jaws() {
     let jaws = jaws();

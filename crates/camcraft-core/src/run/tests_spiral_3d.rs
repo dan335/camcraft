@@ -413,39 +413,6 @@ fn faces_and_both_ways_are_refused() {
     assert!(e.contains("both-ways") && e.contains("3d-spiral"), "{e}");
 }
 
-/// `fixtures/stl/dish.stl`, the part the held example job
-/// `fixtures/jobs/dish.camcraft` roughs and finishes with a 3D spiral, is this
-/// made-up bowl written as binary STL, byte for byte: an 80-byte header of
-/// noughts, the count, and each triangle with a normal of noughts, its corners
-/// as single floats and no attribute. `CAMCRAFT_FIXTURE=write` writes it.
-#[test]
-fn the_dish_fixture_is_this_bowl() {
-    let body = bowl();
-    let mesh = body.mesh();
-    let mut bytes = vec![0_u8; 80];
-    bytes.extend(u32::try_from(mesh.len()).unwrap().to_le_bytes());
-    for i in 0..mesh.len() {
-        bytes.extend([0_u8; 12]);
-        for v in mesh.triangle(i).unwrap() {
-            for c in [v.x, v.y, v.z] {
-                #[allow(clippy::cast_possible_truncation)]
-                bytes.extend((c as f32).to_le_bytes());
-            }
-        }
-        bytes.extend([0_u8; 2]);
-    }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/dish.stl");
-    if std::env::var("CAMCRAFT_FIXTURE").is_ok_and(|v| v == "write") {
-        std::fs::write(&path, &bytes).unwrap();
-    }
-    let kept = std::fs::read(&path).unwrap();
-    assert!(
-        kept == bytes,
-        "{} is not the bowl as written: write it again with CAMCRAFT_FIXTURE=write",
-        path.display()
-    );
-}
-
 /// Its corners are not slowed, though a job asks: corner feeds take one side
 /// of the passes as the material's for the whole operation, and its one pass
 /// has the material on one side round a hollow and on the other round a

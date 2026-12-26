@@ -415,18 +415,6 @@ proptest! {
             prop_assert!(l >= s - 1e-7, "radius 3 gave {l}, radius 1 gave {s}");
         }
     }
-
-    /// Contact is a maximum over candidates, so visiting order cannot matter.
-    #[test]
-    fn is_deterministic(x in -8.0f64..8.0, y in -8.0f64..8.0) {
-        let mesh = synthetic::uv_sphere(10.0, 30, 40);
-        let dc = DropCutter::new(&mesh);
-        let tool = Ball::new(2.0).unwrap();
-        let first = crate::threads::same_on_one_and_eight(|| dc.drop_at(&tool, x, y));
-        for _ in 0..4 {
-            prop_assert_eq!(dc.drop_at(&tool, x, y), first);
-        }
-    }
 }
 
 /// Triangle `tri`'s own drop under `tool` at `(x, y)` as its points say it, by

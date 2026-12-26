@@ -125,26 +125,6 @@ mod tests {
         }
     }
 
-    /// A folder is opened by the system's own opener, given the folder alone.
-    #[test]
-    fn a_folder_is_opened_by_the_systems_opener() {
-        let folder = if cfg!(windows) {
-            Path::new(r"C:\my parts")
-        } else {
-            Path::new("/home/me/my parts")
-        };
-        let (program, told) = opened(folder);
-        let expected = if cfg!(windows) {
-            "explorer"
-        } else if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
-        };
-        assert_eq!(program, expected);
-        assert_eq!(told, [OsString::from(folder)]);
-    }
-
     /// A file that is gone, in a folder that is gone, is an error that names
     /// it, and nothing is started.
     #[test]

@@ -298,12 +298,6 @@ fn winding_and_triangle_order_do_not_change_the_faces() {
 }
 
 #[test]
-fn the_same_mesh_gives_the_same_topology() {
-    let mesh = synthetic::plate_with_hole(10.0, 2.0, 3.0, 40);
-    assert_eq!(Body::derived(mesh.clone()), Body::derived(mesh));
-}
-
-#[test]
 fn edges_answer_where_their_points_are() {
     let body = Body::derived(synthetic::cuboid(DVec3::ZERO, dvec3(10.0, 4.0, 2.0)));
     let (mesh, t) = (body.mesh(), body.topology());

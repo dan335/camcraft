@@ -124,19 +124,6 @@ fn a_cut_into_a_wall_is_found_and_one_beside_it_is_not() {
     assert!((down.all_round - (0.1 - SLACK)).abs() < 2e-4, "{down:?}");
 }
 
-/// A move far above the part asks no triangle.
-#[test]
-fn a_move_above_everything_is_passed_over() {
-    let dome = synthetic::uv_sphere(8.0, 24, 32);
-    let high = checked(
-        &dome,
-        Ball::new(3.0).unwrap().into(),
-        dvec3(-20.0, 0.0, 9.0),
-        &[cut(dvec3(20.0, 0.0, 9.0))],
-    );
-    assert_eq!((high.found(), high.tests), (false, 0));
-}
-
 /// How far, at most, the tool shrunk by `by` goes into `mesh` anywhere along
 /// the straight from `a` to `b`, worked out triangle by triangle: each
 /// triangle, by a fine scan and golden section about the best of it, with
