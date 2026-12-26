@@ -16,45 +16,16 @@
 //! end is nearer where the last one left the tool. A closed curve starts where
 //! the last left off, at its nearest point; the first at its own start.
 
-use camcraft_geom::contour::Region;
 use glam::DVec2;
 
-use crate::cutter::surfaces::Seat;
 use crate::job::ProjectDirection;
-use crate::path::rate::RatedPath;
-use crate::strategy::StrategyError;
 use crate::strategy::curve::Curve as Picked;
-use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
+use crate::strategy::projected::Curve;
 
-/// How the curves are cut.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ProjectCurvesParams {
-    /// How each is dropped onto the part; its `raise` the axial offset.
-    pub drop: ProjectParams,
-    /// Which way each runs.
-    pub way: ProjectDirection,
-}
-
-/// `curves`, in the order picked, each run the way asked, dropped onto the part
-/// within `area` and cut along it.
-///
-/// The path holds [`MoveRole::Cut`](crate::path::toolpath::MoveRole::Cut)
-/// passes separated by links, for the linker.
-pub fn project_curves(
-    seat: &Seat<'_>,
-    area: &Region,
-    curves: &[Picked],
-    params: &ProjectCurvesParams,
-) -> Result<(RatedPath, ProjectReport), StrategyError> {
-    let tol = params.drop.tolerance;
-    let laid = directed(curves, tol, params.way);
-    project(seat, area, &laid, &params.drop)
-}
-
-/// `curves` seen from above, each within `tol` of its arcs, run the way `way`
-/// asks; an open one, with both ways, from the end nearer where the one before
-/// left the tool.
-fn directed(curves: &[Picked], tol: f64, way: ProjectDirection) -> Vec<Curve> {
+/// `curves`, in the order picked, seen from above, each within `tol` of its
+/// arcs, run the way `way` asks; an open one, with both ways, from the end
+/// nearer where the one before left the tool.
+pub fn picked_lines(curves: &[Picked], tol: f64, way: ProjectDirection) -> Vec<Curve> {
     let mut at: Option<DVec2> = None;
     let mut out = Vec::with_capacity(curves.len());
     for picked in curves {

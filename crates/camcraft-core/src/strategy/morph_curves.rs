@@ -33,15 +33,12 @@
 //! part as a pattern's lines are ([`crate::strategy::projected::project`]), in
 //! that order, each closed pass after the first started where the last left off.
 
-use camcraft_geom::contour::Region;
 use glam::{DVec2, DVec3};
 
-use crate::cutter::surfaces::Seat;
 use crate::job::ProjectDirection;
-use crate::path::rate::RatedPath;
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::morph::Lap;
-use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
+use crate::strategy::projected::{Curve, ProjectReport};
 use crate::strategy::{StrategyError, check};
 
 /// The most passes a morph lays: far past any real part.
@@ -50,16 +47,6 @@ pub const MAX_PASSES: u32 = 100_000;
 /// Fewest and most places along two closed curves their matching is judged
 /// at: enough to place the second's start to a fraction of the stepover.
 const MATCHED_AT: (u32, u32) = (64, 2048);
-
-/// How the passes are laid and cut.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MorphCurvesParams {
-    /// How each is dropped onto the part; its stepover the most any point of
-    /// a pass is from its match on the next.
-    pub drop: ProjectParams,
-    /// Which way each runs.
-    pub way: ProjectDirection,
-}
 
 /// What happened while morphing between the curves.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -96,47 +83,26 @@ pub enum MorphError {
     /// One curve is open and the other closed.
     #[error("pick two open curves or two closed ones: one picked is open and the other closed")]
     OpenAndClosed,
-    /// Laying or cutting the passes failed, as any strategy can.
+    /// Laying the passes failed, as any strategy can.
     #[error(transparent)]
     Strategy(#[from] StrategyError),
 }
 
-/// The passes between `curves`, the two picked, each the way asked, dropped
-/// onto the part within `area` and cut along it.
-///
-/// The path holds [`MoveRole::Cut`](crate::path::toolpath::MoveRole::Cut)
-/// passes separated by links, for the linker.
-pub fn morph_curves(
-    seat: &Seat<'_>,
-    area: &Region,
+/// The passes between `curves`, the two picked, no point of one more than a
+/// `stepover` from its match on the next: seen from above, each within `tol`
+/// of its arcs, in the order they are cut and each the way it runs; and the
+/// furthest any point of one is from its match on the next.
+pub fn passes_between(
     curves: &[Picked],
-    params: &MorphCurvesParams,
-) -> Result<(RatedPath, MorphCurvesReport), MorphError> {
-    let [first, second] = curves else {
-        return Err(MorphError::NotTwo(curves.len()));
-    };
-    let stepover = params.drop.stepover;
-    check("stepover", stepover)?;
-    check("tolerance", params.drop.tolerance)?;
-    let (laid, widest) = between((first, second), params.drop.tolerance, stepover, params.way)?;
-    let (path, cut) = project(seat, area, &laid, &params.drop)?;
-    let report = MorphCurvesReport {
-        laid: laid.len() as u64,
-        widest,
-        cut,
-    };
-    Ok((path, report))
-}
-
-/// The passes from `a` to `b`, seen from above, in the order they are cut and
-/// each the way it runs, and the furthest any point of one is from its match
-/// on the next.
-fn between(
-    (a, b): (&Picked, &Picked),
     tol: f64,
     stepover: f64,
     way: ProjectDirection,
 ) -> Result<(Vec<Curve>, f64), MorphError> {
+    let [a, b] = curves else {
+        return Err(MorphError::NotTwo(curves.len()));
+    };
+    check("stepover", stepover)?;
+    check("tolerance", tol)?;
     let closed = a.is_closed(tol);
     if closed != b.is_closed(tol) {
         return Err(MorphError::OpenAndClosed);

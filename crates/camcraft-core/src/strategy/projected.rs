@@ -3,9 +3,9 @@
 //!
 //! A strategy lays out its pattern as lines in the plane, in the order they are
 //! cut and each the way it runs: a spiral, spokes, a spiral morphed to the
-//! boundary, a project's picked curves. [`project`] keeps them to the area, and
-//! to the slopes asked for, and
-//! lays each on the part as every finish lays its lines ([`crate::strategy::lay`]):
+//! boundary, a project's picked curves, passes between a morph's two.
+//! [`project`] keeps them to the area, and to the slopes asked for, and lays
+//! each on the part as every finish lays its lines ([`crate::strategy::lay`]):
 //! refined until it is within tolerance, and broken where nothing is under the
 //! tool, at a wall, and down a plunge. It keeps the pattern's order: the linker
 //! joins each pass to the next.

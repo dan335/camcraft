@@ -1,3 +1,4 @@
+use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;
 use glam::{DVec3, dvec2, dvec3};
 
@@ -7,6 +8,7 @@ use crate::cutter::surfaces::PartSurfaces;
 use crate::path::rate::Rate;
 use crate::path::toolpath::Move;
 use crate::strategy::curve::Piece;
+use crate::strategy::projected::{ProjectParams, project};
 use crate::testing::ball;
 
 /// A curve through `points`, each joined to the next by a line; closed back
@@ -46,15 +48,14 @@ fn line(y: f64, x0: f64, x1: f64) -> Picked {
     through(&[dvec3(x0, y, 0.0), dvec3(x1, y, 0.0)], false)
 }
 
-fn params(way: ProjectDirection, stepover: f64) -> MorphCurvesParams {
-    MorphCurvesParams {
-        drop: ProjectParams {
-            stepover,
-            tolerance: 0.01,
-            ..Default::default()
-        },
-        way,
-    }
+/// Which way passes are run, and how they are dropped, `stepover` apart.
+fn params(way: ProjectDirection, stepover: f64) -> (ProjectDirection, ProjectParams) {
+    let drop = ProjectParams {
+        stepover,
+        tolerance: 0.01,
+        ..Default::default()
+    };
+    (way, drop)
 }
 
 /// The passes between `curves` over `mesh` with a ball 2 across, each its
@@ -62,12 +63,18 @@ fn params(way: ProjectDirection, stepover: f64) -> MorphCurvesParams {
 fn cut(
     mesh: &camcraft_geom::mesh::TriMesh,
     curves: &[Picked],
-    p: &MorphCurvesParams,
+    (way, drop): &(ProjectDirection, ProjectParams),
 ) -> (Vec<Vec<DVec3>>, MorphCurvesReport) {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let seat = part.under(&ball(1.0)).unwrap();
     let area = Region::rectangle(dvec2(-18.0, -18.0), dvec2(18.0, 18.0));
-    let (path, report) = morph_curves(&seat, &area, curves, p).unwrap();
+    let (laid, widest) = passes_between(curves, drop.tolerance, drop.stepover, *way).unwrap();
+    let (path, cut) = project(&seat, &area, &laid, drop).unwrap();
+    let report = MorphCurvesReport {
+        laid: laid.len() as u64,
+        widest,
+        cut,
+    };
     let passes: Vec<Vec<DVec3>> = path
         .passes()
         .map(|pass| pass.iter().map(|m: &Move<Rate>| m.to).collect())
@@ -208,12 +215,8 @@ fn passes_between_two_squares_are_squares() {
 /// refused.
 #[test]
 fn it_needs_two_open_curves_or_two_closed() {
-    let mesh = synthetic::plane(0.0, 20.0);
-    let part = PartSurfaces::whole(DropCutter::new(&mesh));
-    let seat = part.under(&ball(1.0)).unwrap();
-    let area = Region::rectangle(dvec2(-18.0, -18.0), dvec2(18.0, 18.0));
-    let p = params(ProjectDirection::BothWays, 1.0);
-    let try_with = |curves: &[Picked]| morph_curves(&seat, &area, curves, &p).err();
+    let try_with =
+        |curves: &[Picked]| passes_between(curves, 0.01, 1.0, ProjectDirection::BothWays).err();
     assert_eq!(
         try_with(&[line(0.0, -1.0, 1.0)]),
         Some(MorphError::NotTwo(1))

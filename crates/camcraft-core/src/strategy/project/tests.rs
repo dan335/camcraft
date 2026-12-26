@@ -1,3 +1,4 @@
+use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;
 use glam::{DVec3, dvec2, dvec3};
 
@@ -7,6 +8,7 @@ use crate::cutter::surfaces::PartSurfaces;
 use crate::path::rate::Rate;
 use crate::path::toolpath::Move;
 use crate::strategy::curve::Piece;
+use crate::strategy::projected::{ProjectParams, project};
 use crate::testing::ball;
 
 /// A curve through `points`, each joined to the next by a line; closed back
@@ -40,16 +42,15 @@ fn square(z: f64) -> Picked {
     )
 }
 
-fn params(way: ProjectDirection, raise: f64) -> ProjectCurvesParams {
-    ProjectCurvesParams {
-        drop: ProjectParams {
-            stepover: 0.5,
-            tolerance: 0.01,
-            raise,
-            ..Default::default()
-        },
-        way,
-    }
+/// Which way curves are run, and how they are dropped, raised by `raise`.
+fn params(way: ProjectDirection, raise: f64) -> (ProjectDirection, ProjectParams) {
+    let drop = ProjectParams {
+        stepover: 0.5,
+        tolerance: 0.01,
+        raise,
+        ..Default::default()
+    };
+    (way, drop)
 }
 
 /// The passes `curves` make over `mesh` with a ball 2 across, each its
@@ -57,12 +58,18 @@ fn params(way: ProjectDirection, raise: f64) -> ProjectCurvesParams {
 fn cut(
     mesh: &camcraft_geom::mesh::TriMesh,
     curves: &[Picked],
-    p: &ProjectCurvesParams,
+    (way, drop): &(ProjectDirection, ProjectParams),
 ) -> Vec<Vec<DVec3>> {
     let part = PartSurfaces::whole(DropCutter::new(mesh));
     let seat = part.under(&ball(1.0)).unwrap();
     let area = Region::rectangle(dvec2(-9.0, -9.0), dvec2(9.0, 9.0));
-    let (path, report) = project_curves(&seat, &area, curves, p).unwrap();
+    let (path, report) = project(
+        &seat,
+        &area,
+        &picked_lines(curves, drop.tolerance, *way),
+        drop,
+    )
+    .unwrap();
     let passes: Vec<Vec<DVec3>> = path
         .passes()
         .map(|pass| pass.iter().map(|m: &Move<Rate>| m.to).collect())

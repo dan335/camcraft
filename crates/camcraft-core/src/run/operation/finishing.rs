@@ -678,18 +678,78 @@ pub(super) fn centred(
     })
 }
 
-/// How a pattern is dropped onto the part, for `work`'s operation.
-pub(super) fn project_params(work: &Work<'_>) -> ProjectParams {
+/// What differs between the strategies that lay their passes out as curves
+/// seen from above and drop them onto the part ([`dropped`]).
+struct Dropping {
+    /// Distance between neighbouring passes, or, of curves that have none,
+    /// between the places each is first asked at.
+    stepover: f64,
+    /// How far above where the tool rests on the part they are cut.
+    raise: f64,
+    /// Whether they leave the steep ground to rings round the walls
+    /// ([`steep_band_of`]), as a pattern laid over the whole area does; curves
+    /// picked, and passes between them, go where they were picked to go.
+    walls: bool,
+    /// What there is none of, said where nothing was cut.
+    nothing: &'static str,
+}
+
+impl Dropping {
+    /// A pattern laid over the area for `work`'s operation.
+    fn pattern(work: &Work<'_>) -> Self {
+        Self {
+            stepover: work.resolved.passes.stepover,
+            raise: 0.0,
+            walls: true,
+            nothing: "No part of the model lies within the boundary and the slopes set.",
+        }
+    }
+}
+
+/// `curves`, laid out seen from above, dropped onto the part and cut along
+/// where the tool rests there, within `area` and the slopes set; `limit` is
+/// what the rings round the walls are kept to, where there are any. What that
+/// found to say is added to `warnings`.
+fn dropped(
+    work: &Work<'_>,
+    (area, limit): (&Region, Option<&Region>),
+    curves: &[Curve],
+    how: &Dropping,
+    warnings: &mut Vec<String>,
+) -> Result<(RatedPath, ProjectReport), RunError> {
+    let name = work.name;
     let (slope_from, slope_to) = work.slopes();
-    ProjectParams {
-        watch: work.watch.clone(),
-        stepover: work.resolved.passes.stepover,
+    let (band, watch) = if how.walls {
+        let band = steep_band_of(work, limit, slope_to)?;
+        (band, work.watch.part(BAND_SHARE, PASSES_SHARE))
+    } else {
+        (None, work.watch.clone())
+    };
+    let kept = match &band {
+        Some(band) => area.difference(band).map_err(in_op(name))?,
+        None => area.clone(),
+    };
+    let params = ProjectParams {
+        watch,
+        stepover: how.stepover,
         tolerance: work.job.tolerance,
         max_cut_step: work.resolved.passes.max_cut_step,
         slope_from,
         slope_to,
-        raise: 0.0,
+        raise: how.raise,
+    };
+    let (mut path, mut report) =
+        project(&work.seat()?, &kept, curves, &params).map_err(in_op(name))?;
+    report.walls = with_walls(work, limit, band.as_ref(), slope_to, &mut path)?;
+    report.passes += report.walls;
+    if report.passes == 0 {
+        warnings.push(format!(
+            "This operation found nothing to finish. {}",
+            how.nothing
+        ));
     }
+    sampling_warnings(&report.sweep, warnings);
+    Ok((path, report))
 }
 
 /// Project finishing: `curves`, picked on the part, each dropped onto it and
@@ -703,29 +763,19 @@ pub(super) fn project_paths(
     (limit, curves): (Option<&Region>, &[Picked]),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let name = work.name;
     let area = finish_area(work, limit, true)?;
-    let params = ProjectCurvesParams {
-        drop: ProjectParams {
-            // A curve has no stepover: each is seeded every quarter of the
-            // tool's width, as a link over the part is, so nothing that narrow
-            // is passed over, and refined from there to the tolerance.
-            stepover: (0.5 * work.tool.max_radius()).max(work.job.tolerance),
-            raise: axial_offset,
-            ..project_params(work)
-        },
-        way: direction,
+    let laid = picked_lines(curves, work.job.tolerance, direction);
+    let how = Dropping {
+        // A curve has no stepover: each is seeded every quarter of the
+        // tool's width, as a link over the part is, so nothing that narrow
+        // is passed over, and refined from there to the tolerance.
+        stepover: (0.5 * work.tool.max_radius()).max(work.job.tolerance),
+        raise: axial_offset,
+        walls: false,
+        nothing: "None of the picked curves passes over the model within the boundary and the \
+                  slopes set.",
     };
-    let (path, report) =
-        project_curves(&work.seat()?, &area, curves, &params).map_err(in_op(name))?;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. None of the picked curves passes over the \
-             model within the boundary and the slopes set."
-                .into(),
-        );
-    }
-    sampling_warnings(&report.sweep, warnings);
+    let (path, report) = dropped(work, (&area, limit), &laid, &how, warnings)?;
     Ok((path, report.passes, StrategyDetail::Project(report)))
 }
 
@@ -740,58 +790,22 @@ pub(super) fn morph_paths(
     (limit, curves): (Option<&Region>, &[Picked]),
     warnings: &mut Vec<String>,
 ) -> Result<Paths, RunError> {
-    let name = work.name;
     let area = finish_area(work, limit, true)?;
-    let params = MorphCurvesParams {
-        drop: project_params(work),
-        way: direction,
+    let how = Dropping {
+        walls: false,
+        nothing: "No pass between the picked curves passes over the model within the boundary \
+                  and the slopes set.",
+        ..Dropping::pattern(work)
     };
-    let (path, report) =
-        morph_curves(&work.seat()?, &area, curves, &params).map_err(in_op(name))?;
-    if report.cut.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. No pass between the picked curves passes \
-             over the model within the boundary and the slopes set."
-                .into(),
-        );
-    }
-    sampling_warnings(&report.cut.sweep, warnings);
-    Ok((path, report.cut.passes, StrategyDetail::Morph(report)))
-}
-
-/// `curves` dropped onto the part within `area`, kept to `limit`, off the
-/// steep ground, which rings round the walls finish ([`steep_band_of`]); and
-/// what that found to say.
-pub(super) fn projected(
-    work: &Work<'_>,
-    (area, limit): (&Region, Option<&Region>),
-    curves: &[Curve],
-    warnings: &mut Vec<String>,
-) -> Result<(RatedPath, ProjectReport), RunError> {
-    let name = work.name;
-    let (_, slope_to) = work.slopes();
-    let band = steep_band_of(work, limit, slope_to)?;
-    let kept = match &band {
-        Some(band) => area.difference(band).map_err(in_op(name))?,
-        None => area.clone(),
+    let (laid, widest) = passes_between(curves, work.job.tolerance, how.stepover, direction)
+        .map_err(in_op(work.name))?;
+    let (path, cut) = dropped(work, (&area, limit), &laid, &how, warnings)?;
+    let report = MorphCurvesReport {
+        laid: laid.len() as u64,
+        widest,
+        cut,
     };
-    let params = ProjectParams {
-        watch: work.watch.part(BAND_SHARE, PASSES_SHARE),
-        ..project_params(work)
-    };
-    let (mut path, mut report) =
-        project(&work.seat()?, &kept, curves, &params).map_err(in_op(name))?;
-    report.walls = with_walls(work, limit, band.as_ref(), slope_to, &mut path)?;
-    report.passes += report.walls;
-    if report.passes == 0 {
-        warnings.push(
-            "This operation found nothing to finish. No part of the model lies within the \
-             boundary and the slopes set."
-                .into(),
-        );
-    }
-    sampling_warnings(&report.sweep, warnings);
-    Ok((path, report))
+    Ok((path, cut.passes, StrategyDetail::Morph(report)))
 }
 
 /// Spiral finishing within the sweep, `limit` and where the tool touches the
@@ -819,7 +833,8 @@ pub(super) fn spiral_paths(
         }
         None => Vec::new(),
     };
-    let (path, report) = projected(work, (&area, limit), &curves, warnings)?;
+    let how = Dropping::pattern(work);
+    let (path, report) = dropped(work, (&area, limit), &curves, &how, warnings)?;
     Ok((path, report.passes, StrategyDetail::Spiral(report)))
 }
 
@@ -844,7 +859,8 @@ pub(super) fn radial_paths(
         .map_err(in_op(name))?,
         None => Vec::new(),
     };
-    let (path, report) = projected(work, (&area, limit), &curves, warnings)?;
+    let how = Dropping::pattern(work);
+    let (path, report) = dropped(work, (&area, limit), &curves, &how, warnings)?;
     Ok((path, report.passes, StrategyDetail::Radial(report)))
 }
 
@@ -878,7 +894,8 @@ pub(super) fn morphed_spiral_paths(
             crate::say::Lengths(work.job.unit).len(pattern.widest, 3)
         ));
     }
-    let (path, cut) = projected(work, (&area, limit), &curves, warnings)?;
+    let how = Dropping::pattern(work);
+    let (path, cut) = dropped(work, (&area, limit), &curves, &how, warnings)?;
     Ok((
         path,
         cut.passes,

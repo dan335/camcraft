@@ -64,7 +64,7 @@ use crate::strategy::flat::{FlatParams, flat_finish};
 use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
 use crate::strategy::lay::{LayParams, LayReport, follow};
 use crate::strategy::morph::{MorphParams, MorphedSpiralReport, morphed_spiral};
-use crate::strategy::morph_curves::{MorphCurvesParams, morph_curves};
+use crate::strategy::morph_curves::{MorphCurvesReport, passes_between};
 use crate::strategy::parallel::{ParallelParams, parallel_finish_within};
 use crate::strategy::patterns::{Centred, radial, reaching, spiral};
 use crate::strategy::pencil::{PencilParams, pencil};
@@ -73,7 +73,7 @@ use crate::strategy::planar::{
     profile,
 };
 use crate::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
-use crate::strategy::project::{ProjectCurvesParams, project_curves};
+use crate::strategy::project::picked_lines;
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
 use crate::strategy::ramp::{RampParams, ramp};
 use crate::strategy::reach::{LevelReach, PieceReach, RestOfTool};
