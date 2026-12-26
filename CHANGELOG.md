@@ -112,6 +112,13 @@ the Adaptive's slabs and steering. The command line's log gives a line for
 the run and one for each operation with its four largest stages, and its
 JSON report has them all under `timings`. Timing changes no program.
 
+**STEP files are read by a newer kernel.** SolidCraft's kernel is now its
+release 0.71.0. A large round part can be read at a finer tolerance than
+before: the 380 mm bowl reads at 0.0025 mm, where it was refused. Faces keep
+their numbers, so what a job picked still stands. Some programs move by a
+few thousandths of a millimetre, and a cut-out may start up to about 0.2 mm
+further along its outline.
+
 **A bench set for generation speed.** `scripts/bench.sh` (or
 `scripts\bench.ps1` on Windows) builds the release command line, runs
 three jobs on the 380 mm bowl and the dish and ops-3d jobs, and prints

@@ -37,5 +37,7 @@ camcraft-session layouts::crossings_measured
 camcraft-session layouts::leftover_listed
 camcraft-session grain_ways::measure
 camcraft-gui document::tests_hunt::what_is_posted_after_an_edit_is_what_the_job_posts_afresh
+camcraft-import step::pin::import_written_down
+camcraft-import step::pin::imports_compared
 camcraft-geom topology::tests::placing_a_million_triangles_timed
 camcraft-gui document::tests::a_part_moved_timed
