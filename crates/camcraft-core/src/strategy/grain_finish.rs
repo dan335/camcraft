@@ -216,7 +216,7 @@ pub fn grain_finish(
             tolerance: params.tolerance,
             max_cut_step: params.max_cut_step,
         },
-        watch: params.watch.part(0.1, 0.3),
+        watch: params.watch.part(0.1, 0.3).within("lines"),
     };
     let (mut path, lay) = parallel_strips(seat, &gentle, &lines)?;
     report.passes = lay.passes;

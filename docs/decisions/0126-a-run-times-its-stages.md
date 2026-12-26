@@ -61,7 +61,8 @@ run's time to be seen, and what is the measure a change is judged by?
      `width_along`, `flush`, `situation_near`, `situation_everywhere`,
      `routes` and `entries`, then `order` and `write`.
    - Scallop: `ground` as above, `zones`, `rings`, `lay`, `order`.
-     Parallel: `lay`, `write`. Pocket Clearing: `reach`, `levels`,
+     Parallel: `lay`, `write`; a grain finish's lines, the same two within
+     `lines`. Pocket Clearing: `reach`, `levels`,
      `write`. Contour: `reach`, `levels`, `write`.
 4. **Where it is read.** The command line's JSON report has every stage
    under `setups[].timings` (docs/command-line.md), and its log a line for

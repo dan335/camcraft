@@ -23,7 +23,7 @@ use camcraft_geom::steps::bounded_count;
 use glam::{DVec2, dvec2};
 use rayon::prelude::*;
 
-use crate::control::Watch;
+use crate::control::{Watch, share};
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
 use crate::path::rate::RatedPath;
@@ -122,44 +122,64 @@ pub fn parallel_finish_within(
     }
 
     let lines = bounded_count(((v1 - start) / params.lay.seed).floor() + 1.0);
-    let keep = KeepOut::new(seat, params.lay.tolerance);
-
-    // Each line's runs, in order; none once it is to stop. Timed as the
-    // stage `lay`, each line a piece of it, and `write` (decision 0126).
-    let share = 1.0 / f64::from(lines.max(1));
-    let laying = params.watch.timer().start("lay");
-    let swept: Vec<(Vec<Run>, LayReport)> = (0..lines)
+    let passes: Vec<Pass> = (0..lines)
         .into_par_iter()
-        .map_init(Vec::new, |scratch, i| {
+        .map(|i| {
+            let v = start + f64::from(i) * params.lay.seed;
+            let mut pieces = match boundary {
+                None => vec![(u0, u1)],
+                Some(b) => b
+                    .spans(along, v)
+                    .into_iter()
+                    .map(|(a, b)| (a.max(u0), b.min(u1)))
+                    .filter(|(a, b)| a < b)
+                    .collect(),
+            };
+            // Zigzag: reverse alternate passes so the tool does not traverse back.
+            if i % 2 == 1 {
+                pieces.reverse();
+                for (a, b) in &mut pieces {
+                    std::mem::swap(a, b);
+                }
+            }
+            (v, pieces)
+        })
+        .collect();
+    laid(seat, (along, across), &passes, params)
+}
+
+/// A line across the part: how far across it is, and the stretches of it cut,
+/// from where to where along it, in the order they are cut.
+type Pass = (f64, Vec<(f64, f64)>);
+
+/// `passes` along `along`, laid on the part in parallel, each with scratch
+/// space of its own, and written into the path in order.
+fn laid(
+    seat: &Seat<'_>,
+    (along, across): (DVec2, DVec2),
+    passes: &[Pass],
+    params: &ParallelParams,
+) -> Result<(RatedPath, LayReport), StrategyError> {
+    let keep = KeepOut::new(seat, params.lay.tolerance);
+    // Each pass's runs, in order; none once it is to stop. Timed as the
+    // stage `lay`, each pass a piece of it, and `write` (decision 0126).
+    let share = share(1, passes.len());
+    let laying = params.watch.timer().start("lay");
+    let swept: Vec<(Vec<Run>, LayReport)> = passes
+        .par_iter()
+        .map_init(Vec::new, |scratch, (v, pieces)| {
             laying.busy(|| {
                 let mut found = LayReport::default();
                 if params.watch.stopped() {
                     return (Vec::new(), found);
                 }
                 params.watch.add(share);
-                let v = start + f64::from(i) * params.lay.seed;
-                // Zigzag: reverse alternate passes so the tool does not traverse back.
-                let reversed = i % 2 == 1;
-                let mut pieces = match boundary {
-                    None => vec![(u0, u1)],
-                    Some(b) => b
-                        .spans(along, v)
-                        .into_iter()
-                        .map(|(a, b)| (a.max(u0), b.min(u1)))
-                        .filter(|(a, b)| a < b)
-                        .collect(),
-                };
-                if reversed {
-                    pieces.reverse();
-                }
-
                 let mut runs = Vec::new();
-                for (p0, p1) in pieces {
-                    let (a, b) = if reversed { (p1, p0) } else { (p0, p1) };
+                for &piece in pieces {
                     runs.extend(swept(
                         seat,
-                        (along, across, v),
-                        (a, b),
+                        (along, across, *v),
+                        piece,
                         params,
                         (&keep, scratch, &mut found),
                     ));
@@ -258,53 +278,17 @@ pub fn parallel_strips(
     let lines = usize::try_from(bounded_count(n + 1.0)).unwrap_or(0);
     let spans: Vec<Vec<(f64, f64)>> = (0..lines).map(|i| region.spans(along, at(i))).collect();
     let strips = strips(&spans);
-    let keep = KeepOut::new(seat, params.lay.tolerance);
     // Each pass, strip by strip, each the other way from the one before.
-    let passes: Vec<(usize, (f64, f64), bool)> = strips
+    let passes: Vec<Pass> = strips
         .iter()
         .flat_map(|strip| {
-            strip
-                .iter()
-                .enumerate()
-                .map(|(k, &(i, span))| (i, span, k % 2 == 1))
+            strip.iter().enumerate().map(|(k, &(i, (u0, u1)))| {
+                let way = if k % 2 == 1 { (u1, u0) } else { (u0, u1) };
+                (at(i), vec![way])
+            })
         })
         .collect();
-    let share = 1.0 / f64::from(u32::try_from(passes.len().max(1)).unwrap_or(u32::MAX));
-    let swept_passes: Vec<(Vec<Run>, LayReport)> = passes
-        .par_iter()
-        .map_init(Vec::new, |scratch, &(i, (u0, u1), reversed)| {
-            let mut found = LayReport::default();
-            if params.watch.stopped() {
-                return (Vec::new(), found);
-            }
-            params.watch.add(share);
-            let (a, b) = if reversed { (u1, u0) } else { (u0, u1) };
-            let runs = swept(
-                seat,
-                (along, across, at(i)),
-                (a, b),
-                params,
-                (&keep, scratch, &mut found),
-            );
-            if params.watch.showing() {
-                params.watch.show(runs.iter().map(Run::shown));
-            }
-            (runs, found)
-        })
-        .collect();
-    params.watch.check()?;
-    let mut emit = Emit::new();
-    emit.told.lay = Some(Lay::OverPart);
-    emit.told.held_to_way = Some(false);
-    let mut report = LayReport::default();
-    for (runs, found) in swept_passes {
-        report += found;
-        for run in &runs {
-            emit.emit(run)?;
-        }
-    }
-    report.passes = emit.passes;
-    Ok((emit.path, report))
+    laid(seat, (along, across), &passes, params)
 }
 
 /// The strips of `spans`, each line's spans in order along it ([`parallel_strips`]):
