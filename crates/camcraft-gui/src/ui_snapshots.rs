@@ -3563,33 +3563,35 @@ fn cut_analysis() {
     h.state_mut().color_by_for_snapshot(ColorBy::Kind);
     h.state_mut().set_view_for_snapshot(0, 0.05, u32::MAX);
     // In the middle of the view.
-    if let Some(at) = h.state_mut().first_pin_for_snapshot() {
-        h.state_mut().focus_for_snapshot(at, 150.0);
-    }
+    let at = h
+        .state_mut()
+        .first_pin_for_snapshot()
+        .expect("a finding marked on the path");
+    h.state_mut().focus_for_snapshot(at, 150.0);
     catch_up(&mut h, 60);
     let _ = h.render();
-    if let Some(pin) = h.state_mut().pin_point_for_snapshot() {
-        h.hover_at(pin);
-        h.run_steps(3);
-        shoot(&mut h, "analysis_pin_hover");
-        let before = h.state_mut().playhead_for_snapshot().unwrap().0;
-        h.drag_at(pin);
-        h.step();
-        h.drop_at(pin);
-        catch_up(&mut h, 60);
-        let after = h.state_mut().playhead_for_snapshot().unwrap().0;
-        println!("a mark clicked: playhead from {before:?} to {after:?}");
-        assert_ne!(before, after, "clicking a mark moves the playhead");
-        // The Info tab says what was found there.
-        shoot(&mut h, "playback_info_on_a_finding");
-        crate::ui::theme::set_palette(&ctx, light);
-        h.run_steps(3);
-        shoot(&mut h, "playback_info_on_a_finding_light");
-        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
-        h.run_steps(3);
-    } else {
-        println!("no mark on the path to picture");
-    }
+    let pin = h
+        .state_mut()
+        .pin_point_for_snapshot()
+        .expect("the mark is in the view");
+    h.hover_at(pin);
+    h.run_steps(3);
+    shoot(&mut h, "analysis_pin_hover");
+    let before = h.state_mut().playhead_for_snapshot().unwrap().0;
+    h.drag_at(pin);
+    h.step();
+    h.drop_at(pin);
+    catch_up(&mut h, 60);
+    let after = h.state_mut().playhead_for_snapshot().unwrap().0;
+    println!("a mark clicked: playhead from {before:?} to {after:?}");
+    assert_ne!(before, after, "clicking a mark moves the playhead");
+    // The Info tab says what was found there.
+    shoot(&mut h, "playback_info_on_a_finding");
+    crate::ui::theme::set_palette(&ctx, light);
+    h.run_steps(3);
+    shoot(&mut h, "playback_info_on_a_finding_light");
+    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    h.run_steps(3);
 
     // A tool that does not say its flutes: the Info tab says why there is no
     // chip.
@@ -3774,17 +3776,16 @@ fn analyze_tab() {
     shoot(&mut h, "analyze_sense");
     // A note's show me: the playhead goes to its move.
     let before = h.state_mut().playhead_for_snapshot().unwrap().0;
-    let shown = h.query_all_by_label("show me").next().is_some();
-    if shown {
-        click_beside(&mut h, "show me");
-        catch_up(&mut h, 60);
-        let after = h.state_mut().playhead_for_snapshot().unwrap().0;
-        println!("show me: playhead from {before:?} to {after:?}");
-        assert_ne!(before, after, "show me moves the playhead");
-        shoot(&mut h, "analyze_show_me");
-    } else {
-        println!("no finding at a move to show");
-    }
+    assert!(
+        h.query_all_by_label("show me").next().is_some(),
+        "no note at a move to show"
+    );
+    click_beside(&mut h, "show me");
+    catch_up(&mut h, 60);
+    let after = h.state_mut().playhead_for_snapshot().unwrap().0;
+    println!("show me: playhead from {before:?} to {after:?}");
+    assert_ne!(before, after, "show me moves the playhead");
+    shoot(&mut h, "analyze_show_me");
     scroll_side(&mut h, 0.0);
 
     // In inches.
@@ -6955,33 +6956,27 @@ fn what_is_shown() {
     h.run_steps(4);
     shoot(&mut h, "go_there_from_layout_before");
     // The findings at a move are among the notes, folded away: unfolded.
-    if h.query_all_by_label("Show me").next().is_none()
-        && let Some(folded) = h.query_by_label_contains("checks passed")
-    {
-        folded.click();
+    if h.query_all_by_label("Show me").next().is_none() {
+        h.get_by_label_contains("checks passed").click();
         h.run_steps(4);
     }
     // Scrolled to the first finding at a move, then clicked.
-    let went = h
-        .query_all_by_label("Show me")
+    h.query_all_by_label("Show me")
         .next()
-        .map(|go| go.scroll_to_me());
-    if went.is_some() {
-        h.run_steps(4);
-        h.get_all_by_label("Show me").next().unwrap().click();
-        h.run_steps(4);
-        catch_up(&mut h, 60);
-        let doc = h.state_mut().doc_for_snapshot().unwrap();
-        assert!(
-            matches!(&doc.selection, Selection::Operation(s, _) if s == "top"),
-            "{:?}",
-            doc.selection
-        );
-        assert_eq!(doc.showing(), Some(Showing::Setup("top".into())));
-        shoot(&mut h, "go_there_from_layout");
-    } else {
-        println!("no finding at a move to go to");
-    }
+        .expect("a finding at a move to go to")
+        .scroll_to_me();
+    h.run_steps(4);
+    h.get_all_by_label("Show me").next().unwrap().click();
+    h.run_steps(4);
+    catch_up(&mut h, 60);
+    let doc = h.state_mut().doc_for_snapshot().unwrap();
+    assert!(
+        matches!(&doc.selection, Selection::Operation(s, _) if s == "top"),
+        "{:?}",
+        doc.selection
+    );
+    assert_eq!(doc.showing(), Some(Showing::Setup("top".into())));
+    shoot(&mut h, "go_there_from_layout");
     h.state_mut().checks_for_snapshot(false);
 
     // The caption on an operation, the job selected: dark and light.
