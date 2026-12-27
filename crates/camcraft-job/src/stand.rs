@@ -113,12 +113,12 @@ pub enum Corner {
 
 impl Corner {
     /// Whether it is on the left, towards −X.
-    pub(crate) fn left(self) -> bool {
+    pub fn left(self) -> bool {
         matches!(self, Self::FrontLeft | Self::BackLeft)
     }
 
     /// Whether it is at the front, towards −Y.
-    pub(crate) fn front(self) -> bool {
+    pub fn front(self) -> bool {
         matches!(self, Self::FrontLeft | Self::FrontRight)
     }
 }

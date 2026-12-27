@@ -2,11 +2,11 @@
 
 use super::*;
 use crate::path::toolpath::{MoveRole, Toolpath};
-use crate::testing::JOB;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::stand::Stand;
+use camcraft_job::testing::JOB;
 use camcraft_job::{FeatureRef, SurfaceAction, SurfaceGroup};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 

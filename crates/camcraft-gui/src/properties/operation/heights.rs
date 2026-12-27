@@ -6,8 +6,8 @@ use camcraft_core::setup::features;
 use camcraft_job::entries::{self, Entry, Range};
 use camcraft_job::quantity::Quantity;
 use camcraft_job::{
-    self, Curves, Height, HeightContext, HeightRef, Heights, HeightsUsed, Links, Operation,
-    Outline, Retraction, StrategySpec,
+    Curves, Height, HeightContext, HeightRef, Heights, HeightsUsed, Links, Operation, Outline,
+    Retraction, StrategySpec,
 };
 use eframe::egui;
 use glam::DVec2;
@@ -194,7 +194,7 @@ struct PlanesFrom {
     index: usize,
     strategy: StrategySpec,
     outline: Outline,
-    selection: job::Selection,
+    selection: camcraft_job::Selection,
     heights: Heights,
     ready: u64,
     tolerance: u64,

@@ -49,7 +49,7 @@
 //! runs first, wherever it is listed ([`Job::run_order`]), and may itself start
 //! from another. Its run starts from its own fresh blocks less what every
 //! setup it starts from ([`Job::starts`]) removed, each as it ran
-//! ([`run_prepared_from`](camcraft_core::run::run_prepared_from), decision 0079); a
+//! (`run_prepared_from`, decision 0079); a
 //! run not given what they left refuses it rather than cut it from fresh
 //! blocks.
 //!
@@ -57,7 +57,7 @@
 //! fences, vises and jigs standing on the table while it is cut, neither part
 //! nor material, each a box, a cylinder or one of the job's models, placed in
 //! the setup's frame as it stands on the machine. They are read, checked and
-//! placed, and every move is kept clear of them ([`camcraft_core::fixtures`],
+//! placed, and every move is kept clear of them (`camcraft_core::fixtures`,
 //! decision 0080).
 //!
 //! # Picked features
@@ -76,8 +76,8 @@
 //! A job file says its format, [`JOB_VERSION`] for this build's, and what a file
 //! of a format means never changes: what it says and, for every setting it
 //! leaves out, the default that format gives it. So the defaults are part of the
-//! format. This format's are recorded in `crates/camcraft-core/job-defaults/`,
-//! and a test (`job::defaults`) fails when the code's differ from the record: a
+//! format. This format's are recorded in `crates/camcraft-job/job-defaults/`,
+//! and a test (`defaults`) fails when the code's differ from the record: a
 //! default changed, a key renamed, or a setting added whose default cuts
 //! otherwise than files did without it, is a new format. A file of an older
 //! format is read as this one a step at a time ([`migrate`]), and a file of a
@@ -129,7 +129,7 @@ mod material;
 pub mod metal;
 pub mod migrate;
 mod model;
-pub(crate) mod must;
+pub mod must;
 mod operation;
 pub mod orientation;
 mod output;
@@ -137,6 +137,7 @@ mod passes;
 mod pick;
 pub mod quantity;
 mod resolve;
+pub mod say;
 pub mod settings;
 mod setup;
 mod split;
@@ -145,6 +146,8 @@ pub mod stand;
 pub mod starting;
 mod starts;
 mod strategy_spec;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod tool;
 mod tool_numbers;
 pub mod tool_shape;

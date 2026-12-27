@@ -10,7 +10,7 @@
 //! left in it means off, never "work it out"; where the part decides (a
 //! height measured from the stock, a spiral's centre, how deep each hole is)
 //! the value is a named rule, so the record of what this gives
-//! (`crates/camcraft-core/job-resolved/`) still shows it.
+//! (`crates/camcraft-job/job-resolved/`) still shows it.
 //!
 //! What is resolved is never saved: a job keeps what it says, and the
 //! fingerprint of a posted program hashes the setup as saved.

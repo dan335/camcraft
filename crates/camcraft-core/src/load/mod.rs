@@ -15,7 +15,8 @@
 //!   out when asked, so a change to the machine needs no new run.
 //!
 //! The chips are measured against the window a bit of its diameter wants
-//! in the stock's kind of material ([`Window`](camcraft_job::chip_window::Window)); where the stock gives a
+//! in the stock's kind of material
+//! ([`Window`](camcraft_job::chip_window::Window)); where the stock gives a
 //! grain, how each stretch of a path meets it where it makes a surface, on
 //! slopes as on walls, is read ([`GrainReading`], decision 0097), and the
 //! walls cut against it are found ([`TearOut`]); in a metal, the

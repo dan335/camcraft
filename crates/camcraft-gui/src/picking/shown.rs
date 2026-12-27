@@ -20,8 +20,8 @@ use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::Body;
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{
-    self, Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut,
-    Resolved, StrategySpec, SurfaceAction, Surfaces,
+    Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut, Resolved,
+    StrategySpec, SurfaceAction, Surfaces,
 };
 use glam::{DVec2, DVec3, Vec3};
 
@@ -139,7 +139,11 @@ impl<'a> Among<'a, '_> {
 
     /// The work zero's picked `point`, marked in `h`: what it is, or why it
     /// cannot be found.
-    fn work_zero(&self, point: &job::PointRef, h: &mut Highlight) -> Result<String, String> {
+    fn work_zero(
+        &self,
+        point: &camcraft_job::PointRef,
+        h: &mut Highlight,
+    ) -> Result<String, String> {
         let (scene, m) = (self.scene, self.m);
         // The work zero is one place, so it is found on a model only where the
         // model stands once, as laying the setup out finds it.
@@ -173,7 +177,7 @@ impl<'a> Among<'a, '_> {
     fn faces(
         &self,
         out: &mut Shown,
-        sel: &job::Selection,
+        sel: &camcraft_job::Selection,
         curves: Option<Curves>,
         group: Option<usize>,
     ) {
@@ -202,7 +206,7 @@ impl<'a> Among<'a, '_> {
     /// Each picked edge of `sel`, drawn as picked, and the loops they go round
     /// as the panel lists them: a trace's, as `curves` says, each chain they run
     /// on along; a chamfer's, each loop, or each chain where they close no loop.
-    fn edges(&self, out: &mut Shown, sel: &job::Selection, curves: Option<Curves>) {
+    fn edges(&self, out: &mut Shown, sel: &camcraft_job::Selection, curves: Option<Curves>) {
         let (scene, m) = (self.scene, self.m);
         // Each loop the picked edges go round, by model and its edges, with the
         // picks on it.
@@ -542,7 +546,7 @@ fn outline_lines(
 /// whenever the boundary is the silhouette or there is a tool.
 fn boundary_lines(
     b: &MachiningBoundary,
-    selection: &job::Selection,
+    selection: &camcraft_job::Selection,
     tool: Option<&EffectiveTool>,
     (prepared, part): (&Prepared, Option<&Region>),
     bodies: &Bodies<'_>,

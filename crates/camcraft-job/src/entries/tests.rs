@@ -457,7 +457,7 @@ fn docs() -> (std::path::PathBuf, String, usize, usize) {
 
 /// docs/jobs.md's reference table of every setting is the entries': a
 /// change to an entry is written there with
-/// `CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-core --lib job::entries`.
+/// `CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-job --lib entries`.
 #[test]
 fn the_docs_reference_is_the_entries() {
     let (path, text, begins, ends) = docs();
@@ -470,7 +470,7 @@ fn the_docs_reference_is_the_entries() {
     assert!(
         text[begins..ends] == table,
         "docs/jobs.md's reference table of every setting is not the entries': write it with \
-         CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-core --lib job::entries"
+         CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-job --lib entries"
     );
 }
 

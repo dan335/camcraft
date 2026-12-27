@@ -1,6 +1,6 @@
 //! What [`Operation::resolve`] gives, held to the record of it.
 //!
-//! `crates/camcraft-core/job-resolved/version-N/<strategy>.txt` records, for
+//! `crates/camcraft-job/job-resolved/version-N/<strategy>.txt` records, for
 //! each strategy, which settings it uses and what an operation of it resolves
 //! to with each reference tool it accepts: one that names only its strategy
 //! and a tool, as a job file written by hand may, and a new one as the app
@@ -110,8 +110,8 @@ fn record_of(name: &str) -> String {
     let probe = StrategySpec::named(name).unwrap();
     let mut text = format!(
         "# What an operation of strategy {name} resolves to\n\n\
-         Written by `{RECORD}=1 cargo test -p camcraft-core --lib job::resolve`, and held to \
-         the code by that test: see `crates/camcraft-core/src/job/resolve.rs`. Every \
+         Written by `{RECORD}=1 cargo test -p camcraft-job --lib resolve`, and held to \
+         the code by that test: see `crates/camcraft-job/src/resolve.rs`. Every \
          reference tool is 6 mm across; a tool the operation cannot use has no column. \
          Numbers are rounded to a billionth; `none` is off.\n\n\
          ## The settings it uses\n\n```text\n{:#?}\n```\n\n",
@@ -234,7 +234,7 @@ fn what_an_operation_resolves_to_is_the_record() {
         .unwrap_or_else(|e| {
             panic!(
                 "no record of what operations resolve to at {} ({e}): record it with \
-                 {RECORD}=1 cargo test -p camcraft-core --lib job::resolve",
+                 {RECORD}=1 cargo test -p camcraft-job --lib resolve",
                 dir.display()
             )
         })

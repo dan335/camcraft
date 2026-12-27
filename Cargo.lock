@@ -708,6 +708,7 @@ version = "0.27.0"
 dependencies = [
  "camcraft-core",
  "camcraft-geom",
+ "camcraft-job",
  "camcraft-session",
  "camcraft-sim",
  "camcraft-workspace-hack",
@@ -724,9 +725,9 @@ dependencies = [
 name = "camcraft-core"
 version = "0.27.0"
 dependencies = [
- "approx",
  "camcraft-geom",
  "camcraft-import",
+ "camcraft-job",
  "camcraft-sim",
  "camcraft-workspace-hack",
  "glam",
@@ -757,6 +758,7 @@ dependencies = [
  "bytemuck",
  "camcraft-core",
  "camcraft-geom",
+ "camcraft-job",
  "camcraft-session",
  "camcraft-sim",
  "camcraft-workspace-hack",
@@ -797,10 +799,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "camcraft-job"
+version = "0.27.0"
+dependencies = [
+ "approx",
+ "camcraft-geom",
+ "camcraft-workspace-hack",
+ "glam",
+ "proptest",
+ "serde",
+ "thiserror 2.0.20",
+ "toml",
+]
+
+[[package]]
 name = "camcraft-post"
 version = "0.27.0"
 dependencies = [
  "camcraft-core",
+ "camcraft-job",
  "camcraft-workspace-hack",
  "glam",
  "serde",
@@ -816,6 +833,7 @@ dependencies = [
  "camcraft-core",
  "camcraft-geom",
  "camcraft-import",
+ "camcraft-job",
  "camcraft-post",
  "camcraft-sim",
  "camcraft-workspace-hack",

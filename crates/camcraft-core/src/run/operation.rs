@@ -264,8 +264,8 @@ pub fn start_shapes(op: &Operation) -> bool {
 }
 
 /// Whether what `shapes` says can change an operation's moves (as
-/// [`machine_shapes`](camcraft_job::machine_shapes) says of the machine) can change the paths of operation
-/// `i` of `ops`: it can change that one's moves, or those of one before it,
+/// [`machine_shapes`](camcraft_job::machine_shapes) says of the machine) can
+/// change the paths of operation `i` of `ops`: it can change that one's moves, or those of one before it,
 /// which leaves the material that one's links are laid over. The operations
 /// before the first it can change are the same however it is.
 pub fn reaches_paths(ops: &[Operation], i: usize, shapes: fn(&Operation) -> bool) -> bool {

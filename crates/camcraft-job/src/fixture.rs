@@ -10,8 +10,8 @@
 //! it on the bed ([decision 0080], [decision 0091]).
 //!
 //! The job reads a fixture, checks it, and the setup places it
-//! ([`camcraft_core::setup::Prepared::fixtures`]). The moves between cuts keep clear
-//! of it ([`camcraft_core::fixtures`]), and CC117 fails a program any move of which
+//! (`camcraft_core::setup::Prepared::fixtures`). The moves between cuts keep clear
+//! of it (`camcraft_core::fixtures`), and CC117 fails a program any move of which
 //! comes within its clearance; the cuts themselves are planned round it,
 //! trimmed clear of it, or, a feature that cannot be cut whole clear of it,
 //! left uncut (decision 0080).

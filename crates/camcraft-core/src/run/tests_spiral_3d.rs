@@ -49,7 +49,7 @@ const BOTTOM: f64 = 1.0;
 
 /// The job, its operation's settings as `own` gives them after its name.
 fn job(own: &str) -> Job {
-    crate::testing::read(&JOB.replace(
+    camcraft_job::testing::read(&JOB.replace(
         "strategy = \"3d-spiral\"\n",
         &format!("strategy = \"3d-spiral\"\n{own}\n"),
     ))
@@ -399,7 +399,7 @@ fn faces_and_both_ways_are_refused() {
         "{JOB}\n[[setup.operation.surfaces.group]]\naction = \"avoid\"\n\n\
          [[setup.operation.surfaces.group.faces]]\nmodel = \"bowl\"\nindex = 0\nat = [1.0, 0.0, 2.0]\n"
     );
-    let grouped: Job = crate::testing::read(&grouped);
+    let grouped: Job = camcraft_job::testing::read(&grouped);
     let e = grouped.validate().unwrap_err().to_string();
     assert!(
         e.contains("surface groups") && e.contains("3d-spiral"),
@@ -463,7 +463,7 @@ fn its_corners_are_not_slowed() {
 fn a_plain_hollow((a, b): (f64, f64), (hx, hy): (f64, f64), floor: f64) {
     let body = Body::derived(crate::testing::hollow(a, b, hx, hy, floor));
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let job: Job = crate::testing::read(
+    let job: Job = camcraft_job::testing::read(
         &JOB.replace("diameter = 4.0", "diameter = 6.0")
             .replace("margin = [6.0, 6.0, 0.0]", "margin = [0.0, 0.0, 0.0]"),
     );

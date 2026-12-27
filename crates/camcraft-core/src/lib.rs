@@ -1,6 +1,7 @@
 //! The camcraft CAM engine.
 //!
-//! Position in the dependency DAG: depends on `camcraft-geom` and `camcraft-sim`.
+//! Position in the dependency DAG: depends on `camcraft-job`,
+//! `camcraft-sim` and `camcraft-geom`.
 //! It does **not** depend on `camcraft-post`, and that direction is the point:
 //! this crate cannot reference a G-code concept because it cannot see one.
 //!
@@ -39,13 +40,11 @@ pub mod arrange;
 pub mod control;
 pub mod cutter;
 pub mod fixtures;
-pub mod job;
 pub mod keep;
 pub mod load;
 pub mod path;
 pub mod reach;
 pub mod run;
-pub mod say;
 pub mod setup;
 pub mod strategy;
 pub mod threads;

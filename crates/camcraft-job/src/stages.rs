@@ -19,7 +19,7 @@ use super::{Entry, Feeds, Heights, Linking, MachineSpeeds, Operation, Own, Passe
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum WorkStage {
     /// What it cuts, and its strategy's own paths, which say how each move
-    /// is fed and hold no feed in mm/min ([`Rate`](camcraft_core::path::rate::Rate)).
+    /// is fed and hold no feed in mm/min (`Rate`).
     Paths,
     /// Those paths with their feeds written, kept to its heights and faces
     /// and clear of the fixtures, put in order, lifted over the tabs,

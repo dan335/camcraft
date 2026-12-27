@@ -4,9 +4,9 @@ use super::pitch::{CELLS_PER_TOOL, FINEST_PITCH, MAX_SIM_CELLS};
 use super::*;
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::setup::PrepareError;
-use crate::testing::JOB;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::testing::JOB;
 use camcraft_job::{Boundary, Height, HeightRef, Outline, StrategySpec};
 use glam::{DVec2, DVec3, dvec2};
 
@@ -408,7 +408,7 @@ fn drilled_under(over: f64, peck: Option<f64>) -> (SetupResult, Job) {
     let op = &mut job.setups[0].operations[0];
     op.name = "holes".into();
     op.tool = Some("drill".into());
-    op.strategy = crate::testing::drilling(peck);
+    op.strategy = camcraft_job::testing::drilling(peck);
     let pick = FeatureRef {
         model: "dome".into(),
         index: 0,

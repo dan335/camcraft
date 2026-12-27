@@ -157,7 +157,7 @@ after its name in the tree, and its panel says under its strategy that it has
 not been gone over closely yet, so its program wants checking with extra
 care. It opens, shows, edits, runs and posts as any other; nothing is refused
 and no check fails for it. Which are reviewed is one list in the engine,
-`camcraft_core::job::REVIEWED`.
+`camcraft_job::REVIEWED`.
 Every operation that was planned is built.
 
 ## The tree

@@ -13,6 +13,7 @@ name = "camcraft"
 path = "src/main.rs"
 
 [dependencies]
+camcraft-job.workspace     = true
 camcraft-core.workspace    = true
 camcraft-session.workspace = true
 # `picture` reads the material, the part and the paths as the run left them.

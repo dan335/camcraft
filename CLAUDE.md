@@ -30,7 +30,7 @@ This page adds only what an agent needs that a person would not be told.
 - Research before designing. Judge a toolpath by a rendered picture of it on a
   real part, not only by counts.
 - Every operation is offered; those the owner has not reviewed (not in
-  `camcraft_core::job::REVIEWED`) are under *Untested* and marked so. They
+  `camcraft_job::REVIEWED`) are under *Untested* and marked so. They
   are gone over one at a time.
 - Everything must be usable by an ordinary user: nothing may depend on a
   measurement a hobbyist cannot or will not make.

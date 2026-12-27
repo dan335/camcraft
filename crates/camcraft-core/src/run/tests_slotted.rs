@@ -46,7 +46,7 @@ pub(super) fn boss() -> Body {
 /// A 6 mm flat roughing it with an Adaptive, kept to 8 mm round its
 /// silhouette, in a block 10 mm bigger all round: slot clearing as `slot`.
 fn job(slot: bool) -> Job {
-    crate::testing::read(&format!(
+    camcraft_job::testing::read(&format!(
         r#"
 version = 3
 tolerance = 0.05

@@ -68,7 +68,7 @@ spacing = 60.0
 
 /// The job `text`, run, its plate a box from the origin.
 fn run(text: &str) -> SetupResult {
-    let job = crate::testing::read(text);
+    let job = camcraft_job::testing::read(text);
     let body = Body::derived(synthetic::cuboid(DVec3::ZERO, dvec3(60.0, 40.0, 12.0)));
     let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
     run_setup(&job, 0, &bodies).unwrap()

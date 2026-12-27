@@ -515,7 +515,7 @@ is reasoned from the code and wants a test or a measurement first.
      with only reviewed operations offered, and releases followed to 0.15.0.
      Reviewed and offered now: adaptive clearing, the 3D spiral, the grain
      finish, facing and, from 2026-12-05, contour
-     (`camcraft_core::job::REVIEWED`). 3D adaptive is under
+     (`camcraft_job::REVIEWED`). 3D adaptive is under
      review as decisions 0066, 0069, 0070, 0072 and 0073 (PROGRESS.md, What is
      next, item 1). Drilling no longer shows *Largest drop while cutting*: it
      has none, and a job that sets one cuts with the default. The test carve
@@ -541,7 +541,7 @@ is reasoned from the code and wants a test or a measurement first.
      its one figure is too loose to act on.
    - 2026-11-24, Dan's order of work from here: only operations he has gone
      over are offered (adaptive clearing and the 3D spiral; the list is
-     `camcraft_core::job::REVIEWED`), the rest behind a setting until each
+     `camcraft_job::REVIEWED`), the rest behind a setting until each
      has been reviewed; release that as 0.12.0; then 3D adaptive: test it on
      his bowl with pictures, research it, write a plan, and build a new
      operation beside it if that is better than mending it; then a clean-up
@@ -808,7 +808,7 @@ is reasoned from the code and wants a test or a measurement first.
     State, 2026-12-08 (decision 0085, branch `settings-resolve`): the
     settings worked out when the job runs are worked out in one function,
     `Operation::resolve`, and what it gives for each strategy with the
-    reference tools is recorded (`crates/camcraft-core/job-resolved/`) and
+    reference tools is recorded (`crates/camcraft-job/job-resolved/`) and
     held by a test, as the defaults are. The rest is item 11.
     State, 2026-12-10: the job file is format 4 (decision 0091, layouts),
     read from format 3 through a third step, its defaults recorded beside
@@ -841,7 +841,7 @@ is reasoned from the code and wants a test or a measurement first.
     `Resolved` too, and the accessors are private to `job` but the stock to
     leave and the least stock to leave, which the app reads without a tool.
     Stage 2 is in (branch `settings-entries`): each of an operation's
-    settings, for every strategy, is one entry in `job::entries`, which the
+    settings, for every strategy, is one entry in `entries`, which the
     quantity table, the simple range checks, the panels' words for an empty
     value, the tab a check opens and a reference table in docs/jobs.md are
     read from; tests hold the format record, serde's names, the panels'

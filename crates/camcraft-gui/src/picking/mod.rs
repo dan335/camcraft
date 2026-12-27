@@ -29,7 +29,7 @@ use std::borrow::Cow;
 
 use camcraft_job::stand::WHERE_IT_IS;
 use camcraft_job::{
-    self, Boundary, FeatureRef, MachiningBoundary, Operation, Origin, Outline, StockToLeave,
+    Boundary, FeatureRef, MachiningBoundary, Operation, Origin, Outline, StockToLeave,
     StrategySpec, Surfaces, ToolSpec,
 };
 #[cfg(all(test, feature = "ui-snapshots"))]
@@ -53,7 +53,7 @@ struct ShownFrom<'a> {
     setup: Cow<'a, str>,
     op: Option<usize>,
     origin: Cow<'a, Origin>,
-    selection: Option<Cow<'a, job::Selection>>,
+    selection: Option<Cow<'a, camcraft_job::Selection>>,
     /// What the operation's boundary or outline is drawn with, besides its picks.
     drawn: Option<Drawn<'a>>,
     /// Its surface groups and the model's action, where its strategy takes
@@ -106,7 +106,7 @@ enum Drawn<'a> {
 
 impl<'a> Drawn<'a> {
     /// What `op`, of `job`, draws its boundary or outline with.
-    fn of(job: &'a job::Job, op: &'a Operation) -> Self {
+    fn of(job: &'a camcraft_job::Job, op: &'a Operation) -> Self {
         let tool = || job.tool_for(op).map(Cow::Borrowed);
         if let StrategySpec::Face {
             stock_offset,
@@ -650,8 +650,8 @@ impl Picking {
             // as the loop, or the chain where there is none; others' loops.
             let curves = operation.strategy.uses().curves;
             row_target(scene, doc, r, list.kind()).map(|t| match curves {
-                Some(job::Curves::Traced) => slots::whole_chain(scene, t),
-                Some(job::Curves::Chamfered) => slots::whole_run(scene, t),
+                Some(camcraft_job::Curves::Traced) => slots::whole_chain(scene, t),
+                Some(camcraft_job::Curves::Chamfered) => slots::whole_run(scene, t),
                 _ => slots::whole_loop(scene, t),
             })
         });

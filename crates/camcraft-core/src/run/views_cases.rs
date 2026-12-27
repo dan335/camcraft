@@ -16,7 +16,7 @@ use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
-use cc::job::{
+use camcraft_job::{
     Entry, FeatureRef, FeedOptimization, Finishing, FixtureDef, Height, HeightRef, Holder, HolderClearance,
     HolderMode, HolderSegment, Job, Leads, Linking, Machine, Material, Operation, Retraction, Selection, StockSpec,
     StrategySpec, Tabs, ToolKind, ToolSpec,
@@ -28,7 +28,7 @@ pub(super) const STRATEGIES: [&str; 27] = [
     "parallel",
     "scallop",
     "3d-spiral",
-    cc::job::GRAIN_FINISH,
+    camcraft_job::GRAIN_FINISH,
     "contour",
     "ramp",
     "pencil",
@@ -474,7 +474,7 @@ pub(super) fn case(strategy: &str) -> (On, Job) {
         "slot" | "engrave" | "trace" | "chamfer-2d" | "pocket" | "adaptive-2d" => On::Slotted,
         "drill" | "bore" | "circular" | "thread" => On::Plate,
         "profile" => On::Sheet,
-        cc::job::GRAIN_FINISH | "adaptive" => On::Bowl,
+        camcraft_job::GRAIN_FINISH | "adaptive" => On::Bowl,
         _ => On::Ridges,
     };
     let body = on.body();
@@ -594,7 +594,7 @@ pub(super) fn case(strategy: &str) -> (On, Job) {
         "pocket" => op.passes.stepdown = Some(2.0),
         // The slot, whose floor is picked.
         "adaptive-2d" => {
-            op.outline = cc::job::Outline::Selection;
+            op.outline = camcraft_job::Outline::Selection;
             op.passes.stepdown = Some(2.0);
         }
         "profile" => {

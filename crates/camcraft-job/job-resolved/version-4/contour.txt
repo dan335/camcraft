@@ -1,6 +1,6 @@
 # What an operation of strategy contour resolves to
 
-Written by `CAMCRAFT_RECORD_RESOLVED=1 cargo test -p camcraft-core --lib job::resolve`, and held to the code by that test: see `crates/camcraft-core/src/job/resolve.rs`. Every reference tool is 6 mm across; a tool the operation cannot use has no column. Numbers are rounded to a billionth; `none` is off.
+Written by `CAMCRAFT_RECORD_RESOLVED=1 cargo test -p camcraft-job --lib resolve`, and held to the code by that test: see `crates/camcraft-job/src/resolve.rs`. Every reference tool is 6 mm across; a tool the operation cannot use has no column. Numbers are rounded to a billionth; `none` is off.
 
 ## The settings it uses
 

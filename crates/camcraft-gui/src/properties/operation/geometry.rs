@@ -4,7 +4,7 @@
 
 use camcraft_job::entries;
 use camcraft_job::{
-    self, Boundary, Containment, Curves, FeatureRef, Holes, MachiningBoundary, Operation, Outline,
+    Boundary, Containment, Curves, FeatureRef, Holes, MachiningBoundary, Operation, Outline,
     ProfileSide, StrategySpec,
 };
 use eframe::egui;
@@ -525,7 +525,7 @@ fn pick_cards(
     ui: &mut egui::Ui,
     (setup, index): (&str, usize),
     (kinds, curves): (&[Kind], Option<Curves>),
-    selection: &mut job::Selection,
+    selection: &mut camcraft_job::Selection,
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,
 ) {

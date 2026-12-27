@@ -10,6 +10,7 @@ authors.workspace      = true
 
 [dependencies]
 camcraft-geom.workspace = true
+camcraft-job.workspace  = true
 camcraft-sim.workspace  = true
 glam.workspace          = true
 rayon.workspace         = true
@@ -22,8 +23,9 @@ camcraft-workspace-hack.workspace = true
 [dev-dependencies]
 # To read the parts of fixtures/: it does not depend on this crate.
 camcraft-import.workspace = true
+# The job the tests share.
+camcraft-job = { workspace = true, features = ["testing"] }
 proptest.workspace = true
-approx = "0.5"
 
 [lints]
 workspace = true

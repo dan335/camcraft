@@ -155,7 +155,7 @@ as a model taken out of a layout stays in the job.
 
 **What the checks say is in the job's unit.** A check's or a warning's
 lengths, places, feeds and speeds are written by one helper,
-`camcraft_core::say::Lengths`, so a job in inches reads inches and a job in
+`camcraft_job::say::Lengths`, so a job in inches reads inches and a job in
 millimetres reads what it always did.
 
 **No copyleft code.** Do not copy, port or read GPL, LGPL or AGPL code for this

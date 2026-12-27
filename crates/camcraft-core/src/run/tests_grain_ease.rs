@@ -11,7 +11,7 @@ use crate::path::toolpath::{MoveRole, Toolpath};
 /// `material`, the tool's own lines `tool`, the operation's passes asking
 /// `passes` beside its stepdown and feed.
 fn job(material: &str, tool: &str, passes: &str) -> Job {
-    crate::testing::read(&format!(
+    camcraft_job::testing::read(&format!(
         r#"
 version = 3
 tolerance = 0.05

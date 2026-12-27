@@ -44,7 +44,7 @@ impl Axis {
     ];
 
     /// Which coordinate (0, 1 or 2) and which way.
-    pub(crate) fn parts(self) -> (usize, f64) {
+    pub fn parts(self) -> (usize, f64) {
         match self {
             Axis::PosX => (0, 1.0),
             Axis::NegX => (0, -1.0),

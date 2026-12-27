@@ -4,6 +4,14 @@ use camcraft_geom::synthetic;
 use camcraft_job::tool_shape::{Ball, Flat};
 use glam::{DVec2, dvec2, dvec3};
 
+/// The corner of `cutter`, a bullnose.
+fn corner(cutter: &Cutter) -> f64 {
+    match cutter {
+        Cutter::Bullnose(b) => b.corner(),
+        Cutter::Cone(_) => panic!("a cone has no corner"),
+    }
+}
+
 #[test]
 fn rejects_unusable_stock() {
     assert!(
@@ -30,7 +38,7 @@ fn isotropic_stock_rounds_a_flat_mill() {
     let e =
         EffectiveTool::new(&Flat::new(5.0).unwrap(), Allowance::isotropic(0.5).unwrap()).unwrap();
     assert_eq!(e.shape().max_radius(), 5.5);
-    assert_eq!(e.shape().bullnose().unwrap().corner(), 0.5);
+    assert_eq!(corner(e.shape()), 0.5);
     assert_eq!(e.tip_offset(), 0.5);
 }
 
@@ -40,7 +48,7 @@ fn isotropic_stock_keeps_a_ball_a_ball() {
         EffectiveTool::new(&Ball::new(3.0).unwrap(), Allowance::isotropic(0.5).unwrap()).unwrap();
     // corner == radius is exactly a ball.
     assert_eq!(e.shape().max_radius(), 3.5);
-    assert_eq!(e.shape().bullnose().unwrap().corner(), 3.5);
+    assert_eq!(corner(e.shape()), 3.5);
 }
 
 #[test]
@@ -53,11 +61,7 @@ fn pure_axial_widens_nothing_and_pure_radial_raises_nothing() {
         4.0,
         "axial stock must not widen"
     );
-    assert_eq!(
-        axial.shape().bullnose().unwrap().corner(),
-        0.0,
-        "axial stock must not round"
-    );
+    assert_eq!(corner(axial.shape()), 0.0, "axial stock must not round");
     assert_eq!(axial.tip_offset(), 0.7);
 
     let radial = EffectiveTool::new(&flat, Allowance::new(0.7, 0.0).unwrap()).unwrap();
@@ -93,7 +97,7 @@ fn negative_stock_shrinks_a_ball_to_a_ball() {
     )
     .unwrap();
     assert_eq!(e.shape().max_radius(), 2.5);
-    assert_eq!(e.shape().bullnose().unwrap().corner(), 2.5);
+    assert_eq!(corner(e.shape()), 2.5);
     assert_eq!(e.tip_offset(), -0.5);
     assert_eq!(e.cutter_radius(), 3.0, "the real tool is unchanged");
 }
@@ -105,7 +109,7 @@ fn negative_stock_keeps_a_flat_mill_flat() {
     let stock = Allowance::isotropic(-0.3).unwrap();
     let e = EffectiveTool::new(&Flat::new(4.0).unwrap(), stock).unwrap();
     assert_eq!(e.shape().max_radius(), 3.7);
-    assert_eq!(e.shape().bullnose().unwrap().corner(), 0.0);
+    assert_eq!(corner(e.shape()), 0.0);
     let mesh = synthetic::plane(2.0, 30.0);
     let z = DropCutter::new(&mesh).drop_at(&e, 0.0, 0.0).unwrap();
     assert!((z - 1.7).abs() < 1e-9, "got {z}");
@@ -126,7 +130,7 @@ fn the_real_tool_is_kept() {
     let ball = Ball::new(3.0).unwrap();
     let e = EffectiveTool::new(&ball, Allowance::isotropic(0.5).unwrap()).unwrap();
     assert_eq!(e.base().max_radius(), 3.0);
-    assert_eq!(e.base().bullnose().unwrap().corner(), 3.0);
+    assert_eq!(corner(e.base()), 3.0);
 }
 
 /// A cone shrunk all round is a cone, its flank as far in as it is shrunk:

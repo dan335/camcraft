@@ -1,7 +1,7 @@
 //! What each stage of an operation's work sees of it, held for every
 //! strategy (decision 0127).
 
-use camcraft_core::testing::JOB;
+use crate::testing::JOB;
 
 use super::*;
 use crate::{

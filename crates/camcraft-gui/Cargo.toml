@@ -13,6 +13,7 @@ name = "camcraft-gui"
 path = "src/main.rs"
 
 [dependencies]
+camcraft-job.workspace     = true
 camcraft-core.workspace    = true
 camcraft-geom.workspace    = true
 camcraft-sim.workspace     = true

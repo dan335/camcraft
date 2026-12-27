@@ -172,7 +172,7 @@ impl Operation {
     /// levels need far too many offsets) and leaves no stock, nor any on a group
     /// of faces machined; it finishes, engraves and chamfers, and keeps clear of
     /// faces avoided, grown by their clearance as the pieces it then is
-    /// ([`camcraft_core::cutter::allowance::Grown`]).
+    /// (`camcraft_core::cutter::allowance::Grown`).
     ///
     /// Negative stock shrinks the tool, so it can take no more than the tool's
     /// radius beside; and in 3D, where a round end has to stay round, no more

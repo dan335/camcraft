@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::cutter::assembly::PieceKind;
-use crate::testing::JOB;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::testing::JOB;
 use camcraft_job::{HolderMode, HolderSegment, NcProgram, OutputSetup};
 
 /// The dome's job, its roughing tool held short, cut on two machines: one

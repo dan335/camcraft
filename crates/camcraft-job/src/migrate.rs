@@ -3,7 +3,7 @@
 //!
 //! What a file of format N means never changes. Its defaults are part of the
 //! format: a setting a file leaves out has the value format N gave it, which
-//! `crates/camcraft-core/job-defaults/version-N.txt` records and the test in
+//! `crates/camcraft-job/job-defaults/version-N.txt` records and the test in
 //! `job/defaults.rs` holds the code to. So a
 //! change to what a file means, a default changed, a setting renamed or
 //! restructured, or a new setting whose default cuts otherwise than files
@@ -31,7 +31,7 @@
 //!   operations of that strategy:
 //!
 //!   ```
-//!   # use crate::migrate::{keep_default, operations_mut};
+//!   # use camcraft_job::migrate::{keep_default, operations_mut};
 //!   /// Format 1 to 2: the ramp angle a file leaves out went from 2° to 3°.
 //!   fn ramp_angle_was_two(file: &mut toml::Table) -> Result<(), String> {
 //!       for op in operations_mut(file) {

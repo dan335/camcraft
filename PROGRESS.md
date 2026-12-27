@@ -113,7 +113,7 @@ Roughly in the order they matter:
    ovals round the middle of a floor, the stepover a maximum. It is in the
    job file, the app and `camcraft post`, held whole on a made-up dish, and
    reviewed by the owner, as are adaptive clearing, the grain finish, contour
-   and facing (`camcraft_core::job::REVIEWED`); the others, offered in the
+   and facing (`camcraft_job::REVIEWED`); the others, offered in the
    app's Untested group and marked untested
    ([decision 0084](docs/decisions/0084-untested-operations.md)), are gone
    over one at a time. With smoothing on, its moves are
@@ -428,7 +428,7 @@ operations.
 | Faces and edges picked on the model    | done        | Picks survive a model re-exported ([0002](docs/decisions/0002-feature-references.md)). |
 | Heights                                | done        | Clearance, retract, top and bottom, from the stock, model or selection. |
 | Multiple depths                        | done        | |
-| Each setting described once            | done        | What a setting left out is worked out to, in one place the run, the checks and the panels read (`Operation::resolve`), recorded for each strategy; and one declared entry a setting (`job::entries`) that the range checks, the formulas' table, the panels' words and docs/jobs.md's table of every setting are read from, and the help and the docs are held to ([0085](docs/decisions/0085-an-operation-resolved.md)). |
+| Each setting described once            | done        | What a setting left out is worked out to, in one place the run, the checks and the panels read (`Operation::resolve`), recorded for each strategy; and one declared entry a setting (`entries`) that the range checks, the formulas' table, the panels' words and docs/jobs.md's table of every setting are read from, and the help and the docs are held to ([0085](docs/decisions/0085-an-operation-resolved.md)). |
 | Stock to leave, radial and axial       | done        | Negative included. |
 | Smoothing                              | done        | Every strategy but drilling, bore, circular and thread ([0015](docs/decisions/0015-smoothing.md)). |
 | Feed optimisation                      | done        | Every strategy but drilling, bore, circular, thread, engrave, adaptive clearing, 3D and 2D, and the 3D spiral ([0016](docs/decisions/0016-feed-optimisation.md)). |

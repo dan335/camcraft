@@ -2,7 +2,7 @@
 //!
 //! What a job file means is what it says and, for every setting it leaves
 //! out, the default its format gives it. So the defaults are part of the
-//! format ([`super::migrate`]): `crates/camcraft-core/job-defaults/version-N.txt`
+//! format ([`super::migrate`]): `crates/camcraft-job/job-defaults/version-N.txt`
 //! records format N's, and the test here fails the moment the code's differ
 //! from the record of [`JOB_VERSION`]'s.
 //!
@@ -444,8 +444,8 @@ fn record() -> Record {
          What a job file of format {JOB_VERSION} means where it leaves a setting out: each \
          probe is the least a file may say of one thing, and what it reads as, every field \
          of it. {} keys in all may be left out.\n\n\
-         Written by `{RECORD}=1 cargo test -p camcraft-core --lib job::defaults`, and held \
-         to the code by that test. Never edited by hand: see `crates/camcraft-core/src/job/migrate.rs`.\n\n",
+         Written by `{RECORD}=1 cargo test -p camcraft-job --lib defaults`, and held \
+         to the code by that test. Never edited by hand: see `crates/camcraft-job/src/migrate.rs`.\n\n",
         r.may_leave_out
     );
     r.text = head + &r.text;
@@ -467,7 +467,7 @@ fn the_defaults_are_the_formats() {
     let held = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
             "no record of job format {JOB_VERSION}'s defaults at {} ({e}): record it with \
-             {RECORD}=1 cargo test -p camcraft-core --lib job::defaults",
+             {RECORD}=1 cargo test -p camcraft-job --lib defaults",
             path.display()
         )
     });

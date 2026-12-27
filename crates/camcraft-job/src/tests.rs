@@ -954,7 +954,7 @@ fn heights_from_the_selection_need_picks() {
     assert!(matches!(j.validate(), Err(JobError::BadHeight { .. })));
     let op = &mut j.setups[0].operations[0];
     op.heights.clearance = Heights::default().clearance;
-    op.strategy = camcraft_core::testing::drilling(None);
+    op.strategy = crate::testing::drilling(None);
     assert!(op.cannot_measure_from_picks().is_some());
 
     let text = toml::to_string(&j).unwrap();
@@ -1020,12 +1020,12 @@ fn drills_drill_and_only_drill() {
     j.tools.insert("d".into(), drill);
     j.setups[0].operations[1].tool = Some("d".into());
     assert!(matches!(j.validate(), Err(JobError::WrongTool { .. })));
-    j.setups[0].operations[1].strategy = camcraft_core::testing::drilling(Some(2.0));
+    j.setups[0].operations[1].strategy = crate::testing::drilling(Some(2.0));
     j.validate().unwrap();
     j.setups[0].operations[1].tool = Some("finish-4-ball".into());
     assert!(matches!(j.validate(), Err(JobError::WrongTool { .. })));
     j.setups[0].operations[1].tool = Some("d".into());
-    j.setups[0].operations[1].strategy = camcraft_core::testing::drilling(Some(0.0));
+    j.setups[0].operations[1].strategy = crate::testing::drilling(Some(0.0));
     assert!(matches!(j.validate(), Err(JobError::BadValue { .. })));
 
     let text = toml::to_string(&j).unwrap();
@@ -1052,7 +1052,7 @@ fn stock_to_leave_is_what_the_strategy_uses() {
     assert_eq!(op.strategy.uses().stock_to_leave, Leave::Axial);
     assert_eq!(op.stock_to_leave().radial, 0.0);
     assert_eq!(op.stock_to_leave().axial, leave.axial);
-    op.strategy = camcraft_core::testing::drilling(None);
+    op.strategy = crate::testing::drilling(None);
     op.tool = Some("d".into());
     assert_eq!(op.stock_to_leave(), StockToLeave::default());
     assert_eq!(
@@ -1303,7 +1303,7 @@ fn each_strategy_says_what_it_uses() {
     let adaptive = StrategySpec::named("adaptive").unwrap().uses();
     assert_eq!(adaptive.entries, [Entry::Helix, Entry::Plunge]);
     assert_eq!(profile.stock_to_leave, Leave::Both);
-    let drill = camcraft_core::testing::drilling(None).uses();
+    let drill = crate::testing::drilling(None).uses();
     assert_eq!(drill.stock_to_leave, Leave::None);
     assert!(!drill.stepover && !drill.stay_down && !drill.ramp);
 }
@@ -2142,7 +2142,7 @@ fn stepovers_default_from_the_tool() {
     };
     let clearing = default_stepover(&op, &tool(ToolKind::Flat, 6.35, 0.0), 0.05).unwrap();
     assert!((clearing - 3.81).abs() < 1e-12);
-    op.strategy = camcraft_core::testing::drilling(None);
+    op.strategy = crate::testing::drilling(None);
     assert_eq!(
         default_stepover(&op, &tool(ToolKind::Drill, 6.0, 0.0), 0.05),
         None
@@ -2408,7 +2408,7 @@ fn a_2d_operation_has_an_outline_and_a_3d_one_a_boundary() {
             padding_front: 0.0,
             padding_back: 0.0,
         },
-        camcraft_core::testing::drilling(None),
+        crate::testing::drilling(None),
     ];
     for s in strategies {
         let u = s.uses();
@@ -2477,7 +2477,7 @@ fn multiple_depths_are_shared_and_used_as_the_strategy_says() {
             },
             None,
         ),
-        (camcraft_core::testing::drilling(None), None),
+        (crate::testing::drilling(None), None),
     ] {
         assert_eq!(s.default_stepdown(), starts, "{}", s.name());
     }
@@ -4137,7 +4137,7 @@ fn settings_a_strategy_does_not_use_are_not_required() {
     finish.passes.stepover = 0.0;
     j.validate().unwrap();
     let finish = &mut j.setups[0].operations[1];
-    finish.strategy = camcraft_core::testing::drilling(None);
+    finish.strategy = crate::testing::drilling(None);
     finish.tool = Some("rough-6-flat".into());
     finish.passes.feed = 0.0;
     j.validate().unwrap();

@@ -274,7 +274,7 @@ fn speeds_and_feeds_follow_the_stock_and_what_was_set_by_hand_stays() {
 fn every_setting_a_preset_sets_is_looked_at() {
     let version = camcraft_job::JOB_VERSION;
     let list = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-        "../camcraft-core/job-defaults/version-{version}.txt"
+        "../camcraft-job/job-defaults/version-{version}.txt"
     ));
     let text = std::fs::read_to_string(list).unwrap();
     let names = (text.lines()).find_map(|l| l.strip_prefix("- strategy: "));

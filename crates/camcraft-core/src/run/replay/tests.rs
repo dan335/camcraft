@@ -3,10 +3,10 @@ use std::sync::LazyLock;
 use super::*;
 use crate::run::run_setup;
 use crate::setup::Bodies;
-use crate::testing::JOB;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::testing::JOB;
 use camcraft_sim::stock::{Under, UnderBuilder};
 
 /// [`JOB`] on a dome, run: once, by whichever test asks first, and each given

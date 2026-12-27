@@ -38,7 +38,7 @@ rough_conventional = true
 "#;
 
 fn job() -> Job {
-    camcraft_core::testing::read(JOB)
+    crate::testing::read(JOB)
 }
 
 /// A new operation of the strategy called `name`, made in setup 0 of `job`.
@@ -140,7 +140,7 @@ fn a_file_says_what_a_metal_started_an_operation_with() {
     let text = toml::to_string(&job).unwrap();
     let wood = text.replace("kind = \"steel\"", "kind = \"hardwood\"");
     assert_ne!(wood, text);
-    let read: Job = camcraft_core::testing::read(&wood);
+    let read: Job = crate::testing::read(&wood);
     assert_eq!(read.setups[0].operations[0], op);
     // In wood, a new one starts as it always has.
     let wood_op = Operation::fresh_for(

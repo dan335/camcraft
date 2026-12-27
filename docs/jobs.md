@@ -2438,7 +2438,7 @@ millimetre one. What keeps the tool clear of the stock or a clamp rounds up,
 never down; what limits a cut rounds to the nearer value. Ratios, counts,
 angles and whatever is worked out from the tool or the stock are the same in
 either unit, and are not listed. The values are kept in
-`crates/camcraft-core/src/job/starting.rs`, and a test holds this table to
+`crates/camcraft-job/src/starting.rs`, and a test holds this table to
 them:
 
 <!-- starting values: begin -->
@@ -2506,7 +2506,7 @@ writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
 So the defaults are part of the format. Format 7's are recorded in
-`crates/camcraft-core/job-defaults/version-7.txt`, and those of formats 6 to
+`crates/camcraft-job/job-defaults/version-7.txt`, and those of formats 6 to
 1 are kept in `version-6.txt` to `version-1.txt`: what
 the least a file may say of each thing reads as, every setting of it, each
 strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
@@ -2526,7 +2526,7 @@ the file: the app and `camcraft job` say it was read from its format, and it
 is written in this build's when it is saved, or when `camcraft job --post`
 records in it what it wrote. A file of a format newer than this build is
 refused, naming both: open it with a newer camcraft.
-`crates/camcraft-core/src/job/migrate.rs` says how a step is written.
+`crates/camcraft-job/src/migrate.rs` says how a step is written.
 
 Format 2 took what was a particular machine's out of the setups into NC
 programs ([decision 0075](decisions/0075-nc-programs.md)). A format-1 file's
@@ -2646,11 +2646,11 @@ that means the same by it: its place in the operation, which strategies have
 it, what it takes, what leaving it out means, and the words the app shows it
 by, with the tab it is on. A strategy still to be listed has its own settings
 described with it above. The table is written from the one description each
-setting has in camcraft (`camcraft_core::job::entries`), which the job is
+setting has in camcraft (`camcraft_job::entries`), which the job is
 checked by and the app's panel and help are held to; a test holds this table
 to it ([decision 0085](decisions/0085-an-operation-resolved.md)).
 
-<!-- The table below is written from the settings' entries (crates/camcraft-core/src/job/entries/): write it anew with CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-core --lib job::entries -->
+<!-- The table below is written from the settings' entries (crates/camcraft-job/src/entries/): write it anew with CAMCRAFT_RECORD_SETTINGS=1 cargo test -p camcraft-job --lib entries -->
 
 | Setting | Of | Value | Left out | Shown as |
 |---|---|---|---|---|

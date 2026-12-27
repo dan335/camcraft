@@ -8,7 +8,7 @@ use std::fmt::Debug;
 use camcraft_job::{GRAIN_FINISH, HeldClear, Links};
 
 use super::*;
-use crate::testing::JOB;
+use camcraft_job::testing::JOB;
 
 /// Every strategy, by the name a job file gives it.
 pub(super) const STRATEGIES: [&str; 27] = [

@@ -10,7 +10,7 @@ use crate::strategy::grain_finish::{GrainFinishReport, Refused};
 /// The 3D spiral's bowl job, its operation a grain finish, its stock's
 /// material `material`.
 fn job(material: &str) -> Job {
-    crate::testing::read(&format!(
+    camcraft_job::testing::read(&format!(
         r#"
 version = 3
 tolerance = 0.05

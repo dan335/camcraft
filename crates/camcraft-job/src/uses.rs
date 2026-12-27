@@ -827,7 +827,7 @@ pub struct Uses {
     pub smoothing: bool,
     /// Its smoothing joins every arc and line to the next tangentially, seen
     /// from above, but at the path's corners
-    /// ([`fit_tangent_arcs`](camcraft_core::path::tangent::fit_tangent_arcs)); every
+    /// (`fit_tangent_arcs`); every
     /// other strategy's fits each on its own.
     pub tangent_arcs: bool,
     /// Its cuts may be slowed at their corners
@@ -858,7 +858,7 @@ pub struct Uses {
     pub feed_from_cut: bool,
     /// It lays its lines along the stock's grain: a grain finish
     /// ([decision 0067]). The grain can then change its moves
-    /// ([`grain_shapes`](camcraft_core::run::grain_shapes)), as it can those of one
+    /// (`grain_shapes`), as it can those of one
     /// whose feeds are eased against it ([`Uses::grain`]).
     ///
     /// [decision 0067]: ../../../docs/decisions/0067-grain-finish.md
@@ -878,7 +878,7 @@ pub struct Uses {
     /// setups left, shapes its passes whether or not it clears what the
     /// operations before it left ([`Uses::rest`]): adaptive clearing, 3D or
     /// 2D, clears only where that material stands
-    /// ([`start_shapes`](camcraft_core::run::start_shapes)).
+    /// (`start_shapes`).
     pub from_start: bool,
     /// It clears or finishes over an area, rather than facing, or cutting
     /// along its picks or at holes in an order of its own: what is cut group

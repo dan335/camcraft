@@ -3,24 +3,11 @@
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
-use camcraft_job::StrategySpec;
-use camcraft_job::tool_shape::{Ball, Flat};
 use glam::{DVec3, dvec2, dvec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, PassRef, Toolpath};
-
-/// Drilling pecking by `peck`, the rest as a job file that gives none has
-/// it.
-pub(crate) const fn drilling(peck: Option<f64>) -> StrategySpec {
-    StrategySpec::Drill {
-        peck,
-        dwell: None,
-        peck_by_depth: false,
-        break_through: None,
-        spot: None,
-    }
-}
+use camcraft_job::tool_shape::{Ball, Flat};
 
 /// `path` with each pass told what `facts` says of it by its place, from
 /// zero: for a test of what a transform keeps of each.
@@ -101,75 +88,6 @@ pub(crate) fn disc(r: f64) -> Region {
 /// A sphere of radius 10 about the origin, 60 by 90 facets.
 pub(crate) fn dome() -> TriMesh {
     synthetic::uv_sphere(10.0, 60, 90)
-}
-
-/// A dome, roughed in Z levels leaving stock with a flat mill, then finished with
-/// a ball in parallel passes; traverses 6 mm over the stock. Its model is called
-/// `dome`, for the tests to supply.
-pub(crate) const JOB: &str = r#"
-version = 7
-tolerance = 0.05
-
-[tools.rough]
-kind = "flat"
-diameter = 6.0
-
-[tools.finish]
-kind = "ball"
-diameter = 4.0
-
-[[model]]
-name = "dome"
-path = "dome.stl"
-units = "mm"
-
-[[layout]]
-name = "block"
-
-[[layout.part]]
-model = "dome"
-
-[[layout.stock]]
-name = "block"
-kind = "around-models"
-margin = [1.0, 1.0, 2.0]
-
-[[setup]]
-name = "top"
-
-[[setup.place]]
-layout = "block"
-
-[[setup.operation]]
-name = "rough"
-strategy = "pocket-clearing"
-tool = "rough"
-passes = { stepdown = 2.5, stepover = 3.0, feed = 1800.0, stock_to_leave = { radial = 0.5, axial = 0.5 } }
-heights = { clearance = { ref = "stock-top", offset = 6.0 } }
-
-[[setup.operation]]
-name = "finish"
-strategy = "parallel"
-tool = "finish"
-passes = { stepover = 0.8, feed = 2000.0 }
-heights = { clearance = { ref = "stock-top", offset = 6.0 } }
-"#;
-
-/// The job `text` says, read as a job file is: one of an older format taken
-/// through the migration's steps ([`camcraft_job::migrate`]), so a test whose
-/// subject is not the format keeps the text it was written in. What is
-/// wrong, as text.
-pub(crate) fn try_read(text: &str) -> Result<camcraft_job::Job, String> {
-    let mut file: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
-    camcraft_job::migrate::migrate(&mut file, &mut Vec::new()).map_err(|e| e.to_string())?;
-    let text = toml::to_string(&file).map_err(|e| e.to_string())?;
-    toml::from_str(&text).map_err(|e| e.to_string())
-}
-
-/// [`try_read`], of a job that reads.
-#[allow(clippy::unwrap_used)]
-pub(crate) fn read(text: &str) -> camcraft_job::Job {
-    try_read(text).unwrap()
 }
 
 /// A ball of radius `r`, leaving nothing.

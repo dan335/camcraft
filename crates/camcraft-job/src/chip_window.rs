@@ -258,7 +258,7 @@ impl Window {
     }
 
     /// Where a chip `chip` thick, known to within `known`
-    /// ([`chip_known`](camcraft_core::load::chip_known)), cutting `depth` deep, stands: out
+    /// (`chip_known`), cutting `depth` deep, stands: out
     /// of the window only by more than it is known to.
     pub fn state(&self, chip: f64, depth: f64, known: f64) -> State {
         if chip < self.least - known {
