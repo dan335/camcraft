@@ -4,7 +4,7 @@
 use glam::DVec3;
 
 use super::engagement::{Engagement, chip_known, deeper_than};
-use super::window::{State, Window};
+use crate::job::chip_window::{State, Window};
 use crate::job::{Material, MaterialKind, ToolMaterial};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{Move, Toolpath};

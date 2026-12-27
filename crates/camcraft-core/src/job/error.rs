@@ -1,7 +1,7 @@
 //! Why a job cannot be run as written.
 
 use super::{JOB_VERSION, MOST_COPIES, ToolFieldError};
-use crate::setup::frame::BadOrientation;
+use crate::job::orientation::BadOrientation;
 
 /// A job that cannot be run as written.
 #[derive(Debug, thiserror::Error, PartialEq)]

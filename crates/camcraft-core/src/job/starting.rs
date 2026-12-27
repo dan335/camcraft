@@ -234,8 +234,8 @@ pub const MIN_RING_LENGTH: Start = start(3.0, 0.125);
 /// How deep a drill pecks, when pecking is ticked.
 pub const PECK: Start = start(2.0, 0.08);
 /// How far past its point a drill goes out of a hole through
-/// ([`crate::strategy::drilling::BREAK_THROUGH`]).
-pub const BREAK_THROUGH: Start = start(crate::strategy::drilling::BREAK_THROUGH, 0.04);
+/// ([`crate::job::drill::BREAK_THROUGH`]).
+pub const BREAK_THROUGH: Start = start(crate::job::drill::BREAK_THROUGH, 0.04);
 /// How far down a bore's helix goes each turn.
 pub const BORE_PITCH: Start = start(1.0, 0.04);
 /// A thread's pitch, and a new thread mill's: 20 threads an inch, as a

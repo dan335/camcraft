@@ -2,7 +2,7 @@
 
 use glam::DVec2;
 
-use crate::is_positive;
+use crate::job::must::is_positive;
 use crate::job::{Job, Setup};
 
 /// The diameter of the narrowest tool any operation of `setup` names, turned

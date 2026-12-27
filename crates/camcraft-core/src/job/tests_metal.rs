@@ -2,7 +2,7 @@
 //! tolerance it takes, and that a file says all of it, whatever its stock.
 
 use super::*;
-use crate::load::metal::Metal;
+use crate::job::metal::Metal;
 
 const JOB: &str = r#"
 version = 3
@@ -157,22 +157,6 @@ fn a_file_says_what_a_metal_started_an_operation_with() {
             (None, None, None)
         )
     );
-}
-
-/// Material left is counted in a metal from two simulation cells or a tenth
-/// of a millimetre, whichever is more; in wood, or a stock that does not
-/// say, from a millimetre, as before.
-#[test]
-fn material_left_is_counted_finer_in_a_metal() {
-    use crate::run::{LEFTOVER_LIMIT, leftover_limit};
-    let mut job = job();
-    let setup = job.setups[0].clone();
-    assert_eq!(leftover_limit(&job, &setup, 0.02), 0.1);
-    assert_eq!(leftover_limit(&job, &setup, 0.08), 0.16);
-    job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Hardwood));
-    assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
-    job.layouts[0].stocks[0].material = None;
-    assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
 }
 
 /// A stock made a metal before the job has operations takes a metal's

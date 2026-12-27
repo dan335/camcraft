@@ -1,7 +1,7 @@
 use super::*;
 use crate::cutter::dropcutter::{DropCutter, DropTest};
 use crate::cutter::surfaces::PartSurfaces;
-use crate::cutter::tool::{Ball, Cone, Cutter, Flat, ToolProfile};
+use crate::job::tool_shape::{Ball, Cone, Cutter, Flat, ToolProfile};
 use crate::path::toolpath::{MoveKind, Toolpath};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;

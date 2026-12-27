@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use camcraft_core::cutter::allowance::EffectiveTool;
-use camcraft_core::cutter::tool::ToolProfile;
+use camcraft_core::job::tool_shape::ToolProfile;
 use camcraft_core::job::{
     self, Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut,
     Resolved, StrategySpec, SurfaceAction, Surfaces,

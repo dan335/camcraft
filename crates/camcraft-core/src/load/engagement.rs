@@ -95,7 +95,7 @@ use rayon::prelude::*;
 use super::plunges::PlungeWatch;
 use super::sense::Lift;
 use crate::cutter::dropcutter::DropTest;
-use crate::cutter::tool::{Cutter, ToolProfile};
+use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::simadapt::sim_move;
 use crate::path::toolpath::{FeedKind, Move, MoveKind, MoveRole};
 

@@ -1,9 +1,10 @@
 //! The figures at the head of the tab: what the operations read come to in
 //! all, added up over them.
 
+use camcraft_core::job::chip_window::Window;
 use camcraft_core::load::power::Law;
 use camcraft_core::load::sense::{Deep, KINDS, Sense};
-use camcraft_core::load::{ByState, GrainFigures, Unknown, Window};
+use camcraft_core::load::{ByState, GrainFigures, Unknown};
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};

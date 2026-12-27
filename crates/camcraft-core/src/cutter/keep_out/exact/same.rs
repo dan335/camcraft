@@ -4,7 +4,7 @@
 use super::*;
 use crate::cutter::allowance::{Allowance, Grown};
 use crate::cutter::dropcutter::as_it_was::ball_as_it_was;
-use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat};
+use crate::job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat};
 use camcraft_geom::mesh::TriMesh;
 use rayon::prelude::*;
 

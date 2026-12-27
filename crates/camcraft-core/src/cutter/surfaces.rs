@@ -40,7 +40,7 @@ use crate::cutter::allowance::{Allowance, EffectiveTool, Grown};
 use crate::cutter::contact::{APART, Holder, Resting};
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::placed::Placed;
-use crate::cutter::tool::{ToolError, ToolProfile};
+use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key};
 use crate::setup::{Flatness, flat_heights_said, merged_highest};
 use crate::strategy::reach::{LevelReach, ReachError, RestOfTool};

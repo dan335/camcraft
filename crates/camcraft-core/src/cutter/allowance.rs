@@ -102,7 +102,7 @@
 //! be swept away with the grown tool's extra width.
 
 use crate::cutter::dropcutter::{BallOver, DropTest, Touched};
-use crate::cutter::tool::{Bullnose, BullnoseFamily, Cone, Cutter, ToolError, ToolProfile};
+use crate::job::tool_shape::{Bullnose, BullnoseFamily, Cone, Cutter, ToolError, ToolProfile};
 use glam::DVec3;
 
 /// How much material to leave behind, measured perpendicular to the tool axis

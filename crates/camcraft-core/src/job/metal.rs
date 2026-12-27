@@ -7,7 +7,7 @@
 //! thinner than the thinnest chip an edge cuts ([`THINNEST`]), to the most any
 //! gives ([`ForTool::most`]). The rest, the surface speed a tool wants, the
 //! cutting force, the steepest ramp and the coolant, is read by the power
-//! and torque each move asks ([`super::power`]), the presets worked out from
+//! and torque each move asks ([`crate::load::power`]), the presets worked out from
 //! the material, the entries made for metal and the check of the coolant.
 //!
 //! Where no source was found for a figure it is not given.
@@ -108,7 +108,7 @@ impl ForTool {
     fn chips_at(&self, diameter: f64) -> impl Iterator<Item = f64> + '_ {
         self.sources.iter().map(move |rows| {
             let line: Vec<(f64, f64)> = rows.iter().map(|r| (r.diameter, r.chip())).collect();
-            super::window::along(&line, diameter)
+            crate::job::chip_window::along(&line, diameter)
         })
     }
 
@@ -150,7 +150,7 @@ impl ForDrill {
     pub fn least(&self, diameter: f64) -> Option<f64> {
         self.sources
             .iter()
-            .map(|rows| super::window::along(rows, diameter).max(0.0))
+            .map(|rows| crate::job::chip_window::along(rows, diameter).max(0.0))
             .min_by(f64::total_cmp)
     }
 }
@@ -698,3 +698,7 @@ pub fn slot_depth(kind: MaterialKind) -> f64 {
         _ => 1.0,
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests;

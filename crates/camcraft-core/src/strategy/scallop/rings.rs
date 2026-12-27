@@ -28,7 +28,7 @@ use camcraft_geom::trigrid::{FromAbove, TriSurface};
 use glam::DVec2;
 
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::strategy::field::{count, level_lines};
 use crate::strategy::slope::Sloped;
 

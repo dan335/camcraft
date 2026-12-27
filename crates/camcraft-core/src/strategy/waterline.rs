@@ -57,7 +57,7 @@ use rayon::prelude::*;
 use crate::control::{Watch, share};
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::job::{ContourOrder, CutDirection};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, Hand, Lay};

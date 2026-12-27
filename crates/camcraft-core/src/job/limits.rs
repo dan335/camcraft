@@ -14,7 +14,7 @@
 //! says so beside it, and a field held to it is given the other's value.
 
 use super::entries::{End, Range};
-use crate::must;
+use crate::job::must;
 
 /// A range from `least` to `most`, said as `words`.
 const fn range(least: End, most: End, words: &'static str) -> Range {

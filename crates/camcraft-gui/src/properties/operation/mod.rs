@@ -14,11 +14,11 @@ mod tool;
 pub use heights::HeightPlanes;
 
 use camcraft_core::job::entries;
+use camcraft_core::job::metal::Metal;
 use camcraft_core::job::{
     Finishing, Leads, LengthUnit, Operation, Resolved, StockToLeave, StrategySpec, ToolKind,
     ToolSpec, named, starting,
 };
-use camcraft_core::load::metal::Metal;
 use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 

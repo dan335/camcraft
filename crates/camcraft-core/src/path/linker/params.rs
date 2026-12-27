@@ -4,8 +4,7 @@ use std::f64::consts::FRAC_PI_2;
 
 use glam::DVec2;
 
-use crate::is_positive;
-use crate::must::{AT_LEAST_ZERO, POSITIVE};
+use crate::job::must::{AT_LEAST_ZERO, POSITIVE, is_positive};
 use crate::path::toolpath::{FeedKind, ToolpathError};
 
 /// When a link is made without lifting clear.

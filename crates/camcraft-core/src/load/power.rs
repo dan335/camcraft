@@ -8,7 +8,7 @@
 //!   cos φs) / φs`, `φs` the side's arc of engagement read from the material
 //!   (`cos φs = 1 − 2 ae / D`): what kc1 and mc are fitted with.
 //! - **The specific cutting force** `kc = kc1 · hm^(−mc)`, from the metal's
-//!   table ([`super::metal`]).
+//!   table ([`crate::job::metal`]).
 //! - **Power** `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, `ae = D (1 − cos φs)
 //!   / 2` the width the arc gives, `ap` the depth read and `vf` the speed
 //!   there; **torque** `Pc · 30 000 / (π n)` N·m.
@@ -42,8 +42,8 @@ use std::f64::consts::PI;
 
 use super::chips::{Place, Unknown, speed_at};
 use super::engagement::Engagement;
-use super::metal::Metal;
-use crate::job::{Material, ToolMaterial, ToolSpec};
+use crate::job::metal::Metal;
+use crate::job::{Material, ToolMaterial, ToolSpec, torque};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{MoveKind, Toolpath};
 
@@ -116,15 +116,6 @@ pub fn power(ae: f64, ap: f64, vf: f64, kc: f64) -> f64 {
 /// maker's drilling power, `f · vc · D · kc / 240 000`.
 pub fn plunge_power(area: f64, vf: f64, kc: f64) -> f64 {
     area * vf * kc / 60.0e6
-}
-
-/// The torque `power` kW takes at `rpm`, in N·m: `P · 30 000 / (π n)`.
-/// Nothing at rest.
-pub fn torque(power: f64, rpm: f64) -> f64 {
-    if rpm <= 0.0 {
-        return 0.0;
-    }
-    power * 30_000.0 / (PI * rpm)
 }
 
 /// The mean force at the edge of a tool `diameter` millimetres across that

@@ -144,7 +144,8 @@ fn a_start_that_cannot_be_is_refused() {
     // The same layout turned another way up is the same layout, and what it
     // machines may differ.
     other.setups[1].places[0].layout = "block".into();
-    other.setups[1].places[0].orientation = crate::setup::frame::Orientation::default().flipped();
+    other.setups[1].places[0].orientation =
+        crate::job::orientation::Orientation::default().flipped();
     other.setups[1].models = vec!["part".into()];
     other.validate().unwrap();
 

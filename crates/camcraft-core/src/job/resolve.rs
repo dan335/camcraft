@@ -26,8 +26,8 @@ use super::{
     RadialDirection, Retraction, SpindleDirection, StockToLeave, StrategySpec, ThreadHand,
     ToolSpec, Uses,
 };
-use crate::cutter::tool::Cutter;
-use crate::strategy::drilling::{PECK_DIAMETERS, break_through_depth, point_depth};
+use crate::job::drill::{PECK_DIAMETERS, break_through_depth, point_depth};
+use crate::job::tool_shape::Cutter;
 
 #[cfg(test)]
 #[allow(
@@ -832,7 +832,7 @@ impl Operation {
         // moves read it and it says how it moves.
         let speeds = || {
             machine
-                .filter(|_| crate::run::machine_shapes(self))
+                .filter(|_| crate::job::machine_shapes(self))
                 .and_then(|m| {
                     let top = m.motion.as_ref()?.top_speed;
                     let [x, y, _] = top;
@@ -1312,7 +1312,7 @@ impl Resolved {
 pub fn engrave_depth(tool: &ToolSpec) -> Option<f64> {
     match tool.build().ok()? {
         Cutter::Cone(cone) => {
-            use crate::cutter::tool::ToolProfile;
+            use crate::job::tool_shape::ToolProfile;
             Some(ENGRAVE_DEPTH.of((cone.max_radius() - cone.tip()) * cone.rise()))
         }
         _ => None,

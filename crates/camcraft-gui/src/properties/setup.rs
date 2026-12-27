@@ -8,9 +8,9 @@
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
 use camcraft_core::job::limits::model as limits;
+use camcraft_core::job::orientation::{Axis, Orientation};
 use camcraft_core::job::quantity::Quantity;
 use camcraft_core::job::{LayoutPlace, LengthUnit, Locate, PIN_SIZES, Pins, Setup};
-use camcraft_core::setup::frame::{Axis, Orientation};
 use eframe::egui;
 
 use super::parts::{Names, names_with, row};

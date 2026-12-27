@@ -1,7 +1,7 @@
 //! Finishing with faces machined and faces avoided.
 
 use super::*;
-use crate::arrange::Stand;
+use crate::job::stand::Stand;
 use crate::job::{FeatureRef, SurfaceAction, SurfaceGroup};
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::testing::JOB;

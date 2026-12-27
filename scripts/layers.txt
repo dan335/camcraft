@@ -27,8 +27,6 @@ module step_check                 step-check
 module camcraft_sim               sim
 module camcraft_import            import
 
-module camcraft_core::is_positive job
-module camcraft_core::must      job
 module camcraft_core::job         job
 module camcraft_core::say         job
 
@@ -65,36 +63,6 @@ allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::RestOfTool
 allow camcraft_core::fixtures camcraft_core::setup::PlacedFixture
 allow camcraft_core::fixtures camcraft_core::strategy::reach::PieceReach
 allow camcraft_core::fixtures camcraft_core::strategy::reach::ReachError
-allow camcraft_core::job camcraft_core::load::metal::Metal
-allow camcraft_core::job camcraft_core::load::metal::Metal::of
-allow camcraft_core::job::error camcraft_core::setup::frame::BadOrientation
-allow camcraft_core::job::layout camcraft_core::arrange::Stand
-allow camcraft_core::job::layout camcraft_core::arrange::WHERE_IT_IS
-allow camcraft_core::job::layout camcraft_core::setup::frame::Orientation
-allow camcraft_core::job::locate camcraft_core::setup::frame::Orientation
-allow camcraft_core::job::machine camcraft_core::load::power::torque
-allow camcraft_core::job::migrate camcraft_core::setup::frame::Orientation
-allow camcraft_core::job::model camcraft_core::arrange::Corner
-allow camcraft_core::job::model camcraft_core::arrange::Direction
-allow camcraft_core::job::model camcraft_core::setup::frame::Orientation
-allow camcraft_core::job::operation camcraft_core::load::metal::Metal
-allow camcraft_core::job::resolve camcraft_core::cutter::tool::Cutter
-allow camcraft_core::job::resolve camcraft_core::cutter::tool::ToolProfile
-allow camcraft_core::job::resolve camcraft_core::run::machine_shapes
-allow camcraft_core::job::resolve camcraft_core::strategy::drilling::PECK_DIAMETERS
-allow camcraft_core::job::resolve camcraft_core::strategy::drilling::break_through_depth
-allow camcraft_core::job::resolve camcraft_core::strategy::drilling::point_depth
-allow camcraft_core::job::starting camcraft_core::strategy::drilling::BREAK_THROUGH
-allow camcraft_core::job::strategy_spec camcraft_core::load::metal::Metal
-allow camcraft_core::job::strategy_spec camcraft_core::load::metal::deeper
-allow camcraft_core::job::strategy_spec camcraft_core::load::metal::slot_depth
-allow camcraft_core::job::strategy_spec camcraft_core::strategy::drilling::BREAK_THROUGH
-allow camcraft_core::job::tool camcraft_core::cutter::tool::Ball
-allow camcraft_core::job::tool camcraft_core::cutter::tool::Bullnose
-allow camcraft_core::job::tool camcraft_core::cutter::tool::Cone
-allow camcraft_core::job::tool camcraft_core::cutter::tool::Cutter
-allow camcraft_core::job::tool camcraft_core::cutter::tool::Flat
-allow camcraft_core::job::tool camcraft_core::cutter::tool::ToolError
 allow camcraft_core::load::score camcraft_core::strategy::adaptive::AdaptiveReport
 allow camcraft_core::strategy::adaptive camcraft_core::setup::Flatness::Planar
 allow camcraft_core::strategy::adaptive camcraft_core::setup::SAME_FLAT_TOLERANCES

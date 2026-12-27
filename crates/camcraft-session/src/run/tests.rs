@@ -1264,7 +1264,7 @@ fn two_machines_timed() {
 /// hinge is tall, so that its shank meets nothing either way up: with the
 /// lengths assumed, it meets the underside's deep walls (CC108).
 fn two_sided() -> Job {
-    use camcraft_core::setup::frame::{Axis, Orientation};
+    use camcraft_core::job::orientation::{Axis, Orientation};
     let mut job = small_job();
     for tool in job.tools.values_mut() {
         tool.flute_length = Some(40.0);

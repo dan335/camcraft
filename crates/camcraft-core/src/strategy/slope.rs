@@ -20,7 +20,7 @@ use rayon::prelude::*;
 
 use crate::control::Watch;
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::path::toolpath::PLUNGE_RATIO;
 use crate::strategy::StrategyError;
 use crate::strategy::field::{self, AreaGrid};

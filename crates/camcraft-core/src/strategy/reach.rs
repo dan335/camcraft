@@ -46,8 +46,8 @@ use camcraft_geom::shadow::{Shadow, Shadows};
 use rayon::prelude::*;
 
 use crate::cutter::allowance::EffectiveTool;
-use crate::cutter::tool::{ToolError, ToolProfile};
-use crate::is_positive;
+use crate::job::must::is_positive;
+use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key, Writer};
 use crate::strategy::overlapping;
 

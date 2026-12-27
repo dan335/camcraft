@@ -9,7 +9,7 @@ use super::{
     JobError, Layout, MOST_COPIES, Machine, Material, Operation, Origin, Repeat, Retraction,
     Rotation, StockSpec, StockToLeave, StrategySpec, SurfaceAction, ToolSpec, Transform,
 };
-use crate::must::FINITE;
+use crate::job::must::FINITE;
 
 impl Job {
     /// Check the whole job is runnable before anything is computed: everything

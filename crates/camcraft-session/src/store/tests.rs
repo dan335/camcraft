@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use camcraft_core::job::{
     HolderMode, HolderSegment, Job, Leads, Machine, Material, MaterialKind, Operation, Retraction,
+    machine_shapes,
 };
 use camcraft_core::keep::Keep;
-use camcraft_core::run::{Made, Plan, machine_shapes, reaches_passes, reaches_paths};
+use camcraft_core::run::{Made, Plan, reaches_passes, reaches_paths};
 use camcraft_core::threads::Threads;
 use camcraft_post::profile::Profile;
 

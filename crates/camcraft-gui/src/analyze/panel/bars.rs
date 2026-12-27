@@ -1,6 +1,6 @@
 //! The time cutting by chip thickness, as bars, with the windows marked.
 
-use camcraft_core::load::State;
+use camcraft_core::job::chip_window::State;
 use eframe::egui;
 
 use super::graphs::{nice, other_color, plot_rect, tick};

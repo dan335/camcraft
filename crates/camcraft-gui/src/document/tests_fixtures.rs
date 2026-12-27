@@ -6,9 +6,9 @@
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 use super::*;
+use camcraft_core::job::orientation::{Axis, Orientation};
 use camcraft_core::job::starting;
 use camcraft_core::job::{FixturePlace, FixtureShape, Origin, StrategySpec, ToolKind, ToolSpec};
-use camcraft_core::setup::frame::{Axis, Orientation};
 use glam::{DVec2, DVec3};
 
 use crate::picking::ray::Target;

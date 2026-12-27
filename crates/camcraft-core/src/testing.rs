@@ -6,8 +6,8 @@ use camcraft_geom::synthetic;
 use glam::{DVec3, dvec2, dvec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::tool::{Ball, Flat};
 use crate::job::StrategySpec;
+use crate::job::tool_shape::{Ball, Flat};
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, PassRef, Toolpath};
 
 /// Drilling pecking by `peck`, the rest as a job file that gives none has

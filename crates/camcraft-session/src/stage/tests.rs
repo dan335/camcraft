@@ -1,12 +1,12 @@
 use std::path::Path;
 
 use camcraft_core::arrange::Arrangement;
+use camcraft_core::job::orientation::{Axis, Orientation};
 use camcraft_core::job::{
     Coating, Coolant, FixtureDef, Grade, Grain, GrainAxis, Holder, HolderSegment, LayoutPart,
     Material, MaterialKind, ModelDef, Motion, Preset, SpindleDirection, StockSpec, StrategySpec,
     TableTool, ToolMaterial,
 };
-use camcraft_core::setup::frame::{Axis, Orientation};
 
 use super::*;
 use crate::parse_job;

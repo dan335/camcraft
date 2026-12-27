@@ -233,7 +233,7 @@ mod tests {
     use super::*;
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
-    use crate::cutter::tool::Flat;
+    use crate::job::tool_shape::Flat;
     use crate::path::toolpath::{MoveRole, Toolpath};
     use crate::strategy::adaptive::flat_heights;
     use camcraft_geom::mesh::TriMesh;
@@ -424,7 +424,7 @@ mod tests {
         mut stock: camcraft_sim::stock::Stock,
     ) -> Vec<(Vec<DVec3>, [u32; 3])> {
         use crate::cutter::allowance::{Allowance, EffectiveTool};
-        use crate::cutter::tool::Cutter;
+        use crate::job::tool_shape::Cutter;
         use crate::load::{Reading, Recorder};
         use crate::path::simadapt::sim_moves_of;
         let mut rings: Vec<Vec<DVec3>> = Vec::new();

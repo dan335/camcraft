@@ -14,14 +14,14 @@
 
 use std::sync::Arc;
 
-use camcraft_core::cutter::tool::Cutter;
+use camcraft_core::job::chip_window::{State, slot_depth};
+use camcraft_core::job::tool_shape::Cutter;
 use camcraft_core::job::{
     Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
 };
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{
-    AGAINST, Chips, GrainReading, Grains, Slots, State, SurfaceTravel, TearOut, Unknown,
-    slot_depth, slots,
+    AGAINST, Chips, GrainReading, Grains, Slots, SurfaceTravel, TearOut, Unknown, slots,
 };
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::grain::ways::Ways;
@@ -699,8 +699,8 @@ mod tests {
     /// either; a metal has no grain to read.
     #[test]
     fn a_steel_stocks_chips_are_held_to_steels_window() {
+        use camcraft_core::job::chip_window::Window;
         use camcraft_core::job::{Grade, Grain, GrainAxis};
-        use camcraft_core::load::Window;
         let op = small_op(Some(2), 18000);
         let steel = Stock {
             material: Some(Material::of(MaterialKind::Steel)),
@@ -937,8 +937,8 @@ mod tests {
     /// quarter about Z, and is not read where it looks at a side.
     #[test]
     fn the_grain_is_turned_with_the_setup() {
+        use camcraft_core::job::orientation::{Axis, Orientation};
         use camcraft_core::job::{Grain, GrainAxis};
-        use camcraft_core::setup::frame::{Axis, Orientation};
         let mut job = crate::test_support::small_job();
         let stock = &mut job.layouts[0].stocks[0];
         stock.material = Some(Material {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::arrange::Stand;
+use crate::job::stand::Stand;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::{EdgeKind, FaceKind};
 use glam::{dvec2, dvec3};

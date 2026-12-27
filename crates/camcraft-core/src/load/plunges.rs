@@ -19,8 +19,8 @@ use glam::{DVec2, DVec3};
 
 use super::engagement::IN_MATERIAL;
 use crate::cutter::allowance::EffectiveTool;
-use crate::cutter::tool::ToolProfile;
 use crate::job::ToolSpec;
+use crate::job::tool_shape::ToolProfile;
 use crate::path::toolpath::{FeedKind, Move, MoveRole, PLUNGE_RATIO, steep};
 
 /// How much of the tool's end, across, is read for material under its

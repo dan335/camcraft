@@ -2,7 +2,7 @@
 //! bottom, evenly spaced or each a whole stepdown, the flat levels each slab
 //! takes in, the fine levels between them, and when two levels are one.
 
-use crate::is_positive;
+use crate::job::must::is_positive;
 use crate::strategy::StrategyError;
 
 /// Levels closer than this are one, in millimetres.

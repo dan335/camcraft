@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
+use camcraft_core::job::chip_window::State;
 use camcraft_core::job::{NumberFrom, ToolKind};
-use camcraft_core::load::State;
 use camcraft_core::load::sense::KINDS;
 use camcraft_core::run::Made;
 use glam::DVec3;

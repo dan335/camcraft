@@ -20,6 +20,7 @@
 
 use glam::{DVec2, DVec3, dvec3};
 
+use crate::job::drill::PECK_DIAMETERS;
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, FeedKind, Lay, MoveRole, Toolpath};
 use crate::setup::features::Chain;
@@ -54,17 +55,6 @@ pub const CHIP_BREAK_DEPTH: f64 = 5.0;
 /// millimetres: between what controls' chip-breaking cycles back off
 /// (0.25 mm to 2.5 mm), short, as only stopping the feed breaks the chip.
 pub const CHIP_BREAK: f64 = 0.5;
-
-/// How deep each peck goes where pecks are chosen by a hole's depth and the
-/// operation gives no depth: one diameter, the least a trade association
-/// gives after the first peck, a university lab's with flood coolant and a
-/// tool maker's for carbide in pre-hardened steel.
-pub const PECK_DIAMETERS: f64 = 1.0;
-
-/// How far past its point a new drilling operation takes a drill out of a
-/// hole through, in millimetres, so the whole of its diameter is out:
-/// camcraft's own figure, no handbook giving one (decision 0083, stage 7).
-pub const BREAK_THROUGH: f64 = 1.0;
 
 /// One hole to drill, in the setup's frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -479,24 +469,6 @@ fn pecks_down(depth: f64, peck: f64) -> Result<u32, StrategyError> {
         return Err(refused);
     }
     Ok(count)
-}
-
-/// The height at which a point `angle` degrees across, its tip at the
-/// bottom, is `across` wide: how deep below the surface a drill goes to make
-/// a spot that wide, `(across / 2) / tan(angle / 2)`. `None` for an angle not
-/// strictly between nought and 180°.
-pub fn point_depth(across: f64, angle: f64) -> Option<f64> {
-    let half = angle.to_radians() / 2.0;
-    (half > 0.0 && half < std::f64::consts::FRAC_PI_2 && across.is_finite() && across >= 0.0)
-        .then(|| across / 2.0 / half.tan())
-}
-
-/// How far below a hole's far face a drill `diameter` across with a point of
-/// `angle` degrees goes to bring its whole diameter out, and `margin` past
-/// that: its point's length ([`point_depth`] of its diameter), none for a
-/// flat end (no angle), and the margin.
-pub fn break_through_depth(diameter: f64, angle: Option<f64>, margin: f64) -> f64 {
-    angle.and_then(|a| point_depth(diameter, a)).unwrap_or(0.0) + margin
 }
 
 #[cfg(test)]

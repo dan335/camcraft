@@ -20,7 +20,7 @@
 //! path does not apply. Encoding that in the type is deliberate: it is what lets
 //! undercutting tools arrive later without revisiting this trait.
 
-use crate::is_positive;
+use crate::job::must::is_positive;
 
 /// A cutter's geometry, as a solid of revolution about the tool axis.
 ///

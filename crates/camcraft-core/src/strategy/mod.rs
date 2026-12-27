@@ -55,7 +55,7 @@ use camcraft_geom::contour::Region;
 use glam::DVec2;
 pub use ground::GroundFaults;
 
-use crate::is_positive;
+use crate::job::must::is_positive;
 use crate::path::toolpath::ToolpathError;
 
 /// A strategy that could not produce a path.

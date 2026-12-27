@@ -205,16 +205,16 @@ fn what_cannot_be_located_on_pins_is_refused() {
     refused(&job, "starts from fresh stock");
     // Stood on its side.
     let mut job = pinned(&[6.0]);
-    job.setups[1].places[0].orientation = crate::setup::frame::Orientation {
-        z: crate::setup::frame::Axis::PosX,
-        x: crate::setup::frame::Axis::PosY,
+    job.setups[1].places[0].orientation = crate::job::orientation::Orientation {
+        z: crate::job::orientation::Axis::PosX,
+        x: crate::job::orientation::Axis::PosY,
     };
     refused(&job, "end over end about X or Y");
     // Turned about Y is a turn the pins locate.
     let mut job = pinned(&[6.0]);
-    job.setups[1].places[0].orientation = crate::setup::frame::Orientation {
-        z: crate::setup::frame::Axis::NegZ,
-        x: crate::setup::frame::Axis::NegX,
+    job.setups[1].places[0].orientation = crate::job::orientation::Orientation {
+        z: crate::job::orientation::Axis::NegZ,
+        x: crate::job::orientation::Axis::NegX,
     };
     job.validate().unwrap();
     // Two places.
@@ -247,7 +247,7 @@ fn what_cannot_be_located_on_pins_is_refused() {
 /// The turns pins locate: end over end about X or Y, and no other.
 #[test]
 fn a_block_turns_over_about_x_or_y() {
-    use crate::setup::frame::{Axis, Orientation};
+    use crate::job::orientation::{Axis, Orientation};
     let up = Orientation::default();
     let o = |z, x| Orientation { z, x };
     assert_eq!(

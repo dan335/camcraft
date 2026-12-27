@@ -15,7 +15,7 @@
 //!   out when asked, so a change to the machine needs no new run.
 //!
 //! The chips are measured against the window a bit of its diameter wants
-//! in the stock's kind of material ([`Window`]); where the stock gives a
+//! in the stock's kind of material ([`Window`](crate::job::chip_window::Window)); where the stock gives a
 //! grain, how each stretch of a path meets it where it makes a surface, on
 //! slopes as on walls, is read ([`GrainReading`], decision 0097), and the
 //! walls cut against it are found ([`TearOut`]); in a metal, the
@@ -35,13 +35,11 @@
 mod chips;
 mod engagement;
 mod grain;
-pub mod metal;
 pub mod plunges;
 pub mod power;
 pub mod score;
 pub mod sense;
 pub mod skin;
-mod window;
 
 pub use chips::{
     ByState, Chips, MoveChip, Place, STATES, Slots, THICKNESS_STEP, Unknown, side_lead, slots,
@@ -53,7 +51,6 @@ pub use grain::{
     AGAINST, Band, GrainFigures, GrainReading, Grains, Lean, Meeting, Stretch, SurfaceTravel,
     TearOut, Travel, edge_way, lean,
 };
-pub use window::{SLOT_DEPTH, State, THINNEST, Window, slot_depth, taken};
 
 #[cfg(test)]
 #[allow(

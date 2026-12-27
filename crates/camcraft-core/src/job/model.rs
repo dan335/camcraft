@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use super::Material;
 use super::{Along, Snap};
 use super::{is_default, starting};
-use crate::arrange::{Corner, Direction};
-use crate::setup::frame::Orientation;
+use crate::job::orientation::Orientation;
+use crate::job::stand::{Corner, Direction};
 
 /// Units for a file that does not say, as an STL does not.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]

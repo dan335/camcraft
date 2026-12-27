@@ -13,7 +13,7 @@ use super::held::cut_out;
 use super::toolpath::{Toolpath, ToolpathError};
 use super::trim::Trimmed;
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 
 /// `path`, a strategy's passes each a [`MoveRole::Link`] to its start and then
 /// its cuts, laid on the part as `seat` holds the tool over it, less where the

@@ -63,7 +63,7 @@ use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
-use crate::cutter::tool::{Cutter, ToolProfile};
+use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::rate::RatedPath;
 use crate::path::toolpath::{Facts, Hand, Lay};
 use crate::strategy::emit::{Emit, Run};

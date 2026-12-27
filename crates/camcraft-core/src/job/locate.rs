@@ -18,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Job, JobError, MadeFor, Operation, StrategySpec, ToolKind, ToolSpec};
-use crate::setup::frame::Orientation;
+use crate::job::orientation::Orientation;
 
 /// How a setup is lined up on the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize, Serialize)]

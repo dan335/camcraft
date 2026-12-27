@@ -79,8 +79,8 @@ use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
-use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::job::CutDirection;
+use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::rate::{Found, Rate, RatedPath};
 use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use crate::setup::{SAME_FLAT_TOLERANCES, merged_highest};

@@ -9,7 +9,7 @@ use camcraft_geom::isoline::Mark;
 use glam::DVec2;
 
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::strategy::StrategyError;
 use crate::strategy::emit::Run;
 use crate::strategy::lay::{LayParams, LayReport, sweep_polyline};

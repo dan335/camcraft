@@ -59,7 +59,7 @@
 use std::collections::BTreeSet;
 
 use super::{JOB_VERSION, JobError, Transform};
-use crate::setup::frame::Orientation;
+use crate::job::orientation::Orientation;
 
 /// One step: a file of a format read as the next, with a note for each thing
 /// it did that the person should know.

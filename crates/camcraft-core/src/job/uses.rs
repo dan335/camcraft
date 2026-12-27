@@ -1,6 +1,6 @@
 //! Which of the settings every operation has its strategy uses.
 
-use super::{Compensation, Entry, HeightRef, ProfileSide, StrategySpec};
+use super::{Compensation, Entry, HeightRef, HolderMode, Operation, ProfileSide, StrategySpec};
 
 impl StrategySpec {
     /// Which of the settings every operation has this strategy uses.
@@ -854,7 +854,7 @@ pub struct Uses {
     /// It sets its feed by what the tool meets, on the machine it is
     /// generated for: adaptive clearing asked for its feed from the cut. The
     /// machine can then change its moves
-    /// ([`machine_shapes`](crate::run::machine_shapes)).
+    /// ([`machine_shapes`](crate::job::machine_shapes)).
     pub feed_from_cut: bool,
     /// It lays its lines along the stock's grain: a grain finish
     /// ([decision 0067]). The grain can then change its moves
@@ -924,7 +924,7 @@ pub struct PathsRead {
     /// Whether the holder is kept clear at all can reach any strategy's
     /// paths by another way: the machine's nose is then part of the tool
     /// kept off the fixtures, and the keys hold the machine
-    /// ([`machine_shapes`](crate::run::machine_shapes)).
+    /// ([`machine_shapes`](crate::job::machine_shapes)).
     pub holder: bool,
     /// Whether its passes are smoothed and how far from them that may go
     /// ([`Passes::smoothing`](super::Passes::smoothing),
@@ -1125,4 +1125,19 @@ pub enum Depths {
     Optional,
     /// Always: it has no way down without.
     Required,
+}
+
+/// Whether the machine an operation is generated for can change its moves,
+/// and not only what is read of them: where its Shaft and Holder settings
+/// keep the rest of the tool clear of the material, a machine's spindle nose
+/// being the rest of a tool with no holder of its own; or where adaptive clearing feeds from the cut, as far as the machine's top
+/// speeds let it (decision 0070). Anywhere else its passes and paths are the
+/// same whatever machine it is cut on, and a run for another machine takes
+/// them as they are and reads them anew: the rest of the tool against the
+/// material, the times on it, the chips.
+///
+/// A run gives an operation's moves the machine only where this holds: a new
+/// use of the machine in making them is said here, or does nothing.
+pub fn machine_shapes(op: &Operation) -> bool {
+    op.passes.holder.mode != HolderMode::Off || op.strategy.uses().feed_from_cut
 }

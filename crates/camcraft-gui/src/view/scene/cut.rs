@@ -8,10 +8,9 @@
 //! [decision 0056]: ../../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
 use camcraft_core::job::Machine;
+use camcraft_core::job::chip_window::{State, Window};
 use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::{
-    ByState, Chips, Engagement, Meeting, Place, STATES, State, Unknown, Window,
-};
+use camcraft_core::load::{ByState, Chips, Engagement, Meeting, Place, STATES, Unknown};
 
 /// Whether a move met material, as the run read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -318,7 +317,7 @@ impl OpPower {
 
     /// The torque `kw` takes at its spindle speed, in N·m.
     pub fn torque(&self, kw: f64) -> f64 {
-        camcraft_core::load::power::torque(kw, self.rpm)
+        camcraft_core::job::torque(kw, self.rpm)
     }
 
     /// The power the spindle has at its speed, in kW, where the machine says.

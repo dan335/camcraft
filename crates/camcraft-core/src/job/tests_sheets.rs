@@ -2,7 +2,7 @@
 //! their layout they lay, and what is refused.
 
 use super::*;
-use crate::arrange::{Corner, Direction};
+use crate::job::stand::{Corner, Direction};
 
 /// A job of a layout whose sheet lays `bracket` and `side`, and a setup
 /// holding it.

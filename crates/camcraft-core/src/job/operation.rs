@@ -12,7 +12,7 @@ use super::{
     Surfaces, ToolKind, ToolSpec, is_default, is_yes, yes,
 };
 use super::{LengthUnit, starting};
-use crate::load::metal::Metal;
+use crate::job::metal::Metal;
 
 /// What a new operation's roughing leaves on the part each way, in
 /// millimetres, in a metal ([`Operation::fit_metal`]): a finishing pass in

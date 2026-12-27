@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::limits::tool as limits;
 use super::{Grade, Material, MaterialKind, StockToLeave, is_default};
-use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolError};
+use crate::job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat, ToolError};
 
 /// A cutter.
 ///

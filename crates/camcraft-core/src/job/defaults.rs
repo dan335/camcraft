@@ -46,9 +46,9 @@ use super::{
     SurfaceGroup, Surfaces, TabShape, Tabs, ThreadHand, ToolKind, ToolMaterial, ToolSpec,
     Transform,
 };
-use crate::arrange::{Corner, Direction};
+use crate::job::orientation::Axis;
+use crate::job::stand::{Corner, Direction};
 use crate::job::{Along, BoxOf, Files, NcProgram, Origin, OutputSetup};
-use crate::setup::frame::Axis;
 
 /// Set, the test records the code's defaults for this build's format instead
 /// of holding them to the record.

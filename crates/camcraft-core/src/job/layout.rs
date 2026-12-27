@@ -25,8 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use super::model::{Rotation, Transform, is_one, one};
 use super::{StockDef, StockSpec, is_default};
-use crate::arrange::{Stand, WHERE_IT_IS};
-use crate::setup::frame::Orientation;
+use crate::job::orientation::Orientation;
+use crate::job::stand::{Stand, WHERE_IT_IS};
 
 /// Material and the parts laid out in it.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]

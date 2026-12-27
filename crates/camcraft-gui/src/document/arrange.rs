@@ -13,8 +13,9 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outlines, Stand, WHERE_IT_IS};
+use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outlines};
 use camcraft_core::control::{Control, Stopped};
+use camcraft_core::job::stand::{Stand, WHERE_IT_IS};
 use camcraft_core::job::{Job, Layout, LayoutPart, StockDef, StockSpec};
 
 use super::{Document, Given, ModelKey, ModelSlot, next_key};

@@ -16,7 +16,7 @@ use super::score::{
 use super::skin::{self, Skin};
 use super::*;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::tool::{Cutter, Flat};
+use crate::job::tool_shape::{Cutter, Flat};
 use crate::path::simadapt::sim_moves;
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::strategy::adaptive::AdaptiveReport;

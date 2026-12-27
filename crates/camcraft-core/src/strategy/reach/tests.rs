@@ -1,7 +1,7 @@
 use super::*;
 use crate::cutter::allowance::Allowance;
 use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::tool::{Ball, Bullnose, Flat};
+use crate::job::tool_shape::{Ball, Bullnose, Flat};
 use camcraft_geom::synthetic;
 use glam::dvec2;
 

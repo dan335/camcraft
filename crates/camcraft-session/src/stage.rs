@@ -96,17 +96,17 @@
 //! [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
 //! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use camcraft_core::arrange::Stand;
+use camcraft_core::job::orientation::Orientation;
+use camcraft_core::job::stand::Stand;
 use camcraft_core::job::{
     Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, LengthUnit, Locate, Machine,
     Material, ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec,
-    Transform, WorkStage,
+    Transform, WorkStage, machine_shapes,
 };
 use camcraft_core::keep::{Key, Writer};
 use camcraft_core::run::{
-    grain_shapes, machine_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
+    grain_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
 };
-use camcraft_core::setup::frame::Orientation;
 use camcraft_post::profile::Profile;
 use serde::Serialize;
 

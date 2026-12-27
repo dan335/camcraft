@@ -8,7 +8,7 @@
 use camcraft_sim::stock::{MoveClass, SimMove, SweptTool};
 
 use crate::cutter::allowance::EffectiveTool;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::path::toolpath::{FeedKind, Move, MoveKind, MoveRole, Toolpath};
 
 /// Reduce a toolpath to what the simulator needs.
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn the_simulator_sweeps_the_real_tool() {
         use crate::cutter::allowance::Allowance;
-        use crate::cutter::tool::Ball;
+        use crate::job::tool_shape::Ball;
         let bare = Ball::new(3.0).unwrap();
         let with_stock = EffectiveTool::new(&bare, Allowance::isotropic(0.5).unwrap()).unwrap();
         assert_eq!(SweptTool::max_radius(&with_stock), 3.0);

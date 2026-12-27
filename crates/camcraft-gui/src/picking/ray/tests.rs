@@ -2,7 +2,7 @@ use super::*;
 use crate::picking::describe::{describe_box_point, describe_circle};
 use crate::ui::measure::Measure;
 use crate::view::camera::Camera;
-use camcraft_core::arrange::WHERE_IT_IS;
+use camcraft_core::job::stand::WHERE_IT_IS;
 use camcraft_core::job::{
     Job, Layout, LayoutPart, LayoutPlace, ModelDef, Setup, StockDef, StockSpec,
 };
@@ -453,8 +453,8 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
 /// found there, and saved where the body has them, as no copy stands.
 #[test]
 fn a_pick_on_a_copy_is_saved_on_the_body() {
-    use camcraft_core::arrange::Stand;
     use camcraft_core::job::FeatureRef;
+    use camcraft_core::job::stand::Stand;
     use camcraft_core::setup::features::{find_edge, find_face, find_point};
     use camcraft_geom::turn::Turn;
     let (_, model, _) = laid_out();

@@ -1,5 +1,5 @@
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
-use camcraft_core::cutter::tool::{Cutter, Flat};
+use camcraft_core::job::tool_shape::{Cutter, Flat};
 use camcraft_core::job::{Job, Motion};
 use camcraft_core::load::{Reading, Recorder, STATES};
 use camcraft_core::path::motion::{Planned, plan};

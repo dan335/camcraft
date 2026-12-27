@@ -419,7 +419,7 @@ fn the_body_a_model_is_changes_the_fingerprint() {
 /// nothing to it; and the top's own fingerprint is the same either way.
 #[test]
 fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
-    use camcraft_core::setup::frame::{Axis, Orientation};
+    use camcraft_core::job::orientation::{Axis, Orientation};
     let dir = scratch("starts");
     let mut job = job_in(&dir);
     let mut bottom = job.setups[0].clone();

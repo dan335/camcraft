@@ -31,8 +31,8 @@ use rayon::prelude::*;
 
 use super::engagement::{Engagement, IN_MATERIAL, nearest_cell};
 use super::sense::{SIDES, Side};
-use crate::cutter::tool::{Cutter, ToolProfile};
 use crate::job::SpindleDirection;
+use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::toolpath::{FeedKind, Move, Toolpath};
 
 /// The bounds, in degrees, of where a surface is cut with or against the

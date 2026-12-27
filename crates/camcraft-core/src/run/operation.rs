@@ -19,8 +19,9 @@ use crate::control::Watch;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::assembly::{Assembly, Body};
 use crate::cutter::surfaces::{PartSurfaces, Seat};
-use crate::cutter::tool::{ToolError, ToolProfile};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
+use crate::job::chip_window::THINNEST;
+use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::job::{
     Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
     HeldClear, HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
@@ -28,7 +29,7 @@ use crate::job::{
 };
 use crate::keep::Key;
 use crate::load::plunges::PlungeWatch;
-use crate::load::{GrainReading, Grains, Reading, Recorder, THINNEST};
+use crate::load::{GrainReading, Grains, Reading, Recorder};
 use crate::path::avoid::machined_only;
 use crate::path::corners::{CornerParams, CornerReport, slow_corners};
 use crate::path::fit::{FitReport, fit_arcs};
@@ -226,23 +227,6 @@ impl<'a> Named<'a> {
             selection: &op.selection,
         }
     }
-}
-
-/// Whether the machine an operation is generated for can change its moves,
-/// and not only what is read of them: where its Shaft and Holder settings
-/// keep the rest of the tool clear of the material ([`Work::held_body`]), a
-/// machine's spindle nose being the rest of a tool with no holder of its own;
-/// or where adaptive clearing feeds from the cut, as far as the machine's top
-/// speeds let it (decision 0070). Anywhere else its passes and paths are the
-/// same whatever machine it is cut on, and a run for another machine takes
-/// them as they are and reads them anew: the rest of the tool against the
-/// material, the times on it, the chips.
-///
-/// The moves read the machine only through [`Work::machine`], which gives it
-/// only where this holds: a new use of the machine in making them is said
-/// here, or does nothing.
-pub fn machine_shapes(op: &Operation) -> bool {
-    op.passes.holder.mode != HolderMode::Off || op.strategy.uses().feed_from_cut
 }
 
 /// Whether the grain of the stock an operation cuts can change its moves:

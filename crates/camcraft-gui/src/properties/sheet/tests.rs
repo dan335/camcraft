@@ -2,8 +2,9 @@
 //! is on the drawing, which part is under the pointer, what is said of how
 //! it is laid, and which models its parts card offers.
 
-use camcraft_core::arrange::{CopyLaid, Outcome, Stand};
+use camcraft_core::arrange::{CopyLaid, Outcome};
 use camcraft_core::job::StockDef;
+use camcraft_core::job::stand::Stand;
 use camcraft_geom::contour::Region;
 use eframe::egui;
 

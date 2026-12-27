@@ -149,6 +149,7 @@ use crate::strategy::morph_curves::MorphError;
 use crate::threads::Threads;
 use crate::world::World;
 
+pub use crate::job::machine_shapes;
 pub use crate::path::toolpath::PLUNGE_RATIO;
 pub use error::RunError;
 pub(crate) use error::in_op;
@@ -156,9 +157,7 @@ pub use fine::{FINE_CELLS, read_finely};
 pub use gouge::{Gouges, Incursion, gouges};
 pub use hold::{FOOT_DROP, Foot, LEAST_LOOSE, Loose, LooseModel, Workholding};
 pub use meant::{Declared, MeantPart, declared};
-pub use operation::{
-    Planned, grain_shapes, machine_shapes, reaches_passes, reaches_paths, start_shapes,
-};
+pub use operation::{Planned, grain_shapes, reaches_passes, reaches_paths, start_shapes};
 pub use result::{
     Between, CORNER, Contact, Kept, Left, LeftBy, Made, OperationResult, Plan, Progress,
     SetupResult, Skipped, Stage, Stages, Stood, StrategyDetail, TabHeld, TabsHeld, TopStands,

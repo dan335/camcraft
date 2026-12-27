@@ -64,8 +64,10 @@ use camcraft_geom::topology::Body;
 use camcraft_sim::stock::{PartSurface, Stock, StockError};
 use glam::{DVec2, DVec3};
 
-use crate::arrange::{Arrangement, Stand, WHERE_IT_IS};
+use crate::arrange::Arrangement;
 use crate::cutter::dropcutter::DropCutter;
+use crate::job::orientation::{BadOrientation, Orientation};
+use crate::job::stand::{Stand, WHERE_IT_IS};
 use crate::job::{
     Arranged, BoxOf, HeightContext, Job, JobError, Layout, LayoutPart, Origin, Setup, StockDef,
     StockSpec,
@@ -76,7 +78,7 @@ pub use faces::{Flatness, PartFace, PartFaces, flat_heights_said};
 pub(crate) use faces::{SAME_FLAT_TOLERANCES, merged_highest};
 use features::FeatureError;
 pub use fixtures::PlacedFixture;
-use frame::{BadOrientation, Frame, Orientation};
+use frame::Frame;
 use memo::Memo;
 
 /// A model as the engine takes it: its body, and where each copy of it stands.

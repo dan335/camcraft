@@ -4,8 +4,8 @@ use camcraft_geom::contour::RegionError;
 use camcraft_sim::stock::StockError;
 
 use crate::cutter::allowance::AllowanceError;
-use crate::cutter::tool::ToolError;
 use crate::job::JobError;
+use crate::job::tool_shape::ToolError;
 use crate::path::linker::LinkError;
 use crate::path::toolpath::ToolpathError;
 use crate::setup::PrepareError;

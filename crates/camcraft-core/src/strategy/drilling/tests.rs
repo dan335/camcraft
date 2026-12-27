@@ -376,23 +376,3 @@ fn pecks_out_by_depth_come_back_at_rapid() {
     assert!(asked.moves().iter().all(|m| m.role != MoveRole::Rapid));
     assert_eq!(asked.len(), path.len());
 }
-
-/// A spot 6 mm across with a 90° point is 3 mm deep, with a 118° one 1.80
-/// mm; a 6 mm 118° drill's point is 1.80 mm long, so it breaks through a
-/// millimetre past it 2.80 mm under the far face, and a flat end the
-/// margin alone.
-#[test]
-fn a_point_is_as_deep_as_its_angle_says() {
-    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
-    assert!(close(point_depth(6.0, 90.0).unwrap(), 3.0));
-    let p118 = 3.0 / 59f64.to_radians().tan();
-    assert!(close(point_depth(6.0, 118.0).unwrap(), p118));
-    assert!((p118 - 1.8026).abs() < 1e-4);
-    assert!(close(
-        break_through_depth(6.0, Some(118.0), 1.0),
-        p118 + 1.0
-    ));
-    assert!(close(break_through_depth(6.0, None, 1.0), 1.0));
-    assert_eq!(point_depth(6.0, 180.0), None);
-    assert_eq!(point_depth(6.0, 0.0), None);
-}

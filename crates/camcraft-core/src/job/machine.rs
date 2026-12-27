@@ -312,7 +312,7 @@ impl Machine {
     pub fn torque_at(&self, rpm: f64) -> Option<f64> {
         let power = self.power?;
         let rated = self.full_power_from()?;
-        Some(crate::load::power::torque(power, rpm.max(rated)))
+        Some(torque(power, rpm.max(rated)))
     }
 
     /// Whether it has coolant `coolant`, where it says what it has: off is
@@ -507,4 +507,13 @@ impl Motion {
         (!limits::JUNCTION_DEVIATION.holds(self.junction_deviation))
             .then_some(MotionFault::JunctionDeviation)
     }
+}
+
+/// The torque `power` kW takes at `rpm`, in N·m: `P · 30 000 / (π n)`.
+/// Nothing at rest.
+pub fn torque(power: f64, rpm: f64) -> f64 {
+    if rpm <= 0.0 {
+        return 0.0;
+    }
+    power * 30_000.0 / (std::f64::consts::PI * rpm)
 }

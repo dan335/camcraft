@@ -1,6 +1,6 @@
 use super::*;
+use crate::job::orientation::{Axis, Orientation};
 use crate::job::{Along, FixedBox, Layout, LayoutPart, ModelDef, Place, StockDef};
-use crate::setup::frame::{Axis, Orientation};
 use glam::dvec3;
 
 /// A job of model `m`, a part of layout `l` with stock `s`, and a setup

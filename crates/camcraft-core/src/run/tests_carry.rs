@@ -13,7 +13,8 @@ use glam::{DVec3, dvec3};
 use super::pitch::FINEST_PITCH;
 use super::replay::{Live, Position, Replay};
 use super::*;
-use crate::setup::frame::{Axis, Frame, Orientation};
+use crate::job::orientation::{Axis, Orientation};
+use crate::setup::frame::Frame;
 use crate::setup::prepare;
 use crate::testing::flat;
 

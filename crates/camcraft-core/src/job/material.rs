@@ -3,10 +3,10 @@
 //! ([decision 0083]).
 //!
 //! The kind alone is enough for the chip reading: it chooses the window of
-//! chips a bit wants ([`crate::load::Window`]). A species, or a density
+//! chips a bit wants ([`crate::job::chip_window::Window`]). A species, or a density
 //! typed in, gives its density; a grain direction lets a run flag walls cut
 //! against the grain. A metal takes none of those, and a steel may say
-//! its grade, which picks its figures ([`crate::load::metal`]). Nothing here
+//! its grade, which picks its figures ([`crate::job::metal`]). Nothing here
 //! changes a path or a program.
 //!
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
@@ -116,7 +116,7 @@ impl Family {
 }
 
 /// The kinds of material a stock may be: each chooses a chart of the chips a
-/// tool wants, where one is published ([`crate::load::Window::for_bit`]).
+/// tool wants, where one is published ([`crate::job::chip_window::Window::for_bit`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum MaterialKind {
@@ -140,7 +140,7 @@ pub enum MaterialKind {
     /// Wrought aluminium: plate and bar, not castings.
     Aluminium,
     /// Brass, free-cutting. Its chips are held to the window the metal table
-    /// gives ([`crate::load::metal`]).
+    /// gives ([`crate::job::metal`]).
     Brass,
 }
 
@@ -196,7 +196,7 @@ impl MaterialKind {
     }
 
     /// Whether it is a metal: it takes no species, density or grain, and its
-    /// chips are held to its own figures ([`crate::load::metal`]).
+    /// chips are held to its own figures ([`crate::job::metal`]).
     pub fn is_metal(self) -> bool {
         self.family() == Family::Metal
     }
@@ -221,7 +221,7 @@ impl MaterialKind {
 }
 
 /// A steel's grade, as a person who bought it knows it: no hardness to
-/// measure. Each picks its own figures ([`crate::load::metal`]).
+/// measure. Each picks its own figures ([`crate::job::metal`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Grade {

@@ -5,8 +5,8 @@
 //! [decision 0080]: ../../../docs/decisions/0080-fixtures.md
 
 use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::cutter::tool::{Cutter, ToolProfile};
 use camcraft_core::fixtures::{Fixtures, Inside};
+use camcraft_core::job::tool_shape::{Cutter, ToolProfile};
 use camcraft_core::job::{Job, Operation};
 use camcraft_core::run::OperationResult;
 use rayon::prelude::*;

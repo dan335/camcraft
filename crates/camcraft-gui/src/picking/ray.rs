@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use camcraft_core::arrange::Stand;
+use camcraft_core::job::stand::Stand;
 use camcraft_core::job::{Along, PointRef, Snap};
 use camcraft_core::setup::features::{snap_point, unplaced};
 use camcraft_core::setup::frame::Frame;

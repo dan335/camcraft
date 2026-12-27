@@ -27,7 +27,7 @@ pub mod slots;
 
 use std::borrow::Cow;
 
-use camcraft_core::arrange::WHERE_IT_IS;
+use camcraft_core::job::stand::WHERE_IT_IS;
 use camcraft_core::job::{
     self, Boundary, FeatureRef, MachiningBoundary, Operation, Origin, Outline, StockToLeave,
     StrategySpec, Surfaces, ToolSpec,

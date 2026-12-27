@@ -11,8 +11,8 @@
 //!
 //! [decision 0083]: ../../../docs/decisions/0083-metals.md
 
+use camcraft_core::job::metal::{Metal, Wants};
 use camcraft_core::job::{Coolant, ToolMaterial, ToolSpec};
-use camcraft_core::load::metal::{Metal, Wants};
 
 use crate::checks::{Finding, Level};
 

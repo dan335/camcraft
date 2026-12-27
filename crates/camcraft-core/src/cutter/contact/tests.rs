@@ -3,7 +3,7 @@ use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::keep_out::{KeepOut, Sweep, Touch};
 use crate::cutter::surfaces::{Group, PartSurfaces};
-use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
+use crate::job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use glam::{DVec2, dvec2};

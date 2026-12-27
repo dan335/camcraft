@@ -34,7 +34,7 @@ use crate::cutter::contact::{
 };
 pub use ball_over::BallOver;
 
-use crate::cutter::tool::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
+use crate::job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
 
 /// Triangles smaller than this in squared normal length are treated as degenerate
 /// and contribute only through their vertices.

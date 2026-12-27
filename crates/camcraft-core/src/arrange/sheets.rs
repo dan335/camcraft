@@ -29,10 +29,10 @@ use camcraft_geom::turn::Turn;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use super::{ArrangeError, Direction, Outcome, Part, Sheet, Stand, WHERE_IT_IS, pack};
+use super::{ArrangeError, Outcome, Part, Sheet, pack};
 use crate::control::{Stopped, Watch, share};
-use crate::job::{Arranged, Job, LayoutPart, MOST_COPIES, Seat, StockSpec};
-use crate::must;
+use crate::job::stand::{Direction, Stand, WHERE_IT_IS};
+use crate::job::{Arranged, Job, LayoutPart, MOST_COPIES, Seat, StockSpec, must};
 use crate::setup::features::silhouette;
 
 /// How many outlines are kept beyond those the latest arrangement used: the
@@ -396,7 +396,7 @@ fn lay(
     }
     let [x, y, z] = a.corner;
     let [length, width, thickness] = a.size;
-    if !crate::is_positive(thickness) {
+    if !crate::job::must::is_positive(thickness) {
         return Err(ArrangeError::Sheet {
             what: "thickness",
             must: must::POSITIVE,

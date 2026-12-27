@@ -12,7 +12,8 @@ use camcraft_geom::turn::Turn;
 use glam::{DVec2, dvec2};
 
 use super::verify::ERROR;
-use super::{Direction, Sheet, Stand, TICK_ERROR};
+use super::{Sheet, TICK_ERROR};
+use crate::job::stand::{Direction, Stand};
 
 /// How much further apart than the spacing two parts can stand, at most, in
 /// cells: each part's cells reach up to a cell's diagonal past the part grown

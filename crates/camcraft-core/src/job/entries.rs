@@ -21,7 +21,7 @@
 
 use super::quantity::Quantity;
 use super::{JobError, Operation};
-use crate::must;
+use crate::job::must;
 
 mod own;
 mod shared;

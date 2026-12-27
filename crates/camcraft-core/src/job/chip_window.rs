@@ -4,25 +4,25 @@
 //! tool is made of too ([decision 0083]).
 //!
 //! One small table for wood, boards and plastics, here, and one for metals,
-//! [`super::metal`], so that a later stage can put a user's own window for a
+//! [`crate::job::metal`], so that a later stage can put a user's own window for a
 //! bit and a material in their place.
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-the-chip-a-tooth-takes.md
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use super::metal::{self, Metal};
-use crate::job::{Grade, MaterialKind, ToolMaterial};
+use crate::job::metal::Metal;
+use crate::job::{Grade, MaterialKind, ToolMaterial, metal};
 
 /// One kind of material's chart: `(diameter, least, most)` a row, all in
 /// millimetres, at most one diameter deep, in order of diameter.
-pub(super) type Chart = [(f64, f64, f64); 4];
+type Chart = [(f64, f64, f64); 4];
 
 /// A bit maker's published chip-load chart for solid carbide two-flute
 /// spiral bits in hardwood, cutting at most one diameter deep. The chart
 /// gives 1/8 in 0.003–0.005 in, 1/4 in 0.005–0.007, 3/8 in 0.006–0.008, 1/2 in
 /// 0.007–0.009, here in millimetres to the hundredth.
-pub(super) const HARDWOOD: Chart = [
+const HARDWOOD: Chart = [
     (3.175, 0.08, 0.13),
     (6.35, 0.13, 0.18),
     (9.525, 0.15, 0.20),
@@ -32,7 +32,7 @@ pub(super) const HARDWOOD: Chart = [
 /// The same maker's chart for the same series of bits in softwood: 1/8 in
 /// 0.006–0.008 in, 1/4 in 0.007–0.009, 3/8 in 0.008–0.010, 1/2 in
 /// 0.009–0.011.
-pub(super) const SOFTWOOD: Chart = [
+const SOFTWOOD: Chart = [
     (3.175, 0.15, 0.20),
     (6.35, 0.18, 0.23),
     (9.525, 0.20, 0.25),
@@ -42,7 +42,7 @@ pub(super) const SOFTWOOD: Chart = [
 /// The same maker's chart for the same series of bits in MDF: 1/8 in
 /// 0.005–0.007 in, 1/4 in 0.006–0.008, 3/8 in 0.007–0.009, 1/2 in
 /// 0.008–0.010.
-pub(super) const MDF: Chart = [
+const MDF: Chart = [
     (3.175, 0.13, 0.18),
     (6.35, 0.15, 0.20),
     (9.525, 0.18, 0.23),
@@ -54,12 +54,12 @@ pub(super) const MDF: Chart = [
 /// 0.005–0.007, 3/8 in 0.006–0.008, 1/2 in 0.007–0.009, the same figures as
 /// its spirals in hardwood. Charts that give both put plywood at or a little
 /// above hardwood.
-pub(super) const PLYWOOD: Chart = HARDWOOD;
+const PLYWOOD: Chart = HARDWOOD;
 
 /// The same maker's chart for its two-flute spirals made for hard plastics:
 /// 1/8 in 0.002–0.004 in, 1/4 in 0.004–0.006, 3/8 in 0.004–0.006, 1/2 in
 /// 0.006–0.008.
-pub(super) const HARD_PLASTIC: Chart = [
+const HARD_PLASTIC: Chart = [
     (3.175, 0.05, 0.10),
     (6.35, 0.10, 0.15),
     (9.525, 0.10, 0.15),
@@ -67,8 +67,8 @@ pub(super) const HARD_PLASTIC: Chart = [
 ];
 
 /// The chart for `kind`: none for a kind no chart on the same footing was
-/// found for, and for a metal, whose figures are [`super::metal`]'s.
-pub(super) fn chart(kind: MaterialKind) -> Option<&'static Chart> {
+/// found for, and for a metal, whose figures are [`crate::job::metal`]'s.
+fn chart(kind: MaterialKind) -> Option<&'static Chart> {
     match kind {
         MaterialKind::Softwood => Some(&SOFTWOOD),
         MaterialKind::Hardwood => Some(&HARDWOOD),
@@ -258,7 +258,7 @@ impl Window {
     }
 
     /// Where a chip `chip` thick, known to within `known`
-    /// ([`chip_known`](super::chip_known)), cutting `depth` deep, stands: out
+    /// ([`chip_known`](crate::load::chip_known)), cutting `depth` deep, stands: out
     /// of the window only by more than it is known to.
     pub fn state(&self, chip: f64, depth: f64, known: f64) -> State {
         if chip < self.least - known {
@@ -283,3 +283,7 @@ pub(super) fn along(rows: &[(f64, f64)], x: f64) -> f64 {
         _ => rows.first().map_or(0.0, |r| r.1),
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
+mod tests;

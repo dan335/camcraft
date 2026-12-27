@@ -27,7 +27,7 @@ use super::super::{
     JOB_VERSION, Job, METAL_TOLERANCE, MadeFor, MaterialKind, NEW_JOB_TOLERANCE, Operation,
     StrategySpec, ToolSpec,
 };
-use crate::load::metal::Metal;
+use crate::job::metal::Metal;
 
 /// Set, the test records what the code resolves instead of holding it to the
 /// record.

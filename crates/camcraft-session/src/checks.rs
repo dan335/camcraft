@@ -24,8 +24,8 @@ use camcraft_core::arrange::{Arrangement, Laid, PartLaid};
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::cutter::dropcutter::{DropCutter, DropTest};
-use camcraft_core::cutter::tool::ToolProfile;
 use camcraft_core::fixtures::Fixtures;
+use camcraft_core::job::tool_shape::ToolProfile;
 use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{

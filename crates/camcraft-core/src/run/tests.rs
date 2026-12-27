@@ -68,9 +68,9 @@ fn a_setup_given_no_start_is_refused() {
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
     bottom.starts_from = Some("top".into());
-    bottom.places[0].orientation = crate::setup::frame::Orientation {
-        z: crate::setup::frame::Axis::NegZ,
-        x: crate::setup::frame::Axis::PosX,
+    bottom.places[0].orientation = crate::job::orientation::Orientation {
+        z: crate::job::orientation::Axis::NegZ,
+        x: crate::job::orientation::Axis::PosX,
     };
     job.setups.push(bottom);
     job.validate().unwrap();
@@ -306,7 +306,7 @@ fn an_empty_model_is_refused() {
 #[test]
 fn a_flipped_setup_machines_the_underside() {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.setups[0].places[0].orientation = crate::setup::frame::Orientation::default().flipped();
+    job.setups[0].places[0].orientation = crate::job::orientation::Orientation::default().flipped();
     let dome = dome().mapped(|p| p + glam::dvec3(0.0, 0.0, 3.0)).unwrap();
     let result = run_job(&job, &dome).unwrap();
     assert!((result.heights.model_top - 5.0).abs() < 1e-6);
@@ -547,8 +547,8 @@ fn a_drill_wider_than_its_hole_cuts_into_the_part() {
 
 /// Where the plate's three copies stand: where it is, a quarter turn round and
 /// moved, and turned by a free angle and moved; and where each has its hole.
-fn three_copies() -> ([crate::arrange::Stand; 3], [DVec2; 3]) {
-    use crate::arrange::Stand;
+fn three_copies() -> ([crate::job::stand::Stand; 3], [DVec2; 3]) {
+    use crate::job::stand::Stand;
     let stand = |degrees: f64, x: f64, y: f64| Stand {
         turn: camcraft_geom::turn::Turn::from_degrees(degrees).unwrap(),
         offset: DVec3::new(x, y, 0.0),
@@ -3636,4 +3636,22 @@ fn adaptive_2d_cuts_in_levels_as_asked() {
     job.setups[0].operations = vec![op];
     let err = job.validate().unwrap_err().to_string();
     assert!(err.contains("V-bit or chamfer mill"), "{err}");
+}
+
+/// Material left is counted in a metal from two simulation cells or a tenth
+/// of a millimetre, whichever is more; in wood, or a stock that does not
+/// say, from a millimetre, as before.
+#[test]
+fn material_left_is_counted_finer_in_a_metal() {
+    let mut job: Job = toml::from_str(JOB).unwrap();
+    job.layouts[0].stocks[0].material =
+        Some(crate::job::Material::of(crate::job::MaterialKind::Steel));
+    let setup = job.setups[0].clone();
+    assert_eq!(leftover_limit(&job, &setup, 0.02), 0.1);
+    assert_eq!(leftover_limit(&job, &setup, 0.08), 0.16);
+    job.layouts[0].stocks[0].material =
+        Some(crate::job::Material::of(crate::job::MaterialKind::Hardwood));
+    assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
+    job.layouts[0].stocks[0].material = None;
+    assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
 }

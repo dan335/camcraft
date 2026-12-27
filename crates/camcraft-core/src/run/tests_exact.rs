@@ -12,7 +12,7 @@ use camcraft_geom::topology::{Body, EdgeKind, ExactCurve, FaceKind, FaceSurface,
 use glam::{DVec3, dvec3};
 
 use super::operation::{edge_curve, hole_bottom};
-use crate::arrange::Stand;
+use crate::job::stand::Stand;
 use crate::setup::Seat;
 use crate::setup::features::Chain;
 use crate::setup::frame::Frame;

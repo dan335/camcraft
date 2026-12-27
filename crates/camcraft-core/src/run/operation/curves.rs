@@ -7,8 +7,8 @@ use camcraft_geom::topology::{Body as Model, EdgeCurve, EdgeKind};
 
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::tool::{Cone, Cutter};
 use crate::job::JobError;
+use crate::job::tool_shape::{Cone, Cutter};
 use crate::setup::Seat;
 use crate::setup::features::{self, find_edge, find_face};
 use crate::strategy::chamfer::{ChamferEdge, ChamferError, ChamferParams, chamfer};
@@ -569,7 +569,7 @@ fn part_side(curve: &Curve, cutter: &DropCutter<'_>, tol: f64) -> Result<bool, C
         return Err(no_side);
     };
     // A dot of a tool: what stands there.
-    let Ok(probe) = crate::cutter::tool::Flat::new(1e-3).map(Cutter::from) else {
+    let Ok(probe) = crate::job::tool_shape::Flat::new(1e-3).map(Cutter::from) else {
         return Err(no_side);
     };
     let across = (tol * 20.0).max(0.05);

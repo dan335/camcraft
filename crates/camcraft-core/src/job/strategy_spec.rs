@@ -4,8 +4,8 @@
 use serde::de::value::MapDeserializer;
 use serde::{Deserialize, Serialize};
 
-use crate::load::metal::Metal;
-use crate::strategy::drilling::BREAK_THROUGH;
+use crate::job::drill::BREAK_THROUGH;
+use crate::job::metal::Metal;
 
 use super::{
     Containment, Depths, Entry, Retraction, StockToLeave, is_default, is_ninety, is_yes, ninety,
@@ -1307,17 +1307,17 @@ impl StandIn {
 
     /// What stands in for a preset in `metal`, or in wood where it is none: a
     /// full-width cut, and a pocket's level, which starts with one, as deep as
-    /// the metal's slot ([`crate::load::metal::slot_depth`]: a diameter in
+    /// the metal's slot ([`crate::job::metal::slot_depth`]: a diameter in
     /// steel and brass, half of one in aluminium); roughing as deep as its
     /// sources give their chip side cutting at
-    /// ([`crate::load::metal::deeper`]: one and a half diameters in steel and
+    /// ([`crate::job::metal::deeper`]: one and a half diameters in steel and
     /// brass, one in aluminium).
     pub fn of(metal: Option<&Metal>) -> Self {
         let Some(metal) = metal else {
             return Self::WOOD;
         };
-        let slot = crate::load::metal::slot_depth(metal.kind);
-        let roughing = crate::load::metal::deeper(metal.kind)
+        let slot = crate::job::metal::slot_depth(metal.kind);
+        let roughing = crate::job::metal::deeper(metal.kind)
             .first()
             .map_or(1.0, |(depth, _)| *depth);
         Self {

@@ -1,6 +1,6 @@
 use super::*;
-use crate::cutter::tool::{Cutter, ToolProfile};
-use crate::setup::frame::{Axis, Orientation};
+use crate::job::orientation::{Axis, Orientation};
+use crate::job::tool_shape::{Cutter, ToolProfile};
 
 const SAMPLE: &str = r#"
 version = 7

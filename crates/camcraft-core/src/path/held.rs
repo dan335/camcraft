@@ -28,7 +28,7 @@ use super::toolpath::{
 };
 use crate::cutter::assembly::Body;
 use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::tool::{Flat, ToolError};
+use crate::job::tool_shape::{Flat, ToolError};
 
 /// How deep a stretch is halved looking for where it changes, or where a
 /// pulled-away pass bends: a stretch of 1 m to under a micron.

@@ -7,7 +7,7 @@ use glam::{DVec2, DVec3};
 
 use crate::cutter::allowance::EffectiveTool;
 use crate::cutter::dropcutter::{DropCutter, DropTest, IN_TRI_EPS, ceiling, room};
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 
 /// How far past the slack a tool must come to rest to be in the part, in
 /// millimetres: rounding.
@@ -1021,7 +1021,7 @@ mod tests {
     #[test]
     fn a_hair_of_nought_goes_into_a_floor_at_the_level() {
         use crate::cutter::allowance::{Allowance, EffectiveTool};
-        use crate::cutter::tool::{Ball, Cutter};
+        use crate::job::tool_shape::{Ball, Cutter};
         let z0 = 0.731;
         let mesh = floor_and_wall(z0);
         let ball: Cutter = Ball::new(3.0).unwrap().into();

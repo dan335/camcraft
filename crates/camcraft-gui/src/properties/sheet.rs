@@ -14,9 +14,10 @@
 
 use std::sync::Arc;
 
-use camcraft_core::arrange::{Arrangement, Corner, Direction, Laid, LaidSheet, PartLaid};
+use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, PartLaid};
 use camcraft_core::job::limits::stock as limits;
 use camcraft_core::job::quantity::Quantity;
+use camcraft_core::job::stand::{Corner, Direction};
 use camcraft_core::job::{Arranged, Layout, LayoutPart, Rotation, Seat, StockSpec};
 use camcraft_geom::contour::Contour;
 use camcraft_geom::mesh::distance_to_segment;

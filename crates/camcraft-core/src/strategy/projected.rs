@@ -19,7 +19,7 @@ use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::path::rate::RatedPath;
 use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run, start_near};
@@ -293,7 +293,7 @@ mod tests {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
     use crate::cutter::surfaces::PartSurfaces;
-    use crate::cutter::tool::Flat;
+    use crate::job::tool_shape::Flat;
 
     /// The slope range is the one asked for and nothing else: a
     /// step lower than a cut step, steeper than a plunge where the tool drops

@@ -3,10 +3,10 @@
 //! it on the bed, and the setup's one work zero is measured from there.
 
 use super::*;
+use crate::job::orientation::{Axis, Orientation};
 use crate::job::{
     Along, BoxOf, LayoutPart, LayoutPlace, ModelDef, PointRef, Repeat, Snap, StockDef,
 };
-use crate::setup::frame::{Axis, Orientation};
 use glam::{DVec2, dvec3};
 
 /// A job of model `m`, a part of layout `l` with a block round it 2 mm

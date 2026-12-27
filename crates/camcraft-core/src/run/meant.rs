@@ -37,7 +37,7 @@ use glam::{DVec2, DVec3, dvec3};
 use super::operation::{Named, chamfers_picked, curve_tolerance, heights_of, round_walls};
 use super::{OperationResult, RunError, tool_of};
 use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::tool::{Cutter, ToolProfile};
+use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::job::{Job, JobError, Operation, Own, Resolved};
 use crate::setup::features::Picking;
 use crate::setup::{Bodies, Prepared};

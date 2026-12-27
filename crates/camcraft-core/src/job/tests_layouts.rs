@@ -6,7 +6,7 @@ use glam::DVec3;
 
 use super::migrate::migrate;
 use super::*;
-use crate::setup::frame::{Axis, Orientation};
+use crate::job::orientation::{Axis, Orientation};
 
 /// The job format-3 text `text` says, read as format 4, and what reading it
 /// so noted.

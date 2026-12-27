@@ -113,7 +113,7 @@ use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::job::{CutDirection, PassOrder};
 use crate::path::rate::RatedPath;
 use crate::strategy::ground::{self, Ground};

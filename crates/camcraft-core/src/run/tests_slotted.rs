@@ -130,7 +130,8 @@ fn a_channel_and_a_pocket_are_each_slotted_and_cleared() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_roughing_meets_what_it_steers_by() {
-    use crate::load::{Chips, SLOT_DEPTH, slots};
+    use crate::job::chip_window::SLOT_DEPTH;
+    use crate::load::{Chips, slots};
     use crate::path::toolpath::MoveRole;
     let body = boss();
     let bodies: Bodies<'_> = [("boss", &body)].into_iter().collect();

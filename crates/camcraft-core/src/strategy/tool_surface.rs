@@ -19,7 +19,7 @@ use glam::{DVec2, DVec3};
 use crate::control::Watch;
 use crate::cutter::keep_out::{Sweep, Touch};
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::strategy::StrategyError;
 use crate::strategy::field::{self, AreaGrid};
 
@@ -221,7 +221,7 @@ mod tests {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
     use crate::cutter::surfaces::{Group, PartSurfaces, by_an_edge};
-    use crate::cutter::tool::{Ball, Bullnose, Cutter, Flat};
+    use crate::job::tool_shape::{Ball, Bullnose, Cutter, Flat};
     use camcraft_geom::mesh::TriMesh;
     use camcraft_geom::surface::Origin;
     use camcraft_geom::synthetic;

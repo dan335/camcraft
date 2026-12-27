@@ -9,9 +9,9 @@
 use std::path::Path;
 
 use super::*;
+use camcraft_core::job::orientation::Orientation;
 use camcraft_core::job::{StrategySpec, ToolKind, ToolSpec};
 use camcraft_core::run::Plan;
-use camcraft_core::setup::frame::Orientation;
 use camcraft_session::checks::{Finding, Level as CheckLevel};
 
 use crate::worker::{Reply, execute};

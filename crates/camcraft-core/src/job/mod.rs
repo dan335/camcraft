@@ -110,6 +110,8 @@ default_number!(
     ninety, is_ninety = 90.0
 );
 
+pub mod chip_window;
+pub mod drill;
 pub mod entries;
 mod error;
 pub mod expr;
@@ -124,9 +126,12 @@ mod linking;
 mod locate;
 mod machine;
 mod material;
+pub mod metal;
 pub mod migrate;
 mod model;
+pub(crate) mod must;
 mod operation;
+pub mod orientation;
 mod output;
 mod passes;
 mod pick;
@@ -136,11 +141,13 @@ pub mod settings;
 mod setup;
 mod split;
 mod stages;
+pub mod stand;
 pub mod starting;
 mod starts;
 mod strategy_spec;
 mod tool;
 mod tool_numbers;
+pub mod tool_shape;
 mod uses;
 mod validate;
 
@@ -226,7 +233,7 @@ pub use locate::{
     FIT, INTO_SPOILBOARD, Locate, PIN_SIZES, PinRole, PinSize, Pins, TurnAbout, cannot_bore,
     turn_about,
 };
-pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault};
+pub use machine::{DEFAULT_POST, Machine, MachineFault, Motion, MotionFault, SpindleFault, torque};
 pub use material::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species, named};
 pub use model::{
     Arranged, FixedBox, LengthUnit, MOST_COPIES, ModelDef, OwnOrigin, Place, Rotation, Seat, Shape,
@@ -265,6 +272,7 @@ pub use tool::{
 pub use tool_numbers::{CutterShape, NotAsLoaded, NumberFrom, TableTool, ToolNumber};
 pub use uses::{
     Curves, Depths, HeldClear, HelixSize, Holes, KeepsClear, Leave, Links, PathsRead, Reach, Uses,
+    machine_shapes,
 };
 
 /// The job file format this build writes. It reads every one before it too,
@@ -766,10 +774,10 @@ impl Job {
     /// (a setup's stocks all say the same material): its figures, a steel
     /// that gives no grade taken as mild ([`Metal::of`]).
     ///
-    /// [`Metal::of`]: crate::load::metal::Metal::of
-    pub fn metal_of(&self, setup: &Setup) -> Option<&'static crate::load::metal::Metal> {
+    /// [`Metal::of`]: crate::job::metal::Metal::of
+    pub fn metal_of(&self, setup: &Setup) -> Option<&'static crate::job::metal::Metal> {
         let material = self.first_stock(setup)?.material?;
-        crate::load::metal::Metal::of(material.kind, material.grade)
+        crate::job::metal::Metal::of(material.kind, material.grade)
     }
 
     /// Whether any of its stocks is a metal.

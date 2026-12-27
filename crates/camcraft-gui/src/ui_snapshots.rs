@@ -724,8 +724,8 @@ fn omarchy_themes() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn two_setups_in_tabs() {
     use crate::document::Selection;
+    use camcraft_core::job::orientation::Orientation;
     use camcraft_core::job::{Along, BoxOf, Origin};
-    use camcraft_core::setup::frame::Orientation;
 
     // The example, with a second setup turned over and zeroed on the stock's top.
     let dir = output_dir().join("two-sided");

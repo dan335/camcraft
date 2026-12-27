@@ -43,7 +43,7 @@
 //! next's, on the one seam.
 
 use crate::cutter::surfaces::Seat;
-use crate::cutter::tool::ToolProfile;
+use crate::job::tool_shape::ToolProfile;
 use crate::job::{CutDirection, PassOrder};
 use crate::path::rate::RatedPath;
 use crate::strategy::StrategyError;
