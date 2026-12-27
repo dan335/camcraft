@@ -42,11 +42,9 @@ mod golden;
 mod grain_ways;
 mod job_file;
 pub mod library;
-mod machines;
 mod model;
 pub mod on_disk;
 mod post;
-pub mod presets;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]
@@ -57,7 +55,6 @@ mod run;
 #[cfg(test)]
 mod saved_picks;
 mod say;
-pub mod shared;
 pub mod stage;
 pub mod store;
 #[cfg(test)]
@@ -72,7 +69,9 @@ pub use finish::{FinishSpec, single_operation};
 pub use job_file::{
     BUILD, BUILD_NAME, JobFile, job_text, open_job, parse_job, parse_job_file, read_job, write_job,
 };
-pub use machines::{MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds};
+pub use library::builtin::{
+    MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds,
+};
 pub use model::{
     Loaded, MEASURE_PITCH, MeasureKind, MeasureRow, Measured, Model, Models, file_bodies,
     load_job_model, load_model, load_models, measure_lines, measure_rows, models_of, sheet_notes,

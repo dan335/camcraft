@@ -53,7 +53,7 @@
 //!
 //! A thread mill's preset is not worked out: its feed is its thread's.
 //!
-//! [decision 0083]: ../../../docs/decisions/0083-metals.md
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use std::borrow::Cow;
 use std::f64::consts::PI;

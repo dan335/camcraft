@@ -11,11 +11,11 @@
 //! The file is `[machines.<name>]`, a table for each machine, the same table a
 //! job has. It lives beside the tool library, in the user's app-data folder
 //! (`~/Library/Application Support/camcraft/machines.toml` on macOS), in the
-//! shared folder chosen ([`crate::shared`]), or wherever
+//! shared folder chosen ([`crate::library::shared`]), or wherever
 //! `CAMCRAFT_MACHINE_LIBRARY` points, which is over both. Machines are few,
 //! so there are no folders. Each computer writes the whole file, so it is
 //! never written over a file changed since it was read here, as the tool
-//! library is not ([`crate::shared::Kept`]).
+//! library is not ([`crate::library::shared::Kept`]).
 //!
 //! A machine's post may be a profile file of the person's own
 //! ([decision 0081]). In the file it is found from the library file's folder,
@@ -214,7 +214,7 @@ impl MachineLibrary {
     }
 
     /// What [`Self::save`] writes to a file at `path`, for whoever writes it
-    /// by the shared folder's rule ([`crate::shared::Kept`]).
+    /// by the shared folder's rule ([`crate::library::shared::Kept`]).
     pub fn text_at(&self, path: &Path) -> Result<String, MachineLibraryError> {
         for (name, machine) in &self.machines {
             if let Some(fault) = machine.fault() {

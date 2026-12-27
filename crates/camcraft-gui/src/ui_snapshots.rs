@@ -2140,7 +2140,7 @@ fn setup_panel() {
         );
         doc.job.outputs[0].machine = "MR-1".into();
         let tool = doc.job.setups[0].operations[1].tool.clone().unwrap();
-        let name = camcraft_session::presets::worked_name(&steel);
+        let name = camcraft_session::library::presets::worked_name(&steel);
         doc.use_tool("top", 1, tool, Some(&name));
         assert_eq!(
             doc.job.setups[0].operations[1].preset.as_deref(),
@@ -2166,7 +2166,7 @@ fn setup_panel() {
             },
         );
         let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
-        let name = camcraft_session::presets::worked_name(&steel);
+        let name = camcraft_session::library::presets::worked_name(&steel);
         let op = doc
             .add_operation(
                 "top",

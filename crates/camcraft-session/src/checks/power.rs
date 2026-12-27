@@ -96,7 +96,7 @@ pub(crate) fn line(
     let unrated = def
         .filter(|d| d.power.is_some() && d.torque_at(f64::from(op.rpm)).is_none())
         .map_or(String::new(), |_| {
-            format!("; the machine {}", crate::presets::POWER_NO_SPEED)
+            format!("; the machine {}", crate::library::presets::POWER_NO_SPEED)
         });
     let bend = p.most_bend.map_or(String::new(), |b| {
         format!(

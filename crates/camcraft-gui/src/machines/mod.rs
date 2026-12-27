@@ -15,7 +15,7 @@
 //! clean, beside the tool library, in the user's app-data folder or the shared
 //! folder (`camcraft_session::library::machines`), never over a file changed
 //! since it was read here, as the tool library is not
-//! ([`camcraft_session::shared::Kept`]). What an edit does to the library,
+//! ([`camcraft_session::library::shared::Kept`]). What an edit does to the library,
 //! apart from how it is drawn, is in [`library`].
 //!
 //! [decision 0055]: ../../../../docs/decisions/0055-a-library-of-machines.md
@@ -40,7 +40,7 @@ use camcraft_session::library::Folder;
 use camcraft_session::library::machines::{
     MachineLibrary, MachineLibraryError, clear_repeated_ids,
 };
-use camcraft_session::shared::Kept;
+use camcraft_session::library::shared::Kept;
 use eframe::egui;
 
 use crate::help::Help;
@@ -146,7 +146,7 @@ pub struct MachineManager {
 
 impl MachineManager {
     /// A manager for the person's library, kept at `path`: in the shared
-    /// folder, or on this computer ([`camcraft_session::shared::Places`]).
+    /// folder, or on this computer ([`camcraft_session::library::shared::Places`]).
     /// None, there is nowhere to keep it, and it says so.
     pub fn at(path: Option<PathBuf>) -> Self {
         match path {

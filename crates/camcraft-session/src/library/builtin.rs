@@ -10,7 +10,7 @@
 //! (BT30 ER16 and ER20, ISO20) is left out until it is, rather than drawn
 //! smaller than it is; ISO30's flange is drawn, from a maker's drawing.
 //!
-//! [decision 0021]: ../../../docs/decisions/0021-shank-and-holder.md
+//! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 
 use camcraft_core::job::{Coolant, DEFAULT_POST, Holder, HolderSegment, Machine, Motion};
 
@@ -240,7 +240,7 @@ pub struct MotionKind {
 /// controller's settings or better a fit from a timed run, never a default.
 /// Every kind is as quick in X as in Y.
 ///
-/// [decision 0053]: ../../../docs/decisions/0053-how-a-machine-moves.md
+/// [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 pub fn motion_kinds() -> Vec<MotionKind> {
     vec![
         MotionKind {

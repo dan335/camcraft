@@ -7,7 +7,7 @@
 //!
 //! **Speeds and feeds.** Each operation takes the new tool's preset for its
 //! stock's material, chosen as a new operation's is
-//! ([`camcraft_session::presets::choose`]), where there is one for that
+//! ([`camcraft_session::library::presets::choose`]), where there is one for that
 //! material; otherwise it keeps what it has. What the person set in the
 //! operation, told as its panel tells a changed setting
 //! ([`Document::operation_defaults`]), is kept either way.
@@ -24,7 +24,7 @@ use camcraft_core::job::{
     Job, NumberFrom, Operation, Preset, StockToLeave, StrategySpec, ToolNumber, ToolSpec,
     cannot_bore,
 };
-use camcraft_session::presets::{self, Why};
+use camcraft_session::library::presets::{self, Why};
 use toml::{Table, Value};
 
 use super::Document;

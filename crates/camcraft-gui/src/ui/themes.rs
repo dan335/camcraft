@@ -168,8 +168,10 @@ pub fn keep_in(folder: Option<PathBuf>) {
 /// otherwise in this computer's config folder.
 pub fn folder() -> Option<PathBuf> {
     shared().or_else(|| {
-        directories::ProjectDirs::from("", "", "camcraft")
-            .map(|d| d.config_dir().join(camcraft_session::shared::THEMES))
+        directories::ProjectDirs::from("", "", "camcraft").map(|d| {
+            d.config_dir()
+                .join(camcraft_session::library::shared::THEMES)
+        })
     })
 }
 

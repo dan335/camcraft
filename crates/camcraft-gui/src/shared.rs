@@ -2,7 +2,7 @@
 //! Settings, for the tool and machine libraries, the themes and the
 //! [`Preferences`], so every computer that uses it has the same. Where each
 //! file goes and the rules each is kept by are
-//! [`camcraft_session::shared`]'s; this keeps the app on them.
+//! [`camcraft_session::library::shared`]'s; this keeps the app on them.
 //!
 //! - As the app starts, and whenever Settings chooses another folder or none,
 //!   each is placed: in the folder where it is there, filled first with what
@@ -23,7 +23,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_session::shared::{Kept, KeptError, Places, Reach, fill};
+use camcraft_session::library::shared::{Kept, KeptError, Places, Reach, fill};
 
 use crate::document::Level;
 use crate::machines::MachineManager;

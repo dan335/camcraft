@@ -15,7 +15,7 @@ use camcraft_core::job::{
     MaterialKind, Preset, SpindleDirection, StockToLeave, THREAD_PROFILE, ToolFieldError, ToolKind,
     ToolMaterial, ToolSpec, free_preset_name, starting,
 };
-use camcraft_session::presets::{self, ForMachine};
+use camcraft_session::library::presets::{self, ForMachine};
 use eframe::egui;
 use serde::Serialize;
 use serde::de::DeserializeOwned;

@@ -6,7 +6,7 @@
 use super::*;
 use camcraft_core::job::{Grade, Job, MaterialKind, Operation, StrategySpec};
 
-use crate::machines::builtin_machine;
+use crate::builtin_machine;
 
 const INCH: f64 = 25.4;
 

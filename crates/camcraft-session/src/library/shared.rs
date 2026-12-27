@@ -31,7 +31,7 @@
 //! With no folder chosen, everything is where it always was. The command
 //! line reads none of this: a job file holds every tool and machine it uses.
 //!
-//! [decision 0092]: ../../../docs/decisions/0092-the-shared-folder.md
+//! [decision 0092]: ../../../../docs/decisions/0092-the-shared-folder.md
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
