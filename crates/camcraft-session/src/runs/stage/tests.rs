@@ -16,7 +16,7 @@ use crate::parse_job;
 /// change (its holder trimmed), and a second pocket clearing after them;
 /// its rough tool with a preset; and a second setup, "under", the same, that
 /// starts from fresh blocks.
-fn job() -> Job {
+pub(super) fn job() -> Job {
     let text = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft"),
     )
@@ -36,7 +36,7 @@ fn job() -> Job {
 
 /// The keys of setup `index` of `job` for the router, its models none of
 /// them loaded, each setup it starts from keyed so too.
-fn keys_of(job: &Job, index: usize) -> SetupKeys {
+pub(super) fn keys_of(job: &Job, index: usize) -> SetupKeys {
     let models = Models::arranged(std::iter::empty(), Arrangement::none());
     let starts: Vec<SetupKeys> = job
         .starts(index)
@@ -49,7 +49,7 @@ fn keys_of(job: &Job, index: usize) -> SetupKeys {
 }
 
 /// The names of the keys that differ between `a` and `b`, in a fixed order.
-fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
+pub(super) fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
     let mut out = Vec::new();
     for (name, x, y) in [
         ("ground", a.ground, b.ground),
@@ -77,21 +77,84 @@ fn moved(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
     out
 }
 
-/// What an edit of the job moves: each the names of the keys moved.
-const NOTHING: &[&str] = &[];
-const EVERY_CUT: &[&str] = &[
-    "ground", "ready", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
-];
+/// The same of the keys [`moved`] leaves out: of each operation's stages, its
+/// target, its own paths and its passes ready to link; then what the setup
+/// starts from as its cuts meet it, what the part it meets is shaped by, and
+/// what it leaves to a setup that starts from it.
+pub(super) fn moved_beside(a: &SetupKeys, b: &SetupKeys) -> Vec<String> {
+    let mut out = Vec::new();
+    for i in 0..a.operations().min(b.operations()) {
+        let (x, y) = (a.stages(i), b.stages(i));
+        for (name, x, y) in [
+            ("target", x.map(|s| s.target), y.map(|s| s.target)),
+            ("paths", x.map(|s| s.paths), y.map(|s| s.paths)),
+            ("planned", x.map(|s| s.passes), y.map(|s| s.passes)),
+        ] {
+            if x != y {
+                out.push(format!("{name}{i}"));
+            }
+        }
+    }
+    for (name, x, y) in [
+        ("from", a.from, b.from),
+        ("world", a.world, b.world),
+        ("left", a.left, b.left),
+    ] {
+        if x != y {
+            out.push(name.to_string());
+        }
+    }
+    out
+}
+
+/// What an edit of the job moves: the names of the keys [`moved`] tells, then
+/// those [`moved_beside`] does.
+pub(super) type Moves = (&'static [&'static str], &'static [&'static str]);
+const NOTHING: Moves = (&[], &[]);
+/// What shapes every cut.
+pub(super) const EVERY_CUT: Moves = (
+    &[
+        "ground", "ready", "grid", "op0", "op1", "op2", "passes0", "passes1", "passes2", "read",
+    ],
+    &[
+        "target0", "paths0", "planned0", "target1", "paths1", "planned1", "target2", "paths2",
+        "planned2", "world", "left",
+    ],
+);
 /// The rough tool, which the first and last operations use, both of which
 /// clear what was left before them.
-const ROUGH_TOOL: &[&str] = &["op0", "op2", "passes0", "passes2", "read"];
+const ROUGH_TOOL: Moves = (
+    &["op0", "op2", "passes0", "passes2", "read"],
+    &[
+        "target0", "paths0", "planned0", "target2", "paths2", "planned2", "left",
+    ],
+);
+/// What of it only feeds read: their passes alone, and nothing that comes
+/// after (decision 0130).
+const ROUGH_TOOL_FED: Moves = (
+    &["op0", "op2", "passes0", "passes2", "read"],
+    &["planned0", "planned2"],
+);
 /// The finish tool, which the second operation uses: the last's passes too,
 /// which clears after it.
-const FINISH_TOOL: &[&str] = &["op1", "passes1", "passes2", "read"];
+const FINISH_TOOL: Moves = (
+    &["op1", "passes1", "passes2", "read"],
+    &[
+        "target1", "paths1", "planned1", "paths2", "planned2", "left",
+    ],
+);
 /// The machine, which the finish's holder is held on: its paths and passes,
 /// those of the operation after it, and what is read.
-const MACHINE: &[&str] = &["op1", "op2", "passes1", "passes2", "read"];
-const READ: &[&str] = &["read"];
+const MACHINE: Moves = (
+    &["op1", "op2", "passes1", "passes2", "read"],
+    &["paths1", "planned1", "paths2", "planned2", "left"],
+);
+/// What of it only feeds read: the finish's passes alone, of the stages.
+const MACHINE_FED: Moves = (&["op1", "op2", "passes1", "passes2", "read"], &["planned1"]);
+/// What only the checks read.
+pub(super) const READ: Moves = (&["read"], &[]);
+/// What a stock is made of, which goes with what the setup leaves.
+const STOCK_MATERIAL: Moves = (&["read"], &["left"]);
 
 type Edit = fn(&mut Job);
 
@@ -101,7 +164,7 @@ type Edit = fn(&mut Job);
 /// ([decision 0086]).
 ///
 /// [decision 0086]: ../../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
-fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
+fn table() -> Vec<(&'static str, Edit, Moves)> {
     fn rough(job: &mut Job) -> &mut ToolSpec {
         job.tools.get_mut("rough-6-flat").unwrap()
     }
@@ -123,7 +186,12 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "tool diameter",
             |j| rough(j).diameter = 5.0,
-            &["grid", "op0", "op2", "passes0", "passes2", "read"],
+            (
+                &["grid", "op0", "op2", "passes0", "passes2", "read"],
+                &[
+                    "target0", "paths0", "planned0", "target2", "paths2", "planned2", "left",
+                ],
+            ),
         ),
         ("tool corner", |j| rough(j).corner = 0.5, ROUGH_TOOL),
         ("tool angle", |j| rough(j).angle = Some(90.0), ROUGH_TOOL),
@@ -133,13 +201,13 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             ROUGH_TOOL,
         ),
         ("tool pitch", |j| rough(j).pitch = Some(1.0), ROUGH_TOOL),
-        ("tool rpm", |j| rough(j).rpm = 12000, ROUGH_TOOL),
+        ("tool rpm", |j| rough(j).rpm = 12000, ROUGH_TOOL_FED),
         (
             "tool comment",
             |j| rough(j).comment = "other".into(),
             ROUGH_TOOL,
         ),
-        ("tool flutes", |j| rough(j).flutes = Some(3), ROUGH_TOOL),
+        ("tool flutes", |j| rough(j).flutes = Some(3), ROUGH_TOOL_FED),
         (
             "tool flute length",
             |j| rough(j).flute_length = Some(20.0),
@@ -214,13 +282,13 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
             |j| rough(j).coolant = Coolant::Flood,
             ROUGH_TOOL,
         ),
-        ("tool presets", |j| rough(j).presets.clear(), ROUGH_TOOL),
+        ("tool presets", |j| rough(j).presets.clear(), ROUGH_TOOL_FED),
         // A preset's settings decide what an operation that takes it is
         // given; what it is for, and where it came from, nothing.
         (
             "preset feed",
             |j| rough(j).presets[0].feed = Some(900.0),
-            ROUGH_TOOL,
+            ROUGH_TOOL_FED,
         ),
         (
             "preset material",
@@ -296,7 +364,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "machine description",
             |j| router(j).description = "other".into(),
-            MACHINE,
+            MACHINE_FED,
         ),
         (
             "machine post, built in",
@@ -311,7 +379,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "machine spindle",
             |j| router(j).spindle = "er20".into(),
-            MACHINE,
+            MACHINE_FED,
         ),
         ("machine holders", |j| router(j).holders = true, MACHINE),
         (
@@ -339,44 +407,54 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "machine fastest feed",
             |j| router(j).fastest_feed = Some(5000.0),
-            MACHINE,
+            MACHINE_FED,
         ),
         (
             "machine min rpm",
             |j| router(j).min_rpm = Some(6000),
-            MACHINE,
+            MACHINE_FED,
         ),
         (
             "machine max rpm",
             |j| router(j).max_rpm = Some(24000),
-            MACHINE,
+            MACHINE_FED,
         ),
-        ("machine power", |j| router(j).power = Some(2.2), MACHINE),
+        (
+            "machine power",
+            |j| router(j).power = Some(2.2),
+            MACHINE_FED,
+        ),
         (
             "machine rated rpm",
             |j| router(j).rated_rpm = Some(18000),
-            MACHINE,
+            MACHINE_FED,
         ),
         (
             "machine reverses",
             |j| router(j).reverses = Some(true),
-            MACHINE,
+            MACHINE_FED,
         ),
         (
             "machine coolant",
             |j| router(j).coolant = Some(vec![Coolant::Mist]),
-            MACHINE,
+            MACHINE_FED,
         ),
         (
             "machine roughs conventional",
             |j| router(j).rough_conventional = true,
-            MACHINE,
+            MACHINE_FED,
         ),
         // Setup, each field, on the first setup.
         (
             "setup name",
             |j| j.setups[0].name = "side".into(),
-            &["ready", "read"],
+            (
+                &["ready", "read"],
+                &[
+                    "target0", "paths0", "planned0", "target1", "paths1", "planned1", "target2",
+                    "paths2", "planned2", "world", "left",
+                ],
+            ),
         ),
         (
             "setup models",
@@ -452,12 +530,17 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "setup operations, the finish's feed",
             |j| j.setups[0].operations[1].passes.feed += 1.0,
-            FINISH_TOOL,
+            (&["op1", "passes1", "passes2", "read"], &["planned1"]),
         ),
         (
             "setup operations, the first's stepover",
             |j| j.setups[0].operations[0].passes.stepover += 0.5,
-            &["op0", "passes0", "passes2", "read"],
+            (
+                &["op0", "passes0", "passes2", "read"],
+                &[
+                    "target0", "paths0", "planned0", "paths2", "planned2", "left",
+                ],
+            ),
         ),
         // The rest of what a run is read from.
         ("job tolerance", |j| j.tolerance = 0.02, EVERY_CUT),
@@ -492,7 +575,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         (
             "stock material",
             |j| j.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Softwood)),
-            READ,
+            STOCK_MATERIAL,
         ),
         (
             "stock grain",
@@ -502,7 +585,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
                     ..Material::of(MaterialKind::Hardwood)
                 });
             },
-            READ,
+            STOCK_MATERIAL,
         ),
         (
             "NC program's work offset",
@@ -547,7 +630,8 @@ fn an_edit_moves_exactly_the_keys_it_should() {
         let mut j = job();
         edit(&mut j);
         let after = keys_of(&j, 0);
-        assert_eq!(moved(&before, &after), expected, "{what}");
+        assert_eq!(moved(&before, &after), expected.0, "{what}");
+        assert_eq!(moved_beside(&before, &after), expected.1, "{what}, beside");
         let mut any = false;
         for i in 0..3 {
             any |= before.ops[i].op != after.ops[i].op;
