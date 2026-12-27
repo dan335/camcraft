@@ -8,12 +8,12 @@ use camcraft_job::{Along, BoxOf, Job, Origin, PinRole, Setup};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks};
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::setup as topics;
 use crate::picking::describe::describe_box_point;
 use crate::picking::slots::Slot;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::setup as topics;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::typed;

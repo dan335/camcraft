@@ -12,10 +12,10 @@ use super::App;
 use super::prompts::Answer;
 use crate::document::{Level, ModelsFor};
 use crate::properties::size_text;
+use crate::worker::{DocId, Request, Task};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Size, Variant};
-use crate::worker::{DocId, Request, Task};
 
 /// Whether `path` names a STEP file, which may hold several bodies.
 pub(super) fn is_step(path: &Path) -> bool {

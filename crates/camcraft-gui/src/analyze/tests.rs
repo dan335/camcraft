@@ -15,8 +15,8 @@ use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
 use crate::test_jobs::run_setup_zero;
-use camcraft_ui::measure::Measure;
 use crate::view::scene::{Contact, Cut, Made, OpSpan, Playhead, Scene, Segment};
+use camcraft_ui::measure::Measure;
 
 fn repo(path: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

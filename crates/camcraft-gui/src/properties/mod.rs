@@ -44,18 +44,18 @@ use camcraft_job::limits;
 use eframe::egui;
 
 use crate::document::{Document, Level, Selection, UnitRefused};
-use camcraft_ui::help::topics::app;
 use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
+use camcraft_session::library::follow::Libraries;
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::topics::app;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::typed;
 use camcraft_ui::widgets::{self, Icon, Size, Variant, form, hint};
-use camcraft_session::library::follow::Libraries;
 
 /// Something the panel asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -826,8 +826,8 @@ mod tests {
     /// ask about names one of an operation's, so none is mistyped.
     #[test]
     fn every_operation_input_is_bound_to_a_setting() {
-        use camcraft_ui::form::ASKED;
         use camcraft_job::{Finishing, Leads, ToolSpec};
+        use camcraft_ui::form::ASKED;
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
             "t".into(),
@@ -1047,7 +1047,8 @@ mod tests {
         // says what a value left out is worked out to, where a rule says.
         for e in entries::all() {
             if let (Some(rule), Some(first)) = (e.rule_words(), e.shown().next())
-                && !camcraft_ui::help::topics::named(first.help).is_some_and(|t| t.text.contains(rule))
+                && !camcraft_ui::help::topics::named(first.help)
+                    .is_some_and(|t| t.text.contains(rule))
             {
                 wrong.push(format!(
                     "`{}`'s help {} does not say what a value left out is, \"{rule}\": say it \
@@ -1084,8 +1085,8 @@ mod tests {
         usize,
         Vec<camcraft_ui::form::Row>,
     )> {
-        use camcraft_ui::form::ROWS;
         use camcraft_job::{Finishing, Leads, StrategySpec, ToolSpec};
+        use camcraft_ui::form::ROWS;
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
             "t".into(),
@@ -1204,8 +1205,8 @@ mod tests {
     /// setting they ask about names one.
     #[test]
     fn every_other_input_is_bound_to_a_setting() {
-        use camcraft_ui::form::ASKED;
         use camcraft_job::{FixedBox, Preset, StockSpec, ToolKind, ToolSpec};
+        use camcraft_ui::form::ASKED;
         let (doc, setup) = crate::document::with_plate();
         let mut fonts = false;
         let mut h = Harness::new_ui_state(

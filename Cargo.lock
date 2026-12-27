@@ -762,6 +762,7 @@ dependencies = [
  "camcraft-sim",
  "camcraft-strategy",
  "camcraft-toolpath",
+ "camcraft-ui",
  "camcraft-workspace-hack",
  "directories",
  "eframe",
@@ -896,19 +897,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "camcraft-ui"
+version = "0.27.0"
+dependencies = [
+ "camcraft-job",
+ "camcraft-workspace-hack",
+ "eframe",
+ "egui_kittest",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "camcraft-workspace-hack"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
+ "ahash",
  "approx",
+ "arrayvec",
  "bitflags 2.13.2",
  "bytemuck",
+ "crossbeam-utils",
+ "ecolor",
+ "eframe",
+ "egui",
+ "egui-winit",
  "either",
+ "emath",
+ "epaint",
  "fastrand",
+ "font-types",
  "getrandom 0.3.4",
  "glam",
  "hashbrown 0.17.1",
  "indexmap",
- "libc",
  "libm",
  "linux-raw-sys 0.12.1",
  "log",
@@ -931,6 +954,7 @@ dependencies = [
  "toml_parser",
  "tracing",
  "tracing-core",
+ "uuid",
  "windows-sys 0.61.2",
  "winnow",
  "zerocopy",

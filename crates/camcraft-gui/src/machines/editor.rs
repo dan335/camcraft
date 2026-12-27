@@ -14,13 +14,13 @@ use camcraft_job::{Coolant, Machine, MachineFault, ToolKind, ToolSpec};
 use camcraft_session::library::Folder;
 use eframe::egui;
 
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::machine as topics;
 use crate::machines::tool_table;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::segments;
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::machine as topics;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};

@@ -30,10 +30,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
-use crate::help::{Help, Topic};
 use crate::field::choice;
 use crate::field::formula::Given;
 use crate::formulas::{Formulas, given_in};
+use crate::help::{Help, Topic};
 use crate::typed::{self, ExpressionEdit};
 use crate::widgets;
 
@@ -57,11 +57,11 @@ pub struct Form<T> {
     of: PhantomData<T>,
     /// Every setting the form asked about, for the tests to check each names
     /// one ([`ASKED`]).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     asked: std::cell::RefCell<Vec<String>>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     /// Every setting a form asked about as it was drawn, by the kind of thing it
     /// is of, and whether it names a setting there: a path mistyped would show
@@ -70,7 +70,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     /// Every row a form drew, for the tests to hold each to its setting's
     /// entry ([`camcraft_job::entries`]).
@@ -78,7 +78,7 @@ thread_local! {
 }
 
 /// A row a form drew, as the tests read it ([`ROWS`]).
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 #[derive(Debug, Clone)]
 pub struct Row {
     /// The setting it edits, as the form names it (`passes.stepover`, a
@@ -93,7 +93,7 @@ pub struct Row {
 }
 
 /// Note a row drawn, for the tests ([`ROWS`]).
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 fn note_row(path: &str, label: &str, topic: &Topic, absent: Option<String>) {
     ROWS.with(|r| {
         r.borrow_mut().push(Row {
@@ -119,7 +119,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
             none: "this setting keeps no formula",
             form: None,
             of: PhantomData,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             asked: std::cell::RefCell::default(),
         }
     }
@@ -193,7 +193,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
             ),
             None => Given::none(self.none, differs),
         };
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         let given = given.editing::<T>();
         let form = Rc::new(given);
         self.form = Some(Rc::clone(&form));
@@ -210,7 +210,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
     /// them, for a row that edits several, named with commas between
     /// (`slope_from,slope_to`).
     pub fn changed(&self, path: &str) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.asked
             .borrow_mut()
             .extend(path.split(',').map(|p| p.trim().to_string()));
@@ -222,7 +222,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
     /// Whether `path` names a setting of `T`: one this thing or its default
     /// writes, or, where neither does (a setting not given), one a plain value
     /// put there is read as and written back at.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn names_a_setting(&self, path: &str) -> bool {
         if at(&self.now, path).is_some() || at(&self.default, path).is_some() {
             return true;
@@ -310,7 +310,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
         let changed = self.changed(path);
-        #[cfg(all(test, feature = "ui-snapshots"))]
+        #[cfg(any(test, feature = "testing"))]
         choice::ABSENT.with(|a| a.borrow_mut().take());
         let opens = typed::Opens {
             key: Some(egui::Id::new(("setting", path))),
@@ -321,7 +321,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         let ((out, reset), drawn) = typed::row(opens, || {
             widgets::setting_row(ui, text, topic, changed, |ui| {
                 let out = add(ui);
-                #[cfg(all(test, feature = "ui-snapshots"))]
+                #[cfg(any(test, feature = "testing"))]
                 note_row(
                     path,
                     text,
@@ -347,7 +347,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         path: &str,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.asked.borrow_mut().push(path.to_string());
         let opens = typed::Opens {
             key: Some(egui::Id::new(("setting", path))),
@@ -380,7 +380,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
     /// Whether the optional group at `path` is given where the default has
     /// none, or not where it has one.
     pub fn group_changed(&self, path: &str) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         self.asked.borrow_mut().push(path.to_string());
         at(&self.now, path).is_some() != at(&self.default, path).is_some()
     }
@@ -420,7 +420,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         start: impl FnOnce() -> G,
     ) {
         let mut on = group.is_some();
-        #[cfg(all(test, feature = "ui-snapshots"))]
+        #[cfg(any(test, feature = "testing"))]
         note_row(path, topic.title, topic, None);
         ui.horizontal(|ui| {
             typed::named(path, || choice::toggle(ui, &mut on, label).help(topic));
@@ -446,7 +446,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
         let changed = self.group_changed(path);
-        #[cfg(all(test, feature = "ui-snapshots"))]
+        #[cfg(any(test, feature = "testing"))]
         note_row(path, topic.title, topic, None);
         let (out, reset) = widgets::setting_row(ui, topic.title, topic, changed, |ui| {
             typed::named(path, || add(ui))
@@ -478,7 +478,7 @@ impl<T: Serialize + DeserializeOwned> Form<T> {
     /// Put back into `value` the default's settings ↺ was clicked for. Called
     /// once the form is drawn.
     pub fn apply(mut self, value: &mut T) {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         {
             let asked: Vec<String> = self.asked.borrow().clone();
             let found: Vec<_> = asked

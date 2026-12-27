@@ -26,8 +26,7 @@ mod shared;
 mod tools;
 
 // A job as the app holds it, what the view is given of its runs, its edits to
-// undo, and the work done off the UI
-// thread.
+// undo, and the work done off the UI thread.
 mod document;
 mod from_run;
 mod undo;
@@ -37,11 +36,6 @@ mod worker;
 mod picking;
 mod stock;
 mod view;
-
-// The design system, and lengths in millimetres or inches.
-mod ui;
-// What every input does, shown on hovering it.
-mod help;
 
 #[cfg(test)]
 mod test_jobs;

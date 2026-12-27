@@ -36,7 +36,7 @@ cp "$repo/examples/rail-jig.camcraft" "$repo/examples/sheet.camcraft" "$stage/ex
 cp "$repo/fixtures/step/sled_base.step" "$repo/fixtures/step/ops_2d.step" \
     "$repo/fixtures/step/ops_block.step" "$stage/fixtures/step/"
 cp "$repo/LICENSE-MIT" "$repo/LICENSE-APACHE" "$repo/NOTICE" "$repo/README.md" "$stage/"
-fonts="$repo/crates/camcraft-gui/assets/fonts"
+fonts="$repo/crates/camcraft-ui/assets/fonts"
 cp "$fonts/OFL-FiraCode.txt" "$fonts/OFL-IBMPlexSans.txt" "$fonts/LICENSE-Lucide.txt" \
     "$stage/licenses/fonts/"
 cp "$licences" "$stage/THIRD-PARTY-LICENSES.txt"

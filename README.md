@@ -124,7 +124,8 @@ camcraft-engine   setups, arranging models, the run                -> strategy, 
 camcraft-post     Op IR, TOML-driven dialect renderers             -> toolpath, job
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
 camcraft-cli      post, job, compare, picture: the command line     -> session, engine, toolpath, job, sim, geom
-camcraft-gui      desktop app (egui, wgpu)                         -> session
+camcraft-ui       the app's look, fields, forms and help             -> job
+camcraft-gui      desktop app (egui, wgpu)                         -> session, ui
 ```
 
 Every crate also depends on `camcraft-workspace-hack`, which holds no code:

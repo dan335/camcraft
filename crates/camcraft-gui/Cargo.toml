@@ -20,9 +20,10 @@ camcraft-engine.workspace  = true
 camcraft-geom.workspace    = true
 camcraft-sim.workspace     = true
 camcraft-session.workspace = true
+camcraft-ui.workspace      = true
 bytemuck.workspace         = true
 mimalloc.workspace         = true
-# camcraft's config folder, where palette files are kept (`ui::themes`).
+# The home folder, for the start screen.
 directories.workspace      = true
 eframe = { workspace = true, features = ["persistence"] }
 egui_extras.workspace      = true
@@ -32,14 +33,14 @@ pollster.workspace         = true
 rayon.workspace            = true
 rfd.workspace              = true
 serde.workspace            = true
-# The job's settings as a job file has them, to tell a form's changed
-# ones from its defaults (`ui::defaults`).
+# Two states of a job compared, setting by setting (`document::history`).
 toml.workspace = true
 egui_kittest = { workspace = true, optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
+camcraft-ui = { workspace = true, features = ["testing"] }
 # wgpu's own shader compiler, the version wgpu builds with: the shaders are
 # parsed and validated by the ordinary tests, not first by a GPU at run time.
 naga = { version = "30.0.1", features = ["wgsl-in"] }

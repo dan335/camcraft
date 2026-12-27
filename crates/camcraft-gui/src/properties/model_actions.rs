@@ -6,9 +6,9 @@ use eframe::egui;
 
 use super::{PropAction, ViewPicks};
 use crate::document::{Document, ModelSlot};
+use crate::picking::slots::Slot;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::model as topics;
-use crate::picking::slots::Slot;
 use camcraft_ui::widgets::{self, Size, Variant};
 
 /// The actions of layout `layout`'s part at `index`, of model `model`, in its

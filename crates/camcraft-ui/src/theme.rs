@@ -75,7 +75,9 @@ pub const MATERIAL: [u8; 3] = GRAY_7;
 /// (metal).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Finish {
+    /// From a mirror, 0, to chalk, 1.
     pub roughness: f32,
+    /// From plastic or wood, 0, to metal, 1.
     pub metalness: f32,
 }
 
@@ -154,7 +156,9 @@ pub const AXIS_Z: [u8; 3] = PATH_LEAD;
 /// A colour at some opacity, as the tokens give the subtle tints and overlays.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tint {
+    /// The colour.
     pub rgb: [u8; 3],
+    /// How opaque, from 0 to 1.
     pub alpha: f32,
 }
 

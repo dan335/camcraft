@@ -63,7 +63,7 @@ pub fn error(p: &Palette) -> [u8; 3] {
 }
 
 /// The colour of a resting field's frame: `--border-strong`, drawn towards
-/// the text where it is too faint on its page to be [`FOUND`].
+/// the text where it is too faint on its page to be `FOUND`.
 pub fn rest(p: &Palette) -> [u8; 3] {
     standing_out(p.border_strong, p, FOUND)
 }

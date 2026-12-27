@@ -15,9 +15,9 @@ use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use crate::document::{Loaded, ProgramTool};
+use camcraft_ui::field;
 use camcraft_ui::help::Help as _;
 use camcraft_ui::help::topics::output as topics;
-use camcraft_ui::field;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Level, Size, Variant, hint};
 

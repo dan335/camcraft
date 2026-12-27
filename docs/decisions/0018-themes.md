@@ -8,7 +8,7 @@ light or dark planned ·
 ## Question
 
 The window is drawn in the design system's one theme, dark graphite and amber
-([readme](../../crates/camcraft-gui/design/system/readme.md)). On Omarchy
+([readme](../../crates/camcraft-ui/design/system/readme.md)). On Omarchy
 every app follows the desktop's theme as it is switched. What should camcraft
 do there, and on Windows, macOS and other Linux desktops?
 

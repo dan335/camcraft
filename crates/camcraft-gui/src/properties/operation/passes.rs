@@ -11,11 +11,11 @@ use camcraft_job::{
 use eframe::egui;
 
 use crate::browser::strategy_label;
-use camcraft_ui::help::topics::passes as pass;
-use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::topics::passes as pass;
+use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::measure::{Measure, follow_radial};
 use camcraft_ui::theme;
 use camcraft_ui::typed;

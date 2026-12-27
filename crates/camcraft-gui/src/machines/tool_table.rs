@@ -15,10 +15,10 @@ use camcraft_job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::{Folder, folder_label};
 use eframe::egui;
 
-use camcraft_ui::help::Help as _;
-use camcraft_ui::help::topics::machine as topics;
 use crate::tools::drawing::kind_name;
 use camcraft_ui::field;
+use camcraft_ui::help::Help as _;
+use camcraft_ui::help::topics::machine as topics;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Size, Variant, hint};

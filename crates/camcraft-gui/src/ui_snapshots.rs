@@ -5469,10 +5469,10 @@ fn field_states() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn choices() {
+    use camcraft_job::quantity::Quantity;
     use camcraft_ui::help::topics::{app, library, stock};
     use camcraft_ui::measure::Measure;
     use camcraft_ui::{field, widgets};
-    use camcraft_job::quantity::Quantity;
 
     struct Choices {
         machine: u8,

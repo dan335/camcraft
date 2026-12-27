@@ -16,11 +16,11 @@ use eframe::egui;
 use crate::document::made_in;
 use crate::tools::drawing::{kind_name, paint_tool};
 use crate::tools::table::{column_header, dim, name_cell, number, selected_edge, tool_table};
+use crate::worker::DocId;
 use camcraft_ui::field::choice;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Size, Variant, hint_text};
-use crate::worker::DocId;
 
 /// Where the table's tools come from.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -25,11 +25,11 @@ use eframe::egui;
 use glam::DVec3;
 
 use crate::document::{SetupState, next_key};
+use crate::view::scene::{Playhead, Scene};
+use crate::view::viewport::{Highlight, Outline, OutlineKind};
 use camcraft_ui::field;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon};
-use crate::view::scene::{Playhead, Scene};
-use crate::view::viewport::{Highlight, Outline, OutlineKind};
 
 /// A setup's programs as posted, a row for each line, and a row naming each
 /// file where there is more than one.

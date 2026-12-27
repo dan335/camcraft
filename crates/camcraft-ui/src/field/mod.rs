@@ -846,7 +846,7 @@ impl egui::Widget for Number<'_> {
         }
         let place = typed::field_made();
         let fx = Fx::of(ui, self.setting.as_deref(), self.derived, &place);
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         typed::note_field(typed::Field {
             setting: fx.setting.clone(),
             prefix: fx

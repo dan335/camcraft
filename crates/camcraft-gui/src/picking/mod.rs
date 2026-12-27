@@ -36,9 +36,9 @@ use camcraft_job::{
 use eframe::egui;
 
 use crate::document::{Document, ModelSlot, Selection, Showing, next_key};
-use camcraft_ui::measure::Measure;
 use crate::view::viewport::{Content, Highlight, PointerEvent};
 use crate::worker::DocId;
+use camcraft_ui::measure::Measure;
 use ray::{PickScene, Target};
 use shown::Shown;
 use slots::{Kind, PickList, Slot};

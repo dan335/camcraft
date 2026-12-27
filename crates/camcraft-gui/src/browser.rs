@@ -30,14 +30,14 @@ use crate::document::{
     Carry, Document, Level, ModelSlot, ModelsFor, NewFixture, OpStatus, Selection, Status,
     nothing_to_generate,
 };
-use camcraft_ui::help::{Help as _, topics};
 use crate::progress;
 use crate::properties::{FixtureAdd, output_dot};
+use crate::view::scene::clock;
 use camcraft_ui::file_manager;
+use camcraft_ui::help::{Help as _, topics};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, hint_text};
-use crate::view::scene::clock;
 
 mod drag;
 mod look;
@@ -610,7 +610,8 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
                     .rank(Piece::new(Rank::Words("cannot be worked out".into()))),
                 Ok(a) => {
                     let reading = readings.get(name).copied();
-                    let amount = camcraft_ui::formulas::variable_amount_text(&d.job, reading, *a, m);
+                    let amount =
+                        camcraft_ui::formulas::variable_amount_text(&d.job, reading, *a, m);
                     row.rank(Piece::new(Rank::Figure(amount)))
                 }
             };

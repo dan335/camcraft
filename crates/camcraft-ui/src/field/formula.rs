@@ -94,7 +94,7 @@ pub struct Given {
     /// Why none of its settings keeps a formula, where none may.
     none: String,
     /// The type of the thing its form edits, for the tests.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     of: &'static str,
 }
 
@@ -117,7 +117,7 @@ impl Given {
             prefix: prefix.to_string(),
             differs,
             none: String::new(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             of: "",
         }
     }
@@ -136,25 +136,25 @@ impl Given {
             prefix: String::new(),
             differs,
             none: why.to_string(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             of: "",
         }
     }
 
     /// Where the form's thing is in the thing that keeps its formulas.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn prefix(&self) -> &str {
         &self.prefix
     }
 
     /// The type of the thing its form edits.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn of(&self) -> &'static str {
         self.of
     }
 
     /// Its form edits a `T`.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn editing<T>(mut self) -> Self {
         self.of = std::any::type_name::<T>();
         self
@@ -567,8 +567,9 @@ pub struct Open<'a> {
     /// Why what is typed was refused, while it stands; and the one name it
     /// reads that is no variable, for a button to make it.
     pub refused: Option<(String, Option<String>)>,
-    /// Its ƒ, quiet words before its text, and its unit after.
+    /// Its ƒ, quiet words before its text.
     pub mark: &'a str,
+    /// Its unit, after its text.
     pub unit: &'a str,
     /// The text's font.
     pub font: egui::FontId,
@@ -980,7 +981,9 @@ pub fn start_making(ctx: &egui::Context, making: Making) {
 /// A variable the popup made, and what its field now takes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Made {
+    /// Its name.
     pub name: String,
+    /// What it is set to.
     pub variable: Variable,
     /// What the field takes: the variable's name, or the formula that
     /// reads it.
@@ -1212,7 +1215,7 @@ pub fn take_made(ctx: &egui::Context) -> Vec<(String, Variable)> {
 /// formula coming to the number it starts with, with `given` the formulas
 /// it keeps and `faults` why any cannot be worked out; reading the
 /// variables `variables`, each with what it comes to.
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 pub fn for_tests(
     given: &[(&str, &str)],
     faults: &[(&str, &str)],

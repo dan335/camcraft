@@ -43,14 +43,14 @@ use camcraft_session::library::machines::{
 use camcraft_session::library::shared::Kept;
 use eframe::egui;
 
+use crate::tools::manager::short_path;
+use crate::undo::Edited;
+use camcraft_ui::field;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::machine as topics;
-use crate::tools::manager::short_path;
-use camcraft_ui::field;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Level, Size, Variant, list_row_background};
-use crate::undo::Edited;
 
 use editor::machine_fields;
 

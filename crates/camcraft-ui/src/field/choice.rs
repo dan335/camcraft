@@ -542,7 +542,7 @@ fn paint_box(ui: &egui::Ui, rect: egui::Rect, ticked: bool, (hovered, pressed): 
     }
 }
 
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     /// What the last value that may be left out said it is without it
     /// ([`optional`]), for the tests to hold a row's words to its setting's.
@@ -559,7 +559,7 @@ pub fn optional<T>(
     absent: &str,
     add: impl FnOnce(&mut egui::Ui, &mut T),
 ) {
-    #[cfg(all(test, feature = "ui-snapshots"))]
+    #[cfg(any(test, feature = "testing"))]
     ABSENT.with(|a| *a.borrow_mut() = Some(absent.to_string()));
     let clear = if let Some(v) = value.as_mut() {
         // Its fields' menus offer to leave it out, as the × does.

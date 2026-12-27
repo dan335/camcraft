@@ -9,10 +9,10 @@ use eframe::egui;
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::stock::stock_view::{ColorMode, StockImage};
-use camcraft_ui::plane::PlaneKind;
 use crate::view::camera::Projector;
 use crate::view::scene::Scene;
 use crate::view::shading::ColorBy;
+use camcraft_ui::plane::PlaneKind;
 
 /// What an outline line shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

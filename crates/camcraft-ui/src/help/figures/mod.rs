@@ -1,5 +1,5 @@
 //! The sketches in the help's popups, painted rather than pictures: sharp at any
-//! scale, in the theme's colours, and drawn with the few pieces in [`sketch`].
+//! scale, in the theme's colours, and drawn with the few pieces in `sketch`.
 //!
 //! A figure that serves several fields says which one it is for, and that one's
 //! dimension is drawn in amber: one sketch of a tool lights its stickout for
@@ -233,7 +233,7 @@ pub enum Packing {
 const HEIGHT: f32 = 120.0;
 
 impl Figure {
-    /// The figure, the popup's width and [`HEIGHT`] tall, on the view's dark
+    /// The figure, the popup's width and `HEIGHT` tall, on the view's dark
     /// ground.
     pub fn show(self, ui: &mut egui::Ui) {
         let (rect, _) = ui.allocate_exact_size(

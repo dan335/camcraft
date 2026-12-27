@@ -9,12 +9,12 @@ use glam::DVec3;
 
 use super::App;
 use crate::document::{Document, Selection, Showing};
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::app as topics;
 use crate::playback::GoneTo;
 use crate::playback::transport::RunOn;
-use camcraft_ui::theme;
 use crate::worker::DocId;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app as topics;
+use camcraft_ui::theme;
 
 /// Where a "go there" brings the view in on: `at`, `around` round it, once
 /// setup `setup` of job `id` is what the view shows, with its own camera.

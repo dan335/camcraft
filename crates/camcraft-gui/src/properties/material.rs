@@ -13,9 +13,9 @@ use camcraft_job::quantity::Quantity;
 use camcraft_job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
 use eframe::egui;
 
-use camcraft_ui::help::topics::stock as topics;
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
+use camcraft_ui::help::topics::stock as topics;
 use camcraft_ui::theme;
 use camcraft_ui::typed;
 use camcraft_ui::widgets::{self, Icon, form, hint};

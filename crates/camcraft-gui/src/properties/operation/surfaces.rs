@@ -10,11 +10,11 @@ use camcraft_job::{FeatureRef, Operation, SurfaceAction, SurfaceGroup, Surfaces}
 use eframe::egui;
 
 use super::geometry::{Swatch, each_alone, legend, pick_list, select_button};
-use camcraft_ui::help::topics::geometry as geo;
 use crate::picking::slots::{PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::topics::geometry as geo;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Size, Variant, form, hint};

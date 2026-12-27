@@ -22,10 +22,10 @@ use eframe::egui;
 
 use super::renamed;
 use crate::document::{Asking, Document, Selection, variable_text};
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::variables as topics;
 use camcraft_ui::field::{self, formula, formula::Live, formula::Reads};
 use camcraft_ui::formulas::{variable_amount_text, variable_reads};
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::variables as topics;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Size, Variant};

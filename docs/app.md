@@ -1268,9 +1268,9 @@ name, a sentence or two on what it does, and for many a small sketch with the
 dimension it sets in amber: stepover between two passes, the four heights through
 the stock, a tool's stickout. It covers every panel, the tool library, settings,
 the Display panel, and the dock: Simulate's stops, *At the playhead* and the
-analysis. The text lives in `src/help/topics/`, one file per panel,
+analysis. The text lives in `crates/camcraft-ui/src/help/topics/`, one file per panel,
 with the rules for writing it; the sketches are painted, not pictures, in
-`src/help/figures/`. Every form row goes through `widgets::row` or
+`crates/camcraft-ui/src/help/figures/`. Every form row goes through `widgets::row` or
 `widgets::field_label`, which take a topic, so a field cannot be added without
 its help. Tests hold each topic to 160 characters and each sketch inside its
 frame; the `help_popups` snapshot lays them all out to look over.
@@ -2281,10 +2281,10 @@ follow the OS's light or dark, is planned
 ## Design system
 
 The claude.ai/design project "CamCraft Design System" is copied whole into
-`crates/camcraft-gui/design/system/`. `src/ui/theme.rs` mirrors its tokens, and tests hold
+`crates/camcraft-ui/design/system/`. `theme.rs`, in that crate, mirrors its tokens, and tests hold
 them to the CSS; `theme::apply` gives every window its graphite surfaces,
 hairlines, 2 px corners, amber selection, and IBM Plex Sans and Fira Code, bundled
-with a cut of Lucide for icons (`assets/fonts/`). `src/ui/widgets.rs` has the components
+with a cut of Lucide for icons (`assets/fonts/`). `widgets.rs` has the components
 egui lacks: buttons by role, tabs, cards, tags, diagnostics, status dots, empty
 states.
 
@@ -2316,6 +2316,9 @@ the tool does under the playhead with the path coloured by each measure
 `readme_block_finish.png`, drawn sixteen by nine by `readme_picture`, and
 `docs/images/app-light.png` is the same picture on the Catppuccin Latte
 theme, its `readme_block_finish_light.png`, for a light page.
+
+The tests that click and type in the shared fields are `camcraft-ui`'s and need the
+same feature: `cargo test -p camcraft-ui --features ui-snapshots`.
 
 The harness draws on the computer's graphics card, as the app's window does,
 and in software only where it has none: the pictures are for looking at, not

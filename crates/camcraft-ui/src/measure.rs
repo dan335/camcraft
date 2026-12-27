@@ -470,13 +470,8 @@ mod field_tests {
             .insert("passes.stepover".into(), "tool_diameter * 25".into());
         let mut h = Harness::new_ui_state(
             move |ui, op: &mut Operation| {
-                let formulas = crate::formulas::of(
-                    &Job::default(),
-                    Vec::new(),
-                    &*op,
-                    None,
-                    Measure::Metric,
-                );
+                let formulas =
+                    crate::formulas::of(&Job::default(), Vec::new(), &*op, None, Measure::Metric);
                 let mut d = Form::of(&*op, &def).formulas(formulas);
                 egui::Grid::new("form").show(ui, |ui| {
                     d.row(

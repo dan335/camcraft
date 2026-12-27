@@ -7,11 +7,11 @@ use eframe::wgpu;
 use super::content::{Outline, OutlineKind, View};
 use super::gpu::{PipelineSpec, linear_rgba, pipeline, source};
 use super::v3;
-use camcraft_ui::plane::PlaneKind;
-use camcraft_ui::theme;
 use crate::view::roles::{self, ROLES};
 use crate::view::scene::Scene;
 use crate::view::shading::{self, MEASURES, SHADES};
+use camcraft_ui::plane::PlaneKind;
+use camcraft_ui::theme;
 
 pub(super) const LINE_SHADER: &str = include_str!("shaders/line.wgsl");
 

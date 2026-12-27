@@ -22,10 +22,10 @@ use super::parts::{Names, all_model_bounds, model_sizes, names, size_text, used_
 use super::sheet::{self, on_other_sheets};
 use super::{ViewPicks, header};
 use crate::document::{Document, Level, Selection};
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::stock as topics;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::stock as topics;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::typed;

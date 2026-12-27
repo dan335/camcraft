@@ -69,7 +69,7 @@ pub struct Shown {
     /// Its label, as the panel shows it: its help's title too.
     pub label: &'static str,
     /// The help topic that explains it, as the app names it:
-    /// `module::NAME` in `crates/camcraft-gui/src/help/topics/`.
+    /// `module::NAME` in `crates/camcraft-ui/src/help/topics/`.
     pub help: &'static str,
 }
 

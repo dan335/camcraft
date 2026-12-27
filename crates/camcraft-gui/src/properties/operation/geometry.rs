@@ -10,12 +10,12 @@ use camcraft_job::{
 use eframe::egui;
 
 use super::surfaces;
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::geometry as geo;
 use crate::picking::slots::{Kind, PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::geometry as geo;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::typed;

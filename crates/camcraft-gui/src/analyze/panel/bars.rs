@@ -6,12 +6,12 @@ use eframe::egui;
 use super::graphs::{nice, other_color, plot_rect, tick};
 use super::{Frame, GUTTER, PLOT, f32_of};
 use crate::analyze::summary::ChipTotals;
+use crate::view::scene::clock;
+use crate::view::shading::ColorBy;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;
 use camcraft_ui::theme;
 use camcraft_ui::widgets;
-use crate::view::scene::clock;
-use crate::view::shading::ColorBy;
 
 /// How many bars the time by chip thickness has at most, and how wide one is
 /// at least.

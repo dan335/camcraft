@@ -14,8 +14,9 @@ For the owner to decide:
 
 - Whether a new pocket or 2D adaptive should start on what is picked, not on
   the models' outline: with the outline, a floor picked is not what is cleared.
-- Whether the full run should also run the app's 185 tests that need the
-  feature `ui-snapshots`, which no gate runs: about 4 s, and a build.
+- Whether the full run should also run the 185 tests of `camcraft-gui` and
+  `camcraft-ui` that need the feature `ui-snapshots`, which no gate runs:
+  about 4 s, and a build.
 
 ## State, 2026-12-16, before release 0.25.0
 

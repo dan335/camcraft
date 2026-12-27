@@ -13,10 +13,10 @@ use eframe::egui;
 use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
+use crate::worker::DocId;
 use camcraft_ui::field::choice;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Size, Variant};
-use crate::worker::DocId;
 
 /// What answering a prompt does, once the prompt is drawn.
 pub(super) type Answer = Box<dyn FnOnce(&mut App)>;

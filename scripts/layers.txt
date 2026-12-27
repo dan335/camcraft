@@ -33,8 +33,7 @@ module camcraft_engine            engine
 module camcraft_post              post
 module camcraft_session           session
 module camcraft_gui               gui
-module camcraft_gui::ui           ui
-module camcraft_gui::help         ui
+module camcraft_ui                ui
 module camcraft_gui::view         view
 module camcraft_gui::stock        view
 module camcraft_cli               cli

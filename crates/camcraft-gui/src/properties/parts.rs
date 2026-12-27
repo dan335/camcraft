@@ -15,12 +15,12 @@ use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
 use crate::document::{Document, ModelMeasures, ModelSlot, Selection, is_stl};
-use camcraft_ui::help::topics::model as topics;
-use camcraft_ui::help::{Help, Topic};
 use crate::picking::slots::Slot;
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::topics::model as topics;
+use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::typed;
@@ -1089,17 +1089,27 @@ fn on_sheet(
     };
     let mut d = Form::of(&*p, &def).formulas(formulas);
     form(ui, "on-sheet", |ui| {
-        d.row(ui, &camcraft_ui::help::topics::stock::COPIES, "copies", |ui| {
-            let unit = if p.copies == 1 { "copy" } else { "copies" };
-            ui.add(
-                m.field(&mut p.copies, Quantity::Count)
-                    .within(camcraft_job::limits::stock::COPIES)
-                    .unit(unit),
-            );
-        });
-        d.row(ui, &camcraft_ui::help::topics::stock::GRAIN, "turns", |ui| {
-            super::sheet::turns_choice(ui, "part-turns", &mut p.turns, turns);
-        });
+        d.row(
+            ui,
+            &camcraft_ui::help::topics::stock::COPIES,
+            "copies",
+            |ui| {
+                let unit = if p.copies == 1 { "copy" } else { "copies" };
+                ui.add(
+                    m.field(&mut p.copies, Quantity::Count)
+                        .within(camcraft_job::limits::stock::COPIES)
+                        .unit(unit),
+                );
+            },
+        );
+        d.row(
+            ui,
+            &camcraft_ui::help::topics::stock::GRAIN,
+            "turns",
+            |ui| {
+                super::sheet::turns_choice(ui, "part-turns", &mut p.turns, turns);
+            },
+        );
         if let Some(camcraft_job::Rotation::Step(step)) = &mut p.turns {
             d.row(
                 ui,

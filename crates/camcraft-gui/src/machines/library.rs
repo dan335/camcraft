@@ -11,8 +11,8 @@ use camcraft_session::library::shared::Kept;
 use camcraft_session::library::{free_name, new_id};
 
 use super::{LOCKED, MachineManager, Said, Which, tool_table};
-use camcraft_ui::widgets::Level;
 use crate::undo::Edited;
+use camcraft_ui::widgets::Level;
 
 /// The library at `path` and its file as read: an empty library where there
 /// is no file yet.

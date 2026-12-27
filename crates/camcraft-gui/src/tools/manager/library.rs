@@ -12,8 +12,8 @@ use camcraft_session::library::{
 };
 
 use super::{LOCKED, Message, ToolManager};
-use camcraft_ui::widgets::Level;
 use crate::undo::Edited;
+use camcraft_ui::widgets::Level;
 
 /// The library at `path` and its file as read: an empty library where there
 /// is no file yet.

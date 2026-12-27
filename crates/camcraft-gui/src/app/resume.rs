@@ -13,8 +13,8 @@ use eframe::egui;
 use super::App;
 use super::prompts::{Answer, Prompt, answer};
 use crate::document::{Level, Status};
-use camcraft_ui::widgets::{self, Variant};
 use crate::worker::{DocId, Request, Task};
+use camcraft_ui::widgets::{self, Variant};
 
 impl App {
     /// Post a program that resumes setup `setup` of job `id` at `at`, from

@@ -30,8 +30,8 @@ use crate::picking::describe::{describe_edge, describe_face, describe_point};
 use crate::picking::highlight::{face_triangles, model_edge_lines};
 use crate::picking::ray::{PickModel, PickScene};
 use crate::picking::slots::{Kind, chamfer_run, edge_loop, smooth_chain};
-use camcraft_ui::measure::Measure;
 use crate::view::viewport::{FaceTint, Highlight, Outline, OutlineKind};
+use camcraft_ui::measure::Measure;
 
 /// What the view and the panel show of the picks for what is selected: a setup's
 /// picked work zero, or an operation's faces, edges and the boundary they make.

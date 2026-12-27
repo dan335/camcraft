@@ -253,7 +253,7 @@ pub fn why_none() -> &'static str {
     NONE.with(|n| n.borrow().unwrap_or("this field keeps no formula"))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     /// Every number field drawn, as the setting of the row it is in, the
     /// setting it edits, and why it may keep no formula where it may not:
@@ -263,9 +263,8 @@ thread_local! {
 }
 
 /// A number field drawn ([`FIELDS`]). What it says is read by the tests
-/// that draw panels, which need the `ui-snapshots` feature.
-#[cfg(test)]
-#[cfg_attr(not(feature = "ui-snapshots"), allow(dead_code))]
+/// that draw panels.
+#[cfg(any(test, feature = "testing"))]
 #[derive(Debug, Clone, Default)]
 pub struct Field {
     /// The setting of the row it is in.
@@ -279,9 +278,10 @@ pub struct Field {
     pub of: &'static str,
     /// Why it may keep no formula, where it may not.
     pub why_not: Option<String>,
-    /// Its least and most, in what its value is kept in, each with whether
-    /// the end itself is out.
+    /// Its least, in what its value is kept in, with whether
+    /// that end itself is out.
     pub least: Option<(f64, bool)>,
+    /// Its most, said the same way.
     pub most: Option<(f64, bool)>,
     /// It holds a whole number.
     pub whole: bool,
@@ -311,7 +311,7 @@ pub enum Input {
     Window,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     /// Every input drawn, by kind, the id it answers to and the setting of
     /// the row it is in: a test's record that every control taking a value
@@ -320,11 +320,11 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
-/// Note an input drawn, `id` the one it answers to, for the tests ([`INPUTS`]); outside
+/// Note an input drawn, `id` the one it answers to, for the tests (`INPUTS`); outside
 /// them, nothing.
-#[cfg_attr(not(test), allow(unused_variables))]
+#[cfg_attr(not(any(test, feature = "testing")), allow(unused_variables))]
 pub fn note_input(kind: Input, id: egui::Id) {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     {
         let row = ROW.with(|r| {
             let r = r.borrow();
@@ -336,7 +336,7 @@ pub fn note_input(kind: Input, id: egui::Id) {
 
 /// Note a number field drawn, for the tests ([`FIELDS`]): `field`, its row
 /// filled in.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn note_field(mut field: Field) {
     field.row = ROW.with(|r| {
         let r = r.borrow();

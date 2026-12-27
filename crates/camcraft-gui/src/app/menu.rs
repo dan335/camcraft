@@ -6,8 +6,8 @@ use eframe::egui;
 use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
-use camcraft_ui::widgets;
 use crate::worker::DocId;
+use camcraft_ui::widgets;
 
 impl App {
     pub(super) fn menu(&mut self, ui: &mut egui::Ui) {

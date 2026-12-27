@@ -24,15 +24,15 @@ use camcraft_session::checks::{Finding, Level};
 
 use super::checks_window::finding;
 use crate::document::{SetupState, playing_back};
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::app;
 use crate::playback::{finding_segment, thousands};
-use camcraft_ui::measure::Measure;
-use camcraft_ui::theme;
-use camcraft_ui::widgets;
 use crate::view::roles;
 use crate::view::scene::{Contact, OpSpan, Playhead, Scene, Segment, clock};
 use crate::view::shading::ColorBy;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets;
 
 /// A class of the chip's gauge, and its colour: [`ColorBy::Chip`]'s, from
 /// thin to thick.

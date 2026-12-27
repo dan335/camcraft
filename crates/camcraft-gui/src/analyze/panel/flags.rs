@@ -5,13 +5,13 @@ use eframe::egui;
 
 use crate::analyze::Flag;
 use crate::document::RanSetup;
+use crate::playback::thousands;
+use crate::view::scene::Steep;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;
-use crate::playback::thousands;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Size, Variant};
-use crate::view::scene::Steep;
 
 /// How many steep descents are listed, deepest first: the worst are the
 /// ones to look at.

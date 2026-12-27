@@ -27,15 +27,15 @@ use glam::{DVec2, DVec3, dvec2};
 use super::ViewPicks;
 use super::parts::{Names, names_with, size_text};
 use crate::document::{Document, SheetNow};
-use camcraft_ui::help::Help;
-use camcraft_ui::help::topics::stock as topics;
+use crate::worker::DocId;
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::stock as topics;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, error_text, form, hint, list_row_background};
-use crate::worker::DocId;
 
 /// How far in from the drawing's edges the sheet is drawn: room for the bar
 /// beside it that shows how much of it is used.

@@ -10,8 +10,8 @@ use camcraft_session::library::{Folder, FolderPath, Library};
 use super::ToolManager;
 use super::library::fill_for_snapshot;
 use super::tree::TreeAction;
-use camcraft_ui::widgets::Level;
 use crate::undo::Edited;
+use camcraft_ui::widgets::Level;
 
 fn tools(names: &[&str]) -> Folder {
     Folder {

@@ -33,28 +33,51 @@ const ICON: f32 = 16.0;
 /// Only these glyphs are in the font; see `assets/fonts/README.md` to add one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
+    /// Lucide's plus.
     Plus,
+    /// Lucide's x.
     X,
+    /// Lucide's chevron-up.
     ChevronUp,
+    /// Lucide's chevron-down.
     ChevronDown,
+    /// Lucide's chevron-right.
     ChevronRight,
+    /// Lucide's copy.
     Copy,
+    /// A bin, for deleting.
     Trash,
+    /// Lucide's search.
     Search,
+    /// Lucide's upload.
     Upload,
+    /// Lucide's folder-plus.
     FolderPlus,
+    /// Lucide's folder.
     Folder,
+    /// Lucide's folder-input.
     FolderInput,
+    /// Lucide's arrow-down.
     ArrowDown,
+    /// Lucide's play.
     Play,
+    /// Lucide's pause.
     Pause,
+    /// Lucide's skip-back.
     SkipBack,
+    /// Lucide's skip-forward.
     SkipForward,
+    /// Lucide's step-back.
     StepBack,
+    /// Lucide's step-forward.
     StepForward,
+    /// Lucide's rewind.
     Rewind,
+    /// Lucide's chevron-first.
     ChevronFirst,
+    /// Lucide's chevron-last.
     ChevronLast,
+    /// Lucide's mouse-pointer-click.
     MousePointerClick,
     /// Back to the default: Lucide's rotate-ccw.
     RotateCcw,
@@ -143,12 +166,16 @@ impl Icon {
 /// toolpath palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
+    /// All is well.
     Ok,
+    /// Something to look at.
     Warn,
+    /// Something failed.
     Err,
 }
 
 impl Level {
+    /// Its colour in the theme in use.
     pub fn color(self) -> egui::Color32 {
         theme::egui_color(match self {
             Level::Ok => theme::ok(),
@@ -171,16 +198,22 @@ impl Level {
 /// everything else secondary or ghost, danger only for what cannot be undone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Variant {
+    /// The one action a panel is for.
     Primary,
+    /// Any other action.
     Secondary,
+    /// A lesser action, with no edge of its own.
     Ghost,
+    /// Deletes something or cannot be taken back.
     Danger,
 }
 
 /// A control's height: `--control-sm` in dense rows, `--control-md` in toolbars.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {
+    /// Small, for a row.
     Sm,
+    /// The usual size.
     Md,
 }
 
@@ -786,7 +819,7 @@ pub fn drag_label(ctx: &egui::Context, text: &str, font: egui::FontId) {
 /// Given `clear`, the row under the pointer and the space it may stand in,
 /// it stands clear of that row, so the row stays readable: below it and to
 /// the right of the pointer, or above it where there is no room below, and
-/// moved left where there is none to the right ([`clear_of`]).
+/// moved left where there is none to the right (`clear_of`).
 pub fn drag_label_marked(
     ctx: &egui::Context,
     (text, font): (&str, egui::FontId),
@@ -882,6 +915,7 @@ fn clear_of(
 
 /// One tab in [`tabs`].
 pub struct Tab<'a> {
+    /// Its name.
     pub label: &'a str,
     /// Shown after the label in mono, as `Tabs.jsx` shows a count.
     pub count: Option<usize>,
@@ -891,6 +925,7 @@ pub struct Tab<'a> {
 }
 
 impl<'a> Tab<'a> {
+    /// A tab named `label`, with no count and no mark.
     pub fn new(label: &'a str) -> Self {
         Self {
             label,
@@ -899,11 +934,13 @@ impl<'a> Tab<'a> {
         }
     }
 
+    /// With `n` after its label.
     pub fn count(mut self, n: usize) -> Self {
         self.count = Some(n);
         self
     }
 
+    /// With a mark beside it where `flagged`: something in it wants a look.
     pub fn flagged(mut self, flagged: bool) -> Self {
         self.flagged = flagged;
         self

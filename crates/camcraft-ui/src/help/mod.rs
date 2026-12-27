@@ -3,7 +3,7 @@
 //! small sketch.
 //!
 //! Every field label in the app is made from a [`Topic`]
-//! ([`widgets::field_label`], [`widgets::row`]), so none can be left without
+//! ([`crate::widgets::field_label`], [`widgets::row`]), so none can be left without
 //! one; anything else that edits takes one with [`Help::help`]. The topics are
 //! in [`topics`], one file per panel, and the sketches in [`figures`].
 
@@ -61,7 +61,7 @@ pub fn over(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, topic: &Topic) {
 
 /// `topic`'s popup drawn where `ui` is, rather than on hover: for laying every
 /// one out to look at.
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 pub fn show_in_place(ui: &mut egui::Ui, topic: &Topic) {
     frame(ui.ctx()).show(ui, |ui| {
         ui.set_width(WIDTH - 20.0);
