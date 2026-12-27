@@ -347,6 +347,50 @@ pub mod nook {
     }
 }
 
+/// A plate 44 x 28 x 9 mm about the origin, with a round hole through it off
+/// its middle, and a ledge cut 3 mm deep into its underside all along one
+/// side, its edge turned 4° from the plate's.
+pub mod plate {
+    use super::{Piece, circle, solid};
+    use crate::mesh::TriMesh;
+    use glam::{DVec3, dvec2, dvec3};
+
+    /// On the plate's top.
+    pub const TOP: DVec3 = dvec3(15.0, -6.0, 9.0);
+    /// On the hole's wall, halfway down: the middle of one of its flats.
+    pub const HOLE_WALL: DVec3 = dvec3(-0.325665416, -4.808421423, 4.5);
+    /// On the ledge, which faces down.
+    pub const LEDGE: DVec3 = dvec3(3.0, 9.0, 3.0);
+
+    /// What it is made of.
+    pub fn pieces() -> Vec<Piece> {
+        let (x, y) = (22.0, 14.0);
+        let slant = x * 4.0_f64.to_radians().tan();
+        let (left, right) = (dvec2(-x, 3.0 - slant), dvec2(x, 3.0 + slant));
+        let main = vec![dvec2(-x, -y), dvec2(x, -y), right, left];
+        let ledge = vec![left, right, dvec2(x, y), dvec2(-x, y)];
+        vec![
+            Piece {
+                outline: main,
+                holes: vec![circle(dvec2(-6.3, -5.2), 6.0)],
+                floor: 0.0,
+                top: TOP.z,
+            },
+            Piece {
+                outline: ledge,
+                holes: Vec::new(),
+                floor: LEDGE.z,
+                top: TOP.z,
+            },
+        ]
+    }
+
+    /// The part.
+    pub fn mesh() -> TriMesh {
+        solid(&pieces())
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod tests;

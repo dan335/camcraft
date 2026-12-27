@@ -297,7 +297,7 @@ fn run_all_told(
 /// That `kept`, the runs made keeping what a store kept, are `fresh`, the
 /// runs made afresh: the same runs, each with the same paths, the same
 /// material left, and the same checks.
-fn alike(kept: &[SetupRun], fresh: &[SetupRun], what: &str) {
+pub(super) fn alike(kept: &[SetupRun], fresh: &[SetupRun], what: &str) {
     assert_eq!(kept.len(), fresh.len(), "{what}");
     for ((k, a), (f, b)) in kept.iter().zip(fresh) {
         assert_eq!(k, f, "{what}");
@@ -851,7 +851,7 @@ fn edits_hold_on_the_sheet() {
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_ops_3d() {
     edits_hold(HELD[2]);
 }
@@ -875,7 +875,7 @@ fn edits_hold_on_the_grain() {
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_slotted() {
     edits_hold(HELD[6]);
 }

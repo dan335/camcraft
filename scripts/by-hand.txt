@@ -7,6 +7,11 @@
 # crate's tests, by its whole path. The bench set (scripts/bench.sh and
 # scripts/bench.ps1, decision 0126) is run by hand too, and is no test.
 camcraft-engine arrange::tests::benchmark
+# The edits of whole held jobs that the small ones of store::tests_parts
+# stand in for: run before a release, and when what a run is kept by
+# (runs/stage.rs) or the store changes (CONTRIBUTING.md).
+camcraft-session runs::store::tests::edits_hold_on_ops_3d
+camcraft-session runs::store::tests::edits_hold_on_slotted
 camcraft-engine arrange::tests::copies_benchmark
 camcraft-engine run::tests_carry::carried_band_drawn
 camcraft-strategy adaptive::tests::the_engagement_along_a_step_against_where_it_ends

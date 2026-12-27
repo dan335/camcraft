@@ -71,6 +71,31 @@ fn the_nook_is_as_it_says() {
     assert_eq!(faces.len(), named.len(), "each a face of its own");
 }
 
+/// The plate is closed, of the size it says, its hole one round wall and its
+/// ledge facing down.
+#[test]
+fn the_plate_is_as_it_says() {
+    let mesh = plate::mesh();
+    is_whole(&mesh, &plate::pieces());
+    let bounds = mesh.bounds().unwrap();
+    assert_eq!(
+        (bounds.min, bounds.max),
+        (dvec3(-22.0, -14.0, 0.0), dvec3(22.0, 14.0, 9.0))
+    );
+    let body = Body::derived(mesh);
+    face_at(&body, plate::TOP);
+    let (mesh, topology) = (body.mesh(), body.topology());
+    let on = |p: DVec3| {
+        let near = |f: &u32| topology.distance_to_face(mesh, *f, p).unwrap() < 1e-6;
+        (0..topology.faces().len() as u32).find(near).unwrap()
+    };
+    let ledge = topology.face(on(plate::LEDGE)).unwrap().kind;
+    assert!(matches!(ledge, FaceKind::Plane { normal, .. } if normal.z < -0.999));
+    // Straight across the hole.
+    let across = 2.0 * dvec3(-6.3, -5.2, 4.5) - plate::HOLE_WALL;
+    assert_eq!(on(plate::HOLE_WALL), on(across));
+}
+
 /// The one flat face of `body` facing up that `p` is on.
 fn face_at(body: &Body, p: DVec3) -> u32 {
     let (mesh, topology) = (body.mesh(), body.topology());
