@@ -11,6 +11,8 @@ use super::tests::{EVERY_CUT, Moves, READ, job, keys_of, moved, moved_beside};
 use super::*;
 
 type Edit = fn(&mut Job);
+/// An edit made with a helper of its test's.
+type MadeWith = Box<dyn Fn(&mut Job)>;
 
 /// Each edit of `base`'s first setup moves exactly the keys it should.
 fn holds(base: Edit, edits: &[(&str, Edit, Moves)]) {
@@ -221,7 +223,7 @@ fn pins_shape_both_setups_on_them() {
         set(&mut p);
         j.setups[1].locate = Locate::Pins(p);
     };
-    let edits: Vec<(&str, Box<dyn Fn(&mut Job)>)> = vec![
+    let edits: Vec<(&str, MadeWith)> = vec![
         ("pin", Box::new(move |j| pins(j, |p| p.pin = 8.0))),
         ("fit", Box::new(move |j| pins(j, |p| p.fit += 0.05))),
         (
