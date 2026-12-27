@@ -13,8 +13,8 @@ use glam::DVec3;
 
 use super::{Asked, Choice, question};
 use crate::app::App;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
 
 /// The bodies of a file of three parts, its second unnamed.
 fn three() -> Vec<StepBody> {

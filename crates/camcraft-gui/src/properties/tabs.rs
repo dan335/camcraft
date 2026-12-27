@@ -10,11 +10,11 @@ use camcraft_job::{TabShape, Tabs};
 use eframe::egui;
 
 use crate::document::Document;
-use crate::help::topics::layout as topics;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::widgets;
+use camcraft_ui::help::topics::layout as topics;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::widgets;
 
 /// Layout `name`'s tabs: a box to leave them, and their shape and size.
 pub(super) fn rows(ui: &mut egui::Ui, doc: &mut Document, m: Measure, name: &str) {

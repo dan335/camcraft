@@ -306,14 +306,14 @@ fn tree_look() {
     h.drop_at(stocks);
     h.run_steps(2);
 
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&ctx, light);
     look(&mut h, "tree_look_light", &mut over);
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 
     // The least window: the jig generated, with a copy of its setup.
     let mut h = opened(LEAST, &repo("examples/rail-jig.camcraft"));
@@ -394,7 +394,7 @@ fn tree_look_statuses() {
         .build_ui(move |ui| {
             // The fonts are bound from the frame after.
             if !themed {
-                crate::ui::theme::apply(ui.ctx());
+                camcraft_ui::theme::apply(ui.ctx());
                 ui.ctx().request_repaint();
                 themed = true;
                 return;
@@ -406,12 +406,12 @@ fn tree_look_statuses() {
         });
     h.run_steps(4);
     shoot(&mut h, "tree_look_statuses");
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&h.ctx.clone(), light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&h.ctx.clone(), light);
     h.run_steps(4);
     shoot(&mut h, "tree_look_statuses_light");
 }

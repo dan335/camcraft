@@ -9,10 +9,10 @@ use camcraft_job::{Machine, ToolKind, ToolSpec};
 use camcraft_toolpath::cutter::assembly::Assembly;
 use eframe::egui;
 
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::tool_profile::tip_profile;
-use crate::ui::widgets;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::tool_profile::tip_profile;
+use camcraft_ui::widgets;
 
 /// What a region of the drawing is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

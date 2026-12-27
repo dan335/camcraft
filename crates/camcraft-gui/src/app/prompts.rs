@@ -13,9 +13,9 @@ use eframe::egui;
 use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
-use crate::ui::field::choice;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant};
+use camcraft_ui::field::choice;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Size, Variant};
 use crate::worker::DocId;
 
 /// What answering a prompt does, once the prompt is drawn.

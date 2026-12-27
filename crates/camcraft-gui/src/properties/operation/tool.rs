@@ -8,17 +8,17 @@ use camcraft_session::library::presets;
 use eframe::egui;
 
 use crate::document::Document;
-use crate::help::topics::feeds;
+use camcraft_ui::help::topics::feeds;
 use crate::properties::program_tools::REPLACE_SAID;
 use crate::properties::{PropAction, number_said};
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{chip_load_row, feed_per_rev_row, surface_speed_row};
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Size, Variant, error, form, hint};
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Size, Variant, error, form, hint};
 
 /// The tool of operation `index` of `setup`, `tool_name`, and its preset,
 /// where it stands against `libraries`, then the speeds and feeds it cuts at,
@@ -112,7 +112,7 @@ pub(super) fn tool(
         index,
     };
     let Some(formulas) = doc.operation(setup, index).map(|op| {
-        crate::ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
+        camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
     }) else {
         return;
     };

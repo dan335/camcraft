@@ -24,12 +24,12 @@ use camcraft_session::checks::{Finding, Level};
 
 use super::checks_window::finding;
 use crate::document::{SetupState, playing_back};
-use crate::help::Help;
-use crate::help::topics::app;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app;
 use crate::playback::{finding_segment, thousands};
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets;
 use crate::view::roles;
 use crate::view::scene::{Contact, OpSpan, Playhead, Scene, Segment, clock};
 use crate::view::shading::ColorBy;

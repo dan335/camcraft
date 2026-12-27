@@ -10,8 +10,8 @@ use eframe::egui;
 
 use super::{finding_segment, go_to_move};
 use crate::document::SetupState;
-use crate::ui::theme;
-use crate::ui::widgets::{self, hint_text};
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, hint_text};
 
 /// What the checks found for this setup's run, failures first; showing a finding
 /// that is at a move goes there. Returns a point to bring the camera in on, and

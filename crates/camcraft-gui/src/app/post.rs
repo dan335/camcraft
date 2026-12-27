@@ -308,7 +308,7 @@ impl App {
             return;
         };
         let folder = output_folder(o, &doc.dir(), None);
-        if let Err(e) = crate::ui::file_manager::open(&folder) {
+        if let Err(e) = camcraft_ui::file_manager::open(&folder) {
             doc.note(
                 Level::Error,
                 format!(

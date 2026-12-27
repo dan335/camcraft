@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use crate::stock::beneath::BeneathImage;
 use crate::stock::stock_ao::{self, Occluder};
-use crate::ui::theme;
+use camcraft_ui::theme;
 
 /// The leftover limit of a stock that is no metal, in millimetres, as the
 /// run has it: for the tests, which have no run to read it from.

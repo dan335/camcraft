@@ -6,10 +6,10 @@ use eframe::egui;
 
 use super::{PropAction, ViewPicks};
 use crate::document::{Document, ModelSlot};
-use crate::help::Help;
-use crate::help::topics::model as topics;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::model as topics;
 use crate::picking::slots::Slot;
-use crate::ui::widgets::{self, Size, Variant};
+use camcraft_ui::widgets::{self, Size, Variant};
 
 /// The actions of layout `layout`'s part at `index`, of model `model`, in its
 /// panel, in a row:
@@ -75,7 +75,7 @@ pub(super) fn model_faces(
 pub(super) fn arm_button(
     ui: &mut egui::Ui,
     slot: Slot,
-    (label, topic): (&str, &crate::help::Topic),
+    (label, topic): (&str, &camcraft_ui::help::Topic),
     enabled: bool,
     picks: ViewPicks<'_>,
     actions: &mut Vec<PropAction>,

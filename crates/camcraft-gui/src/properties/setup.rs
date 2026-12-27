@@ -16,13 +16,13 @@ use eframe::egui;
 use super::parts::{Names, names_with, row};
 use super::{PropAction, ViewPicks, cannot_generate, fixtures, header, work_zero};
 use crate::document::{Document, ModelSlot, Selection};
-use crate::help::topics::setup as topics;
+use camcraft_ui::help::topics::setup as topics;
 use crate::picking::slots::Slot;
-use crate::ui::field::{self, choice};
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
+use camcraft_ui::field::{self, choice};
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 
 /// Which tab a setup shows: the same for every setup, so moving between them
 /// keeps the place.
@@ -152,7 +152,7 @@ pub(super) fn show(
     let of = camcraft_job::ExpressionOf::Setup(name.to_string());
     let formulas = doc
         .setup(name)
-        .map(|s| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
+        .map(|s| camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
     // How it is located, where it starts from another setup, and what of
     // that the job refuses or the layout finds no room for.
     let pinned = pinned(doc, name, ready.and_then(|l| l.prepared.as_ref().ok()), m);

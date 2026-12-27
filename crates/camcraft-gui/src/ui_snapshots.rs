@@ -30,7 +30,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 
 use crate::app::App;
-use crate::ui::field::choice;
+use camcraft_ui::field::choice;
 
 mod control_states;
 mod tree_look;
@@ -387,15 +387,15 @@ fn tree_drag() {
     }
     settle(&mut h);
     shoot(&mut h, "tree_drag_groups");
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "tree_drag_groups_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
     h.run_steps(3);
     let job = h.state_mut().doc_for_snapshot().unwrap().job.clone();
 
@@ -480,11 +480,11 @@ fn start_screen_recent_and_a_failure() {
             .join("cabinet-doors.camcraft"),
         drive.join("jigs").join("rail-jig.camcraft"),
     ];
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     let signed_out = if cfg!(windows) { 1326 } else { 126 };
     for (size, name) in [
         (egui::vec2(820.0, 520.0), "start_screen_recent"),
@@ -499,7 +499,7 @@ fn start_screen_recent_and_a_failure() {
         h.run_steps(3);
         shoot(&mut h, &format!("{name}_failed"));
         let ctx = h.ctx.clone();
-        crate::ui::theme::set_palette(&ctx, light);
+        camcraft_ui::theme::set_palette(&ctx, light);
         h.run_steps(3);
         shoot(&mut h, &format!("{name}_failed_light"));
     }
@@ -655,13 +655,13 @@ fn main_window_after_a_run() {
 
     // The same, in inches, with the settings window that chose them open.
     h.state_mut()
-        .settings_for_snapshot(crate::ui::measure::Measure::Imperial);
+        .settings_for_snapshot(camcraft_ui::measure::Measure::Imperial);
     h.run_steps(3);
     shoot(&mut h, "steep_deepest_imperial");
 
     // A check fails: the HALT banner, and posting asks before writing anyway.
     h.state_mut()
-        .settings_for_snapshot(crate::ui::measure::Measure::Metric);
+        .settings_for_snapshot(camcraft_ui::measure::Measure::Metric);
     let out = output_dir().join("posted");
     let _ = std::fs::remove_dir_all(&out);
     h.state_mut().fail_a_check_and_post_for_snapshot(&out);
@@ -698,19 +698,19 @@ fn omarchy_themes() {
     // wait: drawn once first, unseen.
     let _ = h.render();
     for name in THEMES {
-        let (_, colors) = crate::ui::themes::BUNDLED
+        let (_, colors) = camcraft_ui::themes::BUNDLED
             .iter()
             .find(|(n, _)| *n == name)
             .unwrap();
-        let palette = crate::ui::desktop::palette_of(colors, false).unwrap();
-        crate::ui::theme::set_palette(&ctx, palette);
+        let palette = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+        camcraft_ui::theme::set_palette(&ctx, palette);
         h.run_steps(3);
         shoot(&mut h, &format!("omarchy_{}", name.replace('-', "_")));
     }
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
     // The Theme setting open, listing them all.
     h.state_mut()
-        .settings_for_snapshot(crate::ui::measure::Measure::Metric);
+        .settings_for_snapshot(camcraft_ui::measure::Measure::Metric);
     h.run_steps(2);
     h.get_by_value("System").click();
     h.run_steps(3);
@@ -1696,15 +1696,15 @@ fn formula_fields() {
     };
     for theme in ["camcraft", "catppuccin-latte"] {
         let palette = if theme == "camcraft" {
-            crate::ui::theme::Palette::CAMCRAFT
+            camcraft_ui::theme::Palette::CAMCRAFT
         } else {
-            let (_, colors) = crate::ui::themes::BUNDLED
+            let (_, colors) = camcraft_ui::themes::BUNDLED
                 .iter()
                 .find(|(n, _)| *n == theme)
                 .unwrap();
-            crate::ui::desktop::palette_of(colors, false).unwrap()
+            camcraft_ui::desktop::palette_of(colors, false).unwrap()
         };
-        crate::ui::theme::set_palette(&ctx, palette);
+        camcraft_ui::theme::set_palette(&ctx, palette);
         let shot = |h: &mut Harness<'_, App>, what: &str| {
             shoot(h, &format!("formula_{what}_{}", theme.replace('-', "_")));
         };
@@ -1772,7 +1772,7 @@ fn formula_fields() {
         h.key_press(egui::Key::Escape);
         h.run_steps(3);
     }
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 }
 
 /// The two-sided fixture's bottom setup's panel, which starts from what the
@@ -2391,16 +2391,16 @@ fn stock_material() {
     shoot(&mut h, "stock_material_grain_angle");
     // The same on a light palette, the grain still fainter than the
     // stock's outline. The palette is the whole window's: run alone.
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     assert!(!light.dark);
-    crate::ui::theme::set_palette(&ctx, light);
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "stock_material_grain_angle_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
     h.run_steps(2);
     set(&mut h, Material::of(MaterialKind::SoftPlastic));
     shoot(&mut h, "stock_material_soft_plastic");
@@ -3288,7 +3288,7 @@ fn tool_manager() {
                 },
                 manager,
             );
-        crate::ui::theme::apply(&h.ctx);
+        camcraft_ui::theme::apply(&h.ctx);
         h.run_steps(3);
         for (name, tab) in shots {
             if let Some(tab) = tab {
@@ -3374,9 +3374,9 @@ fn tool_manager() {
     );
 
     // The same tool shown in inches: the fields and labels are wider.
-    manager.measure = crate::ui::measure::Measure::Imperial;
+    manager.measure = camcraft_ui::measure::Measure::Imperial;
     let mut manager = shoot_manager(manager, "tools_library_imperial");
-    manager.measure = crate::ui::measure::Measure::Metric;
+    manager.measure = camcraft_ui::measure::Measure::Metric;
 
     // Flutes longer than the stickout: the error sits beside the field.
     let wrong = ToolSpec {
@@ -3472,7 +3472,7 @@ fn machine_library() {
                 },
                 manager,
             );
-        crate::ui::theme::apply(&h.ctx);
+        camcraft_ui::theme::apply(&h.ctx);
         h.run_steps(3);
         for (name, tab) in shots {
             if let Some(tab) = tab {
@@ -3524,9 +3524,9 @@ fn machine_library() {
             ("machines_edit_motion", Some("Motion")),
         ],
     );
-    manager.measure = crate::ui::measure::Measure::Imperial;
+    manager.measure = camcraft_ui::measure::Measure::Imperial;
     let mut manager = shoot_tabs(manager, &[("machines_edit_nose_imperial", Some("Nose"))]);
-    manager.measure = crate::ui::measure::Measure::Metric;
+    manager.measure = camcraft_ui::measure::Measure::Metric;
 
     // A System machine: read-only, with the way to copy it out.
     manager.system_for_snapshot("80 mm ER20 spindle");
@@ -3743,15 +3743,15 @@ fn cut_analysis() {
     // wait: drawn once first, unseen.
     let _ = h.render();
     shoot(&mut h, "playback_info_cutting");
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "playback_info_cutting_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
     h.run_steps(3);
 
     // At the app's least width.
@@ -3795,10 +3795,10 @@ fn cut_analysis() {
 
     // The chips on a light palette.
     h.state_mut().color_by_for_snapshot(ColorBy::Chip);
-    crate::ui::theme::set_palette(&ctx, light);
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "analysis_by_chip_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 
     // A finding marked on the path: hovered, it says what it is; clicked,
     // the playhead goes there. The example as set up above has none, so the
@@ -3837,10 +3837,10 @@ fn cut_analysis() {
     assert_ne!(before, after, "clicking a mark moves the playhead");
     // The Info tab says what was found there.
     shoot(&mut h, "playback_info_on_a_finding");
-    crate::ui::theme::set_palette(&ctx, light);
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "playback_info_on_a_finding_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
     h.run_steps(3);
 
     // A tool that does not say its flutes: the Info tab says why there is no
@@ -3997,16 +3997,16 @@ fn analyze_tab() {
     scroll(&mut h, 0.0);
 
     // On a light palette.
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.hover_at(egui::pos2(5.0, 5.0));
     h.run_steps(3);
     shoot(&mut h, "analyze_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 
     // At the app's least width.
     h.set_size(egui::vec2(820.0, 520.0));
@@ -4040,11 +4040,11 @@ fn analyze_tab() {
 
     // In inches.
     h.state_mut()
-        .measure_for_snapshot(crate::ui::measure::Measure::Imperial);
+        .measure_for_snapshot(camcraft_ui::measure::Measure::Imperial);
     h.run_steps(3);
     shoot(&mut h, "analyze_imperial");
     h.state_mut()
-        .measure_for_snapshot(crate::ui::measure::Measure::Metric);
+        .measure_for_snapshot(camcraft_ui::measure::Measure::Metric);
 }
 
 /// The example opened, its finishing ball given `diameter`, run, and the
@@ -4173,18 +4173,18 @@ fn analyze_compare() {
     scroll_analyze(&mut h, 0.0);
     scroll_side(&mut h, 0.0);
 
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "analyze_kept_light");
     scroll_analyze(&mut h, 700.0);
     shoot(&mut h, "analyze_kept_graphs_light");
     scroll_analyze(&mut h, 0.0);
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 
     h.set_size(egui::vec2(820.0, 520.0));
     h.run_steps(4);
@@ -4259,7 +4259,7 @@ fn machine_window(
             },
             manager,
         );
-    crate::ui::theme::apply(&h.ctx);
+    camcraft_ui::theme::apply(&h.ctx);
     h.run_steps(3);
     h
 }
@@ -4416,15 +4416,15 @@ fn machine_motion_kinds() {
     h.get_by_label("Motion").click();
     h.run_steps(3);
     shoot(&mut h, "machine_motion_kinds");
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&h.ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&h.ctx, light);
     h.run_steps(3);
     shoot(&mut h, "machine_motion_kinds_light");
-    crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&h.ctx, camcraft_ui::theme::Palette::CAMCRAFT);
     h.run_steps(3);
 
     // The kinds to compare, in the menu, the pointer on the fast gantry's.
@@ -4448,7 +4448,7 @@ fn machine_motion_kinds() {
     );
 
     // In inches: the figures started from, then the menu over rows not said.
-    manager.measure = crate::ui::measure::Measure::Imperial;
+    manager.measure = camcraft_ui::measure::Measure::Imperial;
     let mut h = machine_window(manager, wide, None);
     h.get_by_label("Motion").click();
     h.run_steps(3);
@@ -4466,7 +4466,7 @@ fn machine_motion_kinds() {
 
     // The menu at the window's least width.
     let mut manager = h.into_state();
-    manager.measure = crate::ui::measure::Measure::Metric;
+    manager.measure = camcraft_ui::measure::Measure::Metric;
     let mut h = machine_window(manager, egui::vec2(860.0, 720.0), None);
     h.get_by_label("Motion").click();
     h.run_steps(3);
@@ -4626,11 +4626,11 @@ fn readme_picture() {
     );
     assert!(block.contains("hard-maple") && block.contains("strategy = \"contour\""));
 
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
 
     // Each job, and the pictures of it: the operation the playhead is in, how
     // far through it, and whether the toolpaths are drawn.
@@ -4689,10 +4689,10 @@ fn readme_picture() {
             catch_up(&mut h, 120);
             shoot(&mut h, shot);
             // The same again on the light palette, for a light page.
-            crate::ui::theme::set_palette(&ctx, light);
+            camcraft_ui::theme::set_palette(&ctx, light);
             h.run_steps(3);
             shoot(&mut h, &format!("{shot}_light"));
-            crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+            camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
             h.run_steps(3);
         }
     }
@@ -5152,8 +5152,8 @@ passes = {{ stepdown = 1.0, stepover = 0.8, feed = 1500.0 }}
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn help_popups() {
-    use crate::help::{self, Topic, topics};
-    use crate::ui::widgets;
+    use camcraft_ui::help::{self, Topic, topics};
+    use camcraft_ui::widgets;
 
     let fonts_loaded = |ui: &egui::Ui| {
         ui.ctx()
@@ -5197,7 +5197,7 @@ fn help_popups() {
                         }
                     });
             });
-        crate::ui::theme::apply(&h.ctx);
+        camcraft_ui::theme::apply(&h.ctx);
         h.run_steps(3);
         match h.render() {
             Ok(image) => {
@@ -5226,10 +5226,10 @@ fn help_popups() {
                 ui.add_space(24.0);
                 widgets::form(ui, "help-form", |ui| {
                     widgets::row(ui, &topics::passes::STEPOVER, |ui| {
-                        f.field = ui.add(crate::ui::field::number(&mut f.stepover)).rect;
+                        f.field = ui.add(camcraft_ui::field::number(&mut f.stepover)).rect;
                     });
                     widgets::row(ui, &topics::passes::STEPDOWN, |ui| {
-                        ui.add(crate::ui::field::number(&mut f.stepdown));
+                        ui.add(camcraft_ui::field::number(&mut f.stepdown));
                     });
                 });
             },
@@ -5239,7 +5239,7 @@ fn help_popups() {
                 field: egui::Rect::NOTHING,
             },
         );
-    crate::ui::theme::apply(&h.ctx);
+    camcraft_ui::theme::apply(&h.ctx);
     h.run_steps(3);
     let at = h.state().field.center();
     h.input_mut().events.push(egui::Event::PointerMoved(at));
@@ -5264,8 +5264,8 @@ fn help_popups() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn field_states() {
-    use crate::help::topics::passes::STEPOVER;
-    use crate::ui::{field, typed, widgets};
+    use camcraft_ui::help::topics::passes::STEPOVER;
+    use camcraft_ui::{field, typed, widgets};
 
     #[derive(Default)]
     struct Form {
@@ -5293,7 +5293,7 @@ fn field_states() {
                 }
                 f.at.clear();
                 ui.add_space(12.0);
-                let m = crate::ui::measure::Measure::Metric;
+                let m = camcraft_ui::measure::Measure::Metric;
                 widgets::form(ui, "field-states", |ui| {
                     let [
                         rest,
@@ -5329,7 +5329,7 @@ fn field_states() {
                     row(ui, "partly selected", false, partly, &mut f.at);
                     row(ui, "differs", true, differs, &mut f.at);
                     widgets::setting_row(ui, "formula", &STEPOVER, false, |ui| {
-                        let form = crate::ui::field::formula::for_tests(
+                        let form = camcraft_ui::field::formula::for_tests(
                             &[("stepover", "stock_height / 2")],
                             &[],
                             &[("stock_height", "38.1 mm")],
@@ -5375,7 +5375,7 @@ fn field_states() {
             },
             start(),
         );
-    crate::ui::theme::apply(&h.ctx);
+    camcraft_ui::theme::apply(&h.ctx);
     h.run_steps(3);
     let centre = |h: &Harness<'_, Form>, name: &str| {
         h.state()
@@ -5399,21 +5399,21 @@ fn field_states() {
         }
     };
     let light = |name: &str| {
-        let (_, colors) = crate::ui::themes::BUNDLED
+        let (_, colors) = camcraft_ui::themes::BUNDLED
             .iter()
             .find(|(n, _)| *n == name)
             .unwrap();
-        crate::ui::desktop::palette_of(colors, false).unwrap()
+        camcraft_ui::desktop::palette_of(colors, false).unwrap()
     };
     let palettes = [
-        ("camcraft", crate::ui::theme::Palette::CAMCRAFT),
+        ("camcraft", camcraft_ui::theme::Palette::CAMCRAFT),
         ("catppuccin_latte", light("catppuccin-latte")),
         ("tokyo_night", light("tokyo-night")),
         ("gruvbox", light("gruvbox")),
         ("flexoki_light", light("flexoki-light")),
     ];
     for (name, palette) in palettes {
-        crate::ui::theme::set_palette(&h.ctx, palette);
+        camcraft_ui::theme::set_palette(&h.ctx, palette);
         *h.state_mut() = start();
         h.run_steps(3);
         // Refused: typed into and left, its text kept.
@@ -5457,7 +5457,7 @@ fn field_states() {
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
     }
-    crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&h.ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 }
 
 /// The choices, in a column as wide as the properties panel starts: a select
@@ -5469,9 +5469,9 @@ fn field_states() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn choices() {
-    use crate::help::topics::{app, library, stock};
-    use crate::ui::measure::Measure;
-    use crate::ui::{field, widgets};
+    use camcraft_ui::help::topics::{app, library, stock};
+    use camcraft_ui::measure::Measure;
+    use camcraft_ui::{field, widgets};
     use camcraft_job::quantity::Quantity;
 
     struct Choices {
@@ -5562,13 +5562,13 @@ fn choices() {
             },
             start(),
         );
-    crate::ui::theme::apply(&h.ctx);
+    camcraft_ui::theme::apply(&h.ctx);
     h.run_steps(3);
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     // The keyboard on the material's select, then `tabs` Tabs on.
     let keyboard_to = |h: &mut Harness<'_, Choices>, tabs: usize| {
         let at = h.state().start.unwrap();
@@ -5581,10 +5581,10 @@ fn choices() {
         h.run_steps(2);
     };
     for (name, palette) in [
-        ("camcraft", crate::ui::theme::Palette::CAMCRAFT),
+        ("camcraft", camcraft_ui::theme::Palette::CAMCRAFT),
         ("catppuccin_latte", light),
     ] {
-        crate::ui::theme::set_palette(&h.ctx, palette);
+        camcraft_ui::theme::set_palette(&h.ctx, palette);
         *h.state_mut() = start();
         h.run_steps(3);
         // Dropped by the keyboard, the keyboard moved down one.
@@ -5615,9 +5615,9 @@ fn settings_window() {
 
     use crate::settings::Settings;
     use crate::shared::Shared;
-    use crate::ui::measure::Measure;
-    use crate::ui::theme::Palette;
-    use crate::ui::themes::{BUNDLED, Choice};
+    use camcraft_ui::measure::Measure;
+    use camcraft_ui::theme::Palette;
+    use camcraft_ui::themes::{BUNDLED, Choice};
 
     let folder = PathBuf::from(if cfg!(windows) {
         r"S:\Sync\camcraft"
@@ -5641,7 +5641,7 @@ fn settings_window() {
         .iter()
         .find(|(n, _)| *n == "catppuccin-latte")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(latte, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(latte, false).unwrap();
     for (name, settings, there) in [
         ("settings_window", Settings::default(), true),
         ("settings_window_changed", changed, true),
@@ -5658,8 +5658,8 @@ fn settings_window() {
                         let mut fonts = false;
                         move |ui, s: &mut Settings| {
                             if !fonts {
-                                crate::ui::theme::apply(ui.ctx());
-                                crate::ui::theme::set_palette(ui.ctx(), palette);
+                                camcraft_ui::theme::apply(ui.ctx());
+                                camcraft_ui::theme::set_palette(ui.ctx(), palette);
                                 fonts = true;
                                 return;
                             }
@@ -5669,7 +5669,7 @@ fn settings_window() {
                     },
                     settings.clone(),
                 );
-            crate::ui::theme::apply(&h.ctx);
+            camcraft_ui::theme::apply(&h.ctx);
             h.run_steps(4);
             let name = format!("{name}{shade}");
             match h.render() {
@@ -5945,11 +5945,11 @@ fn generating_over_the_view() {
     job.validate().unwrap();
     let path = dir.join("two-setups.camcraft");
     camcraft_session::write_job(&path, &job).unwrap();
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     // Each frame a moment apart, as the window's are while it generates.
     let wait = |h: &mut Harness<'_, App>, steps: usize| {
         for _ in 0..steps {
@@ -5961,10 +5961,10 @@ fn generating_over_the_view() {
         shoot(h, name);
         dock_text_apart(h, name);
         overlay_text_apart(h, name);
-        crate::ui::theme::set_palette(&h.ctx.clone(), light);
+        camcraft_ui::theme::set_palette(&h.ctx.clone(), light);
         h.run_steps(2);
         shoot(h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&h.ctx.clone(), crate::ui::theme::Palette::CAMCRAFT);
+        camcraft_ui::theme::set_palette(&h.ctx.clone(), camcraft_ui::theme::Palette::CAMCRAFT);
         h.run_steps(2);
     };
     // The dock's rectangle, and the place Generate and Stop share.
@@ -6144,11 +6144,11 @@ fn generating_several() {
     job.validate().unwrap();
     let path = dir.join("four-setups.camcraft");
     camcraft_session::write_job(&path, &job).unwrap();
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
 
     for (size, window) in [
         (egui::vec2(1280.0, 820.0), ""),
@@ -6218,10 +6218,10 @@ fn generating_several() {
             h.run_steps(2);
         }
 
-        crate::ui::theme::set_palette(&h.ctx.clone(), light);
+        camcraft_ui::theme::set_palette(&h.ctx.clone(), light);
         h.run_steps(2);
         shoot(&mut h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&h.ctx.clone(), crate::ui::theme::Palette::CAMCRAFT);
+        camcraft_ui::theme::set_palette(&h.ctx.clone(), camcraft_ui::theme::Palette::CAMCRAFT);
 
         h.get_by(|n| n.role() == Role::Button && n.label().as_deref() == Some("Stop all"))
             .click();
@@ -6317,7 +6317,7 @@ impl HandStock {
         use crate::stock::stock_view::{Judge, StockImage};
         use camcraft_sim::stock::PartSurface;
         use glam::{DVec3, dvec3};
-        crate::ui::theme::apply(&cc.egui_ctx);
+        camcraft_ui::theme::apply(&cc.egui_ctx);
         let top = stock.top();
         let lo = top.origin();
         let hi =
@@ -7043,15 +7043,15 @@ fn metal_power() {
         (view.top() - top + plot.center().y - view.center().y).max(0.0),
     );
     shoot(&mut h, "analyze_metal_power");
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
-    crate::ui::theme::set_palette(&ctx, light);
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
+    camcraft_ui::theme::set_palette(&ctx, light);
     h.run_steps(3);
     shoot(&mut h, "analyze_metal_power_light");
-    crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 }
 
 /// A STEP file of five parts added to a new job: the question it asks, each
@@ -7264,18 +7264,18 @@ fn what_is_shown() {
     settle(&mut h);
     h.state_mut().start_run(&ctx);
     settle(&mut h);
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     let both = |h: &mut Harness<'_, App>, name: &str| {
         h.run_steps(3);
         shoot(h, name);
-        crate::ui::theme::set_palette(&ctx, light);
+        camcraft_ui::theme::set_palette(&ctx, light);
         h.run_steps(3);
         shoot(h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
         h.run_steps(3);
     };
     let select = |h: &mut Harness<'_, App>, s: Selection| {
@@ -7532,19 +7532,19 @@ fn the_display_panel() {
     settle(&mut h);
     h.state_mut().start_run(&ctx);
     settle(&mut h);
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     let both = |h: &mut Harness<'_, App>, name: &str| {
         h.run_steps(3);
         shoot(h, name);
         display_text_apart(h, name);
-        crate::ui::theme::set_palette(&ctx, light);
+        camcraft_ui::theme::set_palette(&ctx, light);
         h.run_steps(3);
         shoot(h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
         h.run_steps(3);
     };
     let select = |h: &mut Harness<'_, App>, s: Selection| {
@@ -7662,18 +7662,18 @@ fn the_dock() {
     settle(&mut h);
     h.state_mut().start_run(&ctx);
     settle(&mut h);
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     let both = |h: &mut Harness<'_, App>, name: &str| {
         h.run_steps(3);
         shoot(h, name);
-        crate::ui::theme::set_palette(&ctx, light);
+        camcraft_ui::theme::set_palette(&ctx, light);
         h.run_steps(3);
         shoot(h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
         h.run_steps(3);
     };
     let select = |h: &mut Harness<'_, App>, s: Selection| {
@@ -7833,18 +7833,18 @@ fn the_program_tab() {
     settle(&mut h);
     h.state_mut().start_run(&ctx);
     settle(&mut h);
-    let (_, colors) = crate::ui::themes::BUNDLED
+    let (_, colors) = camcraft_ui::themes::BUNDLED
         .iter()
         .find(|(n, _)| *n == "white")
         .unwrap();
-    let light = crate::ui::desktop::palette_of(colors, false).unwrap();
+    let light = camcraft_ui::desktop::palette_of(colors, false).unwrap();
     let both = |h: &mut Harness<'_, App>, name: &str| {
         h.run_steps(3);
         shoot(h, name);
-        crate::ui::theme::set_palette(&ctx, light);
+        camcraft_ui::theme::set_palette(&ctx, light);
         h.run_steps(3);
         shoot(h, &format!("{name}_light"));
-        crate::ui::theme::set_palette(&ctx, crate::ui::theme::Palette::CAMCRAFT);
+        camcraft_ui::theme::set_palette(&ctx, camcraft_ui::theme::Palette::CAMCRAFT);
         h.run_steps(3);
     };
     fn top<R>(

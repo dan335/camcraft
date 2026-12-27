@@ -10,16 +10,16 @@ use camcraft_job::{
 use eframe::egui;
 
 use super::surfaces;
-use crate::help::Help;
-use crate::help::topics::geometry as geo;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::geometry as geo;
 use crate::picking::slots::{Kind, PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
 
 /// Operation `index` of `setup`, `op`, as far as what it cuts goes, with a tool
 /// `diameter` across when it has one.

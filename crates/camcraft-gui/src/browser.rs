@@ -30,13 +30,13 @@ use crate::document::{
     Carry, Document, Level, ModelSlot, ModelsFor, NewFixture, OpStatus, Selection, Status,
     nothing_to_generate,
 };
-use crate::help::{Help as _, topics};
+use camcraft_ui::help::{Help as _, topics};
 use crate::progress;
 use crate::properties::{FixtureAdd, output_dot};
-use crate::ui::file_manager;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, hint_text};
+use camcraft_ui::file_manager;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, hint_text};
 use crate::view::scene::clock;
 
 mod drag;
@@ -424,7 +424,7 @@ fn alone_or_all(d: &Document, row: &Selection, alone: impl FnOnce() -> Edit, all
 /// the keyboard, which the key is the field's, nor while a menu is open or
 /// a question waits on an answer.
 fn delete_pressed(ctx: &egui::Context) -> bool {
-    !crate::ui::field::pending::text_has_keyboard(ctx)
+    !camcraft_ui::field::pending::text_has_keyboard(ctx)
         && !egui::Popup::is_any_open(ctx)
         && ctx.memory(|m| m.top_modal_layer().is_none())
         && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(egui::Key::Delete))
@@ -610,7 +610,7 @@ fn variables(ui: &mut egui::Ui, d: &Document, edits: &RefCell<Vec<Edit>>, m: Mea
                     .rank(Piece::new(Rank::Words("cannot be worked out".into()))),
                 Ok(a) => {
                     let reading = readings.get(name).copied();
-                    let amount = crate::ui::formulas::variable_amount_text(&d.job, reading, *a, m);
+                    let amount = camcraft_ui::formulas::variable_amount_text(&d.job, reading, *a, m);
                     row.rank(Piece::new(Rank::Figure(amount)))
                 }
             };

@@ -32,15 +32,15 @@ use eframe::egui;
 
 use crate::analyze;
 use crate::document::{Document, Halt, SetupState, Showing, Status, out_of_date, playing_back};
-use crate::help::Help;
-use crate::help::topics::app;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app;
 use crate::playback::program::{self, Program};
 use crate::playback::transport::{self, Along, RunOn};
 use crate::playback::{self, GoneTo};
 use crate::progress;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant};
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Size, Variant};
 
 /// The least an opened dock is, in points: the line, the transport and a
 /// few rows of what is under them.

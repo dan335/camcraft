@@ -9,8 +9,8 @@ use eframe::egui;
 use super::App;
 use super::opening::{self, Asked};
 use crate::file_dialog::FileRequest;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant};
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant};
 
 /// How wide the start screen's list and what it says are, at the most: a
 /// dialog's width, so a long path wraps rather than running across the

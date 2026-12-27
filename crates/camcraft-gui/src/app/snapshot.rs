@@ -11,7 +11,7 @@ use crate::machines::MachineManager;
 use crate::playback;
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::ToolPicker;
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 
 impl App {
     /// Run the showing setup, as Generate again does. Only the snapshot

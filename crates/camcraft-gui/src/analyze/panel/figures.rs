@@ -8,12 +8,12 @@ use camcraft_toolpath::path::grain::ways::Ways;
 use camcraft_toolpath::path::walls::WallCount;
 
 use crate::analyze::summary::Summary;
-use crate::help::topics::app;
-use crate::help::{Help, Topic};
+use camcraft_ui::help::topics::app;
+use camcraft_ui::help::{Help, Topic};
 use crate::playback::thousands;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets;
 use crate::view::scene::{Scene, clock};
 
 /// A share as a whole percentage.

@@ -27,14 +27,14 @@ use glam::{DVec2, DVec3, dvec2};
 use super::ViewPicks;
 use super::parts::{Names, names_with, size_text};
 use crate::document::{Document, SheetNow};
-use crate::help::Help;
-use crate::help::topics::stock as topics;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, error_text, form, hint, list_row_background};
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::stock as topics;
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, error_text, form, hint, list_row_background};
 use crate::worker::DocId;
 
 /// How far in from the drawing's edges the sheet is drawn: room for the bar
@@ -457,7 +457,7 @@ pub(super) struct Context<'a> {
     /// chosen against.
     pub sizes: &'a [(String, DVec3)],
     /// Each of its parts' formulas, by model.
-    pub formulas: &'a [(String, crate::ui::formulas::Formulas)],
+    pub formulas: &'a [(String, camcraft_ui::formulas::Formulas)],
 }
 
 /// Sheet `a`'s panel, its settings against `d`: the drawing of it with what

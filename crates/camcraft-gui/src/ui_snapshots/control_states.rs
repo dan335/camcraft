@@ -6,7 +6,7 @@
 //! the other option of a row of choices say their words.
 
 use super::*;
-use crate::ui::{field, widgets};
+use camcraft_ui::{field, widgets};
 
 /// How big a cell is, and the column of the rows' names.
 const CELL: egui::Vec2 = egui::vec2(186.0, 58.0);
@@ -184,8 +184,8 @@ fn draw(ui: &mut egui::Ui, c: &mut Cell) -> egui::Response {
                 rect.left_center() + egui::vec2(10.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 "6 mm flat end mill",
-                egui::FontId::proportional(crate::ui::theme::TEXT_BASE),
-                crate::ui::theme::egui_color(crate::ui::theme::text_1()),
+                egui::FontId::proportional(camcraft_ui::theme::TEXT_BASE),
+                camcraft_ui::theme::egui_color(camcraft_ui::theme::text_1()),
             );
             r
         }
@@ -195,7 +195,7 @@ fn draw(ui: &mut egui::Ui, c: &mut Cell) -> egui::Response {
 /// A job's tab, a tool library's source: a word lit while it is the one
 /// chosen.
 fn selectable(ui: &mut egui::Ui, on: bool, text: &str) -> egui::Response {
-    widgets::lit_button(ui, on, text, crate::ui::theme::TEXT_BASE, None)
+    widgets::lit_button(ui, on, text, camcraft_ui::theme::TEXT_BASE, None)
 }
 
 /// Whether `control` has a cell in `column`.
@@ -283,7 +283,7 @@ fn sheet(h: &mut Harness<'_, Cell>) -> Option<image::RgbaImage> {
     let cols = u32::try_from(COLUMNS.len()).unwrap_or(0);
     let rows = u32::try_from(Control::ALL.len()).unwrap_or(0);
     let mut out = image::RgbaImage::new(names + cols * cw, rows * ch);
-    let ground = crate::ui::theme::surface_1();
+    let ground = camcraft_ui::theme::surface_1();
     for p in out.pixels_mut() {
         *p = image::Rgba([ground[0], ground[1], ground[2], 255]);
     }
@@ -411,8 +411,8 @@ fn control_states() {
                     ui.add_space(6.0);
                     ui.label(
                         egui::RichText::new(name)
-                            .size(crate::ui::theme::TEXT_SM)
-                            .color(crate::ui::theme::egui_color(crate::ui::theme::text_1())),
+                            .size(camcraft_ui::theme::TEXT_SM)
+                            .color(camcraft_ui::theme::egui_color(camcraft_ui::theme::text_1())),
                     );
                     return;
                 }
@@ -434,22 +434,22 @@ fn control_states() {
             },
             Cell::new(Control::Units, 0),
         );
-    crate::ui::theme::apply(&h.ctx);
+    camcraft_ui::theme::apply(&h.ctx);
     h.run_steps(3);
     let bundled = |name: &str| {
-        let (_, colors) = crate::ui::themes::BUNDLED
+        let (_, colors) = camcraft_ui::themes::BUNDLED
             .iter()
             .find(|(n, _)| *n == name)
             .unwrap();
-        crate::ui::desktop::palette_of(colors, false).unwrap()
+        camcraft_ui::desktop::palette_of(colors, false).unwrap()
     };
     for (name, palette) in [
-        ("camcraft", crate::ui::theme::Palette::CAMCRAFT),
+        ("camcraft", camcraft_ui::theme::Palette::CAMCRAFT),
         ("catppuccin_latte", bundled("catppuccin-latte")),
         ("tokyo_night", bundled("tokyo-night")),
         ("rose_pine", bundled("rose-pine")),
     ] {
-        crate::ui::theme::set_palette(&h.ctx, palette);
+        camcraft_ui::theme::set_palette(&h.ctx, palette);
         h.run_steps(3);
         if let Some((chosen, other)) = words_said(&mut h) {
             println!(
@@ -464,5 +464,5 @@ fn control_states() {
         image.save(&path).unwrap();
         println!("wrote {}", path.display());
     }
-    crate::ui::theme::set_palette(&h.ctx, crate::ui::theme::Palette::CAMCRAFT);
+    camcraft_ui::theme::set_palette(&h.ctx, camcraft_ui::theme::Palette::CAMCRAFT);
 }

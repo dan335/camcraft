@@ -8,7 +8,7 @@ use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use super::Which;
-use crate::ui::field::choice;
+use camcraft_ui::field::choice;
 
 /// What was chosen for an NC program's machine: it has one, always
 /// ([decision 0081]).

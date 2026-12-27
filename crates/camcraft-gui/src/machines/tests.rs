@@ -7,7 +7,7 @@ use camcraft_job::{HolderSegment, Machine, TableTool, ToolSpec};
 
 use super::tool_table::{loaded_on, renumber};
 use super::{MachineManager, Which};
-use crate::ui::widgets::Level;
+use camcraft_ui::widgets::Level;
 
 /// A path no other test writes to, its file not there yet.
 fn fresh(name: &str) -> PathBuf {

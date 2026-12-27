@@ -14,13 +14,13 @@ use eframe::egui;
 
 use crate::analyze::series::Axis;
 use crate::document::{Document, Look, SetupState, Transport, playing_back};
-use crate::help::Help;
-use crate::help::topics::app;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app;
 use crate::playback::{finding_segment, thousands};
-use crate::ui::field::choice;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant};
+use camcraft_ui::field::choice;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant};
 use crate::view::roles;
 use crate::view::scene::{Playhead, Scene, clock};
 

@@ -17,16 +17,16 @@ use eframe::egui;
 use super::operation::heights::height_field;
 use super::{PropAction, ViewPicks, renamed};
 use crate::document::{Document, ModelsFor, NewFixture, checked_name, fixture_default};
-use crate::help::topics::fixtures as topics;
-use crate::help::{Help, Topic};
+use camcraft_ui::help::topics::fixtures as topics;
+use camcraft_ui::help::{Help, Topic};
 use crate::picking::slots::Slot;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, form, hint};
 
 /// How wide the choice of where a fixture stands along an axis is.
 const PLACE_WIDTH: f32 = 116.0;
@@ -383,14 +383,14 @@ fn card(
                         // Where it stands on the bed: its own, not a part's.
                         for (topic, values, quantity, limit, path) in [
                             (
-                                &crate::help::topics::model::POSITION,
+                                &camcraft_ui::help::topics::model::POSITION,
                                 &mut transform.position,
                                 Quantity::Length,
                                 camcraft_job::limits::model::POSITION,
                                 "transform.position",
                             ),
                             (
-                                &crate::help::topics::model::ROTATION,
+                                &camcraft_ui::help::topics::model::ROTATION,
                                 &mut transform.rotation,
                                 Quantity::Angle,
                                 camcraft_job::limits::model::ROTATION,

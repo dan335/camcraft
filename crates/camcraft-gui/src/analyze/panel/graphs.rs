@@ -8,10 +8,10 @@ use eframe::egui;
 
 use super::{Frame, GUTTER, LEAST_PLOT, Other, PLOT, f32_of};
 use crate::analyze::series::{Column, Columns, Trace};
-use crate::help::topics::app;
-use crate::help::{Help, Topic};
-use crate::ui::theme;
-use crate::ui::widgets;
+use camcraft_ui::help::topics::app;
+use camcraft_ui::help::{Help, Topic};
+use camcraft_ui::theme;
+use camcraft_ui::widgets;
 use crate::view::scene::{OpPower, clock};
 use crate::view::shading::{ColorBy, DEPTHS};
 

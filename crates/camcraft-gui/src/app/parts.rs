@@ -12,9 +12,9 @@ use super::App;
 use super::prompts::Answer;
 use crate::document::{Level, ModelsFor};
 use crate::properties::size_text;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant};
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Size, Variant};
 use crate::worker::{DocId, Request, Task};
 
 /// Whether `path` names a STEP file, which may hold several bodies.

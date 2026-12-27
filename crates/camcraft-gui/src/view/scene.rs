@@ -33,7 +33,7 @@ use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole, PLUNGE_RATIO, Toolpa
 use camcraft_toolpath::path::walls::WallCount;
 use glam::{DVec3, Vec3};
 
-use crate::ui::tool_profile::tip_profile;
+use camcraft_ui::tool_profile::tip_profile;
 use crate::view::shading::{self, ShadeCounts};
 
 pub use cut::{Chipped, Contact, Cut, OpChips, OpPower, Powered};

@@ -14,13 +14,13 @@ use glam::DVec2;
 
 use super::OperationTab;
 use crate::document::{Document, Selection};
-use crate::help::topics::heights as ht;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::plane::PlaneKind;
-use crate::ui::theme;
-use crate::ui::widgets::{error, form, hint};
+use camcraft_ui::help::topics::heights as ht;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::plane::PlaneKind;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{error, form, hint};
 use crate::view::viewport::Plane;
 use crate::worker::DocId;
 

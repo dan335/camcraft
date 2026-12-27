@@ -11,7 +11,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use super::*;
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 
 /// No tools nor machines of the person's nor System ones.
 fn no_machines() -> Libraries<'static> {
@@ -296,15 +296,15 @@ const KEEP_NONE: &[(&str, &str)] = &[
     // A chip load, a feed per revolution, a surface speed: shown worked out
     // from a feed or a spindle speed, which keeps the formula.
     (
-        crate::ui::field::DERIVED,
+        camcraft_ui::field::DERIVED,
         "what it is worked out from keeps it",
     ),
 ];
 
 /// The number fields drawn on `h`'s panel as it stands: a few frames for
 /// it to settle, then one drawn.
-pub(super) fn drawn<S>(h: &mut Harness<'_, S>) -> Vec<crate::ui::typed::Field> {
-    use crate::ui::typed::FIELDS;
+pub(super) fn drawn<S>(h: &mut Harness<'_, S>) -> Vec<camcraft_ui::typed::Field> {
+    use camcraft_ui::typed::FIELDS;
     // A sheet's drawing spins while it waits on its arrangement: a few
     // frames, not as many as it takes to stop.
     h.run_steps(2);
@@ -544,7 +544,7 @@ fn a_variable_read_as_a_length_shows_its_unit() {
     let r = job.variable_readings();
     let shown = |name: &str| {
         let a = job.variable_values()[name].clone().unwrap();
-        crate::ui::formulas::variable_amount_text(job, r.get(name).copied(), a, Measure::Imperial)
+        camcraft_ui::formulas::variable_amount_text(job, r.get(name).copied(), a, Measure::Imperial)
     };
     assert_eq!(shown("depth"), "0.5 in", "as the tree shows it");
     assert_eq!(shown("copies"), "3");

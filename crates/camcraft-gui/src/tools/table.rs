@@ -3,8 +3,8 @@
 
 use eframe::egui;
 
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon};
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon};
 
 /// A table of tools, as the library lists them: rows that answer `sense`, the one
 /// selected on `--accent-subtle` as the folder selected is, rather than the heavier

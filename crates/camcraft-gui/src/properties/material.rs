@@ -13,12 +13,12 @@ use camcraft_job::quantity::Quantity;
 use camcraft_job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
 use eframe::egui;
 
-use crate::help::topics::stock as topics;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Icon, form, hint};
+use camcraft_ui::help::topics::stock as topics;
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Icon, form, hint};
 
 /// The density a density typed in starts at, kg/m³: a middling hardwood's,
 /// for the person to change.

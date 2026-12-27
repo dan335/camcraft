@@ -44,17 +44,17 @@ use camcraft_job::limits;
 use eframe::egui;
 
 use crate::document::{Document, Level, Selection, UnitRefused};
-use crate::help::topics::app;
+use camcraft_ui::help::topics::app;
 use crate::machines::Which;
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, form, hint};
 use camcraft_session::library::follow::Libraries;
 
 /// Something the panel asks the app to do.
@@ -296,7 +296,7 @@ pub fn show(
     }
     // Variables made from a field's menu, put in with the formula that
     // reads them: one step to undo.
-    for (name, variable) in crate::ui::field::formula::take_made(ui.ctx()) {
+    for (name, variable) in camcraft_ui::field::formula::take_made(ui.ctx()) {
         doc.job.variables.insert(name, variable);
     }
     Panel {
@@ -382,7 +382,7 @@ fn layout(ui: &mut egui::Ui, doc: &mut Document, m: Measure, name: &str) {
         .collect();
     let mut part = None;
     form(ui, "layout-part", |ui| {
-        widgets::row(ui, &crate::help::topics::model::ADD_PART, |ui| {
+        widgets::row(ui, &camcraft_ui::help::topics::model::ADD_PART, |ui| {
             let shown = if others.is_empty() {
                 "every model is in it"
             } else {
@@ -589,7 +589,7 @@ fn window_button_on(
     } else {
         about.to_string()
     });
-    crate::ui::typed::note_input(crate::ui::typed::Input::Window, r.id);
+    camcraft_ui::typed::note_input(camcraft_ui::typed::Input::Window, r.id);
     r.clicked()
 }
 
@@ -601,7 +601,7 @@ fn unit_row(ui: &mut egui::Ui, doc: &mut Document) {
     let refused_id = egui::Id::new(("unit refused", doc.id));
     let mut unit = doc.job.unit;
     form(ui, "job-unit", |ui| {
-        widgets::row(ui, &crate::help::topics::variables::JOB_UNIT, |ui| {
+        widgets::row(ui, &camcraft_ui::help::topics::variables::JOB_UNIT, |ui| {
             let units = [
                 (LengthUnit::Mm, "millimetres"),
                 (LengthUnit::Inch, "inches"),
@@ -826,7 +826,7 @@ mod tests {
     /// ask about names one of an operation's, so none is mistyped.
     #[test]
     fn every_operation_input_is_bound_to_a_setting() {
-        use crate::ui::form::ASKED;
+        use camcraft_ui::form::ASKED;
         use camcraft_job::{Finishing, Leads, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
@@ -988,7 +988,7 @@ mod tests {
                     drawn.insert((name.clone(), entry.path));
                     let shown = entry.shown().find(|s| {
                         s.label == row.label
-                            && crate::help::topics::named(s.help).is_some_and(|t| {
+                            && camcraft_ui::help::topics::named(s.help).is_some_and(|t| {
                                 (t.title.to_string(), t.text.to_string()) == row.topic
                             })
                     });
@@ -1047,7 +1047,7 @@ mod tests {
         // says what a value left out is worked out to, where a rule says.
         for e in entries::all() {
             if let (Some(rule), Some(first)) = (e.rule_words(), e.shown().next())
-                && !crate::help::topics::named(first.help).is_some_and(|t| t.text.contains(rule))
+                && !camcraft_ui::help::topics::named(first.help).is_some_and(|t| t.text.contains(rule))
             {
                 wrong.push(format!(
                     "`{}`'s help {} does not say what a value left out is, \"{rule}\": say it \
@@ -1056,7 +1056,7 @@ mod tests {
                 ));
             }
             for s in e.shown() {
-                match crate::help::topics::named(s.help) {
+                match camcraft_ui::help::topics::named(s.help) {
                     Some(t) if t.title == s.label => {}
                     Some(t) => wrong.push(format!(
                         "`{}` is shown as \"{}\" and its help {} is titled '{}': a topic's title \
@@ -1082,9 +1082,9 @@ mod tests {
         String,
         camcraft_job::Operation,
         usize,
-        Vec<crate::ui::form::Row>,
+        Vec<camcraft_ui::form::Row>,
     )> {
-        use crate::ui::form::ROWS;
+        use camcraft_ui::form::ROWS;
         use camcraft_job::{Finishing, Leads, StrategySpec, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
@@ -1189,7 +1189,7 @@ mod tests {
 
     /// The settings the asked forms named, that name none.
     fn no_such_settings() -> Vec<String> {
-        crate::ui::form::ASKED.with(|a| {
+        camcraft_ui::form::ASKED.with(|a| {
             a.borrow()
                 .iter()
                 .filter(|(.., names)| !names)
@@ -1204,7 +1204,7 @@ mod tests {
     /// setting they ask about names one.
     #[test]
     fn every_other_input_is_bound_to_a_setting() {
-        use crate::ui::form::ASKED;
+        use camcraft_ui::form::ASKED;
         use camcraft_job::{FixedBox, Preset, StockSpec, ToolKind, ToolSpec};
         let (doc, setup) = crate::document::with_plate();
         let mut fonts = false;

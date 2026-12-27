@@ -22,13 +22,13 @@ use eframe::egui;
 
 use super::renamed;
 use crate::document::{Asking, Document, Selection, variable_text};
-use crate::help::Help;
-use crate::help::topics::variables as topics;
-use crate::ui::field::{self, formula, formula::Live, formula::Reads};
-use crate::ui::formulas::{variable_amount_text, variable_reads};
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant};
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::variables as topics;
+use camcraft_ui::field::{self, formula, formula::Live, formula::Reads};
+use camcraft_ui::formulas::{variable_amount_text, variable_reads};
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant};
 
 /// The least and most a name's field is wide: as wide as the longest name,
 /// between these.

@@ -1,4 +1,4 @@
-//! What waits on the edit under way ([`crate::ui::field::pending`]): saving,
+//! What waits on the edit under way ([`camcraft_ui::field::pending`]): saving,
 //! closing, generating, undoing, another job or another thing chosen. Asked
 //! for before the panels are drawn, as a shortcut, the menu, the job tabs and
 //! the tree are, each is done once the panels are, in the same frame: the
@@ -8,7 +8,7 @@ use eframe::egui;
 
 use super::App;
 use crate::document::Level;
-use crate::ui::field::pending;
+use camcraft_ui::field::pending;
 
 /// Something waiting on what is typed being taken.
 pub(super) type After = Box<dyn FnOnce(&mut App, &egui::Context)>;

@@ -25,7 +25,7 @@ pub enum Asking {
 /// What `text`, typed as a variable's number or formula, is: a number where it
 /// is one or plain arithmetic, a formula otherwise.
 pub fn variable_of(text: &str) -> Variable {
-    crate::ui::field::formula::variable_of(text)
+    camcraft_ui::field::formula::variable_of(text)
 }
 
 /// A variable's number or formula as it is typed.

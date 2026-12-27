@@ -11,7 +11,7 @@ use super::content::{Content, Outline, OutlineKind, Plane};
 use super::gpu::Gpu;
 use super::lines::{line_instances, outline_instances, zero_mark_of};
 use super::v3;
-use crate::ui::plane::PlaneKind;
+use camcraft_ui::plane::PlaneKind;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]

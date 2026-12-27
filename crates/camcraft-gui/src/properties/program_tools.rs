@@ -15,11 +15,11 @@ use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use crate::document::{Loaded, ProgramTool};
-use crate::help::Help as _;
-use crate::help::topics::output as topics;
-use crate::ui::field;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Level, Size, Variant, hint};
+use camcraft_ui::help::Help as _;
+use camcraft_ui::help::topics::output as topics;
+use camcraft_ui::field;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Level, Size, Variant, hint};
 
 /// What Replace does, on its hover: in an NC program's Tools list and on an
 /// operation's Tool tab.

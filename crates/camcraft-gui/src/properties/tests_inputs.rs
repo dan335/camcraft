@@ -11,7 +11,7 @@ use super::tests_formulas::{every_panel, owners_job, panel};
 use super::tests_ranges::{full_tool, taper};
 use super::*;
 use crate::document::NewFixture;
-use crate::ui::typed::{FIELDS, INPUTS, Input};
+use camcraft_ui::typed::{FIELDS, INPUTS, Input};
 
 /// Whether `n` takes a value: a number, text, a list that drops, a box, a
 /// radio button, a slider, or a button that stays down where chosen.

@@ -5,7 +5,7 @@ use camcraft_session::library::Library;
 use camcraft_session::library::machines::MachineLibrary;
 
 use super::*;
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 
 /// A folder of the test's own, empty: a run before this one may have had the
 /// same process id, and left its own behind.

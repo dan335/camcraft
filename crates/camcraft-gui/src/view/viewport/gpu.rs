@@ -16,8 +16,8 @@ use super::lines::{
 use super::stock_gpu::{self, StockGpu};
 use super::upload::{HighlightGpu, Uploaded, Vertex};
 use super::{FrameInput, v3};
-use crate::ui::plane::PlaneKind;
-use crate::ui::theme;
+use camcraft_ui::plane::PlaneKind;
+use camcraft_ui::theme;
 use crate::view::part_ao::PartAo;
 
 /// Offscreen colour format: what egui expects of a native texture.

@@ -8,12 +8,12 @@ use super::TableRow;
 use crate::analyze::compare::{self, Kept};
 use crate::analyze::summary::Summary;
 use crate::document::SetupState;
-use crate::help::Help;
-use crate::help::topics::app;
-use crate::ui::field::choice;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant};
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app;
+use camcraft_ui::field::choice;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Size, Variant};
 use crate::view::scene::Scene;
 
 /// The figures of `first` and `second` as text, a row each that applies to

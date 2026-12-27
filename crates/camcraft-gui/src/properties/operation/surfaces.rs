@@ -10,14 +10,14 @@ use camcraft_job::{FeatureRef, Operation, SurfaceAction, SurfaceGroup, Surfaces}
 use eframe::egui;
 
 use super::geometry::{Swatch, each_alone, legend, pick_list, select_button};
-use crate::help::topics::geometry as geo;
+use camcraft_ui::help::topics::geometry as geo;
 use crate::picking::slots::{PickList, Slot};
 use crate::properties::{PropAction, ViewPicks};
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant, form, hint};
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, form, hint};
 
 /// A group as Add group starts it, doing `action` to `faces`, with no offsets
 /// of its own.

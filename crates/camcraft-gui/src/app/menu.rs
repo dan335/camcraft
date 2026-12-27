@@ -6,7 +6,7 @@ use eframe::egui;
 use super::App;
 use crate::document::Document;
 use crate::file_dialog::FileRequest;
-use crate::ui::widgets;
+use camcraft_ui::widgets;
 use crate::worker::DocId;
 
 impl App {
@@ -156,7 +156,7 @@ fn job_tabs(
         if doc.dirty() {
             title.push_str(" •");
         }
-        let r = widgets::lit_button(ui, i == active, &title, crate::ui::theme::TEXT_BASE, None);
+        let r = widgets::lit_button(ui, i == active, &title, camcraft_ui::theme::TEXT_BASE, None);
         let r = match &doc.path {
             Some(p) => r.on_hover_text(p.display().to_string()),
             None => r.on_hover_text("not saved yet"),

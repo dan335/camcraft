@@ -22,14 +22,14 @@ use super::parts::{Names, all_model_bounds, model_sizes, names, size_text, used_
 use super::sheet::{self, on_other_sheets};
 use super::{ViewPicks, header};
 use crate::document::{Document, Level, Selection};
-use crate::help::Help;
-use crate::help::topics::stock as topics;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Size, Variant, form, hint};
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::stock as topics;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Size, Variant, form, hint};
 
 /// How tall the drawing is, as the tool's.
 const PICTURE: f32 = 180.0;
@@ -78,7 +78,7 @@ pub(super) fn stock(
     let fit = all_model_bounds(doc, layout);
     let seatable = seatable(l, name);
     // Each of its parts' formulas, for a sheet's rows.
-    let part_formulas: Vec<(String, crate::ui::formulas::Formulas)> = l
+    let part_formulas: Vec<(String, camcraft_ui::formulas::Formulas)> = l
         .sheet_parts_at(name)
         .map(|(index, p)| {
             let of = ExpressionOf::Part {
@@ -88,7 +88,7 @@ pub(super) fn stock(
             };
             (
                 p.model.clone(),
-                crate::ui::formulas::of(&doc.job, doc.faults_of(&of), p, None, m),
+                camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), p, None, m),
             )
         })
         .collect();
@@ -149,7 +149,7 @@ pub(super) fn stock(
         .job
         .layout(layout)
         .and_then(|l| l.stocks.get(i))
-        .map(|s| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
+        .map(|s| camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
     let Layout { parts, stocks, .. } = doc.job.layout_mut(layout)?;
     let stock = stocks.get_mut(i)?;
     let (spec, kept) = (&mut stock.spec, &mut stock.expressions);

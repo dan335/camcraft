@@ -21,8 +21,8 @@ use camcraft_session::SessionError;
 use eframe::egui;
 
 use super::start;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant};
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant};
 
 /// Why a job could not be opened, as far as what to do about it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

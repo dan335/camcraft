@@ -74,11 +74,11 @@ use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{For, Numbers, Outcome, Over, Picked, ToolPicker};
 use crate::tools::replace::{self, ReplaceTool};
-use crate::ui::field::pending;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::themes::Follower;
-use crate::ui::widgets;
+use camcraft_ui::field::pending;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::themes::Follower;
+use camcraft_ui::widgets;
 use crate::view::viewport::{Content, Viewport};
 use crate::worker::{DocId, Reply, Request, Task, Worker};
 
@@ -228,7 +228,7 @@ impl App {
         // Everything the shared folder holds, from it where one is chosen.
         let mut said = Vec::new();
         let shared = Shared::start(&mut settings, &mut said);
-        crate::ui::themes::keep_in(shared.themes());
+        camcraft_ui::themes::keep_in(shared.themes());
         let mut themes = Follower::default();
         themes.show(&cc.egui_ctx, &settings.theme);
         let recent: Vec<PathBuf> = cc
@@ -1249,7 +1249,7 @@ impl App {
         if !editing {
             said.extend(self.shared.write_preferences(&mut self.settings));
         }
-        crate::ui::themes::keep_in(self.shared.themes());
+        camcraft_ui::themes::keep_in(self.shared.themes());
         self.say(said);
     }
 
@@ -1271,7 +1271,7 @@ impl App {
         let Some(path) = doc.path.clone() else {
             return;
         };
-        if let Err(e) = crate::ui::file_manager::show(&path) {
+        if let Err(e) = camcraft_ui::file_manager::show(&path) {
             doc.note(
                 Level::Error,
                 format!("the job's file could not be shown in its folder: {e}"),
@@ -1287,7 +1287,7 @@ impl App {
             return;
         };
         let file = camcraft_session::files::fs::resolve(&doc.dir(), &model.path);
-        if let Err(e) = crate::ui::file_manager::show(&file) {
+        if let Err(e) = camcraft_ui::file_manager::show(&file) {
             doc.note(
                 Level::Error,
                 format!("'{name}' could not be shown in its folder: {e}"),
@@ -1723,7 +1723,7 @@ impl App {
             ctx.request_repaint();
         }
         // Whatever the keyboard has, ringed alike: a field, a button, a box.
-        crate::ui::field::paint_focus_ring(ctx);
+        camcraft_ui::field::paint_focus_ring(ctx);
 
         if ctx.input(|i| i.viewport().close_requested()) && self.docs.iter().any(Document::dirty) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
@@ -1801,7 +1801,7 @@ impl eframe::App for App {
         self.bring_focus(&ctx);
         let m = self.measure();
         self.picking.refresh(self.docs.get(self.active), m);
-        crate::ui::field::show::set_input(&ctx, self.settings.input());
+        camcraft_ui::field::show::set_input(&ctx, self.settings.input());
         // The libraries belong to no job: they show the unit new jobs start in.
         self.tools.measure = self.settings.measure;
         // What the library works presets out for: read only while it is open,

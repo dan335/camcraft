@@ -6,7 +6,7 @@ use camcraft_geom::topology::{
 };
 use camcraft_job::{Along, Snap};
 
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 
 /// Where the stock's corner, edge middle or face centre is, in words: "top,
 /// front-left corner", "the middle of the top's front edge", "the centre of the

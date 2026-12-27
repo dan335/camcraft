@@ -13,7 +13,7 @@ use egui_kittest::kittest::Queryable as _;
 use super::*;
 use crate::document::{Document, Selection, load_all, with_plate};
 use crate::picking::Picking;
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 
 /// No tools nor machines: these tests are not about them.
 fn no_machines() -> Libraries<'static> {
@@ -49,7 +49,7 @@ fn panel(doc: Document) -> Harness<'static, (Document, Picking)> {
         .build_ui_state(
             move |ui, (doc, picking): &mut (Document, Picking)| {
                 if !fonts {
-                    crate::ui::theme::apply(ui.ctx());
+                    camcraft_ui::theme::apply(ui.ctx());
                     fonts = true;
                     return;
                 }

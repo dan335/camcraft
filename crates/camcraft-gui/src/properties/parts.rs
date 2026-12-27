@@ -15,16 +15,16 @@ use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
 use crate::document::{Document, ModelMeasures, ModelSlot, Selection, is_stl};
-use crate::help::topics::model as topics;
-use crate::help::{Help, Topic};
+use camcraft_ui::help::topics::model as topics;
+use camcraft_ui::help::{Help, Topic};
 use crate::picking::slots::Slot;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, error, form, hint, list_row_background};
 
 /// A list of names included from a larger one: a card with each included name
 /// and a way to take it out, and in its header a way to add more.
@@ -292,7 +292,7 @@ pub(super) fn model(
         .job
         .models
         .get(i)
-        .map(|def| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), def, None, m));
+        .map(|def| camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), def, None, m));
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
         // Its own as it is, a box's size having no default to differ from,
         // but read as drawn: its rotation, scale and origin differ from that.
@@ -932,7 +932,7 @@ pub(super) fn part(
         .job
         .layout(layout)
         .and_then(|l| l.parts.get(i))
-        .map(|p| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), p, None, m));
+        .map(|p| camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), p, None, m));
     let sheet_turns = doc
         .job
         .layout(layout)
@@ -1078,7 +1078,7 @@ fn on_sheet(
     m: Measure,
     p: &mut LayoutPart,
     (sheet, turns): (&str, Option<camcraft_job::Rotation>),
-    formulas: crate::ui::formulas::Formulas,
+    formulas: camcraft_ui::formulas::Formulas,
 ) {
     ui.label(widgets::section_label(&format!("On sheet {sheet}")));
     ui.add_space(theme::SPACE_2);
@@ -1089,7 +1089,7 @@ fn on_sheet(
     };
     let mut d = Form::of(&*p, &def).formulas(formulas);
     form(ui, "on-sheet", |ui| {
-        d.row(ui, &crate::help::topics::stock::COPIES, "copies", |ui| {
+        d.row(ui, &camcraft_ui::help::topics::stock::COPIES, "copies", |ui| {
             let unit = if p.copies == 1 { "copy" } else { "copies" };
             ui.add(
                 m.field(&mut p.copies, Quantity::Count)
@@ -1097,13 +1097,13 @@ fn on_sheet(
                     .unit(unit),
             );
         });
-        d.row(ui, &crate::help::topics::stock::GRAIN, "turns", |ui| {
+        d.row(ui, &camcraft_ui::help::topics::stock::GRAIN, "turns", |ui| {
             super::sheet::turns_choice(ui, "part-turns", &mut p.turns, turns);
         });
         if let Some(camcraft_job::Rotation::Step(step)) = &mut p.turns {
             d.row(
                 ui,
-                &crate::help::topics::stock::GRAIN_STEP,
+                &camcraft_ui::help::topics::stock::GRAIN_STEP,
                 "turns.step",
                 |ui| {
                     ui.add(super::sheet::step_field(m, step));
@@ -1127,7 +1127,7 @@ fn repeat(
     ui: &mut egui::Ui,
     (m, unit): (Measure, LengthUnit),
     p: &mut LayoutPart,
-    formulas: crate::ui::formulas::Formulas,
+    formulas: camcraft_ui::formulas::Formulas,
 ) {
     use camcraft_job::{limits, starting};
     ui.label(widgets::section_label("Repeat"));
@@ -1183,7 +1183,7 @@ fn transform(
     m: Measure,
     (name, sheet): ((&str, &str), Option<&str>),
     (t, kept): (&mut Transform, &mut BTreeMap<String, String>),
-    formulas: crate::ui::formulas::Formulas,
+    formulas: camcraft_ui::formulas::Formulas,
 ) {
     ui.horizontal(|ui| {
         ui.label(widgets::section_label("Transform"));

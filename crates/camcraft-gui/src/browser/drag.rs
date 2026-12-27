@@ -14,7 +14,7 @@ use eframe::egui;
 
 use super::Edit;
 use crate::document::{Carry, Document};
-use crate::ui::{theme, widgets};
+use camcraft_ui::{theme, widgets};
 
 /// What is carried.
 #[derive(Debug, Clone, PartialEq, Eq)]

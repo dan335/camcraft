@@ -32,7 +32,7 @@ fn tools_tab(name: &str, numbers: &[u32]) -> Harness<'static, MachineManager> {
         .build_ui_state(
             move |ui, m: &mut MachineManager| {
                 if !fonts {
-                    crate::ui::theme::apply(ui.ctx());
+                    camcraft_ui::theme::apply(ui.ctx());
                     fonts = true;
                     return;
                 }

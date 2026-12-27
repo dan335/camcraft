@@ -1,6 +1,6 @@
 use super::*;
 use crate::picking::describe::{describe_box_point, describe_circle};
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 use crate::view::camera::Camera;
 use camcraft_engine::setup::{Bodies, prepare};
 use camcraft_geom::synthetic;

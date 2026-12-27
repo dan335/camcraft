@@ -13,7 +13,7 @@ use eframe::egui;
 use super::App;
 use super::prompts::{Answer, Prompt, answer};
 use crate::document::{Level, Status};
-use crate::ui::widgets::{self, Variant};
+use camcraft_ui::widgets::{self, Variant};
 use crate::worker::{DocId, Request, Task};
 
 impl App {

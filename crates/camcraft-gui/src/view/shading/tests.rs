@@ -191,8 +191,8 @@ fn classes_are_named_packed_and_counted() {
 /// stand off its background.
 #[test]
 fn every_class_has_its_own_colour_in_every_palette() {
-    let light = crate::ui::desktop::palette_of(
-        crate::ui::themes::BUNDLED
+    let light = camcraft_ui::desktop::palette_of(
+        camcraft_ui::themes::BUNDLED
             .iter()
             .find(|(n, _)| *n == "white")
             .unwrap()

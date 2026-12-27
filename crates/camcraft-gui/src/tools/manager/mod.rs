@@ -44,10 +44,10 @@ use eframe::egui;
 use crate::machines::tool_table::loaded_on;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{WorkFor, tool_fields};
-use crate::ui::field;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Level, Size, Variant};
+use camcraft_ui::field;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Level, Size, Variant};
 
 use crate::undo::Edited;
 use rows::Sort;
@@ -360,7 +360,7 @@ impl ToolManager {
         // A field writes only what is taken from it, on Enter or on leaving
         // it, or at the end of a drag: each frame's edits, once nothing is
         // dragged, are one step to undo, and saved.
-        if crate::ui::field::pending::settled(ui.ctx()) {
+        if camcraft_ui::field::pending::settled(ui.ctx()) {
             self.library.checkpoint();
             self.save_library();
         }

@@ -20,10 +20,10 @@ use eframe::egui;
 
 use crate::document::progress::{Bar, Doing, Part, overall};
 use crate::document::{OpWork, Status};
-use crate::help::Help as _;
-use crate::help::topics::app;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant};
+use camcraft_ui::help::Help as _;
+use camcraft_ui::help::topics::app;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Size, Variant};
 
 /// How long generating goes on before the strip appears.
 pub const APPEAR: Duration = Duration::from_millis(500);

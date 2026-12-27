@@ -9,13 +9,13 @@ use camcraft_job::{
 
 use super::{left_out, said};
 
-use crate::ui::field::choice;
-use crate::ui::form::Form;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
 use eframe::egui;
 
-use crate::help::topics::linking as link;
-use crate::ui::measure::Measure;
-use crate::ui::widgets::{self, form};
+use camcraft_ui::help::topics::linking as link;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::widgets::{self, form};
 
 /// How the operation moves between cuts. A value left out is the strategy's own,
 /// and says what that comes to for the tool chosen, `diameter` across, as

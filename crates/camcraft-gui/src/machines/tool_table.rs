@@ -15,13 +15,13 @@ use camcraft_job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::{Folder, folder_label};
 use eframe::egui;
 
-use crate::help::Help as _;
-use crate::help::topics::machine as topics;
+use camcraft_ui::help::Help as _;
+use camcraft_ui::help::topics::machine as topics;
 use crate::tools::drawing::kind_name;
-use crate::ui::field;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant, hint};
+use camcraft_ui::field;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, hint};
 
 /// A machine's tool table: the cutter held under each number.
 type Table = BTreeMap<u32, TableTool>;

@@ -777,7 +777,7 @@ fn picking_waits_while_a_part_is_drawn_moved() {
     let frame = |doc: &mut Document, picking: &mut Picking| {
         doc.keep_stand_ins();
         doc.refresh_ready(&setup);
-        picking.refresh(Some(doc), crate::ui::measure::Measure::Metric);
+        picking.refresh(Some(doc), camcraft_ui::measure::Measure::Metric);
         picking.waiting(doc.id)
     };
     assert!(!frame(&mut doc, &mut picking), "placed: picked from");

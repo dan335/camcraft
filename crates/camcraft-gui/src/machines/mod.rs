@@ -43,13 +43,13 @@ use camcraft_session::library::machines::{
 use camcraft_session::library::shared::Kept;
 use eframe::egui;
 
-use crate::help::Help;
-use crate::help::topics::machine as topics;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::machine as topics;
 use crate::tools::manager::short_path;
-use crate::ui::field;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Level, Size, Variant, list_row_background};
+use camcraft_ui::field;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Level, Size, Variant, list_row_background};
 use crate::undo::Edited;
 
 use editor::machine_fields;
@@ -299,7 +299,7 @@ impl MachineManager {
     /// and closes it. `tools` is the tool library machines' tool tables are
     /// filled from, none where it could not be read.
     pub fn show(&mut self, ctx: &egui::Context, area: egui::Rect, tools: Option<&Folder>) {
-        crate::ui::typed::without_formulas(
+        camcraft_ui::typed::without_formulas(
             "a machine is in the library, which has no variables",
             || self.show_window(ctx, area, tools),
         );
@@ -370,7 +370,7 @@ impl MachineManager {
         // A field writes only what is taken from it, on Enter or on leaving
         // it, or at the end of a drag: each frame's edits, once nothing is
         // dragged, are one step to undo, and saved.
-        if crate::ui::field::pending::settled(ui.ctx()) {
+        if camcraft_ui::field::pending::settled(ui.ctx()) {
             self.library.checkpoint();
             self.save_library();
         }

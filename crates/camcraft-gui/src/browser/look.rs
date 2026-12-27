@@ -19,8 +19,8 @@ use camcraft_job::StrategySpec;
 use eframe::egui;
 
 use crate::progress::ROW_BAR;
-use crate::ui::theme::{self, Tint};
-use crate::ui::widgets::{self, Icon};
+use camcraft_ui::theme::{self, Tint};
+use camcraft_ui::widgets::{self, Icon};
 
 /// The height of a thing's row, of a layout's group's, of a section's
 /// heading and of the title, in points.

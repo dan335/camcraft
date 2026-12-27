@@ -25,9 +25,9 @@ use eframe::egui;
 use glam::DVec3;
 
 use crate::document::{SetupState, next_key};
-use crate::ui::field;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon};
+use camcraft_ui::field;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon};
 use crate::view::scene::{Playhead, Scene};
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
 

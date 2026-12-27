@@ -28,7 +28,7 @@ use glam::DVec3;
 
 use crate::document::{Look, Selection, SetupState, Shown, paths_fit, playing_back};
 use crate::from_run::live::{Goal, LiveStock};
-use crate::ui::theme;
+use camcraft_ui::theme;
 use crate::view::scene::{Playhead, Scene, Steep};
 use crate::view::viewport::{Content, Marker, NO_MODEL, PointerEvent, StockRef, StockShow, View};
 

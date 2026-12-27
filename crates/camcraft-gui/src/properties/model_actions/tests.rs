@@ -12,8 +12,8 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use crate::document::{Document, Selection};
 use crate::picking::slots::Slot;
 use crate::properties::{PropAction, ViewPicks, show};
-use crate::ui::measure::Measure;
-use crate::ui::theme;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
 use camcraft_session::library::follow::Libraries;
 
 /// No tools nor machines: these tests are not about them.

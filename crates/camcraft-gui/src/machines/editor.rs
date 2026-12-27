@@ -14,16 +14,16 @@ use camcraft_job::{Coolant, Machine, MachineFault, ToolKind, ToolSpec};
 use camcraft_session::library::Folder;
 use eframe::egui;
 
-use crate::help::Help;
-use crate::help::topics::machine as topics;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::machine as topics;
 use crate::machines::tool_table;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::segments;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 
 /// The tabs, in order.
 const GENERAL: usize = 0;
@@ -613,7 +613,7 @@ fn motion_figure(
     let ((), asked) = field::may_leave_out(ui, |ui| add(ui, v));
     let cleared = first && {
         let r = widgets::aside_icon_button(ui, Icon::X, CLEAR_MOTION);
-        crate::ui::typed::note_input(crate::ui::typed::Input::LeftOut, r.id);
+        camcraft_ui::typed::note_input(camcraft_ui::typed::Input::LeftOut, r.id);
         r.clicked()
     };
     asked || cleared

@@ -8,16 +8,16 @@ use camcraft_job::{Along, BoxOf, Job, Origin, PinRole, Setup};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks};
-use crate::help::Help;
-use crate::help::topics::setup as topics;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::setup as topics;
 use crate::picking::describe::describe_box_point;
 use crate::picking::slots::Slot;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Icon, Size, Variant, error, form, hint};
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Icon, Size, Variant, error, form, hint};
 
 /// What the work zero is measured from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,7 +306,7 @@ fn on_row(ui: &mut egui::Ui, d: &mut Form<Setup>, origin: &mut Origin) {
 pub(super) fn box_grid(
     ui: &mut egui::Ui,
     chosen: Option<(Along, Along)>,
-    topic: &crate::help::Topic,
+    topic: &camcraft_ui::help::Topic,
 ) -> Option<(Along, Along)> {
     const SIDE: f32 = 104.0;
     const INSET: f32 = 16.0;

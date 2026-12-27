@@ -19,13 +19,13 @@
 use eframe::egui;
 
 use crate::document::{SetupState, SetupView, playing_back};
-use crate::help::Help;
-use crate::help::topics::app;
+use camcraft_ui::help::Help;
+use camcraft_ui::help::topics::app;
 use crate::playback::{look, thousands};
 use crate::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
-use crate::ui::field::choice;
-use crate::ui::theme;
-use crate::ui::widgets::{self, hint_text, section_label};
+use camcraft_ui::field::choice;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, hint_text, section_label};
 use crate::view::roles;
 use crate::view::scene::Scene;
 use crate::view::shading::ColorBy;

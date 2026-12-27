@@ -1,0 +1,588 @@
+//! Millimetres or inches, for what the app shows.
+//!
+//! The engine, job files and programs are all in millimetres, and stay so. This is
+//! only how a length, feed or volume is written on screen, and read back from a
+//! field. A value is converted when shown, and written back only when the person
+//! changes it, so looking at a job in inches never rounds what is in it.
+
+use camcraft_job::entries::{Entry, Range};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::say::thousands;
+use camcraft_job::{Leave, LengthUnit, StockToLeave};
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+
+use crate::field;
+
+/// How lengths are shown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Measure {
+    /// Millimetres, mm/min and cm³.
+    #[default]
+    Metric,
+    /// Inches, in/min and in³.
+    Imperial,
+}
+
+impl Measure {
+    /// Both, in the order a chooser lists them.
+    pub const ALL: [Self; 2] = [Self::Metric, Self::Imperial];
+
+    /// What shows lengths in `unit`: a job's.
+    pub fn of(unit: LengthUnit) -> Self {
+        match unit {
+            LengthUnit::Mm => Self::Metric,
+            LengthUnit::Inch => Self::Imperial,
+        }
+    }
+
+    /// The length unit it shows: what a new job's formulas read a bare number
+    /// in.
+    pub fn length_unit(self) -> LengthUnit {
+        match self {
+            Self::Metric => LengthUnit::Mm,
+            Self::Imperial => LengthUnit::Inch,
+        }
+    }
+
+    /// What a person calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Metric => "millimetres",
+            Self::Imperial => "inches",
+        }
+    }
+
+    /// The length unit's symbol.
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Metric => "mm",
+            Self::Imperial => "in",
+        }
+    }
+
+    /// The feed unit's symbol.
+    pub fn feed_unit(self) -> &'static str {
+        match self {
+            Self::Metric => "mm/min",
+            Self::Imperial => "in/min",
+        }
+    }
+
+    /// Millimetres per shown unit.
+    fn scale(self) -> f64 {
+        self.length_unit().millimetres()
+    }
+
+    /// `mm` in the shown unit.
+    pub fn show(self, mm: f64) -> f64 {
+        mm / self.scale()
+    }
+
+    /// Decimals for a length that would take `metric` in millimetres. An inch is
+    /// 25.4 mm, so two more keep about the same resolution.
+    pub fn decimals(self, metric: usize) -> usize {
+        match self {
+            Self::Metric => metric,
+            Self::Imperial => metric + 2,
+        }
+    }
+
+    /// A length, without its unit: for lists of coordinates. To
+    /// `metric_decimals` places in millimetres and two more in inches at
+    /// most, the zeros after the last that counts left off.
+    pub fn number(self, mm: f64, metric_decimals: usize) -> String {
+        field::show::at_rest(self.show(mm), self.decimals(metric_decimals))
+    }
+
+    /// A length with its unit, as `12.35 mm` or `0.4862 in`.
+    pub fn length(self, mm: f64, metric_decimals: usize) -> String {
+        format!("{} {}", self.number(mm, metric_decimals), self.unit())
+    }
+
+    /// A volume, from cubic millimetres: a small one in cubic millimetres,
+    /// else in cubic centimetres; or in cubic inches, to more places when
+    /// small.
+    pub fn volume(self, mm3: f64) -> String {
+        /// Cubic millimetres in a cubic inch.
+        const MM3_PER_IN3: f64 = 16_387.064;
+        match self {
+            Self::Metric if mm3 < 1000.0 => format!("{mm3:.0} mm³"),
+            Self::Metric => format!("{:.1} cm³", mm3 / 1000.0),
+            Self::Imperial if mm3 < 0.1 * MM3_PER_IN3 => {
+                format!("{:.4} in³", mm3 / MM3_PER_IN3)
+            }
+            Self::Imperial => format!("{:.2} in³", mm3 / MM3_PER_IN3),
+        }
+    }
+
+    /// A length with its unit and no trailing zeros, for values a person typed,
+    /// such as a tolerance: `0.01 mm`, `0.0003937 in`. Millimetres keep up to four
+    /// decimals; inches, which seldom come out round, four significant figures.
+    pub fn length_trimmed(self, mm: f64) -> String {
+        let shown = self.show(mm);
+        let decimals = match self {
+            Self::Metric => 4,
+            Self::Imperial => {
+                // A small whole number of decimals; the float is a log of a length.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let places = (3.0 - shown.abs().log10().floor()).clamp(0.0, 8.0) as usize;
+                places
+            }
+        };
+        let text = format!("{shown:.decimals$}");
+        let text = if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.')
+        } else {
+            &text
+        };
+        format!("{text} {}", self.unit())
+    }
+
+    /// A feed's number, without its unit, as a program's `F` word would read.
+    pub fn feed_number(self, mm_per_min: f64) -> String {
+        match self {
+            Self::Metric => format!("{mm_per_min:.0}"),
+            Self::Imperial => format!("{:.1}", self.show(mm_per_min)),
+        }
+    }
+
+    /// A speed's number, without its unit, as a readout says it: whole
+    /// millimetres a minute in thousands, `5,842`, or inches to a tenth.
+    pub fn speed_number(self, mm_per_min: f64) -> String {
+        match self {
+            Self::Metric => {
+                // A feed: whole, positive and far inside a u64.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let whole = mm_per_min.max(0.0).round() as u64;
+                thousands(whole)
+            }
+            Self::Imperial => format!("{:.1}", self.show(mm_per_min)),
+        }
+    }
+
+    /// A rate of removal, from cubic millimetres a minute: `12.3 cm³/min` or
+    /// `0.75 in³/min`.
+    pub fn removal(self, mm3_per_min: f64) -> String {
+        match self {
+            Self::Metric => format!("{:.1} cm³/min", mm3_per_min / 1000.0),
+            Self::Imperial => format!("{:.2} in³/min", mm3_per_min / self.scale().powi(3)),
+        }
+    }
+
+    /// An area, from square millimetres.
+    pub fn area(self, mm2: f64) -> String {
+        match self {
+            Self::Metric => format!("{mm2:.1} mm²"),
+            Self::Imperial => format!("{:.3} in²", mm2 / self.scale().powi(2)),
+        }
+    }
+
+    /// The acceleration unit's symbol.
+    pub fn acceleration_unit(self) -> &'static str {
+        match self {
+            Self::Metric => "mm/s²",
+            Self::Imperial => "in/s²",
+        }
+    }
+
+    /// A field for a `q`, `kept` as the job file keeps it, shown in this
+    /// unit as [`field::show::way`] has `q`: its unit, its step and its
+    /// places, the same for every field of it. What is typed is read in this
+    /// unit, a unit of its kind typed after it taken too, and only a change
+    /// is written back ([`field`]), so showing a value never rounds it. Its
+    /// range is its setting's, the job's: [`field::Number::within`].
+    pub fn field<N: egui::emath::Numeric>(self, kept: &mut N, q: Quantity) -> field::Number<'_> {
+        field::number(kept).quantity(q, self.length_unit())
+    }
+
+    /// A field for the operation's setting `entry` declares, `kept` its
+    /// value: what it measures, as [`Measure::field`] shows it, and the
+    /// range a job holds it to.
+    pub fn entry<'a, N: egui::emath::Numeric>(
+        self,
+        kept: &'a mut N,
+        entry: &Entry,
+    ) -> field::Number<'a> {
+        let number = self.field(kept, entry.quantity().unwrap_or(Quantity::Count));
+        match entry.range() {
+            Some(range) => number.within(range),
+            None => number,
+        }
+    }
+
+    /// Fields for stock to leave, `stock` the setting at `at`, radial
+    /// (wall) and axial (floor), as much of it as `leave` says is used, each held to `range` and above what
+    /// the job's check holds it to for the tool, `least`: beside, more than
+    /// minus its radius; down, no lower than minus its corner. A value
+    /// already lower, as a tool changed for a larger can leave, is shown
+    /// marked and kept until it is typed over. The floor follows the wall
+    /// while the two are the same, until the floor is given its own.
+    pub fn stock_to_leave_fields(
+        self,
+        ui: &mut egui::Ui,
+        (at, stock): (&str, &mut StockToLeave),
+        (leave, range): (Leave, Range),
+        least: StockToLeave,
+    ) {
+        let before = *stock;
+        if leave == Leave::Both {
+            let wall = self
+                .field(&mut stock.radial, Quantity::Length)
+                .within(range);
+            let wall = beyond(wall, least.radial, true).prefix("wall");
+            ui.add(wall.setting(format!("{at}.radial")));
+        }
+        if leave != Leave::None {
+            let floor = self.field(&mut stock.axial, Quantity::Length).within(range);
+            let floor = beyond(floor, least.axial, false).prefix("floor");
+            ui.add(floor.setting(format!("{at}.axial")));
+        }
+        follow_radial(stock, before);
+    }
+}
+
+/// `field` held above `least` too, where that is a number: past it where
+/// `open`, from it where not.
+fn beyond(field: field::Number<'_>, least: f64, open: bool) -> field::Number<'_> {
+    match (least.is_finite(), open) {
+        (false, _) => field,
+        (true, true) => field.more_than(least),
+        (true, false) => field.at_least(least),
+    }
+}
+
+/// Move the floor's stock to leave with the wall's, when the wall's changed from
+/// `before` and the floor's was the same as it: axial follows radial
+/// until given its own.
+pub fn follow_radial(stock: &mut StockToLeave, before: StockToLeave) {
+    // Exactly the same: a value typed, not one worked out.
+    let same = |a: f64, b: f64| a.to_bits() == b.to_bits();
+    if !same(stock.radial, before.radial)
+        && same(before.axial, before.radial)
+        && same(stock.axial, before.axial)
+    {
+        stock.axial = stock.radial;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn the_floor_follows_the_wall_until_given_its_own() {
+        let even = StockToLeave {
+            radial: 0.5,
+            axial: 0.5,
+        };
+        let mut s = StockToLeave {
+            radial: 0.3,
+            ..even
+        };
+        follow_radial(&mut s, even);
+        assert_eq!(s.axial, 0.3);
+        let apart = StockToLeave {
+            radial: 0.5,
+            axial: 0.2,
+        };
+        let mut s = StockToLeave {
+            radial: 0.3,
+            ..apart
+        };
+        follow_radial(&mut s, apart);
+        assert_eq!(s.axial, 0.2, "a floor given its own stays");
+    }
+
+    /// Lengths in either unit, the zeros after the last place that counts
+    /// left off: an inch is not padded to four places.
+    #[test]
+    fn lengths_read_in_either_unit() {
+        assert_eq!(Measure::Metric.length(12.345, 2), "12.35 mm");
+        assert_eq!(Measure::Metric.length(12.3, 2), "12.3 mm");
+        assert_eq!(Measure::Imperial.length(25.4, 2), "1 in");
+        assert_eq!(Measure::Imperial.number(12.7, 1), "0.5");
+    }
+
+    #[test]
+    fn a_typed_length_keeps_no_trailing_zeros() {
+        assert_eq!(Measure::Metric.length_trimmed(0.01), "0.01 mm");
+        assert_eq!(Measure::Metric.length_trimmed(3.0), "3 mm");
+        assert_eq!(Measure::Imperial.length_trimmed(0.0254), "0.001 in");
+        assert_eq!(Measure::Imperial.length_trimmed(0.01), "0.0003937 in");
+        assert_eq!(Measure::Imperial.length_trimmed(6.0), "0.2362 in");
+        assert_eq!(Measure::Imperial.length_trimmed(254.0), "10 in");
+        assert_eq!(Measure::Imperial.length_trimmed(0.0), "0 in");
+    }
+
+    #[test]
+    fn feeds_convert() {
+        assert_eq!(Measure::Metric.feed_number(1200.0), "1200");
+        assert_eq!(Measure::Imperial.feed_number(254.0), "10.0");
+    }
+}
+
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod field_tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    fn click(h: &mut Harness<'_, f64>, at: egui::Pos2) {
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run();
+        }
+    }
+
+    /// Clicking into a length and out again, in inches, leaves it as it was:
+    /// the text it re-reads holds only four places, and a hundredth of a
+    /// millimetre is not 0.0004 in.
+    #[test]
+    fn looking_at_a_length_in_inches_does_not_change_it() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                ui.add(Measure::Imperial.field(mm, Quantity::Length));
+            },
+            0.01,
+        );
+        h.run();
+        click(&mut h, egui::pos2(20.0, 12.0));
+        h.hover_at(egui::pos2(400.0, 400.0));
+        click(&mut h, egui::pos2(400.0, 400.0));
+        assert_eq!(*h.state(), 0.01);
+    }
+
+    /// A field of a form bound to its defaults, changed from them, offers ↺,
+    /// which puts the default back, and then offers it no more.
+    #[test]
+    fn a_changed_field_resets_to_its_default() {
+        use crate::form::Form;
+        use camcraft_job::{Operation, StrategySpec};
+        let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
+        let mut op = def.clone();
+        op.passes.stepover = def.passes.stepover + 2.25;
+        let stepover = def.passes.stepover;
+        let mut h = Harness::new_ui_state(
+            move |ui, op: &mut Operation| {
+                let mut d = Form::of(&*op, &def);
+                egui::Grid::new("form").show(ui, |ui| {
+                    d.row(
+                        ui,
+                        &crate::help::topics::passes::STEPOVER,
+                        "passes.stepover",
+                        |ui| {
+                            ui.add(
+                                Measure::Metric
+                                    .field(&mut op.passes.stepover, Quantity::Length)
+                                    .at_most(100.0),
+                            );
+                        },
+                    );
+                });
+                d.apply(op);
+            },
+            op,
+        );
+        h.run();
+        h.get_by_role(egui::accesskit::Role::Button).click();
+        h.run();
+        assert_eq!(h.state().passes.stepover, stepover);
+        assert!(h.query_by_role(egui::accesskit::Role::Button).is_none());
+    }
+
+    /// Type `text` into the field at the left of the window a key at a time,
+    /// a frame each, as a person does, with what the field holds after each
+    /// key, and then press Enter.
+    fn type_into(h: &mut Harness<'_, f64>, text: &str) -> Vec<f64> {
+        h.get_by_role(egui::accesskit::Role::SpinButton).click();
+        h.run();
+        let mut seen = Vec::new();
+        for c in text.chars() {
+            // Being typed into, it keeps its role.
+            h.get_by_role(egui::accesskit::Role::SpinButton)
+                .type_text(&c.to_string());
+            h.run();
+            seen.push(*h.state());
+        }
+        h.key_press(egui::Key::Enter);
+        h.run();
+        seen
+    }
+
+    /// ".07" typed into an optimal load in inches is 0.07 in once Enter is
+    /// pressed, and nothing before: ".0" on the way is not clamped up to the
+    /// field's least and written back, which threw the text being typed away
+    /// for the number it had become.
+    #[test]
+    fn a_number_part_typed_is_not_taken_until_enter() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                ui.add(Measure::Imperial.field(mm, Quantity::Length));
+            },
+            2.54,
+        );
+        h.run();
+        let seen = type_into(&mut h, ".07");
+        assert_eq!(seen, [2.54, 2.54, 2.54], "nothing taken while typing");
+        assert!(
+            (*h.state() - 0.07 * LengthUnit::Inch.millimetres()).abs() < 1e-9,
+            "{}",
+            h.state()
+        );
+    }
+
+    /// A wall's stock to leave that may go to nought, typed down from half a
+    /// millimetre to 0.07: it never passes through nought on the way, which
+    /// unticked "Leave stock" and took the field away mid-number.
+    #[test]
+    fn a_stock_to_leave_typed_never_passes_through_nought() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                ui.add(Measure::Metric.field(mm, Quantity::Length).more_than(-3.0));
+            },
+            0.5,
+        );
+        h.run();
+        let seen = type_into(&mut h, ".07");
+        assert!(seen.iter().all(|&v| v == 0.5), "{seen:?}");
+        assert_eq!(*h.state(), 0.07);
+    }
+
+    /// A setting whose formula comes to more than its field takes keeps the
+    /// formula and the value when its form is drawn: the field does not
+    /// clamp the value, which the form then read as typed over the formula.
+    #[test]
+    fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
+        use crate::form::Form;
+        use camcraft_job::{Job, Operation, StrategySpec};
+        let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
+        let mut op = def.clone();
+        op.passes.stepover = 150.0;
+        op.expressions
+            .insert("passes.stepover".into(), "tool_diameter * 25".into());
+        let mut h = Harness::new_ui_state(
+            move |ui, op: &mut Operation| {
+                let formulas = crate::formulas::of(
+                    &Job::default(),
+                    Vec::new(),
+                    &*op,
+                    None,
+                    Measure::Metric,
+                );
+                let mut d = Form::of(&*op, &def).formulas(formulas);
+                egui::Grid::new("form").show(ui, |ui| {
+                    d.row(
+                        ui,
+                        &crate::help::topics::passes::STEPOVER,
+                        "passes.stepover",
+                        |ui| {
+                            ui.add(
+                                Measure::Metric
+                                    .field(&mut op.passes.stepover, Quantity::Length)
+                                    .at_most(100.0),
+                            );
+                        },
+                    );
+                });
+                d.apply(op);
+            },
+            op,
+        );
+        h.run_steps(4);
+        assert_eq!(h.state().passes.stepover, 150.0);
+        assert_eq!(
+            h.state()
+                .expressions
+                .get("passes.stepover")
+                .map(String::as_str),
+            Some("tool_diameter * 25")
+        );
+    }
+
+    /// `text` typed into a field made by `make` holding `start`, and Enter:
+    /// what it holds then, and whether it shows a refusal.
+    fn typed(
+        make: impl Fn(&mut egui::Ui, &mut f64) + 'static,
+        start: f64,
+        text: &str,
+    ) -> (f64, bool) {
+        let mut h = Harness::new_ui_state(move |ui, v: &mut f64| make(ui, v), start);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::SpinButton).click();
+        h.run();
+        h.get_by_role(egui::accesskit::Role::SpinButton)
+            .type_text(text);
+        h.run();
+        h.key_press(egui::Key::Enter);
+        h.run();
+        let refused = h
+            .query_all_by(|n| n.value().is_some_and(|v| v.contains("; still")))
+            .next()
+            .is_some();
+        (*h.state(), refused)
+    }
+
+    /// Any length unit is taken in a length's field, in a job in either
+    /// unit; a feed takes a feed's unit; a unit of another kind is refused
+    /// and nothing taken; a plain number's decimal comma is a point.
+    #[test]
+    fn a_unit_typed_is_taken_where_it_is_of_the_fields_kind() {
+        let length = |m: Measure| {
+            move |ui: &mut egui::Ui, v: &mut f64| {
+                ui.add(m.field(v, Quantity::Length));
+            }
+        };
+        let feed = |ui: &mut egui::Ui, v: &mut f64| {
+            ui.add(Measure::Imperial.field(v, Quantity::Feed));
+        };
+        let (foot, refused) = typed(length(Measure::Imperial), 1.0, "1ft");
+        assert!((foot - 304.8).abs() < 1e-9 && !refused, "{foot}");
+        assert_eq!(typed(length(Measure::Metric), 1.0, "2cm"), (20.0, false));
+        assert_eq!(typed(length(Measure::Metric), 1.0, "0,5"), (0.5, false));
+        assert_eq!(typed(feed, 1000.0, "40 in/min"), (1016.0, false));
+        assert_eq!(
+            typed(feed, 1000.0, "2in"),
+            (1000.0, true),
+            "a length in a feed"
+        );
+        assert_eq!(typed(length(Measure::Metric), 1.0, "45°"), (1.0, true));
+        let angle = |ui: &mut egui::Ui, v: &mut f64| {
+            ui.add(field::number(v).of(Quantity::Angle).range(0.0..=90.0));
+        };
+        assert_eq!(typed(angle, 10.0, "45 deg"), (45.0, false));
+        assert_eq!(typed(angle, 10.0, "1mm"), (10.0, true));
+    }
+
+    /// A length's field shows Settings' places for its unit.
+    #[test]
+    fn a_length_shows_settings_places() {
+        let mut h = Harness::new_ui_state(
+            |ui, mm: &mut f64| {
+                field::show::set_input(
+                    ui.ctx(),
+                    field::show::Input {
+                        mm_decimals: 1,
+                        ..field::show::Input::default()
+                    },
+                );
+                ui.add(Measure::Metric.field(mm, Quantity::Length).at_most(100.0));
+            },
+            12.345,
+        );
+        h.run();
+        assert_eq!(
+            h.get_by_role(egui::accesskit::Role::SpinButton)
+                .value()
+                .as_deref(),
+            Some("12.3 mm")
+        );
+    }
+}

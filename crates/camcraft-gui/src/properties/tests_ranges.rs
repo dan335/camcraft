@@ -14,8 +14,8 @@ use serde::de::DeserializeOwned;
 use super::tests_formulas::{drawn, every_panel, owners_job, panel};
 use super::*;
 use crate::document::NewFixture;
-use crate::ui::measure::Measure;
-use crate::ui::typed::Field;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::typed::Field;
 
 /// The values just inside and just outside each end of `f`'s range, with
 /// which end: a whole one's a count apart, another's a ten-thousandth of

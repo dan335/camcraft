@@ -26,10 +26,10 @@ use super::{PropAction, ViewPicks, cannot_generate, header};
 use crate::browser::strategy_label;
 use crate::document::{Document, Selection};
 use crate::picking::slots::Slot;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Tab, form};
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Tab, form};
 
 /// Which tab an operation shows: the same for every operation, so moving between
 /// them keeps the place.
@@ -311,7 +311,7 @@ pub(super) fn show(
         index,
     };
     let formulas = doc.operation(setup, index).map(|op| {
-        crate::ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
+        camcraft_ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
     })?;
     let form = |op: &Operation| {
         Form::of(op, &def)

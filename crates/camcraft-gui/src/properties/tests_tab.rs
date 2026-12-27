@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use super::*;
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 
 /// No tools nor machines of the person's nor System ones.
 fn no_machines() -> Libraries<'static> {

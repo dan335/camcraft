@@ -12,8 +12,8 @@ use camcraft_session::StepBody;
 use glam::DVec3;
 
 use super::{Document, Level, ModelSlot, ModelsFor, Selection, free};
-use crate::ui::form::take_kept;
-use crate::ui::typed::ExpressionEdit;
+use camcraft_ui::form::take_kept;
+use camcraft_ui::typed::ExpressionEdit;
 
 impl Document {
     /// A name for each of `bodies`, the bodies of `file`, none taken by

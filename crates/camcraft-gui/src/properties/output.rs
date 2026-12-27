@@ -34,16 +34,16 @@ use eframe::egui;
 use super::program_tools::{self, Done};
 use super::{PropAction, header};
 use crate::document::{Document, OutputState, Selection};
-use crate::help::Help as _;
-use crate::help::topics::output as topics;
+use camcraft_ui::help::Help as _;
+use camcraft_ui::help::topics::output as topics;
 use crate::machines::choice::{MachineChoice, machine_select};
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::file_manager;
-use crate::ui::form::Form;
-use crate::ui::theme;
-use crate::ui::typed;
-use crate::ui::widgets::{self, Size, Variant, form, hint};
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::file_manager;
+use camcraft_ui::form::Form;
+use camcraft_ui::theme;
+use camcraft_ui::typed;
+use camcraft_ui::widgets::{self, Size, Variant, form, hint};
 
 /// How many of the files an NC program writes are named, the rest counted.
 const NAMED_FILES: usize = 4;
@@ -588,7 +588,7 @@ fn file_rows(ui: &mut egui::Ui, written: &[String]) {
         })
         .response
         .rect;
-    crate::help::over(
+    camcraft_ui::help::over(
         ui,
         label.union(list),
         ui.id().with("help-writes"),
@@ -826,7 +826,7 @@ pub fn files_label(p: Files) -> &'static str {
 #[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use crate::ui::drawn::drawn_with;
+    use camcraft_ui::drawn::drawn_with;
 
     /// A setup's list of operations opened under one NC program is not
     /// opened under another that writes the same setup.

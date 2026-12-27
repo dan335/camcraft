@@ -20,15 +20,15 @@ use eframe::egui;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::help::topics::{feeds, library as lib, passes as pass};
-use crate::help::{Help, Topic};
+use camcraft_ui::help::topics::{feeds, library as lib, passes as pass};
+use camcraft_ui::help::{Help, Topic};
 use crate::tools::drawing::kind_name;
-use crate::ui::field;
-use crate::ui::field::choice;
-use crate::ui::form::Form;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Tab, Variant, form};
+use camcraft_ui::field;
+use camcraft_ui::field::choice;
+use camcraft_ui::form::Form;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Tab, Variant, form};
 
 /// The fields each tab edits, as the checks name them, to flag a tab with an
 /// error on it.

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::drawn::drawn;
+use camcraft_ui::drawn::drawn;
 
 /// A tool of `kind` with one preset, `preset`.
 fn with_preset(kind: ToolKind, preset: Preset) -> ToolSpec {

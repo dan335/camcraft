@@ -34,7 +34,7 @@ use eframe::egui_wgpu::RenderState;
 use glam::{DVec3, Mat4, Vec2, Vec3};
 
 use crate::stock::stock_ao;
-use crate::ui::theme;
+use camcraft_ui::theme;
 use crate::view::camera::{Camera, Projector};
 use crate::view::viewcube::{self, Action};
 use gpu::Gpu;
@@ -294,7 +294,7 @@ impl Viewport {
                 egui::Align2::CENTER_CENTER,
                 "3D view needs a GPU (wgpu), which is not available",
                 theme::font(ui.style(), egui::TextStyle::Body),
-                crate::ui::widgets::Level::Warn.color(),
+                camcraft_ui::widgets::Level::Warn.color(),
             );
             return event;
         };

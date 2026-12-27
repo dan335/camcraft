@@ -6,9 +6,9 @@ use camcraft_session::library::{Folder, FolderPath};
 use eframe::egui;
 
 use super::{LOCKED, Message, ToolDrag, ToolManager};
-use crate::ui::field;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, list_row_background};
+use camcraft_ui::field;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, list_row_background};
 
 /// Something done in the folder tree, applied once it has been drawn.
 pub(super) enum TreeAction {

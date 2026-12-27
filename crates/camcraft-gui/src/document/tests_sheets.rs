@@ -249,7 +249,7 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
 
     use crate::picking::ray::PickScene;
     use crate::picking::shown::shown;
-    use crate::ui::measure::Measure;
+    use camcraft_ui::measure::Measure;
 
     let (mut doc, setup) = on_a_sheet();
     sheet(&mut doc).size = [400.0, 100.0, 18.0];

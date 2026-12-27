@@ -16,7 +16,7 @@
 use camcraft_job::chip_window::State;
 use camcraft_toolpath::load::{Band, Travel, deeper_than};
 
-use crate::ui::theme;
+use camcraft_ui::theme;
 use crate::view::scene::{Contact, Scene, Segment};
 
 /// What the toolpaths are coloured by.

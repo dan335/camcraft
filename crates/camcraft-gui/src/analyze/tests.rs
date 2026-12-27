@@ -15,7 +15,7 @@ use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
 use crate::test_jobs::run_setup_zero;
-use crate::ui::measure::Measure;
+use camcraft_ui::measure::Measure;
 use crate::view::scene::{Contact, Cut, Made, OpSpan, Playhead, Scene, Segment};
 
 fn repo(path: &str) -> std::path::PathBuf {

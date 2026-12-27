@@ -3,7 +3,7 @@
 
 use camcraft_toolpath::path::toolpath::MoveRole;
 
-use crate::ui::theme;
+use camcraft_ui::theme;
 
 /// Every role, in the order the controls list them.
 pub const ROLES: [MoveRole; 8] = [

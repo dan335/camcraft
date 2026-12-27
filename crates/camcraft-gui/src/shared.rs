@@ -29,7 +29,7 @@ use crate::document::Level;
 use crate::machines::MachineManager;
 use crate::settings::{Preferences, Settings};
 use crate::tools::manager::ToolManager;
-use crate::ui::widgets;
+use camcraft_ui::widgets;
 
 /// Where everything the shared folder may hold is kept now.
 #[derive(Debug)]
@@ -119,7 +119,7 @@ impl Shared {
     }
 
     /// The themes folder now, the shared folder's or this computer's own:
-    /// for [`crate::ui::themes::keep_in`].
+    /// for [`camcraft_ui::themes::keep_in`].
     pub fn themes(&self) -> Option<PathBuf> {
         self.places.themes.clone()
     }

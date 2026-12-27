@@ -16,10 +16,10 @@ use eframe::egui;
 use crate::document::made_in;
 use crate::tools::drawing::{kind_name, paint_tool};
 use crate::tools::table::{column_header, dim, name_cell, number, selected_edge, tool_table};
-use crate::ui::field::choice;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Size, Variant, hint_text};
+use camcraft_ui::field::choice;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Size, Variant, hint_text};
 use crate::worker::DocId;
 
 /// Where the table's tools come from.
@@ -240,7 +240,7 @@ impl ToolPicker {
                         ui.vertical(|ui| {
                             ui.set_width(380.0);
                             ui.add(
-                                crate::ui::field::filter(&mut self.filter)
+                                camcraft_ui::field::filter(&mut self.filter)
                                     .hint("filter")
                                     .width(ui.available_width()),
                             );

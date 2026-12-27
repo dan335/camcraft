@@ -9,9 +9,9 @@ use eframe::egui;
 use super::{COPY_OUT, ToolDrag, ToolManager, breadcrumb, copy_out_hint};
 use crate::tools::drawing::kind_name;
 use crate::tools::table::{column_header, dim, name_cell, number, selected_edge, tool_table};
-use crate::ui::field::choice;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Icon, Size, Variant};
+use camcraft_ui::field::choice;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Icon, Size, Variant};
 
 /// How the table is ordered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

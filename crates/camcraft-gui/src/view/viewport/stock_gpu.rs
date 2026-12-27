@@ -15,7 +15,7 @@ use crate::stock::gpu_tiles::{self, Tile};
 use crate::stock::pyramid::Pyramid;
 use crate::stock::stock_ao::{self, WALL_CELLS};
 use crate::stock::stock_view::{CLASSES, Class, ColorMode, NO_CELL, StockImage, cell_color};
-use crate::ui::theme;
+use camcraft_ui::theme;
 
 /// The material, drawn by tracing each pixel's ray through its heights.
 ///

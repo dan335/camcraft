@@ -17,10 +17,10 @@ use crate::document::{
     At, Document, NewNumber, NewTool, Replaced, Replacing, Speeds, cut_settings,
 };
 use crate::tools::drawing::kind_name;
-use crate::ui::field::choice;
-use crate::ui::measure::Measure;
-use crate::ui::theme;
-use crate::ui::widgets::{self, Level, Size, Variant, hint};
+use camcraft_ui::field::choice;
+use camcraft_ui::measure::Measure;
+use camcraft_ui::theme;
+use camcraft_ui::widgets::{self, Level, Size, Variant, hint};
 use crate::worker::DocId;
 
 /// What the dialog has come to.
