@@ -50,7 +50,7 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref 
 fn run(material: &str) -> SetupResult {
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    run_setup(&job(material), 0, &bodies).unwrap()
+    run_setup_coarsely(&job(material), 0, &bodies).unwrap()
 }
 
 /// The grain finish's report, `op`'s.

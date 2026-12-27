@@ -181,7 +181,7 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Po
         &all,
         &machines,
         &models,
-        (threads, true),
+        (threads, &camcraft_toolpath::control::Control::read_chips),
         &mut crate::Store::default(),
         &mut |_| {},
     )

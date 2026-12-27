@@ -55,7 +55,10 @@ const ON: &str = ", use_grain = true";
 fn run(job: &Job) -> OperationResult {
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    run_setup(job, 0, &bodies).unwrap().operations.remove(0)
+    run_setup_coarsely(job, 0, &bodies)
+        .unwrap()
+        .operations
+        .remove(0)
 }
 
 /// How long `path` is, every move of it.

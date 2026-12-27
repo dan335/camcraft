@@ -169,7 +169,11 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         &chosen,
         &machines,
         &models,
-        (threads, args.chips),
+        (threads, &|control| {
+            if args.chips {
+                control.read_chips();
+            }
+        }),
         &mut Store::default(),
         &mut log_run,
     )?;

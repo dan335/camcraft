@@ -167,7 +167,11 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         &[setup],
         &|_| vec![machine.clone()],
         &models,
-        (threads, by_grain),
+        (threads, &|control| {
+            if by_grain {
+                control.read_chips();
+            }
+        }),
         &mut Store::default(),
         &mut log_run,
     )?;

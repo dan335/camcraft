@@ -96,6 +96,30 @@ pub fn run_setup_on(
     )
 }
 
+/// As [`run_setup_planned`], on a coarse grid ([`Control::simulate_coarsely`]):
+/// for a test that asks what a run is made of, says or posts, or whether two
+/// are the same, and never how well one cut.
+#[cfg(test)]
+pub(crate) fn run_setup_coarsely(
+    job: &Job,
+    index: usize,
+    models: &Models<'_>,
+    plans: &[Plan],
+) -> Result<Ran, SessionError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    let control = Control::new(operations);
+    control.simulate_coarsely();
+    run_after_starts(
+        job,
+        (index, job.first_machine(index)),
+        models,
+        plans,
+        &control,
+        &Threads::all().map_err(RunError::from)?,
+        &mut |_| {},
+    )
+}
+
 /// Whether setup `index` of `job` can run for `machine`, by name, where it is
 /// for one, and if not, why. One that starts from a setup with nothing to
 /// generate cannot ([`Job::check_starts_generate`]).
@@ -185,13 +209,18 @@ fn run_after_starts(
     for earlier in job.starts(index)? {
         let operations = job.setups.get(earlier).map_or(0, |s| s.operations.len());
         let from: Vec<&Ran> = before.iter().collect();
+        // On the same grid as the run that starts from it.
+        let its = Control::new(operations);
+        if control.simulates_coarsely() {
+            its.simulate_coarsely();
+        }
         let ran = run_setup_from(
             job,
             (earlier, start_machine(job, earlier, machine)),
             models,
             &[],
             (LaidOut::Nothing, &from),
-            &Control::new(operations),
+            &its,
             threads,
             &mut |_| {},
         )?;

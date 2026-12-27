@@ -226,6 +226,20 @@ pub(crate) fn run_setup_on(
     run_setup_controlled(job, index, bodies, threads, &Control::new(operations))
 }
 
+/// As [`run_setup`], on a coarse grid ([`Control::simulate_coarsely`]): for
+/// a test that asks what path was made, and never how well it cut.
+#[cfg(test)]
+pub(crate) fn run_setup_coarsely(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+) -> Result<SetupResult, RunError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    let control = Control::new(operations);
+    control.simulate_coarsely();
+    run_setup_controlled(job, index, bodies, &Threads::all()?, &control)
+}
+
 /// As [`run_setup`], what the tool meets along each operation's path read
 /// as it is cut ([`Control::read_chips`]).
 #[cfg(test)]

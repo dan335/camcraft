@@ -17,7 +17,8 @@ fn program_names_are_numbered_and_file_safe() {
 
 /// The example job on the small fixture, run: once, by whichever test asks
 /// first, and each given its own copy. The run is the same whoever asks, and
-/// what each test does with it, posting or tampering, it does to its copy.
+/// what each test does with it, posting or tampering, it does to its copy. On
+/// a coarse grid: they ask what is written of a path, not how well it cut.
 pub(crate) fn example() -> (Job, PathBuf, Ran) {
     static EXAMPLE: LazyLock<(Job, PathBuf, Ran)> = LazyLock::new(|| {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
@@ -26,7 +27,8 @@ pub(crate) fn example() -> (Job, PathBuf, Ran) {
         let text = text.replace("sled_base.step", "hinge_jig.step");
         let job = parse_job(&text, "rail-jig").unwrap();
         let loaded = load_models(&job, &dir, &[0]).unwrap();
-        let ran = run_setup(&job, 0, &crate::models_of(&loaded)).unwrap();
+        let ran =
+            crate::runs::run::run_setup_coarsely(&job, 0, &crate::models_of(&loaded), &[]).unwrap();
         (job, dir, ran)
     });
     EXAMPLE.clone()
@@ -220,7 +222,10 @@ fn a_format_two_job_posts_as_it_did() {
             &[0],
             &machines,
             &crate::models_of(&loaded),
-            (&threads, false),
+            (
+                &threads,
+                &camcraft_toolpath::control::Control::simulate_coarsely,
+            ),
             &mut crate::Store::default(),
             &mut |_| {},
         )
@@ -1304,6 +1309,8 @@ fn runs_of(job: &Job, job_dir: &Path) -> Vec<(Option<String>, Ran)> {
     job.machines_of(0)
         .into_iter()
         .map(|m| {
+            let control = camcraft_toolpath::control::Control::new(job.setups[0].operations.len());
+            control.simulate_coarsely();
             let ran = crate::run_setup_watched(
                 job,
                 0,
@@ -1311,7 +1318,7 @@ fn runs_of(job: &Job, job_dir: &Path) -> Vec<(Option<String>, Ran)> {
                 &models,
                 &[],
                 crate::LaidOut::Nothing,
-                &camcraft_toolpath::control::Control::new(job.setups[0].operations.len()),
+                &control,
                 &camcraft_toolpath::threads::Threads::all().unwrap(),
                 &mut |_| {},
             )

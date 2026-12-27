@@ -44,6 +44,8 @@ pub fn run_setup_zero(job: &Job, dir: &Path) -> Ran {
         let loaded = load_models(job, dir, &[0]).unwrap();
         let control = Control::new(job.setups.first().map_or(0, |s| s.operations.len()));
         control.read_chips();
+        // The app's tests ask what it shows of a run, not how well it cut.
+        control.simulate_coarsely();
         run_setup_watched(
             job,
             0,

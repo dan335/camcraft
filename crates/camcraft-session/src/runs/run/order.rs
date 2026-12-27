@@ -19,8 +19,9 @@ use crate::{Models, SessionError};
 pub type SetupRun = ((usize, Option<String>), Ran);
 
 /// Setups `wanted` of `job`, each run for every machine `machines` gives
-/// it, with its models, on `threads`, what each operation's tool meets read
-/// where `chips` asks; and before them every setup they start from
+/// it, with its models, on `threads`, each run's control told what `asks`
+/// asks of it, as that what each operation's tool meets is read
+/// ([`Control::read_chips`]); and before them every setup they start from
 /// ([`Job::starts`]), each run for the machines [`start_machine`] gives for
 /// those of the setups that start from it. Each setup runs once for each of
 /// its machines, in the order setups must run in ([`Job::run_order`]), and
@@ -39,7 +40,7 @@ pub fn run_setups(
     wanted: &[usize],
     machines: &dyn Fn(usize) -> Vec<Option<String>>,
     models: &Models<'_>,
-    (threads, chips): (&Threads, bool),
+    (threads, asks): (&Threads, &dyn Fn(&Control)),
     store: &mut Store,
     told: &mut dyn FnMut(&Ran),
 ) -> Result<Vec<SetupRun>, SessionError> {
@@ -118,9 +119,7 @@ pub fn run_setups(
                     _ => LaidOut::Nothing,
                 };
                 let control = Control::new(setup.operations.len());
-                if chips {
-                    control.read_chips();
-                }
+                asks(&control);
                 run_setup_from(
                     job,
                     (i, m.as_deref()),

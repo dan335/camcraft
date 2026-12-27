@@ -25,7 +25,7 @@ fn operations_are_kept_skipped_and_turned_off() {
         last.top().data().to_vec()
     };
 
-    let both = run_setup(&job, 0, &models).unwrap();
+    let both = run_setup_coarsely(&job, 0, &models, &[]).unwrap();
     assert!(
         both.result
             .operations
@@ -41,7 +41,7 @@ fn operations_are_kept_skipped_and_turned_off() {
             between,
         });
         let plans = [Plan::Keep(first), Plan::Generate];
-        let kept = run_setup_planned(&job, 0, &models, &plans, &mut |_| {}).unwrap();
+        let kept = run_setup_coarsely(&job, 0, &models, &plans).unwrap();
         assert_eq!(kept.result.operations[0].made, Made::Kept);
         assert_eq!(kept.result.operations[1].made, Made::Generated);
         assert_eq!(
@@ -56,7 +56,7 @@ fn operations_are_kept_skipped_and_turned_off() {
     // the same program, and the same material, as working them out again.
     let planned = both.result.operations[1].planned.clone().unwrap();
     let plans = [Plan::Generate, Plan::Relink(planned, None)];
-    let relinked = run_setup_planned(&job, 0, &models, &plans, &mut |_| {}).unwrap();
+    let relinked = run_setup_coarsely(&job, 0, &models, &plans).unwrap();
     assert_eq!(relinked.result.operations[1].made, Made::Relinked);
     assert_eq!(
         relinked.result.operations[1].path.moves(),
@@ -67,19 +67,19 @@ fn operations_are_kept_skipped_and_turned_off() {
     // Skipped: nothing of it, and it need not be finished to run the other.
     job.setups[0].operations[0].tool = None;
     let plans = [Plan::Skip, Plan::Generate];
-    let skipped = run_setup_planned(&job, 0, &models, &plans, &mut |_| {}).unwrap();
+    let skipped = run_setup_coarsely(&job, 0, &models, &plans).unwrap();
     assert_eq!(skipped.result.operations[0].made, Made::Skipped);
     assert!(skipped.result.operations[0].path.is_empty());
     assert_eq!(skipped.result.operations[0].sim.removed_mm3, 0.0);
     assert!(skipped.checks.groups.iter().all(|g| g.op != Some(0)));
     assert!(
-        run_setup(&job, 0, &models).is_err(),
+        run_setup_coarsely(&job, 0, &models, &[]).is_err(),
         "unfinished, it cannot run"
     );
 
     // Turned off: left out of any run, whatever the plan.
     job.setups[0].operations[0].enabled = false;
-    let off = run_setup(&job, 0, &models).unwrap();
+    let off = run_setup_coarsely(&job, 0, &models, &[]).unwrap();
     assert_eq!(off.result.operations[0].made, Made::Disabled);
     assert!(off.result.operations[0].path.is_empty());
     assert_eq!(off.result.operations[1].made, Made::Generated);
@@ -1307,7 +1307,10 @@ fn run_in_order(job: &Job, wanted: &[usize]) -> (Vec<SetupRun>, Vec<String>) {
                 .collect()
         },
         &models,
-        (&threads, false),
+        (
+            &threads,
+            &camcraft_toolpath::control::Control::simulate_coarsely,
+        ),
         &mut crate::Store::default(),
         &mut |ran| told.push(ran.result.setup.clone()),
     )
@@ -1357,7 +1360,7 @@ fn asking_for_the_bottom_runs_the_top_first() {
 
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
-    let alone = run_setup(&job, 1, &models).unwrap();
+    let alone = run_setup_coarsely(&job, 1, &models, &[]).unwrap();
     assert_eq!(alone.result.started_from, ["finish"]);
     assert!(
         alone.result.keyframes.last().unwrap().unpack().unwrap()
@@ -1391,7 +1394,7 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let threads = Threads::all().unwrap();
-    let mut top = run_setup(&job, 0, &models).unwrap();
+    let mut top = run_setup_coarsely(&job, 0, &models, &[]).unwrap();
     assert!(top.passed(), "{:?}", top.checks.failure_lines());
     top.checks.add_to_setup(checks::Finding {
         level: checks::Level::Fail,
@@ -1401,13 +1404,15 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
         at_move: None,
     });
     assert!(!top.passed());
+    let control = Control::new(job.setups[1].operations.len());
+    control.simulate_coarsely();
     let bottom = run_setup_from(
         &job,
         (1, None),
         &models,
         &[],
         (LaidOut::Nothing, &[&top]),
-        &Control::new(job.setups[1].operations.len()),
+        &control,
         &threads,
         &mut |_| {},
     )
@@ -1460,7 +1465,10 @@ fn a_bottom_from_a_top_with_nothing_to_generate_is_refused() {
             wanted,
             &|_| vec![None],
             &models,
-            (&threads, false),
+            (
+                &threads,
+                &camcraft_toolpath::control::Control::simulate_coarsely,
+            ),
             &mut crate::Store::default(),
             &mut |ran| told.push(ran.result.setup.clone()),
         );
@@ -1472,7 +1480,7 @@ fn a_bottom_from_a_top_with_nothing_to_generate_is_refused() {
     }
     assert!(refused(run_setup(&job, 1, &models)));
     assert!(check_runnable(&job, 1, None, &|_| true).is_err_and(|e| e == want));
-    let top = run_setup(&job, 0, &models).unwrap();
+    let top = run_setup_coarsely(&job, 0, &models, &[]).unwrap();
     assert!(refused(run_setup_from(
         &job,
         (1, None),

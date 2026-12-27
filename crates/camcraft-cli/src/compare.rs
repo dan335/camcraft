@@ -53,7 +53,7 @@ pub fn compare(
         &[setup],
         &|_| vec![machine.clone()],
         &models,
-        (threads, false),
+        (threads, &|_| {}),
         &mut Store::default(),
         &mut log_run,
     )?;

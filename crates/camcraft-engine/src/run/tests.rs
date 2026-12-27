@@ -2536,11 +2536,13 @@ enum Told {
     Made(usize, Made),
 }
 
-/// Setup 0 of `job` on the dome, as `control` lets it, and what it told.
+/// Setup 0 of `job` on the dome, as `control` lets it, on a coarse grid, and
+/// what it told.
 fn told(job: &Job, control: &Control) -> (Result<SetupResult, RunError>, Vec<Told>) {
     let body = Body::derived(dome());
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let prepared = crate::setup::prepare(job, 0, &bodies).unwrap();
+    control.simulate_coarsely();
     let mut said = Vec::new();
     let threads = Threads::all().unwrap();
     let result = run_prepared_planned(

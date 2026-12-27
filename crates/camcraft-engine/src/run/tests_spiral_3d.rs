@@ -55,11 +55,11 @@ fn job(own: &str) -> Job {
     ))
 }
 
-/// The bowl's job, its operation's settings as `own` gives them, run.
+/// The bowl's job, its operation's settings as `own` gives them, run for its path.
 fn run_bowl(own: &str) -> SetupResult {
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    run_setup(&job(own), 0, &bodies).unwrap()
+    run_setup_coarsely(&job(own), 0, &bodies).unwrap()
 }
 
 /// The bowl's job as it stands, run on one thread and on eight, the two
@@ -349,7 +349,7 @@ fn it_goes_round_as_its_direction_asks_of_the_inside_wall() {
         let pass = &passes(&op.path)[0];
         *unwound(pass, c).last().unwrap()
     };
-    let climb = round(plain());
+    let climb = round(&run_bowl(""));
     let conventional = round(conventional());
     assert!(climb > 50.0, "{climb} revolutions");
     assert!(conventional < -50.0, "{conventional} revolutions");
@@ -431,7 +431,7 @@ fn its_corners_are_not_slowed() {
     asked.validate().unwrap();
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let result = run_setup(&asked, 0, &bodies).unwrap();
+    let result = run_setup_coarsely(&asked, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(op.corners, None);
     assert!(

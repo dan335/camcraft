@@ -60,7 +60,7 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
         &[0],
         &|_| vec![machine.clone()],
         &models,
-        (threads, false),
+        (threads, &|_| {}),
         &mut Store::default(),
         &mut log_run,
     )?

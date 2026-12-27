@@ -47,9 +47,11 @@ fn two_finishes() -> Job {
 }
 
 /// A run of setup 0 of `job` for machine `machine`, with `models`, as `plans`
-/// say.
+/// say, on a coarse grid: these tests hold one run to another, and never ask
+/// how well either cut.
 fn run(job: &Job, machine: Option<&str>, models: &Models<'_>, plans: &[Plan]) -> Ran {
     let control = camcraft_toolpath::control::Control::new(job.setups[0].operations.len());
+    control.simulate_coarsely();
     run_setup_watched(
         job,
         0,
@@ -265,7 +267,10 @@ fn run_all(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
         &all,
         &machines,
         models,
-        (&Threads::all().unwrap(), true),
+        (&Threads::all().unwrap(), &|control| {
+            control.read_chips();
+            control.simulate_coarsely();
+        }),
         store,
         &mut |_| {},
     )
