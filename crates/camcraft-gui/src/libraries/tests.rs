@@ -5,12 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::control::Control;
 use camcraft_job::{Job, Machine, Motion, ToolSpec};
 use camcraft_session::Posted;
 use camcraft_session::library::Library;
 use camcraft_session::library::follow::{Place, Standing};
 use camcraft_session::library::machines::MachineLibrary;
+use camcraft_toolpath::control::Control;
 
 use super::*;
 use crate::document::{Document, OpStatus, OutputState};

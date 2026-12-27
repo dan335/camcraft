@@ -26,15 +26,15 @@
 //! order, so the result does not depend on thread count.
 
 use camcraft_job::{Operation, SurfaceAction};
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::keep_out::{KeepOut, Verdict};
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::{Move, MoveRole};
 use glam::DVec3;
 use rayon::prelude::*;
 
 use super::meant::MeantPart;
 use super::{OperationResult, RunError, tool_of};
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::keep_out::{KeepOut, Verdict};
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::{Move, MoveRole};
 use crate::world::World;
 
 /// Where a program's tool went into the part, or into what it was to leave.

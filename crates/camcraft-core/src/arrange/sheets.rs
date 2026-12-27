@@ -28,11 +28,11 @@ use camcraft_geom::topology::Body;
 use camcraft_geom::turn::Turn;
 use camcraft_job::stand::{Direction, Stand, WHERE_IT_IS};
 use camcraft_job::{Arranged, Job, LayoutPart, MOST_COPIES, Seat, StockSpec, must};
+use camcraft_toolpath::control::{Stopped, Watch, share};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::{ArrangeError, Outcome, Part, Sheet, pack};
-use crate::control::{Stopped, Watch, share};
 use crate::setup::features::silhouette;
 
 /// How many outlines are kept beyond those the latest arrangement used: the

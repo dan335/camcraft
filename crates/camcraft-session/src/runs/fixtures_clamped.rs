@@ -17,10 +17,10 @@
 
 use std::path::PathBuf;
 
-use camcraft_core::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic::cuboid;
 use camcraft_job::Job;
+use camcraft_toolpath::path::toolpath::MoveRole;
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::Ran;
@@ -230,7 +230,7 @@ fn off_ring(p: DVec2, ring: &[DVec2]) -> f64 {
 fn measure() {
     use std::fmt::Write as _;
 
-    use camcraft_core::load::sense::{Sense, seconds_of};
+    use camcraft_toolpath::load::sense::{Sense, seconds_of};
 
     let out = std::env::var("CAMCRAFT_CLAMPED_DIR").map_or_else(
         |_| std::env::temp_dir().join("camcraft-clamped"),

@@ -2,11 +2,11 @@
 //! operation's moves, and what a run for the second takes from the first.
 
 use super::*;
-use crate::cutter::assembly::PieceKind;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::testing::JOB;
 use camcraft_job::{HolderMode, HolderSegment, NcProgram, OutputSetup};
+use camcraft_toolpath::cutter::assembly::PieceKind;
 
 /// The dome's job, its roughing tool held short, cut on two machines: one
 /// whose spindle nose is wide, which comes down onto the block, and one that

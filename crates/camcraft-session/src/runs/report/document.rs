@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
-use camcraft_core::load::sense::KINDS;
 use camcraft_core::run::Made;
 use camcraft_job::chip_window::State;
 use camcraft_job::{NumberFrom, ToolKind};
+use camcraft_toolpath::load::sense::KINDS;
 use glam::DVec3;
 use serde::Serialize;
 
@@ -499,8 +499,8 @@ pub struct WaysReport {
     pub air_added_mm: f64,
 }
 
-impl From<camcraft_core::path::grain::ways::Ways> for WaysReport {
-    fn from(w: camcraft_core::path::grain::ways::Ways) -> Self {
+impl From<camcraft_toolpath::path::grain::ways::Ways> for WaysReport {
+    fn from(w: camcraft_toolpath::path::grain::ways::Ways) -> Self {
         Self {
             conventional_mm: w.conventional,
             left_mm: w.left,
@@ -533,8 +533,8 @@ pub struct WallsReport {
     pub no_room: u64,
 }
 
-impl From<camcraft_core::path::walls::WallCount> for WallsReport {
-    fn from(c: camcraft_core::path::walls::WallCount) -> Self {
+impl From<camcraft_toolpath::path::walls::WallCount> for WallsReport {
+    fn from(c: camcraft_toolpath::path::walls::WallCount) -> Self {
         Self {
             passes: c.passes,
             corners: c.corners,
@@ -589,8 +589,8 @@ pub struct EasedFeeds {
     pub eased_mm_min: f64,
 }
 
-impl From<camcraft_core::path::grain::Feeds> for EasedFeeds {
-    fn from(f: camcraft_core::path::grain::Feeds) -> Self {
+impl From<camcraft_toolpath::path::grain::Feeds> for EasedFeeds {
+    fn from(f: camcraft_toolpath::path::grain::Feeds) -> Self {
         Self {
             asked_mm_min: f.asked,
             share_mm_min: f.share,
@@ -599,8 +599,8 @@ impl From<camcraft_core::path::grain::Feeds> for EasedFeeds {
     }
 }
 
-impl From<camcraft_core::path::grain::Eased> for EasedReport {
-    fn from(e: camcraft_core::path::grain::Eased) -> Self {
+impl From<camcraft_toolpath::path::grain::Eased> for EasedReport {
+    fn from(e: camcraft_toolpath::path::grain::Eased) -> Self {
         Self {
             against_mm: e.against,
             eased_mm: e.eased,
@@ -616,8 +616,8 @@ impl From<camcraft_core::path::grain::Eased> for EasedReport {
     }
 }
 
-impl From<camcraft_core::load::GrainFigures> for GrainReport {
-    fn from(f: camcraft_core::load::GrainFigures) -> Self {
+impl From<camcraft_toolpath::load::GrainFigures> for GrainReport {
+    fn from(f: camcraft_toolpath::load::GrainFigures) -> Self {
         Self {
             in_material_mm: f.in_material,
             with_mm: f.with,
@@ -644,8 +644,8 @@ pub struct ByWindow {
     pub above: f64,
 }
 
-impl From<camcraft_core::load::ByState> for ByWindow {
-    fn from(b: camcraft_core::load::ByState) -> Self {
+impl From<camcraft_toolpath::load::ByState> for ByWindow {
+    fn from(b: camcraft_toolpath::load::ByState) -> Self {
         Self {
             below: b.of(State::Below),
             inside: b.of(State::Inside),

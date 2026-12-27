@@ -258,7 +258,7 @@ fn the_unit_is_an_edit_that_keeps_what_formulas_come_to() {
 /// nothing else.
 #[test]
 fn what_reads_a_variable_is_generated_again_and_nothing_else() {
-    use camcraft_core::control::Control;
+    use camcraft_toolpath::control::Control;
     use std::path::Path;
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");

@@ -1,9 +1,9 @@
 use super::*;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::MoveRole;
-use crate::testing::{ball, disc};
 use camcraft_geom::mesh::TriMesh;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::MoveRole;
+use camcraft_toolpath::testing::{ball, disc};
 use glam::{DVec3, dvec2, dvec3};
 
 /// A stepover of 0.8 at a tolerance of 0.05, down to a Bottom below
@@ -83,7 +83,8 @@ fn cuts(path: &RatedPath) -> Vec<(DVec3, DVec3)> {
 fn a_dish_is_lines_then_one_ring() {
     let mesh = dish();
     let p = params();
-    let (path, report) = crate::threads::same_on_one_and_eight(|| finished(&mesh, &disc(16.0), &p));
+    let (path, report) =
+        camcraft_toolpath::threads::same_on_one_and_eight(|| finished(&mesh, &disc(16.0), &p));
     assert_eq!(report.refused, None);
     assert_eq!(report.rings.len(), 1, "{report:?}");
     assert!(report.lines.passes > 0);

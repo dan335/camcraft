@@ -9,10 +9,10 @@
 //! [decision 0131]: ../../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 
 use camcraft_job::SpindleDirection;
+use camcraft_toolpath::keep::Writer;
+use camcraft_toolpath::load::Engagement;
 
 use super::*;
-use crate::keep::Writer;
-use crate::load::Engagement;
 
 /// All that reading a path against the grain is made from, but the stock.
 #[derive(Clone, Copy)]
@@ -44,7 +44,7 @@ pub(super) struct GrainRead {
 }
 
 /// None where what its tool meets cannot be read.
-impl crate::keep::Kept for Option<GrainRead> {
+impl camcraft_toolpath::keep::Kept for Option<GrainRead> {
     fn bytes(&self) -> usize {
         size_of::<Self>()
             + self.as_ref().map_or(0, |r| {

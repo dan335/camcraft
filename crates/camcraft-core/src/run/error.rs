@@ -4,12 +4,13 @@ use camcraft_geom::contour::RegionError;
 use camcraft_job::JobError;
 use camcraft_job::tool_shape::ToolError;
 use camcraft_sim::stock::StockError;
+use camcraft_toolpath::cutter::allowance::AllowanceError;
+use camcraft_toolpath::path::drilling::{DrillError, HoleError};
+use camcraft_toolpath::path::linker::LinkError;
+use camcraft_toolpath::path::toolpath::ToolpathError;
+use camcraft_toolpath::reach::ReachError;
+use camcraft_toolpath::threads::ThreadsError;
 
-use crate::cutter::allowance::AllowanceError;
-use crate::path::drilling::{DrillError, HoleError};
-use crate::path::linker::LinkError;
-use crate::path::toolpath::ToolpathError;
-use crate::reach::ReachError;
 use crate::setup::PrepareError;
 use crate::setup::features::FeatureError;
 use crate::strategy::StrategyError;
@@ -20,7 +21,6 @@ use crate::strategy::round::RoundError;
 use crate::strategy::slot::SlotError;
 use crate::strategy::thread::ThreadError;
 use crate::strategy::trace::TraceError;
-use crate::threads::ThreadsError;
 
 /// A setup that could not be run.
 #[derive(Debug, thiserror::Error)]
@@ -181,7 +181,7 @@ pub enum RunError {
     /// A move could not be added.
     #[error(transparent)]
     Toolpath(#[from] ToolpathError),
-    /// The run was stopped ([`crate::control`]): what was made before stands,
+    /// The run was stopped ([`camcraft_toolpath::control`]): what was made before stands,
     /// and was told as it was made.
     #[error("stopped")]
     Stopped,

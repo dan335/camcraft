@@ -1,7 +1,7 @@
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
 use glam::{DVec2, DVec3};
 
 use super::*;
-use crate::path::toolpath::{MoveKind, MoveRole};
 
 /// A straight cutting move to `to`.
 fn to(x: f64, y: f64, z: f64) -> Move {

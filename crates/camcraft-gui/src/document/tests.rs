@@ -2,10 +2,10 @@
 //! is out of date.
 
 use super::*;
-use camcraft_core::control::Control;
 use camcraft_core::run::{Plan, RunError, Stage};
 use camcraft_job::{Files, LayoutPart, Origin, Preset, StrategySpec, ToolSpec};
 use camcraft_session::Ran;
+use camcraft_toolpath::control::Control;
 use glam::DVec3;
 
 use crate::view::scene::{Playhead, Scene};
@@ -1435,9 +1435,9 @@ fn a_kept_reading_outlives_runs_and_edits() {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_material_changed_reads_the_run_again_keeping_every_path() {
     use camcraft_core::run::Made;
-    use camcraft_core::threads::Threads;
     use camcraft_job::{Grain, Material, MaterialKind};
     use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
+    use camcraft_toolpath::threads::Threads;
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
     // The small fixture, so the test runs quickly; its tools given flutes,
@@ -1549,9 +1549,9 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_grain_turned_lays_a_grain_finish_again() {
     use camcraft_core::run::Made;
-    use camcraft_core::threads::Threads;
     use camcraft_job::{GRAIN_FINISH, Grain, GrainAxis, HolderMode, Material, MaterialKind};
     use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
+    use camcraft_toolpath::threads::Threads;
     let (mut doc, dir) = quick_example();
     let finish = &mut doc.job.setups[0].operations[1];
     finish.strategy = StrategySpec::named(GRAIN_FINISH).unwrap();

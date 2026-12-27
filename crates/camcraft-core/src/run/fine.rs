@@ -15,11 +15,11 @@
 
 use camcraft_job::Job;
 use camcraft_sim::stock::Stock;
+use camcraft_toolpath::load::{Engagement, Reading, Recorder};
+use camcraft_toolpath::path::simadapt::sim_moves;
 use glam::DVec2;
 
 use super::{RunError, SetupResult, cutting_tool, tool_of};
-use crate::load::{Engagement, Reading, Recorder};
-use crate::path::simadapt::sim_moves;
 
 /// The most cells a finer raster is given: a quarter of the most a run gives
 /// its material, as it is made beside the run's own. Past it the cell is

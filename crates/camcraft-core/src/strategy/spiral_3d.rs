@@ -83,13 +83,13 @@ use camcraft_geom::contour::Region;
 use camcraft_geom::isoline::IsoLine;
 use camcraft_geom::spiral_blend::{self as gb, End, Kind, Shape, SpiralBand};
 use camcraft_geom::trigrid::TriSurface;
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::Move;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use crate::control::Watch;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::Move;
 use crate::strategy::ground::{self, Ground};
 use crate::strategy::lay::LayReport;
 use crate::strategy::{GroundFaults, StrategyError, check};
@@ -540,8 +540,8 @@ const NAMED: usize = 4;
 /// its first point, for the linker to resolve, or more where the check of a
 /// move broke it, in the order they are cut.
 ///
-/// [`MoveRole::Cut`]: crate::path::toolpath::MoveRole::Cut
-/// [`MoveRole::Link`]: crate::path::toolpath::MoveRole::Link
+/// [`MoveRole::Cut`]: camcraft_toolpath::path::toolpath::MoveRole::Cut
+/// [`MoveRole::Link`]: camcraft_toolpath::path::toolpath::MoveRole::Link
 pub fn spiral_3d_finish(
     seat: &Seat<'_>,
     area: &Region,

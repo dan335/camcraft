@@ -25,9 +25,9 @@
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::cutter::cutting::{feed_for, rpm_for};
 use camcraft_job::metal::Metal;
 use camcraft_job::{MaterialKind, Preset, ToolKind, ToolMaterial, ToolSpec};
+use camcraft_toolpath::cutter::cutting::{feed_for, rpm_for};
 
 use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;

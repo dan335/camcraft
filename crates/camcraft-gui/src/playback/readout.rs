@@ -14,10 +14,10 @@
 //!
 //! [decision 0056]: ../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
-use camcraft_core::load::power::Law;
-use camcraft_core::load::{Unknown, chip_known};
 use camcraft_job::MaterialKind;
 use camcraft_job::chip_window::State;
+use camcraft_toolpath::load::power::Law;
+use camcraft_toolpath::load::{Unknown, chip_known};
 use eframe::egui;
 
 use camcraft_session::checks::{Finding, Level};

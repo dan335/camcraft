@@ -13,8 +13,8 @@
 //! [decision 0056]: ../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 //! [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 
-use camcraft_core::load::{Band, Travel, deeper_than};
 use camcraft_job::chip_window::State;
+use camcraft_toolpath::load::{Band, Travel, deeper_than};
 
 use crate::ui::theme;
 use crate::view::scene::{Contact, Scene, Segment};

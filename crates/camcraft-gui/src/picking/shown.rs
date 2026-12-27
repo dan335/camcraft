@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use camcraft_core::cutter::allowance::EffectiveTool;
 use camcraft_core::run::cutting_tool;
 use camcraft_core::setup::features::{self, FeatureError};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared};
@@ -23,6 +22,7 @@ use camcraft_job::{
     Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut, Resolved,
     StrategySpec, SurfaceAction, Surfaces,
 };
+use camcraft_toolpath::cutter::allowance::EffectiveTool;
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::document::Document;

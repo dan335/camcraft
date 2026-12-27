@@ -58,12 +58,14 @@
 use std::borrow::Cow;
 use std::f64::consts::PI;
 
-use camcraft_core::cutter::cutting::{feed_for, rpm_for, surface_speed};
-use camcraft_core::load::power::{Beam, Law, bend_limit, force, mean_chip, plunge_power, power};
 use camcraft_job::metal::{Metal, thinned};
 use camcraft_job::{
     DRILL_POINT, Feeds, Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec, metal,
     torque,
+};
+use camcraft_toolpath::cutter::cutting::{feed_for, rpm_for, surface_speed};
+use camcraft_toolpath::load::power::{
+    Beam, Law, bend_limit, force, mean_chip, plunge_power, power,
 };
 
 /// The share of the torque the spindle has at a preset's speed that a

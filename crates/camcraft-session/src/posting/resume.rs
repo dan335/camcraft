@@ -23,8 +23,6 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::fixtures::{Fixtures, Inside};
-use camcraft_core::path::simadapt::sim_moves_of;
 use camcraft_core::run::{OperationResult, cutting_tool};
 use camcraft_job::{Files, Job, Operation, Setup};
 use camcraft_post::op::{ProgramSpec, Source};
@@ -32,6 +30,8 @@ use camcraft_post::profile::Profile;
 use camcraft_post::render::{RenderReport, written_by_camcraft};
 use camcraft_post::resume::{self, Resumed};
 use camcraft_sim::stock::{MoveClass, SimMove};
+use camcraft_toolpath::fixtures::{Fixtures, Inside};
+use camcraft_toolpath::path::simadapt::sim_moves_of;
 use glam::dvec3;
 
 use crate::files::fs;

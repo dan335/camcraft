@@ -464,7 +464,7 @@ pub fn program_traced(
 /// with each line's source, and read back as a controller would, each line
 /// held to the move its source says.
 pub(crate) fn posted(
-    parts: &[(&camcraft_core::path::toolpath::Toolpath, &ProgramSpec)],
+    parts: &[(&camcraft_toolpath::path::toolpath::Toolpath, &ProgramSpec)],
     profile: &Profile,
     name: &str,
 ) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {

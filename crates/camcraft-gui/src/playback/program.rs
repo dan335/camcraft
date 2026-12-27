@@ -391,8 +391,8 @@ fn drawn(scene: &Scene, source: Source) -> Option<Highlight> {
     for k in (source.first as usize).max(1)..=(source.last as usize).min(op.count) {
         let s = scene.segments.get(op.first + k - 1)?;
         let pieces = match s.kind {
-            camcraft_core::path::toolpath::MoveKind::Linear => 1,
-            camcraft_core::path::toolpath::MoveKind::Arc(_) => ARC_PIECES,
+            camcraft_toolpath::path::toolpath::MoveKind::Linear => 1,
+            camcraft_toolpath::path::toolpath::MoveKind::Arc(_) => ARC_PIECES,
         };
         let mut a = s.a;
         for i in 1..=pieces {

@@ -17,20 +17,20 @@
 
 mod cut;
 
-use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::fixtures::Held;
-use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::sense::{Asked, Sense};
-use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
-use camcraft_core::path::grain::Eased;
-use camcraft_core::path::grain::ways::Ways;
-use camcraft_core::path::motion::{Planned, Reached, plan};
-use camcraft_core::path::position::Position;
-use camcraft_core::path::toolpath::{MoveKind, MoveRole, PLUNGE_RATIO, Toolpath};
-use camcraft_core::path::walls::WallCount;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
 use camcraft_job::{Machine, Material, Motion, ToolSpec};
+use camcraft_toolpath::cutter::assembly::Assembly;
+use camcraft_toolpath::fixtures::Held;
+use camcraft_toolpath::load::power::{Beam, Law, Power};
+use camcraft_toolpath::load::sense::{Asked, Sense};
+use camcraft_toolpath::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
+use camcraft_toolpath::path::grain::Eased;
+use camcraft_toolpath::path::grain::ways::Ways;
+use camcraft_toolpath::path::motion::{Planned, Reached, plan};
+use camcraft_toolpath::path::position::Position;
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole, PLUNGE_RATIO, Toolpath};
+use camcraft_toolpath::path::walls::WallCount;
 use glam::{DVec3, Vec3};
 
 use crate::ui::tool_profile::tip_profile;

@@ -29,13 +29,13 @@
 use std::f64::consts::TAU;
 use std::fmt;
 
-use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use camcraft_job::{Coolant, LengthUnit, SpindleDirection};
+use camcraft_toolpath::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::op::{DrillCycles, Drilled, ProgramSpec, Source, drilled};
 use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
-use camcraft_core::path::drilling::hole_bottoms;
+use camcraft_toolpath::path::drilling::hole_bottoms;
 
 // How far straight moves may stray from a short arc they are written for,
 // beyond rounding: an arc shorter than 0.25 mm across is written that way, as

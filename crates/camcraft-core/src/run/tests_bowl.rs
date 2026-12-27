@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::path::toolpath::MoveRole;
 use camcraft_geom::mesh::{TriMesh, closest_point_on_segment};
 use camcraft_geom::topology::Body;
+use camcraft_toolpath::path::toolpath::MoveRole;
 use glam::{DVec3, dvec2, dvec3};
 
 /// Points round each ring of the bowl.
@@ -136,7 +136,7 @@ struct Cuts {
 impl Cuts {
     const CELL: f64 = 1.0;
 
-    fn of(path: &crate::path::toolpath::Toolpath) -> Self {
+    fn of(path: &camcraft_toolpath::path::toolpath::Toolpath) -> Self {
         let (mut pieces, mut pass) = (Vec::new(), Vec::new());
         let mut at = path.moves()[0].to;
         let (mut passes, mut cutting) = (0, false);
@@ -528,7 +528,7 @@ fn square_cup(half: f64) -> Body {
 }
 
 /// Each closed pass of `path` over the part, in the order cut: its points.
-fn closed_passes(path: &crate::path::toolpath::Toolpath) -> Vec<Vec<DVec3>> {
+fn closed_passes(path: &camcraft_toolpath::path::toolpath::Toolpath) -> Vec<Vec<DVec3>> {
     let mut out = Vec::new();
     let mut pass: Vec<DVec3> = Vec::new();
     let mut at = path.moves()[0].to;
@@ -684,7 +684,7 @@ fn an_egg_bowl_ringed(order: &str) {
 /// The cuts of `path` crossing the upright half-plane out from `centre` at
 /// `theta`, beyond `from` from it: where the tool's tip is.
 fn section_from(
-    path: &crate::path::toolpath::Toolpath,
+    path: &camcraft_toolpath::path::toolpath::Toolpath,
     centre: DVec2,
     theta: f64,
     from: f64,
@@ -863,7 +863,11 @@ fn bulging() -> Body {
 /// The cuts of `path` crossing the upright half-plane out from the bowl's
 /// middle at `theta`, beyond `from` from it: where the tool's tip is, seen
 /// in that plane as how far out and how high, highest first.
-fn section(path: &crate::path::toolpath::Toolpath, theta: f64, from: f64) -> Vec<DVec3> {
+fn section(
+    path: &camcraft_toolpath::path::toolpath::Toolpath,
+    theta: f64,
+    from: f64,
+) -> Vec<DVec3> {
     let dir = dvec2(theta.cos(), theta.sin());
     let side = |p: DVec3| dir.perp_dot(p.truncate());
     let mut out = Vec::new();

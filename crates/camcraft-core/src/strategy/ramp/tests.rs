@@ -1,10 +1,10 @@
 use super::*;
-use crate::cutter::allowance::EffectiveTool;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::testing::{ball, dome, flat};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::allowance::EffectiveTool;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::testing::{ball, dome, flat};
 use glam::dvec2;
 
 const TOLERANCE: f64 = 0.02;
@@ -174,5 +174,5 @@ fn is_deterministic() {
     let mesh = dome();
     let tool = ball(2.0);
     let p = params(9.0, 0.5, 1.0);
-    crate::threads::same_on_one_and_eight(|| run(&mesh, &tool, &p).0);
+    camcraft_toolpath::threads::same_on_one_and_eight(|| run(&mesh, &tool, &p).0);
 }

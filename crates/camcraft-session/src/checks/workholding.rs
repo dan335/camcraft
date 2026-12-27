@@ -5,9 +5,9 @@
 //!
 //! [decision 0123]: ../../../../docs/decisions/0123-workholding-checks.md
 
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::run::{Foot, Loose, LooseModel, Workholding};
 use camcraft_job::say::Lengths;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::DVec3;
 
 use crate::checks::{Finding, Level, finding};

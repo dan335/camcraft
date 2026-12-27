@@ -1,10 +1,11 @@
 //! How an operation is linked: its linking settings as the linker takes them,
 //! and the material and part the linker measures its links against.
 
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::load::Reading;
+use camcraft_toolpath::load::plunges::PlungeWatch;
+
 use super::*;
-use crate::cutter::keep_out::KeepOut;
-use crate::load::Reading;
-use crate::load::plunges::PlungeWatch;
 use crate::world::World;
 
 /// How `work`'s operation links, as it is resolved ([`Resolved::linking`]),

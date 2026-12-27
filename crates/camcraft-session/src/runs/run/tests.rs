@@ -91,9 +91,9 @@ fn operations_are_kept_skipped_and_turned_off() {
 /// is written and read back the same.
 #[test]
 fn a_real_part_kept_to_a_picked_face() {
-    use camcraft_core::path::toolpath::MoveRole;
     use camcraft_geom::topology::FaceKind;
     use camcraft_job::{FeatureRef, Origin, PointRef, Snap};
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let mut job = small_job();
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let (mesh, t) = (model.mesh(), model.body.topology());
@@ -181,11 +181,11 @@ fn a_real_part_kept_to_a_picked_face() {
 /// is the placed corner, and the run verifies clean against all three.
 #[test]
 fn several_placed_models_are_cut_where_they_are() {
-    use camcraft_core::path::toolpath::MoveRole;
     use camcraft_geom::topology::FaceKind;
     use camcraft_job::{
         Boundary, FeatureRef, LayoutPart, ModelDef, Origin, PointRef, Snap, Transform,
     };
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let mut job = small_job();
     let hinge = job.models[0].clone();
     let places = [
@@ -332,7 +332,7 @@ fn the_gate_refuses_an_unverified_job_unless_forced() {
 /// are not, is refused.
 #[test]
 fn a_failed_check_closes_the_gate() {
-    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     use glam::dvec3;
     let mut ran = run_small();
     assert!(ran.result.is_clean());
@@ -803,8 +803,8 @@ stickout = 20.0
 /// [decision 0053]: ../../../../../docs/decisions/0053-how-a-machine-moves.md
 #[test]
 fn the_summary_says_the_times_only_where_the_machine_moves() {
-    use camcraft_core::path::motion::plan;
     use camcraft_job::Motion;
+    use camcraft_toolpath::path::motion::plan;
     let ran = run_small();
     let ops = &ran.result.operations;
     let plain = summary(
@@ -1167,8 +1167,8 @@ model = "jig"
 fn two_machines_timed() {
     use std::time::Instant;
 
-    use camcraft_core::threads::Threads;
     use camcraft_job::{HolderMode, HolderSegment, Machine};
+    use camcraft_toolpath::threads::Threads;
 
     use crate::runs::store::SetupStore;
 
@@ -1542,9 +1542,9 @@ fn two_sides_runs() -> (Job, Job, [(Ran, f64); 3]) {
 fn two_sides_measured() {
     use std::fmt::Write as _;
 
-    use camcraft_core::load::sense::{Kind, seconds_of};
-    use camcraft_core::path::toolpath::MoveRole;
     use camcraft_sim::stock::Stock;
+    use camcraft_toolpath::load::sense::{Kind, seconds_of};
+    use camcraft_toolpath::path::toolpath::MoveRole;
 
     let (job, off, [(top, top_s), (carried, carried_s), (fresh, fresh_s)]) = two_sides_runs();
     let out = std::env::var_os("CAMCRAFT_MEASURE_OUT").map(std::path::PathBuf::from);
@@ -1686,9 +1686,9 @@ fn two_sides_measured() {
 fn two_sides_reading_timed() {
     use std::time::Instant;
 
-    use camcraft_core::load::{Reading, Recorder};
-    use camcraft_core::path::simadapt::sim_moves;
     use camcraft_core::run::cutting_tool;
+    use camcraft_toolpath::load::{Reading, Recorder};
+    use camcraft_toolpath::path::simadapt::sim_moves;
 
     let (job, _, [(top, _), (carried, _), _]) = two_sides_runs();
     let spread = |mut t: Vec<f64>| {
@@ -1737,7 +1737,7 @@ fn two_sides_reading_timed() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_example_jobs_warnings_are_counted_once() {
-    use camcraft_core::threads::Threads;
+    use camcraft_toolpath::threads::Threads;
 
     use crate::files::fs::job_dir;
     use crate::{load_models, models_of, read_job};

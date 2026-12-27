@@ -6,10 +6,10 @@ use std::sync::LazyLock;
 
 use super::tests_bowl::{FLOOR, RIM, SKIRT, bowl, radii, ringed};
 use super::*;
-use crate::path::toolpath::MoveRole;
 use crate::strategy::spiral_3d::{Spiral3dReport, SpiralFound};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::topology::Body;
+use camcraft_toolpath::path::toolpath::MoveRole;
 use glam::{DVec2, DVec3, dvec2};
 
 /// Its 4 mm ball, a stepover of 0.8, down to a millimetre above the base.
@@ -80,7 +80,7 @@ fn conventional() -> &'static SetupResult {
 }
 
 /// The passes of `path`, each its cut points from where it starts.
-fn passes(path: &crate::path::toolpath::Toolpath) -> Vec<Vec<DVec3>> {
+fn passes(path: &camcraft_toolpath::path::toolpath::Toolpath) -> Vec<Vec<DVec3>> {
     let mut out: Vec<Vec<DVec3>> = Vec::new();
     let mut at = path.moves()[0].to;
     let mut cutting = false;
@@ -446,7 +446,7 @@ fn its_corners_are_not_slowed() {
 
 /// A block `hx` by `hy` either way and 25 high, its faces found from its
 /// triangles as an STL file's are, with a hollow `a` by `b` across and 20
-/// deep, its flat floor `floor` of the way out ([`crate::testing::hollow`]);
+/// deep, its flat floor `floor` of the way out ([`camcraft_toolpath::testing::hollow`]);
 /// the stock round it with no margin, the bowl's job with a 6 mm ball:
 /// finished in one spiral from the floor's peak, over the hollow, the block's
 /// top and down its sides to the Bottom, nothing gouged, nowhere wider than
@@ -461,7 +461,7 @@ fn its_corners_are_not_slowed() {
 /// a vertex". Its area reaches a tolerance past the sweep now, as it does past
 /// where the tool leaves the part (`past_contact_area`).
 fn a_plain_hollow((a, b): (f64, f64), (hx, hy): (f64, f64), floor: f64) {
-    let body = Body::derived(crate::testing::hollow(a, b, hx, hy, floor));
+    let body = Body::derived(camcraft_toolpath::testing::hollow(a, b, hx, hy, floor));
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
     let job: Job = camcraft_job::testing::read(
         &JOB.replace("diameter = 4.0", "diameter = 6.0")

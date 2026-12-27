@@ -9,15 +9,15 @@ use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::orientation::{Axis, Orientation};
 use camcraft_sim::stock::{MoveClass, SimMove, Stock};
+use camcraft_toolpath::path::position::Position;
+use camcraft_toolpath::testing::flat;
 use glam::{DVec3, dvec3};
 
 use super::pitch::FINEST_PITCH;
 use super::replay::{Live, Replay};
 use super::*;
-use crate::path::position::Position;
 use crate::setup::frame::Frame;
 use crate::setup::prepare;
-use crate::testing::flat;
 
 /// A plate 30 mm square and 10 thick with a hole 12 mm across, in a block
 /// 8 mm wider all round and 1 mm thicker top and bottom. From the top: the
@@ -517,8 +517,9 @@ fn a_rerun_from_the_same_start_puts_back_what_it_keeps() {
         "the face was cut again"
     );
     // The same moves at the new feed.
-    let at =
-        |p: &crate::path::toolpath::Toolpath| p.moves().iter().map(|m| m.to).collect::<Vec<_>>();
+    let at = |p: &camcraft_toolpath::path::toolpath::Toolpath| {
+        p.moves().iter().map(|m| m.to).collect::<Vec<_>>()
+    };
     assert_eq!(at(&again.operations[1].path), at(&first.operations[1].path));
     assert_ne!(again.operations[1].path, first.operations[1].path);
 
@@ -749,7 +750,7 @@ fn band_cuts(result: &SetupResult) -> Vec<DVec3> {
     band.path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
         .map(|m| result.places[0].frame.to_model(m.to))
         .collect()
 }
@@ -855,7 +856,7 @@ fn carried_band_drawn() {
                     "{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:?}",
                     a.x, a.y, a.z, b.x, b.y, b.z, m.role
                 );
-                if m.role == crate::path::toolpath::MoveRole::Cut {
+                if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut {
                     let z = (b.z * 100.0).round() as i64;
                     match levels.iter_mut().find(|(at, _)| *at == z) {
                         Some((_, n)) => *n += 1,

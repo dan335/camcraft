@@ -496,12 +496,12 @@ mod tests {
             holder: Some(holder.clone()),
             ..camcraft_job::ToolSpec::default()
         };
-        let held = camcraft_core::cutter::assembly::Assembly::of(&tool, Some(&spindle));
+        let held = camcraft_toolpath::cutter::assembly::Assembly::of(&tool, Some(&spindle));
         let holder_top: f64 = 25.0 + holder.segments.iter().map(|s| s.length).sum::<f64>();
         let body = held
             .pieces
             .iter()
-            .find(|p| p.kind == camcraft_core::cutter::assembly::PieceKind::Nose)
+            .find(|p| p.kind == camcraft_toolpath::cutter::assembly::PieceKind::Nose)
             .unwrap();
         assert!((body.bottom - holder_top).abs() < 1e-9);
     }

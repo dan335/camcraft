@@ -1,5 +1,6 @@
+use camcraft_toolpath::path::toolpath::{Move, MoveKind};
+
 use super::*;
-use crate::path::toolpath::{Move, MoveKind};
 
 fn params() -> FaceParams {
     FaceParams {
@@ -270,10 +271,10 @@ fn every_point_is_cut_at_any_angle() {
 /// would bring the tool to is come down onto from above, so only the cutting
 /// moves cut.
 fn cut_stock(path: &RatedPath, (lo, hi): (DVec2, DVec2), r: f64) -> camcraft_sim::stock::Stock {
-    use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::path::simadapt::sim_move;
     use camcraft_job::tool_shape::Flat;
     use camcraft_sim::stock::{MoveClass, SimMove, Stock};
+    use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+    use camcraft_toolpath::path::simadapt::sim_move;
     let margin = DVec2::splat(3.0 * r + 12.0);
     let mut stock = Stock::block(lo - margin, hi + margin, 3.0, -5.0, 0.2).unwrap();
     let above = |p: DVec3| SimMove {

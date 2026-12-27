@@ -77,14 +77,14 @@ use camcraft_geom::timer::{Clock, Meter, Timer};
 use camcraft_job::CutDirection;
 use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_sim::stock::Stock;
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
+use camcraft_toolpath::path::rate::{Found, Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
+use camcraft_toolpath::reach::LevelReach;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
-use crate::path::rate::{Found, Rate, RatedPath};
-use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
-use crate::reach::LevelReach;
 use crate::strategy::levels::{
     MATERIAL_THICKNESS, SAME_LEVEL, even_levels, even_slabs, sort_levels, with_fine_levels,
     within_most_levels,
@@ -147,10 +147,10 @@ pub struct AdaptiveParams {
     pub feed_from_cut: bool,
     /// Whether the machine it is generated for says how it moves: nothing is
     /// fed from the cut without it. How fast it may go is read only where the
-    /// feeds are written ([`mm_per_min`](crate::path::rate::mm_per_min)).
+    /// feeds are written ([`mm_per_min`](camcraft_toolpath::path::rate::mm_per_min)).
     pub machine_moves: bool,
     /// The tolerance the passes are smoothed to after they are made, in
-    /// millimetres, where they are ([`fit_arcs`](crate::path::fit::fit_arcs)):
+    /// millimetres, where they are ([`fit_arcs`](camcraft_toolpath::path::fit::fit_arcs)):
     /// a fitted move strays up to it from the moves it stands for, which a
     /// move vouched in air allows for. None where they are not smoothed.
     pub smoothing: Option<f64>,
@@ -574,11 +574,11 @@ impl std::ops::AddAssign for AdaptiveReport {
 /// The heights of the part's flat faces that face up: where flat area
 /// detection adds a level. Found from the triangles alone, each that faces
 /// within half a degree of up a flat at its middle's height; where the model
-/// says what its faces are, [`flat_heights_said`](crate::cutter::flat_heights::flat_heights_said).
+/// says what its faces are, [`flat_heights_said`](camcraft_toolpath::cutter::flat_heights::flat_heights_said).
 pub fn flat_heights(mesh: &TriMesh, tolerance: f64) -> Vec<f64> {
-    crate::cutter::flat_heights::flat_heights_said(
+    camcraft_toolpath::cutter::flat_heights::flat_heights_said(
         mesh,
-        |_| crate::cutter::flat_heights::Flatness::Planar,
+        |_| camcraft_toolpath::cutter::flat_heights::Flatness::Planar,
         tolerance,
         true,
     )
@@ -1078,7 +1078,7 @@ fn written(
     // The feed from the cut, where it is asked for: the chip a pass at the
     // load takes, as a share of the chip load, is the one to come back to.
     let from_cut = level.feed_from_cut.then(|| FromCut {
-        load: crate::load::side_lead(level.target),
+        load: camcraft_toolpath::load::side_lead(level.target),
         radius: level.radius,
         slack: level.swept_arc,
     });

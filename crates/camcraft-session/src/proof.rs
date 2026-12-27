@@ -34,13 +34,13 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use camcraft_core::control::Control;
-use camcraft_core::load::sense::{Sense, seconds_of};
-use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::StrategyDetail;
 use camcraft_core::strategy::adaptive::AdaptiveReport;
 use camcraft_core::strategy::score::{CUTS, Scorecard, WORKS};
-use camcraft_core::threads::Threads;
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::load::sense::{Sense, seconds_of};
+use camcraft_toolpath::path::toolpath::MoveRole;
+use camcraft_toolpath::threads::Threads;
 
 use crate::files::fs::job_dir;
 use crate::{LaidOut, load_models, models_of, read_job, run_setup_watched};
@@ -196,11 +196,15 @@ fn as_measured(spec: &mut camcraft_job::Job) {
 /// `path` with each move's feed `changed` says, where it says one: its time
 /// at the feeds asked and on `motion` where there is one, in seconds.
 fn timed_with(
-    path: &camcraft_core::path::toolpath::Toolpath,
+    path: &camcraft_toolpath::path::toolpath::Toolpath,
     motion: Option<&camcraft_job::Motion>,
-    changed: impl Fn(usize, &camcraft_core::path::toolpath::Move) -> Option<f64>,
-) -> (camcraft_core::path::toolpath::Toolpath, f64, Option<f64>) {
-    let mut out = camcraft_core::path::toolpath::Toolpath::new();
+    changed: impl Fn(usize, &camcraft_toolpath::path::toolpath::Move) -> Option<f64>,
+) -> (
+    camcraft_toolpath::path::toolpath::Toolpath,
+    f64,
+    Option<f64>,
+) {
+    let mut out = camcraft_toolpath::path::toolpath::Toolpath::new();
     for (i, m) in path.moves().iter().enumerate() {
         let mut m = *m;
         if let Some(f) = changed(i, &m) {
@@ -209,20 +213,20 @@ fn timed_with(
         out.push(m).unwrap();
     }
     let asked: f64 = seconds_of(&out, None).iter().sum();
-    let machine = motion.map(|mo| camcraft_core::path::motion::plan(&out, mo).seconds());
+    let machine = motion.map(|mo| camcraft_toolpath::path::motion::plan(&out, mo).seconds());
     (out, asked, machine)
 }
 
 /// The time moves `which` take in `path`, at the feeds asked and on
 /// `motion`'s plan of it where there is one, in seconds.
 fn time_of(
-    path: &camcraft_core::path::toolpath::Toolpath,
+    path: &camcraft_toolpath::path::toolpath::Toolpath,
     motion: Option<&camcraft_job::Motion>,
     which: &[usize],
 ) -> (f64, Option<f64>) {
     let asked = seconds_of(path, None);
     let planned = motion.map(|mo| {
-        let p = camcraft_core::path::motion::plan(path, mo);
+        let p = camcraft_toolpath::path::motion::plan(path, mo);
         seconds_of(path, Some(&p))
     });
     let sum = |s: &[f64]| {
@@ -241,15 +245,15 @@ fn time_of(
 /// air, fed at the machine's fastest along a level, the slower of its X and
 /// Y.
 fn arithmetic(
-    path: &camcraft_core::path::toolpath::Toolpath,
-    met: &camcraft_core::load::Engagement,
+    path: &camcraft_toolpath::path::toolpath::Toolpath,
+    met: &camcraft_toolpath::load::Engagement,
     target: &camcraft_core::strategy::score::Target,
     motion: Option<&camcraft_job::Motion>,
 ) -> (Arithmetic, Arithmetic) {
     use camcraft_core::strategy::score::AS_SET;
     let bite = Scorecard::bite_of(target);
     let moves = path.moves();
-    let set = |m: &camcraft_core::path::toolpath::Move| {
+    let set = |m: &camcraft_toolpath::path::toolpath::Move| {
         m.feed.map(|f| {
             if m.role == MoveRole::Cut {
                 f.min(target.feed)
@@ -261,7 +265,7 @@ fn arithmetic(
     // The most chip along each feeding move over the chip load its feed set
     // asks, and whether it is all in air.
     let most = |i: usize| -> f64 { met.leads(i).flatten().fold(0.0_f64, f64::max) };
-    let entry = |m: &camcraft_core::path::toolpath::Move| {
+    let entry = |m: &camcraft_toolpath::path::toolpath::Move| {
         matches!(m.role, MoveRole::Ramp | MoveRole::Plunge)
     };
     let over: Vec<usize> = (1..moves.len())
@@ -273,8 +277,8 @@ fn arithmetic(
             moves[i].feed.is_some() && !e.engaged() && e.removed <= 0.0
         })
         .collect();
-    let path_now = motion.map(|mo| camcraft_core::path::motion::plan(path, mo).seconds());
-    let held = |i: usize, m: &camcraft_core::path::toolpath::Move| {
+    let path_now = motion.map(|mo| camcraft_toolpath::path::motion::plan(path, mo).seconds());
+    let held = |i: usize, m: &camcraft_toolpath::path::toolpath::Move| {
         over.binary_search(&i)
             .ok()
             .and_then(|_| set(m))
@@ -283,21 +287,21 @@ fn arithmetic(
     };
     let (slowed, ..) = timed_with(path, motion, held);
     let fastest = motion.map(|mo| mo.top_speed[0].min(mo.top_speed[1]));
-    let fast = |i: usize, m: &camcraft_core::path::toolpath::Move| {
+    let fast = |i: usize, m: &camcraft_toolpath::path::toolpath::Move| {
         air.binary_search(&i)
             .ok()
             .and(fastest)
             .filter(|&f| m.feed.is_some_and(|now| f > now))
     };
     let (sped, ..) = timed_with(path, motion, fast);
-    let of = |which: &[usize], changed: &camcraft_core::path::toolpath::Toolpath| Arithmetic {
+    let of = |which: &[usize], changed: &camcraft_toolpath::path::toolpath::Toolpath| Arithmetic {
         moves: which.len(),
         entries: which.iter().filter(|&&i| entry(&moves[i])).count(),
         now: time_of(path, motion, which),
         changed: time_of(changed, motion, which),
         path: (
             path_now,
-            motion.map(|mo| camcraft_core::path::motion::plan(changed, mo).seconds()),
+            motion.map(|mo| camcraft_toolpath::path::motion::plan(changed, mo).seconds()),
         ),
     };
     (of(&over, &slowed), of(&air, &sped))
@@ -371,7 +375,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     });
     let fine_s = carded.elapsed().as_secs_f64();
     let mut rows = Vec::new();
-    let fixtures = camcraft_core::fixtures::Fixtures::of(&ran.prepared.fixtures);
+    let fixtures = camcraft_toolpath::fixtures::Fixtures::of(&ran.prepared.fixtures);
     let numbered = ran.numbered(&spec, &spec.setups[0]);
     for (i, (op, op_spec)) in ran
         .result
@@ -575,7 +579,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
 /// Operation `op` of job `job`'s path, written beside the table as CSV, a
 /// point a line, `x,y,z,role`, its arcs in chords, to draw it by; and move by
 /// move with its feed.
-fn dump_path(job: &str, op: &str, path: &camcraft_core::path::toolpath::Toolpath) {
+fn dump_path(job: &str, op: &str, path: &camcraft_toolpath::path::toolpath::Toolpath) {
     let mut text = String::from("x,y,z,role\n");
     for (from, m) in path.steps() {
         let points: Vec<glam::DVec3> = match from {
@@ -593,7 +597,7 @@ fn dump_path(job: &str, op: &str, path: &camcraft_core::path::toolpath::Toolpath
 ",
     );
     for (i, m) in path.moves().iter().enumerate() {
-        let arc = matches!(m.kind, camcraft_core::path::toolpath::MoveKind::Arc(_));
+        let arc = matches!(m.kind, camcraft_toolpath::path::toolpath::MoveKind::Arc(_));
         let feed = m.feed.map_or_else(String::new, |f| format!("{f:.1}"));
         let _ = writeln!(
             moves,
@@ -630,7 +634,7 @@ fn card_cells(r: &Row) -> Vec<String> {
     let time = s.time();
     let pct = |a: f64, b: f64| format!("{:.1}", 100.0 * share(a, b));
     let dash = || "-".to_string();
-    let skin = |f: fn(&camcraft_core::load::skin::Skin) -> f64| {
+    let skin = |f: fn(&camcraft_toolpath::load::skin::Skin) -> f64| {
         s.skin
             .as_ref()
             .map_or_else(dash, |k| format!("{:.2}", f(k)))
@@ -706,7 +710,7 @@ fn air_check(
     spec: &camcraft_job::Job,
     result: &camcraft_core::run::SetupResult,
     i: usize,
-    (met, report): (&camcraft_core::load::Engagement, &AdaptiveReport),
+    (met, report): (&camcraft_toolpath::load::Engagement, &AdaptiveReport),
     target: &camcraft_core::strategy::score::Target,
     motion: Option<&camcraft_job::Motion>,
 ) -> AirCheck {
@@ -736,7 +740,7 @@ fn air_check(
         return out;
     }
     let asked = seconds_of(path, None);
-    let read = |r: &camcraft_core::load::Engagement, cell: f64| {
+    let read = |r: &camcraft_toolpath::load::Engagement, cell: f64| {
         let mut a = AirRead {
             cell,
             ..AirRead::default()
@@ -776,7 +780,7 @@ fn air_check(
         let (_, _, set) = timed_with(path, Some(mo), |k, _| {
             airs.binary_search(&k).ok().map(|_| target.feed)
         });
-        let plan = camcraft_core::path::motion::plan(path, mo);
+        let plan = camcraft_toolpath::path::motion::plan(path, mo);
         out.saved = set.map(|s| s - plan.seconds());
         for &k in &airs {
             let (Some(f), Some(next)) = (moves[k].feed, moves.get(k + 1).and_then(|m| m.feed))

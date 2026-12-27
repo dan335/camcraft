@@ -15,13 +15,13 @@ use std::collections::HashMap;
 use camcraft_geom::contour::{Region, polyline_length, simplify};
 use camcraft_geom::mesh::distance_to_segment;
 use camcraft_job::tool_shape::ToolProfile;
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::RatedPath;
+use camcraft_toolpath::path::toolpath::Lay;
 use glam::DVec2;
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::RatedPath;
-use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run, start_near};
 use crate::strategy::field;
 use crate::strategy::lay::{LayParams, LayReport, sweep_open_polyline, sweep_polyline};
@@ -117,8 +117,8 @@ impl ProjectReport {
 /// `curves`, in order, kept to `area` and the slopes asked for, and cut on the
 /// part.
 ///
-/// The path holds [`MoveRole::Cut`](crate::path::toolpath::MoveRole::Cut) passes separated by
-/// [`MoveRole::Link`](crate::path::toolpath::MoveRole::Link) moves,
+/// The path holds [`MoveRole::Cut`](camcraft_toolpath::path::toolpath::MoveRole::Cut) passes separated by
+/// [`MoveRole::Link`](camcraft_toolpath::path::toolpath::MoveRole::Link) moves,
 /// in the pattern's order. A closed curve kept whole is started nearest where
 /// the tool is.
 pub fn project(
@@ -288,12 +288,12 @@ fn clip_in_order(
 mod tests {
     use camcraft_geom::synthetic;
     use camcraft_job::tool_shape::Flat;
+    use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+    use camcraft_toolpath::cutter::dropcutter::DropCutter;
+    use camcraft_toolpath::cutter::surfaces::PartSurfaces;
     use glam::dvec2;
 
     use super::*;
-    use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::cutter::dropcutter::DropCutter;
-    use crate::cutter::surfaces::PartSurfaces;
 
     /// The slope range is the one asked for and nothing else: a
     /// step lower than a cut step, steeper than a plunge where the tool drops

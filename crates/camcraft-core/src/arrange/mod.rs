@@ -59,9 +59,8 @@ use camcraft_geom::contour::{Region, RegionError, TICK};
 use camcraft_geom::turn::Turn;
 use camcraft_job::must;
 use camcraft_job::stand::{Corner, Direction, Stand};
+use camcraft_toolpath::control::Stopped;
 use glam::DVec2;
-
-use crate::control::Stopped;
 
 /// How far the clipper's rounding to its tick can move a grown outline's
 /// edge from where it would be exactly: half a tick's diagonal for each point
@@ -170,7 +169,7 @@ pub enum ArrangeError {
     /// this is a fault in the packing, never a packing to use.
     #[error("the packing failed its check: {0}")]
     Unverified(Violation),
-    /// It was stopped while it worked ([`crate::control`]).
+    /// It was stopped while it worked ([`camcraft_toolpath::control`]).
     #[error(transparent)]
     Stopped(#[from] Stopped),
 }

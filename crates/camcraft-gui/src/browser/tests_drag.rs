@@ -400,7 +400,7 @@ fn a_folded_group_opens_after_a_rest() {
 /// any edit, to be generated again.
 #[test]
 fn a_drag_while_generating_is_an_edit_like_any_other() {
-    use camcraft_core::control::Control;
+    use camcraft_toolpath::control::Control;
     let mut h = tree();
     let setup = setup_name(&h, 0);
     h.state_mut().started(&setup, Control::new(2), &[]);

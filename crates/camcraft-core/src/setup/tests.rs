@@ -572,9 +572,9 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
 #[test]
 fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     use crate::arrange::{Outlines, arrange};
-    use crate::control::Watch;
     use camcraft_geom::synthetic::cuboid;
     use camcraft_job::Arranged;
+    use camcraft_toolpath::control::Watch;
 
     let mut sheet = Arranged::new([200.0, 100.0, 18.0]);
     sheet.corner = [100.0, 50.0, -18.0];

@@ -20,8 +20,8 @@ use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::pitch::sim_pitch;
 use super::*;
-use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 use camcraft_job::testing::JOB;
+use camcraft_toolpath::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 
 /// The job's tolerance.
 const TOLERANCE: f64 = 0.02;

@@ -14,13 +14,6 @@
 
 use std::sync::Arc;
 
-use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::{
-    AGAINST, Chips, GrainReading, Grains, Slots, SurfaceTravel, TearOut, Unknown, slots,
-};
-use camcraft_core::path::grain::Eased;
-use camcraft_core::path::grain::ways::Ways;
-use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_core::setup::{Placed, grains};
 use camcraft_geom::mesh::Aabb;
@@ -28,6 +21,13 @@ use camcraft_job::chip_window::{State, slot_depth};
 use camcraft_job::tool_shape::Cutter;
 use camcraft_job::{Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial};
 use camcraft_sim::stock::PackedStock;
+use camcraft_toolpath::load::power::{Beam, Law, Power};
+use camcraft_toolpath::load::{
+    AGAINST, Chips, GrainReading, Grains, Slots, SurfaceTravel, TearOut, Unknown, slots,
+};
+use camcraft_toolpath::path::grain::Eased;
+use camcraft_toolpath::path::grain::ways::Ways;
+use camcraft_toolpath::path::motion::{Planned, plan};
 use rayon::prelude::*;
 
 use crate::checks::timing::minutes;
@@ -116,7 +116,7 @@ pub fn paused(op: &OperationResult) -> f64 {
     match &op.detail {
         StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).map_or(0.0, |s| {
             #[allow(clippy::cast_precision_loss)]
-            let holes = camcraft_core::path::drilling::hole_bottoms(&op.path).len() as f64;
+            let holes = camcraft_toolpath::path::drilling::hole_bottoms(&op.path).len() as f64;
             s * holes
         }),
         _ => 0.0,
@@ -605,8 +605,8 @@ fn tear_out(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use camcraft_core::load::Place;
     use camcraft_core::setup::frame::Frame;
+    use camcraft_toolpath::load::Place;
     use glam::{DVec2, DVec3};
 
     use super::*;
@@ -820,7 +820,7 @@ mod tests {
     /// a shorter one, a corner turning through the grain, is not.
     #[test]
     fn walls_against_the_grain_are_noted() {
-        use camcraft_core::load::Stretch;
+        use camcraft_toolpath::load::Stretch;
         let stretch = |length| Stretch {
             at: 7,
             from: DVec3::new(1.0, 2.0, -3.0),
@@ -865,7 +865,7 @@ mod tests {
     /// CC240 eased says so: cut slower, not cured, and how slow.
     #[test]
     fn eased_walls_are_still_noted_and_say_so() {
-        use camcraft_core::load::Stretch;
+        use camcraft_toolpath::load::Stretch;
         let stretch = Stretch {
             at: 3,
             from: DVec3::ZERO,

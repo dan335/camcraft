@@ -11,12 +11,12 @@
 //!
 //! [decision 0131]: ../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 
+use camcraft_toolpath::cutter::allowance::EffectiveTool;
+use camcraft_toolpath::keep::{Key, Writer};
+use camcraft_toolpath::path::toolpath::{FeedKind, Toolpath};
 use glam::DVec2;
 
 use super::Left;
-use crate::cutter::allowance::EffectiveTool;
-use crate::keep::{Key, Writer};
-use crate::path::toolpath::{FeedKind, Toolpath};
 use crate::setup::Prepared;
 
 /// The name of the stock a setup laid out as `prepared` starts from: its

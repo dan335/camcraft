@@ -170,7 +170,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use camcraft_core::arrange::{Arrangement, Outlines};
-use camcraft_core::control::Control;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_job::{
@@ -179,6 +178,7 @@ use camcraft_job::{
 };
 use camcraft_session::files::fs::{job_dir, named, relative_path, resolve};
 use camcraft_session::{Model, SessionError, write_job};
+use camcraft_toolpath::control::Control;
 
 use crate::worker::DocId;
 
@@ -497,7 +497,7 @@ pub struct Document {
     /// What the stages of every setup's operations' work are kept in, each
     /// under the key of what it was made from, for a later run to be handed
     /// (decision 0127): one for the job, bounded.
-    pub(super) keep: Arc<camcraft_core::keep::Keep>,
+    pub(super) keep: Arc<camcraft_toolpath::keep::Keep>,
     /// What is selected in its tree: changed only through
     /// [`Document::select`], which keeps the view with it.
     pub selection: Selection,

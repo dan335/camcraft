@@ -6,9 +6,9 @@ use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::{Body as Model, EdgeCurve, EdgeKind};
 use camcraft_job::JobError;
 use camcraft_job::tool_shape::{Cone, Cutter};
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
 
 use super::*;
-use crate::cutter::dropcutter::DropCutter;
 use crate::setup::Seat;
 use crate::setup::features::{self, find_edge, find_face};
 use crate::strategy::chamfer::{ChamferEdge, ChamferError, ChamferParams, chamfer};
@@ -748,13 +748,13 @@ fn cuts_into_part(
     let mut from: Option<DVec3> = None;
     for m in path.moves() {
         let to = m.to;
-        if let (Some(a), crate::path::toolpath::MoveRole::Cut) = (from, m.role) {
+        if let (Some(a), camcraft_toolpath::path::toolpath::MoveRole::Cut) = (from, m.role) {
             let n = camcraft_geom::steps::bounded_count((a.distance(to) / step).ceil());
             for k in 0..=n {
                 let t = f64::from(k) / f64::from(n);
                 let p = match m.kind {
-                    crate::path::toolpath::MoveKind::Arc(arc) => arc.point_at(a, to, t),
-                    crate::path::toolpath::MoveKind::Linear => a.lerp(to, t),
+                    camcraft_toolpath::path::toolpath::MoveKind::Arc(arc) => arc.point_at(a, to, t),
+                    camcraft_toolpath::path::toolpath::MoveKind::Linear => a.lerp(to, t),
                 };
                 let Some(rest) = seat.drop_at(p.x, p.y) else {
                     continue;

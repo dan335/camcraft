@@ -51,9 +51,9 @@ use camcraft_job::{
     Boundary, Containment, FeatureRef, MachiningBoundary, Operation, Outline, Picks, PointRef,
     Selection, Snap, Surfaces,
 };
+use camcraft_toolpath::path::chain::Chain;
 use glam::{DVec2, DVec3};
 
-use crate::path::chain::Chain;
 use crate::setup::{Bodies, Prepared, Seat};
 
 /// How a pick was found.

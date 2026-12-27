@@ -1,13 +1,13 @@
 //! Finishing with faces machined and faces avoided.
 
 use super::*;
-use crate::path::toolpath::{MoveRole, Toolpath};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::stand::Stand;
 use camcraft_job::testing::JOB;
 use camcraft_job::{FeatureRef, SurfaceAction, SurfaceGroup};
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 /// The step, 5 high over `x <= 0` and 0 beyond, its wall at `x = 0`, with its
@@ -163,7 +163,7 @@ fn the_tool_keeps_the_axial_clearance_above_an_avoided_face() {
 /// Passes cut either side of a ridge avoided, where the ball touches its top
 /// edge and the plate, are not joined across it by a link that stays down on
 /// it, though they are well within the stay-down distance: the tool lifts
-/// over it ([`crate::path::linker`]'s own test has it stay down with nothing
+/// over it ([`camcraft_toolpath::path::linker`]'s own test has it stay down with nothing
 /// avoided). Links between passes along the ridge's foot stay down.
 #[test]
 fn a_stay_down_link_over_an_avoided_face_lifts() {

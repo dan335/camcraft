@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_core::path::toolpath::MoveRole;
+use camcraft_toolpath::path::toolpath::MoveRole;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 fn moves(text: &str) -> Vec<Motion> {
@@ -186,7 +186,7 @@ fn traced_program() -> (Toolpath, ProgramSpec, Profile, String, Vec<Option<Sourc
         .unwrap();
     t.feed_to(dvec3(10.0, 0.0, 0.0), MoveRole::Cut, 1200.0)
         .unwrap();
-    let arc = camcraft_core::path::toolpath::Arc {
+    let arc = camcraft_toolpath::path::toolpath::Arc {
         centre: dvec3(10.0, 5.0, 0.0),
         axis: DVec3::Z,
         sweep: PI,

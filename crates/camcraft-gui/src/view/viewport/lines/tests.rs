@@ -6,7 +6,7 @@ use glam::DVec3;
 #[test]
 fn an_arc_is_drawn_as_lines_along_it() {
     use crate::view::scene::{Scene, Segment};
-    use camcraft_core::path::toolpath::{Arc, MoveKind, MoveRole};
+    use camcraft_toolpath::path::toolpath::{Arc, MoveKind, MoveRole};
     let straight = Segment {
         a: DVec3::new(-1.0, 0.0, 0.0),
         b: DVec3::new(0.0, 0.0, 0.0),
@@ -56,11 +56,11 @@ fn an_arc_is_drawn_as_lines_along_it() {
 #[test]
 fn line_instances_keep_machine_order_and_roles() {
     use crate::view::scene::{Scene, Segment};
-    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let seg = |x: f64, role, op| Segment {
         a: DVec3::new(x, 0.0, 0.0),
         b: DVec3::new(x + 1.0, 0.0, 0.0),
-        kind: camcraft_core::path::toolpath::MoveKind::Linear,
+        kind: camcraft_toolpath::path::toolpath::MoveKind::Linear,
         role,
         op,
         feed: None,
@@ -268,7 +268,7 @@ fn what_shows_is_what_is_ticked() {
 fn a_moves_classes_go_with_it_to_the_shader() {
     use crate::view::scene::{Contact, Cut, OpSpan, Scene, Segment};
     use crate::view::shading::{ColorBy, MEASURES, SHADES, packed};
-    use camcraft_core::path::toolpath::{MoveKind, MoveRole};
+    use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
     let cut = Cut {
         contact: Contact::Material,
         chip: Some(0.2),

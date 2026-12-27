@@ -54,13 +54,6 @@ use camcraft_geom::mesh::distance_to_segment;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Hand, Lay};
-use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
-use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run, start_distance};
 use crate::strategy::levels::{slabs, sort_levels};
 use crate::strategy::nesting::{nearest, take_nearest};
@@ -69,6 +62,13 @@ use crate::strategy::{StrategyError, check, with_edge};
 use camcraft_geom::contour::simplify;
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{ContourOrder, CutDirection};
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Hand, Lay};
+use camcraft_toolpath::path::walls::{Wall, WallCount, WallGrain, started_at};
+use camcraft_toolpath::reach::LevelReach;
 
 /// How many times a chord is halved at most, to put it on the part.
 const MAX_SPLITS: u32 = 16;
@@ -112,7 +112,7 @@ pub struct WaterlineParams {
     /// Its closed passes read against the stock's grain, where *Use grain
     /// direction* is on: each started on long grain, and the faces it
     /// leaves end grain from at its weak corners cut first
-    /// ([`crate::path::walls`]). `None` reads nothing.
+    /// ([`camcraft_toolpath::path::walls`]). `None` reads nothing.
     pub walls: Option<WallGrain>,
 }
 
@@ -178,8 +178,8 @@ pub struct WallFinishing<'s> {
 
 /// Contour passes over `area`, where the tool's centre may go.
 ///
-/// The path holds [`crate::path::toolpath::MoveRole::Cut`] passes separated by
-/// [`crate::path::toolpath::MoveRole::Link`] moves, in the order they are cut. The
+/// The path holds [`camcraft_toolpath::path::toolpath::MoveRole::Cut`] passes separated by
+/// [`camcraft_toolpath::path::toolpath::MoveRole::Link`] moves, in the order they are cut. The
 /// linker resolves them.
 pub fn waterline(
     reach: &mut LevelReach<'_>,

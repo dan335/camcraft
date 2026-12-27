@@ -9,15 +9,15 @@ use std::f64::consts::FRAC_PI_2;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_job::tool_shape::{Cutter, Flat};
 use camcraft_sim::stock::{CellRect, Stock};
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::load::skin;
+use camcraft_toolpath::load::skin::Skin;
+use camcraft_toolpath::load::*;
+use camcraft_toolpath::path::simadapt::sim_moves;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::*;
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::load::skin;
-use crate::load::skin::Skin;
-use crate::load::*;
-use crate::path::simadapt::sim_moves;
-use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::strategy::adaptive::AdaptiveReport;
 
 /// A 6 mm flat's radius, in millimetres.
@@ -756,7 +756,7 @@ fn a_walls_foot_under_its_floors_stock_has_no_excess() {
 /// pass removes no more a minute than the pass at the load.
 #[test]
 fn a_thin_pass_fed_from_the_cut_takes_the_loads_chip() {
-    use crate::path::rate::feed_from_cut;
+    use camcraft_toolpath::path::rate::feed_from_cut;
     let g = |w: f64| side_lead((1.0 - w / R).acos());
     let fed = |w: f64| feed_from_cut(FEED, g(LOAD), g(w));
     let band = |w: f64, feed: f64| {
@@ -827,7 +827,7 @@ fn a_thin_pass_fed_from_the_cut_takes_the_loads_chip() {
 /// says of the thinnest raised cuts is the raster's, not the rule's.
 #[test]
 fn a_sliver_fed_from_the_cut_reads_its_bite_as_the_raster_resolves_it() {
-    use crate::path::rate::feed_from_cut;
+    use camcraft_toolpath::path::rate::feed_from_cut;
     let g = |w: f64| side_lead((1.0 - w / R).acos());
     let thin = LOAD / 20.0;
     let feed = feed_from_cut(FEED, g(LOAD), g(thin));

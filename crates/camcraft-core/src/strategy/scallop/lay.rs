@@ -7,9 +7,9 @@
 use camcraft_geom::contour::{Region, Traced, polyline_length, simplify};
 use camcraft_geom::isoline::Mark;
 use camcraft_job::tool_shape::ToolProfile;
+use camcraft_toolpath::cutter::surfaces::Seat;
 use glam::DVec2;
 
-use crate::cutter::surfaces::Seat;
 use crate::strategy::StrategyError;
 use crate::strategy::emit::Run;
 use crate::strategy::lay::{LayParams, LayReport, sweep_polyline};

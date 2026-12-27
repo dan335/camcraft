@@ -33,11 +33,11 @@ use std::sync::Arc;
 
 use camcraft_job::{Job, Setup};
 use camcraft_sim::stock::{CellRect, PackedStock, SimMove, Stock, SweptTool};
+use camcraft_toolpath::cutter::allowance::EffectiveTool;
+use camcraft_toolpath::path::position::Position;
+use camcraft_toolpath::path::simadapt::sim_moves;
+use camcraft_toolpath::path::toolpath::Toolpath;
 
-use crate::cutter::allowance::EffectiveTool;
-use crate::path::position::Position;
-use crate::path::simadapt::sim_moves;
-use crate::path::toolpath::Toolpath;
 use crate::run::{RunError, SetupResult, cutting_tool};
 
 /// What a replay needs to sweep one operation again.

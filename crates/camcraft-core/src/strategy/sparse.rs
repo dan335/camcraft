@@ -122,10 +122,10 @@
 use camcraft_geom::timer::Meter;
 use camcraft_geom::tool_surface::{Crossing, Moves, edge_levels};
 use camcraft_geom::trigrid::TriGrid;
+use camcraft_toolpath::control::Watch;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use crate::control::Watch;
 use crate::strategy::StrategyError;
 use crate::strategy::field::OFF_PART;
 

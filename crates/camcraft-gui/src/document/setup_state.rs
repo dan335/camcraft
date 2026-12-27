@@ -4,14 +4,14 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use camcraft_core::control::Control;
-use camcraft_core::keep::{Keep, Key};
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
 use camcraft_job::Job;
 use camcraft_session::runs::stage::SetupKeys;
 use camcraft_session::{Ran, SetupStore};
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::keep::{Keep, Key};
 
 use super::run::ShadowKey;
 use super::{ModelKey, SlotOf, next_key};
@@ -285,7 +285,7 @@ pub struct Running {
     /// ([`camcraft_core::run::SetupResult::order`]): empty, as listed.
     pub order: Vec<usize>,
     /// Each operation's passes shown while being worked out
-    /// ([`camcraft_core::control::Watch::show`]), as lines to draw, by its
+    /// ([`camcraft_toolpath::control::Watch::show`]), as lines to draw, by its
     /// place; and how many passes of each have been taken.
     pub(super) shown: Vec<(Vec<Outline>, usize)>,
     /// Those of the operations not yet made, together, as drawn.

@@ -13,10 +13,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use camcraft_core::load::{Band, GrainFigures, Travel};
-use camcraft_core::path::grain::ways::Ways;
-use camcraft_core::path::toolpath::Toolpath;
 use camcraft_job::{Job, StrategySpec};
+use camcraft_toolpath::load::{Band, GrainFigures, Travel};
+use camcraft_toolpath::path::grain::ways::Ways;
+use camcraft_toolpath::path::toolpath::Toolpath;
 
 use crate::checks::chips::{Stock, Worked, findings, grain_of};
 use crate::test_support::{cut_on, repo, run_reading_chips};

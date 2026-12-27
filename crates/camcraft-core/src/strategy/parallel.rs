@@ -20,14 +20,14 @@
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::steps::bounded_count;
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::RatedPath;
+use camcraft_toolpath::path::toolpath::Lay;
 use glam::{DVec2, dvec2};
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::RatedPath;
-use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::lay::{LayParams, LayReport, Line, runs_of};
 use crate::strategy::{StrategyError, check};

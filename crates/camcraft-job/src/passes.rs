@@ -48,7 +48,7 @@ pub struct Passes {
     pub finishing: Option<Finishing>,
     /// Fit the passes' runs of short moves with arcs and longer lines, for a
     /// strategy that may be ([`Uses::smoothing`](super::Uses::smoothing)):
-    /// off until asked (`camcraft_core::path::fit`).
+    /// off until asked (`camcraft_toolpath::path::fit`).
     #[serde(default, skip_serializing_if = "is_default")]
     pub smoothing: bool,
     /// How far the fitted moves may stray from the passes, in millimetres. The
@@ -58,13 +58,13 @@ pub struct Passes {
     /// Cuts slowed into and out of their sharp corners and round their tight
     /// arcs, for a strategy that may be
     /// ([`Uses::feed_optimization`](super::Uses::feed_optimization)): off until
-    /// asked (`camcraft_core::path::corners`).
+    /// asked (`camcraft_toolpath::path::corners`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feed_optimization: Option<FeedOptimization>,
     /// Its cuts fed slower through the stretches they cut against the
     /// stock's grain, for a strategy that may be
     /// ([`Uses::grain`](super::Uses::grain)): off until asked
-    /// (`camcraft_core::path::grain`, [decision 0097]).
+    /// (`camcraft_toolpath::path::grain`, [decision 0097]).
     ///
     /// [decision 0097]: ../../../docs/decisions/0097-cut-by-the-grain.md
     #[serde(default, skip_serializing_if = "is_default")]

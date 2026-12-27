@@ -21,13 +21,13 @@
 //! ([`LayReport::refinement_limited`]) rather than a hang.
 
 use camcraft_geom::steps::bounded_count;
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::placed::Placed;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::toolpath::PLUNGE_RATIO;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::placed::Placed;
-use crate::cutter::surfaces::Seat;
-use crate::path::toolpath::PLUNGE_RATIO;
 use crate::strategy::emit::Run;
 
 /// How a line is laid on the part.

@@ -86,12 +86,12 @@
 
 use std::f64::consts::PI;
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use crate::strategy::levels::even_levels;
 use crate::strategy::planar::PlanarReport;
 use crate::strategy::{StrategyError, check};
 use camcraft_job::FaceDirection;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 /// How much further than the stock offset is faced past each side of the

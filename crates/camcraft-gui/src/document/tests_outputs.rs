@@ -5,11 +5,11 @@
 use std::path::Path;
 
 use super::*;
-use camcraft_core::control::Control;
 use camcraft_core::run::{Made, Plan};
-use camcraft_core::threads::Threads;
 use camcraft_job::{HolderMode, HolderSegment, Machine, NcProgram, OutputSetup};
 use camcraft_session::{LaidOut, Posted, Ran, load_models, models_of, run_setup_watched};
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::threads::Threads;
 
 /// The example, cutting the small fixture so a test runs quickly, saved
 /// where it is, with its models found from its folder.

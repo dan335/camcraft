@@ -96,7 +96,6 @@
 //! [decision 0108]: ../../../../docs/decisions/0108-the-stock-as-it-stands.md
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use camcraft_core::keep::{Key, Writer};
 use camcraft_core::run::{
     grain_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
 };
@@ -108,6 +107,7 @@ use camcraft_job::{
     Transform, WorkStage, machine_shapes,
 };
 use camcraft_post::profile::Profile;
+use camcraft_toolpath::keep::{Key, Writer};
 use serde::Serialize;
 
 use crate::Models;

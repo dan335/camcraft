@@ -127,7 +127,7 @@ impl Group {
     /// The group, with what the part's model says of each of its triangles'
     /// faces as a flat, in their order ([`Prepared::by_face_saying`]).
     ///
-    /// [`Prepared::by_face_saying`]: crate::setup::Prepared::by_face_saying
+    /// [`Prepared::by_face_saying`]: camcraft_core::setup::Prepared::by_face_saying
     pub fn saying(self, said: Vec<Flatness>) -> Self {
         Self { said, ..self }
     }
@@ -312,7 +312,7 @@ impl<'a> PartSurfaces<'a> {
     /// other are one, the highest. `None` for the whole part, whose flats are
     /// its own ([`Prepared::flat_heights`]).
     ///
-    /// [`Prepared::flat_heights`]: crate::setup::Prepared::flat_heights
+    /// [`Prepared::flat_heights`]: camcraft_core::setup::Prepared::flat_heights
     pub fn flat_heights(&self, tolerance: f64, avoided: bool, tops: bool) -> Option<Vec<f64>> {
         let Form::Grouped(groups) = &self.form else {
             return None;

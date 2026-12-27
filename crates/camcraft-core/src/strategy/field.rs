@@ -14,10 +14,10 @@ use camcraft_geom::isoline::{IsoLine, crossings, lines};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::tool_surface::{Crossing, Moves};
 use camcraft_geom::trigrid::{TriGrid, TriSurface};
+use camcraft_toolpath::control::Watch;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use crate::control::Watch;
 use crate::strategy::StrategyError;
 use crate::strategy::sparse::{self, Coarse, Counts, Slot};
 

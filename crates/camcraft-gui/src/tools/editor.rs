@@ -6,7 +6,6 @@
 //! short form rather than one long scroll. A tab with a field in error carries a
 //! red dot, so a problem out of sight is still seen.
 
-use camcraft_core::cutter::cutting;
 use camcraft_job::entries::Range;
 use camcraft_job::limits::{self as job_limits, tool as limits};
 use camcraft_job::quantity::Quantity;
@@ -16,6 +15,7 @@ use camcraft_job::{
     ToolMaterial, ToolSpec, free_preset_name, starting,
 };
 use camcraft_session::library::presets::{self, ForMachine};
+use camcraft_toolpath::cutter::cutting;
 use eframe::egui;
 use serde::Serialize;
 use serde::de::DeserializeOwned;

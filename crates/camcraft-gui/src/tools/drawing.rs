@@ -5,8 +5,8 @@
 //! puts it on one. Dimensions the tool does not give are assumed from its diameter
 //! and marked as assumed, so the picture never claims more than the tool says.
 
-use camcraft_core::cutter::assembly::Assembly;
 use camcraft_job::{Machine, ToolKind, ToolSpec};
+use camcraft_toolpath::cutter::assembly::Assembly;
 use eframe::egui;
 
 use crate::ui::measure::Measure;

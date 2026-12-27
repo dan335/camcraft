@@ -1,15 +1,15 @@
 //! Running a setup: the one engine path, and the one verification policy.
 
-use camcraft_core::control::{Control, Timings};
-use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::path::motion::Planned;
 use camcraft_core::run::{
     Left, Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
     leftover_limit, run_prepared_from, standing_of,
 };
-use camcraft_core::threads::Threads;
 use camcraft_core::world::World;
 use camcraft_job::{Job, JobError};
+use camcraft_toolpath::control::{Control, Timings};
+use camcraft_toolpath::cutter::assembly::Assembly;
+use camcraft_toolpath::path::motion::Planned;
+use camcraft_toolpath::threads::Threads;
 use std::sync::Arc;
 
 use camcraft_core::setup::{Prepared, prepare_standing};
@@ -546,7 +546,7 @@ fn read_off(
     }
     // CC121 and CC261: a model cut loose with nothing to hold it, and a
     // fixture over stock cut away.
-    let paths: Vec<&camcraft_core::path::toolpath::Toolpath> =
+    let paths: Vec<&camcraft_toolpath::path::toolpath::Toolpath> =
         result.operations.iter().map(|op| &*op.path).collect();
     for (op, found) in checks::workholding::findings(
         &result.workholding,
@@ -828,7 +828,7 @@ fn operation_line(op: &OperationResult, timed: Option<(&str, &Planned)>) -> Stri
 /// the grain (*Use grain direction*): how many, started on long grain; their
 /// weak corners, of the outside ones; and how many corners were cut first, and
 /// how many had no room to be.
-fn walls_line(c: camcraft_core::path::walls::WallCount) -> String {
+fn walls_line(c: camcraft_toolpath::path::walls::WallCount) -> String {
     let room = if c.no_room > 0 {
         format!(", {} with no room past its corner", c.no_room)
     } else {
@@ -849,7 +849,7 @@ fn walls_line(c: camcraft_core::path::walls::WallCount) -> String {
 /// grain (*Use grain direction*): how far it cut conventional against the
 /// grain as laid, how many rings and passes it turned and stretches it cut
 /// backwards, the links that added, and how far is still so.
-fn ways_line(w: &camcraft_core::path::grain::ways::Ways) -> String {
+fn ways_line(w: &camcraft_toolpath::path::grain::ways::Ways) -> String {
     if w.conventional <= 0.0 {
         return ", nothing cut conventional against the grain to turn".to_string();
     }
@@ -865,7 +865,7 @@ fn ways_line(w: &camcraft_core::path::grain::ways::Ways) -> String {
 /// (*Use grain direction*): how far of what it cuts against it is cut
 /// slower, how slow, how much longer at the feeds asked, and how far the
 /// floor held, or that there was none.
-fn eased_line(e: &camcraft_core::path::grain::Eased) -> String {
+fn eased_line(e: &camcraft_toolpath::path::grain::Eased) -> String {
     let floor = if !e.floor {
         "; no floor, the tool's flutes or the spindle's speed not given, so the share alone"
             .to_string()
@@ -893,7 +893,7 @@ fn eased_line(e: &camcraft_core::path::grain::Eased) -> String {
 /// What the run's line says of the leads off the part (decision 0065): how
 /// many went along the part's normal, and how many had no room and went
 /// upright instead, where any did either.
-fn leads_line(links: &camcraft_core::path::linker::LinkReport) -> String {
+fn leads_line(links: &camcraft_toolpath::path::linker::LinkReport) -> String {
     match (links.leads_off_the_part, links.leads_without_room) {
         (0, 0) => String::new(),
         (off, 0) => format!(", {off} lead(s) off the part"),

@@ -8,9 +8,9 @@ use std::path::Path;
 use super::progress::{Doing, Part, overall};
 use super::tests_starts::two_sided_plate;
 use super::*;
-use camcraft_core::control::Control;
 use camcraft_core::run::Stage;
 use camcraft_session::SessionError;
+use camcraft_toolpath::control::Control;
 
 /// The example: one setup, "top", of two operations.
 fn example() -> Document {

@@ -1,5 +1,5 @@
 //! The strategies, each a pure function from the part and stock to a
-//! [`Toolpath`](crate::path::toolpath::Toolpath), listed apart from what they
+//! [`Toolpath`](camcraft_toolpath::path::toolpath::Toolpath), listed apart from what they
 //! share; and here, the error one fails with and the tests their parameters
 //! must pass.
 
@@ -23,7 +23,7 @@ pub mod face;
 pub mod planar;
 pub mod pocket_clearing;
 
-// Holes; a plain one is drilled by `crate::path::drilling`.
+// Holes; a plain one is drilled by `camcraft_toolpath::path::drilling`.
 pub mod round;
 pub mod thread;
 
@@ -54,11 +54,10 @@ pub(crate) mod tool_surface;
 
 use camcraft_geom::contour::Region;
 use camcraft_job::must::is_positive;
+use camcraft_toolpath::path::drilling::DrillError;
+use camcraft_toolpath::path::toolpath::ToolpathError;
 use glam::DVec2;
 pub use ground::GroundFaults;
-
-use crate::path::drilling::DrillError;
-use crate::path::toolpath::ToolpathError;
 
 /// A strategy that could not produce a path.
 #[derive(Debug, thiserror::Error, PartialEq)]
@@ -98,9 +97,9 @@ pub enum StrategyError {
     /// which is indistinguishable from a correct answer.
     #[error("region operation failed: {0}")]
     Region(String),
-    /// Its run was stopped while it worked ([`crate::control`]).
+    /// Its run was stopped while it worked ([`camcraft_toolpath::control`]).
     #[error(transparent)]
-    Stopped(#[from] crate::control::Stopped),
+    Stopped(#[from] camcraft_toolpath::control::Stopped),
     /// The surface is not one a 3D spiral can cut ([`spiral_3d`]).
     #[error(transparent)]
     Spiral3d(#[from] spiral_3d::Refusal),
@@ -153,8 +152,8 @@ impl From<DrillError> for StrategyError {
     }
 }
 
-impl From<crate::reach::ReachError> for StrategyError {
-    fn from(e: crate::reach::ReachError) -> Self {
+impl From<camcraft_toolpath::reach::ReachError> for StrategyError {
+    fn from(e: camcraft_toolpath::reach::ReachError) -> Self {
         StrategyError::Region(e.to_string())
     }
 }

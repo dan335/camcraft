@@ -33,12 +33,12 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
+use camcraft_toolpath::load::skin::Skin;
+use camcraft_toolpath::load::{Chips, Engagement, Met, deeper_than};
+use camcraft_toolpath::path::motion::Planned;
+use camcraft_toolpath::path::toolpath::{Move, MoveRole, Toolpath};
 use glam::DVec3;
 
-use crate::load::skin::Skin;
-use crate::load::{Chips, Engagement, Met, deeper_than};
-use crate::path::motion::Planned;
-use crate::path::toolpath::{Move, MoveRole, Toolpath};
 use crate::strategy::adaptive::AdaptiveReport;
 
 /// How far, as a share of the target's own arc, the arc a raster reads may be
@@ -651,10 +651,10 @@ impl Scorecard {
 
     /// The chip a pass at the load takes at the feed set, over the chip load
     /// it asks of a tooth: its side's largest `f · n` at the target's arc
-    /// ([`side_lead`](crate::load::side_lead)). What the feed from the cut brings a
+    /// ([`side_lead`](camcraft_toolpath::load::side_lead)). What the feed from the cut brings a
     /// thinner chip back to, and no further (decision 0070).
     pub fn bite_of(target: &Target) -> f64 {
-        crate::load::side_lead(target.arc)
+        camcraft_toolpath::load::side_lead(target.arc)
     }
 
     /// Move `i`'s chips, `m` from `from`, its tool having met what `read`

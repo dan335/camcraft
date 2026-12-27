@@ -49,10 +49,12 @@
 use std::f64::consts::{PI, TAU};
 
 use camcraft_geom::ring::Span;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{
+    Arc, Facts, Hand, Lay, MoveRole, PLUNGE_RATIO, ToolpathError,
+};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole, PLUNGE_RATIO, ToolpathError};
 use crate::strategy::levels::stepped_levels;
 use crate::strategy::planar::{LeadArc, WallFinish};
 use crate::strategy::{StrategyError, check};

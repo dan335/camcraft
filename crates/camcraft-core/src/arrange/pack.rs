@@ -7,11 +7,11 @@ use std::sync::atomic::AtomicU64;
 use camcraft_geom::contour::Region;
 use camcraft_geom::turn::Turn;
 use camcraft_job::stand::Direction;
+use camcraft_toolpath::control::{Stopped, Watch, share};
 use rayon::prelude::*;
 
 use super::grid::{Board, Grid, Mask};
 use super::{ArrangeError, Outcome, Part, Sheet, check, verify};
-use crate::control::{Stopped, Watch, share};
 
 /// An order the parts are laid in, largest first by some measure of each as
 /// it stands; parts that measure the same keep the order they were given in.

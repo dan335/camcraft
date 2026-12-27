@@ -39,12 +39,12 @@
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::ring::{Ring, Span};
 use camcraft_job::{Own, Picks, ProfileSide, Resolved};
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
+use camcraft_toolpath::path::walls::{Wall, WallCount, WallGrain};
+use camcraft_toolpath::reach::overlapping;
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
-use crate::path::walls::{Wall, WallCount, WallGrain};
-use crate::reach::overlapping;
 use crate::strategy::levels::even_levels;
 use crate::strategy::nesting::{distance, nearest, take_nearest};
 use crate::strategy::{StrategyError, at_least_zero, check, innermost};
@@ -155,7 +155,7 @@ pub struct PlanarParams {
     /// A profile's rings read against the stock's grain, where *Use grain
     /// direction* is on: each started on long grain, and the faces it
     /// leaves end grain from at its weak corners cut first at each level
-    /// ([`crate::path::walls`]). `None` reads nothing.
+    /// ([`camcraft_toolpath::path::walls`]). `None` reads nothing.
     pub walls: Option<WallGrain>,
 }
 

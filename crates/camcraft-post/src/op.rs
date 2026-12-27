@@ -19,11 +19,11 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::path::drilling::{
+use camcraft_job::{Coolant, SpindleDirection};
+use camcraft_toolpath::path::drilling::{
     Back, DrillFeeds, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
 };
-use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
-use camcraft_job::{Coolant, SpindleDirection};
+use camcraft_toolpath::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::profile::ProgramUnits;
@@ -230,7 +230,7 @@ pub struct ProgramSpec {
     pub drill: Option<DrillCycles>,
     /// Seconds to pause at the bottom of each hole of a drilling's path
     /// posted as its moves: a dwell after the move that reaches its bottom
-    /// ([`camcraft_core::path::drilling::hole_bottoms`]).
+    /// ([`camcraft_toolpath::path::drilling::hole_bottoms`]).
     pub hole_dwell: Option<f64>,
     /// Where the setup's work zero is, said in the program before the
     /// operation where it is not what the one before was cut at
@@ -288,7 +288,7 @@ pub enum LowerError {
     #[error("the arc to {0:?} is not in the XY, XZ or YZ plane")]
     ArcOutOfPlane(DVec3),
     /// A move that feeds has no feed: one
-    /// [`Toolpath::push`](camcraft_core::path::toolpath::Toolpath::push) would
+    /// [`Toolpath::push`](camcraft_toolpath::path::toolpath::Toolpath::push) would
     /// have refused.
     #[error("the move to {0:?} has no feed it can be written with")]
     NoFeed(DVec3),
@@ -500,7 +500,7 @@ const SAME: f64 = 1.0e-9;
 ///
 /// A cycle is a pass of the path written short, so nothing is posted that the
 /// path does not hold. A pass is a hole where it says so (its facts give the
-/// hole it is, [`camcraft_core::path::drilling::hole_facts`]). Each such
+/// hole it is, [`camcraft_toolpath::path::drilling::hole_facts`]). Each such
 /// pass must be what the drilling writes for one hole: straight down and up
 /// its axis, from its R plane to its bottom and back, pecking as `d` pecks,
 /// each peck back down the hole at its feed or at rapid, at `d`'s feed. It

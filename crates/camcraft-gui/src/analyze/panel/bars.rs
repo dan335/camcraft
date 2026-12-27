@@ -253,7 +253,7 @@ pub(in crate::analyze) fn bars(c: &ChipTotals, width: f32) -> Bars {
 fn reach(c: &ChipTotals) -> f64 {
     let largest = c.largest.map_or(0.0, |(v, _)| v);
     let windows = c.windows.iter().map(|(w, _)| w.most).fold(0.0, f64::max);
-    nice(largest.max(windows * 1.2)).max(camcraft_core::load::THICKNESS_STEP)
+    nice(largest.max(windows * 1.2)).max(camcraft_toolpath::load::THICKNESS_STEP)
 }
 
 /// How many bars fit across `width` points.
@@ -265,7 +265,7 @@ fn count(width: f32) -> usize {
 
 /// `c`'s time cutting gathered into `count` bars as far as `reach`.
 fn gather(c: &ChipTotals, reach: f64, count: usize) -> Bars {
-    use camcraft_core::load::THICKNESS_STEP;
+    use camcraft_toolpath::load::THICKNESS_STEP;
     #[allow(clippy::cast_precision_loss)]
     let step = reach / count as f64;
     let total = c.seconds.total();

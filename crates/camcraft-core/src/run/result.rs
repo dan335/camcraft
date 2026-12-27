@@ -9,17 +9,17 @@ use camcraft_sim::stock::{
     LeftoverPlace, Openings, PackedStock, PartSurface, SimReport, VerifyReport,
 };
 
-use crate::cutter::assembly::{Assembly, PieceKind};
 use camcraft_job::{Coolant, HeightContext, Job, Resolved, Setup, SpindleDirection};
+use camcraft_toolpath::cutter::assembly::{Assembly, PieceKind};
+use camcraft_toolpath::keep::{Keep, Key};
+use camcraft_toolpath::load::Engagement;
+use camcraft_toolpath::load::plunges::Plunges;
+use camcraft_toolpath::path::drilling::DrillReport;
+use camcraft_toolpath::path::linker::LinkReport;
+use camcraft_toolpath::path::toolpath::Toolpath;
 use glam::DVec2;
 
 use super::Planned;
-use crate::keep::{Keep, Key};
-use crate::load::Engagement;
-use crate::load::plunges::Plunges;
-use crate::path::drilling::DrillReport;
-use crate::path::linker::LinkReport;
-use crate::path::toolpath::Toolpath;
 use crate::setup::Placed;
 use crate::strategy::adaptive::AdaptiveReport;
 use crate::strategy::chamfer::ChamferReport;
@@ -109,9 +109,9 @@ pub enum StrategyDetail {
 
 impl StrategyDetail {
     /// What reading its closed passes round walls against the grain came
-    /// to, where it read any ([`crate::path::walls`]): contour finishing's,
+    /// to, where it read any ([`camcraft_toolpath::path::walls`]): contour finishing's,
     /// a profile's and a 2D chamfer's, with *Use grain direction* on.
-    pub fn walls(&self) -> Option<crate::path::walls::WallCount> {
+    pub fn walls(&self) -> Option<camcraft_toolpath::path::walls::WallCount> {
         let count = match self {
             Self::Contour(r) => r.walls,
             Self::Profile(r) => r.walls,
@@ -241,13 +241,14 @@ pub struct Between {
     pub after: Arc<PackedStock>,
 }
 
-impl crate::keep::Kept for Kept {
+impl camcraft_toolpath::keep::Kept for Kept {
     /// Its moves and the material after it, beside its own size: what it
     /// shares with the run that made it is counted, as the keep cannot tell
     /// what is shared.
     fn bytes(&self) -> usize {
         std::mem::size_of::<Self>()
-            + self.result.path.len() * std::mem::size_of::<crate::path::toolpath::Move>()
+            + self.result.path.len()
+                * std::mem::size_of::<camcraft_toolpath::path::toolpath::Move>()
             + self.between.as_ref().map_or(0, |b| b.after.bytes())
     }
 }
@@ -281,16 +282,16 @@ pub struct OperationResult {
     /// What linking did.
     pub links: LinkReport,
     /// What smoothing did, where it was asked for.
-    pub smoothing: Option<crate::path::fit::FitReport>,
+    pub smoothing: Option<camcraft_toolpath::path::fit::FitReport>,
     /// What feed optimisation did, where it was asked for.
-    pub corners: Option<crate::path::corners::CornerReport>,
+    pub corners: Option<camcraft_toolpath::path::corners::CornerReport>,
     /// What easing its feeds against the grain did, where *Use grain
-    /// direction* is on and the stock gives a grain ([`crate::path::grain`]).
-    pub grain_eased: Option<crate::path::grain::Eased>,
+    /// direction* is on and the stock gives a grain ([`camcraft_toolpath::path::grain`]).
+    pub grain_eased: Option<camcraft_toolpath::path::grain::Eased>,
     /// What turning its stretches cut conventional against the grain to
     /// climb did, where it cuts both ways, *Use grain direction* is on and
-    /// the stock gives a grain ([`crate::path::grain::ways`]).
-    pub grain_ways: Option<crate::path::grain::ways::Ways>,
+    /// the stock gives a grain ([`camcraft_toolpath::path::grain::ways`]).
+    pub grain_ways: Option<camcraft_toolpath::path::grain::ways::Ways>,
     /// The clearance height, resolved: where the tool arrives and leaves, and
     /// where a drilling cycle crosses between holes; raised, where that is
     /// higher, to the stock's top as it stood before the operation and the
@@ -330,11 +331,11 @@ pub struct OperationResult {
     pub contacts: Vec<Contact>,
     /// What of the tool was in material along each move, as the simulator
     /// read it while cutting the path into the material
-    /// ([`crate::load`]): what the chip each tooth takes is worked out from.
+    /// ([`camcraft_toolpath::load`]): what the chip each tooth takes is worked out from.
     /// `None` where it was not cut.
     pub engagement: Option<Arc<Engagement>>,
     /// Which of its moves went straight down into material, read as the
-    /// path was cut into it ([`crate::load::plunges`]): only where its tool
+    /// path was cut into it ([`camcraft_toolpath::load::plunges`]): only where its tool
     /// says it does not cut at its centre, `None` elsewhere and where it was
     /// not cut.
     pub plunges: Option<Arc<Plunges>>,
@@ -352,7 +353,7 @@ pub struct OperationResult {
     pub resolved: Option<Resolved>,
 }
 
-/// What a setup's tabs hold when it is cut ([`crate::path::tabs`],
+/// What a setup's tabs hold when it is cut ([`camcraft_toolpath::path::tabs`],
 /// [decision 0120]).
 ///
 /// [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md

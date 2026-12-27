@@ -33,12 +33,12 @@ use std::sync::Arc;
 
 use camcraft_job::tool_shape::ToolError;
 use camcraft_job::{Job, SurfaceAction, Surfaces};
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::surfaces::{Group, Groups, PartSurfaces, Seat};
+use camcraft_toolpath::keep::{Keep, Key, Writer};
+use camcraft_toolpath::reach::{LevelReach, ReachError, RestOfTool};
 
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::surfaces::{Group, Groups, PartSurfaces, Seat};
-use crate::keep::{Keep, Key, Writer};
-use crate::reach::{LevelReach, ReachError, RestOfTool};
 use crate::run::{RunError, in_op};
 use crate::setup::features::group_faces;
 use crate::setup::{Bodies, Prepared};

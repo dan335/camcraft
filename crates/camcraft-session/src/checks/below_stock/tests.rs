@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_geom::arc::Arc;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec3, dvec3};
 
 use super::*;

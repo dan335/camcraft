@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
-use camcraft_core::control::Watch;
 use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::measure::{Measures, measure};
@@ -18,6 +17,7 @@ use camcraft_geom::topology::{Body, FaceSource};
 use camcraft_import::step::{FileCheck, StepBody, StepError, read_step_body};
 use camcraft_import::stl::{ImportError, Units, read_stl};
 use camcraft_job::{Job, LayoutPart, LengthUnit, ModelDef, Shape, Transform};
+use camcraft_toolpath::control::Watch;
 use glam::{DAffine3, DVec3};
 
 use crate::SessionError;

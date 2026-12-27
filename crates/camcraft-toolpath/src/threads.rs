@@ -8,7 +8,7 @@
 //! reads `RAYON_NUM_THREADS`. The output is the same either way (decision 0043);
 //! this is what lets a test show it.
 //!
-//! [`run_prepared_planned`]: crate::run::run_prepared_planned
+//! [`run_prepared_planned`]: camcraft_core::run::run_prepared_planned
 
 use std::num::NonZeroUsize;
 use std::sync::{Arc, OnceLock};

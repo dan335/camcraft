@@ -1,5 +1,5 @@
 use super::*;
-use crate::path::toolpath::{Move, MoveKind};
+use camcraft_toolpath::path::toolpath::{Move, MoveKind};
 use glam::dvec2;
 
 /// The thread mill: 9.14 mm, a single 60° tooth for 1.75 mm.

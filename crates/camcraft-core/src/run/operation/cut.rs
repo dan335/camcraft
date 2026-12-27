@@ -9,12 +9,13 @@
 //!
 //! [decision 0131]: ../../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 
+use camcraft_toolpath::keep::Writer;
+use camcraft_toolpath::load::Engagement;
+use camcraft_toolpath::load::plunges::Plunges;
+use camcraft_toolpath::path::fed::Fed;
+
 use super::link::{Cutting, OnPart};
 use super::*;
-use crate::keep::Writer;
-use crate::load::Engagement;
-use crate::load::plunges::Plunges;
-use crate::path::fed::Fed;
 use crate::run::named;
 
 /// All that linking an operation's path and cutting it into the stock is
@@ -84,7 +85,7 @@ pub(super) struct Cut {
     pub(super) after_named: Key,
 }
 
-impl crate::keep::Kept for Cut {
+impl camcraft_toolpath::keep::Kept for Cut {
     /// All it owns, the stock after it and what the tool met with it. A run
     /// that is kept too shares those two, so they may be counted twice: the
     /// keep then lets go sooner than it must, never later.

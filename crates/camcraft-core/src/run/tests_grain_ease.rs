@@ -3,9 +3,10 @@
 //! else of it changed; nothing eased where the stock gives no grain; and
 //! never so slow the chip comes under the thinnest an edge cuts.
 
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
+
 use super::tests_bowl::bowl;
 use super::*;
-use crate::path::toolpath::{MoveRole, Toolpath};
 
 /// The bowl finished by contour with a 4 mm ball, its stock's material
 /// `material`, the tool's own lines `tool`, the operation's passes asking

@@ -14,9 +14,9 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use camcraft_core::path::position::Position;
 use camcraft_core::run::replay::{Changed, Live, Replay, ReplaySource};
 use camcraft_sim::stock::{CellRect, PartSurface};
+use camcraft_toolpath::path::position::Position;
 use eframe::egui;
 
 use crate::document::{RanSetup, next_key};

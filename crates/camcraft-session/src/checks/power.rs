@@ -18,12 +18,12 @@
 use crate::checks::chips::Worked;
 use crate::checks::timing::minutes;
 use crate::checks::{Finding, Level};
-use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
-use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
 use camcraft_job::metal::Metal;
 use camcraft_job::say::{self, Lengths, made_of, turns, xyz};
 use camcraft_job::{Job, Machine, Material, Operation, Resolved, ToolKind, ToolMaterial};
+use camcraft_toolpath::cutter::cutting::{rpm_for, surface_speed};
+use camcraft_toolpath::load::power::{Power, bend_limit};
 
 /// A time, as a note says it: seconds under a minute, else minutes.
 fn span(seconds: f64) -> String {

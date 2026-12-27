@@ -61,11 +61,11 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
-use camcraft_core::threads::Threads;
 use camcraft_job::Job;
 use camcraft_post::profile::Profile;
 use camcraft_post::render::build_line;
 use camcraft_post::work_zero::WorkZero;
+use camcraft_toolpath::threads::Threads;
 use sha2::{Digest, Sha256};
 
 use crate::files::fs::job_dir;
@@ -248,7 +248,7 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Po
 }
 
 /// What an operation's tool met, where it was cut.
-type Met = Option<std::sync::Arc<camcraft_core::load::Engagement>>;
+type Met = Option<std::sync::Arc<camcraft_toolpath::load::Engagement>>;
 
 /// `text`'s SHA-256, in hex.
 fn sha256(text: &str) -> String {

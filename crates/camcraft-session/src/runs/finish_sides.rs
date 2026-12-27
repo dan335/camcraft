@@ -34,8 +34,8 @@
 
 use std::fmt::Write as _;
 
-use camcraft_core::load::sense::seconds_of;
 use camcraft_job::{CutDirection, Job, PassOrder, StrategySpec};
+use camcraft_toolpath::load::sense::seconds_of;
 use glam::DVec2;
 
 use crate::test_support::{repo, run_reading_chips};

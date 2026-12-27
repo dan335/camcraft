@@ -1,11 +1,11 @@
 //! `camcraft picture`: a setup run and drawn as a PNG file.
 
-use camcraft_core::load::{GrainReading, Grains};
-use camcraft_core::threads::Threads;
 use camcraft_job::{Job, Setup};
 use camcraft_session::checks::chips;
 use camcraft_session::files::fs::job_dir;
 use camcraft_session::{Ran, Store, load_models, models_of, run_setups};
+use camcraft_toolpath::load::{GrainReading, Grains};
+use camcraft_toolpath::threads::Threads;
 
 use crate::args::PictureArgs;
 use crate::picture;
@@ -209,7 +209,7 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         .into_iter()
         .filter(|&i| operations.get(i).is_some_and(|o| o.made.has_paths()))
         .collect();
-    let paths: Vec<&camcraft_core::path::toolpath::Toolpath> = drawn
+    let paths: Vec<&camcraft_toolpath::path::toolpath::Toolpath> = drawn
         .iter()
         .filter_map(|&i| operations.get(i))
         .map(|o| o.path.as_ref())

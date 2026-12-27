@@ -9,9 +9,9 @@
 
 use std::sync::Arc;
 
-use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::Made;
 use camcraft_job::{Job, Preset, StockToLeave, StrategySpec};
+use camcraft_toolpath::path::toolpath::MoveRole;
 
 use super::cases::{self, FED_ON, FEEDS, STRATEGIES, case, with_feeds_read};
 use super::*;
@@ -78,7 +78,7 @@ const FED_AGAIN: (&str, Made, Asked) = ("make", Made::Replanned, ([0, 0, 1], [1,
 ///   (`Uses::feed_optimization`): but not a pencil, a projection, a morph or
 ///   a slot here, each pass of which is straight along a ridge or the slot.
 /// - The feed against the grain eases a cut where the surface it leaves is
-///   turned from the grain ([`camcraft_core::path::grain`]): round the hole,
+///   turned from the grain ([`camcraft_toolpath::path::grain`]): round the hole,
 ///   the bowl, a corner of an outline, or a pass that curves over open
 ///   ground. A pencil, a projection, a morph and a chamfer cut nothing
 ///   against the grain here. A parallel, a scallop, a contour and a ramp cut
@@ -532,7 +532,7 @@ fn alone(
     let plans = store.plans(count, Some(FED_ON), only, &now);
     let keep = Arc::clone(store.kept_in());
     let before = asked(&keep);
-    let control = camcraft_core::control::Control::new(count);
+    let control = camcraft_toolpath::control::Control::new(count);
     control.simulate_coarsely();
     control.read_chips();
     let ran = crate::run_setup_from(
@@ -542,7 +542,7 @@ fn alone(
         &plans,
         (crate::LaidOut::Nothing, from),
         &control,
-        &camcraft_core::threads::Threads::all().unwrap(),
+        &camcraft_toolpath::threads::Threads::all().unwrap(),
         &mut |_| {},
     )
     .unwrap();
@@ -568,7 +568,7 @@ fn a_feed_changed_reaches_what_comes_after_only_where_moves_are_fitted() {
         let model = model_of(on.body());
         let models: Models<'_> = [(on.model(), &model)].into_iter().collect();
         let stores = || {
-            let keep: Arc<camcraft_core::keep::Keep> = Arc::default();
+            let keep: Arc<camcraft_toolpath::keep::Keep> = Arc::default();
             [SetupStore::new(Arc::clone(&keep)), SetupStore::new(keep)]
         };
         let mut kept_in = stores();
@@ -651,7 +651,7 @@ fn a_cut_is_kept_only_over_the_stock_it_was_cut_into() {
     let model = model_of(on.body());
     let models: Models<'_> = [(on.model(), &model)].into_iter().collect();
     let stores = || {
-        let keep: Arc<camcraft_core::keep::Keep> = Arc::default();
+        let keep: Arc<camcraft_toolpath::keep::Keep> = Arc::default();
         [SetupStore::new(Arc::clone(&keep)), SetupStore::new(keep)]
     };
     let mut kept_in = stores();

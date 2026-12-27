@@ -26,12 +26,12 @@ mod post;
 use std::path::Path;
 use std::process::ExitCode;
 
-use camcraft_core::threads::Threads;
 use camcraft_job::{Job as JobSpec, Setup};
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::files::fs::write_atomically;
 use camcraft_session::runs::report::{self, Document};
 use camcraft_session::{Model, Passed, Program, Ran, SessionError, gate, open_job};
+use camcraft_toolpath::threads::Threads;
 use clap::Parser;
 
 use args::{Cli, Command};

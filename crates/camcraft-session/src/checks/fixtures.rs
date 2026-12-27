@@ -4,11 +4,11 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
-use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::fixtures::{Fixtures, Inside};
 use camcraft_core::run::OperationResult;
 use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_job::{Job, Operation};
+use camcraft_toolpath::cutter::assembly::Assembly;
+use camcraft_toolpath::fixtures::{Fixtures, Inside};
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level, finding};

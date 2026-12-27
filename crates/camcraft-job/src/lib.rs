@@ -57,7 +57,7 @@
 //! fences, vises and jigs standing on the table while it is cut, neither part
 //! nor material, each a box, a cylinder or one of the job's models, placed in
 //! the setup's frame as it stands on the machine. They are read, checked and
-//! placed, and every move is kept clear of them (`camcraft_core::fixtures`,
+//! placed, and every move is kept clear of them (`camcraft_toolpath::fixtures`,
 //! decision 0080).
 //!
 //! # Picked features

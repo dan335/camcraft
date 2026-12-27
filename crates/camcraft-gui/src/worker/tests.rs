@@ -112,7 +112,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
             again: None,
             laid_out: LaidOut::Nothing,
             from: Vec::new(),
-            control: camcraft_core::control::Control::new(job.setups[0].operations.len()),
+            control: camcraft_toolpath::control::Control::new(job.setups[0].operations.len()),
         },
     );
     assert!(!worker.idle());

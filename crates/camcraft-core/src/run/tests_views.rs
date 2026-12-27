@@ -25,8 +25,8 @@
 use camcraft_geom::topology::Body;
 
 use super::*;
-use crate::keep::{Keep, Writer};
-use crate::path::toolpath::MoveRole;
+use camcraft_toolpath::keep::{Keep, Writer};
+use camcraft_toolpath::path::toolpath::MoveRole;
 use cases::{FED_ON, FEEDS, LATER, STRATEGIES, case, offered, with_feeds_read};
 
 /// The cases, which camcraft-session's tests of what is kept read too.
@@ -163,7 +163,7 @@ struct Program {
     rest: String,
     /// What its tool met, and the stock it left: compared as they are, being
     /// too long to show.
-    met: Option<Arc<crate::load::Engagement>>,
+    met: Option<Arc<camcraft_toolpath::load::Engagement>>,
     left: Arc<PackedStock>,
     /// How many of its moves feed.
     feeds: usize,

@@ -23,11 +23,11 @@
 use camcraft_geom::isoline::Mark;
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::trigrid::TriSurface;
+use camcraft_toolpath::cutter::keep_out::{KeepOut, Sweep};
+use camcraft_toolpath::cutter::placed::Placed;
+use camcraft_toolpath::cutter::surfaces::Seat;
 use glam::{DVec2, DVec3};
 
-use crate::cutter::keep_out::{KeepOut, Sweep};
-use crate::cutter::placed::Placed;
-use crate::cutter::surfaces::Seat;
 use crate::strategy::emit::Run;
 use crate::strategy::lay::{LayParams, LayReport, Line, runs_of};
 

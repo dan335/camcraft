@@ -9,7 +9,7 @@
 //!
 //! How it moves is optional: given, a run says how long each operation takes
 //! on this machine, speeding up and slowing down as it does, beside how long
-//! it would take at the feeds asked (`camcraft_core::path::motion`).
+//! it would take at the feeds asked (`camcraft_toolpath::path::motion`).
 //!
 //! So is what its spindle can do: the speeds it turns at, its power and the
 //! speed from which it has all of it, whether it reverses, which coolant the

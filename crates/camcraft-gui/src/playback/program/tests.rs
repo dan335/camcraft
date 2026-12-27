@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use camcraft_core::control::Control;
+use camcraft_toolpath::control::Control;
 
 use super::*;
 use crate::document::Document;

@@ -7,8 +7,8 @@
 //!
 //! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 
-use camcraft_core::path::motion::Planned;
 use camcraft_job::{Job, Motion};
+use camcraft_toolpath::path::motion::Planned;
 
 use crate::checks::{Finding, Level};
 
@@ -108,8 +108,8 @@ pub(crate) fn findings(machine: &str, planned: &Planned) -> Vec<Finding> {
 mod tests {
     use super::*;
     use crate::test_support::{recheck_job, run_small, small_job};
-    use camcraft_core::path::motion::plan;
     use camcraft_job::Machine;
+    use camcraft_toolpath::path::motion::plan;
 
     /// The small job cut on a machine that moves as `motion` says.
     fn on(motion: Motion) -> Job {

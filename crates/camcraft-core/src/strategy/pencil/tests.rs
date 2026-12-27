@@ -1,11 +1,11 @@
 use super::*;
-use crate::cutter::allowance::EffectiveTool;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::MoveRole;
-use crate::testing::ball;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::allowance::EffectiveTool;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::MoveRole;
+use camcraft_toolpath::testing::ball;
 use glam::{dvec2, dvec3};
 
 const TOLERANCE: f64 = 0.01;
@@ -249,5 +249,5 @@ fn is_deterministic() {
         stepover: 1.0,
         ..params()
     };
-    crate::threads::same_on_one_and_eight(|| run(&mesh, &tool, 12.0, &p));
+    camcraft_toolpath::threads::same_on_one_and_eight(|| run(&mesh, &tool, 12.0, &p));
 }

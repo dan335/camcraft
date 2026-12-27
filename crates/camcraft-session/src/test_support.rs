@@ -5,14 +5,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;
 use camcraft_job::{Job, ModelDef, StrategySpec, ToolKind};
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::DVec3;
 
 use crate::checks::{self, Checks};
-use camcraft_core::control::Control;
-use camcraft_core::threads::Threads;
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::threads::Threads;
 
 use crate::{
     FinishSpec, LaidOut, Models, Ran, load_job_model, run_setup_watched, single_operation,
@@ -234,7 +234,7 @@ fn worked(
 pub(crate) fn recheck_job(
     job: &Job,
     ran: &Ran,
-    tamper: impl FnOnce(&mut camcraft_core::path::toolpath::Toolpath),
+    tamper: impl FnOnce(&mut camcraft_toolpath::path::toolpath::Toolpath),
 ) -> Checks {
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [(job.models[0].name.as_str(), &model)]
@@ -264,7 +264,7 @@ pub(crate) fn recheck_job(
 /// tampered with.
 pub(crate) fn recheck(
     ran: &Ran,
-    tamper: impl FnOnce(&mut camcraft_core::path::toolpath::Toolpath),
+    tamper: impl FnOnce(&mut camcraft_toolpath::path::toolpath::Toolpath),
 ) -> Checks {
     recheck_job(&small_job(), ran, tamper)
 }

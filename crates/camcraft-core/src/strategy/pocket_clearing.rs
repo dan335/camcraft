@@ -60,13 +60,13 @@ use camcraft_geom::contour::{Contour, Region, contour_above, polyline_length};
 use camcraft_geom::heightmap::HeightMap;
 use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_sim::stock::Stock;
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::path::rate::RatedPath;
+use camcraft_toolpath::path::toolpath::{Facts, Hand, Lay};
+use camcraft_toolpath::reach::LevelReach;
 use glam::DVec2;
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::path::rate::RatedPath;
-use crate::path::toolpath::{Facts, Hand, Lay};
-use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::levels::{MATERIAL_THICKNESS, SAME_LEVEL, slabs};
 use crate::strategy::nesting::{Cuts, Nested, distance, take_nearest};
@@ -146,8 +146,8 @@ pub struct ClearingReport {
 /// real tool, whose width at each height says how much the level below a flat
 /// one cleared.
 ///
-/// The path contains [`MoveRole::Cut`](crate::path::toolpath::MoveRole::Cut) passes
-/// separated by [`MoveRole::Link`](crate::path::toolpath::MoveRole::Link) moves, exactly
+/// The path contains [`MoveRole::Cut`](camcraft_toolpath::path::toolpath::MoveRole::Cut) passes
+/// separated by [`MoveRole::Link`](camcraft_toolpath::path::toolpath::MoveRole::Link) moves, exactly
 /// as a finishing pass does, in the order they are to be cut. The linker resolves
 /// them.
 pub fn pocket_clearing(

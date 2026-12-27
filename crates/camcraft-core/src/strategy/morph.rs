@@ -156,7 +156,7 @@ fn morph_piece(
         field::pitch(s, f64::INFINITY),
         s / 2.0,
         params.max_nodes,
-        &crate::control::Watch::default(),
+        &camcraft_toolpath::control::Watch::default(),
         |_, _, _| Some(0.0),
     )?;
     report.nodes += u64::from(on.grid.nodes());
@@ -591,6 +591,8 @@ mod tests {
             stepover: 0.8,
             ..Default::default()
         };
-        crate::threads::same_on_one_and_eight(|| morphed_spiral(&square, &params).unwrap());
+        camcraft_toolpath::threads::same_on_one_and_eight(|| {
+            morphed_spiral(&square, &params).unwrap()
+        });
     }
 }

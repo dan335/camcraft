@@ -14,7 +14,7 @@ fn a_program_name_stays_inside_its_comment() {
     assert!(!text.lines().any(|l| l.trim() == "M3"), "{text}");
 }
 use crate::op::ProgramSpec;
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::dvec3;
 
 /// The Masso profile written plainly: every digit, no line numbers, so the
@@ -394,7 +394,7 @@ fn a_dwell_in_each_controls_units() {
 /// After a rapid to `from`, each arc, or a straight feed where there is none,
 /// in the profile's units.
 fn arc_program(p: &Profile, from: DVec3, arcs: &[(DVec3, Option<Arc>)]) -> String {
-    let role = camcraft_core::path::toolpath::MoveRole::Cut;
+    let role = camcraft_toolpath::path::toolpath::MoveRole::Cut;
     let mut ops = vec![Op::Units(p.units), Op::Rapid { to: from }];
     for (to, arc) in arcs {
         ops.push(match arc {

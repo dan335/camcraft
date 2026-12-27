@@ -130,27 +130,27 @@ use camcraft_job::{
     ToolSpec, WorkStage,
 };
 use camcraft_sim::stock::{PackedStock, PartSurface, Stock};
+use camcraft_toolpath::control::{Control, Watch};
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::assembly::Assembly;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::fixtures::Fixtures;
+use camcraft_toolpath::keep::Key;
+use camcraft_toolpath::load::plunges::PlungeWatch;
+use camcraft_toolpath::load::{Grains, Reading, Recorder};
+use camcraft_toolpath::path::simadapt::sim_moves;
+use camcraft_toolpath::threads::Threads;
 use glam::DVec2;
 use rayon::prelude::*;
 
-use crate::control::{Control, Watch};
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::assembly::Assembly;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::fixtures::Fixtures;
-use crate::keep::Key;
-use crate::load::plunges::PlungeWatch;
-use crate::load::{Grains, Reading, Recorder};
-use crate::path::simadapt::sim_moves;
 use crate::setup::features::{FeatureError, Picking};
 use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
 use crate::strategy::morph_curves::MorphError;
-use crate::threads::Threads;
 use crate::world::World;
 
-pub use crate::path::toolpath::PLUNGE_RATIO;
 pub use camcraft_job::machine_shapes;
+pub use camcraft_toolpath::path::toolpath::PLUNGE_RATIO;
 pub use error::RunError;
 pub(crate) use error::in_op;
 pub use fine::{FINE_CELLS, read_finely};
@@ -1359,7 +1359,7 @@ fn staged<'p>(plan: &'p Plan, setup: &Setup) -> Option<&'p Stages> {
 /// not hold it; made and kept nowhere where there are none. A make
 /// the run was stopped in leaves nothing kept, whatever it came to. With
 /// whether it was made here, rather than handed back.
-fn asked<T: crate::keep::Kept>(
+fn asked<T: camcraft_toolpath::keep::Kept>(
     stages: Option<(&Stages, Key)>,
     what: &'static str,
     watch: &Watch,

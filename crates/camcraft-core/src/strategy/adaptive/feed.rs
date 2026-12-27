@@ -22,15 +22,15 @@
 //! does not give.
 //!
 //! [decision 0070]: ../../../../../docs/decisions/0070-feed-from-the-cut.md
-//! [`Speeds`]: crate::path::rate::Speeds
-//! [`side_lead`]: crate::load::side_lead
+//! [`Speeds`]: camcraft_toolpath::path::rate::Speeds
+//! [`side_lead`]: camcraft_toolpath::load::side_lead
 //! [`Engaged::lead`]: camcraft_geom::engagement::Engaged::lead
 
+use camcraft_toolpath::path::rate::{FeedNumbers, Found, RatedPath, mm_per_min};
+use camcraft_toolpath::path::toolpath::Toolpath;
 use glam::DVec2;
 
 use super::AdaptiveReport;
-use crate::path::rate::{FeedNumbers, Found, RatedPath, mm_per_min};
-use crate::path::toolpath::Toolpath;
 
 /// What the feed from the cut made of a path's moves, counted.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -97,7 +97,7 @@ pub fn with_slack(lead: f64, radius: f64, slack: f64) -> f64 {
         return lead;
     }
     let width = radius * (1.0 - (1.0 - lead * lead).sqrt()) + slack;
-    crate::load::side_lead((1.0 - (width / radius).min(1.0)).acos())
+    camcraft_toolpath::load::side_lead((1.0 - (width / radius).min(1.0)).acos())
 }
 
 /// The feed from the cut as a path is made: the share of the chip load a pass

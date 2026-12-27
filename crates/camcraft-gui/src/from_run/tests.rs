@@ -1,7 +1,7 @@
-use camcraft_core::path::motion::{Planned, plan};
-use camcraft_core::path::position::Position;
-use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO};
 use camcraft_job::Machine;
+use camcraft_toolpath::path::motion::{Planned, plan};
+use camcraft_toolpath::path::position::Position;
+use camcraft_toolpath::path::toolpath::{MoveRole, PLUNGE_RATIO};
 
 use super::*;
 use crate::test_jobs::run_setup_zero;
@@ -311,7 +311,7 @@ fn a_drillings_pause_is_spent_at_each_holes_bottom() {
     };
     let (plain, _) = scene_of("");
     let (paused, ran) = scene_of("dwell = 0.5");
-    let bottoms = camcraft_core::path::drilling::hole_bottoms(&ran.result.operations[0].path);
+    let bottoms = camcraft_toolpath::path::drilling::hole_bottoms(&ran.result.operations[0].path);
     assert_eq!(bottoms.len(), 2);
     assert_eq!(plain.segments.len(), paused.segments.len());
     let starts = |s: &Scene, i: usize| i.checked_sub(1).map_or(0.0, |j| s.segments[j].ends_at);
@@ -498,7 +498,7 @@ fn each_move_keeps_its_chips_as_the_report_says_them() {
         // The shares of its length the report gives, from the operation's
         // own sums.
         let lengths = shares_after(line, "of that length ");
-        for (j, state) in camcraft_core::load::STATES.iter().enumerate() {
+        for (j, state) in camcraft_toolpath::load::STATES.iter().enumerate() {
             assert!((chips.length.share(*state) - lengths[j]).abs() <= 0.005 + 1e-6);
         }
     }
@@ -531,7 +531,7 @@ fn a_run_not_read_keeps_nothing_of_it() {
         built
             .ops
             .iter()
-            .all(|o| o.chips == Some(Err(camcraft_core::load::Unknown::Flutes)))
+            .all(|o| o.chips == Some(Err(camcraft_toolpath::load::Unknown::Flutes)))
     );
 }
 
@@ -617,7 +617,7 @@ fn a_playhead_part_way_is_a_replay_position() {
         let s = &scene.segments[shown];
         assert_eq!(op, s.op as usize);
         assert!((tip - s.point_at(0.5)).length() < 1e-9);
-        if s.kind == camcraft_core::path::toolpath::MoveKind::Linear {
+        if s.kind == camcraft_toolpath::path::toolpath::MoveKind::Linear {
             assert!((tip - (s.a + s.b) * 0.5).length() < 1e-9);
         }
     }

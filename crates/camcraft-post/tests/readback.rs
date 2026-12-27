@@ -10,13 +10,13 @@ mod common;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use camcraft_core::path::drilling::DrillParams;
-use camcraft_core::path::toolpath::{Arc, Entry, Linked, Move, MoveKind, MoveRole, Toolpath};
 use camcraft_job::{Coolant, SpindleDirection};
 use camcraft_post::op::{ProgramSpec, Source, lower, lower_all, lower_traced};
 use camcraft_post::profile::{ArcStyle, Profile, ProgramUnits, ToolChangeStyle};
 use camcraft_post::readback::{check, check_all, check_traced};
 use camcraft_post::render::{render, render_traced};
+use camcraft_toolpath::path::drilling::DrillParams;
+use camcraft_toolpath::path::toolpath::{Arc, Entry, Linked, Move, MoveKind, MoveRole, Toolpath};
 use common::{BUILD, drilled, drilled_as, drilling, fixture, spec};
 use glam::{DVec3, dvec3};
 

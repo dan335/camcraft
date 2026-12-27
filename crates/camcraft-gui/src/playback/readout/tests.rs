@@ -1,9 +1,9 @@
 use super::*;
 use crate::view::scene::{Chipped, Cut, OpChips};
-use camcraft_core::load::ByState;
-use camcraft_core::path::toolpath::{MoveKind, MoveRole};
 use camcraft_job::Material;
 use camcraft_job::chip_window::Window;
+use camcraft_toolpath::load::ByState;
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
 use glam::DVec3;
 
 /// A move ending at `ends_at` seconds, at `feed`, with `cut` what the tool did.
@@ -332,8 +332,8 @@ fn the_move_is_the_one_under_way() {
 /// What a 3/8 in tool asks at 8000 rev/min, on a spindle of `spindle_kw`
 /// kW there where given.
 fn op_power(spindle_kw: Option<f64>) -> crate::view::scene::OpPower {
-    use camcraft_core::load::power::{Beam, Law};
     use camcraft_job::{ToolSpec, torque};
+    use camcraft_toolpath::load::power::{Beam, Law};
     crate::view::scene::OpPower {
         rpm: 8000.0,
         law: Law::of(Some(Material::of(MaterialKind::Steel))).unwrap(),

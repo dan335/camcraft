@@ -1,11 +1,11 @@
 use super::*;
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::dropcutter::DropCutter;
-use crate::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_job::tool_shape::Flat;
 use camcraft_sim::stock::{CellRect, Stock, UnderBuilder};
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::path::toolpath::MoveRole;
 use glam::DVec3;
 
 const LO: DVec2 = DVec2::new(-12.0, -12.0);
@@ -660,7 +660,7 @@ fn more_left_on_a_wall_is_cut_at_every_level() {
 /// it climbs with a clockwise spindle.
 #[test]
 fn a_ring_says_its_level_and_side() {
-    use crate::path::toolpath::{Hand, Lay};
+    use camcraft_toolpath::path::toolpath::{Hand, Lay};
     let mesh = synthetic::plane(0.0, 20.0);
     let (path, _) = rough(&mesh, 3.0, &full_stock(10.0), &params(10.0, 0.0)).unwrap();
     assert!(path.pass_list().count() > 1);

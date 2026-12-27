@@ -1,7 +1,7 @@
 use super::*;
-use camcraft_core::path::drilling::{DrillParams, Hole, drill, hole_bottoms};
-use camcraft_core::path::rate::FeedNumbers;
-use camcraft_core::path::toolpath::Arc;
+use camcraft_toolpath::path::drilling::{DrillParams, Hole, drill, hole_bottoms};
+use camcraft_toolpath::path::rate::FeedNumbers;
+use camcraft_toolpath::path::toolpath::Arc;
 use glam::{DVec3, dvec2, dvec3};
 
 /// A half turn of helix about the vertical through `centre`, from `from` to

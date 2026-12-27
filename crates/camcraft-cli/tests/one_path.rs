@@ -19,10 +19,10 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::path::toolpath::{Arc, MoveKind, MoveRole, Toolpath};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_session::{load_models, models_of, read_job, run_setup};
+use camcraft_toolpath::path::toolpath::{Arc, MoveKind, MoveRole, Toolpath};
 use common::scratch;
 
 const JOB: &str = r#"

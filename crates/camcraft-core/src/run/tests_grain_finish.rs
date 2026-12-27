@@ -2,9 +2,10 @@
 //! floor and rim, then a spiral round its wall and one round its outside;
 //! and nothing where the stock gives no grain.
 
+use camcraft_toolpath::path::toolpath::MoveRole;
+
 use super::tests_bowl::bowl;
 use super::*;
-use crate::path::toolpath::MoveRole;
 use crate::strategy::grain_finish::{GrainFinishReport, Refused};
 
 /// The 3D spiral's bowl job, its operation a grain finish, its stock's

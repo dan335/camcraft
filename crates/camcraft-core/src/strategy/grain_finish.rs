@@ -44,11 +44,11 @@
 
 use camcraft_geom::contour::Region;
 use camcraft_job::tool_shape::ToolProfile;
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::RatedPath;
 use glam::DVec2;
 
-use crate::control::Watch;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::RatedPath;
 use crate::strategy::lay::{LayParams, LayReport};
 use crate::strategy::parallel::{ParallelParams, parallel_strips};
 use crate::strategy::spiral_3d::{Spiral3dParams, Spiral3dReport, spiral_3d_finish};
@@ -178,7 +178,7 @@ pub struct GrainFinishReport {
 /// linker; or, where it refuses ([`Refused`]), no path and the report saying
 /// why.
 ///
-/// [`MoveRole::Link`]: crate::path::toolpath::MoveRole::Link
+/// [`MoveRole::Link`]: camcraft_toolpath::path::toolpath::MoveRole::Link
 pub fn grain_finish(
     seat: &Seat<'_>,
     area: &Region,

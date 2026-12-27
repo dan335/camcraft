@@ -2,12 +2,12 @@ use std::sync::LazyLock;
 
 use super::pitch::{CELLS_PER_TOOL, FINEST_PITCH, MAX_SIM_CELLS};
 use super::*;
-use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::setup::PrepareError;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::testing::JOB;
 use camcraft_job::{Boundary, Height, HeightRef, Outline, StrategySpec};
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec2, DVec3, dvec2};
 
 /// A small stock is simulated finely, a large one fine enough for its
@@ -189,8 +189,8 @@ fn results_carry_what_the_run_reported() {
 /// or open, no side said.
 #[test]
 fn what_a_pass_is_comes_through_to_the_path() {
-    use crate::path::toolpath::Lay;
-    use crate::testing::facts_of;
+    use camcraft_toolpath::path::toolpath::Lay;
+    use camcraft_toolpath::testing::facts_of;
     let result = dome_run();
     let [rough, finish] = result.operations.as_slice() else {
         panic!("expected two operations");
@@ -448,7 +448,7 @@ fn a_hole_is_drilled_through_in_pecks() {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Retract)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Retract)
         .count();
     assert!(retracts >= 3, "{retracts} retracts");
     assert!(
@@ -466,7 +466,7 @@ fn a_hole_is_drilled_through_in_pecks() {
 /// where it started, and its rim.
 #[test]
 fn a_hole_under_stock_is_drilled_from_the_stocks_top() {
-    use crate::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let (result, _) = drilled_under(6.0, Some(3.0));
     let op = &result.operations[0];
     let StrategyDetail::Drill(report) = &op.detail else {
@@ -637,8 +637,8 @@ fn a_round_wall_picked_once_is_bored_in_every_copy() {
     let mut about = [0; 3];
     let mut at = DVec3::ZERO;
     for m in op.path.moves() {
-        if m.role == crate::path::toolpath::MoveRole::Cut {
-            let crate::path::toolpath::MoveKind::Arc(a) = m.kind else {
+        if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut {
+            let camcraft_toolpath::path::toolpath::MoveKind::Arc(a) = m.kind else {
                 panic!("a straight cut to {}", m.to);
             };
             let k = holes
@@ -774,14 +774,14 @@ fn a_hole_is_bored_and_milled_round() {
             op.path
                 .moves()
                 .iter()
-                .all(|m| m.role != crate::path::toolpath::MoveRole::Ramp)
+                .all(|m| m.role != camcraft_toolpath::path::toolpath::MoveRole::Ramp)
         );
         assert_eq!((op.links.ramps, op.links.stayed_down), (0, 0));
         // Every cut an arc round the hole, the tool's radius in from its wall.
         let mut at = DVec3::ZERO;
         for m in op.path.moves() {
-            if m.role == crate::path::toolpath::MoveRole::Cut {
-                let crate::path::toolpath::MoveKind::Arc(a) = m.kind else {
+            if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut {
+                let camcraft_toolpath::path::toolpath::MoveKind::Arc(a) = m.kind else {
                     panic!("{strategy}: a straight cut to {}", m.to);
                 };
                 assert!(a.centre.truncate().length() < 1e-6);
@@ -1093,7 +1093,7 @@ fn left_over(result: &SetupResult, job: &Job, inside: impl Fn(DVec2) -> bool, fl
 /// the walls standing.
 #[test]
 fn a_slot_is_cut_along_its_middle() {
-    use crate::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let flat = |d: f64| camcraft_job::ToolSpec {
         diameter: d,
         ..toml::from_str::<Job>(JOB).unwrap().tools["rough"].clone()
@@ -1205,8 +1205,7 @@ fn a_slot_refuses_what_it_cannot_cut() {
 #[test]
 fn a_trace_follows_the_picked_edges() {
     use camcraft_job::Compensation;
-
-    use crate::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     // Long enough to reach the floor, 6 mm down, with its flutes.
     let small = camcraft_job::ToolSpec {
         diameter: 2.0,
@@ -1236,7 +1235,10 @@ fn a_trace_follows_the_picked_edges() {
     for m in op.path.moves().iter().filter(|m| m.role == MoveRole::Cut) {
         assert!((m.to.z - 6.0).abs() < 1e-9);
         assert!((middle(m.to.truncate()) - 2.0).abs() < 1e-6, "{}", m.to);
-        arcs += usize::from(matches!(m.kind, crate::path::toolpath::MoveKind::Arc(_)));
+        arcs += usize::from(matches!(
+            m.kind,
+            camcraft_toolpath::path::toolpath::MoveKind::Arc(_)
+        ));
     }
     assert!(arcs >= 2, "the round ends as arcs");
     let pitch = 2.0 * result.keyframes[0].unpack().unwrap().top().pitch();
@@ -1264,7 +1266,7 @@ fn vee() -> camcraft_job::ToolSpec {
 /// of the walls round it.
 #[test]
 fn a_slot_is_engraved_from_its_rim() {
-    use crate::path::toolpath::{MoveKind, MoveRole};
+    use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
     let mut paths = Vec::new();
     for (faces, edges) in [(&[][..], &RIM[..]), (&[FLOOR][..], &[][..])] {
         let (result, _) = on_slotted_block("engrave", ("vee", vee()), |op, body| {
@@ -1334,7 +1336,7 @@ fn cuts(result: &SetupResult) -> Vec<DVec2> {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
         .map(|m| m.to.truncate())
         .collect()
 }
@@ -1519,7 +1521,7 @@ fn a_part_is_profiled_out_hole_first() {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
         .map(|m| m.to)
         .collect();
     let deepest = cuts.iter().map(|p| p.z).fold(f64::MAX, f64::min);
@@ -1543,8 +1545,8 @@ fn a_part_is_profiled_out_hole_first() {
 #[test]
 fn a_pocket_with_finishing_passes_verifies() {
     use camcraft_job::{FeatureRef, Finishing};
+    use camcraft_toolpath::path::toolpath::MoveRole;
 
-    use crate::path::toolpath::MoveRole;
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let pick = FeatureRef {
@@ -1646,7 +1648,7 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
         .map(|m| m.to)
         .collect();
     for p in &cuts {
@@ -1689,7 +1691,7 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
         .map(|m| m.to.z)
         .collect();
     let deepest = zs.iter().copied().fold(f64::MAX, f64::min);
@@ -1717,7 +1719,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
             .path
             .moves()
             .iter()
-            .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+            .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .map(|m| m.to)
             .collect()
     };
@@ -1815,7 +1817,8 @@ fn a_profiled_part_is_held_by_tabs() {
             .moves()
             .iter()
             .filter(|m| {
-                m.role == crate::path::toolpath::MoveRole::Cut && (m.to.z - 2.0).abs() < 1e-9
+                m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut
+                    && (m.to.z - 2.0).abs() < 1e-9
             })
             .count();
         assert!(on_top > 0, "{shape:?}: nothing rides over a tab");
@@ -1877,8 +1880,7 @@ fn every_operation_leaves_the_layouts_tabs() {
 #[test]
 fn a_profile_leads_on_and_off_each_ring() {
     use camcraft_job::{Leads, ProfileSide, Tabs};
-
-    use crate::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
         side: ProfileSide::Outside,
@@ -1950,7 +1952,7 @@ fn a_profile_leaves_stock_beside_or_cuts_past_the_part() {
             .path
             .moves()
             .iter()
-            .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+            .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .map(|m| m.to.x.abs().max(m.to.y.abs()))
             .fold(0.0, f64::max);
         assert!(
@@ -1998,7 +2000,7 @@ fn a_pocket_leaves_stock_on_its_walls() {
         assert_eq!(result.verify.gouged, 0);
         let op = &result.operations[0];
         for m in op.path.moves() {
-            if m.role == crate::path::toolpath::MoveRole::Cut {
+            if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut {
                 let leave = job.setups[0].operations[0].passes.stock_to_leave.radial;
                 assert!(
                     m.to.x >= 3.0 + leave - 1e-6 && m.to.x <= 7.0 - leave + 1e-6,
@@ -2039,7 +2041,7 @@ fn roughing_twice_leaves_nothing_for_the_second() {
         let moves = o.path.moves();
         moves
             .windows(2)
-            .filter(|w| w[1].role == crate::path::toolpath::MoveRole::Cut)
+            .filter(|w| w[1].role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .map(|w| w[0].to.distance(w[1].to))
             .sum()
     };
@@ -2101,7 +2103,7 @@ fn facing_takes_the_stock_down_to_the_part() {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
         .map(|m| m.to)
         .collect();
     let deepest = cuts.iter().map(|p| p.z).fold(f64::MAX, f64::min);
@@ -2117,7 +2119,7 @@ fn facing_takes_the_stock_down_to_the_part() {
     let moves = op.path.moves();
     let mut turns = 0;
     for w in moves.windows(2) {
-        if let crate::path::toolpath::MoveKind::Arc(arc) = w[1].kind {
+        if let camcraft_toolpath::path::toolpath::MoveKind::Arc(arc) = w[1].kind {
             let far = arc.point_at(w[0].to, w[1].to, 0.5);
             assert!((far.x.abs() - (30.0 + reach)).abs() < 1e-9, "{far}");
             turns += 1;
@@ -2144,8 +2146,7 @@ fn facing_takes_the_stock_down_to_the_part() {
 #[test]
 fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
     use camcraft_job::{FaceDirection, StockSpec};
-
-    use crate::path::toolpath::{MoveKind, MoveRole};
+    use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     let threads = Threads::all().unwrap();
@@ -2261,12 +2262,14 @@ fn facing_is_padded_side_by_side() {
     let (mut most_x, mut least_x) = (f64::MIN, f64::MAX);
     let (mut most_y, mut least_y) = (f64::MIN, f64::MAX);
     for w in moves.windows(2) {
-        if w[1].role != crate::path::toolpath::MoveRole::Cut {
+        if w[1].role != camcraft_toolpath::path::toolpath::MoveRole::Cut {
             continue;
         }
         let far = match w[1].kind {
-            crate::path::toolpath::MoveKind::Arc(arc) => arc.point_at(w[0].to, w[1].to, 0.5),
-            crate::path::toolpath::MoveKind::Linear => w[1].to,
+            camcraft_toolpath::path::toolpath::MoveKind::Arc(arc) => {
+                arc.point_at(w[0].to, w[1].to, 0.5)
+            }
+            camcraft_toolpath::path::toolpath::MoveKind::Linear => w[1].to,
         };
         for p in [w[0].to, w[1].to, far] {
             most_x = most_x.max(p.x);
@@ -2354,7 +2357,7 @@ fn adaptive_roughing_is_finished_to_the_part() {
     let mut pass: Vec<glam::DVec2> = Vec::new();
     let mut tightest: f64 = 0.0;
     for m in rough.path.moves() {
-        if m.role == crate::path::toolpath::MoveRole::Cut {
+        if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut {
             pass.push(m.to.truncate());
             continue;
         }
@@ -2513,7 +2516,7 @@ fn an_operation_left_out_keeps_the_keyframe_before_it() {
         0,
         None,
         &plans,
-        &crate::control::Control::new(plans.len()),
+        &camcraft_toolpath::control::Control::new(plans.len()),
         &Threads::all().unwrap(),
         &mut |_| {},
     )
@@ -2667,7 +2670,7 @@ fn a_finish_over_the_part_leaves_its_walls_to_rings_round_them() {
             .path
             .moves()
             .iter()
-            .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+            .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .filter(|m| (m.to.x.abs().max(m.to.y.abs()) - 8.0).abs() < 0.05)
             .map(|m| m.to.z)
             .collect();
@@ -2740,8 +2743,7 @@ fn adaptive_with_shallow_areas_and_lifted_links_is_finished_to_the_part() {
 #[test]
 fn a_smoothed_profile_is_arcs_and_still_verifies() {
     use camcraft_job::{Leads, ProfileSide, Tabs};
-
-    use crate::path::toolpath::{MoveKind, MoveRole};
+    use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
         side: ProfileSide::Outside,
@@ -2797,8 +2799,8 @@ fn a_smoothed_profile_is_arcs_and_still_verifies() {
 #[test]
 fn a_pockets_corners_are_slowed_and_it_still_verifies() {
     use camcraft_job::{FeatureRef, FeedOptimization};
+    use camcraft_toolpath::path::toolpath::MoveRole;
 
-    use crate::path::toolpath::MoveRole;
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let pick = FeatureRef {
@@ -2861,8 +2863,7 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
 #[test]
 fn the_shank_and_the_spindle_nose_are_checked() {
     use camcraft_job::{HolderSegment, Machine};
-
-    use crate::cutter::assembly::PieceKind;
+    use camcraft_toolpath::cutter::assembly::PieceKind;
     let job: Job = toml::from_str(JOB).unwrap();
     let rough = |job: &Job| run_job(job, &dome()).unwrap().operations.remove(0);
 
@@ -2962,7 +2963,7 @@ fn a_finish_keeps_the_holder_off_the_part_as_it_is_asked() {
             .path
             .moves()
             .iter()
-            .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+            .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .map(|m| m.to.z)
             .fold(f64::MAX, f64::min);
         assert!(lowest > 4.9, "{mode:?}: cuts down to {lowest}");
@@ -3524,7 +3525,7 @@ fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
         .path
         .moves()
         .iter()
-        .filter(|m| m.role == crate::path::toolpath::MoveRole::Ramp)
+        .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Ramp)
         .map(|m| m.to)
         .collect();
     assert_eq!(
@@ -3534,7 +3535,7 @@ fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
     );
     // Every pass at a pocket's floor.
     for m in op.path.moves() {
-        if m.role == crate::path::toolpath::MoveRole::Cut {
+        if m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut {
             assert!(
                 (m.to.z - 5.0).abs() < 1e-9 || (m.to.z - 6.0).abs() < 1e-9,
                 "{}",
@@ -3614,7 +3615,7 @@ fn adaptive_2d_cuts_in_levels_as_asked() {
             .path
             .moves()
             .iter()
-            .filter(|m| m.role == crate::path::toolpath::MoveRole::Cut)
+            .filter(|m| m.role == camcraft_toolpath::path::toolpath::MoveRole::Cut)
             .map(|m| (m.to.z * 1000.0).round() / 1000.0)
             .collect();
         zs.dedup();

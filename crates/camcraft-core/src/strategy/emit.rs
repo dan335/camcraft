@@ -4,10 +4,10 @@
 //! ([`Seam`]).
 
 use camcraft_geom::contour::closed_edges;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use glam::{DVec2, DVec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use crate::strategy::StrategyError;
 use crate::strategy::nesting::take_nearest;
 
@@ -23,13 +23,13 @@ pub(crate) struct Run {
     pub(crate) closed: bool,
     /// Stretches of it cut before it, each open and a pass of its own: the
     /// faces of a closed pass round a wall cut first, against the grain
-    /// ([`Wall::first_cuts`](crate::path::walls::Wall::first_cuts)).
+    /// ([`Wall::first_cuts`](camcraft_toolpath::path::walls::Wall::first_cuts)).
     pub(crate) first: Vec<Run>,
 }
 
 impl Run {
     /// Its points as a line to show, back to its first where it closes
-    /// ([`Watch::show`](crate::control::Watch::show)).
+    /// ([`Watch::show`](camcraft_toolpath::control::Watch::show)).
     pub(crate) fn shown(&self) -> Vec<DVec3> {
         let mut line = self.points.clone();
         if self.closed
@@ -67,7 +67,7 @@ pub(crate) struct Emit {
     seam: Option<Seam>,
     /// Whether closed rings start where the strategy started them, rather
     /// than nearest the tool or on the seam: on long grain, read against
-    /// the grain ([`Wall::started`](crate::path::walls::Wall::started)).
+    /// the grain ([`Wall::started`](camcraft_toolpath::path::walls::Wall::started)).
     pub(crate) keep_starts: bool,
     /// What every pass it writes is, as its strategy says, but for whether
     /// it closes, which each run says of itself: set before the passes it is

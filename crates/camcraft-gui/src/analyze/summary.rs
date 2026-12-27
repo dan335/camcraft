@@ -1,14 +1,14 @@
 //! The figures at the head of the tab: what the operations read come to in
 //! all, added up over them.
 
-use camcraft_core::load::power::Law;
-use camcraft_core::load::sense::{Deep, KINDS, Sense};
-use camcraft_core::load::{ByState, GrainFigures, Unknown};
-use camcraft_core::path::grain::Eased;
-use camcraft_core::path::grain::ways::Ways;
-use camcraft_core::path::toolpath::{MoveKind, MoveRole};
-use camcraft_core::path::walls::WallCount;
 use camcraft_job::chip_window::Window;
+use camcraft_toolpath::load::power::Law;
+use camcraft_toolpath::load::sense::{Deep, KINDS, Sense};
+use camcraft_toolpath::load::{ByState, GrainFigures, Unknown};
+use camcraft_toolpath::path::grain::Eased;
+use camcraft_toolpath::path::grain::ways::Ways;
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
+use camcraft_toolpath::path::walls::WallCount;
 
 use super::series::Axis;
 use crate::view::scene::{Contact, Scene, Segment};
@@ -67,7 +67,7 @@ pub struct PowerTotals {
 }
 
 /// Whether the paths of the operations read make sense, added up over them
-/// ([`camcraft_core::load::sense`]).
+/// ([`camcraft_toolpath::load::sense`]).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SenseSum {
     /// The operations read whose tool's meeting was read.

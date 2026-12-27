@@ -2,14 +2,14 @@ use super::*;
 use crate::posting::compare::sim_runs;
 use crate::posting::post::tests::{drilled_holes, example, scratch};
 use crate::{Listed, builtin_posts, listing, load_profile};
-use camcraft_core::fixtures::PlacedFixture;
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_geom::synthetic::cuboid;
 use camcraft_post::op::lower_traced;
 use camcraft_post::readback::{self, Step};
 use camcraft_post::render::render_traced;
 use camcraft_post::work_zero::WorkZero;
 use camcraft_sim::stock::Stock;
+use camcraft_toolpath::fixtures::PlacedFixture;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::{DVec3, dvec3};
 
 /// The example job posted with `post`: one file for the setup where its
@@ -192,7 +192,7 @@ fn in_a_helix(ran: &Ran) -> usize {
                 && moves[k - 1].role == MoveRole::Ramp
                 && matches!(
                     moves[k].kind,
-                    camcraft_core::path::toolpath::MoveKind::Arc(_)
+                    camcraft_toolpath::path::toolpath::MoveKind::Arc(_)
                 )
         })
         .expect("the roughing enters by a helix")
@@ -315,7 +315,7 @@ fn a_file_for_each_tool_resumes_in_its_file() {
 fn cut(
     mut stock: Stock,
     steps: &[Step],
-    tool: &camcraft_core::cutter::allowance::EffectiveTool,
+    tool: &camcraft_toolpath::cutter::allowance::EffectiveTool,
 ) -> Stock {
     for run in sim_runs(steps) {
         stock.apply(&run, tool);

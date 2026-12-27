@@ -6,10 +6,10 @@ use camcraft_geom::topology::Body;
 use camcraft_job::{FeatureRef, SurfaceGroup};
 
 use super::*;
-use crate::control::Control;
 use crate::run::{cutting_tool, run_prepared_planned};
-use crate::threads::Threads;
 use camcraft_job::testing::JOB;
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::threads::Threads;
 
 /// The step, 5 high over `x <= 0` and 0 beyond, its wall at `x = 0`, with its
 /// faces named: the plateau 0, the shelf 1 and the wall 2.

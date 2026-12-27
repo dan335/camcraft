@@ -26,10 +26,10 @@
 //! down before the next. Both ways, an open curve's
 //! levels go back and forth.
 
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use glam::{DVec2, DVec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::nesting::nearest_next;
 use crate::strategy::{StrategyError, at_least_zero, check};

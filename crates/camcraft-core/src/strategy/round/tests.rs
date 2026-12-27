@@ -1,5 +1,5 @@
 use super::*;
-use crate::path::toolpath::{Move, MoveKind};
+use camcraft_toolpath::path::toolpath::{Move, MoveKind};
 use glam::dvec2;
 
 fn hole(radius: f64, top: f64, bottom: f64) -> Round {

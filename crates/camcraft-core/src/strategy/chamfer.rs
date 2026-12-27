@@ -41,11 +41,11 @@
 //! never from the passes, so the checks can tell a chamfer cut into the part
 //! on purpose from a gouge ([`Bevel::height_at`]).
 
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Hand, Lay, MoveRole, ToolpathError};
+use camcraft_toolpath::path::walls::{Wall, WallCount, WallGrain, started_at};
 use glam::{DVec2, DVec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, ToolpathError};
-use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::nesting::nearest_next;
 use crate::strategy::{StrategyError, at_least_zero, check};
@@ -92,7 +92,7 @@ pub struct ChamferParams<'a> {
     /// Each closed edge's pass read against the stock's grain, where *Use
     /// grain direction* is on: started on long grain, and the faces it
     /// leaves end grain from at its weak corners cut first
-    /// ([`crate::path::walls`]). `None` reads nothing.
+    /// ([`camcraft_toolpath::path::walls`]). `None` reads nothing.
     pub walls: Option<WallGrain>,
 }
 
@@ -509,7 +509,7 @@ pub fn chamfer(
 
 /// Closed `pass` along edge `e`, its axis `out` from the edge and the cone
 /// `reach` wide there, read against the grain as `w` says
-/// ([`crate::path::walls`]): the pass as points started on long grain, and
+/// ([`camcraft_toolpath::path::walls`]): the pass as points started on long grain, and
 /// the faces of it to cut first, each from past its weak corner where the
 /// tool comes no nearer the edge than the pass does and is clear of the
 /// part's other faces. What it came to is added to `count`.

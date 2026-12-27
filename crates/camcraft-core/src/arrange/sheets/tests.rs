@@ -366,7 +366,7 @@ fn it_is_the_same_each_time_and_casts_each_outline_once() {
 fn stopping_stops_it() {
     let j = job([400.0, 200.0, 18.0], [0.0; 3], &["a"]);
     let named = [("a", block(DVec3::ZERO, dvec3(80.0, 30.0, 5.0)))];
-    let control = crate::control::Control::new(1);
+    let control = camcraft_toolpath::control::Control::new(1);
     control.stop();
     let r = arrange(
         &j,

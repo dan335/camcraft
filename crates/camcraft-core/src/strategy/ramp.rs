@@ -51,16 +51,16 @@ use camcraft_geom::contour::{Region, closed_edges};
 use camcraft_geom::mesh::distance_to_segment;
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{ContourOrder, CutDirection};
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Hand, Lay, MoveRole};
+use camcraft_toolpath::path::walls::{Wall, WallGrain};
+use camcraft_toolpath::reach::LevelReach;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use crate::control::Watch;
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Hand, Lay, MoveRole};
-use crate::path::walls::{Wall, WallGrain};
-use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::waterline::{Found, PULL_TO, Puller, WaterlineParams, passes_at_levels};
 use crate::strategy::{StrategyError, check, slope};
@@ -104,7 +104,7 @@ pub struct RampParams {
     /// What it tells how far it has got, and asks whether to stop.
     pub watch: Watch,
     /// Each wall started on long grain, read against the stock's grain where
-    /// *Use grain direction* is on ([`crate::path::walls`]); `None` starts it
+    /// *Use grain direction* is on ([`camcraft_toolpath::path::walls`]); `None` starts it
     /// nearest the lower left of the box round it.
     pub walls: Option<WallGrain>,
 }
@@ -244,7 +244,7 @@ pub fn ramp(
         unpulled: 0,
     };
     let mut left: Vec<Vec<(usize, usize)>> = walls;
-    let share = 0.5 * crate::control::share(1, left.len().max(1));
+    let share = 0.5 * camcraft_toolpath::control::share(1, left.len().max(1));
     let mut first = true;
     while let Some(k) = next_wall(&left, &rings, down.at) {
         params.watch.check()?;

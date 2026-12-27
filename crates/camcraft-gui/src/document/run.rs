@@ -8,9 +8,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use camcraft_core::arrange::Arrangement;
-use camcraft_core::control::Control;
-use camcraft_core::keep::Key;
-use camcraft_core::path::tabs::TabBar;
 use camcraft_core::run::{Made, Plan, SetupTabs, Stage, reaches_passes, standing_of};
 use camcraft_core::setup::frame::Frame;
 use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
@@ -24,6 +21,9 @@ use camcraft_session::{
     LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, reads_alone,
     start_machine,
 };
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::keep::Key;
+use camcraft_toolpath::path::tabs::TabBar;
 use glam::{DVec2, DVec3};
 
 use super::{

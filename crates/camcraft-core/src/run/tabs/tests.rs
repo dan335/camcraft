@@ -25,7 +25,7 @@ fn an_outline_is_on_the_block_under_it() {
 /// for a tab is counted.
 #[test]
 fn a_tab_holds_the_stock_standing_under_its_top() {
-    let bars = crate::path::tabs::place_on_ring(
+    let bars = camcraft_toolpath::path::tabs::place_on_ring(
         &[
             glam::dvec2(0.0, 0.0),
             glam::dvec2(20.0, 0.0),

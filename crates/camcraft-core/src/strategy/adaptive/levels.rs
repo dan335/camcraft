@@ -11,12 +11,12 @@ use std::collections::HashMap;
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::mesh::TriMesh;
+use camcraft_toolpath::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
+use camcraft_toolpath::reach::LevelReach;
 use glam::DVec3;
 use rayon::prelude::*;
 
 use super::Start;
-use crate::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
-use crate::reach::LevelReach;
 use crate::strategy::StrategyError;
 use crate::strategy::levels::{MATERIAL_THICKNESS, SAME_LEVEL, sort_levels};
 

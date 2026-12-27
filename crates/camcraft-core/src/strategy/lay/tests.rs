@@ -1,10 +1,10 @@
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::testing::{ball, flat};
 use glam::dvec2;
 
 use super::*;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::testing::{ball, flat};
 
 /// Seeded every millimetre, to 0.01 mm.
 fn params() -> LayParams {

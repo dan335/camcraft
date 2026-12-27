@@ -2,7 +2,7 @@
 //! every move is asked to keep clear of them ([decision 0080]).
 //!
 //! [`Fixtures`] is built once for a setup from where it placed them
-//! ([`Prepared::fixtures`](crate::setup::Prepared::fixtures)), and is empty
+//! ([`Prepared::fixtures`](camcraft_core::setup::Prepared::fixtures)), and is empty
 //! where it has none. It is kept apart from the part: nothing the part is
 //! asked, its shadow, its heights, the gouge check or where the tool leaves
 //! it, reads it.

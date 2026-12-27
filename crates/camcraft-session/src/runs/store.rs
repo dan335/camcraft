@@ -40,8 +40,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use camcraft_core::keep::Keep;
 use camcraft_core::run::{Kept, Made, Plan, Planned, SetupResult, Stages};
+use camcraft_toolpath::keep::Keep;
 
 use crate::runs::stage::SetupKeys;
 
@@ -348,7 +348,8 @@ impl SetupStore {
             .filter_map(|h| now(h.machine.as_deref()))
             .collect();
         let keep = self.kept_in();
-        let found = |key: Option<camcraft_core::keep::Key>| key.and_then(|k| keep.get::<Kept>(&k));
+        let found =
+            |key: Option<camcraft_toolpath::keep::Key>| key.and_then(|k| keep.get::<Kept>(&k));
         (0..count)
             .map_while(|i| {
                 found(here.linked(i)).or_else(|| {

@@ -21,11 +21,6 @@
 //! still reads right.
 
 use camcraft_core::arrange::{Arrangement, Laid, PartLaid};
-use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
-use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::cutter::dropcutter::{DropCutter, DropTest};
-use camcraft_core::fixtures::Fixtures;
-use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{
     Gouges, Incursion, MeantPart, OperationResult, RunError, StrategyDetail, TabHeld, TabsHeld,
     cutting_tool, gouges,
@@ -40,6 +35,11 @@ use camcraft_geom::timer::Timer;
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{Job, Operation, Setup, StockSpec};
 use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::assembly::Assembly;
+use camcraft_toolpath::cutter::dropcutter::{DropCutter, DropTest};
+use camcraft_toolpath::fixtures::Fixtures;
+use camcraft_toolpath::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -2341,9 +2341,9 @@ mod tests {
     /// at the first move that comes within its clearance.
     #[test]
     fn fixtures_are_kept_clear_on_every_move() {
-        use camcraft_core::fixtures::PlacedFixture;
-        use camcraft_core::path::toolpath::Toolpath;
         use camcraft_geom::synthetic::cuboid;
+        use camcraft_toolpath::fixtures::PlacedFixture;
+        use camcraft_toolpath::path::toolpath::Toolpath;
         use glam::dvec3;
         let ran = run_small();
         let code = |c: &Checks| {
@@ -2520,7 +2520,7 @@ mod tests {
     /// path alone: the engine's own reports still say all is well.
     #[test]
     fn the_checks_find_what_is_wrong_with_a_path() {
-        use camcraft_core::path::toolpath::MoveRole;
+        use camcraft_toolpath::path::toolpath::MoveRole;
         use glam::dvec3;
         let ran = run_small();
         let b = ran.prepared.part.bounds().unwrap();
@@ -2575,8 +2575,8 @@ mod tests {
     /// inside its clearance, fails, and only that.
     #[test]
     fn a_program_inside_an_avoided_clearance_fails() {
-        use camcraft_core::path::toolpath::MoveRole;
         use camcraft_job::{FeatureRef, SurfaceAction, SurfaceGroup};
+        use camcraft_toolpath::path::toolpath::MoveRole;
         use glam::dvec3;
         let mut job = crate::test_support::small_job();
         let model = crate::load_job_model(std::path::Path::new("."), &job.models[0], job.tolerance)
@@ -2638,7 +2638,7 @@ mod tests {
     /// said.
     #[test]
     fn a_program_that_cuts_into_the_part_fails() {
-        use camcraft_core::path::toolpath::MoveRole;
+        use camcraft_toolpath::path::toolpath::MoveRole;
         use glam::dvec3;
         let ran = run_small();
         let kept = ran.checks.groups[1]
@@ -2682,10 +2682,10 @@ mod tests {
     /// The same run in millimetres says what it always said.
     #[test]
     fn a_job_in_inches_is_told_in_inches() {
-        use camcraft_core::cutter::assembly::PieceKind;
-        use camcraft_core::path::toolpath::MoveRole;
         use camcraft_core::run::Contact;
         use camcraft_job::LengthUnit;
+        use camcraft_toolpath::cutter::assembly::PieceKind;
+        use camcraft_toolpath::path::toolpath::MoveRole;
         use glam::dvec3;
         let mut ran = run_small();
         ran.result.verify.gouged = 3;
@@ -2706,7 +2706,7 @@ mod tests {
             .max_by(|x, y| x.z.total_cmp(&y.z))
             .unwrap();
         let over = ran.result.operations[0].path.moves()[0].to.z;
-        let gouge = |p: &mut camcraft_core::path::toolpath::Toolpath| {
+        let gouge = |p: &mut camcraft_toolpath::path::toolpath::Toolpath| {
             p.rapid_to(middle + dvec3(0.0, 0.0, 0.2)).unwrap();
             p.feed_to(middle + dvec3(0.5, 0.0, -0.2), MoveRole::Cut, 1000.0)
                 .unwrap();

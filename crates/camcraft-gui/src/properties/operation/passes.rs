@@ -1730,7 +1730,7 @@ mod tests {
 
     /// How many times `path`'s cutting moves go round `c` seen from above,
     /// anticlockwise positive.
-    fn turns(path: &camcraft_core::path::toolpath::Toolpath, c: glam::DVec2) -> f64 {
+    fn turns(path: &camcraft_toolpath::path::toolpath::Toolpath, c: glam::DVec2) -> f64 {
         let mut at = path.moves()[0].to;
         let mut sum = 0.0;
         for m in path.moves() {

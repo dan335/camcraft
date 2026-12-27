@@ -81,14 +81,14 @@ use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::trigrid::TriGrid;
 use camcraft_job::CutDirection;
 use camcraft_job::tool_shape::ToolProfile;
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::RatedPath;
+use camcraft_toolpath::path::toolpath::Lay;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::RatedPath;
-use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::field::{AreaGrid, level_lines};
 use crate::strategy::lay::{LayParams, LayReport, broken_steep, sweep_polyline};
@@ -199,9 +199,9 @@ impl PencilReport {
 /// twice. They are the same tool unless the lines are found for a larger one,
 /// by the overthickness.
 ///
-/// The path holds [`MoveRole::Cut`](crate::path::toolpath::MoveRole::Cut)
+/// The path holds [`MoveRole::Cut`](camcraft_toolpath::path::toolpath::MoveRole::Cut)
 /// passes separated by
-/// [`MoveRole::Link`](crate::path::toolpath::MoveRole::Link) moves, in the
+/// [`MoveRole::Link`](camcraft_toolpath::path::toolpath::MoveRole::Link) moves, in the
 /// order they are cut. The linker resolves them.
 pub fn pencil(
     seat: &Seat<'_>,

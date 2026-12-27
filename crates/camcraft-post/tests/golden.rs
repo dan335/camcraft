@@ -25,13 +25,13 @@
 
 mod common;
 
-use camcraft_core::path::toolpath::Toolpath;
 use camcraft_job::Origin;
 use camcraft_post::op::{ProgramSpec, lower};
 use camcraft_post::profile::Profile;
 use camcraft_post::readback;
 use camcraft_post::render::render;
 use camcraft_post::work_zero::{StockAround, WorkZero};
+use camcraft_toolpath::path::toolpath::Toolpath;
 use common::{BUILD, drilled, drilling, fixture, spec};
 use glam::DVec3;
 

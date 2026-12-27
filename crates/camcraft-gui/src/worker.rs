@@ -20,10 +20,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Outlines, arrange};
-use camcraft_core::control::{Control, Stopped};
 use camcraft_core::run::{Plan, RunError, Stage};
 use camcraft_core::setup::Prepared;
-use camcraft_core::threads::Threads;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
 use camcraft_job::{Job, ModelDef, NcProgram, Transform};
@@ -33,6 +31,8 @@ use camcraft_session::{
     Underway, Written, file_bodies, load_job_model, open_job, plan_posting_with, read_again,
     resume, run_setup_from, write_posting, write_resumed,
 };
+use camcraft_toolpath::control::{Control, Stopped};
+use camcraft_toolpath::threads::Threads;
 use eframe::egui;
 
 use crate::document::{ArrangeKey, Given};

@@ -1,9 +1,9 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
+use camcraft_toolpath::path::toolpath::MoveKind;
 use glam::{dvec2, dvec3};
 
 use super::*;
-use crate::path::toolpath::MoveKind;
 
 /// The loop round a straight slot from (-`half`, 0) to (`half`, 0), `r`
 /// either side, anticlockwise, at `z`: its ends each in `split` arcs.

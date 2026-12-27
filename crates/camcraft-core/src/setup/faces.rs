@@ -14,9 +14,8 @@
 //! found from its triangles; it says it has no exact surface for them.
 
 use camcraft_geom::topology::{Body, FaceKind, FaceSurface};
+use camcraft_toolpath::cutter::flat_heights::{Flatness, level};
 use glam::{DAffine3, DVec3};
-
-use crate::cutter::flat_heights::{Flatness, level};
 
 /// A face of the part: face `face` of the model's body, on the part's piece
 /// `piece` ([`Prepared::pieces`](super::Prepared::pieces)).
@@ -176,9 +175,9 @@ pub(crate) fn affine_of(to: impl Fn(DVec3) -> DVec3) -> DAffine3 {
 )]
 mod tests {
     use super::*;
-    use crate::cutter::flat_heights::flat_heights_said;
     use camcraft_geom::synthetic;
     use camcraft_geom::topology::{FaceKind, Facing};
+    use camcraft_toolpath::cutter::flat_heights::flat_heights_said;
     use glam::dvec3;
 
     /// The plate with its hole as a file gives it, its wall a bore.

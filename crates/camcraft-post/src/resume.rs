@@ -17,7 +17,7 @@
 //!
 //! [decision 0124]: ../../../docs/decisions/0124-resuming-a-program.md
 
-use camcraft_core::path::toolpath::{
+use camcraft_toolpath::path::toolpath::{
     Lay, Move, MoveRole, PassRef, PassSpan, Toolpath, ToolpathError,
 };
 use glam::dvec3;
@@ -29,7 +29,7 @@ fn descends(m: &Move) -> bool {
 }
 
 /// Whether a pass is a hole a drilling drills
-/// ([`camcraft_core::path::drilling::hole_facts`]).
+/// ([`camcraft_toolpath::path::drilling::hole_facts`]).
 fn is_hole(span: &PassSpan) -> bool {
     span.facts.target.is_some() && span.facts.lay == Some(Lay::Other)
 }

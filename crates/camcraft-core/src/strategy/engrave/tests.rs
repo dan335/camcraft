@@ -1,5 +1,6 @@
+use camcraft_toolpath::path::toolpath::Move;
+
 use super::*;
-use crate::path::toolpath::Move;
 
 /// A closed loop through `points`, level at `z`.
 fn polygon(points: &[[f64; 2]], z: f64) -> Curve {

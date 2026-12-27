@@ -8,9 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::control::Control;
-use camcraft_core::threads::Threads;
 use camcraft_job::Job;
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::threads::Threads;
 
 use super::*;
 use crate::{load_models, models_of, plan_posting, read_job};

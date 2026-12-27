@@ -5,14 +5,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use camcraft_core::keep::Keep;
 use camcraft_core::run::{Made, Plan, reaches_passes, reaches_paths};
-use camcraft_core::threads::Threads;
 use camcraft_job::{
     HolderMode, HolderSegment, Job, Leads, Machine, Material, MaterialKind, Operation, Retraction,
     machine_shapes,
 };
 use camcraft_post::profile::Profile;
+use camcraft_toolpath::keep::Keep;
+use camcraft_toolpath::threads::Threads;
 
 use super::*;
 use crate::runs::stage;
@@ -49,7 +49,7 @@ fn two_finishes() -> Job {
 /// A run of setup 0 of `job` for machine `machine`, with `models`, as `plans`
 /// say.
 fn run(job: &Job, machine: Option<&str>, models: &Models<'_>, plans: &[Plan]) -> Ran {
-    let control = camcraft_core::control::Control::new(job.setups[0].operations.len());
+    let control = camcraft_toolpath::control::Control::new(job.setups[0].operations.len());
     run_setup_watched(
         job,
         0,
@@ -180,7 +180,7 @@ fn an_operation_as_linked_is_kept_by_the_material_it_met() {
         .map(|i| {
             let p: Arc<camcraft_core::run::Planned> =
                 keep.get(&keys.stages(i).unwrap().passes).unwrap();
-            camcraft_core::keep::Kept::bytes(&*p)
+            camcraft_toolpath::keep::Kept::bytes(&*p)
         })
         .sum();
     let linked: usize = ran
@@ -189,7 +189,7 @@ fn an_operation_as_linked_is_kept_by_the_material_it_met() {
         .iter()
         .enumerate()
         .map(|(i, op)| {
-            camcraft_core::keep::Kept::bytes(&camcraft_core::run::Kept {
+            camcraft_toolpath::keep::Kept::bytes(&camcraft_core::run::Kept {
                 result: op.clone(),
                 between: ran.result.between(i),
             })
@@ -1244,7 +1244,7 @@ fn a_run_stopped_leaves_nothing_half_made() {
     let mut store = SetupStore::new(Arc::default());
     let now = |m: Option<&str>| stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
     let plans = store.plans(2, None, None, &now);
-    let control = camcraft_core::control::Control::new(2);
+    let control = camcraft_toolpath::control::Control::new(2);
     let stopped = run_setup_watched(
         &job,
         0,

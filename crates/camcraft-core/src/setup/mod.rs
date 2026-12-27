@@ -65,10 +65,6 @@ use camcraft_sim::stock::{PartSurface, Stock, StockError};
 use glam::{DVec2, DVec3};
 
 use crate::arrange::Arrangement;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::flat_heights::{Flatness, flat_heights_said};
-use crate::fixtures::PlacedFixture;
-use crate::load::Grains;
 use crate::run::StartKey;
 use camcraft_job::orientation::{BadOrientation, Orientation};
 use camcraft_job::stand::{Stand, WHERE_IT_IS};
@@ -76,6 +72,10 @@ use camcraft_job::{
     Arranged, BoxOf, HeightContext, Job, JobError, Layout, LayoutPart, Origin, Setup, StockDef,
     StockSpec,
 };
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::flat_heights::{Flatness, flat_heights_said};
+use camcraft_toolpath::fixtures::PlacedFixture;
+use camcraft_toolpath::load::Grains;
 pub use faces::{PartFace, PartFaces};
 use features::FeatureError;
 use frame::Frame;
@@ -610,7 +610,7 @@ pub struct Prepared {
     /// The setup's fixtures, each where it stands in this frame, in the
     /// setup's order: apart from the part, which is as it would be without
     /// them. A run keeps every move clear of them
-    /// ([`Fixtures`](crate::fixtures::Fixtures), decision 0080).
+    /// ([`Fixtures`](camcraft_toolpath::fixtures::Fixtures), decision 0080).
     pub fixtures: Vec<PlacedFixture>,
     /// The dowel pins it bores the holes for, or is located on, in its frame
     /// ([`pins::Pinning`], decision 0125): `None` for a setup that does

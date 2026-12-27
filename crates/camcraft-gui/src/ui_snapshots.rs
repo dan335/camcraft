@@ -3704,7 +3704,7 @@ fn operation_passes_use_grain() {
 fn cut_analysis() {
     use crate::view::scene::Contact;
     use crate::view::shading::ColorBy;
-    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let path = rail_jig_chips(&output_dir().join("cut-analysis"));
 
     let mut h = harness();
@@ -4575,7 +4575,7 @@ tool = "rough-6-flat"
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn readme_picture() {
-    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let dir = output_dir().join("readme");
     std::fs::create_dir_all(&dir).unwrap();
     let text = |file: &str| {
@@ -6986,7 +6986,7 @@ fn rail_jig_steel(dir: &Path) -> PathBuf {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn metal_power() {
     use crate::document::Selection;
-    use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_toolpath::path::toolpath::MoveRole;
     let path = rail_jig_steel(&output_dir().join("metal-power"));
     let mut h = harness();
     let ctx = h.ctx.clone();

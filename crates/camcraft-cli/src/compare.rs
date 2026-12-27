@@ -1,10 +1,10 @@
 //! `camcraft compare`: another program cut from the same stock as one of a
 //! job's operations, and compared with camcraft's own.
 
-use camcraft_core::threads::Threads;
 use camcraft_session::files::fs::job_dir;
 use camcraft_session::runs::report::{self, ComparedReport, Document};
 use camcraft_session::{Store, load_models, models_of, run_setups};
+use camcraft_toolpath::threads::Threads;
 
 use crate::args::CompareArgs;
 use crate::{

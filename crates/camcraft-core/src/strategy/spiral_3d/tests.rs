@@ -1,11 +1,11 @@
 use super::*;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::MoveRole;
-use crate::testing::{ball, disc};
 use camcraft_geom::isoline::{Lies, Mark};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::MoveRole;
+use camcraft_toolpath::testing::{ball, disc};
 use glam::dvec3;
 
 /// A stepover of 0.8 at a tolerance of 0.05, down to a Bottom of 1.
@@ -347,7 +347,7 @@ fn a_ridge_and_a_groove_between_the_nodes_move_no_point_off_the_part() {
     let over = |mesh: &TriMesh| {
         let part = PartSurfaces::whole(DropCutter::new(mesh));
         let seat = part.under(&ball(4.0)).unwrap();
-        let (path, report) = crate::threads::same_on_one_and_eight(|| {
+        let (path, report) = camcraft_toolpath::threads::same_on_one_and_eight(|| {
             let (path, report) = spiral_3d_finish(&seat, &disc(12.0), &p).unwrap();
             (path.moves().to_vec(), report)
         });
@@ -412,7 +412,7 @@ fn two_floors_apart_are_two_spirals() {
     let mesh = raised(|x, y| (x.abs() - 9.0).abs() <= 4.0 && y.abs() <= 4.0);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let seat = part.under(&ball(1.0)).unwrap();
-    let (path, report) = crate::threads::same_on_one_and_eight(|| {
+    let (path, report) = camcraft_toolpath::threads::same_on_one_and_eight(|| {
         spiral_3d_finish(&seat, &disc(22.0), &params()).unwrap()
     });
     assert_eq!((report.passes, report.spirals.len()), (2, 2), "{report:?}");

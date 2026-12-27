@@ -15,6 +15,39 @@ use camcraft_job::{
     ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
 };
 use camcraft_sim::stock::{Guard, PackedStock, SimReport, Stock};
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::assembly::{Assembly, Body};
+use camcraft_toolpath::cutter::surfaces::{PartSurfaces, Seat};
+use camcraft_toolpath::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
+use camcraft_toolpath::keep::Key;
+use camcraft_toolpath::load::plunges::PlungeWatch;
+use camcraft_toolpath::load::{GrainReading, Grains, Reading, Recorder};
+use camcraft_toolpath::path::avoid::machined_only;
+use camcraft_toolpath::path::chain::Chain;
+use camcraft_toolpath::path::corners::{CornerParams, CornerReport, slow_corners};
+use camcraft_toolpath::path::drilling::{
+    DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes,
+};
+use camcraft_toolpath::path::fit::{FitReport, fit_arcs};
+use camcraft_toolpath::path::grain::ways::{Ways, WaysParams, ways};
+use camcraft_toolpath::path::grain::{EaseParams, Eased, ease};
+use camcraft_toolpath::path::held::{
+    Clear, HeldClearance, HeldDrop, clear_of_fixtures, keep_clear, skip_unreached,
+};
+use camcraft_toolpath::path::linker::{
+    BetweenParts, ClearanceField, EntryKind, LinkParams, LinkReport, Material, Parts, Ramp,
+    StayDown, Surface, cells_under, highest_under, link_watched,
+};
+use camcraft_toolpath::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
+use camcraft_toolpath::path::rate::{FeedNumbers, Rate, RatedPath, Speeds};
+use camcraft_toolpath::path::simadapt::{sim_moves, sim_moves_of};
+use camcraft_toolpath::path::tabs::{LiftParams, lift_over};
+use camcraft_toolpath::path::tangent::fit_tangent_arcs;
+use camcraft_toolpath::path::toolpath::{FeedKind, Lay, Move, MoveRole, Toolpath};
+use camcraft_toolpath::path::trim::within_heights;
+use camcraft_toolpath::path::walls::WallGrain;
+use camcraft_toolpath::reach::{LevelReach, PieceReach, RestOfTool};
 use glam::{DVec2, DVec3, dvec2};
 
 use super::error::in_op;
@@ -22,37 +55,6 @@ use super::{
     Contact, LeftBy, Made, OperationResult, PLUNGE_RATIO, RunError, Skipped, Stages,
     StrategyDetail, asked,
 };
-use crate::control::Watch;
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::assembly::{Assembly, Body};
-use crate::cutter::surfaces::{PartSurfaces, Seat};
-use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
-use crate::keep::Key;
-use crate::load::plunges::PlungeWatch;
-use crate::load::{GrainReading, Grains, Reading, Recorder};
-use crate::path::avoid::machined_only;
-use crate::path::chain::Chain;
-use crate::path::corners::{CornerParams, CornerReport, slow_corners};
-use crate::path::drilling::{DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes};
-use crate::path::fit::{FitReport, fit_arcs};
-use crate::path::grain::ways::{Ways, WaysParams, ways};
-use crate::path::grain::{EaseParams, Eased, ease};
-use crate::path::held::{
-    Clear, HeldClearance, HeldDrop, clear_of_fixtures, keep_clear, skip_unreached,
-};
-use crate::path::linker::{
-    BetweenParts, ClearanceField, EntryKind, LinkParams, LinkReport, Material, Parts, Ramp,
-    StayDown, Surface, cells_under, highest_under, link_watched,
-};
-use crate::path::ordering::{OrderReport, by_groups, nearer_ends, order_passes};
-use crate::path::rate::{FeedNumbers, Rate, RatedPath, Speeds};
-use crate::path::simadapt::{sim_moves, sim_moves_of};
-use crate::path::tabs::{LiftParams, lift_over};
-use crate::path::tangent::fit_tangent_arcs;
-use crate::path::toolpath::{FeedKind, Lay, Move, MoveRole, Toolpath};
-use crate::path::trim::within_heights;
-use crate::path::walls::WallGrain;
-use crate::reach::{LevelReach, PieceReach, RestOfTool};
 use crate::setup::features::{FeatureError, Picking, picked_chains};
 use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
@@ -321,7 +323,7 @@ impl<'a> Work<'a> {
     /// How its closed passes round walls read the grain, where it asks for
     /// them to ([`grain_shapes`]) and the setup's places lay the stock's
     /// grain one way: started on long grain, and the faces their edge leaves
-    /// end grain from cut first ([`crate::path::walls`]). Else none.
+    /// end grain from cut first ([`camcraft_toolpath::path::walls`]). Else none.
     fn walls(&self) -> Option<WallGrain> {
         let Level::One(Some(grain)) = self.grain() else {
             return None;
@@ -926,19 +928,19 @@ pub(super) struct Laid {
     went_round: Vec<bool>,
 }
 
-impl crate::keep::Kept for Laid {
+impl camcraft_toolpath::keep::Kept for Laid {
     fn bytes(&self) -> usize {
         size_of::<Self>() + self.raw.len() * size_of::<Move<Rate>>()
     }
 }
 
-impl crate::keep::Kept for Planned {
+impl camcraft_toolpath::keep::Kept for Planned {
     fn bytes(&self) -> usize {
         size_of::<Self>() + self.ordered.len() * size_of::<Move>()
     }
 }
 
-impl crate::keep::Kept for Target {
+impl camcraft_toolpath::keep::Kept for Target {
     /// Small beside any path: its own size, and a little for each thing it
     /// holds.
     fn bytes(&self) -> usize {
@@ -1282,8 +1284,8 @@ fn corners_slowed(
 /// *Use grain direction* and the stock gives one ([decision 0097]): read as
 /// [`GrainAsked`] reads them, each stretch cut conventional against the
 /// grain turned to climb where the operation cuts both ways
-/// ([`crate::path::grain::ways`], [`turns_by_grain`]), then fed slower
-/// through what it cuts against the grain ([`crate::path::grain`]), read
+/// ([`camcraft_toolpath::path::grain::ways`], [`turns_by_grain`]), then fed slower
+/// through what it cuts against the grain ([`camcraft_toolpath::path::grain`]), read
 /// anew where any was turned. The passes as cut, what turning them did,
 /// where it was asked, and what easing them did; none where the operation
 /// does not ask, or the stock gives no grain. Each reading is asked of the

@@ -30,10 +30,10 @@
 
 use std::f64::consts::PI;
 
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use glam::{DVec2, DVec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Lay, MoveRole, ToolpathError};
 use crate::strategy::curve::{Curve, Piece, offset};
 use crate::strategy::levels::stepped_levels;
 use crate::strategy::{StrategyError, at_least_zero, check};

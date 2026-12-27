@@ -41,9 +41,9 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic::cuboid;
+use camcraft_toolpath::path::toolpath::MoveRole;
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use crate::checks::Level;
@@ -523,8 +523,8 @@ fn flat_leaves_out_what_is_within_a_clearance() {
 #[test]
 #[ignore = "a measurement, run by hand (scripts/by-hand.txt)"]
 fn measure() {
-    use camcraft_core::load::sense::{Sense, seconds_of};
     use camcraft_core::run::StrategyDetail;
+    use camcraft_toolpath::load::sense::{Sense, seconds_of};
     let out = std::env::var("CAMCRAFT_ROUND_DIR").map_or_else(
         |_| std::env::temp_dir().join("camcraft-fixtures-round"),
         PathBuf::from,

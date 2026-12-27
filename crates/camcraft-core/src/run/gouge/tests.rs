@@ -1,10 +1,10 @@
 use super::*;
-use crate::cutter::dropcutter::{DropCutter, DropTest};
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::{MoveKind, Toolpath};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_job::tool_shape::{Ball, Cone, Cutter, Flat, ToolProfile};
+use camcraft_toolpath::cutter::dropcutter::{DropCutter, DropTest};
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::{MoveKind, Toolpath};
 use glam::{DVec2, dvec3};
 
 const SLACK: f64 = 0.05;
@@ -426,7 +426,7 @@ fn a_flat_mill_passing_a_wall_is_found() {
 /// it goes, and one just clear of it is not.
 #[test]
 fn the_tool_grown_by_a_groups_stock_is_held_to_it() {
-    use crate::cutter::surfaces::Group;
+    use camcraft_toolpath::cutter::surfaces::Group;
     let floor = Group::new(
         synthetic::plane(0.0, 50.0),
         Allowance::new(0.5, 0.5).unwrap(),
@@ -461,9 +461,15 @@ fn an_arc_into_the_floor_is_found() {
     let floor = synthetic::plane(0.0, 50.0);
     let arc = |z: f64| {
         let (from, to) = (dvec3(5.0, 0.0, z), dvec3(-5.0, 0.0, z));
-        let a =
-            crate::path::toolpath::Arc::about(dvec3(0.0, 0.0, z), DVec3::Z, from, to, true, 1e-9)
-                .unwrap();
+        let a = camcraft_toolpath::path::toolpath::Arc::about(
+            dvec3(0.0, 0.0, z),
+            DVec3::Z,
+            from,
+            to,
+            true,
+            1e-9,
+        )
+        .unwrap();
         (
             from,
             Move {

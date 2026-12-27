@@ -1,7 +1,7 @@
 //! What a toolpath's moves are for, as the view shows them: the order, the
 //! colour and the name of each role.
 
-use camcraft_core::path::toolpath::MoveRole;
+use camcraft_toolpath::path::toolpath::MoveRole;
 
 use crate::ui::theme;
 

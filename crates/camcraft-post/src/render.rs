@@ -9,8 +9,8 @@ use std::fmt::Write as _;
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
-use camcraft_core::path::toolpath::Arc;
 use camcraft_job::{Coolant, SpindleDirection};
+use camcraft_toolpath::path::toolpath::Arc;
 use glam::{DVec2, DVec3};
 
 use crate::op::{CycleKind, Op, Source};

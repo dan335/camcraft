@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::threads::Threads;
 use camcraft_job::{Job as JobSpec, NcProgram};
 use camcraft_session::files::fs::job_dir;
 use camcraft_session::posting::fingerprint::{known, standing_with};
@@ -13,6 +12,7 @@ use camcraft_session::{
     models_of, output_profile, plan_posting_with, resume, run_setups, write_job, write_posting,
     write_resumed,
 };
+use camcraft_toolpath::threads::Threads;
 
 use crate::args::JobArgs;
 use crate::{

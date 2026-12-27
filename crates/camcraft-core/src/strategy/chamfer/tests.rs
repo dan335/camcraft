@@ -1,5 +1,5 @@
 use super::*;
-use crate::path::toolpath::{MoveKind, MoveRole};
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
 use glam::{dvec2, dvec3};
 
 /// A square 10 mm across about the origin at height `z`, anticlockwise.

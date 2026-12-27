@@ -275,7 +275,7 @@ impl Cutter {
     ///
     /// One square root, where [`ToolProfile::height_at`] and the profile's
     /// slope each take their own: what is asked of every cell under a tool
-    /// at every step along a path (`camcraft_core::load`).
+    /// at every step along a path (`camcraft_toolpath::load`).
     pub fn surface_at(&self, d: f64) -> Option<(f64, glam::DVec2)> {
         let down = glam::DVec2::new(0.0, -1.0);
         match self {

@@ -19,9 +19,9 @@
 use std::sync::Arc;
 
 use camcraft_core::run::{Made, Plan};
-use camcraft_core::threads::Threads;
 use camcraft_geom::topology::Body;
 use camcraft_job::Job;
+use camcraft_toolpath::threads::Threads;
 
 use super::*;
 use crate::runs::stage;
@@ -64,7 +64,7 @@ fn machine(job: &Job) -> Option<&str> {
 /// a fraction: but for the circular pocket's, whose feed against the grain
 /// moves nothing on it.
 fn run(job: &Job, models: &Models<'_>, plans: &[Plan]) -> Ran {
-    let control = camcraft_core::control::Control::new(job.setups[0].operations.len());
+    let control = camcraft_toolpath::control::Control::new(job.setups[0].operations.len());
     control.read_chips();
     if job.setups[0].operations[0].strategy.name() != "circular" {
         control.simulate_coarsely();
@@ -117,14 +117,14 @@ fn kept(store: &mut SetupStore, job: &Job, models: &Models<'_>) -> (&'static str
 type Asked = ([u64; 3], [u64; 3]);
 
 /// What `keep` has been asked for so far.
-fn asked(keep: &camcraft_core::keep::Keep) -> Asked {
+fn asked(keep: &camcraft_toolpath::keep::Keep) -> Asked {
     let counts = ["target", "paths", "passes"].map(|what| keep.counts(what));
     (counts.map(|c| c.made), counts.map(|c| c.kept))
 }
 
 /// How often `keep` was asked for an operation linked and cut (decision
 /// 0131): how often it was made, and how often handed back.
-fn cuts(keep: &camcraft_core::keep::Keep) -> (u64, u64) {
+fn cuts(keep: &camcraft_toolpath::keep::Keep) -> (u64, u64) {
     let counts = keep.counts("cut");
     (counts.made, counts.kept)
 }

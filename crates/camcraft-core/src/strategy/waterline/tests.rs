@@ -1,11 +1,11 @@
 use super::*;
-use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::MoveRole;
-use crate::testing::{ball, dome, flat};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::MoveRole;
+use camcraft_toolpath::testing::{ball, dome, flat};
 use glam::DVec3;
 use glam::dvec2;
 
@@ -266,7 +266,7 @@ fn a_point_in_a_neck_narrower_than_the_reach_is_pulled_out_of_it() {
 /// keeps out of the part to the tolerance.
 #[test]
 fn a_notch_the_tools_width_is_followed_to_the_tolerance() {
-    use crate::cutter::keep_out::KeepOut;
+    use camcraft_toolpath::cutter::keep_out::KeepOut;
     let mesh = notched();
     let tool = flat(3.0);
     let tolerance = 0.05;
@@ -507,7 +507,7 @@ fn is_deterministic() {
     let mesh = dome();
     let tool = ball(2.0);
     let p = params(9.0, 0.5, 1.0);
-    crate::threads::same_on_one_and_eight(|| run(&mesh, &tool, &p).0);
+    camcraft_toolpath::threads::same_on_one_and_eight(|| run(&mesh, &tool, &p).0);
 }
 
 /// With a ramp, each level is reached from the one above down the wall, along
@@ -576,7 +576,7 @@ fn levels_are_joined_by_ramping_down_the_wall() {
 /// on its right as it climbs; cut both ways, its side is not told.
 #[test]
 fn a_ring_says_its_level_and_side() {
-    use crate::path::toolpath::{Hand, Lay};
+    use camcraft_toolpath::path::toolpath::{Hand, Lay};
     let mesh = boss();
     let tool = flat(1.5);
     for (direction, hand) in [
@@ -630,8 +630,8 @@ fn with_the_grain_read_the_weak_corners_are_cut_first_down_every_level_then_the_
     assert_eq!(report.walls.first, 2 * report.levels);
     assert_eq!(passes.len(), 3 * levels);
     let (firsts, rings) = passes.split_at(2 * levels);
-    let past = 1.5 + crate::path::walls::PAST;
-    let run_on = crate::path::walls::FIRST_RUN * 1.5;
+    let past = 1.5 + camcraft_toolpath::path::walls::PAST;
+    let run_on = camcraft_toolpath::path::walls::FIRST_RUN * 1.5;
     for corner in firsts.chunks(levels) {
         let s = corner[0][0].x.signum();
         for (k, cut) in corner.iter().enumerate() {

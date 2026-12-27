@@ -1,5 +1,5 @@
 use super::*;
-use crate::path::toolpath::MoveKind;
+use camcraft_toolpath::path::toolpath::MoveKind;
 use glam::dvec2;
 
 fn square(lo: f64, hi: f64) -> Contour {
@@ -693,8 +693,8 @@ fn read_against_the_grain_a_profile_cuts_its_ends_first_and_starts_on_long_grain
             assert!(wall.iter().all(|q| (q.x - x).abs() < 1e-6), "{end:?}");
             // From past a corner, the tool's radius and a millimetre on, to
             // a diameter along the end; then out, away from the block.
-            let past = 1.5 + crate::path::walls::PAST;
-            let on = crate::path::walls::FIRST_RUN * 1.5;
+            let past = 1.5 + camcraft_toolpath::path::walls::PAST;
+            let on = camcraft_toolpath::path::walls::FIRST_RUN * 1.5;
             let along = wall[wall.len() - 1];
             if x > 20.0 {
                 assert!((end[0].y - (20.0 + past)).abs() < 1e-6, "{end:?}");
@@ -705,7 +705,8 @@ fn read_against_the_grain_a_profile_cuts_its_ends_first_and_starts_on_long_grain
             }
             let out = (off[0] - along).truncate();
             assert!(
-                (out - dvec2(x.signum() * crate::path::walls::PAST, 0.0)).length() < 1e-6,
+                (out - dvec2(x.signum() * camcraft_toolpath::path::walls::PAST, 0.0)).length()
+                    < 1e-6,
                 "{out}"
             );
         }

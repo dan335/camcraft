@@ -4,7 +4,7 @@
 //! written.
 //!
 //! It reads the path as the run made it, against the material as the run
-//! cut it ([`camcraft_core::load::plunges`]): a move straight down into the
+//! cut it ([`camcraft_toolpath::load::plunges`]): a move straight down into the
 //! air, or into what an earlier operation cleared, is no plunge into
 //! material. Where the run did not read it, every move straight down is
 //! taken to be into material, and the finding says so. A tool that cuts at
@@ -12,9 +12,9 @@
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, starting_at};
 use camcraft_core::run::OperationResult;
 use camcraft_job::{Entry, Resolved, ToolSpec};
+use camcraft_toolpath::path::toolpath::{MoveRole, PLUNGE_RATIO, starting_at};
 use glam::DVec3;
 
 use crate::checks::{Finding, Level};
@@ -143,9 +143,9 @@ mod tests {
     use super::*;
     use crate::test_support::{run_reading_chips, run_small, small_job};
     use crate::{Models, load_job_model};
-    use camcraft_core::load::plunges::{Plunged, Plunges};
-    use camcraft_core::path::toolpath::Toolpath;
     use camcraft_job::{Job, Operation, StrategySpec};
+    use camcraft_toolpath::load::plunges::{Plunged, Plunges};
+    use camcraft_toolpath::path::toolpath::Toolpath;
     use glam::dvec3;
     use std::path::Path;
     use std::sync::Arc;

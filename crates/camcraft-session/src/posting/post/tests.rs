@@ -214,7 +214,7 @@ fn a_format_two_job_posts_as_it_did() {
                 .collect()
         };
         let loaded = load_models(job, &dir, &[0]).unwrap();
-        let threads = camcraft_core::threads::Threads::new(2).unwrap();
+        let threads = camcraft_toolpath::threads::Threads::new(2).unwrap();
         let runs = crate::run_setups(
             job,
             &[0],
@@ -1311,8 +1311,8 @@ fn runs_of(job: &Job, job_dir: &Path) -> Vec<(Option<String>, Ran)> {
                 &models,
                 &[],
                 crate::LaidOut::Nothing,
-                &camcraft_core::control::Control::new(job.setups[0].operations.len()),
-                &camcraft_core::threads::Threads::all().unwrap(),
+                &camcraft_toolpath::control::Control::new(job.setups[0].operations.len()),
+                &camcraft_toolpath::threads::Threads::all().unwrap(),
                 &mut |_| {},
             )
             .unwrap();
@@ -1532,8 +1532,8 @@ fn a_dwell_of_nothing_posts_as_none() {
 /// its time is its moves'.
 #[test]
 fn a_drillings_pauses_are_in_its_time() {
-    use camcraft_core::path::motion::plan;
     use camcraft_job::Motion;
+    use camcraft_toolpath::path::motion::plan;
     let motion = Motion {
         top_speed: [5000.0; 3],
         acceleration: [500.0; 3],

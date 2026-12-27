@@ -56,10 +56,10 @@
 
 use std::f64::consts::{PI, TAU};
 
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Arc, Facts, Lay, MoveRole, PLUNGE_RATIO, ToolpathError};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Arc, Facts, Lay, MoveRole, PLUNGE_RATIO, ToolpathError};
 use crate::strategy::planar::LeadArc;
 use crate::strategy::round::{LEAST_RADIUS, MOST_TURNS, Round, SLIVER, on_circle};
 use crate::strategy::{StrategyError, check};

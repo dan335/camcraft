@@ -110,12 +110,12 @@ use camcraft_geom::contour::Region;
 use camcraft_geom::geodesic::Unfolding;
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{CutDirection, PassOrder};
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::RatedPath;
 use glam::DVec3;
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::RatedPath;
 use crate::strategy::ground::{self, Ground};
 use crate::strategy::lay::{LayParams, LayReport};
 use crate::strategy::{StrategyError, check, slope, with_edge};
@@ -236,8 +236,8 @@ impl ScallopReport {
 /// The path holds [`MoveRole::Cut`] passes separated by [`MoveRole::Link`] moves, in
 /// the order they are cut. The linker resolves them.
 ///
-/// [`MoveRole::Cut`]: crate::path::toolpath::MoveRole::Cut
-/// [`MoveRole::Link`]: crate::path::toolpath::MoveRole::Link
+/// [`MoveRole::Cut`]: camcraft_toolpath::path::toolpath::MoveRole::Cut
+/// [`MoveRole::Link`]: camcraft_toolpath::path::toolpath::MoveRole::Link
 pub fn scallop_finish(
     seat: &Seat<'_>,
     area: &Region,

@@ -26,12 +26,12 @@
 
 use camcraft_job::{Job, Operation, Setup};
 use camcraft_sim::stock::Stock;
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::path::toolpath::{Move, Toolpath, starting_at};
 use glam::DVec2;
 use rayon::prelude::*;
 
 use super::{PLANNING, Planning, Shared, cutting_tool};
-use crate::control::Control;
-use crate::path::toolpath::{Move, Toolpath, starting_at};
 
 use super::result::Plan;
 

@@ -464,8 +464,8 @@ fn seek_in_steps(replay: &Replay, result: &SetupResult) {
     let moves = result.operations[0].path.moves();
     let made = (300..moves.len())
         .find(|&k| {
-            moves[k].role == crate::path::toolpath::MoveRole::Cut
-                && moves[k - 1].role == crate::path::toolpath::MoveRole::Cut
+            moves[k].role == camcraft_toolpath::path::toolpath::MoveRole::Cut
+                && moves[k - 1].role == camcraft_toolpath::path::toolpath::MoveRole::Cut
         })
         .unwrap();
     let to = Position { op: 0, moves: made };

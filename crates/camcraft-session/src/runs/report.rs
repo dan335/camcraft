@@ -16,14 +16,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use camcraft_core::fixtures::Fixtures;
-use camcraft_core::load::sense::{Sense, seconds_of};
-use camcraft_core::load::{Chips, Unknown};
-use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;
 use camcraft_geom::measure::{Corners, Measures};
 use camcraft_job::{Job, NcProgram};
 use camcraft_sim::stock::PackedStock;
+use camcraft_toolpath::fixtures::Fixtures;
+use camcraft_toolpath::load::sense::{Sense, seconds_of};
+use camcraft_toolpath::load::{Chips, Unknown};
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole, Toolpath};
 
 use crate::checks::chips::{self, Stock, Worked};
 use crate::checks::{self, Level, power, sense, timing};
@@ -386,7 +386,7 @@ fn lifts(path: &Toolpath) -> usize {
 /// any of it goes round, else down a ramp where any of it slopes, else
 /// straight down; where `met` says what its tool met, only the runs that met
 /// material.
-fn entries(path: &Toolpath, met: Option<&camcraft_core::load::Engagement>) -> Entries {
+fn entries(path: &Toolpath, met: Option<&camcraft_toolpath::load::Engagement>) -> Entries {
     let down = |role: MoveRole| matches!(role, MoveRole::Ramp | MoveRole::Plunge);
     let mut e = Entries::default();
     let moves = path.moves();
@@ -448,7 +448,7 @@ fn chips_report(c: &Chips) -> ChipsReport {
 /// What `p` asks, on machine `def`'s spindle where the job names one, its
 /// tool held to bending `bend_limit` millimetres.
 fn power_report(
-    p: &camcraft_core::load::power::Power,
+    p: &camcraft_toolpath::load::power::Power,
     def: Option<&camcraft_job::Machine>,
     bend_limit: f64,
 ) -> PowerReport {

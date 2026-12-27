@@ -2,12 +2,12 @@ use std::time::{Duration, Instant};
 
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::turn::Turn;
+use camcraft_toolpath::control::{Control, Watch};
 use glam::{DVec2, dvec2, dvec3};
 
 use super::grid::{GAP_PER_CELL, Grid};
 use super::pack::{ORDERS, Order, pack_in};
 use super::*;
-use crate::control::{Control, Watch};
 
 fn polygon(points: &[DVec2]) -> Region {
     Region::new(vec![Contour::new(points.to_vec()).unwrap()])
@@ -406,7 +406,7 @@ fn stopping_returns_promptly() {
     control.stop();
     assert_eq!(
         pack(&sheet, &shapes, &parts, &control.watch(0)),
-        Err(ArrangeError::Stopped(crate::control::Stopped))
+        Err(ArrangeError::Stopped(camcraft_toolpath::control::Stopped))
     );
 
     let control = Control::new(1);
@@ -422,7 +422,10 @@ fn stopping_returns_promptly() {
     let result = pack(&sheet, &shapes, &parts, &control.watch(0));
     let returned = Instant::now();
     let stopped = stopper.join().unwrap();
-    assert_eq!(result, Err(ArrangeError::Stopped(crate::control::Stopped)));
+    assert_eq!(
+        result,
+        Err(ArrangeError::Stopped(camcraft_toolpath::control::Stopped))
+    );
     let after = returned.saturating_duration_since(stopped);
     assert!(
         after < Duration::from_secs(1),
@@ -450,14 +453,17 @@ fn is_deterministic() {
         .collect();
     let s = sheet(900.0, 500.0);
     let packed = || pack(&s, &shapes, &parts, &Watch::default()).unwrap();
-    let one = crate::threads::same_on_one_and_eight(packed);
+    let one = camcraft_toolpath::threads::same_on_one_and_eight(packed);
     assert!(
         one.iter()
             .filter(|o| matches!(o, Outcome::Placed(_)))
             .count()
             > 10
     );
-    assert_eq!(one, crate::threads::same_on_one_and_eight(packed));
+    assert_eq!(
+        one,
+        camcraft_toolpath::threads::same_on_one_and_eight(packed)
+    );
 }
 
 /// How long arranging takes: fifty mixed parts on a 2440 by 1220 sheet at a

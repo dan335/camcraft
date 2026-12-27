@@ -16,12 +16,12 @@ use camcraft_geom::isoline::Mark;
 use camcraft_geom::steps::bounded_count;
 use camcraft_geom::trigrid::{TriGrid, TriSurface};
 use camcraft_job::tool_shape::ToolProfile;
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::toolpath::PLUNGE_RATIO;
 use glam::DVec2;
 use rayon::prelude::*;
 
-use crate::control::Watch;
-use crate::cutter::surfaces::Seat;
-use crate::path::toolpath::PLUNGE_RATIO;
 use crate::strategy::StrategyError;
 use crate::strategy::field::{self, AreaGrid};
 

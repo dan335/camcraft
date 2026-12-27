@@ -48,14 +48,14 @@ use camcraft_geom::surface::{self, Origin, Overhead, SurfaceMesh};
 use camcraft_geom::timer::Timer;
 use camcraft_geom::tool_surface::{Along, Change, ToolSurface, Vertex};
 use camcraft_geom::trigrid::TriSurface;
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::keep_out::Sweep;
+use camcraft_toolpath::cutter::surfaces::Seat;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use crate::control::Watch;
-use crate::cutter::keep_out::Sweep;
-use crate::cutter::surfaces::Seat;
 use crate::strategy::StrategyError;
 use crate::strategy::field::{AreaGrid, OFF_PART};
 use crate::strategy::tool_surface;

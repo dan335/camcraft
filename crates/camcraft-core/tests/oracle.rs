@@ -7,20 +7,20 @@
 
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 
-use camcraft_core::control::Watch;
-use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
-use camcraft_core::cutter::dropcutter::DropCutter;
-use camcraft_core::cutter::surfaces::PartSurfaces;
-use camcraft_core::path::linker::{ClearancePlane, LinkParams, NoPart, Unchanging, link};
-use camcraft_core::path::rate::FeedNumbers;
-use camcraft_core::path::simadapt::sim_moves;
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::strategy::lay::LayParams;
 use camcraft_core::strategy::parallel::{ParallelParams, parallel_finish};
 use camcraft_core::strategy::scallop::{ScallopParams, scallop_finish};
 use camcraft_geom::synthetic;
 use camcraft_job::tool_shape::{Ball, Flat, ToolProfile};
 use camcraft_sim::stock::{MoveClass, PartSurface, SimMove, Stock};
+use camcraft_toolpath::control::Watch;
+use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::linker::{ClearancePlane, LinkParams, NoPart, Unchanging, link};
+use camcraft_toolpath::path::rate::FeedNumbers;
+use camcraft_toolpath::path::simadapt::sim_moves;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::{dvec2, dvec3};
 
 /// Parallel passes along X, `stepover` apart, to `tolerance`,
@@ -429,8 +429,8 @@ fn patterns_on_a_dome_match_the_part() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_contoured_dome_matches_the_part() {
-    use camcraft_core::reach::LevelReach;
     use camcraft_core::strategy::waterline::{WaterlineParams, waterline};
+    use camcraft_toolpath::reach::LevelReach;
 
     let sphere_r = 12.0;
     let mesh = synthetic::uv_sphere(sphere_r, 160, 220);
@@ -462,10 +462,10 @@ fn a_contoured_dome_matches_the_part() {
 /// nothing else.
 #[test]
 fn flats_are_cut_to_the_part() {
-    use camcraft_core::reach::LevelReach;
     use camcraft_core::strategy::adaptive::flat_heights;
     use camcraft_core::strategy::flat::{FlatParams, flat_finish};
     use camcraft_geom::mesh::TriMesh;
+    use camcraft_toolpath::reach::LevelReach;
 
     let plate = synthetic::cuboid(dvec3(-12.0, -12.0, 0.0), dvec3(12.0, 12.0, 2.0));
     // Its walls off the simulator's grid lines, where a column's centre on the

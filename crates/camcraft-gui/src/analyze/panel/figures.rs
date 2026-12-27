@@ -3,9 +3,9 @@
 
 use eframe::egui;
 
-use camcraft_core::path::grain::Eased;
-use camcraft_core::path::grain::ways::Ways;
-use camcraft_core::path::walls::WallCount;
+use camcraft_toolpath::path::grain::Eased;
+use camcraft_toolpath::path::grain::ways::Ways;
+use camcraft_toolpath::path::walls::WallCount;
 
 use crate::analyze::summary::Summary;
 use crate::help::topics::app;
@@ -261,13 +261,13 @@ pub(in crate::analyze) fn figure_rows(
 }
 
 /// Whether the paths read make sense, as text: each a label and its lines,
-/// never blank ([`camcraft_core::load::sense`]).
+/// never blank ([`camcraft_toolpath::load::sense`]).
 pub(in crate::analyze) fn sense_rows(
     s: &Summary,
     scene: &Scene,
     m: Measure,
 ) -> Vec<(&'static str, Vec<String>, &'static Topic)> {
-    use camcraft_core::load::sense::KINDS;
+    use camcraft_toolpath::load::sense::KINDS;
     let name = |op: usize| {
         scene
             .ops

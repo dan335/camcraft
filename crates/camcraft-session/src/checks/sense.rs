@@ -4,13 +4,13 @@
 //! one. Each limit is the job's own setting or the measure's own
 //! definition; a measure with neither is a figure only, in the app.
 
-use camcraft_core::fixtures::{Fixtures, Held};
-use camcraft_core::load::SurfaceTravel;
-use camcraft_core::load::sense::{Asked, Sense, seconds_of};
-use camcraft_core::path::motion::Planned;
-use camcraft_core::path::toolpath::Toolpath;
 use camcraft_core::run::OperationResult;
 use camcraft_job::{CutDirection, Job, Links, Operation, SpindleDirection, StrategySpec};
+use camcraft_toolpath::fixtures::{Fixtures, Held};
+use camcraft_toolpath::load::SurfaceTravel;
+use camcraft_toolpath::load::sense::{Asked, Sense, seconds_of};
+use camcraft_toolpath::path::motion::Planned;
+use camcraft_toolpath::path::toolpath::Toolpath;
 
 use crate::checks::{Finding, Level};
 use camcraft_job::say::Lengths;
@@ -190,7 +190,7 @@ pub(crate) fn findings(
     let high: Vec<_> = s
         .entries
         .iter()
-        .filter(|e| camcraft_core::load::deeper_than(e.above, limit))
+        .filter(|e| camcraft_toolpath::load::deeper_than(e.above, limit))
         .collect();
     if let Some(worst) = high.iter().max_by(|a, b| a.above.total_cmp(&b.above)) {
         let fed: f64 = high.iter().map(|e| e.above_seconds).sum();
@@ -342,9 +342,9 @@ pub(crate) fn findings(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use camcraft_core::load::sense::{Deep, EntryRead, Lift};
-    use camcraft_core::path::toolpath::MoveRole;
     use camcraft_job::StrategySpec;
+    use camcraft_toolpath::load::sense::{Deep, EntryRead, Lift};
+    use camcraft_toolpath::path::toolpath::MoveRole;
     use glam::dvec3;
 
     use super::*;

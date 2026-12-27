@@ -1,15 +1,15 @@
 use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::rate::Rate;
+use camcraft_toolpath::path::toolpath::Move;
+use camcraft_toolpath::testing::ball;
 use glam::{DVec3, dvec2, dvec3};
 
 use super::*;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::rate::Rate;
-use crate::path::toolpath::Move;
 use crate::strategy::curve::Piece;
 use crate::strategy::projected::{ProjectParams, project};
-use crate::testing::ball;
 
 /// A curve through `points`, each joined to the next by a line; closed back
 /// to the first where `closed`.
@@ -191,5 +191,5 @@ fn is_deterministic() {
         through(&[dvec3(-7.0, -1.0, 0.0), dvec3(7.0, 2.0, 0.0)], false),
     ];
     let p = params(ProjectDirection::BothWays, 0.0);
-    crate::threads::same_on_one_and_eight(|| cut(&mesh, &curves, &p));
+    camcraft_toolpath::threads::same_on_one_and_eight(|| cut(&mesh, &curves, &p));
 }

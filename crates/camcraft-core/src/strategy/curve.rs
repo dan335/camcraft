@@ -25,10 +25,9 @@
 
 use std::f64::consts::{PI, TAU};
 
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Arc, MoveRole, ToolpathError};
 use glam::{DVec2, DVec3};
-
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Arc, MoveRole, ToolpathError};
 
 /// One piece of a curve, from where the piece before it ends.
 #[derive(Debug, Clone, Copy, PartialEq)]

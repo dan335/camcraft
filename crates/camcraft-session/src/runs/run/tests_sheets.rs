@@ -383,9 +383,9 @@ fn twenty_copies_timed() {
     use std::time::Instant;
 
     use camcraft_core::arrange::{Outlines, arrange};
-    use camcraft_core::control::{Control, Watch};
     use camcraft_core::run::{Plan, run_prepared_planned};
     use camcraft_core::setup::{Bodies, prepare};
+    use camcraft_toolpath::control::{Control, Watch};
 
     let mut job = ops_2d_sheet([2440.0, 1220.0, 20.0], 20, 0.05);
     let mut pocket = new_op(&job, "pocket", "pocket", "flat6");
@@ -452,7 +452,7 @@ fn twenty_copies_timed() {
             None,
             &plans,
             &Control::new(2),
-            &camcraft_core::threads::Threads::all().unwrap(),
+            &camcraft_toolpath::threads::Threads::all().unwrap(),
             &mut |_| {},
         )
         .unwrap();
@@ -525,7 +525,7 @@ heights = {{ clearance = {{ ref = "stock-top", offset = 6.0 }}, bottom = {{ ref 
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn two_dishes_are_two_spirals() {
-    use camcraft_core::path::toolpath::{Move, MoveRole};
+    use camcraft_toolpath::path::toolpath::{Move, MoveRole};
     let spirals = |ran: &Ran| match &ran.result.operations[0].detail {
         StrategyDetail::Spiral3d(r) => r.clone(),
         other => panic!("{other:?}"),

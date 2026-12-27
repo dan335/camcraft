@@ -10,12 +10,12 @@ mod common;
 
 use std::f64::consts::TAU;
 
-use camcraft_core::path::tangent::fit_tangent_arcs;
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_post::op::{ProgramSpec, lower};
 use camcraft_post::profile::{Profile, ProgramUnits};
 use camcraft_post::readback::check;
 use camcraft_post::render::render;
+use camcraft_toolpath::path::tangent::fit_tangent_arcs;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use common::{BUILD, spec};
 use glam::{DVec2, DVec3, dvec3};
 

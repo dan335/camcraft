@@ -34,11 +34,11 @@ use camcraft_geom::carve::{Piece, carved};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_job::{Job, JobError, Operation, Own, Resolved};
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
 use glam::{DVec2, DVec3, dvec3};
 
 use super::operation::{Named, chamfers_picked, curve_tolerance, heights_of, round_walls};
 use super::{OperationResult, RunError, tool_of};
-use crate::cutter::dropcutter::DropCutter;
 use crate::setup::features::Picking;
 use crate::setup::{Bodies, Prepared};
 use crate::strategy::chamfer::{Bevel, BevelAsked, bevel};

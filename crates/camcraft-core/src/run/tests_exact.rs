@@ -10,11 +10,11 @@ use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::{Body, EdgeKind, ExactCurve, FaceKind, FaceSurface, Facing};
 use camcraft_job::stand::Stand;
+use camcraft_toolpath::path::chain::Chain;
+use camcraft_toolpath::path::drilling::holes;
 use glam::{DVec3, dvec3};
 
 use super::operation::{edge_curve, hole_bottom};
-use crate::path::chain::Chain;
-use crate::path::drilling::holes;
 use crate::setup::Seat;
 use crate::setup::frame::Frame;
 use crate::strategy::curve::Piece;

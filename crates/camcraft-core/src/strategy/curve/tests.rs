@@ -1,9 +1,9 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
+use camcraft_toolpath::path::toolpath::MoveKind;
 use glam::{dvec2, dvec3};
 
 use super::*;
-use crate::path::toolpath::MoveKind;
 
 /// The polyline through `points`, at `z`.
 fn lines(points: &[[f64; 2]], z: f64) -> Curve {

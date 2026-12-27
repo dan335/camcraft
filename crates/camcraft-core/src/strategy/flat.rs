@@ -38,12 +38,12 @@
 
 use camcraft_geom::contour::Region;
 use camcraft_job::PassOrder;
+use camcraft_toolpath::control::{Watch, share};
+use camcraft_toolpath::path::rate::RatedPath;
+use camcraft_toolpath::reach::LevelReach;
 use glam::DVec2;
 use rayon::prelude::*;
 
-use crate::control::{Watch, share};
-use crate::path::rate::RatedPath;
-use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::nesting::Nested;
 use crate::strategy::pocket_clearing::{Concentric, Cut, at_level};
@@ -103,8 +103,8 @@ type Cleared = (Vec<Nested<Run>>, u64);
 
 /// Flat passes over `area`, where the tool's centre may go.
 ///
-/// The path holds [`crate::path::toolpath::MoveRole::Cut`] rings separated by
-/// [`crate::path::toolpath::MoveRole::Link`] moves, the highest flat first. The linker
+/// The path holds [`camcraft_toolpath::path::toolpath::MoveRole::Cut`] rings separated by
+/// [`camcraft_toolpath::path::toolpath::MoveRole::Link`] moves, the highest flat first. The linker
 /// resolves them.
 pub fn flat_finish(
     reach: &mut LevelReach<'_>,
@@ -231,13 +231,13 @@ pub fn flat_finish(
 )]
 mod tests {
     use super::*;
-    use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::cutter::dropcutter::DropCutter;
-    use crate::path::toolpath::{MoveRole, Toolpath};
     use crate::strategy::adaptive::flat_heights;
     use camcraft_geom::mesh::TriMesh;
     use camcraft_geom::synthetic;
     use camcraft_job::tool_shape::Flat;
+    use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+    use camcraft_toolpath::cutter::dropcutter::DropCutter;
+    use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
     use glam::{DVec2, DVec3, dvec2};
 
     const TOLERANCE: f64 = 0.02;
@@ -424,10 +424,9 @@ mod tests {
         mut stock: camcraft_sim::stock::Stock,
     ) -> Vec<(Vec<DVec3>, [u32; 3])> {
         use camcraft_job::tool_shape::Cutter;
-
-        use crate::cutter::allowance::{Allowance, EffectiveTool};
-        use crate::load::{Reading, Recorder};
-        use crate::path::simadapt::sim_moves_of;
+        use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
+        use camcraft_toolpath::load::{Reading, Recorder};
+        use camcraft_toolpath::path::simadapt::sim_moves_of;
         let mut rings: Vec<Vec<DVec3>> = Vec::new();
         let mut open = false;
         for (from, m) in path.steps() {

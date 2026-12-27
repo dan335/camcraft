@@ -7,10 +7,10 @@
 //!
 //! [decision 0056]: ../../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
-use camcraft_core::load::power::{Beam, Law, Power};
-use camcraft_core::load::{ByState, Chips, Engagement, Meeting, Place, STATES, Unknown};
 use camcraft_job::Machine;
 use camcraft_job::chip_window::{State, Window};
+use camcraft_toolpath::load::power::{Beam, Law, Power};
+use camcraft_toolpath::load::{ByState, Chips, Engagement, Meeting, Place, STATES, Unknown};
 
 /// Whether a move met material, as the run read it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,13 +56,13 @@ pub struct Cut {
     /// ([`removal_rates`]): nothing in air.
     pub rate: f32,
     /// The most power it asks of the spindle, in kW, in a metal, where it was
-    /// worked out ([`camcraft_core::load::power`]).
+    /// worked out ([`camcraft_toolpath::load::power`]).
     pub power: Option<f32>,
     /// The most it bends its tool at the tip, in millimetres, where its power
     /// was worked out: nothing going straight down.
     pub bend: Option<f32>,
     /// How it meets the stock's grain, most of it, where the stock gives one
-    /// and it finishes a surface ([`camcraft_core::load::GrainReading`]).
+    /// and it finishes a surface ([`camcraft_toolpath::load::GrainReading`]).
     pub grain: Option<Meeting>,
 }
 
@@ -260,7 +260,7 @@ impl OpChips {
 pub type Chipped = Option<Result<OpChips, Unknown>>;
 
 /// What an operation asks of the spindle and the tool in all, in a metal
-/// ([`camcraft_core::load::power`]), without its moves', which are each kept
+/// ([`camcraft_toolpath::load::power`]), without its moves', which are each kept
 /// with its move ([`Cut`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpPower {
@@ -275,7 +275,7 @@ pub struct OpPower {
     pub spindle: Option<f64>,
     pub spindle_kw: Option<f64>,
     /// How far its tool may bend at the tip, in millimetres: camcraft's
-    /// limit for it ([`camcraft_core::load::power::bend_limit`]).
+    /// limit for it ([`camcraft_toolpath::load::power::bend_limit`]).
     pub bend_limit: f64,
     /// The most power it asks, in kW, and where.
     pub most: Option<Place>,

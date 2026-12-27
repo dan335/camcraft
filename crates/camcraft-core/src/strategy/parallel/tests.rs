@@ -1,9 +1,9 @@
 use super::*;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::{MoveRole, PLUNGE_RATIO};
-use crate::testing::{ball, flat};
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::{MoveRole, PLUNGE_RATIO};
+use camcraft_toolpath::testing::{ball, flat};
 use glam::dvec3;
 
 /// Passes a millimetre apart along X, to 0.01 mm.

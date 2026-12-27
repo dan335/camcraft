@@ -5,6 +5,10 @@ use std::collections::HashMap;
 use camcraft_geom::isoline::{self, IsoLine, Lies, Mark};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::spiral_blend as gb;
+use camcraft_toolpath::cutter::keep_out::KeepOut;
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::{Rate, RatedPath};
+use camcraft_toolpath::path::toolpath::{Facts, Lay, MoveRole};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
@@ -12,10 +16,6 @@ use super::{
     EASINGS, FAR, FLAT_SHARE, Key, Link, Refusal, SHARP, Solved, Spiral3dParams, SpiralFound,
     WITHIN, count, key,
 };
-use crate::cutter::keep_out::KeepOut;
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, Lay, MoveRole};
 use crate::strategy::StrategyError;
 use crate::strategy::ground::{Ground, guided};
 use crate::strategy::lay::{LayParams, LayReport};

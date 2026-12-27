@@ -44,9 +44,9 @@
 
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{CutDirection, PassOrder};
+use camcraft_toolpath::cutter::surfaces::Seat;
+use camcraft_toolpath::path::rate::RatedPath;
 
-use crate::cutter::surfaces::Seat;
-use crate::path::rate::RatedPath;
 use crate::strategy::StrategyError;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::nesting::{Cuts, Nested, distance, take_nearest};

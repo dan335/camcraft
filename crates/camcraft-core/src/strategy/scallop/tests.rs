@@ -1,12 +1,12 @@
 use super::*;
-use crate::cutter::allowance::Allowance;
-use crate::cutter::dropcutter::DropCutter;
-use crate::cutter::surfaces::PartSurfaces;
-use crate::path::toolpath::MoveRole;
 use crate::strategy::ground::guided;
-use crate::testing::{ball, disc, flat};
 use camcraft_geom::contour::Contour;
 use camcraft_geom::synthetic;
+use camcraft_toolpath::cutter::allowance::Allowance;
+use camcraft_toolpath::cutter::dropcutter::DropCutter;
+use camcraft_toolpath::cutter::surfaces::PartSurfaces;
+use camcraft_toolpath::path::toolpath::MoveRole;
+use camcraft_toolpath::testing::{ball, disc, flat};
 use glam::{DVec2, DVec3, dvec2};
 
 /// Each pass in `path`: its points, in order. A pass ends at a link, and
@@ -452,7 +452,7 @@ fn is_deterministic() {
     let mesh = synthetic::uv_sphere(10.0, 60, 90);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let seat = part.under(&ball(2.0)).unwrap();
-    crate::threads::same_on_one_and_eight(|| {
+    camcraft_toolpath::threads::same_on_one_and_eight(|| {
         scallop_finish(&seat, &disc(9.0), &params(0.8)).unwrap().0
     });
 }
@@ -463,7 +463,7 @@ fn a_stopped_scallop_ends_stopped() {
     let mesh = synthetic::uv_sphere(10.0, 60, 90);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let seat = part.under(&ball(2.0)).unwrap();
-    let control = crate::control::Control::new(1);
+    let control = camcraft_toolpath::control::Control::new(1);
     control.stop();
     let params = ScallopParams {
         watch: control.watch(0),
@@ -472,7 +472,7 @@ fn a_stopped_scallop_ends_stopped() {
     let found = scallop_finish(&seat, &disc(7.0), &params);
     assert_eq!(
         found.unwrap_err(),
-        StrategyError::Stopped(crate::control::Stopped)
+        StrategyError::Stopped(camcraft_toolpath::control::Stopped)
     );
 }
 
@@ -670,10 +670,10 @@ fn a_flat_egg_is_ringed_out_from_its_spine() {
 /// a level move at that height, none dropped to the floor or the face's top.
 #[test]
 fn a_ring_on_an_upright_face_is_laid_closed_at_its_own_height() {
-    use crate::cutter::surfaces::Group;
     use crate::strategy::lay::{LayParams, LayReport};
     use camcraft_geom::isoline;
     use camcraft_geom::trigrid::TriSurface;
+    use camcraft_toolpath::cutter::surfaces::Group;
     let r = 2.0;
     let block = synthetic::cuboid(DVec3::new(-4.0, -4.0, 0.0), DVec3::new(4.0, 4.0, 5.0));
     let floor = synthetic::plane(0.0, 12.0);
@@ -734,7 +734,7 @@ fn a_ring_on_an_upright_face_is_laid_closed_at_its_own_height() {
 /// surface was built, not asked of a drop.
 #[test]
 fn outside_in_the_rings_down_a_flank_are_cut_first_from_the_top_down() {
-    use crate::cutter::surfaces::Group;
+    use camcraft_toolpath::cutter::surfaces::Group;
     let r = 2.0;
     let block = synthetic::cuboid(DVec3::new(-4.0, -4.0, 0.0), DVec3::new(4.0, 4.0, 5.0));
     let floor = synthetic::plane(0.0, 12.0);

@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use camcraft_core::control::Control;
-use camcraft_core::threads::Threads;
 use camcraft_job::Job;
 use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_on, run_setup_watched};
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::threads::Threads;
 
 /// Each job run so far, from the folder its models were found from: run
 /// once, by whichever test asks first, and the others wait for that run.

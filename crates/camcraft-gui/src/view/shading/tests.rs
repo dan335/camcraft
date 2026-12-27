@@ -1,6 +1,6 @@
 use super::*;
 use crate::view::scene::{Cut, OpSpan};
-use camcraft_core::path::toolpath::{MoveKind, MoveRole};
+use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
 use glam::DVec3;
 
 /// A cutting move at `feed`, with `cut` what the tool did on it.
@@ -112,7 +112,7 @@ fn a_moves_depth_is_against_its_bits_diameter() {
 /// picker offers the grain only where the stock gives one.
 #[test]
 fn a_moves_grain_class_is_how_most_of_it_meets_the_grain() {
-    use camcraft_core::load::{Band, Meeting, Travel};
+    use camcraft_toolpath::load::{Band, Meeting, Travel};
     let met = |band, travel| Cut {
         contact: Contact::Material,
         grain: Some(Meeting::new(band, travel, 0.5)),

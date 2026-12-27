@@ -16,7 +16,7 @@
 //!
 //! The paths are coloured by the kind of each move, or by how each stretch
 //! of an operation in material meets the stock's grain
-//! ([`camcraft_core::load::GrainReading`], decision 0097), with an arrow
+//! ([`camcraft_toolpath::load::GrainReading`], decision 0097), with an arrow
 //! along the grain and what each operation drawn comes to under it.
 
 pub mod command;
@@ -26,15 +26,15 @@ pub mod raster;
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests;
 
-use camcraft_core::fixtures::PlacedFixture;
-use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
-use camcraft_core::path::grain::Eased;
-use camcraft_core::path::grain::ways::Ways;
-use camcraft_core::path::toolpath::{MoveRole, Toolpath};
-use camcraft_core::path::walls::WallCount;
 use camcraft_core::setup::pins::Pinning;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, Openings, PartSurface, Stock, classify, leftover_shade};
+use camcraft_toolpath::fixtures::PlacedFixture;
+use camcraft_toolpath::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
+use camcraft_toolpath::path::grain::Eased;
+use camcraft_toolpath::path::grain::ways::Ways;
+use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
+use camcraft_toolpath::path::walls::WallCount;
 use glam::{DVec2, DVec3, dvec3};
 
 use raster::{Canvas, Pen, Rgb, Screen};
