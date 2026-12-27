@@ -5,7 +5,7 @@
 
 use camcraft_engine::arrange::Arrangement;
 use camcraft_job::orientation::{Axis, Orientation};
-use camcraft_job::{Files, Job, Locate, Origin, Pins, Repeat, Rotation, Tabs};
+use camcraft_job::{Files, Job, Locate, Origin, Pins, Repeat, Rotation, StrategySpec, Tabs};
 
 use super::tests::{EVERY_CUT, Moves, READ, job, keys_of, moved, moved_beside};
 use super::*;
@@ -134,6 +134,27 @@ fn tabs_reach_what_plans_round_them() {
                 tabbed,
             ),
         ],
+    );
+}
+
+/// An adaptive clearing, which clears nothing left before it and so reads no
+/// grid the tabs are on, reads them for its own paths all the same.
+#[test]
+fn tabs_reach_an_adaptive_clearings_own_paths() {
+    holds(
+        |j| {
+            j.setups[0].operations.truncate(1);
+            j.setups[0].operations[0].strategy = StrategySpec::named("adaptive").unwrap();
+            assert!(!j.setups[0].operations[0].strategy.uses().rest);
+        },
+        &[(
+            "tabs",
+            |j| j.layouts[0].tabs = Some(Tabs::default()),
+            (
+                &["ground", "ready", "grid", "op0", "passes0", "read"],
+                &["paths0", "planned0", "left"],
+            ),
+        )],
     );
 }
 
