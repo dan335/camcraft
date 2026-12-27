@@ -113,6 +113,14 @@ pub trait Kept: Send + Sync + 'static {
     fn bytes(&self) -> usize;
 }
 
+/// Something there may be none of: that there is none is an answer too.
+impl<T: Kept> Kept for Option<T> {
+    fn bytes(&self) -> usize {
+        let own = |it: &T| it.bytes().saturating_sub(size_of::<T>());
+        size_of::<Self>() + self.as_ref().map_or(0, own)
+    }
+}
+
 /// How often a keep was asked for one kind of thing, and what it did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counts {

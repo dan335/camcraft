@@ -95,8 +95,6 @@
 //! that share of the slack short of it.
 
 mod exact;
-#[cfg(test)]
-pub(crate) use exact::same::{dish as test_dish, parts as test_parts};
 
 use glam::{DVec2, DVec3};
 
@@ -509,13 +507,9 @@ impl<'s> Sweep<'s> {
 
     /// As [`first_entry_held`](Self::first_entry_held), every place along the
     /// move a drop: what the tests hold it to.
-    #[cfg(test)]
-    pub(crate) fn first_entry_held_as_it_was(
-        &self,
-        a: DVec3,
-        b: DVec3,
-    ) -> (Touch, Option<(bool, bool)>) {
-        let first = exact::same::first_as_it_was(&self.faces, (a, b));
+    #[cfg(any(test, feature = "testing"))]
+    pub fn first_entry_held_as_it_was(&self, a: DVec3, b: DVec3) -> (Touch, Option<(bool, bool)>) {
+        let first = exact::as_it_was::first_as_it_was(&self.faces, (a, b));
         self.held(a, b, first)
     }
 

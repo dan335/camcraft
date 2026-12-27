@@ -255,7 +255,7 @@ pub struct Engagement {
 
 impl Engagement {
     /// About how many bytes it holds, itself and all it owns.
-    pub(crate) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         size_of::<Self>()
             + self.moves.len() * size_of::<Met>()
             + self.leads.len()
@@ -1211,7 +1211,7 @@ impl Recorder {
     /// What the tool meets with its tip at `tip`, travelling along `dir`, a
     /// unit vector, in `stock`: `None` where no element cuts. Every cell the
     /// side reads in material is taken as cut.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn sample(&self, stock: &Stock, tip: DVec3, dir: DVec3) -> Option<Sample> {
         let every: Decide<'_> = (&|_, _| (Verdict::Cut, 0.0), false);
         let read = match stock.under() {

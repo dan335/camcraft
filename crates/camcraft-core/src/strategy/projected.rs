@@ -117,7 +117,8 @@ impl ProjectReport {
 /// `curves`, in order, kept to `area` and the slopes asked for, and cut on the
 /// part.
 ///
-/// The path holds [`MoveRole::Cut`](camcraft_toolpath::path::toolpath::MoveRole::Cut) passes separated by
+/// The path holds [`MoveRole::Cut`](camcraft_toolpath::path::toolpath::MoveRole::Cut)
+/// passes separated by
 /// [`MoveRole::Link`](camcraft_toolpath::path::toolpath::MoveRole::Link) moves,
 /// in the pattern's order. A closed curve kept whole is started nearest where
 /// the tool is.

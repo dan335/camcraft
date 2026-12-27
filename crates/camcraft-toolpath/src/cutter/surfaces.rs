@@ -125,9 +125,7 @@ impl Group {
     }
 
     /// The group, with what the part's model says of each of its triangles'
-    /// faces as a flat, in their order ([`Prepared::by_face_saying`]).
-    ///
-    /// [`Prepared::by_face_saying`]: camcraft_core::setup::Prepared::by_face_saying
+    /// faces as a flat, in their order (`camcraft_core::setup::Prepared::by_face_saying`).
     pub fn saying(self, said: Vec<Flatness>) -> Self {
         Self { said, ..self }
     }
@@ -310,9 +308,7 @@ impl<'a> PartSurfaces<'a> {
     /// wall machined standing on a flat avoided has its foot that flat's
     /// clearance above it. Heights within a tenth of the tolerance of each
     /// other are one, the highest. `None` for the whole part, whose flats are
-    /// its own ([`Prepared::flat_heights`]).
-    ///
-    /// [`Prepared::flat_heights`]: camcraft_core::setup::Prepared::flat_heights
+    /// its own (`camcraft_core::setup::Prepared::flat_heights`).
     pub fn flat_heights(&self, tolerance: f64, avoided: bool, tops: bool) -> Option<Vec<f64>> {
         let Form::Grouped(groups) = &self.form else {
             return None;
@@ -723,7 +719,7 @@ const CONVEX_SLACK: f64 = 1e-6;
 /// tool cannot touch a convex pair in two places, so that is one contact, on
 /// their shared edge or corner: the tool is rolling over it. Asks nothing of
 /// which triangles are neighbours, or of the tool's shape.
-pub(crate) fn by_an_edge(mesh: &TriMesh, holding: &[u32]) -> bool {
+pub fn by_an_edge(mesh: &TriMesh, holding: &[u32]) -> bool {
     let crease = CREASE_DEGREES.to_radians().cos();
     let faces: Vec<([DVec3; 3], DVec3)> = holding
         .iter()

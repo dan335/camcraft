@@ -29,15 +29,7 @@ module camcraft_import            import
 
 module camcraft_job               job
 
-module camcraft_core::control     toolpath
-module camcraft_core::cutter      toolpath
-module camcraft_core::fixtures    toolpath
-module camcraft_core::keep        toolpath
-module camcraft_core::load        toolpath
-module camcraft_core::path        toolpath
-module camcraft_core::reach       toolpath
-module camcraft_core::testing     toolpath
-module camcraft_core::threads     toolpath
+module camcraft_toolpath          toolpath
 
 module camcraft_core::strategy    strategy
 

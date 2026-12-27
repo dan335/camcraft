@@ -43,13 +43,13 @@ pub(super) struct GrainRead {
     pub(super) met: Engagement,
 }
 
-/// None where what its tool meets cannot be read.
-impl camcraft_toolpath::keep::Kept for Option<GrainRead> {
+/// Kept as an `Option`: none where what its tool meets cannot be read.
+impl camcraft_toolpath::keep::Kept for GrainRead {
     fn bytes(&self) -> usize {
         size_of::<Self>()
-            + self.as_ref().map_or(0, |r| {
-                r.met.bytes() + r.ahead.bytes() + r.back.as_ref().map_or(0, GrainReading::bytes)
-            })
+            + self.met.bytes()
+            + self.ahead.bytes()
+            + self.back.as_ref().map_or(0, GrainReading::bytes)
     }
 }
 

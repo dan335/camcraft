@@ -43,11 +43,11 @@
 //!
 //! # Why this crate defines its own traits
 //!
-//! `camcraft-core` depends on this crate, not the other way round, so nothing here
+//! `camcraft-toolpath` depends on this crate, not the other way round, so nothing here
 //! can name `Toolpath` or `ToolProfile` without creating a cycle. [`SweptTool`] and
 //! [`SimMove`] are the minimum the simulator actually needs — a footprint, a profile
-//! and whether a move is allowed to touch material — and core implements them for
-//! its own types. The restriction is useful rather than merely tolerated: it keeps
+//! and whether a move is allowed to touch material — and that crate implements them
+//! for its own types. The restriction is useful rather than merely tolerated: it keeps
 //! the simulator a geometry service that cannot quietly grow CAM opinions.
 
 mod carry;

@@ -13,6 +13,7 @@ camcraft-geom.workspace   = true
 camcraft-import.workspace = true
 camcraft-sim.workspace    = true
 camcraft-job.workspace    = true
+camcraft-toolpath.workspace = true
 camcraft-core.workspace   = true
 camcraft-post.workspace   = true
 glam.workspace            = true

@@ -249,5 +249,5 @@ fn is_deterministic() {
         stepover: 1.0,
         ..params()
     };
-    camcraft_toolpath::threads::same_on_one_and_eight(|| run(&mesh, &tool, 12.0, &p));
+    camcraft_toolpath::testing::same_on_one_and_eight(|| run(&mesh, &tool, 12.0, &p));
 }

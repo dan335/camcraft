@@ -154,11 +154,11 @@ impl Clearance for ClearanceField {
 
 /// What a height field has under a disc swept along a line.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Under {
+pub struct Under {
     /// The highest height anywhere under it, if it is over any cell with one.
-    pub(crate) top: Option<f64>,
+    pub top: Option<f64>,
     /// Whether any of it is off the field, or over a cell with no height.
-    pub(crate) unknown: bool,
+    pub unknown: bool,
 }
 
 /// The highest cell of `field` whose centre is within `reach` of the line from
@@ -166,7 +166,7 @@ pub(crate) struct Under {
 ///
 /// Within the tool's radius is the cells the simulator cuts and checks a rapid
 /// against; a traverse that must clear every cell it could touch asks for more.
-pub(crate) fn highest_under(field: &HeightMap, from: DVec2, to: DVec2, reach: f64) -> Under {
+pub fn highest_under(field: &HeightMap, from: DVec2, to: DVec2, reach: f64) -> Under {
     let mut top: Option<f64> = None;
     let mut unknown = false;
     let off = cells_under(field, from, to, reach, |height, _| match height {
@@ -183,7 +183,7 @@ pub(crate) fn highest_under(field: &HeightMap, from: DVec2, to: DVec2, reach: f6
 /// `from` to `to`, to `each`: its height, `None` where it has none, and how
 /// far its centre is from the line. Returns whether any of the box round the
 /// line, out to `reach`, is off the field.
-pub(crate) fn cells_under(
+pub fn cells_under(
     field: &HeightMap,
     from: DVec2,
     to: DVec2,

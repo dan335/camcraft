@@ -1549,7 +1549,7 @@ beside the wall and under the floor, a profile on the
 boundary, a slot and a trace on the curve only their floors', a 2D chamfer
 and a thread none. New adaptive, 2D adaptive, pocket clearing and 2D pockets start at 0.5 mm
 each way (0.2 mm in a metal stock); everything else at none, which is not written. The 3D
-strategies grow the tool by it (`camcraft_core::cutter::allowance`); a 2D one moves its
+strategies grow the tool by it (`camcraft_toolpath::cutter::allowance`); a 2D one moves its
 cut out by it and raises its floors by it. The stock is cut by the real
 tool, so what is left shows in the simulation, and what was cut past the part
 on purpose is not called a gouge.
@@ -3109,7 +3109,7 @@ to where the path starts, are not timed, since where the machine is then is
 the controller's, not the job's. A controller's clock for the same program
 reads a second or two longer for each operation, and longer by however long
 its tool change takes. The planner is
-`camcraft_core::path::motion`, and nothing it finds changes the program.
+`camcraft_toolpath::path::motion`, and nothing it finds changes the program.
 
 The run then says, for each operation and for the setup, the time on the
 machine beside the time at the feeds asked, every feed from end to end at

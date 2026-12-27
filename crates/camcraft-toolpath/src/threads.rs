@@ -2,13 +2,11 @@
 //! process.
 //!
 //! Every piece of parallel work in a run happens in the pool it is given,
-//! each operation's included ([`run_prepared_planned`]): a run asked for one
+//! each operation's included (`run_prepared_planned`): a run asked for one
 //! thread works on one, and one asked for eight on eight, whatever else the
 //! process has set up. Only the pool for runs given none ([`Threads::all`])
 //! reads `RAYON_NUM_THREADS`. The output is the same either way (decision 0043);
 //! this is what lets a test show it.
-//!
-//! [`run_prepared_planned`]: camcraft_core::run::run_prepared_planned
 
 use std::num::NonZeroUsize;
 use std::sync::{Arc, OnceLock};
@@ -92,13 +90,13 @@ impl Threads {
     }
 
     /// Whether this is one of these threads.
-    pub(crate) fn is_current(&self) -> bool {
+    pub fn is_current(&self) -> bool {
         self.pool.current_thread_index().is_some()
     }
 
     /// `body`, on this thread, with what it starts in `scope` done on these
     /// threads; it returns once `body` and all it started are done.
-    pub(crate) fn scope<'s, R>(&self, body: impl FnOnce(&rayon::Scope<'s>) -> R) -> R {
+    pub fn scope<'s, R>(&self, body: impl FnOnce(&rayon::Scope<'s>) -> R) -> R {
         self.pool.in_place_scope(body)
     }
 }
@@ -109,28 +107,4 @@ impl std::fmt::Debug for Threads {
             .field("count", &self.count())
             .finish()
     }
-}
-
-/// `work`'s answer on one thread, which must be its answer on eight: each
-/// asked for inside its pool and held to have been worked out on as many as
-/// were asked for. For the tests that hold camcraft's output the same on any
-/// number of threads.
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-pub(crate) fn same_on_one_and_eight<R: PartialEq + std::fmt::Debug + Send>(
-    work: impl Fn() -> R + Sync,
-) -> R {
-    let on = |count: usize| {
-        Threads::new(count).unwrap().install(|| {
-            assert_eq!(
-                rayon::current_num_threads(),
-                count,
-                "worked on the wrong pool"
-            );
-            work()
-        })
-    };
-    let one = on(1);
-    assert_eq!(one, on(8), "one thread and eight disagree");
-    one
 }

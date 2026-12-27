@@ -8,7 +8,7 @@ pub struct Chain {
     /// The model it is on.
     pub model: String,
     /// Which copy of the model, by its place among its copies in the setup
-    /// ([`Prepared::seats`](camcraft_core::setup::Prepared::seats)).
+    /// (`Prepared::seats`).
     pub copy: usize,
     /// Its number there.
     pub edge: u32,

@@ -56,7 +56,7 @@ pub struct Plunges {
 
 impl Plunges {
     /// About how many bytes it holds, itself and all it owns.
-    pub(crate) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         size_of::<Self>() + self.into.len() * size_of::<Plunged>()
     }
 }

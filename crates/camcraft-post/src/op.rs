@@ -1,6 +1,6 @@
 //! The machine-independent instruction stream.
 //!
-//! `camcraft-core` produces a [`Toolpath`]; this crate turns it into a sequence of
+//! A strategy produces a [`Toolpath`]; this crate turns it into a sequence of
 //! [`Op`], and a profile renders that into one dialect. The engine never sees this
 //! type and never sees G-code — the crate graph makes that structural rather than a
 //! matter of discipline.

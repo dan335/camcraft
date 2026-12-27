@@ -12,20 +12,19 @@ authors.workspace      = true
 camcraft-geom.workspace = true
 camcraft-job.workspace  = true
 camcraft-sim.workspace  = true
+camcraft-toolpath.workspace = true
 glam.workspace          = true
 rayon.workspace         = true
-serde.workspace         = true
-toml.workspace          = true
-sha2 = "0.10"
 thiserror.workspace     = true
 camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
-# To read the parts of fixtures/: it does not depend on this crate.
+# To read the parts of fixtures/: it depends on none of the crates it tests.
 camcraft-import.workspace = true
-# The job the tests share.
+# The job, the paths and the slower drops the tests share.
 camcraft-job = { workspace = true, features = ["testing"] }
-proptest.workspace = true
+camcraft-toolpath = { workspace = true, features = ["testing"] }
+toml.workspace = true
 
 [lints]
 workspace = true

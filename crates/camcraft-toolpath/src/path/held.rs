@@ -365,7 +365,7 @@ fn cut_out_by(
 /// rather than every one lifted over it and entered again.
 ///
 /// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
-pub(crate) fn clear_of_fixtures(
+pub fn clear_of_fixtures(
     path: &Toolpath,
     held: &crate::fixtures::Held<'_>,
     (step, reach): (f64, f64),

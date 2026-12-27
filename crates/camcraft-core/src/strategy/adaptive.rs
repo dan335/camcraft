@@ -574,7 +574,8 @@ impl std::ops::AddAssign for AdaptiveReport {
 /// The heights of the part's flat faces that face up: where flat area
 /// detection adds a level. Found from the triangles alone, each that faces
 /// within half a degree of up a flat at its middle's height; where the model
-/// says what its faces are, [`flat_heights_said`](camcraft_toolpath::cutter::flat_heights::flat_heights_said).
+/// says what its faces are, `flat_heights_said` of
+/// [`camcraft_toolpath::cutter::flat_heights`].
 pub fn flat_heights(mesh: &TriMesh, tolerance: f64) -> Vec<f64> {
     camcraft_toolpath::cutter::flat_heights::flat_heights_said(
         mesh,

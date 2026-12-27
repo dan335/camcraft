@@ -163,7 +163,7 @@ impl<F: FeedKind> LinkParams<F> {
 
     /// Refused where a parameter is outside its usable range, the first that
     /// is.
-    pub(crate) fn validate(&self) -> Result<(), LinkError> {
+    pub fn validate(&self) -> Result<(), LinkError> {
         feedable("retract_feed", self.retract_feed)?;
         feedable("plunge_feed", self.plunge_feed)?;
         positive("tool_radius", self.tool_radius)?;

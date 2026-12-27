@@ -66,10 +66,6 @@ struct Shared {
     /// Whether the material is simulated on a coarser grid
     /// ([`Control::simulate_coarsely`]).
     coarse: AtomicBool,
-    /// Whether every stage of each operation's work is given all of its
-    /// settings, rather than its view of them ([`Control::see_whole`]).
-    #[cfg(test)]
-    whole: AtomicBool,
     /// The run's own stages, timed.
     run: Timer,
     /// Each operation's stages, timed, by its place.
@@ -93,8 +89,6 @@ impl Control {
                 shown: (0..operations).map(|_| Mutex::new(Vec::new())).collect(),
                 chips: AtomicBool::new(false),
                 coarse: AtomicBool::new(false),
-                #[cfg(test)]
-                whole: AtomicBool::new(false),
                 run: Timer::new(),
                 timers: (0..operations).map(|_| Timer::new()).collect(),
             }),
@@ -148,25 +142,8 @@ impl Control {
 
     /// Whether the material is simulated on a coarser grid
     /// ([`Control::simulate_coarsely`]).
-    pub(crate) fn simulates_coarsely(&self) -> bool {
+    pub fn simulates_coarsely(&self) -> bool {
         self.shared.coarse.load(Ordering::Relaxed)
-    }
-
-    /// Give every stage of each operation's work all of the operation's
-    /// settings, rather than its view of them
-    /// ([`Resolved::seen_by`](camcraft_job::Resolved::seen_by)): for a test
-    /// that no stage reads what its view leaves out, whose program must then
-    /// be the very program the views make.
-    #[cfg(test)]
-    pub(crate) fn see_whole(&self) {
-        self.shared.whole.store(true, Ordering::Relaxed);
-    }
-
-    /// Whether every stage is given all of each operation's settings
-    /// ([`Control::see_whole`]).
-    #[cfg(test)]
-    pub(crate) fn sees_whole(&self) -> bool {
-        self.shared.whole.load(Ordering::Relaxed)
     }
 
     /// Stop the whole run.

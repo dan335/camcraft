@@ -803,7 +803,7 @@ pub struct GrainReading {
 
 impl GrainReading {
     /// About how many bytes it owns, beside its own size.
-    pub(crate) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         self.moves.len() * size_of::<(usize, usize)>()
             + self.samples.len() * size_of::<Option<Meeting>>()
     }

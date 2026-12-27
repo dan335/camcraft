@@ -557,7 +557,7 @@ pub fn run_prepared_from(
         fixtures: &fixtures,
         tabs: &tabs,
         #[cfg(test)]
-        whole: control.sees_whole(),
+        whole: world.is_seen_whole(),
     };
     let plan_of = |i: usize| plans.get(i).unwrap_or(&Plan::Generate);
     // Cut tool by tool where the setup asks (decision 0122): every
@@ -825,7 +825,7 @@ struct Shared<'a> {
     /// layouts ask for none.
     tabs: &'a tabs::SetupTabs,
     /// Whether every stage of an operation's work is given all of its
-    /// settings ([`Control::see_whole`]).
+    /// settings ([`World::seen_whole`]).
     #[cfg(test)]
     whole: bool,
 }
@@ -971,7 +971,7 @@ impl<'a> Shared<'a> {
 
     /// What stage `stage` of an operation's work is given of `resolved`, its
     /// settings: its view of them ([`Resolved::seen_by`]); in a test that
-    /// asks, all of them ([`Control::see_whole`]).
+    /// asks, all of them ([`World::seen_whole`]).
     fn seen(&self, resolved: &Resolved, stage: WorkStage) -> Resolved {
         #[cfg(test)]
         if self.whole {

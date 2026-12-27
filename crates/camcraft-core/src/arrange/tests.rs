@@ -453,7 +453,7 @@ fn is_deterministic() {
         .collect();
     let s = sheet(900.0, 500.0);
     let packed = || pack(&s, &shapes, &parts, &Watch::default()).unwrap();
-    let one = camcraft_toolpath::threads::same_on_one_and_eight(packed);
+    let one = camcraft_toolpath::testing::same_on_one_and_eight(packed);
     assert!(
         one.iter()
             .filter(|o| matches!(o, Outcome::Placed(_)))
@@ -462,7 +462,7 @@ fn is_deterministic() {
     );
     assert_eq!(
         one,
-        camcraft_toolpath::threads::same_on_one_and_eight(packed)
+        camcraft_toolpath::testing::same_on_one_and_eight(packed)
     );
 }
 

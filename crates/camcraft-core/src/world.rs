@@ -54,6 +54,10 @@ pub struct World<'w> {
     /// The key of what shapes every cut of the setup: what `prepared` and
     /// `bodies` are made from, and the job's tolerance.
     ground: Key,
+    /// Whether every stage of each operation's work is given all of its
+    /// settings, rather than its view of them ([`World::seen_whole`]).
+    #[cfg(test)]
+    whole: bool,
 }
 
 impl<'w> World<'w> {
@@ -74,6 +78,8 @@ impl<'w> World<'w> {
             bodies,
             keep,
             ground,
+            #[cfg(test)]
+            whole: false,
         }
     }
 
@@ -87,7 +93,29 @@ impl<'w> World<'w> {
             bodies,
             keep: Arc::default(),
             ground: Writer::new("camcraft world alone").done(),
+            #[cfg(test)]
+            whole: false,
         }
+    }
+
+    /// This world, for a run that gives every stage of each operation's work
+    /// all of the operation's settings, rather than its view of them
+    /// ([`Resolved::seen_by`](camcraft_job::Resolved::seen_by)): for a test
+    /// that no stage reads what its view leaves out, whose program must then
+    /// be the very program the views make.
+    #[cfg(test)]
+    pub(crate) fn seen_whole(self) -> Self {
+        Self {
+            whole: true,
+            ..self
+        }
+    }
+
+    /// Whether every stage is given all of each operation's settings
+    /// ([`World::seen_whole`]).
+    #[cfg(test)]
+    pub(crate) fn is_seen_whole(&self) -> bool {
+        self.whole
     }
 
     /// Where its answers are kept.

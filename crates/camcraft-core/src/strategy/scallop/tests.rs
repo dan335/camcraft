@@ -452,7 +452,7 @@ fn is_deterministic() {
     let mesh = synthetic::uv_sphere(10.0, 60, 90);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let seat = part.under(&ball(2.0)).unwrap();
-    camcraft_toolpath::threads::same_on_one_and_eight(|| {
+    camcraft_toolpath::testing::same_on_one_and_eight(|| {
         scallop_finish(&seat, &disc(9.0), &params(0.8)).unwrap().0
     });
 }

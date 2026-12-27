@@ -71,7 +71,7 @@ mod world;
 use glam::{DVec2, DVec3, dvec3};
 
 pub use clearance::{Clearance, ClearanceField, ClearancePlane};
-pub(crate) use clearance::{cells_under, highest_under};
+pub use clearance::{cells_under, highest_under};
 use entry::{Way, lead_out};
 use lead::OffThePart;
 pub use params::{EntryKind, LinkError, LinkParams, LinkReport, Ramp, StayDown};

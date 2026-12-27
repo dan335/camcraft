@@ -591,7 +591,7 @@ mod tests {
             stepover: 0.8,
             ..Default::default()
         };
-        camcraft_toolpath::threads::same_on_one_and_eight(|| {
+        camcraft_toolpath::testing::same_on_one_and_eight(|| {
             morphed_spiral(&square, &params).unwrap()
         });
     }

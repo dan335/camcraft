@@ -522,16 +522,45 @@ mod tests {
         }
     }
 
+    /// The path of a part of the fixtures.
+    fn at(name: &str) -> String {
+        format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    /// The dish alone, for the runs made every day.
+    fn dish() -> Vec<(&'static str, TriMesh)> {
+        let mm = camcraft_import::stl::Units::Millimetres;
+        let (mesh, _) = camcraft_import::stl::load_stl(at("stl/dish.stl"), mm).unwrap();
+        vec![("dish", mesh)]
+    }
+
+    /// The bowl, the dish and a part of pockets, bosses and walls.
+    fn parts() -> Vec<(&'static str, TriMesh)> {
+        let step = |name: &str| {
+            camcraft_import::step::load_step(at(name), 0.0175)
+                .unwrap()
+                .0
+                .mesh()
+                .clone()
+        };
+        let mut parts = vec![
+            ("bowl", step("step/bowl_01.step")),
+            ("ops-3d", step("step/ops_3d.step")),
+        ];
+        parts.extend(dish());
+        parts
+    }
+
     /// A corner of the dish.
     #[test]
     fn the_lattice_is_square_for_square_as_it_was() {
-        the_lattice_is_as_it_was(camcraft_toolpath::cutter::keep_out::test_dish(), 20.0);
+        the_lattice_is_as_it_was(dish(), 20.0);
     }
 
     /// The bowl, the dish and a part of pockets and bosses.
     #[test]
     #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
     fn the_lattice_is_square_for_square_as_it_was_everywhere() {
-        the_lattice_is_as_it_was(camcraft_toolpath::cutter::keep_out::test_parts(), 120.0);
+        the_lattice_is_as_it_was(parts(), 120.0);
     }
 }

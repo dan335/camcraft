@@ -347,7 +347,7 @@ fn a_ridge_and_a_groove_between_the_nodes_move_no_point_off_the_part() {
     let over = |mesh: &TriMesh| {
         let part = PartSurfaces::whole(DropCutter::new(mesh));
         let seat = part.under(&ball(4.0)).unwrap();
-        let (path, report) = camcraft_toolpath::threads::same_on_one_and_eight(|| {
+        let (path, report) = camcraft_toolpath::testing::same_on_one_and_eight(|| {
             let (path, report) = spiral_3d_finish(&seat, &disc(12.0), &p).unwrap();
             (path.moves().to_vec(), report)
         });
@@ -412,7 +412,7 @@ fn two_floors_apart_are_two_spirals() {
     let mesh = raised(|x, y| (x.abs() - 9.0).abs() <= 4.0 && y.abs() <= 4.0);
     let part = PartSurfaces::whole(DropCutter::new(&mesh));
     let seat = part.under(&ball(1.0)).unwrap();
-    let (path, report) = camcraft_toolpath::threads::same_on_one_and_eight(|| {
+    let (path, report) = camcraft_toolpath::testing::same_on_one_and_eight(|| {
         spiral_3d_finish(&seat, &disc(22.0), &params()).unwrap()
     });
     assert_eq!((report.passes, report.spirals.len()), (2, 2), "{report:?}");

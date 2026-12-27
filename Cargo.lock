@@ -711,6 +711,7 @@ dependencies = [
  "camcraft-job",
  "camcraft-session",
  "camcraft-sim",
+ "camcraft-toolpath",
  "camcraft-workspace-hack",
  "clap",
  "glam",
@@ -729,12 +730,10 @@ dependencies = [
  "camcraft-import",
  "camcraft-job",
  "camcraft-sim",
+ "camcraft-toolpath",
  "camcraft-workspace-hack",
  "glam",
- "proptest",
  "rayon",
- "serde",
- "sha2",
  "thiserror 2.0.20",
  "toml",
 ]
@@ -761,6 +760,7 @@ dependencies = [
  "camcraft-job",
  "camcraft-session",
  "camcraft-sim",
+ "camcraft-toolpath",
  "camcraft-workspace-hack",
  "directories",
  "eframe",
@@ -816,8 +816,8 @@ dependencies = [
 name = "camcraft-post"
 version = "0.27.0"
 dependencies = [
- "camcraft-core",
  "camcraft-job",
+ "camcraft-toolpath",
  "camcraft-workspace-hack",
  "glam",
  "serde",
@@ -836,6 +836,7 @@ dependencies = [
  "camcraft-job",
  "camcraft-post",
  "camcraft-sim",
+ "camcraft-toolpath",
  "camcraft-workspace-hack",
  "csv",
  "directories",
@@ -857,6 +858,24 @@ dependencies = [
  "glam",
  "rayon",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "camcraft-toolpath"
+version = "0.27.0"
+dependencies = [
+ "camcraft-geom",
+ "camcraft-import",
+ "camcraft-job",
+ "camcraft-sim",
+ "camcraft-workspace-hack",
+ "glam",
+ "proptest",
+ "rayon",
+ "serde",
+ "sha2",
+ "thiserror 2.0.20",
+ "toml",
 ]
 
 [[package]]

@@ -23,13 +23,13 @@ pub enum Flatness {
 
 /// How close to straight up a triangle faces to be flat: within half a
 /// degree of level.
-pub(crate) fn level() -> f64 {
+pub fn level() -> f64 {
     0.5f64.to_radians().cos()
 }
 
 /// Flats, or tops, nearer one another than this share of the tolerance are
 /// one level, the highest ([`merged_highest`]): a rounding error's difference.
-pub(crate) const SAME_FLAT_TOLERANCES: f64 = 0.1;
+pub const SAME_FLAT_TOLERANCES: f64 = 0.1;
 
 /// The heights of `mesh`'s flats that face up, and with `tops` its tops too,
 /// to `tolerance`, each triangle as `said` says of its face
@@ -73,7 +73,7 @@ pub fn flat_heights_said(
 /// `heights`, lowest first, each run of them no more than `within` above the
 /// one before made one: the highest of the run, so what is at it is never cut
 /// into.
-pub(crate) fn merged_highest(mut heights: Vec<f64>, within: f64) -> Vec<f64> {
+pub fn merged_highest(mut heights: Vec<f64>, within: f64) -> Vec<f64> {
     heights.sort_by(f64::total_cmp);
     let mut out: Vec<f64> = Vec::new();
     for z in heights {

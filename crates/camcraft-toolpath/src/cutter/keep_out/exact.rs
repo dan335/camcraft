@@ -897,6 +897,8 @@ fn crossing((a, b): (DVec2, DVec2), (p, q): (DVec2, DVec2)) -> Option<f64> {
     ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some(t)
 }
 
+#[cfg(any(test, feature = "testing"))]
+pub(super) mod as_it_was;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -904,7 +906,7 @@ fn crossing((a, b): (DVec2, DVec2), (p, q): (DVec2, DVec2)) -> Option<f64> {
     clippy::indexing_slicing,
     clippy::cast_precision_loss
 )]
-pub(super) mod same;
+mod same;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

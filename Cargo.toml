@@ -24,6 +24,7 @@ step-check      = { path = "crates/step-check",      version = "0.27.0" }
 camcraft-workspace-hack = { path = "crates/camcraft-workspace-hack", version = "0.1.0" }
 camcraft-sim    = { path = "crates/camcraft-sim",    version = "0.27.0" }
 camcraft-job    = { path = "crates/camcraft-job",    version = "0.27.0" }
+camcraft-toolpath = { path = "crates/camcraft-toolpath", version = "0.27.0" }
 camcraft-core   = { path = "crates/camcraft-core",   version = "0.27.0" }
 camcraft-post   = { path = "crates/camcraft-post",   version = "0.27.0" }
 camcraft-session = { path = "crates/camcraft-session", version = "0.27.0" }
@@ -114,6 +115,8 @@ opt-level = 2
 [profile.dev.package.camcraft-sim]
 opt-level = 2
 [profile.dev.package.camcraft-job]
+opt-level = 2
+[profile.dev.package.camcraft-toolpath]
 opt-level = 2
 [profile.dev.package.camcraft-core]
 opt-level = 2

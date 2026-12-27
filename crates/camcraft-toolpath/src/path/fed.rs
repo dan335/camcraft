@@ -39,7 +39,7 @@ impl FeedKind for Fed {
 
 impl Toolpath {
     /// The same path, each move's feed said as its place in it.
-    pub(crate) fn marked(&self) -> Result<Toolpath<Fed>, ToolpathError> {
+    pub fn marked(&self) -> Result<Toolpath<Fed>, ToolpathError> {
         // A path of four thousand million moves is more than memory holds;
         // one past it is marked as the last, which no path has, so is refused
         // when it is written.
@@ -51,11 +51,7 @@ impl Toolpath<Fed> {
     /// This path, linked from `given` marked, with its feeds in mm/min: those
     /// `given`'s moves have now, and the linker's own as `links` has them. A
     /// mark of a feed neither has is refused, as no feed.
-    pub(crate) fn written(
-        &self,
-        given: &Toolpath,
-        links: &LinkParams,
-    ) -> Result<Toolpath, ToolpathError> {
+    pub fn written(&self, given: &Toolpath, links: &LinkParams) -> Result<Toolpath, ToolpathError> {
         let given = given.moves();
         self.fed_as(|_, fed, _| {
             match fed {
@@ -72,7 +68,7 @@ impl Toolpath<Fed> {
 impl LinkParams {
     /// The same, its feeds said as marks. Every field is named, so a feed
     /// added is marked here.
-    pub(crate) fn marked(&self) -> LinkParams<Fed> {
+    pub fn marked(&self) -> LinkParams<Fed> {
         let Self {
             retract_feed: _,
             plunge_feed: _,

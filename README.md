@@ -118,10 +118,11 @@ camcraft-geom     BVH, height maps, contours, shadows, topology     (leaf)
 camcraft-import   STL and STEP to meshes, checked against the file -> geom, step-check
 camcraft-sim      stock removal: stock updater + gouge oracle      -> geom
 camcraft-job      what a job file names, and how it is said        -> geom
-camcraft-core     strategies, toolpaths, linking, run              -> job, sim, geom
-camcraft-post     Op IR, TOML-driven dialect renderers             -> core, job
+camcraft-toolpath the cutter, the path, linking, feeds, load       -> job, sim, geom
+camcraft-core     strategies, setups, the run                      -> toolpath, job, sim, geom
+camcraft-post     Op IR, TOML-driven dialect renderers             -> toolpath, job
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
-camcraft-cli      post, job, compare, picture: the command line     -> session, core, job, sim, geom
+camcraft-cli      post, job, compare, picture: the command line     -> session, core, toolpath, job, sim, geom
 camcraft-gui      desktop app (egui, wgpu)                         -> session
 ```
 
@@ -129,8 +130,8 @@ Every crate also depends on `camcraft-workspace-hack`, which holds no code:
 kept by `cargo hakari`, it makes each shared dependency build one way whichever
 crates are built ([decision 0119](docs/decisions/0119-build-time.md)).
 
-`core` is itself in layers that depend one way, toolpath, strategy and
-engine, on their way to being crates; the **layers** gate holds them
+`core` is itself in layers that depend one way, strategy and engine, on
+their way to being crates; the **layers** gate holds them
 ([decision 0133](docs/decisions/0133-layers-that-depend-one-way.md)).
 
 `core` does not depend on `post`, so it *cannot* reference a G-code concept.

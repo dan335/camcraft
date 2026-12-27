@@ -84,7 +84,7 @@ fn a_dish_is_lines_then_one_ring() {
     let mesh = dish();
     let p = params();
     let (path, report) =
-        camcraft_toolpath::threads::same_on_one_and_eight(|| finished(&mesh, &disc(16.0), &p));
+        camcraft_toolpath::testing::same_on_one_and_eight(|| finished(&mesh, &disc(16.0), &p));
     assert_eq!(report.refused, None);
     assert_eq!(report.rings.len(), 1, "{report:?}");
     assert!(report.lines.passes > 0);

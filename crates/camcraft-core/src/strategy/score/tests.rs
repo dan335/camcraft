@@ -15,6 +15,7 @@ use camcraft_toolpath::load::skin::Skin;
 use camcraft_toolpath::load::*;
 use camcraft_toolpath::path::simadapt::sim_moves;
 use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
+use camcraft_toolpath::testing::arc_met;
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::*;
@@ -383,17 +384,14 @@ fn the_raster_holds_the_arc_to_its_share() {
             })
             .collect();
         s.write_cells(CellRect::all(nx, ny), &cells);
-        let got = Recorder::new(&flat(), Some(2), &s)
-            .unwrap()
-            .sample(&s, dvec3(0.0, 0.0, -STEPDOWN), DVec3::X)
-            .unwrap();
-        let off = (got.arc - arc).abs() / arc;
+        let got = arc_met(&flat(), &s, dvec3(0.0, 0.0, -STEPDOWN), DVec3::X).unwrap();
+        let off = (got - arc).abs() / arc;
         eprintln!(
             "a load {share} of the tool on a {cell:.4} mm raster: arc {:.2}° against {:.2}°, \
              {:+.1}%",
-            got.arc.to_degrees(),
+            got.to_degrees(),
             arc.to_degrees(),
-            100.0 * (got.arc - arc) / arc
+            100.0 * (got - arc) / arc
         );
         assert!(off <= ARC_SHARE, "{share}: {off}");
         assert!(within(width(R, arc), load, 1e-12));

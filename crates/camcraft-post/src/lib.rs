@@ -1,7 +1,7 @@
 //! Post processors for camcraft.
 //!
-//! Position in the dependency DAG: depends on `camcraft-core`, and on
-//! `camcraft-geom` for its one unit, millimetres to the inch.
+//! Position in the dependency DAG: depends on `camcraft-toolpath`, for
+//! the path it writes, and `camcraft-job`, for what the job says of a machine.
 //!
 //! The engine never emits text. This crate converts a `Toolpath` into a
 //! machine-independent instruction stream, and a **profile** renders that stream

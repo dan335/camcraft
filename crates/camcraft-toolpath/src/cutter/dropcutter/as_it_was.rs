@@ -8,7 +8,7 @@ impl DropCutter<'_> {
     /// The drop at `(x, y)`, and, given `holding`, the triangles that hold
     /// the tool there. Without it, the triangles are looked at only until no
     /// later one can be higher; with it, on while one could be as high.
-    pub(crate) fn drop_as_it_was<T: DropTest>(
+    pub fn drop_as_it_was<T: DropTest>(
         &self,
         tool: &T,
         (x, y): (f64, f64),
@@ -78,6 +78,7 @@ impl DropCutter<'_> {
 
 /// A ball mill of radius `r` dropped onto `tri`, everything of it worked out at
 /// each drop, as it was before [`BallOver`].
+#[cfg(test)]
 pub(crate) fn ball_as_it_was(r: f64, x: f64, y: f64, tri: &[DVec3; 3]) -> Option<f64> {
     let c = dvec2(x, y);
     let mut centre: Option<f64> = None;
@@ -127,6 +128,7 @@ pub(crate) fn ball_as_it_was(r: f64, x: f64, y: f64, tri: &[DVec3; 3]) -> Option
 /// where `a` is the horizontal part of `w`, `A = a . e` and `E = |e|^2`. A vertical
 /// edge makes the leading coefficient vanish; such an edge can only be touched at its
 /// endpoints, which the vertex test already covers.
+#[cfg(test)]
 fn ball_edge_contact(p0: DVec3, p1: DVec3, x: f64, y: f64, r: f64) -> Option<f64> {
     let e = p1 - p0;
     let ee = e.length_squared();

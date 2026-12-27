@@ -2,7 +2,7 @@
 //! leaves out ([decision 0127]): every strategy's program, with each setting
 //! that first reaches a later stage set well away from its default, alone
 //! and all together, is the very program made with every stage given all of
-//! the operation's settings ([`Control::see_whole`]).
+//! the operation's settings ([`World::seen_whole`]).
 //!
 //! A fresh run gives every stage its view too, so a stage that read what its
 //! view blanks would not hand back a stale answer: it would quietly make
@@ -82,10 +82,7 @@ fn programs(
     let stages = cuts.map(Cuts::next);
     let world = match &stages {
         Some(s) => World::new(Arc::clone(&s.keep), s.world, job, &prepared, &bodies),
-        None => {
-            control.see_whole();
-            World::alone(job, &prepared, &bodies)
-        }
+        None => World::alone(job, &prepared, &bodies).seen_whole(),
     };
     let plans: Vec<Plan> = stages.into_iter().map(Plan::Make).collect();
     let result = run_prepared_planned(

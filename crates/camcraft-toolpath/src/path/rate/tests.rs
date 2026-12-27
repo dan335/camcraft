@@ -222,8 +222,17 @@ fn writing_the_feeds_changes_nothing_else() {
     }
 }
 
-/// Every source file of this crate but its tests, by its path under `src`,
-/// its comments left out.
+/// The crates a rate, a path or an operation passes through, each with a file
+/// known to be in it: with its folder gone or empty, nothing found in it would
+/// pass for nothing wrong.
+const SCANNED: [(&str, &str); 3] = [
+    ("camcraft-job", "lib.rs"),
+    ("camcraft-toolpath", "path/rate.rs"),
+    ("camcraft-core", "run/operation.rs"),
+];
+
+/// Every source file of the [`SCANNED`] crates but their tests, by its crate
+/// and its path under the crate's `src`, its comments left out.
 fn sources() -> Vec<(String, String)> {
     fn under(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -236,13 +245,14 @@ fn sources() -> Vec<(String, String)> {
             }
         }
     }
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files = Vec::new();
-    under(&src, &mut files);
-    files.sort();
-    files
-        .iter()
-        .map(|path| {
+    let mut sources = Vec::new();
+    for (of, known) in SCANNED {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{of}/src"));
+        let mut files = Vec::new();
+        under(&src, &mut files);
+        files.sort();
+        assert!(files.contains(&src.join(known)), "{of} has no {known}");
+        sources.extend(files.iter().map(|path| {
             let code = std::fs::read_to_string(path)
                 .unwrap()
                 .lines()
@@ -250,9 +260,10 @@ fn sources() -> Vec<(String, String)> {
                 .collect::<Vec<_>>()
                 .join("\n");
             let name = path.strip_prefix(&src).unwrap().to_string_lossy();
-            (name.replace('\\', "/"), code)
-        })
-        .collect()
+            (format!("{of}/{}", name.replace('\\', "/")), code)
+        }));
+    }
+    sources
 }
 
 /// A rate is made a number in one place, and no strategy holds a feed. The
@@ -274,17 +285,32 @@ fn a_rate_is_made_a_number_in_one_place() {
     // machine to hold it, to count those that were: it writes no move.
     assert_eq!(
         naming("mm_per_min("),
-        ["path/rate.rs", "strategy/adaptive/feed.rs"]
+        [
+            "camcraft-toolpath/path/rate.rs",
+            "camcraft-core/strategy/adaptive/feed.rs"
+        ]
     );
     assert_eq!(
         naming("FeedNumbers {"),
-        ["path/rate.rs", "run/operation.rs"]
+        [
+            "camcraft-toolpath/path/rate.rs",
+            "camcraft-core/run/operation.rs"
+        ]
     );
     let strategies: Vec<&str> = naming("feed: f64")
         .into_iter()
-        .filter(|name| name.starts_with("strategy/") || *name == "path/drilling.rs")
+        .filter(|name| {
+            name.starts_with("camcraft-core/strategy/")
+                || *name == "camcraft-toolpath/path/drilling.rs"
+        })
         .collect();
     // The drilling's report, told its feed once the feeds are written, and
     // what the scorecard judges a clearing by once it has run.
-    assert_eq!(strategies, ["path/drilling.rs", "strategy/score.rs"]);
+    assert_eq!(
+        strategies,
+        [
+            "camcraft-toolpath/path/drilling.rs",
+            "camcraft-core/strategy/score.rs"
+        ]
+    );
 }

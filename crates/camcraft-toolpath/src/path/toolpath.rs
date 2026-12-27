@@ -402,7 +402,7 @@ impl<F: FeedKind> Toolpath<F> {
 
     /// Where the tool goes along it and what its passes are, written to `w`:
     /// all of it but its feeds, of each only whether there is one.
-    pub(crate) fn write_shape(&self, w: &mut Writer) {
+    pub fn write_shape(&self, w: &mut Writer) {
         // A few thousand moves at a time, so that a long path is not copied
         // whole.
         const AT_ONCE: usize = 4096;
@@ -448,7 +448,7 @@ impl<F: FeedKind> Toolpath<F> {
 
     /// About how many bytes it holds beside its own size: its moves and its
     /// passes.
-    pub(crate) fn bytes(&self) -> usize {
+    pub fn bytes(&self) -> usize {
         self.moves.len() * size_of::<Move<F>>() + self.spans.len() * size_of::<PassSpan>()
     }
 

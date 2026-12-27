@@ -147,9 +147,9 @@ pub struct ClearingReport {
 /// one cleared.
 ///
 /// The path contains [`MoveRole::Cut`](camcraft_toolpath::path::toolpath::MoveRole::Cut) passes
-/// separated by [`MoveRole::Link`](camcraft_toolpath::path::toolpath::MoveRole::Link) moves, exactly
-/// as a finishing pass does, in the order they are to be cut. The linker resolves
-/// them.
+/// separated by [`MoveRole::Link`](camcraft_toolpath::path::toolpath::MoveRole::Link)
+/// moves, exactly as a finishing pass does, in the order they are to be cut. The
+/// linker resolves them.
 pub fn pocket_clearing(
     reach: &mut LevelReach<'_>,
     sweep: &Region,

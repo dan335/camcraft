@@ -15,7 +15,7 @@ camcraft-core run::tests_carry::carried_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_runs_are_deterministic
 camcraft-core run::tests_surfaces::grouped_scallops_are_deterministic
 camcraft-core run::tests_surfaces::grouped_contours_are_deterministic
-camcraft-core cutter::keep_out::exact::same::drops_in_turn_say_what_they_said_everywhere
+camcraft-toolpath cutter::keep_out::exact::same::drops_in_turn_say_what_they_said_everywhere
 camcraft-core strategy::scallop::tests::is_deterministic
 camcraft-core strategy::spiral_3d::tests::two_floors_apart_are_two_spirals
 camcraft-core strategy::grain_finish::tests::a_dish_is_lines_then_one_ring

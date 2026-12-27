@@ -191,5 +191,5 @@ fn is_deterministic() {
         through(&[dvec3(-7.0, -1.0, 0.0), dvec3(7.0, 2.0, 0.0)], false),
     ];
     let p = params(ProjectDirection::BothWays, 0.0);
-    camcraft_toolpath::threads::same_on_one_and_eight(|| cut(&mesh, &curves, &p));
+    camcraft_toolpath::testing::same_on_one_and_eight(|| cut(&mesh, &curves, &p));
 }

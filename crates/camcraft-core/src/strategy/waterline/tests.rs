@@ -507,7 +507,7 @@ fn is_deterministic() {
     let mesh = dome();
     let tool = ball(2.0);
     let p = params(9.0, 0.5, 1.0);
-    camcraft_toolpath::threads::same_on_one_and_eight(|| run(&mesh, &tool, &p).0);
+    camcraft_toolpath::testing::same_on_one_and_eight(|| run(&mesh, &tool, &p).0);
 }
 
 /// With a ramp, each level is reached from the one above down the wall, along
