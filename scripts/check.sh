@@ -76,7 +76,7 @@ run_python() {
       return
     fi
   done
-  echo "no Python found to work out what changed" >&2
+  echo "no Python found" >&2
   return 1
 }
 
@@ -230,6 +230,11 @@ markers() {
   esac
 }
 run "markers" markers
+
+# No module may use one of a layer its own may not use (decision 0133), as
+# scripts/layers.txt says them. It reads the source and builds nothing;
+# checked everywhere: it takes seconds.
+run "layers" run_python scripts/layers.py
 
 # Formatting is checked everywhere: it takes a second.
 run "fmt" cargo fmt --all --check

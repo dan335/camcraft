@@ -74,6 +74,12 @@ The gates are:
   below say.
 - **markers**: no tracked text file holds a line a merge left, seven `<`,
   `=` or `>` at its start.
+- **layers**: no module uses one of a layer its own may not use. The code is
+  in layers that depend one way, said in `scripts/layers.txt` with the links
+  still to be cleared ([decision 0133](docs/decisions/0133-layers-that-depend-one-way.md)).
+  A new module of a crate gets its layer there. `python scripts/layers.py`
+  runs it alone, in seconds, and `--tests` lists the links tests make across
+  layers, which are not held to them. It needs Python 3.8 or later.
 - **hakari**: `crates/camcraft-workspace-hack` is current and every crate
   depends on it. That crate asks for each dependency the crates share with
   every feature any of them asks of it, so building one crate or a few builds

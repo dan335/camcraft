@@ -121,6 +121,21 @@ Invoke-Gate 'markers' {
         $global:LASTEXITCODE = 1
     }
 }
+# No module may use one of a layer its own may not use (decision 0133), as
+# scripts/layers.txt says them. It reads the source and builds nothing; the
+# same script as scripts/check.sh's. On Windows `python3` can be the Store's
+# stand-in, which only says Python was not found.
+Invoke-Gate 'layers' {
+    $python = 'python', 'python3' | Where-Object {
+        (Get-Command $_ -ErrorAction SilentlyContinue) -and $(& $_ -c '' *> $null; $LASTEXITCODE -eq 0)
+    } | Select-Object -First 1
+    if ($python) {
+        & $python scripts/layers.py
+    } else {
+        Write-Host 'no Python found' -ForegroundColor Red
+        $global:LASTEXITCODE = 1
+    }
+}
 Invoke-Gate 'fmt'    { cargo fmt --all --check }
 # crates/camcraft-workspace-hack must be what `cargo hakari generate` makes of
 # the crates' dependencies now, and every crate must depend on it; else a

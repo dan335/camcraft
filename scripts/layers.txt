@@ -1,0 +1,164 @@
+# The layers of camcraft's code, for scripts/layers.py, the gate both check
+# scripts run (decision 0133).
+#
+#   layer <name> <the layers it may use>...
+#   module <path> <layer>       the longest path that fits a module says its layer
+#   allow <module> <what it uses>   a link against the layers still to be
+#                               cleared; one that is gone fails the gate until
+#                               its line is deleted. Add none.
+
+layer geom
+layer step-check
+layer sim         geom
+layer import      geom step-check
+layer job         geom
+layer toolpath    job sim geom
+layer strategy    toolpath job sim geom
+layer engine      strategy toolpath job sim geom
+layer post        toolpath job
+layer session     engine strategy toolpath job sim geom post import step-check
+layer ui          job
+layer view        ui toolpath job sim geom
+layer gui         view ui session engine strategy toolpath job sim geom post import step-check
+layer cli         session engine strategy toolpath job sim geom post import step-check
+
+module camcraft_geom              geom
+module step_check                 step-check
+module camcraft_sim               sim
+module camcraft_import            import
+
+module camcraft_core::is_positive job
+module camcraft_core::must      job
+module camcraft_core::job         job
+module camcraft_core::say         job
+
+module camcraft_core::control     toolpath
+module camcraft_core::cutter      toolpath
+module camcraft_core::fixtures    toolpath
+module camcraft_core::keep        toolpath
+module camcraft_core::load        toolpath
+module camcraft_core::path        toolpath
+module camcraft_core::testing     toolpath
+module camcraft_core::threads     toolpath
+
+module camcraft_core::strategy    strategy
+
+module camcraft_core::arrange     engine
+module camcraft_core::run         engine
+module camcraft_core::setup       engine
+module camcraft_core::world       engine
+
+module camcraft_post              post
+module camcraft_session           session
+module camcraft_gui               gui
+module camcraft_gui::ui           ui
+module camcraft_gui::view         view
+module camcraft_cli               cli
+
+# To be cleared in camcraft-core and camcraft-post.
+allow camcraft_core::cutter::surfaces camcraft_core::setup::Flatness
+allow camcraft_core::cutter::surfaces camcraft_core::setup::flat_heights_said
+allow camcraft_core::cutter::surfaces camcraft_core::setup::merged_highest
+allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::LevelReach
+allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::ReachError
+allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::RestOfTool
+allow camcraft_core::fixtures camcraft_core::setup::PlacedFixture
+allow camcraft_core::fixtures camcraft_core::strategy::reach::PieceReach
+allow camcraft_core::fixtures camcraft_core::strategy::reach::ReachError
+allow camcraft_core::job camcraft_core::load::metal::Metal
+allow camcraft_core::job camcraft_core::load::metal::Metal::of
+allow camcraft_core::job::error camcraft_core::setup::frame::BadOrientation
+allow camcraft_core::job::layout camcraft_core::arrange::Stand
+allow camcraft_core::job::layout camcraft_core::arrange::WHERE_IT_IS
+allow camcraft_core::job::layout camcraft_core::setup::frame::Orientation
+allow camcraft_core::job::locate camcraft_core::setup::frame::Orientation
+allow camcraft_core::job::machine camcraft_core::load::power::torque
+allow camcraft_core::job::migrate camcraft_core::setup::frame::Orientation
+allow camcraft_core::job::model camcraft_core::arrange::Corner
+allow camcraft_core::job::model camcraft_core::arrange::Direction
+allow camcraft_core::job::model camcraft_core::setup::frame::Orientation
+allow camcraft_core::job::operation camcraft_core::load::metal::Metal
+allow camcraft_core::job::resolve camcraft_core::cutter::tool::Cutter
+allow camcraft_core::job::resolve camcraft_core::cutter::tool::ToolProfile
+allow camcraft_core::job::resolve camcraft_core::run::machine_shapes
+allow camcraft_core::job::resolve camcraft_core::strategy::drilling::PECK_DIAMETERS
+allow camcraft_core::job::resolve camcraft_core::strategy::drilling::break_through_depth
+allow camcraft_core::job::resolve camcraft_core::strategy::drilling::point_depth
+allow camcraft_core::job::starting camcraft_core::strategy::drilling::BREAK_THROUGH
+allow camcraft_core::job::strategy_spec camcraft_core::load::metal::Metal
+allow camcraft_core::job::strategy_spec camcraft_core::load::metal::deeper
+allow camcraft_core::job::strategy_spec camcraft_core::load::metal::slot_depth
+allow camcraft_core::job::strategy_spec camcraft_core::strategy::drilling::BREAK_THROUGH
+allow camcraft_core::job::tool camcraft_core::cutter::tool::Ball
+allow camcraft_core::job::tool camcraft_core::cutter::tool::Bullnose
+allow camcraft_core::job::tool camcraft_core::cutter::tool::Cone
+allow camcraft_core::job::tool camcraft_core::cutter::tool::Cutter
+allow camcraft_core::job::tool camcraft_core::cutter::tool::Flat
+allow camcraft_core::job::tool camcraft_core::cutter::tool::ToolError
+allow camcraft_core::load::score camcraft_core::strategy::adaptive::AdaptiveReport
+allow camcraft_core::strategy::adaptive camcraft_core::setup::Flatness::Planar
+allow camcraft_core::strategy::adaptive camcraft_core::setup::SAME_FLAT_TOLERANCES
+allow camcraft_core::strategy::adaptive camcraft_core::setup::flat_heights_said
+allow camcraft_core::strategy::adaptive camcraft_core::setup::merged_highest
+allow camcraft_core::strategy::adaptive::levels camcraft_core::setup::SAME_FLAT_TOLERANCES
+allow camcraft_core::strategy::adaptive::levels camcraft_core::setup::merged_highest
+allow camcraft_core::strategy::drilling camcraft_core::setup::features::Chain
+allow camcraft_post::op camcraft_core::strategy::drilling::Back
+allow camcraft_post::op camcraft_core::strategy::drilling::DrillFeeds
+allow camcraft_post::op camcraft_core::strategy::drilling::Hole
+allow camcraft_post::op camcraft_core::strategy::drilling::Pecks
+allow camcraft_post::op camcraft_core::strategy::drilling::RETRACT_GAP
+allow camcraft_post::op camcraft_core::strategy::drilling::drill_hole
+allow camcraft_post::op camcraft_core::strategy::drilling::hole_bottoms
+allow camcraft_post::profile camcraft_geom::MM_PER_INCH
+allow camcraft_post::readback camcraft_core::strategy::drilling::hole_bottoms
+allow camcraft_post::readback camcraft_geom::MM_PER_INCH
+allow camcraft_post::work_zero camcraft_geom::MM_PER_INCH
+
+# To be cleared in the app.
+allow camcraft_gui::ui::form camcraft_gui::help::Help
+allow camcraft_gui::ui::form camcraft_gui::help::Topic
+allow camcraft_gui::ui::formulas camcraft_gui::document::Document
+allow camcraft_gui::ui::measure camcraft_geom::MM_PER_INCH
+allow camcraft_gui::ui::measure camcraft_session::checks::thousands
+allow camcraft_gui::ui::theme camcraft_core::path::toolpath::MoveRole
+allow camcraft_gui::ui::themes camcraft_session::shared::THEMES
+allow camcraft_gui::ui::widgets camcraft_gui::help
+allow camcraft_gui::ui::widgets camcraft_gui::help::Help
+allow camcraft_gui::ui::widgets camcraft_gui::help::Topic
+allow camcraft_gui::view::fixtures camcraft_core::setup::PlacedFixture
+allow camcraft_gui::view::scene camcraft_core::run::OperationResult
+allow camcraft_gui::view::scene camcraft_core::run::PLUNGE_RATIO
+allow camcraft_gui::view::scene camcraft_core::run::SetupResult
+allow camcraft_gui::view::scene camcraft_core::run::StrategyDetail
+allow camcraft_gui::view::scene camcraft_core::run::replay::Position
+allow camcraft_gui::view::scene camcraft_core::setup::PlacedFixture
+allow camcraft_gui::view::scene camcraft_core::strategy::drilling::hole_bottoms
+allow camcraft_gui::view::scene camcraft_gui::tools::drawing::tip_profile
+allow camcraft_gui::view::scene camcraft_session::chips::Stock::of
+allow camcraft_gui::view::scene camcraft_session::chips::grain_of
+allow camcraft_gui::view::scene camcraft_session::chips::surface_of
+allow camcraft_gui::view::scene camcraft_session::power::bend_limit_of
+allow camcraft_gui::view::scene camcraft_session::sense::asked
+allow camcraft_gui::view::scene camcraft_session::sense::held_over
+allow camcraft_gui::view::scene camcraft_session::timing::motion_of
+allow camcraft_gui::view::viewport camcraft_gui::stock::stock_ao
+allow camcraft_gui::view::viewport::content camcraft_core::setup::PlacedFixture
+allow camcraft_gui::view::viewport::content camcraft_gui::stock::stock_view::ColorMode
+allow camcraft_gui::view::viewport::content camcraft_gui::stock::stock_view::StockImage
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::beneath::BeneathImage
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::beneath::BeneathTile
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::beneath::Mip
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::beneath::NONE
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::gpu_tiles
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::gpu_tiles::Tile
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::pyramid::Level::all
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::pyramid::Pyramid
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_ao
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_ao::WALL_CELLS
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_view::CLASSES
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_view::Class
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_view::ColorMode
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_view::NO_CELL
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_view::StockImage
+allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::stock_view::cell_color

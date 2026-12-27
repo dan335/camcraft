@@ -128,6 +128,10 @@ Every crate also depends on `camcraft-workspace-hack`, which holds no code:
 kept by `cargo hakari`, it makes each shared dependency build one way whichever
 crates are built ([decision 0119](docs/decisions/0119-build-time.md)).
 
+`core` is itself in layers that depend one way, job, toolpath, strategy and
+engine, on their way to being crates; the **layers** gate holds them
+([decision 0133](docs/decisions/0133-layers-that-depend-one-way.md)).
+
 `core` does not depend on `post`, so it *cannot* reference a G-code concept.
 That is what enforces the pipeline:
 
