@@ -142,7 +142,7 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   machines, work zero (the
   model's, a point on the stock or model box, or a point picked on a model,
   plus an offset), and its operations. Everything past making it ready
-  (`core::setup::prepare`) is in the setup's own frame, so strategies,
+  (`camcraft_engine::setup::prepare`) is in the setup's own frame, so strategies,
   linker, simulator and post never see a rotation. With the default
   orientation and work zero, a run is bit-identical to before setups
   existed. A setup can be cut on

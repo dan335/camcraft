@@ -24,7 +24,7 @@ along a side, seen from its end, a void. The simulator builds such a start
 (`Stock::carried`): the later setup's own fresh blocks, less what each earlier
 setup removed at each of its places, from its own grid, turned from that
 place's frame into the frame of the place here that continues it
-(`core::setup::frame::between`), and only where the earlier blocks truly are.
+(`camcraft_engine::setup::frame::between`), and only where the earlier blocks truly are.
 The blocks stand on their own bottoms: the floor, a millimetre under them so
 that a cut through reads as through, holds no stock in a carried start, and
 is only the height a column's top falls to when nothing is left in it, so from
@@ -41,7 +41,7 @@ first place is turned here; with several places, the others are read between
 its columns, the stock kept wherever any column had it.
 
 A run builds one for a setup that starts from what others left (`starts_from`,
-`core::run::run_prepared_from`), from the last keyframe each of them ended with,
+`camcraft_engine::run::run_prepared_from`), from the last keyframe each of them ended with,
 its places and its blocks (`SetupResult::left`), the grid laid on that of the
 setup it names. It is built once for the same stock left and kept with the
 setup as made ready (`Prepared`), so a run again from it as made ready starts from the
@@ -79,7 +79,7 @@ always was ([decision 0079](decisions/0079-material-beneath-the-top.md), stage 6
 
 ### Resolution
 
-The grid follows the job (`core::run::sim_pitch`): fine enough that the setup's
+The grid follows the job (`camcraft_engine::run::sim_pitch`): fine enough that the setup's
 narrowest tool cuts a slot 8 cells wide, never coarser than tolerance × 8, finer
 still to spend 2 million cells on a small stock, and never more than 64 million
 cells (`MAX_SIM_CELLS`), never finer than 0.02 mm. So:
@@ -205,7 +205,7 @@ next. The clock, the paths drawn, the cutter (part-way along its move) and the
 stock all come from it, turned into a replay position.
 
 **The UI thread never sweeps.** Each setup being played has a thread that owns a
-`camcraft_core::run::replay::Live` stock. The UI sends the playhead when it moves; the
+`camcraft_engine::run::replay::Live` stock. The UI sends the playhead when it moves; the
 thread works only on the newest, 12 ms at a time, and sends back the cells that
 changed, recoloured. The viewport uploads only that rectangle. "cutting…" beside
 the clock means the stock is still catching up.

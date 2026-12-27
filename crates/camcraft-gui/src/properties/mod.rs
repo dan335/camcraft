@@ -980,7 +980,7 @@ mod tests {
                     let Some(entry) = entries::of(path, &name) else {
                         wrong.push(format!(
                             "{name}: `{path}` (\"{}\") has no entry: declare it in \
-                             camcraft-core's job/entries/",
+                             camcraft-job's entries/",
                             row.label
                         ));
                         continue;

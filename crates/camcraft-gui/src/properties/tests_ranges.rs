@@ -1,5 +1,5 @@
 //! Every number field of a job's panels, and of the tool and machine
-//! libraries, is held where core's checks hold the setting it edits: a value
+//! libraries, is held where the job's checks hold the setting it edits: a value
 //! just inside the field's range leaves what the checks say of its thing as
 //! it was, and one just outside is refused, by the checks or by reading it.
 

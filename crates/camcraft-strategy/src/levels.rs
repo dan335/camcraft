@@ -14,8 +14,8 @@ pub(crate) const SAME_LEVEL: f64 = 1.0e-6;
 /// ([`StrategyError::TooMany`]) rather than stop short of the bottom.
 pub(crate) const MOST_LEVELS: usize = 10_000;
 
-/// That `count` of `what` is no more than [`MOST_LEVELS`].
-pub(crate) fn within_most_levels(what: &'static str, count: f64) -> Result<(), StrategyError> {
+/// That `count` of `what` is no more than `MOST_LEVELS`.
+pub fn within_most_levels(what: &'static str, count: f64) -> Result<(), StrategyError> {
     #[allow(clippy::cast_precision_loss)]
     if count > MOST_LEVELS as f64 {
         return Err(StrategyError::TooMany {
@@ -92,10 +92,10 @@ fn whole_levels(top: f64, bottom: f64, stepdown: f64) -> Vec<f64> {
 }
 
 /// The levels a 2D cut goes down through from `top` to `bottom`: whole
-/// stepdowns and what is left ([`whole_levels`]), or, `even`, the depth shared
-/// out ([`even_levels`]); `bottom` alone with no stepdown, and none when
+/// stepdowns and what is left (`whole_levels`), or, `even`, the depth shared
+/// out (`even_levels`); `bottom` alone with no stepdown, and none when
 /// `bottom` is not below `top`.
-pub(crate) fn stepped_levels(top: f64, bottom: f64, stepdown: Option<f64>, even: bool) -> Vec<f64> {
+pub fn stepped_levels(top: f64, bottom: f64, stepdown: Option<f64>, even: bool) -> Vec<f64> {
     match stepdown {
         Some(d) if !even && top - bottom > 1.0e-9 => whole_levels(top, bottom, d),
         d => even_levels(top, bottom, d),
@@ -103,14 +103,14 @@ pub(crate) fn stepped_levels(top: f64, bottom: f64, stepdown: Option<f64>, even:
 }
 
 /// The levels from `top` down to `bottom` a whole `stepdown` apart
-/// ([`whole_levels`]), each with the flat levels among `flats` that lie
+/// (`whole_levels`), each with the flat levels among `flats` that lie
 /// between it and the one above, lowest first: each is cut after the level
 /// just below it.
 pub(crate) fn slabs(top: f64, bottom: f64, stepdown: f64, flats: &[f64]) -> Vec<(f64, Vec<f64>)> {
     with_flats(whole_levels(top, bottom, stepdown), top, bottom, flats)
 }
 
-/// As [`slabs`], but evenly spaced ([`even_levels`]). A depth that is not a
+/// As [`slabs`], but evenly spaced (`even_levels`). A depth that is not a
 /// whole number of stepdowns is shared out, rather than left to a last slab
 /// as thin as the remainder: that one costs a whole level of passes for
 /// little material, and is never more levels than [`slabs`] makes.
@@ -158,7 +158,7 @@ fn with_flats(levels: Vec<f64>, top: f64, bottom: f64, flats: &[f64]) -> Vec<(f6
 /// one a hair below the level above takes the hair of material the level
 /// above left over the terrace, a whole level of passes for nothing worth
 /// one (decision 0036, amended by 0066). None goes past a flat, whose own
-/// come up from it. More than [`MOST_LEVELS`] between two levels is
+/// come up from it. More than `MOST_LEVELS` between two levels is
 /// refused.
 pub(crate) fn with_fine_levels(
     mut slabs: Vec<(f64, Vec<f64>)>,

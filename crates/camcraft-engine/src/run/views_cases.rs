@@ -2,13 +2,13 @@
 // one for each strategy: what it is cut out of, the job it runs, and every
 // setting that first reaches a stage after its strategy's own paths.
 //
-// camcraft-core's `run::tests_views` holds each case's program made through
+// camcraft-engine's `run::tests_views` holds each case's program made through
 // the stages to the program made with every stage given everything, and
 // camcraft-session's `store::tests_kept` holds it, made with what an earlier
 // run kept, to the program made afresh. Both read this one file, so that
 // both hold the very same cases: each includes it in a module of its own
-// that names camcraft-core `cc`, and it reads nothing of either crate but
-// what camcraft-core makes public. It is formatted by hand (`rustfmt` on
+// that names camcraft-engine `cc`, and it reads nothing of either crate but
+// what camcraft-engine makes public. It is formatted by hand (`rustfmt` on
 // it), as `cargo fmt` does not follow an `include!`.
 
 use camcraft_geom::mesh::TriMesh;
@@ -56,7 +56,7 @@ pub(super) const STRATEGIES: [&str; 27] = [
 
 /// A dome, roughed in Z levels leaving stock with a flat mill, then finished
 /// with a ball in parallel passes; traverses 6 mm over the stock. Its model is
-/// called `dome`. camcraft-core's own test job.
+/// called `dome`. camcraft-engine's own test job.
 const JOB: &str = r#"
 version = 7
 tolerance = 0.05

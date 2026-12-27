@@ -469,7 +469,7 @@ fn is_deterministic() {
 /// How long arranging takes: fifty mixed parts on a 2440 by 1220 sheet at a
 /// 15° step, and ten at quarter turns, each in one order and in all three,
 /// on four threads.
-/// `cargo test --release -p camcraft-core --lib arrange::tests::benchmark -- --ignored --nocapture`.
+/// `cargo test --release -p camcraft-engine --lib arrange::tests::benchmark -- --ignored --nocapture`.
 #[test]
 #[ignore = "times arranging: seconds, in a release build"]
 fn benchmark() {
@@ -535,7 +535,7 @@ fn benchmark() {
 /// disc and of an L, on a 2440 by 1220 sheet, 10 apart and then 3 apart (a
 /// finer grid), at quarter turns and at a 15° step, on four threads, in all
 /// three orders as a sheet is laid.
-/// `cargo test --release -p camcraft-core --lib arrange::tests::copies_benchmark -- --ignored --nocapture`.
+/// `cargo test --release -p camcraft-engine --lib arrange::tests::copies_benchmark -- --ignored --nocapture`.
 #[test]
 #[ignore = "times laying copies: a few minutes, in a release build"]
 fn copies_benchmark() {

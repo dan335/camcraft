@@ -706,7 +706,7 @@ dependencies = [
 name = "camcraft-cli"
 version = "0.27.0"
 dependencies = [
- "camcraft-core",
+ "camcraft-engine",
  "camcraft-geom",
  "camcraft-job",
  "camcraft-session",
@@ -723,13 +723,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "camcraft-core"
+name = "camcraft-engine"
 version = "0.27.0"
 dependencies = [
  "camcraft-geom",
- "camcraft-import",
  "camcraft-job",
  "camcraft-sim",
+ "camcraft-strategy",
  "camcraft-toolpath",
  "camcraft-workspace-hack",
  "glam",
@@ -755,11 +755,12 @@ name = "camcraft-gui"
 version = "0.27.0"
 dependencies = [
  "bytemuck",
- "camcraft-core",
+ "camcraft-engine",
  "camcraft-geom",
  "camcraft-job",
  "camcraft-session",
  "camcraft-sim",
+ "camcraft-strategy",
  "camcraft-toolpath",
  "camcraft-workspace-hack",
  "directories",
@@ -830,12 +831,13 @@ dependencies = [
 name = "camcraft-session"
 version = "0.27.0"
 dependencies = [
- "camcraft-core",
+ "camcraft-engine",
  "camcraft-geom",
  "camcraft-import",
  "camcraft-job",
  "camcraft-post",
  "camcraft-sim",
+ "camcraft-strategy",
  "camcraft-toolpath",
  "camcraft-workspace-hack",
  "csv",
@@ -854,6 +856,21 @@ name = "camcraft-sim"
 version = "0.27.0"
 dependencies = [
  "camcraft-geom",
+ "camcraft-workspace-hack",
+ "glam",
+ "rayon",
+ "thiserror 2.0.20",
+]
+
+[[package]]
+name = "camcraft-strategy"
+version = "0.27.0"
+dependencies = [
+ "camcraft-geom",
+ "camcraft-import",
+ "camcraft-job",
+ "camcraft-sim",
+ "camcraft-toolpath",
  "camcraft-workspace-hack",
  "glam",
  "rayon",

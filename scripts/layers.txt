@@ -26,18 +26,10 @@ module camcraft_geom              geom
 module step_check                 step-check
 module camcraft_sim               sim
 module camcraft_import            import
-
 module camcraft_job               job
-
 module camcraft_toolpath          toolpath
-
-module camcraft_core::strategy    strategy
-
-module camcraft_core::arrange     engine
-module camcraft_core::run         engine
-module camcraft_core::setup       engine
-module camcraft_core::world       engine
-
+module camcraft_strategy          strategy
+module camcraft_engine            engine
 module camcraft_post              post
 module camcraft_session           session
 module camcraft_gui               gui

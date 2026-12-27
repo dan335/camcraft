@@ -392,7 +392,7 @@ impl Scene {
             }
             sense
         });
-        // The core's own finding, by the core's rule: continuous descents
+        // The engine's own finding, by the engine's rule: continuous descents
         // steeper than the plunge ratio, too deep for the allowance. Segment `k`
         // of this operation ends at move `k + 1`.
         let moves = made.path.moves();

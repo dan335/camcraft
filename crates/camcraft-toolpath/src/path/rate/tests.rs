@@ -225,10 +225,11 @@ fn writing_the_feeds_changes_nothing_else() {
 /// The crates a rate, a path or an operation passes through, each with a file
 /// known to be in it: with its folder gone or empty, nothing found in it would
 /// pass for nothing wrong.
-const SCANNED: [(&str, &str); 3] = [
+const SCANNED: [(&str, &str); 4] = [
     ("camcraft-job", "lib.rs"),
     ("camcraft-toolpath", "path/rate.rs"),
-    ("camcraft-core", "run/operation.rs"),
+    ("camcraft-strategy", "adaptive/feed.rs"),
+    ("camcraft-engine", "run/operation.rs"),
 ];
 
 /// Every source file of the [`SCANNED`] crates but their tests, by its crate
@@ -287,21 +288,20 @@ fn a_rate_is_made_a_number_in_one_place() {
         naming("mm_per_min("),
         [
             "camcraft-toolpath/path/rate.rs",
-            "camcraft-core/strategy/adaptive/feed.rs"
+            "camcraft-strategy/adaptive/feed.rs"
         ]
     );
     assert_eq!(
         naming("FeedNumbers {"),
         [
             "camcraft-toolpath/path/rate.rs",
-            "camcraft-core/run/operation.rs"
+            "camcraft-engine/run/operation.rs"
         ]
     );
     let strategies: Vec<&str> = naming("feed: f64")
         .into_iter()
         .filter(|name| {
-            name.starts_with("camcraft-core/strategy/")
-                || *name == "camcraft-toolpath/path/drilling.rs"
+            name.starts_with("camcraft-strategy/") || *name == "camcraft-toolpath/path/drilling.rs"
         })
         .collect();
     // The drilling's report, told its feed once the feeds are written, and
@@ -310,7 +310,7 @@ fn a_rate_is_made_a_number_in_one_place() {
         strategies,
         [
             "camcraft-toolpath/path/drilling.rs",
-            "camcraft-core/strategy/score.rs"
+            "camcraft-strategy/score.rs"
         ]
     );
 }

@@ -818,7 +818,7 @@ fn a_carried_band_cuts_only_what_stands(strategy: &str) {
 /// from what the top left and from a fresh block: each one's moves, in the
 /// model's frame, written to the folder `CAMCRAFT_MEASURE_OUT` names, for a
 /// picture, with how many of its cutting moves are at each level. By hand:
-/// `cargo test -p camcraft-core --lib run::tests_carry::carried_band_drawn
+/// `cargo test -p camcraft-engine --lib run::tests_carry::carried_band_drawn
 /// -- --ignored --nocapture`.
 #[test]
 #[ignore = "by hand: a picture (scripts/by-hand.txt)"]

@@ -30,7 +30,7 @@ On Windows, `.\scripts\check.ps1` (and `-Full`) is the full run.
 **The everyday run leaves the slow tests to the full run.** A test that takes
 ten seconds or more on its own is `#[ignore = "slow: the full run runs it
 (scripts/check.sh --all)"]`; the golden tests are ignored the same way. Most of
-them run a whole job: 49 of the 1,309 tests of camcraft-core, camcraft-session
+them run a whole job: 49 of the 1,309 tests of the core, the session
 and the app took three quarters of those tests' time (measured on 2026-11-29,
 one at a time, each on twelve threads). The full run runs
 every ignored test but those named in `scripts/by-hand.txt`, measurements and

@@ -6,7 +6,7 @@
 //! Under a ball that is the part's own slope where the tool touches it.
 //!
 //! A line is kept to the slopes seen from above, where it is split and
-//! judged; its points may carry more than where they are ([`Point`]). The
+//! judged; its points may carry more than where they are (`Point`). The
 //! finishes laid over the part from above keep only that; scallop's lines
 //! lie on the surface its field runs over, each point knowing what of it the
 //! point lies on, and a point put between two is put on the surface too.
@@ -154,12 +154,12 @@ pub(crate) fn steep_band(
 }
 
 /// Where, as the tool's centre goes over `area`, the surface it rides is
-/// steeper than a plunge ([`steep_band`]), found on a grid of drops over it:
+/// steeper than a plunge (`steep_band`), found on a grid of drops over it:
 /// for passes laid over the part without a field of their own, as parallel's
 /// and the patterns' are, to leave to rings round the walls. The grid is as
 /// fine as scallop's for `stepover`, coarsened to stay within `max_nodes`
 /// but no further than half the tool, telling `watch` row by row.
-pub(crate) fn steep_ground(
+pub fn steep_ground(
     seat: &Seat<'_>,
     area: &Region,
     stepover: f64,

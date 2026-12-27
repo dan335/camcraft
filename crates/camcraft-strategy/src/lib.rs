@@ -1,7 +1,11 @@
 //! The strategies, each a pure function from the part and stock to a
-//! [`Toolpath`](camcraft_toolpath::path::toolpath::Toolpath), listed apart from what they
-//! share; and here, the error one fails with and the tests their parameters
-//! must pass.
+//! [`Toolpath`](camcraft_toolpath::path::toolpath::Toolpath), listed apart from
+//! what they share; and here, the error one fails with and the tests their
+//! parameters must pass.
+//!
+//! Position in the dependency DAG: depends on `camcraft-toolpath`,
+//! `camcraft-job`, `camcraft-sim` and `camcraft-geom`. It cannot see the run
+//! that calls it, nor a G-code concept.
 
 // The strategies: finishing.
 pub mod flat;
@@ -45,10 +49,10 @@ pub(crate) mod emit;
 mod field;
 pub(crate) mod ground;
 pub mod lay;
-pub(crate) mod levels;
-pub(crate) mod nesting;
+pub mod levels;
+pub mod nesting;
 pub mod projected;
-pub(crate) mod slope;
+pub mod slope;
 mod sparse;
 pub(crate) mod tool_surface;
 

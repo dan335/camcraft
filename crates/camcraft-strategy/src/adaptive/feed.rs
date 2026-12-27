@@ -134,12 +134,7 @@ impl AdaptiveReport {
     /// Told what the feeds made of the moves of `laid`, the clearing's own
     /// paths, once they are written from `numbers` as `written`: those fed
     /// slower, those raised or held, and those fed as air, from and to.
-    pub(crate) fn tell_feeds(
-        &mut self,
-        laid: &RatedPath,
-        written: &Toolpath,
-        numbers: &FeedNumbers,
-    ) {
+    pub fn tell_feeds(&mut self, laid: &RatedPath, written: &Toolpath, numbers: &FeedNumbers) {
         let set = numbers.cut;
         let mut fed = Fed::default();
         let starts = written.steps().map(|(from, _)| from);

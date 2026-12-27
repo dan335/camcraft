@@ -1,7 +1,8 @@
 # 0133 — The code in layers that depend one way, held by a gate
 
-**Status:** decided by the owner, 2026-12-27; the gate and the layers inside
-`camcraft-core` built on branch `split-core`. No program changes. ·
+**Status:** decided by the owner, 2026-12-27; the gate built, and
+`camcraft-core` split into a crate for each of its layers. No program
+changes. ·
 **Milestone:** unreleased
 
 ## Question
@@ -31,10 +32,23 @@ without the whole. What should the pieces be, and what keeps them apart?
 | view | the 3D view | ui, toolpath, job, sim, geom |
 | gui, cli | the front ends | all but each other |
 
-Today job, toolpath, strategy and engine are modules of `camcraft-core`, and
-ui and view modules of `camcraft-gui`. Each is to become a crate, by moving
-files and no more. No module of `camcraft-core` or `camcraft-post` uses a
-layer it may not; the app's `ui` and `view` still do.
+Each layer but ui and view is a crate of its own, `camcraft-job`,
+`camcraft-toolpath`, `camcraft-strategy` and `camcraft-engine` among them,
+which were one, `camcraft-core`, until its modules used no layer they may not;
+then their files moved and no more. The crate of the job and that of the
+strategies are the module each was, so `camcraft_core::job::Job` is
+`camcraft_job::Job`. ui and view are modules of `camcraft-gui`, to become
+crates the same way.
+
+**What the tests share.** A test above a crate may need what its own tests
+use: the job most tests run, tools and paths made in a line, the slower drops
+the quicker ones are held to. camcraft-job and camcraft-toolpath hold theirs
+in a module `testing`, built only for their own tests and under a feature
+`testing`, which only `[dev-dependencies]` ask for. So `cargo test -p` of a
+crate above that asks for none builds those two without it, once more than a
+run of the whole workspace does. A test that needs a crate above its own moves
+up instead: a crate that its own test depends on through another is built
+twice, and the two copies' types are not one another's.
 
 **The rule for a dependency.** A layer depends on another only for what that
 layer is about. Where all it wants is a constant, a small type or a helper,

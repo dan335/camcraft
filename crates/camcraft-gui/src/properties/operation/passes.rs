@@ -692,7 +692,7 @@ fn stepover_rows(
 }
 
 /// A stepover's field, `entry` saying which: with a tool `diameter` across,
-/// no wider than it, which core's check refuses as leaving ridges between
+/// no wider than it, which the job's check refuses as leaving ridges between
 /// passes.
 fn stepover_field<'a>(
     m: Measure,

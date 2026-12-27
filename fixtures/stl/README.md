@@ -11,7 +11,7 @@ comes from anyone's part.
 
 ## How `dish.stl` is made
 
-It is the made-up bowl of `crates/camcraft-core/src/run/tests_bowl.rs` (`bowl()`),
+It is the made-up bowl of `crates/camcraft-engine/src/run/tests_bowl.rs` (`bowl()`),
 written as binary STL: an 80-byte header of noughts, the count of triangles, and
 each triangle with a normal of noughts (readers work it out), its three corners as
 single floats, and no attribute bytes.
@@ -28,7 +28,7 @@ middle of its floor, joined ring to ring, and closed underneath. At an angle θ 
 
 ## How `boss-pocket.stl` is made
 
-It is the boss of `crates/camcraft-core/src/run/tests_slotted.rs` (`boss()`), made of
+It is the boss of `crates/camcraft-engine/src/run/tests_slotted.rs` (`boss()`), made of
 rings as the bowl is and written the same way. At an angle θ from +X its rings are:
 
 - the pocket's floor edge, at Z4, on the oval `(x/16)² + (y/8)² = 1`;

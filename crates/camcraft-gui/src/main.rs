@@ -6,7 +6,8 @@
 //!
 //! Position in the dependency DAG: a **root**. Depends on `camcraft-session` and,
 //! through it and directly, on the library crates whose types it shows
-//! (`camcraft-core`, `camcraft-geom`, `camcraft-sim`); nothing depends on it.
+//! (`camcraft-job`, `camcraft-toolpath`, `camcraft-engine` and others); nothing
+//! depends on it.
 
 // The window and its panels.
 mod analyze;

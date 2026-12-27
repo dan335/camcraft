@@ -411,7 +411,7 @@ fn removing_or_renaming_the_top_is_followed() {
 /// replay made from its run as the app holds it, and the material of the
 /// app's own playback thread, stand at each position, forward and back, as
 /// the run's keyframe there with the moves up to it swept in (what
-/// `Replay::stock_at`, the core's own yardstick, does; it is the core's
+/// `Replay::stock_at`, the engine's own yardstick, does; it is the engine's
 /// test's alone). Its first frame is what the top left, with what the top
 /// cut lying beneath it, not a fresh block.
 #[test]

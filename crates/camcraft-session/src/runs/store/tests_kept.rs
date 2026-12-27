@@ -7,7 +7,7 @@
 //! for it and what it handed back are held to where the setting first
 //! reaches ([`reaches`]), so a run that makes everything afresh fails.
 //!
-//! The test of the stages' views (camcraft-core's `run::tests_views`) holds
+//! The test of the stages' views (camcraft-engine's `run::tests_views`) holds
 //! that no stage reads what the operation it is given leaves out; this holds
 //! that no stage reads what its key leaves out, by whatever way it reads it:
 //! the operation's own settings read outside the view (`machine_shapes` and
@@ -29,11 +29,11 @@ use crate::{Model, Models, Ran, run_setup_watched};
 
 mod feeds;
 
-/// The cases, the very ones camcraft-core's test of the views runs.
+/// The cases, the very ones camcraft-engine's test of the views runs.
 #[allow(dead_code)] // Each reader of it reads its own part.
 mod cases {
-    use camcraft_core as cc;
-    include!("../../../../camcraft-core/src/run/views_cases.rs");
+    use camcraft_engine as cc;
+    include!("../../../../camcraft-engine/src/run/views_cases.rs");
 }
 use cases::{FED_ON, LATER, STRATEGIES, case, offered};
 

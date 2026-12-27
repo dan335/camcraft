@@ -1167,7 +1167,7 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   operation's can be worked out from a formula instead, as any number of a
   stock's, a model's or a setup's can ([Formulas in fields](#formulas-in-fields)).
   Which rows a
-  strategy shows is the core's to say (`StrategySpec::uses`), as is which
+  strategy shows is the job's to say (`StrategySpec::uses`), as is which
   settings it reads. Where generating it stands is the dock's to say, and
   the tree's ([Running and checking](#running-and-checking)). The strategy is fixed once the
   operation is made.

@@ -6,10 +6,10 @@
 # #[ignore] is run by it unless it is named here. The name is skipped in every
 # crate's tests, by its whole path. The bench set (scripts/bench.sh and
 # scripts/bench.ps1, decision 0126) is run by hand too, and is no test.
-camcraft-core arrange::tests::benchmark
-camcraft-core arrange::tests::copies_benchmark
-camcraft-core run::tests_carry::carried_band_drawn
-camcraft-core strategy::adaptive::tests::the_engagement_along_a_step_against_where_it_ends
+camcraft-engine arrange::tests::benchmark
+camcraft-engine arrange::tests::copies_benchmark
+camcraft-engine run::tests_carry::carried_band_drawn
+camcraft-strategy adaptive::tests::the_engagement_along_a_step_against_where_it_ends
 camcraft-gui analyze::tests::turns_back_traced
 camcraft-gui analyze::tests::moves_under_the_resolution
 camcraft-gui analyze::tests::sense_of_a_job

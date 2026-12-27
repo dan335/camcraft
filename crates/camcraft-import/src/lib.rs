@@ -5,7 +5,7 @@
 //! only `camcraft-session` depends on this crate, and through it the two binaries.
 //!
 //! That isolation is deliberate and load-bearing. Whatever the STEP backend turns
-//! out to cost to build, the inner development loop on `geom` / `sim` / `core` /
+//! out to cost to build, the inner development loop on `geom` / `sim` / `engine` /
 //! `post` never pays it. This is structural, not a feature flag: STEP is a
 //! first-class input, because it is how parts arrive from the CAD programs they
 //! are drawn in.

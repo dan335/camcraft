@@ -15,8 +15,8 @@
 #
 # By default it checks what the uncommitted changes can affect: the crates they
 # touch, and every crate that depends on one of those, found from `cargo metadata`.
-# A change only in camcraft-gui checks camcraft-gui; a change in camcraft-core
-# checks core and everything built on it, but not geom or sim underneath it.
+# A change only in camcraft-gui checks camcraft-gui; a change in camcraft-engine
+# checks it and everything built on it, but not the strategies or geom underneath it.
 #
 # Anything outside crates/ that is not documentation (manifests, the lockfile,
 # examples, fixtures, the toolchain, this script) is read by tests or changes how

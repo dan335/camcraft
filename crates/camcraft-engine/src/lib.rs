@@ -1,7 +1,9 @@
-//! The camcraft CAM engine.
+//! The camcraft CAM engine: a job's setups laid out ([`setup`]), its models
+//! arranged on their stock ([`arrange`]), and its operations run in order on it
+//! ([`run`]), what is costly of the part asked of one place ([`world`]).
 //!
-//! Position in the dependency DAG: depends on `camcraft-toolpath`,
-//! `camcraft-job`, `camcraft-sim` and `camcraft-geom`.
+//! Position in the dependency DAG: depends on `camcraft-strategy`,
+//! `camcraft-toolpath`, `camcraft-job`, `camcraft-sim` and `camcraft-geom`.
 //! It does **not** depend on `camcraft-post`, and that direction is the point:
 //! this crate cannot reference a G-code concept because it cannot see one.
 //!
@@ -39,5 +41,4 @@
 pub mod arrange;
 pub mod run;
 pub mod setup;
-pub mod strategy;
 pub mod world;

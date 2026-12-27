@@ -515,7 +515,7 @@ fn the_variables_panel_edits_them_in_place() {
 
 /// A plain number every formula reads as a length shows with the job's
 /// unit, in the panel and in the tree; one no formula reads shows bare (one
-/// read as a plain number too: core's `how_each_variable_is_read`); and what
+/// read as a plain number too: camcraft-job's `how_each_variable_is_read`); and what
 /// each is stays as it was.
 #[test]
 fn a_variable_read_as_a_length_shows_its_unit() {

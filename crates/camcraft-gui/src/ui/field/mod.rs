@@ -228,11 +228,11 @@ impl Number<'_> {
         self
     }
 
-    /// Held to `range`, core's rule for the setting it edits: an operation's
+    /// Held to `range`, the job's rule for the setting it edits: an operation's
     /// entry's ([`camcraft_job::entries`]), or a model's, a stock's, a
     /// tool's or a machine's as [`camcraft_job::limits`] declares it.
     /// What is typed outside it is refused, in words that give its ends in
-    /// the field's own unit. An end core leaves free adds nothing.
+    /// the field's own unit. An end the job leaves free adds nothing.
     pub fn within(self, range: Range) -> Self {
         let bound = |end: End| match end {
             End::Free => None,
@@ -250,7 +250,7 @@ impl Number<'_> {
         }
     }
 
-    /// No more than `most`, besides its range: a setting core's check holds
+    /// No more than `most`, besides its range: a setting the job's check holds
     /// against another, as a bull nose's corner against its radius.
     pub fn at_most(self, most: f64) -> Self {
         self.below(Bound {

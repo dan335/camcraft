@@ -9,22 +9,22 @@
 # named by the file and the test after its crate,
 # `tests/picture.rs::the_test`: the test gate's log does not name a test
 # file's crate, so the file's name and the test's must be enough.
-camcraft-core run::tests::bounded_runs_are_deterministic
-camcraft-core run::tests::adaptive_runs_are_deterministic
-camcraft-core run::tests_carry::carried_runs_are_deterministic
-camcraft-core run::tests_surfaces::grouped_runs_are_deterministic
-camcraft-core run::tests_surfaces::grouped_scallops_are_deterministic
-camcraft-core run::tests_surfaces::grouped_contours_are_deterministic
+camcraft-engine run::tests::bounded_runs_are_deterministic
+camcraft-engine run::tests::adaptive_runs_are_deterministic
+camcraft-engine run::tests_carry::carried_runs_are_deterministic
+camcraft-engine run::tests_surfaces::grouped_runs_are_deterministic
+camcraft-engine run::tests_surfaces::grouped_scallops_are_deterministic
+camcraft-engine run::tests_surfaces::grouped_contours_are_deterministic
 camcraft-toolpath cutter::keep_out::exact::same::drops_in_turn_say_what_they_said_everywhere
-camcraft-core strategy::scallop::tests::is_deterministic
-camcraft-core strategy::spiral_3d::tests::two_floors_apart_are_two_spirals
-camcraft-core strategy::grain_finish::tests::a_dish_is_lines_then_one_ring
-camcraft-core strategy::waterline::tests::is_deterministic
-camcraft-core strategy::morph::tests::is_deterministic
-camcraft-core strategy::ramp::tests::is_deterministic
-camcraft-core strategy::pencil::tests::is_deterministic
-camcraft-core strategy::project::tests::is_deterministic
-camcraft-core arrange::tests::is_deterministic
+camcraft-strategy scallop::tests::is_deterministic
+camcraft-strategy spiral_3d::tests::two_floors_apart_are_two_spirals
+camcraft-strategy grain_finish::tests::a_dish_is_lines_then_one_ring
+camcraft-strategy waterline::tests::is_deterministic
+camcraft-strategy morph::tests::is_deterministic
+camcraft-strategy ramp::tests::is_deterministic
+camcraft-strategy pencil::tests::is_deterministic
+camcraft-strategy project::tests::is_deterministic
+camcraft-engine arrange::tests::is_deterministic
 camcraft-sim stock::carry::tests::one_thread_equals_eight
 camcraft-session golden::rail_jig_programs
 camcraft-session golden::sheet_programs

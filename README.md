@@ -119,10 +119,11 @@ camcraft-import   STL and STEP to meshes, checked against the file -> geom, step
 camcraft-sim      stock removal: stock updater + gouge oracle      -> geom
 camcraft-job      what a job file names, and how it is said        -> geom
 camcraft-toolpath the cutter, the path, linking, feeds, load       -> job, sim, geom
-camcraft-core     strategies, setups, the run                      -> toolpath, job, sim, geom
+camcraft-strategy the pattern each operation cuts                  -> toolpath, job, sim, geom
+camcraft-engine   setups, arranging models, the run                -> strategy, toolpath, job, sim, geom
 camcraft-post     Op IR, TOML-driven dialect renderers             -> toolpath, job
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
-camcraft-cli      post, job, compare, picture: the command line     -> session, core, toolpath, job, sim, geom
+camcraft-cli      post, job, compare, picture: the command line     -> session, engine, toolpath, job, sim, geom
 camcraft-gui      desktop app (egui, wgpu)                         -> session
 ```
 
@@ -130,11 +131,12 @@ Every crate also depends on `camcraft-workspace-hack`, which holds no code:
 kept by `cargo hakari`, it makes each shared dependency build one way whichever
 crates are built ([decision 0119](docs/decisions/0119-build-time.md)).
 
-`core` is itself in layers that depend one way, strategy and engine, on
-their way to being crates; the **layers** gate holds them
+The crates are layers, and the app's `ui` and `view` are two more, on their
+way to being crates; the **layers** gate holds them all
 ([decision 0133](docs/decisions/0133-layers-that-depend-one-way.md)).
 
-`core` does not depend on `post`, so it *cannot* reference a G-code concept.
+`engine` and all under it cannot see `post`, so they *cannot* reference a
+G-code concept.
 That is what enforces the pipeline:
 
 ```
@@ -177,7 +179,7 @@ build on it. The crates are not on crates.io yet, so depend on a release by
 its tag, each crate you use:
 
 ```toml
-camcraft-core    = { git = "https://github.com/dan335/camcraft", tag = "v0.27.0" }
+camcraft-engine  = { git = "https://github.com/dan335/camcraft", tag = "v0.27.0" }
 camcraft-session = { git = "https://github.com/dan335/camcraft", tag = "v0.27.0" }
 ```
 

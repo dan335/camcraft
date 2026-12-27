@@ -260,7 +260,7 @@ type Stretches<'a> = dyn FnMut(DVec3, &Move, bool) -> Option<Vec<(DVec3, bool)>>
 /// its cuts, with what `stretches` says of each move cut out, a pass that
 /// starts where `starts_out` holds starting cut out, and the pieces either
 /// side passes of their own, for the linker to join round, told what
-/// [`cut_out`] tells them: the pieces made, in the order of the passes they
+/// `cut_out` tells them: the pieces made, in the order of the passes they
 /// are of, and what was kept.
 fn cut_out_by(
     path: &Toolpath,
@@ -345,7 +345,7 @@ fn cut_out_by(
 /// clearance cut out, as `held` holds the tool over the setup's fixtures
 /// ([`Fixtures::held`](crate::fixtures::Fixtures::held)), and the pieces
 /// either side passes of their own, for the linker to join round, told what
-/// [`cut_out`] tells them ([decision 0080]); and how long a stretch was cut
+/// `cut_out` tells them ([decision 0080]); and how long a stretch was cut
 /// out for each fixture, by its place in the setup's order, in millimetres.
 ///
 /// Every move kept is shown clear by the same question the check of the
@@ -359,7 +359,7 @@ fn cut_out_by(
 /// The pieces of a pass are cut in its order, but that where one ends
 /// within `reach` of where a later piece of it starts, at its height to
 /// within the tolerance and with the straight between them clear of every
-/// fixture, that one goes next ([`Out::go_on_beside`]): so the rows a
+/// fixture, that one goes next (`Out::go_on_beside`): so the rows a
 /// facing turns between beside a fixture are cut one after another on its
 /// one side and then on its other, each linked to the next beside it,
 /// rather than every one lifted over it and entered again.
@@ -450,7 +450,7 @@ fn sides_of(
 
 /// `path`'s passes lifted by `lift` where it is more than nothing, as
 /// [`Clear::PullAway`] keeps them clear: each move looked at as
-/// [`cut_out`] looks at it, and lifted between where it is looked at, bent
+/// `cut_out` looks at it, and lifted between where it is looked at, bent
 /// where the lift bends by more than `tolerance`. A pass lifted anywhere is no
 /// longer said to lie over the part or at a level (decision 0046).
 fn pull_away(

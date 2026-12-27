@@ -1,0 +1,28 @@
+[package]
+name        = "camcraft-strategy"
+description = "camcraft's strategies: the pattern each operation cuts, a pure function of the part, the stock and its parameters."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+camcraft-geom.workspace = true
+camcraft-job.workspace  = true
+camcraft-sim.workspace  = true
+camcraft-toolpath.workspace = true
+glam.workspace          = true
+rayon.workspace         = true
+thiserror.workspace     = true
+camcraft-workspace-hack.workspace = true
+
+[dev-dependencies]
+# To read the parts of fixtures/: it does not depend on this crate.
+camcraft-import.workspace = true
+# The tools, the paths and the slower drops the tests share.
+camcraft-toolpath = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

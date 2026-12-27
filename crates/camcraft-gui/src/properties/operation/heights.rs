@@ -93,7 +93,7 @@ pub(super) fn heights(ui: &mut egui::Ui, d: &mut Form<Operation>, m: Measure, op
     );
 }
 
-/// The setting a height's offset is, and the range core holds it to.
+/// The setting a height's offset is, and the range the job holds it to.
 fn setting(entry: &Entry) -> (&'static str, Range) {
     (entry.path, entry.range().unwrap_or(Range::FINITE))
 }

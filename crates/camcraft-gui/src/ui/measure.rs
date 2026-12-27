@@ -191,7 +191,7 @@ impl Measure {
     /// places, the same for every field of it. What is typed is read in this
     /// unit, a unit of its kind typed after it taken too, and only a change
     /// is written back ([`field`]), so showing a value never rounds it. Its
-    /// range is its setting's, core's: [`field::Number::within`].
+    /// range is its setting's, the job's: [`field::Number::within`].
     pub fn field<N: egui::emath::Numeric>(self, kept: &mut N, q: Quantity) -> field::Number<'_> {
         field::number(kept).quantity(q, self.length_unit())
     }
@@ -213,7 +213,7 @@ impl Measure {
 
     /// Fields for stock to leave, `stock` the setting at `at`, radial
     /// (wall) and axial (floor), as much of it as `leave` says is used, each held to `range` and above what
-    /// core's check holds it to for the tool, `least`: beside, more than
+    /// the job's check holds it to for the tool, `least`: beside, more than
     /// minus its radius; down, no lower than minus its corner. A value
     /// already lower, as a tool changed for a larger can leave, is shown
     /// marked and kept until it is typed over. The floor follows the wall

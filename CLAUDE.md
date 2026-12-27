@@ -63,7 +63,7 @@ This page adds only what an agent needs that a person would not be told.
 ```sh
 bash scripts/check.sh --since main   # while working, the everyday run: the crates your changes can affect, the slow tests left out
 bash scripts/check.sh --all          # before reporting, the full run: every crate, every test (Windows: .\scripts\check.ps1)
-cargo test -p camcraft-core --lib strategy::adaptive   # one module's tests; `-- --include-ignored` adds its slow ones
+cargo test -p camcraft-strategy --lib adaptive   # one module's tests; `-- --include-ignored` adds its slow ones
 cargo test -p camcraft-session --lib -- --include-ignored golden::   # the held programs
 ```
 

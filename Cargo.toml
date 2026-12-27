@@ -25,7 +25,8 @@ camcraft-workspace-hack = { path = "crates/camcraft-workspace-hack", version = "
 camcraft-sim    = { path = "crates/camcraft-sim",    version = "0.27.0" }
 camcraft-job    = { path = "crates/camcraft-job",    version = "0.27.0" }
 camcraft-toolpath = { path = "crates/camcraft-toolpath", version = "0.27.0" }
-camcraft-core   = { path = "crates/camcraft-core",   version = "0.27.0" }
+camcraft-strategy = { path = "crates/camcraft-strategy", version = "0.27.0" }
+camcraft-engine = { path = "crates/camcraft-engine", version = "0.27.0" }
 camcraft-post   = { path = "crates/camcraft-post",   version = "0.27.0" }
 camcraft-session = { path = "crates/camcraft-session", version = "0.27.0" }
 
@@ -118,7 +119,9 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.camcraft-toolpath]
 opt-level = 2
-[profile.dev.package.camcraft-core]
+[profile.dev.package.camcraft-strategy]
+opt-level = 2
+[profile.dev.package.camcraft-engine]
 opt-level = 2
 # The regression tests in camcraft-session spend theirs running whole jobs:
 # importing the STEP, posting, checking and measuring what each operation leaves.

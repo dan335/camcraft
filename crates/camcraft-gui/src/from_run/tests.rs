@@ -103,8 +103,8 @@ fn segments_are_each_operations_moves_in_machine_order() {
     );
 }
 
-/// The steep list is the core's own finding: its deepest drop per operation is
-/// the one the run reported, and the ratio-steep count matches the core's.
+/// The steep list is the engine's own finding: its deepest drop per operation is
+/// the one the run reported, and the ratio-steep count matches the engine's.
 #[test]
 fn steep_descents_are_the_ones_the_core_found() {
     let (_, result, scene) = scene();
@@ -121,7 +121,7 @@ fn steep_descents_are_the_ones_the_core_found() {
         } else {
             assert!(
                 mine.is_empty(),
-                "{}: listed moves the core did not flag",
+                "{}: listed moves the engine did not flag",
                 run.name
             );
         }
@@ -132,7 +132,7 @@ fn steep_descents_are_the_ones_the_core_found() {
             assert!(s.drop > allowance);
         }
         // Every continuous ratio-steep descent, whatever its depth, is what the
-        // core counted: runs of steep cutting segments, counted here afresh.
+        // the engine counted: runs of steep cutting segments, counted here afresh.
         let span = &scene.ops[i];
         let mut runs = 0;
         let mut inside = false;

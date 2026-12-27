@@ -1,6 +1,6 @@
 [package]
-name        = "camcraft-core"
-description = "The camcraft CAM engine: tools, cutter-location maps, strategies, toolpaths and linking."
+name        = "camcraft-engine"
+description = "The camcraft CAM engine: a job's setups laid out, its models arranged on their stock, and its operations run in order on it."
 version.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ authors.workspace      = true
 camcraft-geom.workspace = true
 camcraft-job.workspace  = true
 camcraft-sim.workspace  = true
+camcraft-strategy.workspace = true
 camcraft-toolpath.workspace = true
 glam.workspace          = true
 rayon.workspace         = true
@@ -19,9 +20,7 @@ thiserror.workspace     = true
 camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
-# To read the parts of fixtures/: it depends on none of the crates it tests.
-camcraft-import.workspace = true
-# The job, the paths and the slower drops the tests share.
+# The job, the tools and the paths the tests share.
 camcraft-job = { workspace = true, features = ["testing"] }
 camcraft-toolpath = { workspace = true, features = ["testing"] }
 toml.workspace = true

@@ -168,7 +168,7 @@ pub(crate) fn take_nearest<T>(items: &mut Vec<T>, distance: impl Fn(&T) -> f64) 
 /// `items`, each at `at`, in the order cut: the first, then always the nearest
 /// to the last not yet cut. Ties go to the earlier, so the order depends on
 /// nothing but the items.
-pub(crate) fn nearest_first<T>(mut items: Vec<T>, at: impl Fn(&T) -> DVec2) -> Vec<T> {
+pub fn nearest_first<T>(mut items: Vec<T>, at: impl Fn(&T) -> DVec2) -> Vec<T> {
     let mut out = Vec::with_capacity(items.len());
     let Some(mut last) = items.first().map(&at) else {
         return out;
@@ -183,7 +183,7 @@ pub(crate) fn nearest_first<T>(mut items: Vec<T>, at: impl Fn(&T) -> DVec2) -> V
 /// `items` in nearest-next order: from `from`, always the one starting nearest
 /// where the last ended, seen from above, `ends` giving where each starts and
 /// ends; ties to the earlier.
-pub(crate) fn nearest_next<T>(
+pub fn nearest_next<T>(
     mut items: Vec<T>,
     from: DVec2,
     ends: impl Fn(&T) -> (DVec2, DVec2),

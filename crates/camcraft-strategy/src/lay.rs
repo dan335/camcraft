@@ -133,13 +133,7 @@ impl LayReport {
 /// the tool; walls are kept, not broken at.
 ///
 /// For the linker, to take a link over the part without reaching into it.
-pub(crate) fn follow(
-    seat: &Seat<'_>,
-    from: DVec2,
-    to: DVec2,
-    tolerance: f64,
-    seed: f64,
-) -> Vec<DVec3> {
+pub fn follow(seat: &Seat<'_>, from: DVec2, to: DVec2, tolerance: f64, seed: f64) -> Vec<DVec3> {
     if from.distance(to) < 1e-9 {
         return seat
             .drop_at(from.x, from.y)

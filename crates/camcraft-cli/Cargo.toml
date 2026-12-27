@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 camcraft-job.workspace     = true
 camcraft-toolpath.workspace = true
-camcraft-core.workspace    = true
+camcraft-engine.workspace  = true
 camcraft-session.workspace = true
 # `picture` reads the material, the part and the paths as the run left them.
 camcraft-geom.workspace    = true

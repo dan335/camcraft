@@ -4,6 +4,15 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**For programs built on camcraft's crates:** `camcraft-core` is four crates.
+`camcraft-job` is what a job file names (`camcraft_core::job` and `say`),
+`camcraft-toolpath` the cutter, the path and its load, `camcraft-strategy` the
+patterns (`camcraft_core::strategy`), and `camcraft-engine` the setups and the
+run. Depend on those you use; nothing keeps the old name. The app, the command
+line and every posted program are as they were.
+
 ## 0.27.0 — 2026-12-26
 
 **Tool numbers belong to the machine.** A tool in the tool library no longer
