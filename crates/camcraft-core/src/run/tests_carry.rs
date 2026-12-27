@@ -11,9 +11,10 @@ use camcraft_sim::stock::{MoveClass, SimMove, Stock};
 use glam::{DVec3, dvec3};
 
 use super::pitch::FINEST_PITCH;
-use super::replay::{Live, Position, Replay};
+use super::replay::{Live, Replay};
 use super::*;
 use crate::job::orientation::{Axis, Orientation};
+use crate::path::position::Position;
 use crate::setup::frame::Frame;
 use crate::setup::prepare;
 use crate::testing::flat;

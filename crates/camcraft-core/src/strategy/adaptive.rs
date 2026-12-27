@@ -79,16 +79,16 @@ use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
+use crate::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
 use crate::job::CutDirection;
 use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::rate::{Found, Rate, RatedPath};
 use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
-use crate::setup::{SAME_FLAT_TOLERANCES, merged_highest};
+use crate::reach::LevelReach;
 use crate::strategy::levels::{
     MATERIAL_THICKNESS, SAME_LEVEL, even_levels, even_slabs, sort_levels, with_fine_levels,
     within_most_levels,
 };
-use crate::strategy::reach::LevelReach;
 use crate::strategy::{StrategyError, check, check_levels};
 
 mod bits;
@@ -574,9 +574,14 @@ impl std::ops::AddAssign for AdaptiveReport {
 /// The heights of the part's flat faces that face up: where flat area
 /// detection adds a level. Found from the triangles alone, each that faces
 /// within half a degree of up a flat at its middle's height; where the model
-/// says what its faces are, [`flat_heights_said`](crate::setup::flat_heights_said).
+/// says what its faces are, [`flat_heights_said`](crate::cutter::flat_heights::flat_heights_said).
 pub fn flat_heights(mesh: &TriMesh, tolerance: f64) -> Vec<f64> {
-    crate::setup::flat_heights_said(mesh, |_| crate::setup::Flatness::Planar, tolerance, true)
+    crate::cutter::flat_heights::flat_heights_said(
+        mesh,
+        |_| crate::cutter::flat_heights::Flatness::Planar,
+        tolerance,
+        true,
+    )
 }
 
 /// Clear material in Z levels, holding the tool's engagement constant.

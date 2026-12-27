@@ -66,10 +66,10 @@ use crate::control::{Watch, share};
 use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::rate::RatedPath;
 use crate::path::toolpath::{Facts, Hand, Lay};
+use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::levels::{MATERIAL_THICKNESS, SAME_LEVEL, slabs};
 use crate::strategy::nesting::{Cuts, Nested, distance, take_nearest};
-use crate::strategy::reach::LevelReach;
 use crate::strategy::{StrategyError, check, check_levels};
 
 /// Offsets bounded: a piece cannot need more rings than its extent divided by the

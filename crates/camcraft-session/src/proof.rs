@@ -35,11 +35,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use camcraft_core::control::Control;
-use camcraft_core::load::score::{CUTS, Scorecard, WORKS};
 use camcraft_core::load::sense::{Sense, seconds_of};
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::StrategyDetail;
 use camcraft_core::strategy::adaptive::AdaptiveReport;
+use camcraft_core::strategy::score::{CUTS, Scorecard, WORKS};
 use camcraft_core::threads::Threads;
 
 use crate::fs::job_dir;
@@ -243,10 +243,10 @@ fn time_of(
 fn arithmetic(
     path: &camcraft_core::path::toolpath::Toolpath,
     met: &camcraft_core::load::Engagement,
-    target: &camcraft_core::load::score::Target,
+    target: &camcraft_core::strategy::score::Target,
     motion: Option<&camcraft_core::job::Motion>,
 ) -> (Arithmetic, Arithmetic) {
-    use camcraft_core::load::score::AS_SET;
+    use camcraft_core::strategy::score::AS_SET;
     let bite = Scorecard::bite_of(target);
     let moves = path.moves();
     let set = |m: &camcraft_core::path::toolpath::Move| {
@@ -706,7 +706,7 @@ fn air_check(
     result: &camcraft_core::run::SetupResult,
     i: usize,
     (met, report): (&camcraft_core::load::Engagement, &AdaptiveReport),
-    target: &camcraft_core::load::score::Target,
+    target: &camcraft_core::strategy::score::Target,
     motion: Option<&camcraft_core::job::Motion>,
 ) -> AirCheck {
     let path = &result.operations[i].path;

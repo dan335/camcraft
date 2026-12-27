@@ -23,10 +23,12 @@ pub mod face;
 pub mod planar;
 pub mod pocket_clearing;
 
-// Holes.
-pub mod drilling;
+// Holes; a plain one is drilled by `crate::path::drilling`.
 pub mod round;
 pub mod thread;
+
+// What a clearing is judged by.
+pub mod score;
 
 // Along what is picked.
 pub mod chamfer;
@@ -36,8 +38,8 @@ pub mod trace;
 
 // What they share: picked curves, writing passes, the fields and ground a
 // finish over the part measures, laying a line on the part, the levels they
-// cut at, nested regions, a pattern dropped onto the part, where the tool may
-// be at a level, slopes, and the surface the tool's tip rides.
+// cut at, nested regions, a pattern dropped onto the part, slopes, and the
+// surface the tool's tip rides.
 pub mod curve;
 pub(crate) mod emit;
 mod field;
@@ -46,7 +48,6 @@ pub mod lay;
 pub(crate) mod levels;
 pub(crate) mod nesting;
 pub mod projected;
-pub mod reach;
 pub(crate) mod slope;
 mod sparse;
 pub(crate) mod tool_surface;
@@ -56,6 +57,7 @@ use glam::DVec2;
 pub use ground::GroundFaults;
 
 use crate::job::must::is_positive;
+use crate::path::drilling::DrillError;
 use crate::path::toolpath::ToolpathError;
 
 /// A strategy that could not produce a path.
@@ -142,8 +144,17 @@ impl From<camcraft_geom::contour::RegionError> for StrategyError {
     }
 }
 
-impl From<crate::strategy::reach::ReachError> for StrategyError {
-    fn from(e: crate::strategy::reach::ReachError) -> Self {
+impl From<DrillError> for StrategyError {
+    fn from(e: DrillError) -> Self {
+        match e {
+            DrillError::BadParameter { name, value } => StrategyError::BadParameter { name, value },
+            DrillError::Toolpath(e) => StrategyError::Toolpath(e),
+        }
+    }
+}
+
+impl From<crate::reach::ReachError> for StrategyError {
+    fn from(e: crate::reach::ReachError) -> Self {
         StrategyError::Region(e.to_string())
     }
 }
@@ -155,18 +166,6 @@ impl From<crate::strategy::reach::ReachError> for StrategyError {
 /// edge's chords fall either side of it.
 pub(crate) fn with_edge(area: &Region, tolerance: f64) -> Region {
     area.offset(tolerance, 0.1 * tolerance)
-}
-
-/// Whether `a` and `b` overlap, or touch, where both are some: the bounds,
-/// least and most corner, of two regions ([`Region::bounds`]), a quick test
-/// before an exact one.
-pub(crate) fn overlapping(a: Option<(DVec2, DVec2)>, b: Option<(DVec2, DVec2)>) -> bool {
-    match (a, b) {
-        (Some((alo, ahi)), Some((blo, bhi))) => {
-            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
-        }
-        _ => false,
-    }
 }
 
 /// `value`, for the parameter called `name`, if it is usable: finite and greater

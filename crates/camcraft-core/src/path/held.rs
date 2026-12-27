@@ -801,7 +801,7 @@ mod tests {
     use super::*;
     use crate::cutter::assembly::Assembly;
     use crate::job::{Holder, HolderSegment, ToolSpec};
-    use crate::strategy::drilling::hole_facts;
+    use crate::path::drilling::hole_facts;
     use camcraft_geom::synthetic;
     use glam::dvec3;
 

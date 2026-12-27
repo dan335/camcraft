@@ -24,7 +24,7 @@
 //! - **Grids are only for stock.** Height fields represent material: the
 //!   simulation, rest machining, clearance. Every point a toolpath follows, and
 //!   every boundary it is offset from, comes from the model's geometry — exact
-//!   drop-cutter queries, or shadows of the mesh ([`strategy::reach`]). A stock grid may
+//!   drop-cutter queries, or shadows of the mesh ([`reach`]). A stock grid may
 //!   decide *whether* a path cuts somewhere, never *where* it runs. Nothing
 //!   smooths a path to hide a grid.
 //! - The effective tool profile derives from `(tool, radial_stock, axial_stock)`.
@@ -43,6 +43,7 @@ pub mod job;
 pub mod keep;
 pub mod load;
 pub mod path;
+pub mod reach;
 pub mod run;
 pub mod say;
 pub mod setup;

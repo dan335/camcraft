@@ -118,7 +118,7 @@ pub fn paused(op: &OperationResult) -> f64 {
     match &op.detail {
         StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).map_or(0.0, |s| {
             #[allow(clippy::cast_precision_loss)]
-            let holes = camcraft_core::strategy::drilling::hole_bottoms(&op.path).len() as f64;
+            let holes = camcraft_core::path::drilling::hole_bottoms(&op.path).len() as f64;
             s * holes
         }),
         _ => 0.0,

@@ -35,9 +35,8 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use glam::DVec3;
 
-use super::chips::Chips;
-use super::engagement::{Engagement, Met, deeper_than};
-use super::skin::Skin;
+use crate::load::skin::Skin;
+use crate::load::{Chips, Engagement, Met, deeper_than};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{Move, MoveRole, Toolpath};
 use crate::strategy::adaptive::AdaptiveReport;
@@ -652,10 +651,10 @@ impl Scorecard {
 
     /// The chip a pass at the load takes at the feed set, over the chip load
     /// it asks of a tooth: its side's largest `f · n` at the target's arc
-    /// ([`side_lead`](super::side_lead)). What the feed from the cut brings a
+    /// ([`side_lead`](crate::load::side_lead)). What the feed from the cut brings a
     /// thinner chip back to, and no further (decision 0070).
     pub fn bite_of(target: &Target) -> f64 {
-        super::side_lead(target.arc)
+        crate::load::side_lead(target.arc)
     }
 
     /// Move `i`'s chips, `m` from `from`, its tool having met what `read`
@@ -760,3 +759,13 @@ impl Scorecard {
         self.left.1 <= 0.0 && self.left.0 <= 0.0
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::float_cmp,
+    clippy::indexing_slicing,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss
+)]
+mod tests;

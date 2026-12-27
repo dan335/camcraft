@@ -29,15 +29,13 @@
 use std::f64::consts::TAU;
 use std::fmt;
 
-use camcraft_core::job::{Coolant, SpindleDirection};
+use camcraft_core::job::{Coolant, LengthUnit, SpindleDirection};
 use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::op::{DrillCycles, Drilled, ProgramSpec, Source, drilled};
 use crate::profile::{Profile, ProgramUnits, ToolChangeStyle};
-use camcraft_core::strategy::drilling::hole_bottoms;
-
-use camcraft_geom::MM_PER_INCH;
+use camcraft_core::path::drilling::hole_bottoms;
 
 // How far straight moves may stray from a short arc they are written for,
 // beyond rounding: an arc shorter than 0.25 mm across is written that way, as
@@ -450,7 +448,7 @@ impl Reader {
     /// Millimetres in one of the program's units.
     fn scale(&self) -> Result<f64, String> {
         match self.inches {
-            Some(true) => Ok(MM_PER_INCH),
+            Some(true) => Ok(LengthUnit::Inch.millimetres()),
             Some(false) => Ok(1.0),
             None => Err("a length before the units are set (G20 or G21)".into()),
         }
@@ -847,7 +845,10 @@ impl Tolerance {
     fn of(profile: &Profile, units: ProgramUnits) -> Self {
         let (places, scale) = match units {
             ProgramUnits::Mm => (profile.format.axis_decimals, 1.0),
-            ProgramUnits::Inch => (profile.format.inch_axis_decimals, MM_PER_INCH),
+            ProgramUnits::Inch => (
+                profile.format.inch_axis_decimals,
+                LengthUnit::Inch.millimetres(),
+            ),
         };
         let half = |places: u8| 0.5 * 10f64.powi(-i32::from(places)) * scale;
         Self {

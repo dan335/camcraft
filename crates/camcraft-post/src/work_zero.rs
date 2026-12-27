@@ -14,8 +14,7 @@
 
 use std::fmt::Write as _;
 
-use camcraft_core::job::{Along, BoxOf, Origin, Snap};
-use camcraft_geom::MM_PER_INCH;
+use camcraft_core::job::{Along, BoxOf, LengthUnit, Origin, Snap};
 use glam::DVec3;
 
 /// What a program says of its work zero: where the setup puts it, and the
@@ -409,7 +408,7 @@ fn height(z: Along) -> &'static str {
 /// trailing zeros: `1.5`, `-2`, `0`.
 fn amount(mm: f64, inches: bool) -> String {
     let (value, places) = if inches {
-        (mm / MM_PER_INCH, 4)
+        (mm / LengthUnit::Inch.millimetres(), 4)
     } else {
         (mm, 3)
     };

@@ -39,11 +39,11 @@ use glam::{DVec3, dvec3};
 use crate::cutter::allowance::{Allowance, EffectiveTool, Grown};
 use crate::cutter::contact::{APART, Holder, Resting};
 use crate::cutter::dropcutter::DropCutter;
+use crate::cutter::flat_heights::{Flatness, flat_heights_said, merged_highest};
 use crate::cutter::placed::Placed;
 use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key};
-use crate::setup::{Flatness, flat_heights_said, merged_highest};
-use crate::strategy::reach::{LevelReach, ReachError, RestOfTool};
+use crate::reach::{LevelReach, ReachError, RestOfTool};
 
 /// The part as an operation's tool meets it: what the tool comes to rest on,
 /// dropped anywhere, and what keeps it off at a level.

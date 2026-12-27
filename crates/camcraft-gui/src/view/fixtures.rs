@@ -14,8 +14,8 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
+use camcraft_core::fixtures::PlacedFixture;
 use camcraft_core::job::{FixtureDef, FixtureShape};
-use camcraft_core::setup::PlacedFixture;
 use glam::{DVec2, DVec3};
 
 /// How many sides a cylinder's outline is drawn with, about its middle.

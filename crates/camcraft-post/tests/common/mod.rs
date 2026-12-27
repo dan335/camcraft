@@ -4,10 +4,10 @@
 #![allow(dead_code, clippy::unwrap_used)]
 
 use camcraft_core::job::{Coolant, SpindleDirection};
+use camcraft_core::path::drilling::{DrillParams, Hole, drill, hole_facts};
 use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::toolpath::Arc;
 use camcraft_core::path::toolpath::{Entry, Linked, MoveRole, Toolpath};
-use camcraft_core::strategy::drilling::{DrillParams, Hole, drill, hole_facts};
 use camcraft_post::op::{DrillCycles, ProgramSpec};
 use camcraft_post::profile::ProgramUnits;
 use glam::{DVec3, dvec2, dvec3};

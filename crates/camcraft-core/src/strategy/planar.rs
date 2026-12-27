@@ -44,9 +44,10 @@ use crate::job::{Own, Picks, ProfileSide, Resolved};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use crate::path::walls::{Wall, WallCount, WallGrain};
+use crate::reach::overlapping;
 use crate::strategy::levels::even_levels;
 use crate::strategy::nesting::{distance, nearest, take_nearest};
-use crate::strategy::{StrategyError, at_least_zero, check, innermost, overlapping};
+use crate::strategy::{StrategyError, at_least_zero, check, innermost};
 
 /// One connected piece of where the tool's centre goes, and the levels it is cut
 /// between.

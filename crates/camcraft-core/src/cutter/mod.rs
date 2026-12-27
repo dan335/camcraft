@@ -7,6 +7,7 @@ pub mod assembly;
 pub mod contact;
 pub mod cutting;
 pub mod dropcutter;
+pub mod flat_heights;
 pub mod keep_out;
 pub mod placed;
 pub mod surfaces;

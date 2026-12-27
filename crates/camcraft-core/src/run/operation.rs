@@ -31,7 +31,9 @@ use crate::keep::Key;
 use crate::load::plunges::PlungeWatch;
 use crate::load::{GrainReading, Grains, Reading, Recorder};
 use crate::path::avoid::machined_only;
+use crate::path::chain::Chain;
 use crate::path::corners::{CornerParams, CornerReport, slow_corners};
+use crate::path::drilling::{DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes};
 use crate::path::fit::{FitReport, fit_arcs};
 use crate::path::grain::ways::{Ways, WaysParams, ways};
 use crate::path::grain::{EaseParams, Eased, ease};
@@ -50,16 +52,14 @@ use crate::path::tangent::fit_tangent_arcs;
 use crate::path::toolpath::{FeedKind, Lay, Move, MoveRole, Toolpath};
 use crate::path::trim::within_heights;
 use crate::path::walls::WallGrain;
-use crate::setup::features::{Chain, FeatureError, Picking, picked_chains};
+use crate::reach::{LevelReach, PieceReach, RestOfTool};
+use crate::setup::features::{FeatureError, Picking, picked_chains};
 use crate::setup::{Bodies, Level, Prepared};
 use crate::strategy::adaptive::rest::Earlier;
 use crate::strategy::adaptive::{
     AdaptiveParams, AdaptiveReport, Shallow, adaptive_clear, adaptive_rough, peak_heights,
 };
 use crate::strategy::curve::Curve as Picked;
-use crate::strategy::drilling::{
-    DrillFeeds, DrillParams, DrillReport, Hole, drill, drill_hole, holes,
-};
 use crate::strategy::face::{FaceParams, Held, LevelsAsked, Padding, face, faced_area};
 use crate::strategy::flat::{FlatParams, flat_finish};
 use crate::strategy::grain_finish::{GrainFinishParams, Refused, grain_finish};
@@ -78,7 +78,6 @@ use crate::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use crate::strategy::project::picked_lines;
 use crate::strategy::projected::{Curve, ProjectParams, ProjectReport, project};
 use crate::strategy::ramp::{RampParams, ramp};
-use crate::strategy::reach::{LevelReach, PieceReach, RestOfTool};
 use crate::strategy::round::{Round, RoundReport};
 use crate::strategy::scallop::{ScallopParams, scallop_finish};
 use crate::strategy::slope::steep_ground;
@@ -265,7 +264,7 @@ pub fn start_shapes(op: &Operation) -> bool {
 }
 
 /// Whether what `shapes` says can change an operation's moves (as
-/// [`machine_shapes`] says of the machine) can change the paths of operation
+/// [`machine_shapes`](crate::job::machine_shapes) says of the machine) can change the paths of operation
 /// `i` of `ops`: it can change that one's moves, or those of one before it,
 /// which leaves the material that one's links are laid over. The operations
 /// before the first it can change are the same however it is.

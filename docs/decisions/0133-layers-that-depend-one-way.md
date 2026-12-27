@@ -33,7 +33,8 @@ without the whole. What should the pieces be, and what keeps them apart?
 
 Today job, toolpath, strategy and engine are modules of `camcraft-core`, and
 ui and view modules of `camcraft-gui`. Each is to become a crate, by moving
-files and no more.
+files and no more. No module of `camcraft-core` or `camcraft-post` uses a
+layer it may not; the app's `ui` and `view` still do.
 
 **The rule for a dependency.** A layer depends on another only for what that
 layer is about. Where all it wants is a constant, a small type or a helper,

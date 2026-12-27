@@ -4,7 +4,7 @@
 //! over it: the union of the projections of every triangle, clipped to `Z > t`.
 //! It is the exact, mesh-derived answer to "where would a shank standing on `t`
 //! hit something?", which is what the cutter-location region at a level is built
-//! from (see `camcraft_core::strategy::reach`).
+//! from (see `camcraft_core::reach`).
 //!
 //! # Surfaces, not solids
 //!

@@ -5,7 +5,7 @@
 //! cell, which is chosen for the setup's tools and its stock's size. At a
 //! light load the bite is about that cell, and the arc of the side in
 //! material is read no better than the cell allows. So where an adaptive
-//! operation's target asks a finer cell ([`crate::load::score::raster_pitch`]),
+//! operation's target asks a finer cell ([`crate::strategy::score::raster_pitch`]),
 //! its setup's material is made again at that cell over the ground the
 //! operation's tool covers, the operations before it cut into it as they
 //! were, and its own path cut into it with the same reading the run makes,

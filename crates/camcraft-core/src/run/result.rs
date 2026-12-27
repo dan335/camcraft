@@ -17,12 +17,12 @@ use crate::job::{Coolant, HeightContext, Job, Resolved, Setup, SpindleDirection}
 use crate::keep::{Keep, Key};
 use crate::load::Engagement;
 use crate::load::plunges::Plunges;
+use crate::path::drilling::DrillReport;
 use crate::path::linker::LinkReport;
 use crate::path::toolpath::Toolpath;
 use crate::setup::Placed;
 use crate::strategy::adaptive::AdaptiveReport;
 use crate::strategy::chamfer::ChamferReport;
-use crate::strategy::drilling::DrillReport;
 use crate::strategy::engrave::EngraveReport;
 use crate::strategy::flat::FlatReport;
 use crate::strategy::grain_finish::GrainFinishReport;

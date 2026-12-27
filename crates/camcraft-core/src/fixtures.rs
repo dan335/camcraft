@@ -50,6 +50,10 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
+mod placed;
+
+pub use placed::PlacedFixture;
+
 use std::sync::Arc;
 
 use camcraft_geom::bvh::MeshBvh;
@@ -63,8 +67,7 @@ use crate::cutter::keep_out::{KeepOut, Piece};
 use crate::job::tool_shape::{Cone, Cutter, Flat, ToolError};
 use crate::path::linker::Clearance;
 use crate::path::toolpath::{FeedKind, Move};
-use crate::setup::PlacedFixture;
-use crate::strategy::reach::{PieceReach, ReachError};
+use crate::reach::{PieceReach, ReachError};
 
 /// A setup's fixtures, as moves are asked to keep clear of them: none where
 /// it has none.

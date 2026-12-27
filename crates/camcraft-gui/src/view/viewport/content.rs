@@ -2,7 +2,7 @@
 //! material and how much of it changed, outlines, height planes, and what is
 //! picked; and where the pointer is over the view, as the picker needs it.
 
-use camcraft_core::setup::PlacedFixture;
+use camcraft_core::fixtures::PlacedFixture;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::CellRect;
 use eframe::egui;

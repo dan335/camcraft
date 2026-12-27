@@ -43,13 +43,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use camcraft_geom::contour::{Region, RegionError};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::shadow::{Shadow, Shadows};
+use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::cutter::allowance::EffectiveTool;
 use crate::job::must::is_positive;
 use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key, Writer};
-use crate::strategy::overlapping;
 
 /// A band limit so that a pathological tool cannot allocate without bound.
 const MAX_BANDS: usize = 4096;
@@ -891,6 +891,18 @@ fn bands(profile: &(impl ToolProfile + ?Sized), step: f64) -> Result<Vec<Band>, 
         reach += step;
     }
     Err(ReachError::Profile { step })
+}
+
+/// Whether `a` and `b` overlap, or touch, where both are some: the bounds,
+/// least and most corner, of two regions ([`Region::bounds`]), a quick test
+/// before an exact one.
+pub(crate) fn overlapping(a: Option<(DVec2, DVec2)>, b: Option<(DVec2, DVec2)>) -> bool {
+    match (a, b) {
+        (Some((alo, ahi)), Some((blo, bhi))) => {
+            alo.x <= bhi.x && blo.x <= ahi.x && alo.y <= bhi.y && blo.y <= ahi.y
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

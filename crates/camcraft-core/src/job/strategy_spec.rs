@@ -448,7 +448,7 @@ pub enum StrategySpec {
         /// Pecks chosen for each hole by how deep it is in diameters of the
         /// tool: none to three, pecks that back off to break the chip and
         /// stay in the hole to five, and pecks that back out of it past five
-        /// ([`crate::strategy::drilling`]). Off unless set: every hole pecked
+        /// ([`crate::path::drilling`]). Off unless set: every hole pecked
         /// as `peck` says.
         #[serde(default, skip_serializing_if = "is_default")]
         peck_by_depth: bool,

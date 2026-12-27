@@ -20,7 +20,7 @@ pub(crate) mod program;
 pub(crate) mod readout;
 pub(crate) mod transport;
 
-use camcraft_core::run::replay::Position;
+use camcraft_core::path::position::Position;
 use camcraft_geom::mesh::Aabb;
 use camcraft_session::checks::{Finding, Level};
 use eframe::egui;

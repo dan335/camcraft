@@ -26,12 +26,12 @@ pub mod raster;
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests;
 
+use camcraft_core::fixtures::PlacedFixture;
 use camcraft_core::load::{Band, GrainFigures, GrainReading, Meeting, Travel};
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::path::walls::WallCount;
-use camcraft_core::setup::PlacedFixture;
 use camcraft_core::setup::pins::Pinning;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, Openings, PartSurface, Stock, classify, leftover_shade};

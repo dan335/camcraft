@@ -429,7 +429,7 @@ fn patterns_on_a_dome_match_the_part() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_contoured_dome_matches_the_part() {
-    use camcraft_core::strategy::reach::LevelReach;
+    use camcraft_core::reach::LevelReach;
     use camcraft_core::strategy::waterline::{WaterlineParams, waterline};
 
     let sphere_r = 12.0;
@@ -462,9 +462,9 @@ fn a_contoured_dome_matches_the_part() {
 /// nothing else.
 #[test]
 fn flats_are_cut_to_the_part() {
+    use camcraft_core::reach::LevelReach;
     use camcraft_core::strategy::adaptive::flat_heights;
     use camcraft_core::strategy::flat::{FlatParams, flat_finish};
-    use camcraft_core::strategy::reach::LevelReach;
     use camcraft_geom::mesh::TriMesh;
 
     let plate = synthetic::cuboid(dvec3(-12.0, -12.0, 0.0), dvec3(12.0, 12.0, 2.0));

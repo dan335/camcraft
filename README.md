@@ -118,7 +118,7 @@ camcraft-geom     BVH, height maps, contours, shadows, topology     (leaf)
 camcraft-import   STL and STEP to meshes, checked against the file -> geom, step-check
 camcraft-sim      stock removal: stock updater + gouge oracle      -> geom
 camcraft-core     tools, jobs, strategies, toolpaths, linking, run -> geom, sim
-camcraft-post     Op IR, TOML-driven dialect renderers             -> core, geom
+camcraft-post     Op IR, TOML-driven dialect renderers             -> core
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
 camcraft-cli      post, job, compare, picture: the command line     -> session, core, sim, geom
 camcraft-gui      desktop app (egui, wgpu)                         -> session

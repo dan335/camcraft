@@ -43,10 +43,10 @@ use rayon::prelude::*;
 use crate::control::{Watch, share};
 use crate::job::PassOrder;
 use crate::path::rate::RatedPath;
+use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
 use crate::strategy::nesting::Nested;
 use crate::strategy::pocket_clearing::{Concentric, Cut, at_level};
-use crate::strategy::reach::LevelReach;
 use crate::strategy::{StrategyError, check};
 
 /// How to lay out the passes.

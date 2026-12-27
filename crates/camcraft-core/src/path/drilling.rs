@@ -3,8 +3,7 @@
 //! A hole is picked by its rim, the round edge where it meets the top of the part.
 //! Pick its bottom rim as well and it is drilled to there; otherwise it is drilled
 //! to the bottom its caller gives for the rim: the hole's own, where its wall ends,
-//! or the operation's bottom height
-//! where that is set. Each hole is a pass of its own: a link to just
+//! or the operation's bottom height where that is set. Each hole is a pass of its own: a link to just
 //! above it, plunges down (in pecks, when asked, backing out to clear chips between
 //! them), and a retract. So the linker, simulator and checks treat a drilled hole
 //! as they treat anything else, and a post that knows canned cycles can write each
@@ -21,10 +20,10 @@
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::job::drill::PECK_DIAMETERS;
+use crate::job::must::is_positive;
+use crate::path::chain::Chain;
 use crate::path::rate::{Rate, RatedPath};
-use crate::path::toolpath::{Facts, FeedKind, Lay, MoveRole, Toolpath};
-use crate::setup::features::Chain;
-use crate::strategy::{StrategyError, check};
+use crate::path::toolpath::{Facts, FeedKind, Lay, MoveRole, Toolpath, ToolpathError};
 
 /// How far above a hole's top a drill starts feeding, and backs out to between
 /// pecks: the R plane of a canned cycle.
@@ -149,7 +148,7 @@ pub enum Back {
 impl DrillParams {
     /// Whether every figure it gives is usable: finite and more than
     /// nothing.
-    fn check(&self) -> Result<(), StrategyError> {
+    fn check(&self) -> Result<(), DrillError> {
         if let Some(p) = self.peck {
             check("peck", p)?;
         }
@@ -174,6 +173,29 @@ impl DrillParams {
             Pecks::Out(step, Back::Rapid)
         }
     }
+}
+
+/// Why holes could not be drilled.
+#[derive(Debug, PartialEq, thiserror::Error)]
+pub enum DrillError {
+    /// A figure asked was outside its usable range.
+    #[error("{name} must be finite and greater than zero, got {value}")]
+    BadParameter {
+        /// Which.
+        name: &'static str,
+        /// What it was.
+        value: f64,
+    },
+    /// A move could not be added.
+    #[error(transparent)]
+    Toolpath(#[from] ToolpathError),
+}
+
+/// `value`, for the figure called `name`, if it is usable.
+fn check(name: &'static str, value: f64) -> Result<(), DrillError> {
+    is_positive(value)
+        .then_some(())
+        .ok_or(DrillError::BadParameter { name, value })
 }
 
 /// Why picked edges are not holes.
@@ -370,7 +392,7 @@ pub fn hole_bottoms(path: &Toolpath) -> Vec<usize> {
 
 /// A plunge down each hole, in order, each a pass the linker joins, told
 /// which hole it is ([`hole_facts`]).
-pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<RatedPath, StrategyError> {
+pub fn drill(holes: &[Hole], params: &DrillParams) -> Result<RatedPath, DrillError> {
     params.check()?;
     let mut path = RatedPath::new();
     for (i, h) in holes.iter().enumerate() {
@@ -388,7 +410,7 @@ pub fn drill_hole<F: FeedKind>(
     h: &Hole,
     pecks: Pecks,
     feeds: DrillFeeds<F>,
-) -> Result<(), StrategyError> {
+) -> Result<(), DrillError> {
     let (x, y) = (h.at.x, h.at.y);
     let r = h.retract();
     let (step, back) = match pecks {
@@ -447,9 +469,9 @@ const SLIVER: f64 = 1e-9;
 /// takes: a whole peck each but the last, which goes to the bottom, a
 /// remainder under [`SLIVER`] folded into the peck before it. No more than
 /// [`MOST_PECKS`].
-fn pecks_down(depth: f64, peck: f64) -> Result<u32, StrategyError> {
+fn pecks_down(depth: f64, peck: f64) -> Result<u32, DrillError> {
     check("peck", peck)?;
-    let refused = StrategyError::BadParameter {
+    let refused = DrillError::BadParameter {
         name: "peck",
         value: peck,
     };

@@ -29,7 +29,7 @@ fn descends(m: &Move) -> bool {
 }
 
 /// Whether a pass is a hole a drilling drills
-/// ([`camcraft_core::strategy::drilling::hole_facts`]).
+/// ([`camcraft_core::path::drilling::hole_facts`]).
 fn is_hole(span: &PassSpan) -> bool {
     span.facts.target.is_some() && span.facts.lay == Some(Lay::Other)
 }

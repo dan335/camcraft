@@ -15,10 +15,10 @@ use glam::DVec3;
 use rayon::prelude::*;
 
 use super::Start;
-use crate::setup::{SAME_FLAT_TOLERANCES, merged_highest};
+use crate::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
+use crate::reach::LevelReach;
 use crate::strategy::StrategyError;
 use crate::strategy::levels::{MATERIAL_THICKNESS, SAME_LEVEL, sort_levels};
-use crate::strategy::reach::LevelReach;
 
 /// The most levels shallow areas may add to a run, so a tiny minimum against a
 /// tall part cannot run away: more is refused, not cut short.

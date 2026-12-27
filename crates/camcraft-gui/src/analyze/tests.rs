@@ -1072,10 +1072,9 @@ fn sense_of_a_job() {
 #[test]
 fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
     use camcraft_core::cutter::assembly::Assembly;
-    use camcraft_core::fixtures::Fixtures;
+    use camcraft_core::fixtures::{Fixtures, PlacedFixture};
     use camcraft_core::job::{ToolKind, ToolSpec};
     use camcraft_core::load::sense::Asked;
-    use camcraft_core::setup::PlacedFixture;
     use camcraft_geom::synthetic::cuboid;
 
     let mut s = Stock::block(dvec2(-40.0, -20.0), dvec2(40.0, 20.0), 0.0, -20.0, 0.1).unwrap();

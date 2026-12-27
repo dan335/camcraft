@@ -36,6 +36,7 @@ module camcraft_core::fixtures    toolpath
 module camcraft_core::keep        toolpath
 module camcraft_core::load        toolpath
 module camcraft_core::path        toolpath
+module camcraft_core::reach       toolpath
 module camcraft_core::testing     toolpath
 module camcraft_core::threads     toolpath
 
@@ -53,36 +54,6 @@ module camcraft_gui::ui           ui
 module camcraft_gui::view         view
 module camcraft_cli               cli
 
-# To be cleared in camcraft-core and camcraft-post.
-allow camcraft_core::cutter::surfaces camcraft_core::setup::Flatness
-allow camcraft_core::cutter::surfaces camcraft_core::setup::flat_heights_said
-allow camcraft_core::cutter::surfaces camcraft_core::setup::merged_highest
-allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::LevelReach
-allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::ReachError
-allow camcraft_core::cutter::surfaces camcraft_core::strategy::reach::RestOfTool
-allow camcraft_core::fixtures camcraft_core::setup::PlacedFixture
-allow camcraft_core::fixtures camcraft_core::strategy::reach::PieceReach
-allow camcraft_core::fixtures camcraft_core::strategy::reach::ReachError
-allow camcraft_core::load::score camcraft_core::strategy::adaptive::AdaptiveReport
-allow camcraft_core::strategy::adaptive camcraft_core::setup::Flatness::Planar
-allow camcraft_core::strategy::adaptive camcraft_core::setup::SAME_FLAT_TOLERANCES
-allow camcraft_core::strategy::adaptive camcraft_core::setup::flat_heights_said
-allow camcraft_core::strategy::adaptive camcraft_core::setup::merged_highest
-allow camcraft_core::strategy::adaptive::levels camcraft_core::setup::SAME_FLAT_TOLERANCES
-allow camcraft_core::strategy::adaptive::levels camcraft_core::setup::merged_highest
-allow camcraft_core::strategy::drilling camcraft_core::setup::features::Chain
-allow camcraft_post::op camcraft_core::strategy::drilling::Back
-allow camcraft_post::op camcraft_core::strategy::drilling::DrillFeeds
-allow camcraft_post::op camcraft_core::strategy::drilling::Hole
-allow camcraft_post::op camcraft_core::strategy::drilling::Pecks
-allow camcraft_post::op camcraft_core::strategy::drilling::RETRACT_GAP
-allow camcraft_post::op camcraft_core::strategy::drilling::drill_hole
-allow camcraft_post::op camcraft_core::strategy::drilling::hole_bottoms
-allow camcraft_post::profile camcraft_geom::MM_PER_INCH
-allow camcraft_post::readback camcraft_core::strategy::drilling::hole_bottoms
-allow camcraft_post::readback camcraft_geom::MM_PER_INCH
-allow camcraft_post::work_zero camcraft_geom::MM_PER_INCH
-
 # To be cleared in the app.
 allow camcraft_gui::ui::form camcraft_gui::help::Help
 allow camcraft_gui::ui::form camcraft_gui::help::Topic
@@ -94,14 +65,10 @@ allow camcraft_gui::ui::themes camcraft_session::shared::THEMES
 allow camcraft_gui::ui::widgets camcraft_gui::help
 allow camcraft_gui::ui::widgets camcraft_gui::help::Help
 allow camcraft_gui::ui::widgets camcraft_gui::help::Topic
-allow camcraft_gui::view::fixtures camcraft_core::setup::PlacedFixture
 allow camcraft_gui::view::scene camcraft_core::run::OperationResult
 allow camcraft_gui::view::scene camcraft_core::run::PLUNGE_RATIO
 allow camcraft_gui::view::scene camcraft_core::run::SetupResult
 allow camcraft_gui::view::scene camcraft_core::run::StrategyDetail
-allow camcraft_gui::view::scene camcraft_core::run::replay::Position
-allow camcraft_gui::view::scene camcraft_core::setup::PlacedFixture
-allow camcraft_gui::view::scene camcraft_core::strategy::drilling::hole_bottoms
 allow camcraft_gui::view::scene camcraft_gui::tools::drawing::tip_profile
 allow camcraft_gui::view::scene camcraft_session::chips::Stock::of
 allow camcraft_gui::view::scene camcraft_session::chips::grain_of
@@ -111,7 +78,6 @@ allow camcraft_gui::view::scene camcraft_session::sense::asked
 allow camcraft_gui::view::scene camcraft_session::sense::held_over
 allow camcraft_gui::view::scene camcraft_session::timing::motion_of
 allow camcraft_gui::view::viewport camcraft_gui::stock::stock_ao
-allow camcraft_gui::view::viewport::content camcraft_core::setup::PlacedFixture
 allow camcraft_gui::view::viewport::content camcraft_gui::stock::stock_view::ColorMode
 allow camcraft_gui::view::viewport::content camcraft_gui::stock::stock_view::StockImage
 allow camcraft_gui::view::viewport::stock_gpu camcraft_gui::stock::beneath::BeneathImage

@@ -53,6 +53,7 @@ use crate::job::{
     Boundary, Containment, FeatureRef, MachiningBoundary, Operation, Outline, Picks, PointRef,
     Selection, Snap, Surfaces,
 };
+use crate::path::chain::Chain;
 use crate::setup::{Bodies, Prepared, Seat};
 
 /// How a pick was found.
@@ -348,24 +349,6 @@ pub fn find_point(body: &Body, pick: &PointRef, tol: f64) -> Result<(DVec3, Foun
             (p, found)
         })
         .ok_or_else(|| gone(&pick.model, "point", pick.at))
-}
-
-/// A picked edge, found, in the setup's frame, on one copy of its model.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Chain {
-    /// The model it is on.
-    pub model: String,
-    /// Which copy of the model, by its place among its copies in the setup
-    /// ([`Prepared::seats`]).
-    pub copy: usize,
-    /// Its number there.
-    pub edge: u32,
-    /// Its points, in order, in the setup's frame.
-    pub points: Vec<DVec3>,
-    /// Whether it closes on itself.
-    pub closed: bool,
-    /// The vertices it ends at, in its model's topology; `None` when closed.
-    pub ends: Option<[u32; 2]>,
 }
 
 /// A picked face, found, in the setup's frame, on one copy of its model.

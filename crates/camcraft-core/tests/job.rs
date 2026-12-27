@@ -16,10 +16,10 @@ use camcraft_core::path::linker::{ClearanceField, LinkParams, NoPart, Unchanging
 use camcraft_core::path::ordering::order_passes;
 use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::simadapt::sim_moves;
+use camcraft_core::reach::LevelReach;
 use camcraft_core::strategy::lay::LayParams;
 use camcraft_core::strategy::parallel::{ParallelParams, parallel_finish};
 use camcraft_core::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
-use camcraft_core::strategy::reach::LevelReach;
 use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;
 use camcraft_sim::stock::{PartSurface, Stock};

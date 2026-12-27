@@ -60,8 +60,8 @@ use crate::job::{ContourOrder, CutDirection};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole};
 use crate::path::walls::{Wall, WallGrain};
+use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
-use crate::strategy::reach::LevelReach;
 use crate::strategy::waterline::{Found, PULL_TO, Puller, WaterlineParams, passes_at_levels};
 use crate::strategy::{StrategyError, check, slope};
 

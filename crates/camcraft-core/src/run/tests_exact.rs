@@ -13,11 +13,11 @@ use glam::{DVec3, dvec3};
 
 use super::operation::{edge_curve, hole_bottom};
 use crate::job::stand::Stand;
+use crate::path::chain::Chain;
+use crate::path::drilling::holes;
 use crate::setup::Seat;
-use crate::setup::features::Chain;
 use crate::setup::frame::Frame;
 use crate::strategy::curve::Piece;
-use crate::strategy::drilling::holes;
 
 /// The plate's half width, thickness and hole radius.
 const HALF: f64 = 20.0;

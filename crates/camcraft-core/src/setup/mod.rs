@@ -66,6 +66,8 @@ use glam::{DVec2, DVec3};
 
 use crate::arrange::Arrangement;
 use crate::cutter::dropcutter::DropCutter;
+use crate::cutter::flat_heights::{Flatness, flat_heights_said};
+use crate::fixtures::PlacedFixture;
 use crate::job::orientation::{BadOrientation, Orientation};
 use crate::job::stand::{Stand, WHERE_IT_IS};
 use crate::job::{
@@ -74,10 +76,8 @@ use crate::job::{
 };
 use crate::load::Grains;
 use crate::run::StartKey;
-pub use faces::{Flatness, PartFace, PartFaces, flat_heights_said};
-pub(crate) use faces::{SAME_FLAT_TOLERANCES, merged_highest};
+pub use faces::{PartFace, PartFaces};
 use features::FeatureError;
-pub use fixtures::PlacedFixture;
 use frame::Frame;
 use memo::Memo;
 

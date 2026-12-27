@@ -6,16 +6,16 @@ use camcraft_sim::stock::StockError;
 use crate::cutter::allowance::AllowanceError;
 use crate::job::JobError;
 use crate::job::tool_shape::ToolError;
+use crate::path::drilling::{DrillError, HoleError};
 use crate::path::linker::LinkError;
 use crate::path::toolpath::ToolpathError;
+use crate::reach::ReachError;
 use crate::setup::PrepareError;
 use crate::setup::features::FeatureError;
 use crate::strategy::StrategyError;
 use crate::strategy::chamfer::ChamferError;
-use crate::strategy::drilling::HoleError;
 use crate::strategy::engrave::EngraveError;
 use crate::strategy::morph_curves::MorphError;
-use crate::strategy::reach::ReachError;
 use crate::strategy::round::RoundError;
 use crate::strategy::slot::SlotError;
 use crate::strategy::thread::ThreadError;
@@ -242,6 +242,12 @@ pub(crate) trait OperationError {
 impl OperationError for StrategyError {
     fn named(self, op: String) -> RunError {
         RunError::Strategy { op, source: self }
+    }
+}
+
+impl OperationError for DrillError {
+    fn named(self, op: String) -> RunError {
+        StrategyError::from(self).named(op)
     }
 }
 

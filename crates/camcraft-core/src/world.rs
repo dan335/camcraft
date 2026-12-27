@@ -37,10 +37,10 @@ use crate::cutter::surfaces::{Group, Groups, PartSurfaces, Seat};
 use crate::job::tool_shape::ToolError;
 use crate::job::{Job, SurfaceAction, Surfaces};
 use crate::keep::{Keep, Key, Writer};
+use crate::reach::{LevelReach, ReachError, RestOfTool};
 use crate::run::{RunError, in_op};
 use crate::setup::features::group_faces;
 use crate::setup::{Bodies, Prepared};
-use crate::strategy::reach::{LevelReach, ReachError, RestOfTool};
 
 /// A setup as laid out, asked what its operations read of the part (see the
 /// module).

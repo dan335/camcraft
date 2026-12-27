@@ -17,6 +17,7 @@
 //! uses. Comparing unrounded values while emitting rounded ones lets a move be
 //! suppressed as "unchanged" when the machine would have seen a different number.
 
+use camcraft_core::job::LengthUnit;
 use serde::Deserialize;
 
 /// How a tool change is expressed.
@@ -244,8 +245,6 @@ pub enum ProfileError {
     },
 }
 
-use camcraft_geom::MM_PER_INCH;
-
 /// The profiles compiled in, by name: each a file of its own in `profiles/`.
 const BUILTIN: &[(&str, &str)] = &[
     ("masso", include_str!("../profiles/masso.toml")),
@@ -372,7 +371,10 @@ impl Profile {
     /// Format a length in millimetres for an axis word, in inches if `inches`.
     pub fn length(&self, mm: f64, inches: bool) -> String {
         if inches {
-            self.number(mm / MM_PER_INCH, self.format.inch_axis_decimals)
+            self.number(
+                mm / LengthUnit::Inch.millimetres(),
+                self.format.inch_axis_decimals,
+            )
         } else {
             self.axis(mm)
         }
@@ -381,7 +383,7 @@ impl Profile {
     /// Format a feed in mm/min for a feed word, in in/min if `inches`.
     pub fn feed_in(&self, mm_per_min: f64, inches: bool) -> String {
         self.feed(if inches {
-            mm_per_min / MM_PER_INCH
+            mm_per_min / LengthUnit::Inch.millimetres()
         } else {
             mm_per_min
         })

@@ -417,7 +417,8 @@ fn removing_or_renaming_the_top_is_followed() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_bottom_plays_back_from_what_the_top_left() {
-    use camcraft_core::run::replay::{Live, Position, ReplaySource};
+    use camcraft_core::path::position::Position;
+    use camcraft_core::run::replay::{Live, ReplaySource};
     use std::time::{Duration, Instant};
 
     use crate::stock::live::{Goal, LiveStock};

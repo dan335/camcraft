@@ -10,13 +10,12 @@ use camcraft_geom::mesh::TriMesh;
 use camcraft_sim::stock::{CellRect, Stock};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
-use super::score::{
-    BITE_CELLS, CUTS, Cut, Inputs, Scorecard, Target, WORKS, Work, raster_pitch, width,
-};
-use super::skin::{self, Skin};
 use super::*;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::job::tool_shape::{Cutter, Flat};
+use crate::load::skin;
+use crate::load::skin::Skin;
+use crate::load::*;
 use crate::path::simadapt::sim_moves;
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::strategy::adaptive::AdaptiveReport;
@@ -396,7 +395,7 @@ fn the_raster_holds_the_arc_to_its_share() {
             arc.to_degrees(),
             100.0 * (got.arc - arc) / arc
         );
-        assert!(off <= score::ARC_SHARE, "{share}: {off}");
+        assert!(off <= ARC_SHARE, "{share}: {off}");
         assert!(within(width(R, arc), load, 1e-12));
     }
     assert!(within(width(R, FRAC_PI_2), R, 1e-12));
@@ -871,7 +870,7 @@ fn a_sliver_fed_from_the_cut_reads_its_bite_as_the_raster_resolves_it() {
         feed / FEED
     );
     let (coarse, fine) = (got[0].1, got[3].1);
-    assert!(coarse > score::AS_SET[2], "{got:?}");
+    assert!(coarse > AS_SET[2], "{got:?}");
     assert!((fine - 1.0).abs() < (coarse - 1.0).abs(), "{got:?}");
-    assert!(fine < score::AS_SET[2], "{got:?}");
+    assert!(fine < AS_SET[2], "{got:?}");
 }

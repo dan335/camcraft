@@ -26,9 +26,8 @@
 //! moves go straight down into material is read as it cuts ([`plunges`]).
 //! Nothing here changes a path or a feed: it gives risk flags, not
 //! predictions. What the tool met also says whether the
-//! path makes sense, measure by measure ([`sense`]); and an adaptive
-//! clearing path is measured against what it is for ([`score`], with the
-//! stock it leaves on the part square to its surface, [`skin`]).
+//! path makes sense, measure by measure ([`sense`]), and the stock left on
+//! the part is measured square to its surface ([`skin`]).
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-the-chip-a-tooth-takes.md
 
@@ -37,7 +36,6 @@ mod engagement;
 mod grain;
 pub mod plunges;
 pub mod power;
-pub mod score;
 pub mod sense;
 pub mod skin;
 
@@ -61,12 +59,3 @@ pub use grain::{
     clippy::cast_possible_truncation
 )]
 mod tests;
-#[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::float_cmp,
-    clippy::indexing_slicing,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss
-)]
-mod tests_score;

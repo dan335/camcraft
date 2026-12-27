@@ -17,20 +17,19 @@
 mod cut;
 
 use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::fixtures::{Fixtures, Held};
+use camcraft_core::fixtures::{Fixtures, Held, PlacedFixture};
 use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
+use camcraft_core::path::drilling::hole_bottoms;
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::motion::{Planned, Reached, plan};
+use camcraft_core::path::position::Position;
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::path::walls::WallCount;
-use camcraft_core::run::replay::Position;
 use camcraft_core::run::{OperationResult, PLUNGE_RATIO, SetupResult, StrategyDetail};
-use camcraft_core::setup::PlacedFixture;
-use camcraft_core::strategy::drilling::hole_bottoms;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
 use glam::{DVec3, Vec3};

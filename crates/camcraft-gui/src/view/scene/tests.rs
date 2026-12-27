@@ -309,7 +309,7 @@ fn a_drillings_pause_is_spent_at_each_holes_bottom() {
     };
     let (plain, _) = scene_of("");
     let (paused, ran) = scene_of("dwell = 0.5");
-    let bottoms = camcraft_core::strategy::drilling::hole_bottoms(&ran.result.operations[0].path);
+    let bottoms = camcraft_core::path::drilling::hole_bottoms(&ran.result.operations[0].path);
     assert_eq!(bottoms.len(), 2);
     assert_eq!(plain.segments.len(), paused.segments.len());
     let starts = |s: &Scene, i: usize| i.checked_sub(1).map_or(0.0, |j| s.segments[j].ends_at);

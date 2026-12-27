@@ -2328,8 +2328,8 @@ mod tests {
     /// at the first move that comes within its clearance.
     #[test]
     fn fixtures_are_kept_clear_on_every_move() {
+        use camcraft_core::fixtures::PlacedFixture;
         use camcraft_core::path::toolpath::Toolpath;
-        use camcraft_core::setup::PlacedFixture;
         use camcraft_geom::synthetic::cuboid;
         use glam::dvec3;
         let ran = run_small();

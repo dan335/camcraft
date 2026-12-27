@@ -282,8 +282,9 @@ fn a_rate_is_made_a_number_in_one_place() {
     );
     let strategies: Vec<&str> = naming("feed: f64")
         .into_iter()
-        .filter(|name| name.starts_with("strategy/"))
+        .filter(|name| name.starts_with("strategy/") || *name == "path/drilling.rs")
         .collect();
-    // The drilling's report, told its feed once the feeds are written.
-    assert_eq!(strategies, ["strategy/drilling.rs"]);
+    // The drilling's report, told its feed once the feeds are written, and
+    // what the scorecard judges a clearing by once it has run.
+    assert_eq!(strategies, ["path/drilling.rs", "strategy/score.rs"]);
 }
