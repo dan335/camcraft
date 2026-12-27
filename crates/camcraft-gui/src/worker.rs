@@ -36,7 +36,7 @@ use camcraft_toolpath::threads::Threads;
 use eframe::egui;
 
 use crate::document::{ArrangeKey, Given};
-use crate::view::scene::Scene;
+use camcraft_view::scene::Scene;
 
 /// Which open job a piece of work is for.
 pub type DocId = u64;

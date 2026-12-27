@@ -1,5 +1,5 @@
 use super::*;
-use crate::view::scene::{Chipped, Cut, OpChips};
+use camcraft_view::scene::{Chipped, Cut, OpChips};
 use camcraft_job::Material;
 use camcraft_job::chip_window::Window;
 use camcraft_toolpath::load::ByState;
@@ -331,10 +331,10 @@ fn the_move_is_the_one_under_way() {
 
 /// What a 3/8 in tool asks at 8000 rev/min, on a spindle of `spindle_kw`
 /// kW there where given.
-fn op_power(spindle_kw: Option<f64>) -> crate::view::scene::OpPower {
+fn op_power(spindle_kw: Option<f64>) -> camcraft_view::scene::OpPower {
     use camcraft_job::{ToolSpec, torque};
     use camcraft_toolpath::load::power::{Beam, Law};
-    crate::view::scene::OpPower {
+    camcraft_view::scene::OpPower {
         rpm: 8000.0,
         law: Law::of(Some(Material::of(MaterialKind::Steel))).unwrap(),
         beam: Beam::of(&ToolSpec {
@@ -365,7 +365,7 @@ fn a_cut_in_a_metal_says_what_it_asks() {
         shown: 1,
         fraction: 0.5,
     };
-    let metal = |cut: Cut, power: crate::view::scene::Powered| {
+    let metal = |cut: Cut, power: camcraft_view::scene::Powered| {
         let mut s = scene(chips(), true, cut);
         s.material = Some(Material::of(MaterialKind::Steel));
         s.ops[0].power = power;

@@ -12,7 +12,7 @@
 //! hollow its true shape leaves open. It is a drawing: what keeps moves
 //! clear goes by the mesh itself ([decision 0080]).
 //!
-//! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
+//! [decision 0080]: ../../../docs/decisions/0080-fixtures.md
 
 use camcraft_job::{FixtureDef, FixtureShape};
 use camcraft_toolpath::fixtures::PlacedFixture;

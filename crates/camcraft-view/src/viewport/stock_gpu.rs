@@ -752,7 +752,7 @@ mod tests {
     /// A tile's grid, finish and all, is laid out as the stock shader reads it.
     #[test]
     fn a_grid_is_laid_out_as_the_shader_reads_it() {
-        let (offset, span) = crate::view::viewport::gpu::tests::layout(STOCK_SHADER, "Grid");
+        let (offset, span) = crate::viewport::gpu::tests::layout(STOCK_SHADER, "Grid");
         assert_eq!(
             offset("finish"),
             Some(std::mem::offset_of!(GridUniforms, finish))

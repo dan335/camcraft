@@ -5,7 +5,7 @@
 //! Everything moves the one [`Playhead`]. Playing advances it by machining time at
 //! the chosen speed, a frame at a time; the buttons, the timeline and the keys set
 //! it. The paths, the cutter and the material all follow from it, the material on
-//! its own thread (`stock/live.rs`), so nothing here waits for a sweep.
+//! its own thread (`from_run/live.rs`), so nothing here waits for a sweep.
 
 use camcraft_geom::heightmap::narrow;
 use camcraft_session::Ran;
@@ -15,8 +15,8 @@ use eframe::egui;
 use crate::analyze::series::Axis;
 use crate::document::{Document, Look, SetupState, Transport, playing_back};
 use crate::playback::{finding_segment, thousands};
-use crate::view::roles;
-use crate::view::scene::{Playhead, Scene, clock};
+use camcraft_view::roles;
+use camcraft_view::scene::{Playhead, Scene, clock};
 use camcraft_ui::field::choice;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;

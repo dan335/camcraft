@@ -15,7 +15,7 @@ use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
 use crate::test_jobs::run_setup_zero;
-use crate::view::scene::{Contact, Cut, Made, OpSpan, Playhead, Scene, Segment};
+use camcraft_view::scene::{Contact, Cut, Made, OpSpan, Playhead, Scene, Segment};
 use camcraft_ui::measure::Measure;
 
 fn repo(path: &str) -> std::path::PathBuf {
@@ -704,7 +704,7 @@ pub(crate) fn example_with_chips() -> (Job, std::path::PathBuf) {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn no_removal_rate_is_more_than_the_cut_allows() {
-    use crate::view::scene::{RATE_OVER, stretches};
+    use camcraft_view::scene::{RATE_OVER, stretches};
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
     let scene = crate::from_run::scene_of(

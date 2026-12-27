@@ -74,7 +74,7 @@ use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{For, Numbers, Outcome, Over, Picked, ToolPicker};
 use crate::tools::replace::{self, ReplaceTool};
-use crate::view::viewport::{Content, Viewport};
+use camcraft_view::viewport::{Content, Viewport};
 use crate::worker::{DocId, Reply, Request, Task, Worker};
 use camcraft_ui::field::pending;
 use camcraft_ui::measure::Measure;
@@ -1908,7 +1908,7 @@ mod tests {
         use crate::analyze::Kept;
         use crate::analyze::series::Axis;
         use crate::analyze::summary::Summary;
-        use crate::view::scene::Scene;
+        use camcraft_view::scene::Scene;
         let kept = || {
             Kept::new(
                 "1. rough".into(),

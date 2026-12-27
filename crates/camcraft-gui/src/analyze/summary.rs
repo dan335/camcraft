@@ -11,7 +11,7 @@ use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
 use camcraft_toolpath::path::walls::WallCount;
 
 use super::series::Axis;
-use crate::view::scene::{Contact, Scene, Segment};
+use camcraft_view::scene::{Contact, Scene, Segment};
 
 /// How the tool goes down into the material, by kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

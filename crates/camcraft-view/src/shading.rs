@@ -10,13 +10,13 @@
 //! drawn faint whatever the measure. Pure data, so the rules can be tested
 //! without a GPU.
 //!
-//! [decision 0056]: ../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
-//! [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
+//! [decision 0056]: ../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
+//! [decision 0097]: ../../../docs/decisions/0097-cut-by-the-grain.md
 
 use camcraft_job::chip_window::State;
 use camcraft_toolpath::load::{Band, Travel, deeper_than};
 
-use crate::view::scene::{Contact, Scene, Segment};
+use crate::scene::{Contact, Scene, Segment};
 use camcraft_ui::theme;
 
 /// What the toolpaths are coloured by.

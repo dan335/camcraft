@@ -40,8 +40,8 @@ use camcraft_session::Model;
 use eframe::egui::Pos2;
 use glam::DVec3;
 
-use crate::view::camera::Projector;
-use crate::view::camera::Sight;
+use camcraft_view::camera::Projector;
+use camcraft_view::camera::Sight;
 
 /// How near the pointer a point must be to be picked, in points.
 pub const POINT_REACH: f32 = 8.0;

@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::document::with_plate;
-use crate::view::camera::Camera;
+use camcraft_view::camera::Camera;
 
 /// The plate's job with a second setup, `second`, holding its layout too,
 /// with an operation in each.
@@ -150,7 +150,7 @@ fn a_setup_left_is_paused_and_shown_again_where_it_was() {
     let (mut doc, first, second) = two_setups();
     doc.simulate(true);
     let state = doc.setup_state_mut(&first);
-    state.view.at = crate::view::scene::Playhead::at(7);
+    state.view.at = camcraft_view::scene::Playhead::at(7);
     state.view.transport.playing = true;
     for away in [
         Selection::Model("p".into()),
@@ -163,7 +163,7 @@ fn a_setup_left_is_paused_and_shown_again_where_it_was() {
         let view = &doc.setups[&first].view;
         assert!(!view.transport.playing, "{away:?}");
         assert!(doc.simulating(), "{away:?}");
-        assert_eq!(view.at, crate::view::scene::Playhead::at(7), "{away:?}");
+        assert_eq!(view.at, camcraft_view::scene::Playhead::at(7), "{away:?}");
     }
     // Something with no shape selected leaves it playing: it is still shown.
     doc.select(Selection::Setup(first.clone()));

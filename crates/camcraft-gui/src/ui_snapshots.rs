@@ -3037,7 +3037,7 @@ layout = "block"
     shoot(&mut h, "model_turned_before");
     let camera = h.state().camera_for_snapshot();
     let rect = h.state().view_rect_for_snapshot();
-    let looks = |c: crate::view::camera::Camera| (c.eye(), c.basis());
+    let looks = |c: camcraft_view::camera::Camera| (c.eye(), c.basis());
     let doc = h.state_mut().doc_for_snapshot().unwrap();
     let was = doc.drawn_model("sled_base").unwrap().2;
     doc.job.models[0].rotation = [0.0, 0.0, 90.0];
@@ -3623,7 +3623,7 @@ fn rail_jig_chips(dir: &Path) -> PathBuf {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn toolpaths_by_grain() {
-    use crate::view::shading::{ColorBy, MEASURES};
+    use camcraft_view::shading::{ColorBy, MEASURES};
     let mut h = harness();
     let ctx = h.ctx.clone();
     h.state_mut()
@@ -3702,8 +3702,8 @@ fn operation_passes_use_grain() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn cut_analysis() {
-    use crate::view::scene::Contact;
-    use crate::view::shading::ColorBy;
+    use camcraft_view::scene::Contact;
+    use camcraft_view::shading::ColorBy;
     use camcraft_toolpath::path::toolpath::MoveRole;
     let path = rail_jig_chips(&output_dir().join("cut-analysis"));
 
@@ -3718,7 +3718,7 @@ fn cut_analysis() {
         println!("{n}");
     }
     let counts = h.state_mut().shade_counts_for_snapshot().unwrap();
-    for (by, c) in crate::view::shading::MEASURES.iter().zip(counts) {
+    for (by, c) in camcraft_view::shading::MEASURES.iter().zip(counts) {
         println!("{by:?} classes: {c:?}");
     }
     for (op, c) in h.state_mut().op_shades_for_snapshot(ColorBy::Depth) {
@@ -3729,7 +3729,7 @@ fn cut_analysis() {
     // are: the dock opened says what the tool does there.
     h.state_mut().playback_for_snapshot(true);
     crate::dock::set_opened(&ctx, true);
-    let cutting = |s: &crate::view::scene::Segment| {
+    let cutting = |s: &camcraft_view::scene::Segment| {
         s.op == 0
             && s.ends_at > 600.0
             && s.role == MoveRole::Cut
@@ -3773,7 +3773,7 @@ fn cut_analysis() {
         .select_for_snapshot(crate::document::Selection::Setup("top".into()));
 
     // In air: a rapid between passes.
-    let in_air = |s: &crate::view::scene::Segment| {
+    let in_air = |s: &camcraft_view::scene::Segment| {
         s.op == 0 && s.ends_at > 600.0 && s.role == MoveRole::Rapid && s.cut.contact == Contact::Air
     };
     h.state_mut().stand_at_for_snapshot(in_air).unwrap();
@@ -3850,7 +3850,7 @@ fn cut_analysis() {
     h.state_mut().start_run(&ctx);
     settle(&mut h);
     h.state_mut().playback_for_snapshot(true);
-    let no_chip = |s: &crate::view::scene::Segment| {
+    let no_chip = |s: &camcraft_view::scene::Segment| {
         s.op == 0
             && s.ends_at > 600.0
             && s.role == MoveRole::Cut
@@ -4676,7 +4676,7 @@ fn readme_picture() {
             // what the tool is doing and not that it is in air.
             let (from, _) = h.state_mut().playhead_for_snapshot().unwrap();
             let seen = std::cell::Cell::new(0_usize);
-            let cutting = |s: &crate::view::scene::Segment| {
+            let cutting = |s: &camcraft_view::scene::Segment| {
                 let index = seen.replace(seen.get() + 1);
                 index >= from.shown
                     && usize::try_from(s.op) == Ok(op)
@@ -6278,8 +6278,8 @@ fn overlay_text_apart(h: &mut Harness<'_, App>, what: &str) {
 /// The viewport alone, drawing a stock built by hand: what nothing runs yet,
 /// a stock carried from an earlier setup with material beneath its tops.
 struct HandStock {
-    viewport: crate::view::viewport::Viewport,
-    image: std::sync::Mutex<crate::stock::stock_view::StockImage>,
+    viewport: camcraft_view::viewport::Viewport,
+    image: std::sync::Mutex<camcraft_view::stock::stock_view::StockImage>,
     bounds: camcraft_geom::mesh::Aabb,
     /// A speck inside the material, so the view frames it as it frames a part.
     speck: camcraft_geom::mesh::TriMesh,
@@ -6290,14 +6290,14 @@ struct HandStock {
 
 impl HandStock {
     fn new(cc: &eframe::CreationContext<'_>, stock: &camcraft_sim::stock::Stock) -> Self {
-        let beneath = crate::stock::beneath::Kept::default().of(stock);
+        let beneath = camcraft_view::stock::beneath::Kept::default().of(stock);
         Self::with(cc, stock, beneath)
     }
 
     fn with(
         cc: &eframe::CreationContext<'_>,
         stock: &camcraft_sim::stock::Stock,
-        beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
+        beneath: Option<std::sync::Arc<camcraft_view::stock::beneath::BeneathImage>>,
     ) -> Self {
         Self::with_part(cc, stock, None, beneath)
     }
@@ -6310,11 +6310,11 @@ impl HandStock {
         stock: &camcraft_sim::stock::Stock,
         part: Option<(
             &camcraft_sim::stock::PartSurface,
-            crate::stock::stock_view::Judge,
+            camcraft_view::stock::stock_view::Judge,
         )>,
-        beneath: Option<std::sync::Arc<crate::stock::beneath::BeneathImage>>,
+        beneath: Option<std::sync::Arc<camcraft_view::stock::beneath::BeneathImage>>,
     ) -> Self {
-        use crate::stock::stock_view::{Judge, StockImage};
+        use camcraft_view::stock::stock_view::{Judge, StockImage};
         use camcraft_sim::stock::PartSurface;
         use glam::{DVec3, dvec3};
         camcraft_ui::theme::apply(&cc.egui_ctx);
@@ -6340,7 +6340,7 @@ impl HandStock {
         .unwrap();
         let top_z = top.data().iter().copied().fold(f32::MIN, f32::max);
         Self {
-            viewport: crate::view::viewport::Viewport::default(),
+            viewport: camcraft_view::viewport::Viewport::default(),
             image: std::sync::Mutex::new(image),
             bounds: camcraft_geom::mesh::Aabb {
                 min: DVec3::new(lo.x, lo.y, stock.floor()),
@@ -6355,8 +6355,8 @@ impl HandStock {
 
 impl eframe::App for HandStock {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        use crate::stock::stock_view::ColorMode;
-        use crate::view::viewport::{Content, StockChange, StockRef, StockShow};
+        use camcraft_view::stock::stock_view::ColorMode;
+        use camcraft_view::viewport::{Content, StockChange, StockRef, StockShow};
         let mut content = Content::empty();
         content.part = Some((1, &self.speck));
         content.part_bounds = Some(self.bounds);
@@ -6532,7 +6532,7 @@ fn material_beneath_two_sides() {
             .with_size(egui::vec2(1000.0, 760.0))
             .wgpu_setup(graphics())
             .build_eframe(move |cc| {
-                let beneath = crate::stock::beneath::Kept::default().of(&stock);
+                let beneath = camcraft_view::stock::beneath::Kept::default().of(&stock);
                 HandStock::with_part(cc, &stock, Some((&part, judge)), beneath)
             });
         h.run_steps(4);
@@ -7004,7 +7004,7 @@ fn metal_power() {
 
     // On a roughing cut with its power worked out.
     h.state_mut().playback_for_snapshot(true);
-    let cutting = |s: &crate::view::scene::Segment| {
+    let cutting = |s: &camcraft_view::scene::Segment| {
         s.op == 0
             && s.ends_at > 120.0
             && s.role == MoveRole::Cut
@@ -7476,7 +7476,7 @@ fn display_text_apart(h: &mut Harness<'_, App>, what: &str) {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn display_tabs_box() {
     use crate::document::Selection;
-    use crate::view::viewport::OutlineKind;
+    use camcraft_view::viewport::OutlineKind;
     let mut h = harness();
     let ctx = h.ctx.clone();
     h.state_mut()
@@ -7523,8 +7523,8 @@ fn display_tabs_box() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn the_display_panel() {
     use crate::document::Selection;
-    use crate::stock::stock_view::ColorMode;
-    use crate::view::shading::ColorBy;
+    use camcraft_view::stock::stock_view::ColorMode;
+    use camcraft_view::shading::ColorBy;
     let mut h = harness();
     let ctx = h.ctx.clone();
     h.state_mut()

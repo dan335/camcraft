@@ -32,7 +32,7 @@ use crate::document::{
 };
 use crate::progress;
 use crate::properties::{FixtureAdd, output_dot};
-use crate::view::scene::clock;
+use camcraft_view::scene::clock;
 use camcraft_ui::file_manager;
 use camcraft_ui::help::{Help as _, topics};
 use camcraft_ui::measure::Measure;

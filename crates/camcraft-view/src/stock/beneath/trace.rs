@@ -1,7 +1,7 @@
 //! The stock shader's ray through a tile with something beneath its tops, in
 //! Rust: the reference its tests hold the rule to.
 //!
-//! The same steps as `trace_beneath` in `view/viewport/shaders/stock.wgsl`,
+//! The same steps as `trace_beneath` in `viewport/shaders/stock.wgsl`,
 //! in the same order and in `f32`, each part named as the shader names it:
 //! where the ray comes into the tile's box, then down the three pyramids
 //! (the tops' maxima, the bottoms' minima, the voids every column of a square
@@ -9,7 +9,7 @@
 //! to the first column whose material it meets. Changing one means changing
 //! the other; the constants they share are held equal by a test of the
 //! shader's text (`a_tile_traced_on_the_cpu_is_traced_as_the_shader_traces_it`
-//! in `view/viewport/stock_gpu.rs`).
+//! in `viewport/stock_gpu.rs`).
 
 use glam::{IVec2, Vec2, Vec3};
 

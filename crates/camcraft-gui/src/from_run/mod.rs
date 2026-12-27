@@ -16,8 +16,8 @@ use camcraft_toolpath::load::{GrainReading, SurfaceTravel};
 use camcraft_toolpath::path::drilling::hole_bottoms;
 use rayon::prelude::*;
 
-use crate::stock::stock_view::Judge;
-use crate::view::scene::{Made, Scene};
+use camcraft_view::stock::stock_view::Judge;
+use camcraft_view::scene::{Made, Scene};
 
 /// The scene for a finished run of `setup`, in `job`, generated for
 /// `machine`, by name, where it was for one, with `fixtures`, the setup's

@@ -13,7 +13,7 @@
 use eframe::egui::{self, Pos2, Rect, Vec2, pos2, vec2};
 use glam::{IVec3, Mat3, Vec3};
 
-use crate::view::camera::Camera;
+use crate::camera::Camera;
 use camcraft_ui::theme;
 
 /// The cube's size on the screen, in points: the square it is drawn in.

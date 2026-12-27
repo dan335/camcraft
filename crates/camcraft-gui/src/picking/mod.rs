@@ -36,7 +36,7 @@ use camcraft_job::{
 use eframe::egui;
 
 use crate::document::{Document, ModelSlot, Selection, Showing, next_key};
-use crate::view::viewport::{Content, Highlight, PointerEvent};
+use camcraft_view::viewport::{Content, Highlight, PointerEvent};
 use crate::worker::DocId;
 use camcraft_ui::measure::Measure;
 use ray::{PickScene, Target};
@@ -537,7 +537,7 @@ impl Picking {
                     s.fixtures
                         .iter()
                         .filter_map(|f| {
-                            let outline = crate::view::fixtures::outline_about_middle(f)?;
+                            let outline = camcraft_view::fixtures::outline_about_middle(f)?;
                             Some((f.name.clone(), outline))
                         })
                         .collect()

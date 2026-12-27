@@ -7,9 +7,9 @@ use eframe::wgpu;
 use super::content::{Outline, OutlineKind, View};
 use super::gpu::{PipelineSpec, linear_rgba, pipeline, source};
 use super::v3;
-use crate::view::roles::{self, ROLES};
-use crate::view::scene::Scene;
-use crate::view::shading::{self, MEASURES, SHADES};
+use crate::roles::{self, ROLES};
+use crate::scene::Scene;
+use crate::shading::{self, MEASURES, SHADES};
 use camcraft_ui::plane::PlaneKind;
 use camcraft_ui::theme;
 

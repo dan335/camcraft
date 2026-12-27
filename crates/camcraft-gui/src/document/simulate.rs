@@ -7,7 +7,7 @@
 
 use super::{Document, Selection, playing_back};
 use crate::playback::transport;
-use crate::view::scene::Playhead;
+use camcraft_view::scene::Playhead;
 
 impl Document {
     /// Whether the job is simulated.

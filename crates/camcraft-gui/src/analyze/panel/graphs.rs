@@ -8,8 +8,8 @@ use eframe::egui;
 
 use super::{Frame, GUTTER, LEAST_PLOT, Other, PLOT, f32_of};
 use crate::analyze::series::{Column, Columns, Trace};
-use crate::view::scene::{OpPower, clock};
-use crate::view::shading::{ColorBy, DEPTHS};
+use camcraft_view::scene::{OpPower, clock};
+use camcraft_view::shading::{ColorBy, DEPTHS};
 use camcraft_ui::help::topics::app;
 use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::theme;
@@ -223,9 +223,9 @@ fn bar_color(f: &Frame<'_>, g: &Graph, c: &Column, hi: f32) -> [u8; 3] {
             // By the fastest in the column: where it never gets to the
             // feed. Its least is a corner's in nearly every column.
             let share = f64::from(hi) / asked;
-            let shade = if share >= crate::view::shading::AT_FEED {
+            let shade = if share >= camcraft_view::shading::AT_FEED {
                 2
-            } else if share >= crate::view::shading::UNDER {
+            } else if share >= camcraft_view::shading::UNDER {
                 3
             } else {
                 4

@@ -33,7 +33,7 @@ use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole, PLUNGE_RATIO, Toolpa
 use camcraft_toolpath::path::walls::WallCount;
 use glam::{DVec3, Vec3};
 
-use crate::view::shading::{self, ShadeCounts};
+use crate::shading::{self, ShadeCounts};
 use camcraft_ui::tool_profile::tip_profile;
 
 pub use cut::{Chipped, Contact, Cut, OpChips, OpPower, Powered};
@@ -194,7 +194,7 @@ pub(crate) struct Made<'a> {
     /// kind's window, a metal's for its grade and the tool's material, or
     /// hardwood's ([decision 0061], decision 0083).
     ///
-    /// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
+    /// [decision 0061]: ../../../docs/decisions/0061-what-the-stock-is-made-of.md
     pub material: Option<Material>,
     /// Its tool held over the setup's fixtures as the moves between cuts are
     /// planned round them, where it has some: a lift a fixture forced is not
@@ -211,7 +211,7 @@ pub(crate) struct Made<'a> {
     /// How it meets the stock's grain, where the stock gives one and it
     /// finishes a surface ([decision 0097]).
     ///
-    /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
+    /// [decision 0097]: ../../../docs/decisions/0097-cut-by-the-grain.md
     pub grain: Option<&'a GrainReading>,
     /// What easing its feeds against the grain did, where it was asked.
     pub eased: Option<Eased>,
@@ -232,7 +232,7 @@ pub struct Scene {
     pub segments: Vec<Segment>,
     /// Each operation's range of `segments`.
     pub ops: Vec<OpSpan>,
-    /// Segments per role, indexed as [`crate::view::roles::ROLES`].
+    /// Segments per role, indexed as [`crate::roles::ROLES`].
     pub role_counts: [usize; 8],
     /// Continuous cutting descents steeper than [`PLUNGE_RATIO`] and deeper than
     /// their operation's `max_cut_step`, each at its last move: deepest first, the
@@ -363,7 +363,7 @@ impl Scene {
                 ends_at: clock,
                 ..segment
             });
-            let r = crate::view::roles::role_index(to.role) as usize;
+            let r = crate::roles::role_index(to.role) as usize;
             if let Some(c) = self.role_counts.get_mut(r) {
                 *c += 1;
             }

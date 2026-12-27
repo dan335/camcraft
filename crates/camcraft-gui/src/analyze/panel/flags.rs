@@ -6,7 +6,7 @@ use eframe::egui;
 use crate::analyze::Flag;
 use crate::document::RanSetup;
 use crate::playback::thousands;
-use crate::view::scene::Steep;
+use camcraft_view::scene::Steep;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;
 use camcraft_ui::measure::Measure;

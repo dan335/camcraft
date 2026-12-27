@@ -5,7 +5,7 @@ use camcraft_toolpath::path::toolpath::{MoveRole, PLUNGE_RATIO};
 
 use super::*;
 use crate::test_jobs::run_setup_zero;
-use crate::view::scene::{Contact, Playhead, Steep, box_edges, clock};
+use camcraft_view::scene::{Contact, Playhead, Steep, box_edges, clock};
 
 fn repo(path: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

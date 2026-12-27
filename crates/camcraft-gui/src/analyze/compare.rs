@@ -12,7 +12,7 @@ use std::time::Instant;
 use super::series::{Axis, Columns, FINE};
 use super::summary::Summary;
 use super::{Analysis, Picked};
-use crate::view::scene::{Scene, clock};
+use camcraft_view::scene::{Scene, clock};
 use camcraft_ui::measure::Measure;
 
 /// What a figure is, as it is written and differenced.

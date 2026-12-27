@@ -10,7 +10,7 @@ use camcraft_job::starting;
 const PLACE_GAP: f64 = starting::GAP.mm;
 use super::*;
 use crate::document::with_plate;
-use crate::view::viewport::{Outline, OutlineKind};
+use camcraft_view::viewport::{Outline, OutlineKind};
 
 /// A plate job whose one layout is "Layout 1", whose setup is returned.
 fn plate() -> (Document, String) {

@@ -13,7 +13,7 @@ camcraft-strategy adaptive::tests::the_engagement_along_a_step_against_where_it_
 camcraft-gui analyze::tests::turns_back_traced
 camcraft-gui analyze::tests::moves_under_the_resolution
 camcraft-gui analyze::tests::sense_of_a_job
-camcraft-gui stock::beneath::tests::at_the_cap
+camcraft-view stock::beneath::tests::at_the_cap
 camcraft-gui from_run::live::tests::keeps_up
 camcraft-gui worker::tests::generate_times
 camcraft-session runs::run::tests_sheets::twenty_copies_timed

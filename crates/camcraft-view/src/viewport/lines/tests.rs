@@ -5,7 +5,7 @@ use glam::DVec3;
 /// playhead, which counts moves, shows them together or not at all.
 #[test]
 fn an_arc_is_drawn_as_lines_along_it() {
-    use crate::view::scene::{Scene, Segment};
+    use crate::scene::{Scene, Segment};
     use camcraft_toolpath::path::toolpath::{Arc, MoveKind, MoveRole};
     let straight = Segment {
         a: DVec3::new(-1.0, 0.0, 0.0),
@@ -16,7 +16,7 @@ fn an_arc_is_drawn_as_lines_along_it() {
         feed: Some(600.0),
         ends_at: 0.0,
         paused: 0.0,
-        cut: crate::view::scene::Cut::default(),
+        cut: crate::scene::Cut::default(),
     };
     let half = Segment {
         a: DVec3::ZERO,
@@ -55,7 +55,7 @@ fn an_arc_is_drawn_as_lines_along_it() {
 /// the move's place in the program, which is what the playhead compares against.
 #[test]
 fn line_instances_keep_machine_order_and_roles() {
-    use crate::view::scene::{Scene, Segment};
+    use crate::scene::{Scene, Segment};
     use camcraft_toolpath::path::toolpath::MoveRole;
     let seg = |x: f64, role, op| Segment {
         a: DVec3::new(x, 0.0, 0.0),
@@ -66,7 +66,7 @@ fn line_instances_keep_machine_order_and_roles() {
         feed: None,
         ends_at: 0.0,
         paused: 0.0,
-        cut: crate::view::scene::Cut::default(),
+        cut: crate::scene::Cut::default(),
     };
     let scene = Scene {
         segments: vec![
@@ -266,8 +266,8 @@ fn what_shows_is_what_is_ticked() {
 /// wide, measure after measure.
 #[test]
 fn a_moves_classes_go_with_it_to_the_shader() {
-    use crate::view::scene::{Contact, Cut, OpSpan, Scene, Segment};
-    use crate::view::shading::{ColorBy, MEASURES, SHADES, packed};
+    use crate::scene::{Contact, Cut, OpSpan, Scene, Segment};
+    use crate::shading::{ColorBy, MEASURES, SHADES, packed};
     use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
     let cut = Cut {
         contact: Contact::Material,

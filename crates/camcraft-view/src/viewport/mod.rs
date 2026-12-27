@@ -34,8 +34,8 @@ use eframe::egui_wgpu::RenderState;
 use glam::{DVec3, Mat4, Vec2, Vec3};
 
 use crate::stock::stock_ao;
-use crate::view::camera::{Camera, Projector};
-use crate::view::viewcube::{self, Action};
+use crate::camera::{Camera, Projector};
+use crate::viewcube::{self, Action};
 use camcraft_ui::theme;
 use gpu::Gpu;
 

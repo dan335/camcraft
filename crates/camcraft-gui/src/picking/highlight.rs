@@ -8,7 +8,7 @@ use glam::{DVec3, Vec3};
 use crate::document::Selection;
 use crate::picking::ray::{PickModel, PickScene, Target};
 use crate::picking::slots::Slot;
-use crate::view::viewport::{Highlight, Outline, OutlineKind};
+use camcraft_view::viewport::{Highlight, Outline, OutlineKind};
 
 /// What is under the pointer, drawn over the part: on every copy of its model,
 /// as a pick of it means it on every copy.
@@ -53,7 +53,7 @@ pub fn hovered(scene: &PickScene, target: &Target) -> Highlight {
         // The fixture's middle, and its outline standing there.
         Target::OnStock { at, footprint, .. } => {
             h.markers.push(*at);
-            h.lines = crate::view::fixtures::closed(footprint, at.z)
+            h.lines = camcraft_view::fixtures::closed(footprint, at.z)
                 .map(|(a, b)| Outline {
                     a,
                     b,

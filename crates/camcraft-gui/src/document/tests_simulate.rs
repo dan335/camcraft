@@ -8,7 +8,7 @@ use eframe::egui;
 use super::tests::{quick_example, ran_zero, start};
 use super::*;
 use crate::playback::{content, transport};
-use crate::view::scene::Playhead;
+use camcraft_view::scene::Playhead;
 
 /// The example, its setup `top` (roughing, then finishing) generated.
 fn generated() -> Document {

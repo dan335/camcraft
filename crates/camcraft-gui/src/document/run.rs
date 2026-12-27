@@ -31,8 +31,8 @@ use super::{
     SetupState, SlotOf, next_key,
 };
 use crate::playback::transport::marks;
-use crate::view::scene::{Scene, box_edges};
-use crate::view::viewport::{Highlight, Outline, OutlineKind};
+use camcraft_view::scene::{Scene, box_edges};
+use camcraft_view::viewport::{Highlight, Outline, OutlineKind};
 use crate::worker::Request;
 
 /// The keys of what each setup is made from now ([`camcraft_session::runs::stage`]),
@@ -1977,7 +1977,7 @@ fn pin_lines(p: &Prepared) -> Vec<Outline> {
 
 /// The stock's edges as it stands when the setup starts, its grain on its
 /// underside where `grain` says which way it runs in the setup's level, each fixture's clearance round it at its top
-/// ([`crate::view::fixtures::clearance_lines`]), its dowel pins
+/// ([`camcraft_view::fixtures::clearance_lines`]), its dowel pins
 /// ([`pin_lines`]), and the zero marked as
 /// `zero` says, sized to the stock.
 fn outline(p: &Prepared, zero: Zero, grain: Option<DVec2>) -> Vec<Outline> {
@@ -1998,7 +1998,7 @@ fn outline(p: &Prepared, zero: Zero, grain: Option<DVec2>) -> Vec<Outline> {
                 kind: OutlineKind::Grain,
             })
     });
-    let clear = crate::view::fixtures::clearance_lines(&p.fixtures)
+    let clear = camcraft_view::fixtures::clearance_lines(&p.fixtures)
         .into_iter()
         .map(|(a, b)| Outline {
             a,

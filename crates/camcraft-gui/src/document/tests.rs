@@ -8,8 +8,8 @@ use camcraft_session::Ran;
 use camcraft_toolpath::control::Control;
 use glam::DVec3;
 
-use crate::view::scene::{Playhead, Scene};
-use crate::view::viewport::OutlineKind;
+use camcraft_view::scene::{Playhead, Scene};
+use camcraft_view::viewport::OutlineKind;
 
 /// What the worker hands back for a run of `job`'s first setup, its models found
 /// from `dir`: what the run made, with its toolpaths laid out for drawing.

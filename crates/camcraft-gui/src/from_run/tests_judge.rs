@@ -4,7 +4,7 @@ use camcraft_engine::run::LEFTOVER_LIMIT;
 use camcraft_job::Job;
 
 use super::*;
-use crate::stock::stock_view::{Class, StockImage, classify, code};
+use camcraft_view::stock::stock_view::{Class, StockImage, classify, code};
 use crate::test_jobs::run_setup_zero;
 
 /// What the view's own tests judge a stock that is no metal by is the run's

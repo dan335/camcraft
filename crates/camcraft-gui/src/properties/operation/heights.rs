@@ -14,7 +14,7 @@ use glam::DVec2;
 
 use super::OperationTab;
 use crate::document::{Document, Selection};
-use crate::view::viewport::Plane;
+use camcraft_view::viewport::Plane;
 use crate::worker::DocId;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;

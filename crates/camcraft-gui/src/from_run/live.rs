@@ -21,11 +21,11 @@ use eframe::egui;
 
 use crate::document::{RanSetup, next_key};
 use crate::from_run::judge_of;
-use crate::stock::beneath::Kept;
-use crate::stock::dirty::DirtyTiles;
-use crate::stock::stock_ao::{self, Occluder};
-use crate::stock::stock_view::{Class, Judge, StockImage, count_of};
-use crate::view::viewport::StockChange;
+use camcraft_view::stock::beneath::Kept;
+use camcraft_view::stock::dirty::DirtyTiles;
+use camcraft_view::stock::stock_ao::{self, Occluder};
+use camcraft_view::stock::stock_view::{Class, Judge, StockImage, count_of};
+use camcraft_view::viewport::StockChange;
 
 /// Memory the checkpoints of one setup's playback may take. Going back costs at
 /// most sweeping the moves between two of them.
@@ -71,7 +71,7 @@ struct Update {
     /// The image's cells per class ([`StockImage::counts`]), when it changed.
     counts: Option<[usize; 4]>,
     /// Its columns drawn with voids filled
-    /// ([`BeneathImage::filled`](crate::stock::beneath::BeneathImage::filled)),
+    /// ([`BeneathImage::filled`](camcraft_view::stock::beneath::BeneathImage::filled)),
     /// with the counts.
     voids_filled: Option<u64>,
 }
@@ -259,7 +259,7 @@ impl LiveStock {
 
     /// The material's columns drawn with some of what is beneath them filled
     /// in: those with more voids, one above another, than are drawn
-    /// ([`BeneathImage::filled`](crate::stock::beneath::BeneathImage::filled)).
+    /// ([`BeneathImage::filled`](camcraft_view::stock::beneath::BeneathImage::filled)).
     /// Known without locking the image.
     pub fn voids_filled(&self) -> u64 {
         self.voids_filled

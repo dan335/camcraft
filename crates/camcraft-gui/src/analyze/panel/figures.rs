@@ -9,7 +9,7 @@ use camcraft_toolpath::path::walls::WallCount;
 
 use crate::analyze::summary::Summary;
 use crate::playback::thousands;
-use crate::view::scene::{Scene, clock};
+use camcraft_view::scene::{Scene, clock};
 use camcraft_ui::help::topics::app;
 use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::measure::Measure;

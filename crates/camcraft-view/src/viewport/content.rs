@@ -9,9 +9,9 @@ use eframe::egui;
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::stock::stock_view::{ColorMode, StockImage};
-use crate::view::camera::Projector;
-use crate::view::scene::Scene;
-use crate::view::shading::ColorBy;
+use crate::camera::Projector;
+use crate::scene::Scene;
+use crate::shading::ColorBy;
 use camcraft_ui::plane::PlaneKind;
 
 /// What an outline line shows.
@@ -119,7 +119,7 @@ pub struct View {
     pub fixtures: bool,
     /// Draw the layout's tabs.
     pub tabs: bool,
-    /// Bit per role, in [`crate::view::roles::ROLES`] order.
+    /// Bit per role, in [`crate::roles::ROLES`] order.
     pub roles: u32,
     /// Bit per operation, from zero. Operations past 32 are always shown.
     pub ops: u32,
@@ -215,7 +215,7 @@ pub struct PointerEvent {
     /// Through the pointer: where it starts, and a unit direction.
     pub ray: (DVec3, DVec3),
     /// Where the view's lines of sight come from, for what can be seen.
-    pub sight: crate::view::camera::Sight,
+    pub sight: crate::camera::Sight,
     /// The pointer, in points.
     pub pos: egui::Pos2,
     /// Whether it clicked this frame: pressed and let go without dragging, so an

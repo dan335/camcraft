@@ -8,7 +8,7 @@ use super::TableRow;
 use crate::analyze::compare::{self, Kept};
 use crate::analyze::summary::Summary;
 use crate::document::SetupState;
-use crate::view::scene::Scene;
+use camcraft_view::scene::Scene;
 use camcraft_ui::field::choice;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;

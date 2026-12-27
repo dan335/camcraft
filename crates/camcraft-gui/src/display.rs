@@ -20,11 +20,11 @@ use eframe::egui;
 
 use crate::document::{SetupState, SetupView, playing_back};
 use crate::playback::{look, thousands};
-use crate::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
-use crate::view::roles;
-use crate::view::scene::Scene;
-use crate::view::shading::ColorBy;
-use crate::view::viewport::OutlineKind;
+use camcraft_view::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
+use camcraft_view::roles;
+use camcraft_view::scene::Scene;
+use camcraft_view::shading::ColorBy;
+use camcraft_view::viewport::OutlineKind;
 use camcraft_ui::field::choice;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;
@@ -476,7 +476,7 @@ fn filled_note(filled: u64) -> Option<String> {
 mod tests {
     use super::{What, legend_shut};
     use crate::document::SetupState;
-    use crate::view::shading::ColorBy;
+    use camcraft_view::shading::ColorBy;
 
     /// The drawing says so where it fills in hollows, and says nothing where
     /// it does not.

@@ -273,7 +273,7 @@ impl App {
         let eye = self.viewport.camera().eye().as_dvec3();
         let (rim, centre, rect) = self.picking.rim_for_snapshot(eye)?;
         let aspect = rect.width() / rect.height().max(1.0);
-        let proj = crate::view::camera::Projector::new(
+        let proj = camcraft_view::camera::Projector::new(
             self.viewport.camera().view_projection(aspect),
             rect,
         );
@@ -323,7 +323,7 @@ impl App {
                 clippy::cast_precision_loss
             )]
             let into = (span.count as f64 * fraction) as usize;
-            state.view.at = crate::view::scene::Playhead::at(span.first + into.min(span.count));
+            state.view.at = camcraft_view::scene::Playhead::at(span.first + into.min(span.count));
         }
         state.view.view.roles = roles;
     }
@@ -346,7 +346,7 @@ impl App {
 
     /// Colour the showing setup's toolpaths by `by`. Only the snapshot
     /// harness asks.
-    pub fn color_by_for_snapshot(&mut self, by: crate::view::shading::ColorBy) {
+    pub fn color_by_for_snapshot(&mut self, by: camcraft_view::shading::ColorBy) {
         if let Some(state) = self.state_for_snapshot() {
             state.view.view.color_by = by;
         }
@@ -357,13 +357,13 @@ impl App {
     /// harness asks.
     pub fn stand_at_for_snapshot(
         &mut self,
-        pick: impl Fn(&crate::view::scene::Segment) -> bool,
+        pick: impl Fn(&camcraft_view::scene::Segment) -> bool,
     ) -> Option<usize> {
         let state = self.state_for_snapshot()?;
         let scene = &state.ran.as_ref()?.scene;
         let at = scene.segments.iter().position(pick)?;
         // Half way along it, so it is the move under way.
-        state.view.at = crate::view::scene::Playhead {
+        state.view.at = camcraft_view::scene::Playhead {
             shown: at,
             fraction: 0.5,
         };
@@ -373,7 +373,7 @@ impl App {
 
     /// How many moves of the showing setup's last run fall in each class of
     /// each measure. Only the snapshot harness asks.
-    pub fn shade_counts_for_snapshot(&mut self) -> Option<crate::view::shading::ShadeCounts> {
+    pub fn shade_counts_for_snapshot(&mut self) -> Option<camcraft_view::shading::ShadeCounts> {
         Some(self.state_for_snapshot()?.ran.as_ref()?.scene.shade_counts)
     }
 
@@ -381,8 +381,8 @@ impl App {
     /// moves fall in each class of `by`. Only the snapshot harness asks.
     pub fn op_shades_for_snapshot(
         &mut self,
-        by: crate::view::shading::ColorBy,
-    ) -> Vec<(String, [usize; crate::view::shading::SHADES])> {
+        by: camcraft_view::shading::ColorBy,
+    ) -> Vec<(String, [usize; camcraft_view::shading::SHADES])> {
         let Some(scene) = self
             .state_for_snapshot()
             .and_then(|s| s.ran.as_ref())
@@ -394,7 +394,7 @@ impl App {
             .ops
             .iter()
             .map(|op| {
-                let mut n = [0; crate::view::shading::SHADES];
+                let mut n = [0; camcraft_view::shading::SHADES];
                 let moves = scene
                     .segments
                     .get(op.first..op.first + op.count)
@@ -417,7 +417,7 @@ impl App {
         let camera = self.viewport.camera();
         let state = self.state_for_snapshot()?;
         let aspect = rect.width() / rect.height().max(1.0);
-        let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
+        let proj = camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect);
         crate::playback::pins(state, true)
             .into_iter()
             .filter_map(|p| proj.screen(p.at))
@@ -434,7 +434,7 @@ impl App {
         let state = self.state_for_snapshot()?;
         let b = state.ready.as_ref()?.prepared.as_ref().ok()?.stock_bounds();
         let aspect = rect.width() / rect.height().max(1.0);
-        let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
+        let proj = camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect);
         proj.screen(b.min + (b.max - b.min) * at)
     }
 
@@ -527,7 +527,7 @@ impl App {
         let rect = self.viewport.rect()?;
         let aspect = rect.width() / rect.height().max(1.0);
         let camera = self.viewport.camera();
-        crate::view::camera::Projector::new(camera.view_projection(aspect), rect).screen(p)
+        camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect).screen(p)
     }
 
     /// What the view lights as under the pointer, if anything. Only the
@@ -548,7 +548,7 @@ impl App {
         };
         let camera = self.viewport.camera();
         let aspect = rect.width() / rect.height().max(1.0);
-        let proj = crate::view::camera::Projector::new(camera.view_projection(aspect), rect);
+        let proj = camcraft_view::camera::Projector::new(camera.view_projection(aspect), rect);
         (0..8)
             .filter_map(|k| {
                 let pick = |bit: i32, lo: f64, hi: f64| if k & bit == 0 { lo } else { hi };
@@ -563,7 +563,7 @@ impl App {
     }
 
     /// The view's camera. Only the snapshot harness asks.
-    pub fn camera_for_snapshot(&self) -> crate::view::camera::Camera {
+    pub fn camera_for_snapshot(&self) -> camcraft_view::camera::Camera {
         self.viewport.camera()
     }
 
@@ -585,7 +585,7 @@ impl App {
 
     /// The showing setup's playhead, and whether it is playing. Only the snapshot
     /// harness asks.
-    pub fn playhead_for_snapshot(&mut self) -> Option<(crate::view::scene::Playhead, bool)> {
+    pub fn playhead_for_snapshot(&mut self) -> Option<(camcraft_view::scene::Playhead, bool)> {
         let view = &self.state_for_snapshot()?.view;
         Some((view.at, view.transport.playing))
     }

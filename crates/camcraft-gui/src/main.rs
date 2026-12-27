@@ -32,10 +32,8 @@ mod from_run;
 mod undo;
 mod worker;
 
-// The 3D view, picking in it, and the material it draws.
+// Picking in the 3D view.
 mod picking;
-mod stock;
-mod view;
 
 #[cfg(test)]
 mod test_jobs;

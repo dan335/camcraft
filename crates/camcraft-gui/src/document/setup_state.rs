@@ -17,10 +17,10 @@ use super::run::ShadowKey;
 use super::{ModelKey, SlotOf, next_key};
 use crate::from_run::live::LiveStock;
 use crate::playback::transport::{Mark, marks};
-use crate::stock::stock_view::ColorMode;
-use crate::view::camera::Camera;
-use crate::view::scene::{Playhead, Scene};
-use crate::view::viewport::{Highlight, Outline, View};
+use camcraft_view::stock::stock_view::ColorMode;
+use camcraft_view::camera::Camera;
+use camcraft_view::scene::{Playhead, Scene};
+use camcraft_view::viewport::{Highlight, Outline, View};
 
 /// A setup's last run, and what is drawn from it.
 #[derive(Debug, Clone)]
@@ -741,10 +741,10 @@ pub(super) fn keep_first(scene: &mut Scene, kept: usize) {
     for s in &scene.segments {
         if let Some(c) = scene
             .role_counts
-            .get_mut(crate::view::roles::role_index(s.role) as usize)
+            .get_mut(camcraft_view::roles::role_index(s.role) as usize)
         {
             *c += 1;
         }
     }
-    scene.shade_counts = crate::view::shading::counts(scene);
+    scene.shade_counts = camcraft_view::shading::counts(scene);
 }

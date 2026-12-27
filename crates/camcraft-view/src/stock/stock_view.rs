@@ -3,7 +3,7 @@
 //!
 //! Built on the CPU from the simulator's height field, and uploaded to the GPU as
 //! textures the stock shader traces its columns through
-//! ([`crate::view::viewport`]), in tiles. A new image is uploaded whole; each step
+//! ([`crate::viewport`]), in tiles. A new image is uploaded whole; each step
 //! of playback only as the cells the tool touched.
 //!
 //! Every cell is classified by the verifier's own rule, with the verifier's own

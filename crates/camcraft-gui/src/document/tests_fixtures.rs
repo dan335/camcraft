@@ -13,7 +13,7 @@ use glam::{DVec2, DVec3};
 
 use crate::picking::ray::Target;
 use crate::picking::slots::{Slot, apply};
-use crate::view::viewport::OutlineKind;
+use camcraft_view::viewport::OutlineKind;
 use crate::worker::{Reply, execute};
 
 /// The plate of [`with_plate`] finished from above with a 3 mm flat: the

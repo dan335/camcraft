@@ -1,5 +1,5 @@
 use super::*;
-use crate::view::scene::{Cut, OpSpan};
+use crate::scene::{Cut, OpSpan};
 use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
 use glam::DVec3;
 

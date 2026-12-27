@@ -18,7 +18,7 @@ use camcraft_session::checks::Level;
 
 use crate::document::SetupState;
 use crate::playback::finding_segment;
-use crate::view::scene::Scene;
+use camcraft_view::scene::Scene;
 pub use compare::Kept;
 #[cfg(test)]
 pub(crate) use panel::show_flag;

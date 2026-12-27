@@ -5,7 +5,7 @@
 //! Kept small, in `f32`, as the material is: a program has hundreds of
 //! thousands of moves, and each keeps a [`Cut`] beside it.
 //!
-//! [decision 0056]: ../../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
+//! [decision 0056]: ../../../../docs/decisions/0056-what-the-tool-did-in-the-app.md
 
 use camcraft_job::Machine;
 use camcraft_job::chip_window::{State, Window};
@@ -83,7 +83,7 @@ pub const RATE_OVER: f64 = 0.25;
 /// and what is left at the end joining the last; moves in air between them
 /// are left out of its time, as they are of its volume. Each as its moves'
 /// places, what they took and how long they took.
-pub fn stretches(moves: &[crate::view::scene::Segment], start: f64) -> Vec<(Vec<usize>, f64, f64)> {
+pub fn stretches(moves: &[crate::scene::Segment], start: f64) -> Vec<(Vec<usize>, f64, f64)> {
     let mut stretches: Vec<(Vec<usize>, f64, f64)> = Vec::new();
     let mut open: (Vec<usize>, f64, f64) = (Vec::new(), 0.0, 0.0);
     let mut at = start;
@@ -116,7 +116,7 @@ pub fn stretches(moves: &[crate::view::scene::Segment], start: f64) -> Vec<(Vec<
 /// Give each move in material of one operation, `moves`, the first starting
 /// `start` seconds into the program, its stretch's removal rate
 /// ([`stretches`]).
-pub fn removal_rates(moves: &mut [crate::view::scene::Segment], start: f64) {
+pub fn removal_rates(moves: &mut [crate::scene::Segment], start: f64) {
     for (ks, removed, seconds) in stretches(moves, start) {
         #[allow(clippy::cast_possible_truncation)]
         let rate = if seconds > 0.0 {

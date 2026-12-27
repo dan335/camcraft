@@ -1,7 +1,7 @@
 use super::*;
 use crate::from_run::scene_of;
 use crate::test_jobs::run_setup_zero;
-use crate::view::scene::Playhead;
+use camcraft_view::scene::Playhead;
 use camcraft_job::Job;
 
 /// How playback keeps up on the router jig, and on the lego brick at its
@@ -100,7 +100,7 @@ fn filled(counts: [usize; 4]) -> Update {
 #[test]
 fn the_last_material_is_drawn_until_the_next_is_filled() {
     use crate::document::SetupState;
-    use crate::stock::stock_view::Class;
+    use camcraft_view::stock::stock_view::Class;
     let (tx, mut old) = without_a_thread();
     tx.send(filled([0, 7, 0, 0])).unwrap();
     old.poll();
@@ -136,7 +136,7 @@ fn the_last_material_is_drawn_until_the_next_is_filled() {
 /// of it here with the image held locked, as the thread holds it working.
 #[test]
 fn the_ui_reads_the_material_without_locking_it() {
-    use crate::stock::stock_view::Class;
+    use camcraft_view::stock::stock_view::Class;
     let (tx, mut live) = without_a_thread();
     let held = Arc::clone(&live.image);
     let _working = lock(&held);
@@ -231,7 +231,7 @@ fn a_cut_is_shaded_as_it_is_cut() {
         live.stock(),
         part,
         budget,
-        crate::stock::beneath::Kept::default().of(live.stock()),
+        camcraft_view::stock::beneath::Kept::default().of(live.stock()),
     );
     let image = lock(&image);
     let (mut cells, mut off) = (0, 0);
@@ -354,7 +354,7 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     println!(
         "{} moves, {} of machining, {} x {} cells",
         scene.segments.len(),
-        crate::view::scene::clock(scene.total_time()),
+        camcraft_view::scene::clock(scene.total_time()),
         live.stock().top().nx(),
         live.stock().top().ny()
     );

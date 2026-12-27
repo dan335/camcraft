@@ -6,7 +6,7 @@
 //! column no move of a measure's kind runs in is empty, a gap, not a zero:
 //! a cutting measure's in air, the speed's on a rapid.
 
-use crate::view::scene::{Contact, Playhead, Scene, Segment};
+use camcraft_view::scene::{Contact, Playhead, Scene, Segment};
 
 /// One operation's stretch of the axis.
 #[derive(Debug, Clone, Copy, PartialEq)]

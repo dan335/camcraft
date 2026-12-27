@@ -16,7 +16,7 @@ use super::lines::{
 use super::stock_gpu::{self, StockGpu};
 use super::upload::{HighlightGpu, Uploaded, Vertex};
 use super::{FrameInput, v3};
-use crate::view::part_ao::PartAo;
+use crate::part_ao::PartAo;
 use camcraft_ui::plane::PlaneKind;
 use camcraft_ui::theme;
 
@@ -806,7 +806,7 @@ pub(super) mod tests {
             ("mesh", source(MESH_SHADER)),
             ("line", source(lines::LINE_SHADER)),
             ("stock", source(stock_gpu::STOCK_SHADER)),
-            ("part ao", crate::view::part_ao::SHADER.to_string()),
+            ("part ao", crate::part_ao::SHADER.to_string()),
         ] {
             let module = naga::front::wgsl::parse_str(&source)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
@@ -846,7 +846,7 @@ pub(super) mod tests {
     }
 
     /// Where each member of the struct `name` in `shader` sits, and its size.
-    pub(in crate::view::viewport) fn layout(
+    pub(in crate::viewport) fn layout(
         shader: &str,
         name: &str,
     ) -> (impl Fn(&str) -> Option<usize>, usize) {

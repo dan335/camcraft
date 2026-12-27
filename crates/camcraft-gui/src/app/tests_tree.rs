@@ -10,7 +10,7 @@ use super::App;
 use super::tests_job::settle;
 use crate::browser::PLAYHEAD_HERE;
 use crate::document::Selection;
-use crate::view::scene::Playhead;
+use camcraft_view::scene::Playhead;
 
 /// The rail jig open, its setup `top` (roughing, then finishing) selected,
 /// generated and simulated.
