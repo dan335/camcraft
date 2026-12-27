@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-cli"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-core",
  "camcraft-geom",
@@ -722,7 +722,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-core"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "approx",
  "camcraft-geom",
@@ -740,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-geom"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-workspace-hack",
  "clipper2-rust",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-gui"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "bytemuck",
  "camcraft-core",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-import"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-geom",
  "camcraft-workspace-hack",
@@ -798,7 +798,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-post"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-core",
  "camcraft-geom",
@@ -812,7 +812,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-session"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-core",
  "camcraft-geom",
@@ -833,7 +833,7 @@ dependencies = [
 
 [[package]]
 name = "camcraft-sim"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-geom",
  "camcraft-workspace-hack",
@@ -4350,7 +4350,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "step-check"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "camcraft-workspace-hack",
  "glam",

@@ -4,7 +4,7 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.27.0 — 2026-12-26
 
 **Tool numbers belong to the machine.** A tool in the tool library no longer
 has a T number. A machine has a tool table instead: the cutter it holds under
@@ -24,7 +24,9 @@ from 1, in the order they are used.
 Your tool library opens as it is, without its numbers, and jobs open with the
 numbers typed for their machines kept. The other numbers are not carried over,
 so **check the T numbers of a job's programs against the machine before you run
-them again**. Jobs saved now are format 7, which 0.26.0 cannot open.
+them again**. Jobs saved now are format 7, which 0.26.0 cannot open. Nor can it
+read a machine library once a machine in it has a tool table, so update every
+computer that uses a shared folder.
 
 **Every program lists its tools at the top**, each with its number, under the
 name it uses again where it changes to it. A tool with no description is now

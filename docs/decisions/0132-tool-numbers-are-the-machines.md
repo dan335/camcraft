@@ -1,7 +1,7 @@
 # 0132 — A tool's number is its machine's
 
-**Status:** accepted; built 2026-12-26 on branch `tool-table`
-· **Milestone:** unreleased
+**Status:** accepted; built 2026-12-26
+· **Milestone:** 0.27.0
 
 Amends [0075](0075-nc-programs.md), whose machines numbered a job's tools over
 the tools' own numbers, and [0077](0077-jobs-follow-their-libraries.md), whose
