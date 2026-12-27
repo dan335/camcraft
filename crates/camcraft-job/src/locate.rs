@@ -11,7 +11,7 @@
 //! name, its tool and feeds are stored like any operation's; where the holes
 //! go, how wide and how deep, is worked out whenever the setup is laid out,
 //! from the pins' settings, the stock and the models
-//! (`camcraft_core::setup::pins`), so it never goes stale.
+//! (`camcraft_engine::setup::pins`), so it never goes stale.
 //!
 //! [decision 0125]: ../../../docs/decisions/0125-locating-a-block-turned-over.md
 
@@ -240,7 +240,7 @@ pub fn cannot_bore(tool: &ToolSpec, hole: f64) -> Option<String> {
 
 /// The least room a pin hole leaves round its tool's centre, in millimetres:
 /// what a bore's helix needs to be a helix
-/// (`camcraft_core::strategy::round`'s least radius).
+/// (`camcraft_strategy::round`'s least radius).
 const HELIX_ROOM: f64 = 1.0e-3;
 
 impl Job {
@@ -299,7 +299,7 @@ impl Job {
     /// reach: the largest radius of any tool their operations name, but for
     /// the one that bores the holes; none where they name none. A pin hole
     /// is kept this much, its own radius and a margin clear of every model
-    /// (`camcraft_core::setup::pins`), so the passes round a model in either setup
+    /// (`camcraft_engine::setup::pins`), so the passes round a model in either setup
     /// come nowhere near a pin.
     pub fn pin_reach(&self, drilled: usize, located: usize) -> f64 {
         [drilled, located]

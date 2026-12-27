@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use camcraft_core::run::Stage;
+use camcraft_engine::run::Stage;
 
 use super::{Document, OpWork, Running, Status, waiting_for};
 

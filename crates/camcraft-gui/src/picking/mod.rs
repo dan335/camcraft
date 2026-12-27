@@ -294,7 +294,7 @@ impl Picking {
             .and_then(|f| f.triangles.first())
             .and_then(|&t| body.mesh().triangle(t as usize))
             .map(|[a, b, c]| (a + b + c) / 3.0)
-            .map(|p| glam::DVec3::from_array(camcraft_core::setup::features::unplaced(body, p)))
+            .map(|p| glam::DVec3::from_array(camcraft_engine::setup::features::unplaced(body, p)))
             .unwrap_or_default();
         let t = Target::Face {
             model: model.to_string(),
@@ -331,7 +331,7 @@ impl Picking {
         let at = body
             .topology()
             .edge_middle(body.mesh(), edge)
-            .map(|p| glam::DVec3::from_array(camcraft_core::setup::features::unplaced(body, p)))
+            .map(|p| glam::DVec3::from_array(camcraft_engine::setup::features::unplaced(body, p)))
             .unwrap_or_default();
         let t = slots::widen(
             scene,

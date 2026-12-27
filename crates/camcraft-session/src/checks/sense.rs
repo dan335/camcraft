@@ -4,7 +4,7 @@
 //! one. Each limit is the job's own setting or the measure's own
 //! definition; a measure with neither is a figure only, in the app.
 
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_job::{CutDirection, Job, Links, Operation, SpindleDirection, StrategySpec};
 use camcraft_toolpath::fixtures::{Fixtures, Held};
 use camcraft_toolpath::load::SurfaceTravel;

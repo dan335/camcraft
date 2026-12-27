@@ -1,10 +1,10 @@
 //! Running a setup: the one engine path, and the one verification policy.
 
-use camcraft_core::run::{
+use camcraft_engine::run::{
     Left, Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
     leftover_limit, run_prepared_from, standing_of,
 };
-use camcraft_core::world::World;
+use camcraft_engine::world::World;
 use camcraft_job::{Job, JobError};
 use camcraft_toolpath::control::{Control, Timings};
 use camcraft_toolpath::cutter::assembly::Assembly;
@@ -12,7 +12,7 @@ use camcraft_toolpath::path::motion::Planned;
 use camcraft_toolpath::threads::Threads;
 use std::sync::Arc;
 
-use camcraft_core::setup::{Prepared, prepare_standing};
+use camcraft_engine::setup::{Prepared, prepare_standing};
 use camcraft_geom::shadow::Shadow;
 use camcraft_geom::timer::StageTime;
 
@@ -219,7 +219,7 @@ pub enum LaidOut {
     Nothing,
     /// The part's shadow from above, already cast in the setup's turned
     /// frame, as
-    /// [`Prepared::turned_shadow`](camcraft_core::setup::Prepared::turned_shadow)
+    /// [`Prepared::turned_shadow`](camcraft_engine::setup::Prepared::turned_shadow)
     /// gives it for the same models turned the same way.
     Shadow(Arc<Shadow>),
     /// The setup laid out as the job has it now, with whatever has been

@@ -814,7 +814,7 @@ fn faces_up(doc: &Document, setup: &str) -> Option<(Vec<camcraft_job::FeatureRef
                     .mesh()
                     .triangle(*f.triangles.first()? as usize)?;
                 let at = (tri[0] + tri[1] + tri[2]) / 3.0;
-                let at = camcraft_core::setup::features::unplaced(&loaded.body, at);
+                let at = camcraft_engine::setup::features::unplaced(&loaded.body, at);
                 Some((u32::try_from(i).ok()?, f.area, at))
             }
             _ => None,

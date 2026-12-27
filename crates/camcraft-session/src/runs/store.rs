@@ -40,7 +40,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use camcraft_core::run::{Kept, Made, Plan, Planned, SetupResult, Stages};
+use camcraft_engine::run::{Kept, Made, Plan, Planned, SetupResult, Stages};
 use camcraft_toolpath::keep::Keep;
 
 use crate::runs::stage::SetupKeys;

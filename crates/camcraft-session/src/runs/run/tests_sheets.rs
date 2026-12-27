@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use camcraft_core::arrange::Outcome;
-use camcraft_core::run::StrategyDetail;
+use camcraft_engine::arrange::Outcome;
+use camcraft_engine::run::StrategyDetail;
 use camcraft_job::{
     Arranged, Boundary, FeatureRef, Job, Layout, LayoutPart, Operation, Outline, StockDef,
     StockSpec, StrategySpec,
@@ -382,9 +382,9 @@ fn twenty_copies_timed() {
     use std::collections::BTreeMap;
     use std::time::Instant;
 
-    use camcraft_core::arrange::{Outlines, arrange};
-    use camcraft_core::run::{Plan, run_prepared_planned};
-    use camcraft_core::setup::{Bodies, prepare};
+    use camcraft_engine::arrange::{Outlines, arrange};
+    use camcraft_engine::run::{Plan, run_prepared_planned};
+    use camcraft_engine::setup::{Bodies, prepare};
     use camcraft_toolpath::control::{Control, Watch};
 
     let mut job = ops_2d_sheet([2440.0, 1220.0, 20.0], 20, 0.05);
@@ -447,7 +447,7 @@ fn twenty_copies_timed() {
             .collect();
         let start = Instant::now();
         let result = run_prepared_planned(
-            &camcraft_core::world::World::alone(&job, &prepared, &bodies),
+            &camcraft_engine::world::World::alone(&job, &prepared, &bodies),
             0,
             None,
             &plans,

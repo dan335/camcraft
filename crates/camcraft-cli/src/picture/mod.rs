@@ -26,7 +26,7 @@ pub mod raster;
 #[allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 mod tests;
 
-use camcraft_core::setup::pins::Pinning;
+use camcraft_engine::setup::pins::Pinning;
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_sim::stock::{Class, Openings, PartSurface, Stock, classify, leftover_shade};
 use camcraft_toolpath::fixtures::PlacedFixture;
@@ -201,7 +201,7 @@ pub struct Scene<'a> {
     /// millimetres.
     pub budget: f64,
     /// How far above the part material is before it counts as left over, in
-    /// millimetres: the run's ([`camcraft_core::run::leftover_limit`]).
+    /// millimetres: the run's ([`camcraft_engine::run::leftover_limit`]).
     pub leftover: f64,
     /// Where the part has an opening no tool of the setup fits into: stock
     /// standing there more than `leftover` above their floor is left over

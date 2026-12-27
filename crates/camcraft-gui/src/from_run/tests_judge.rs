@@ -1,6 +1,6 @@
 //! The material is judged as the run's verdict judged it.
 
-use camcraft_core::run::LEFTOVER_LIMIT;
+use camcraft_engine::run::LEFTOVER_LIMIT;
 use camcraft_job::Job;
 
 use super::*;

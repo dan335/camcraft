@@ -7,7 +7,7 @@
 //! Each is checked only where the machine says: a machine that says nothing
 //! of its spindle is checked for none of them, as before.
 
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_job::{Coolant, Machine, SpindleDirection};
 
 use crate::checks::{Finding, Level};

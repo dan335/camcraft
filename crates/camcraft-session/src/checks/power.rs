@@ -18,7 +18,7 @@
 use crate::checks::chips::Worked;
 use crate::checks::timing::minutes;
 use crate::checks::{Finding, Level};
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_job::metal::Metal;
 use camcraft_job::say::{self, Lengths, made_of, turns, xyz};
 use camcraft_job::{Job, Machine, Material, Operation, Resolved, ToolKind, ToolMaterial};

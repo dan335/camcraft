@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::arrange::{Laid, Outcome, arrange};
+use camcraft_engine::arrange::{Laid, Outcome, arrange};
 use camcraft_geom::topology::Body;
 use camcraft_job::{Arranged, StockSpec, StrategySpec, ToolSpec, Transform};
 
@@ -244,7 +244,7 @@ fn a_part_put_on_a_sheet_has_no_position() {
 /// boundary, and tinted avoided on every copy.
 #[test]
 fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
-    use camcraft_core::setup::features::find_face;
+    use camcraft_engine::setup::features::find_face;
     use camcraft_job::FeatureRef;
 
     use crate::picking::ray::PickScene;

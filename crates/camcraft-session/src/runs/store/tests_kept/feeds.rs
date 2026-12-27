@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use camcraft_core::run::Made;
+use camcraft_engine::run::Made;
 use camcraft_job::{Job, Preset, StockToLeave, StrategySpec};
 use camcraft_toolpath::path::toolpath::MoveRole;
 

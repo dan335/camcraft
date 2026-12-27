@@ -2,7 +2,7 @@ use super::*;
 use crate::picking::describe::{describe_box_point, describe_circle};
 use crate::ui::measure::Measure;
 use crate::view::camera::Camera;
-use camcraft_core::setup::{Bodies, prepare};
+use camcraft_engine::setup::{Bodies, prepare};
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::FaceKind;
 use camcraft_job::stand::WHERE_IT_IS;
@@ -321,7 +321,7 @@ fn others_are_picked_only_whole() {
 /// were clicked.
 #[test]
 fn picks_on_placed_models_are_saved_where_their_file_has_them() {
-    use camcraft_core::setup::features::{find_face, find_point};
+    use camcraft_engine::setup::features::{find_face, find_point};
     use camcraft_job::{FeatureRef, Transform};
     let file = Arc::new(camcraft_geom::topology::Body::derived(
         synthetic::plate_with_hole(20.0, 5.0, 4.0, 32),
@@ -451,7 +451,7 @@ fn picks_on_placed_models_are_saved_where_their_file_has_them() {
 /// found there, and saved where the body has them, as no copy stands.
 #[test]
 fn a_pick_on_a_copy_is_saved_on_the_body() {
-    use camcraft_core::setup::features::{find_edge, find_face, find_point};
+    use camcraft_engine::setup::features::{find_edge, find_face, find_point};
     use camcraft_geom::turn::Turn;
     use camcraft_job::FeatureRef;
     use camcraft_job::stand::Stand;

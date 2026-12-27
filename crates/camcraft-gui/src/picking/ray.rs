@@ -28,9 +28,9 @@
 
 use std::sync::Arc;
 
-use camcraft_core::setup::features::{snap_point, unplaced};
-use camcraft_core::setup::frame::Frame;
-use camcraft_core::setup::{Placed, Prepared};
+use camcraft_engine::setup::features::{snap_point, unplaced};
+use camcraft_engine::setup::frame::Frame;
+use camcraft_engine::setup::{Placed, Prepared};
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;

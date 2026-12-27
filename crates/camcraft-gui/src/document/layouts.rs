@@ -14,8 +14,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use camcraft_core::arrange::Arrangement;
-use camcraft_core::setup::prepare;
+use camcraft_engine::arrange::Arrangement;
+use camcraft_engine::setup::prepare;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;

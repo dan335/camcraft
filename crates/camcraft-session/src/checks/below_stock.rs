@@ -11,7 +11,7 @@
 //! Read from the path itself, every move of it and an arc's lowest point, as
 //! the tool's tip goes.
 
-use camcraft_core::run::{OperationResult, StrategyDetail};
+use camcraft_engine::run::{OperationResult, StrategyDetail};
 use camcraft_job::{Bound, HeightContext};
 use camcraft_toolpath::path::toolpath::{MoveKind, Toolpath};
 use glam::DVec3;

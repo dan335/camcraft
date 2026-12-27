@@ -11,7 +11,7 @@
 //! operation names. What each leaves is then compared column by column, and
 //! against the part.
 
-use camcraft_core::run::cutting_tool;
+use camcraft_engine::run::cutting_tool;
 use camcraft_geom::arc::Arc;
 use camcraft_job::Job;
 use camcraft_post::readback::{self, Action, Convention, Motion, Problem, Step};

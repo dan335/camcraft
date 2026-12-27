@@ -15,7 +15,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use camcraft_core::run::{Kept, Plan};
+use camcraft_engine::run::{Kept, Plan};
 use camcraft_job::{
     FeatureRef, Job, Operation, ProjectDirection, StrategySpec, SurfaceAction, SurfaceGroup,
 };
@@ -251,10 +251,10 @@ fn the_flats_are_the_level_planes() {
     let job = job("flat", "flat6", new);
     let loaded = load_models(&job, here(), &[0]).unwrap();
     let models = models_of(&loaded);
-    let prepared = camcraft_core::setup::prepare(&job, 0, &models.bodies(&job, 0)).unwrap();
+    let prepared = camcraft_engine::setup::prepare(&job, 0, &models.bodies(&job, 0)).unwrap();
     let flats = prepared.flat_heights(job.tolerance, false);
     let with_tops = prepared.flat_heights(job.tolerance, true);
-    let alone = camcraft_core::strategy::adaptive::flat_heights(&prepared.part, job.tolerance);
+    let alone = camcraft_strategy::adaptive::flat_heights(&prepared.part, job.tolerance);
     eprintln!("flats {flats:?}, with tops {with_tops:?}, from the triangles alone {alone:?}");
     let at = |levels: &[f64], z: f64| levels.iter().any(|f| (f - z).abs() < 0.01);
     assert_eq!(flats.len(), 2);

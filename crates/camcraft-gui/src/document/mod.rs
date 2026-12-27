@@ -169,8 +169,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use camcraft_core::arrange::{Arrangement, Outlines};
-use camcraft_core::setup::Bodies;
+use camcraft_engine::arrange::{Arrangement, Outlines};
+use camcraft_engine::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_job::{
     ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, ModelDef, Shape, StockDef,

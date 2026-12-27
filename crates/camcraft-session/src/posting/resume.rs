@@ -19,11 +19,11 @@
 //! cut at all.
 //!
 //! [decision 0124]: ../../../../docs/decisions/0124-resuming-a-program.md
-//! [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
+//! [`SetupResult::keyframes`]: camcraft_engine::run::SetupResult::keyframes
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::run::{OperationResult, cutting_tool};
+use camcraft_engine::run::{OperationResult, cutting_tool};
 use camcraft_job::{Files, Job, Operation, Setup};
 use camcraft_post::op::{ProgramSpec, Source};
 use camcraft_post::profile::Profile;
@@ -44,7 +44,7 @@ use crate::{Ran, SessionError};
 /// in the order its setup's operations are cut from 0, and a move of its
 /// path, from 0, the move that brings the tool to the operation's start
 /// being 0. The order cut is the order listed but where the setup groups
-/// them by tool ([`SetupResult::place_of`](camcraft_core::run::SetupResult::place_of),
+/// them by tool ([`SetupResult::place_of`](camcraft_engine::run::SetupResult::place_of),
 /// decision 0122): as the run's operations, its programs and their lines
 /// number them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use super::*;
-use camcraft_core::run::Plan;
+use camcraft_engine::run::Plan;
 use camcraft_job::orientation::Orientation;
 use camcraft_job::{StrategySpec, ToolKind, ToolSpec};
 use camcraft_session::checks::{Finding, Level as CheckLevel};
@@ -367,7 +367,7 @@ fn a_top_that_failed_fails_the_bottom_with_cc116() {
         Err(SessionError::Refused)
     ));
     let setup = doc.setup(&bottom).unwrap();
-    assert!(camcraft_core::run::replay::Replay::new(&doc.job, setup, &made.result).is_ok());
+    assert!(camcraft_engine::run::replay::Replay::new(&doc.job, setup, &made.result).is_ok());
 }
 
 /// Removing the top starts the bottom from fresh blocks, says so, and the
@@ -417,7 +417,7 @@ fn removing_or_renaming_the_top_is_followed() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_bottom_plays_back_from_what_the_top_left() {
-    use camcraft_core::run::replay::{Live, ReplaySource};
+    use camcraft_engine::run::replay::{Live, ReplaySource};
     use camcraft_toolpath::path::position::Position;
     use std::time::{Duration, Instant};
 

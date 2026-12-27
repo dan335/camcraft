@@ -19,9 +19,9 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, OnceLock};
 
-use camcraft_core::arrange::{Arrangement, Outlines, arrange};
-use camcraft_core::run::{Plan, RunError, Stage};
-use camcraft_core::setup::Prepared;
+use camcraft_engine::arrange::{Arrangement, Outlines, arrange};
+use camcraft_engine::run::{Plan, RunError, Stage};
+use camcraft_engine::setup::Prepared;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
 use camcraft_job::{Job, ModelDef, NcProgram, Transform};

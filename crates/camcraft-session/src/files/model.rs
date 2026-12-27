@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
-use camcraft_core::run::RunError;
-use camcraft_core::setup::Bodies;
+use camcraft_engine::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
+use camcraft_engine::run::RunError;
+use camcraft_engine::setup::Bodies;
 use camcraft_geom::measure::{Measures, measure};
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
@@ -971,7 +971,7 @@ mod tests {
                 at: ((p + q + r) / 3.0).to_array(),
             };
             let found =
-                camcraft_core::setup::features::find_face(&placed.body, &pick, 1e-6).unwrap();
+                camcraft_engine::setup::features::find_face(&placed.body, &pick, 1e-6).unwrap();
             assert_eq!(found.index, face);
         }
     }
@@ -1135,7 +1135,7 @@ mod tests {
     /// own origin picked on that corner puts the corner at 0, 0, 0.
     #[test]
     fn picks_stay_on_the_model_whatever_its_origin() {
-        use camcraft_core::setup::features::{find_face, find_point};
+        use camcraft_engine::setup::features::{find_face, find_point};
         use camcraft_job::{Along, FeatureRef, OwnOrigin, PointRef, Snap};
         let mut def = ModelDef {
             expressions: Default::default(),

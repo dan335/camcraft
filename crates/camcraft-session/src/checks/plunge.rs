@@ -12,7 +12,7 @@
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_job::{Entry, Resolved, ToolSpec};
 use camcraft_toolpath::path::toolpath::{MoveRole, PLUNGE_RATIO, starting_at};
 use glam::DVec3;

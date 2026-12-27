@@ -8,7 +8,7 @@
 //! at 500), a 6 mm 90° engraving tool (1000 mm/min) and an M12 x 1.75 thread
 //! mill (600 mm/min).
 
-use camcraft_core::run::{OperationResult, StrategyDetail};
+use camcraft_engine::run::{OperationResult, StrategyDetail};
 use camcraft_job::{FeatureRef, Job, Operation, Outline, StockToLeave, StrategySpec};
 use camcraft_post::readback::{self, Action, Motion, Step};
 use camcraft_sim::stock::Stock;
@@ -495,7 +495,7 @@ fn declares(job: &Job, ran: &Ran, op: &str) -> usize {
         .iter()
         .position(|o| o.name == op)
         .unwrap();
-    camcraft_core::run::declared(
+    camcraft_engine::run::declared(
         job,
         0,
         &ran.prepared,

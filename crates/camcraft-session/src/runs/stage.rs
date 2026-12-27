@@ -59,7 +59,7 @@
 //!
 //! Beside those, the keys of the finer stages an operation is worked out in
 //! ([decision 0127]), which a run is handed with the keep to ask of
-//! ([`camcraft_core::run::Stages`]). None of the keys above is written from
+//! ([`camcraft_engine::run::Stages`]). None of the keys above is written from
 //! them, so those are what they were:
 //!
 //! - `world`: what the setup's world answers from, the part as the setup
@@ -96,7 +96,7 @@
 //! [decision 0108]: ../../../../docs/decisions/0108-the-stock-as-it-stands.md
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use camcraft_core::run::{
+use camcraft_engine::run::{
     grain_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
 };
 use camcraft_job::orientation::Orientation;
@@ -928,7 +928,7 @@ impl SetupKeys {
 
     /// What the part every operation meets is shaped by: what the setup's
     /// world keeps its answers under
-    /// ([`World`](camcraft_core::world::World)).
+    /// ([`World`](camcraft_engine::world::World)).
     pub fn world(&self) -> Key {
         self.world
     }

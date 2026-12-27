@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use camcraft_core::setup::features::{FoundBy, find_edge, find_face, find_point, snap_point};
+use camcraft_engine::setup::features::{FoundBy, find_edge, find_face, find_point, snap_point};
 use camcraft_geom::topology::Body;
 use camcraft_import::step::load_step;
 use camcraft_job::{FeatureRef, PointRef, Snap};
@@ -42,7 +42,7 @@ fn picks_made_on_the_fit_find_the_same_features() {
         assert!(body.exact().is_some(), "{name}");
         let old = fitted(&body);
         let (t, mesh) = (old.topology(), old.mesh());
-        let tol = camcraft_core::setup::features::tolerance(TOLERANCE, &body);
+        let tol = camcraft_engine::setup::features::tolerance(TOLERANCE, &body);
         let model = "part".to_string();
         let mut gone = Vec::new();
         for (f, face) in t.faces().iter().enumerate() {

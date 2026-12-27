@@ -1,8 +1,8 @@
 //! An operation's Heights tab, and its heights drawn in the view as planes
 //! while the tab shows.
 
-use camcraft_core::setup::Prepared;
-use camcraft_core::setup::features;
+use camcraft_engine::setup::Prepared;
+use camcraft_engine::setup::features;
 use camcraft_job::entries::{self, Entry, Range};
 use camcraft_job::quantity::Quantity;
 use camcraft_job::{

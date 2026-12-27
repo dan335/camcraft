@@ -69,7 +69,7 @@
 //! find it while the model is unchanged. A model tessellated again, or re-exported
 //! with its faces in another order, still has a face through that point, so the
 //! pick survives; a model edited so the point is on nothing any more says so, and
-//! nothing is cut until the pick is made again. See `camcraft_core::setup::features`.
+//! nothing is cut until the pick is made again. See `camcraft_engine::setup::features`.
 //!
 //! # Format
 //!

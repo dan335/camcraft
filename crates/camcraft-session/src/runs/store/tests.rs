@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use camcraft_core::run::{Made, Plan, reaches_passes, reaches_paths};
+use camcraft_engine::run::{Made, Plan, reaches_passes, reaches_paths};
 use camcraft_job::{
     HolderMode, HolderSegment, Job, Leads, Machine, Material, MaterialKind, Operation, Retraction,
     machine_shapes,
@@ -113,7 +113,7 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
     let now = stage::keys(&job, 0, None, &models, &[]).unwrap();
     for i in 0..2 {
         let passes = now.stages(i).unwrap().passes;
-        let planned: Arc<camcraft_core::run::Planned> = held.get(&passes).unwrap();
+        let planned: Arc<camcraft_engine::run::Planned> = held.get(&passes).unwrap();
         keep.put("passes", passes, &planned);
     }
     let only_passes = SetupStore::new(Arc::new(keep));
@@ -178,7 +178,7 @@ fn an_operation_as_linked_is_kept_by_the_material_it_met() {
     }
     let passes: usize = (0..2)
         .map(|i| {
-            let p: Arc<camcraft_core::run::Planned> =
+            let p: Arc<camcraft_engine::run::Planned> =
                 keep.get(&keys.stages(i).unwrap().passes).unwrap();
             camcraft_toolpath::keep::Kept::bytes(&*p)
         })
@@ -189,7 +189,7 @@ fn an_operation_as_linked_is_kept_by_the_material_it_met() {
         .iter()
         .enumerate()
         .map(|(i, op)| {
-            camcraft_toolpath::keep::Kept::bytes(&camcraft_core::run::Kept {
+            camcraft_toolpath::keep::Kept::bytes(&camcraft_engine::run::Kept {
                 result: op.clone(),
                 between: ran.result.between(i),
             })
@@ -360,7 +360,7 @@ fn same_read(ran: &Ran, other: &Ran, who: &str) {
         );
     }
     assert_eq!(a.operations.len(), b.operations.len(), "{who}");
-    let bare = |op: &camcraft_core::run::OperationResult| {
+    let bare = |op: &camcraft_engine::run::OperationResult| {
         let mut op = op.clone();
         op.path = Arc::default();
         op.planned = None;
@@ -652,7 +652,7 @@ fn edits_hold(file: &str) {
 #[test]
 #[ignore = "a measurement, run by hand: each held job run once"]
 fn what_a_store_holds() {
-    use camcraft_core::run::{Contact, Kept, LeftBy};
+    use camcraft_engine::run::{Contact, Kept, LeftBy};
     use std::mem::size_of;
     for file in HELD {
         let path = repo(file);
@@ -981,7 +981,7 @@ fn a_run_is_made_from_the_first_stage_a_change_reaches() {
 /// fresh run's, figure for figure.
 #[test]
 fn a_spirals_report_is_kept_with_its_paths() {
-    use camcraft_core::run::StrategyDetail;
+    use camcraft_engine::run::StrategyDetail;
     for (file, name) in [("dish", "spiral"), ("grain", "grain")] {
         let path = repo(&format!("fixtures/jobs/{file}.camcraft"));
         let mut job = read_job(&path).unwrap();

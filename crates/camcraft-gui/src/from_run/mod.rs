@@ -7,7 +7,7 @@
 
 pub mod live;
 
-use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail};
+use camcraft_engine::run::{OperationResult, SetupResult, StrategyDetail};
 use camcraft_job::{Job, Setup};
 use camcraft_session::checks::{chips, power, sense, timing};
 use camcraft_toolpath::fixtures::Fixtures;

@@ -34,9 +34,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use camcraft_core::run::StrategyDetail;
-use camcraft_core::strategy::adaptive::AdaptiveReport;
-use camcraft_core::strategy::score::{CUTS, Scorecard, WORKS};
+use camcraft_engine::run::StrategyDetail;
+use camcraft_strategy::adaptive::AdaptiveReport;
+use camcraft_strategy::score::{CUTS, Scorecard, WORKS};
 use camcraft_toolpath::control::Control;
 use camcraft_toolpath::load::sense::{Sense, seconds_of};
 use camcraft_toolpath::path::toolpath::MoveRole;
@@ -247,10 +247,10 @@ fn time_of(
 fn arithmetic(
     path: &camcraft_toolpath::path::toolpath::Toolpath,
     met: &camcraft_toolpath::load::Engagement,
-    target: &camcraft_core::strategy::score::Target,
+    target: &camcraft_strategy::score::Target,
     motion: Option<&camcraft_job::Motion>,
 ) -> (Arithmetic, Arithmetic) {
-    use camcraft_core::strategy::score::AS_SET;
+    use camcraft_strategy::score::AS_SET;
     let bite = Scorecard::bite_of(target);
     let moves = path.moves();
     let set = |m: &camcraft_toolpath::path::toolpath::Move| {
@@ -708,10 +708,10 @@ fn card_cells(r: &Row) -> Vec<String> {
 /// finer than the run's too.
 fn air_check(
     spec: &camcraft_job::Job,
-    result: &camcraft_core::run::SetupResult,
+    result: &camcraft_engine::run::SetupResult,
     i: usize,
     (met, report): (&camcraft_toolpath::load::Engagement, &AdaptiveReport),
-    target: &camcraft_core::strategy::score::Target,
+    target: &camcraft_strategy::score::Target,
     motion: Option<&camcraft_job::Motion>,
 ) -> AirCheck {
     let path = &result.operations[i].path;
@@ -772,7 +772,8 @@ fn air_check(
     };
     let pitch = result.keyframes.get(i).map_or(f64::NAN, |k| k.pitch());
     out.read.push(read(met, pitch));
-    if let Ok(Some((fine, cell))) = camcraft_core::run::read_finely(spec, 0, result, i, pitch / 3.0)
+    if let Ok(Some((fine, cell))) =
+        camcraft_engine::run::read_finely(spec, 0, result, i, pitch / 3.0)
     {
         out.read.push(read(&fine, cell));
     }

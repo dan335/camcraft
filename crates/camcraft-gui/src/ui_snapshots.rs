@@ -2499,7 +2499,7 @@ fn surface_groups() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn stock_arranged() {
     use crate::document::{Selection, SheetNow};
-    use camcraft_core::arrange::Laid;
+    use camcraft_engine::arrange::Laid;
     use camcraft_job::StockSpec;
 
     let dir = output_dir().join("stock-arranged");
@@ -5853,7 +5853,7 @@ fn generating_as_it_goes() {
     let kept = h.state().outcome().map(|r| r.result.operations[0].made);
     assert_eq!(
         kept,
-        Some(camcraft_core::run::Made::Kept),
+        Some(camcraft_engine::run::Made::Kept),
         "the roughing kept"
     );
     h.run_steps(3);

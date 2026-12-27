@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use camcraft_core::run::Stage;
-use camcraft_core::setup::Prepared;
+use camcraft_engine::run::Stage;
+use camcraft_engine::setup::Prepared;
 use camcraft_geom::contour::Region;
 use camcraft_job::Job;
 use camcraft_session::runs::stage::SetupKeys;
@@ -282,7 +282,7 @@ pub struct Running {
     pub made: usize,
     /// The order it cuts its operations in, each by its place as listed,
     /// where it groups them by tool and that moves any
-    /// ([`camcraft_core::run::SetupResult::order`]): empty, as listed.
+    /// ([`camcraft_engine::run::SetupResult::order`]): empty, as listed.
     pub order: Vec<usize>,
     /// Each operation's passes shown while being worked out
     /// ([`camcraft_toolpath::control::Watch::show`]), as lines to draw, by its

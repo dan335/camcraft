@@ -3,17 +3,15 @@
 //! and its surface groups' faces with the part tinted by what it does to each.
 //!
 //! What is shown of a pick is found the same way the engine finds it
-//! ([`camcraft_core::setup::features`]), so a face lit in the view is the face that will be
+//! ([`camcraft_engine::setup::features`]), so a face lit in the view is the face that will be
 //! cut, and a pick that can no longer be found says so here before it stops a run.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use camcraft_core::run::cutting_tool;
-use camcraft_core::setup::features::{self, FeatureError};
-use camcraft_core::setup::{Bodies, PrepareError, Prepared};
-use camcraft_core::strategy::face::{Padding, faced_area};
-use camcraft_core::strategy::planar::{centre_offset, picked_pieces};
+use camcraft_engine::run::cutting_tool;
+use camcraft_engine::setup::features::{self, FeatureError};
+use camcraft_engine::setup::{Bodies, PrepareError, Prepared};
 use camcraft_geom::contour::Region;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::Body;
@@ -22,6 +20,8 @@ use camcraft_job::{
     Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut, Resolved,
     StrategySpec, SurfaceAction, Surfaces,
 };
+use camcraft_strategy::face::{Padding, faced_area};
+use camcraft_strategy::planar::{centre_offset, picked_pieces};
 use camcraft_toolpath::cutter::allowance::EffectiveTool;
 use glam::{DVec2, DVec3, Vec3};
 

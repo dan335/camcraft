@@ -30,7 +30,7 @@ junction_deviation = 0.006";
 /// gives them: every one [`turns_by_grain`] takes but a project and a
 /// morph, which run along curves picked on the part.
 ///
-/// [`turns_by_grain`]: camcraft_core::run
+/// [`turns_by_grain`]: camcraft_engine::run
 const BOTH_WAYS: [(&str, &str); 8] = [
     (
         "scallop",

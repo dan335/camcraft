@@ -415,7 +415,7 @@ fn a_model_is_laid_twice_in_one_layout() {
     load_all(&mut doc);
     assert!(at(&doc, 2).min.x - at(&doc, 1).max.x >= PLACE_GAP);
     let bodies = doc.bodies_of_setup(0);
-    let p = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap();
+    let p = camcraft_engine::setup::prepare(&doc.job, 0, &bodies).unwrap();
     assert_eq!(p.pieces.len(), 3);
     let third = at(&doc, 2);
 
@@ -436,7 +436,7 @@ fn a_model_is_laid_twice_in_one_layout() {
     doc.checkpoint();
     load_all(&mut doc);
     let bodies = doc.bodies_of_setup(0);
-    let e = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap_err();
+    let e = camcraft_engine::setup::prepare(&doc.job, 0, &bodies).unwrap_err();
     assert!(e.to_string().contains("'p (2)' and 'p (3)'"), "{e}");
 }
 
@@ -458,7 +458,7 @@ fn a_model_repeated_in_a_row() {
     let bodies = doc.bodies_of_setup(0);
     let copies = bodies.part("Layout 1", 0, "p").unwrap();
     assert_eq!(copies.stands.len(), 3);
-    let p = camcraft_core::setup::prepare(&doc.job, 0, &bodies).unwrap();
+    let p = camcraft_engine::setup::prepare(&doc.job, 0, &bodies).unwrap();
     assert_eq!(p.pieces.len(), 3);
     let row_end = one.max.x + 2.0 * (one.extent().x + 5.0);
 

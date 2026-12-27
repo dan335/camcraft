@@ -7,10 +7,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use camcraft_core::arrange::Arrangement;
-use camcraft_core::run::{Made, Plan, SetupTabs, Stage, reaches_passes, standing_of};
-use camcraft_core::setup::frame::Frame;
-use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
+use camcraft_engine::arrange::Arrangement;
+use camcraft_engine::run::{Made, Plan, SetupTabs, Stage, reaches_passes, standing_of};
+use camcraft_engine::setup::frame::Frame;
+use camcraft_engine::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
 use camcraft_job::orientation::Orientation;

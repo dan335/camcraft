@@ -20,21 +20,21 @@
 //! then decide. The codes are kept stable, so that anything written about them
 //! still reads right.
 
-use camcraft_core::arrange::{Arrangement, Laid, PartLaid};
-use camcraft_core::run::{
+use camcraft_engine::arrange::{Arrangement, Laid, PartLaid};
+use camcraft_engine::run::{
     Gouges, Incursion, MeantPart, OperationResult, RunError, StrategyDetail, TabHeld, TabsHeld,
     cutting_tool, gouges,
 };
-use camcraft_core::setup::{Bodies, Prepared};
-use camcraft_core::strategy::GroundFaults;
-use camcraft_core::strategy::grain_finish::{GrainFinishReport, Refused};
-use camcraft_core::strategy::lay::LayReport;
-use camcraft_core::strategy::spiral_3d::{Saying, Spiral3dReport};
-use camcraft_core::world::World;
+use camcraft_engine::setup::{Bodies, Prepared};
+use camcraft_engine::world::World;
 use camcraft_geom::timer::Timer;
 use camcraft_job::tool_shape::ToolProfile;
 use camcraft_job::{Job, Operation, Setup, StockSpec};
 use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
+use camcraft_strategy::GroundFaults;
+use camcraft_strategy::grain_finish::{GrainFinishReport, Refused};
+use camcraft_strategy::lay::LayReport;
+use camcraft_strategy::spiral_3d::{Saying, Spiral3dReport};
 use camcraft_toolpath::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_toolpath::cutter::assembly::Assembly;
 use camcraft_toolpath::cutter::dropcutter::{DropCutter, DropTest};
@@ -385,10 +385,7 @@ pub fn check(
 /// its path, each with how often and where it was first hit (decision 0066).
 /// A note: the path is checked as any other; what it says is where the
 /// method fell back on a guard rather than doing what it is decided to.
-fn adaptive_guards(
-    r: &camcraft_core::strategy::adaptive::AdaptiveReport,
-    u: Lengths,
-) -> Option<Finding> {
+fn adaptive_guards(r: &camcraft_strategy::adaptive::AdaptiveReport, u: Lengths) -> Option<Finding> {
     let hit: Vec<String> = r
         .guards
         .counts()
@@ -421,7 +418,7 @@ fn adaptive_guards(
 /// and a point in it (decision 0066); and, told apart, the pieces it left no
 /// thicker than that stock, which a finish takes.
 fn adaptive_leftovers(
-    r: &camcraft_core::strategy::adaptive::AdaptiveReport,
+    r: &camcraft_strategy::adaptive::AdaptiveReport,
     u: Lengths,
 ) -> Option<Finding> {
     let left: Vec<_> = r.leftovers.iter().filter(|l| l.area > 0.0).collect();
@@ -491,11 +488,8 @@ fn adaptive_leftovers(
 /// its passes, its steps or passes in a row that cut nothing, with how much
 /// it left and where: the program was cut short of what it is for, and is
 /// not to be run.
-fn adaptive_bound(
-    r: &camcraft_core::strategy::adaptive::AdaptiveReport,
-    u: Lengths,
-) -> Option<Finding> {
-    use camcraft_core::strategy::adaptive::LeftWhy;
+fn adaptive_bound(r: &camcraft_strategy::adaptive::AdaptiveReport, u: Lengths) -> Option<Finding> {
+    use camcraft_strategy::adaptive::LeftWhy;
     let bound: Vec<_> = r
         .leftovers
         .iter()
@@ -558,7 +552,7 @@ const PLACES_SAID: usize = 4;
 
 /// CC206: material the setup leaves more than `limit` above the part (1 mm,
 /// or in a metal a tenth of one or two simulation cells,
-/// [`camcraft_core::run::leftover_limit`]), whoever left it and why, as the simulator finds it: how much and how tall, and,
+/// [`camcraft_engine::run::leftover_limit`]), whoever left it and why, as the simulator finds it: how much and how tall, and,
 /// place by place, the largest, each with how much, where and how tall, so a
 /// person can find it on the part. A note: a cutter cannot reach everywhere,
 /// a round one into a square corner among them, and an operation may be told
@@ -606,7 +600,7 @@ fn leftover(
 /// nothing. CC260: an outline too short for any tab, which holds its part by
 /// nothing ([decision 0120]).
 ///
-/// [`SetupResult::tabs`]: camcraft_core::run::SetupResult::tabs
+/// [`SetupResult::tabs`]: camcraft_engine::run::SetupResult::tabs
 /// [decision 0120]: ../../../docs/decisions/0120-tabs-on-the-layout.md
 pub(crate) fn tabs_hold(tabs: Option<&TabsHeld>, u: Lengths) -> Vec<Finding> {
     let Some(tabs) = tabs else {
@@ -2132,7 +2126,7 @@ mod tests_left;
 mod tests {
     use super::*;
     use crate::test_support::{recheck, run_small};
-    use camcraft_core::strategy::spiral_3d::SpiralFound;
+    use camcraft_strategy::spiral_3d::SpiralFound;
 
     fn failed(checks: &Checks) -> Vec<&'static str> {
         checks.failures().map(|(_, f)| f.code).collect()
@@ -2682,7 +2676,7 @@ mod tests {
     /// The same run in millimetres says what it always said.
     #[test]
     fn a_job_in_inches_is_told_in_inches() {
-        use camcraft_core::run::Contact;
+        use camcraft_engine::run::Contact;
         use camcraft_job::LengthUnit;
         use camcraft_toolpath::cutter::assembly::PieceKind;
         use camcraft_toolpath::path::toolpath::MoveRole;
@@ -2767,7 +2761,7 @@ mod tests {
     /// bound fails the checks (CC115), saying how much it left and where.
     #[test]
     fn a_level_ended_on_a_bound_fails_and_stock_thin_pieces_are_told_apart() {
-        use camcraft_core::strategy::adaptive::{AdaptiveReport, LeftWhy, Leftover};
+        use camcraft_strategy::adaptive::{AdaptiveReport, LeftWhy, Leftover};
         let ran = run_small();
         let left = |area: f64, why: LeftWhy, within: (u64, f64)| Leftover {
             z: -3.0,
@@ -2840,7 +2834,7 @@ mod tests {
     /// small as it is, not as nothing left.
     #[test]
     fn a_crumb_adaptive_clearing_left_is_not_told_as_nothing() {
-        use camcraft_core::strategy::adaptive::{AdaptiveReport, LeftWhy, Leftover};
+        use camcraft_strategy::adaptive::{AdaptiveReport, LeftWhy, Leftover};
         let report = AdaptiveReport {
             leftovers: vec![Leftover {
                 z: 6.0,

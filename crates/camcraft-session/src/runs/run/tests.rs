@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use camcraft_core::run::Kept;
+use camcraft_engine::run::Kept;
 use camcraft_job::StrategySpec;
 
 use super::*;
@@ -517,7 +517,7 @@ fn pocket_edges(z: f64) -> Vec<camcraft_job::FeatureRef> {
 }
 
 /// How many arcs `op`'s program has, written for `setup` of `job`.
-fn arcs_in(job: &Job, setup: usize, op: &camcraft_core::run::OperationResult) -> (usize, String) {
+fn arcs_in(job: &Job, setup: usize, op: &camcraft_engine::run::OperationResult) -> (usize, String) {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (profile, wcs) = crate::setup_post(job, setup, job.first_machine(setup), dir).unwrap();
     let (program, _) = crate::program(
@@ -1414,7 +1414,9 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     .unwrap();
     assert!(bottom.finished && bottom.result.is_clean());
     assert!(!bottom.result.operations[0].path.is_empty());
-    assert!(camcraft_core::run::replay::Replay::new(&job, &job.setups[1], &bottom.result).is_ok());
+    assert!(
+        camcraft_engine::run::replay::Replay::new(&job, &job.setups[1], &bottom.result).is_ok()
+    );
     let found = cc116(&bottom);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].level, checks::Level::Fail);
@@ -1686,7 +1688,7 @@ fn two_sides_measured() {
 fn two_sides_reading_timed() {
     use std::time::Instant;
 
-    use camcraft_core::run::cutting_tool;
+    use camcraft_engine::run::cutting_tool;
     use camcraft_toolpath::load::{Reading, Recorder};
     use camcraft_toolpath::path::simadapt::sim_moves;
 

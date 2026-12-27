@@ -19,7 +19,7 @@
 
 use std::borrow::Cow;
 
-use camcraft_core::setup::Bodies;
+use camcraft_engine::setup::Bodies;
 use camcraft_job::stand::{Stand, WHERE_IT_IS};
 use camcraft_job::{Job, Layout, LayoutPart, LayoutPlace, Origin, Setup, StockDef};
 

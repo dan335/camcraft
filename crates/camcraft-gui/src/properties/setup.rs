@@ -376,7 +376,7 @@ pub(super) fn show(
 fn pinned(
     doc: &Document,
     name: &str,
-    prepared: Option<&std::sync::Arc<camcraft_core::setup::Prepared>>,
+    prepared: Option<&std::sync::Arc<camcraft_engine::setup::Prepared>>,
     m: Measure,
 ) -> Option<(Option<widgets::Level>, String)> {
     let index = doc.setup_index(name)?;

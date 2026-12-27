@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_job::{Job, ModelDef, StrategySpec, ToolKind};
 use camcraft_toolpath::path::toolpath::{MoveRole, Toolpath};
 use glam::DVec3;
@@ -221,7 +221,7 @@ pub(crate) fn gouges_agree(ran: &Ran) {
 fn worked(
     job: &Job,
     ran: &Ran,
-    ops: &[camcraft_core::run::OperationResult],
+    ops: &[camcraft_engine::run::OperationResult],
 ) -> Vec<checks::chips::Worked> {
     let motion = checks::timing::motion_of(job, job.first_machine(0)).map(|(_, m)| m);
     let stock =
@@ -250,7 +250,7 @@ pub(crate) fn recheck_job(
         (
             &ran.prepared,
             &models.bodies(job, 0),
-            camcraft_core::arrange::Arrangement::none(),
+            camcraft_engine::arrange::Arrangement::none(),
         ),
         (&ops, &worked),
         (&ran.result.verify, &ran.result.leftover),
@@ -271,7 +271,7 @@ pub(crate) fn recheck(
 
 /// Re-check a run of [`small_job`] with its first operation's report taken
 /// to be `detail`.
-pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_core::run::StrategyDetail) -> Checks {
+pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_engine::run::StrategyDetail) -> Checks {
     let job = small_job();
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [(job.models[0].name.as_str(), &model)]
@@ -287,7 +287,7 @@ pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_core::run::StrategyDetail) 
         (
             &ran.prepared,
             &models.bodies(&job, 0),
-            camcraft_core::arrange::Arrangement::none(),
+            camcraft_engine::arrange::Arrangement::none(),
         ),
         (&ops, &worked),
         (&ran.result.verify, &ran.result.leftover),

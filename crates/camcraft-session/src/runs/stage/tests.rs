@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use camcraft_core::arrange::Arrangement;
+use camcraft_engine::arrange::Arrangement;
 use camcraft_job::orientation::{Axis, Orientation};
 use camcraft_job::{
     Coating, Coolant, FixtureDef, Grade, Grain, GrainAxis, Holder, HolderSegment, LayoutPart,

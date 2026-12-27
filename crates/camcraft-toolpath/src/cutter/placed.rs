@@ -11,7 +11,7 @@
 //! out on a grid or by a field is not a `Placed` until an exact question
 //! has placed it ([decision 0127]).
 //!
-//! The laying code hands its samples on as these (`camcraft_core::strategy::lay`);
+//! The laying code hands its samples on as these (`camcraft_strategy::lay`);
 //! the paths made from them are still plain points.
 //!
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md

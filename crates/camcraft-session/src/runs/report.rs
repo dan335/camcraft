@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_geom::measure::{Corners, Measures};
 use camcraft_job::{Job, NcProgram};
 use camcraft_sim::stock::PackedStock;
@@ -217,7 +217,7 @@ fn checks_of(checks: &checks::Checks, ran: &Ran) -> (Vec<Check>, Counts) {
 /// `op` made it, from the setup's `stock` among its `fixtures`, the material
 /// each operation left in `keyframes` ([`SetupResult::keyframes`]).
 ///
-/// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
+/// [`SetupResult::keyframes`]: camcraft_engine::run::SetupResult::keyframes
 fn operation_report(
     job: &Job,
     (setup, machine): (usize, Option<&str>),

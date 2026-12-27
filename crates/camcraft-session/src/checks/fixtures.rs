@@ -4,7 +4,7 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
-use camcraft_core::run::OperationResult;
+use camcraft_engine::run::OperationResult;
 use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_job::{Job, Operation};
 use camcraft_toolpath::cutter::assembly::Assembly;

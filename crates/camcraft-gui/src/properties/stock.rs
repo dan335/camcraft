@@ -504,13 +504,13 @@ struct Placement {
 /// it; `None` while one it is around is not loaded.
 fn placement(doc: &Document, l: &Layout, stock: &camcraft_job::StockDef) -> Option<Placement> {
     let bodies = doc.bodies_of(&l.name);
-    let block = camcraft_core::setup::stock_block(l, stock, &bodies).ok()?;
+    let block = camcraft_engine::setup::stock_block(l, stock, &bodies).ok()?;
     let around: Vec<String> = l
         .block_models(stock)
         .into_iter()
         .map(str::to_string)
         .collect();
-    let part = camcraft_core::setup::bounds_of(l, &around, &bodies).ok();
+    let part = camcraft_engine::setup::bounds_of(l, &around, &bodies).ok();
     Some(Placement { stock: block, part })
 }
 

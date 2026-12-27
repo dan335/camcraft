@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use camcraft_core::run::{Made, Plan};
+use camcraft_engine::run::{Made, Plan};
 use camcraft_geom::topology::Body;
 use camcraft_job::Job;
 use camcraft_toolpath::threads::Threads;
@@ -244,7 +244,7 @@ fn same_run(made: &Ran, fresh: &Ran, what: &str) {
         assert!(y.engagement.is_some(), "{who}: nothing read");
         assert!(x.engagement == y.engagement, "{who}: what the tool met");
         assert_eq!(x.plunges, y.plunges, "{who}: its plunges");
-        let read = |op: &camcraft_core::run::OperationResult| {
+        let read = |op: &camcraft_engine::run::OperationResult| {
             let mut op = op.clone();
             op.path = Arc::default();
             op.planned = None;

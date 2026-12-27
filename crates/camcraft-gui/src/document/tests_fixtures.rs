@@ -58,7 +58,7 @@ fn mine() -> Option<String> {
 }
 
 /// Setup `name` as made ready now.
-fn laid_out(doc: &mut Document, name: &str) -> Arc<camcraft_core::setup::Prepared> {
+fn laid_out(doc: &mut Document, name: &str) -> Arc<camcraft_engine::setup::Prepared> {
     doc.refresh_ready(name);
     let ready = doc.setups[name].ready.as_ref().unwrap();
     match &ready.prepared {
@@ -68,7 +68,7 @@ fn laid_out(doc: &mut Document, name: &str) -> Arc<camcraft_core::setup::Prepare
 }
 
 /// The middle of a placed fixture's footprint, seen from above.
-fn middle(p: &camcraft_core::setup::Prepared, i: usize) -> DVec2 {
+fn middle(p: &camcraft_engine::setup::Prepared, i: usize) -> DVec2 {
     let b = p.fixtures[i].mesh.bounds().unwrap();
     ((b.min + b.max) * 0.5).truncate()
 }

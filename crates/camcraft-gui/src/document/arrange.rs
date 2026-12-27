@@ -13,7 +13,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outlines};
+use camcraft_engine::arrange::{Arrangement, Laid, LaidSheet, Outlines};
 use camcraft_job::stand::{Stand, WHERE_IT_IS};
 use camcraft_job::{Job, Layout, LayoutPart, StockDef, StockSpec};
 use camcraft_toolpath::control::{Control, Stopped};

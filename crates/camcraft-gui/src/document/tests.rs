@@ -2,7 +2,7 @@
 //! is out of date.
 
 use super::*;
-use camcraft_core::run::{Plan, RunError, Stage};
+use camcraft_engine::run::{Plan, RunError, Stage};
 use camcraft_job::{Files, LayoutPart, Origin, Preset, StrategySpec, ToolSpec};
 use camcraft_session::Ran;
 use camcraft_toolpath::control::Control;
@@ -235,7 +235,7 @@ fn a_ready_setups_shadow_is_cast_off_the_window_once() {
     let laid = ready(&doc);
     let cast = laid.silhouette().unwrap().unwrap();
     let moved = laid.prepared.clone().unwrap();
-    let fresh = camcraft_core::setup::features::silhouette(&moved.part).unwrap();
+    let fresh = camcraft_engine::setup::features::silhouette(&moved.part).unwrap();
     assert!(cast.difference(&fresh).unwrap().area() < 1e-9);
     assert!(fresh.difference(cast).unwrap().area() < 1e-9);
     // The plate, less its hole.
@@ -1434,7 +1434,7 @@ fn a_kept_reading_outlives_runs_and_edits() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_material_changed_reads_the_run_again_keeping_every_path() {
-    use camcraft_core::run::Made;
+    use camcraft_engine::run::Made;
     use camcraft_job::{Grain, Material, MaterialKind};
     use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
     use camcraft_toolpath::threads::Threads;
@@ -1548,7 +1548,7 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_grain_turned_lays_a_grain_finish_again() {
-    use camcraft_core::run::Made;
+    use camcraft_engine::run::Made;
     use camcraft_job::{GRAIN_FINISH, Grain, GrainAxis, HolderMode, Material, MaterialKind};
     use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
     use camcraft_toolpath::threads::Threads;

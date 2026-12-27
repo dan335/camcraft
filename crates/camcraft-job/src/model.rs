@@ -653,7 +653,7 @@ impl StockSpec {
 /// on itself the parts of its layout that name it
 /// ([`LayoutPart::sheet`](super::LayoutPart::sheet)): where each stands is
 /// worked out from their shapes and these settings, and is never written
-/// down (`camcraft_core::arrange::arrange`).
+/// down (`camcraft_engine::arrange::arrange`).
 ///
 /// Left out of its file, the corner is the origin, parts are kept 10 mm apart
 /// and 10 mm in from the edge, may be turned by quarter turns, are packed from

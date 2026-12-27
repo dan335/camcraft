@@ -14,8 +14,8 @@
 
 use std::sync::Arc;
 
-use camcraft_core::run::{OperationResult, StrategyDetail};
-use camcraft_core::setup::{Placed, grains};
+use camcraft_engine::run::{OperationResult, StrategyDetail};
+use camcraft_engine::setup::{Placed, grains};
 use camcraft_geom::mesh::Aabb;
 use camcraft_job::chip_window::{State, slot_depth};
 use camcraft_job::tool_shape::Cutter;
@@ -70,7 +70,7 @@ pub struct Stock {
 impl Stock {
     /// Setup `s` of `job`, its layouts turned into its machine's axes at
     /// `places`, whose blocks are `blocks`, as its run laid them
-    /// ([`SetupResult::places`](camcraft_core::run::SetupResult::places)).
+    /// ([`SetupResult::places`](camcraft_engine::run::SetupResult::places)).
     pub fn of(job: &Job, s: &Setup, places: &[Placed], blocks: &[Aabb]) -> Self {
         let material = job.first_stock(s).and_then(|stock| stock.material);
         // The grain lies in the stock's XY: level in a setup that looks at
@@ -193,7 +193,7 @@ impl Worked {
     /// grain level in the setup, and how a finish's travel meets the
     /// surfaces it makes.
     ///
-    /// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
+    /// [`SetupResult::keyframes`]: camcraft_engine::run::SetupResult::keyframes
     pub fn all(
         operations: &[OperationResult],
         keyframes: &[Arc<PackedStock>],
@@ -263,7 +263,7 @@ pub fn surface_of(
 /// is not one the job has.
 ///
 /// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
-/// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
+/// [`SetupResult::keyframes`]: camcraft_engine::run::SetupResult::keyframes
 pub fn grain_of(
     op: &OperationResult,
     i: usize,
@@ -605,7 +605,7 @@ fn tear_out(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use camcraft_core::setup::frame::Frame;
+    use camcraft_engine::setup::frame::Frame;
     use camcraft_toolpath::load::Place;
     use glam::{DVec2, DVec3};
 

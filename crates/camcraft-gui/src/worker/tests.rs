@@ -107,7 +107,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
             // Its NC program's, which it is posted for.
             machine: job.first_machine(0).map(str::to_string),
             models: models.clone(),
-            arrangement: Arc::new(camcraft_core::arrange::Arrangement::default()),
+            arrangement: Arc::new(camcraft_engine::arrange::Arrangement::default()),
             plans: Vec::new(),
             again: None,
             laid_out: LaidOut::Nothing,
@@ -130,7 +130,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let (ran, scene) = (*ran).unwrap();
     assert!(worker.idle());
 
-    let arrangement = camcraft_core::arrange::Arrangement::default();
+    let arrangement = camcraft_engine::arrange::Arrangement::default();
     let refs: Models<'_> = models.models(&arrangement);
     let direct = camcraft_session::run_setup(&job, 0, &refs).unwrap();
     let (a, b) = (&ran.result, &direct.result);
