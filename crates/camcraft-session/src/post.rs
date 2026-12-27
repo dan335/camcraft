@@ -43,12 +43,13 @@ use camcraft_post::work_zero::{Corner, Earlier, Face, OnPins, StockAround, WorkZ
 use glam::{DVec2, DVec3};
 
 use crate::checks::{Finding, Level, finding};
+use crate::files::fs;
+use crate::files::model::quoted;
 use crate::fingerprint::{
     Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
 };
-use crate::model::quoted;
 use crate::on_disk::{FileNow, Recorded, look, recorded_files};
-use crate::{Ran, SessionError, fs};
+use crate::{Ran, SessionError};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
 /// is found from `job_dir`, when there is one.

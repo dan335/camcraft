@@ -129,7 +129,10 @@ fn dialog_about(docs: &[Document], request: &FileRequest) -> Option<PathBuf> {
         ),
         FileRequest::Locate(_, name) => {
             let model = doc.job.models.iter().find(|m| &m.name == name)?;
-            Some(camcraft_session::fs::resolve(&doc.dir(), &model.path))
+            Some(camcraft_session::files::fs::resolve(
+                &doc.dir(),
+                &model.path,
+            ))
         }
         _ => None,
     }
@@ -312,13 +315,13 @@ impl App {
 
     /// Open a job file in its own tab, or show its tab if it is open already:
     /// one open under another name of the same file is found by its name
-    /// alone ([`camcraft_session::fs::named`]), since the file system may be
+    /// alone ([`camcraft_session::files::fs::named`]), since the file system may be
     /// a network share that is asleep, and is not asked on the window's
     /// thread. A failure said of the last attempt goes: this one replaces it.
     pub fn open_job(&mut self, ctx: &egui::Context, path: PathBuf) {
         self.opening = None;
-        let wanted = camcraft_session::fs::named(&path);
-        let same = |p: &Path| camcraft_session::fs::named(p) == wanted;
+        let wanted = camcraft_session::files::fs::named(&path);
+        let same = |p: &Path| camcraft_session::files::fs::named(p) == wanted;
         if let Some(i) = self
             .docs
             .iter()
@@ -1200,7 +1203,7 @@ impl App {
                     // Found from the job's folder where it is saved, so they
                     // move together.
                     let folder = match &doc.path {
-                        Some(_) => camcraft_session::fs::relative_path(&doc.dir(), path),
+                        Some(_) => camcraft_session::files::fs::relative_path(&doc.dir(), path),
                         None => path.display().to_string(),
                     };
                     if let Some(o) = doc.output_mut(&output) {
@@ -1283,7 +1286,7 @@ impl App {
         let Some(model) = doc.job.models.iter().find(|m| m.name == name) else {
             return;
         };
-        let file = camcraft_session::fs::resolve(&doc.dir(), &model.path);
+        let file = camcraft_session::files::fs::resolve(&doc.dir(), &model.path);
         if let Err(e) = crate::ui::file_manager::show(&file) {
             doc.note(
                 Level::Error,

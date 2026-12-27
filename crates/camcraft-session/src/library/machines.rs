@@ -37,7 +37,7 @@ use std::path::{Path, PathBuf};
 use camcraft_core::job::{Machine, MachineFault};
 use serde::{Deserialize, Serialize};
 
-use crate::fs::write_atomically;
+use crate::files::fs::write_atomically;
 
 /// Overrides where the machine library lives.
 pub const MACHINE_LIBRARY_ENV: &str = "CAMCRAFT_MACHINE_LIBRARY";
@@ -127,7 +127,7 @@ fn names_a_file(post: &str) -> bool {
 /// The folder a library file at `path` finds its machines' profile files
 /// from.
 fn folder_of(path: &Path) -> PathBuf {
-    crate::fs::job_dir(path)
+    crate::files::fs::job_dir(path)
 }
 
 /// The profile files the library `text` names from its own folder, as it

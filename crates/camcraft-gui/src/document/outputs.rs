@@ -31,8 +31,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
+use camcraft_session::files::fs::resolve;
 use camcraft_session::fingerprint::{Standing, known, operations_changed, standing_with};
-use camcraft_session::fs::resolve;
 use camcraft_session::on_disk::{FileNow, Recorded, Seen, recorded_files};
 use camcraft_session::stage::cut_alike;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError, output_folder};

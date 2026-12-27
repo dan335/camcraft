@@ -11,7 +11,7 @@ use camcraft_core::setup::pins::{PIN_WALL, Pinning};
 use glam::DVec2;
 
 use crate::checks::{Finding, Level, finding};
-use crate::model::quoted;
+use crate::files::model::quoted;
 
 /// What the checks say of the pins setup `index` of `job`, laid out as
 /// `prepared`, bores the holes for or is located on, each with the

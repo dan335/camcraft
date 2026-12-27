@@ -43,7 +43,7 @@ use std::path::{Path, PathBuf};
 use camcraft_core::job::{ToolFieldError, ToolSpec};
 use serde::{Deserialize, Serialize};
 
-use crate::fs::write_atomically;
+use crate::files::fs::write_atomically;
 
 pub(crate) mod builtin;
 pub mod follow;

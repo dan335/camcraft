@@ -462,7 +462,7 @@ fn edits_hold(file: &str) {
     let path = repo(file);
     let job = read_job(&path).unwrap();
     let all: Vec<usize> = (0..job.setups.len()).collect();
-    let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
     let models = models_of(&loaded);
     let mut store = Store::default();
     let before = run_all(&job, &models, &mut store);
@@ -656,7 +656,7 @@ fn what_a_store_holds() {
         let path = repo(file);
         let job = read_job(&path).unwrap();
         let all: Vec<usize> = (0..job.setups.len()).collect();
-        let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+        let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
         let models = models_of(&loaded);
         let mut store = Store::default();
         let runs = run_all(&job, &models, &mut store);
@@ -708,7 +708,7 @@ fn a_feed_changed_timed() {
     let path = repo(file);
     let job = read_job(&path).unwrap();
     let all: Vec<usize> = (0..job.setups.len()).collect();
-    let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
     let models = models_of(&loaded);
     let say = |what: &str, runs: &[SetupRun], keep: &Keep| {
         println!("{what}:");
@@ -759,7 +759,7 @@ fn read_alone_timed() {
         let path = repo(file);
         let job = read_job(&path).unwrap();
         let all: Vec<usize> = (0..job.setups.len()).collect();
-        let loaded = load_models(&job, &crate::fs::job_dir(&path), &all).unwrap();
+        let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
         let models = models_of(&loaded);
         let mut store = Store::default();
         let start = Instant::now();
@@ -985,7 +985,7 @@ fn a_spirals_report_is_kept_with_its_paths() {
         let mut job = read_job(&path).unwrap();
         job.setups[0].operations.retain(|op| op.name == name);
         assert_eq!(job.setups[0].operations.len(), 1, "{file}");
-        let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+        let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &[0]).unwrap();
         let models = models_of(&loaded);
         let mut store = SetupStore::new(Arc::default());
         let keep = Arc::clone(store.kept_in());
@@ -1028,7 +1028,7 @@ fn a_spirals_report_is_kept_with_its_paths() {
 fn an_adaptive_clearings_paths_are_made_again_when_its_smoothing_changes() {
     let path = repo("fixtures/jobs/slotted.camcraft");
     let mut job = read_job(&path).unwrap();
-    let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);
     let mut store = SetupStore::new(Arc::default());
     let keep = Arc::clone(store.kept_in());
@@ -1055,7 +1055,7 @@ fn an_adaptive_clearings_paths_are_made_again_when_its_smoothing_changes() {
 fn tabs_changed_keep_the_paths_of_what_does_not_plan_round_them() {
     let path = repo("fixtures/jobs/passes.camcraft");
     let mut job = read_job(&path).unwrap();
-    let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);
     let machine = job.machines_of(0)[0].map(str::to_string);
     let ops = job.setups[0].operations.len() as u64;
@@ -1140,7 +1140,7 @@ fn a_link_setting_makes_the_paths_again_only_where_they_read_it() {
         ),
     ];
     for (job, changes) in setups {
-        let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+        let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &[0]).unwrap();
         let models = models_of(&loaded);
         let machine = job.machines_of(0)[0].map(str::to_string);
         let machine = machine.as_deref();
@@ -1203,7 +1203,7 @@ fn what_is_left_cleared_alone_is_not_kept_for_the_whole_run() {
     }
     job.outputs.retain(|o| !o.setups.is_empty());
     job.validate().unwrap();
-    let loaded = load_models(&job, &crate::fs::job_dir(&path), &[0]).unwrap();
+    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);
     let machine = job.machines_of(0)[0].map(str::to_string);
     let machine = machine.as_deref();

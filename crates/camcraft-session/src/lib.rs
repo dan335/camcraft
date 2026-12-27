@@ -5,7 +5,7 @@
 //! about what a file means, what runs, or what is allowed to be posted:
 //!
 //! - which reader a file gets, and what its numbers mean ([`load_model`]),
-//! - where a job's model files are ([`fs::resolve`]), and how a job is read and
+//! - where a job's model files are ([`files::fs::resolve`]), and how a job is read and
 //!   written ([`read_job`], [`write_job`]),
 //! - the one engine path ([`run_setup`]),
 //! - the one set of checks ([`checks`]) and the one verification policy
@@ -25,6 +25,7 @@ mod build_name;
 pub mod checks;
 pub mod compare;
 mod error;
+pub mod files;
 pub mod fingerprint;
 mod finish;
 #[cfg(test)]
@@ -35,14 +36,11 @@ mod fixtures_clamped;
 mod fixtures_round;
 #[cfg(test)]
 mod flat_rings;
-pub mod fs;
 #[cfg(test)]
 mod golden;
 #[cfg(test)]
 mod grain_ways;
-mod job_file;
 pub mod library;
-mod model;
 pub mod on_disk;
 mod post;
 #[cfg(test)]
@@ -52,8 +50,6 @@ mod regression;
 pub mod report;
 mod resume;
 mod run;
-#[cfg(test)]
-mod saved_picks;
 mod say;
 pub mod stage;
 pub mod store;
@@ -65,17 +61,17 @@ pub use camcraft_import::step::StepBody;
 pub use camcraft_post::op::Source;
 pub use checks::tool_table::check_programs;
 pub use error::SessionError;
-pub use finish::{FinishSpec, single_operation};
-pub use job_file::{
+pub use files::job_file::{
     BUILD, BUILD_NAME, JobFile, job_text, open_job, parse_job, parse_job_file, read_job, write_job,
 };
-pub use library::builtin::{
-    MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds,
-};
-pub use model::{
+pub use files::model::{
     Loaded, MEASURE_PITCH, MeasureKind, MeasureRow, Measured, Model, Models, file_bodies,
     load_job_model, load_model, load_models, measure_lines, measure_rows, models_of, sheet_notes,
     units_of,
+};
+pub use finish::{FinishSpec, single_operation};
+pub use library::builtin::{
+    MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds,
 };
 pub use post::{
     InTheWay, Listed, Listing, Made, Naming, NotOurs, Numbered, Posted, Posting, ProfileRead,

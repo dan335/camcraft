@@ -384,7 +384,7 @@ fn full() -> Document {
 #[test]
 fn a_models_measures_are_reported() {
     let path = crate::test_support::fixture("ops_block.step");
-    let model = crate::model::load_model(&path, None, None, 0.05).unwrap();
+    let model = crate::load_model(&path, None, None, 0.05).unwrap();
     let report = model_report("block", &model);
     assert_eq!(report.model, "block");
     let m = model.measures().unwrap();

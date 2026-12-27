@@ -233,7 +233,7 @@ fn measure() {
     );
     for case in &cases {
         let job = job(case);
-        let dir = crate::fs::job_dir(&repo(case.file));
+        let dir = crate::files::fs::job_dir(&repo(case.file));
         let loaded = crate::load_models(&job, &dir, &[0]).unwrap();
         let models = crate::models_of(&loaded);
         let ran = run_reading_chips(&job, &models);

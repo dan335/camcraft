@@ -20,7 +20,7 @@ fn fixture_job(name: &str) -> (Job, PathBuf) {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/jobs")
         .join(name);
-    (read_job(&file).unwrap(), crate::fs::job_dir(&file))
+    (read_job(&file).unwrap(), crate::files::fs::job_dir(&file))
 }
 
 /// Every setup of `job`, in `dir`, run for `machine`, each from the ones it

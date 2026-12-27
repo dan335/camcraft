@@ -177,7 +177,7 @@ use camcraft_core::job::{
 };
 use camcraft_core::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
-use camcraft_session::fs::{job_dir, named, relative_path, resolve};
+use camcraft_session::files::fs::{job_dir, named, relative_path, resolve};
 use camcraft_session::{Model, SessionError, write_job};
 
 use crate::worker::DocId;
@@ -800,7 +800,7 @@ impl Document {
         let new_dir = job_dir(&path);
         let old_dir = self.dir();
         let another = self.path.as_ref().is_some_and(|was| {
-            camcraft_session::fs::real(was) != camcraft_session::fs::real(&path)
+            camcraft_session::files::fs::real(was) != camcraft_session::files::fs::real(&path)
         });
         let mut job = self.job.clone();
         if another {

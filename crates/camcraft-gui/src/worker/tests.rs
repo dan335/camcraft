@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use camcraft_session::Models;
-use camcraft_session::fs::job_dir;
+use camcraft_session::files::fs::job_dir;
 use std::time::{Duration, Instant};
 
 fn wait(worker: &mut Worker) -> (DocId, Task, Reply) {
@@ -65,7 +65,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let model = model.unwrap().0;
     // The model's content as it was loaded, by where the job finds it.
     let contents = HashMap::from([(
-        camcraft_session::fs::resolve(&job_dir(&path), &def.path),
+        camcraft_session::files::fs::resolve(&job_dir(&path), &def.path),
         model.content.clone().unwrap(),
     )]);
     // Each part where its file puts it, as the example's are.

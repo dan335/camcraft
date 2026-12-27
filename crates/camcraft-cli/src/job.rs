@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{Job as JobSpec, NcProgram};
 use camcraft_core::threads::Threads;
+use camcraft_session::files::fs::job_dir;
 use camcraft_session::fingerprint::{known, standing_with};
-use camcraft_session::fs::job_dir;
 use camcraft_session::on_disk::{self, not_as_written};
 use camcraft_session::report::{self, Document, ResumedReport};
 use camcraft_session::{

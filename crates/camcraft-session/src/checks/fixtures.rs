@@ -12,7 +12,7 @@ use camcraft_core::run::OperationResult;
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level, finding};
-use crate::model::quoted;
+use crate::files::model::quoted;
 use camcraft_core::say::Lengths;
 
 /// The tool operation `spec` cuts `op` with, as the fixtures are asked of

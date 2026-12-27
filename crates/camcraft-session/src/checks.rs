@@ -59,7 +59,7 @@ pub(crate) mod tool_table;
 pub(crate) mod workholding;
 
 use self::chips::Worked;
-use crate::model::quoted;
+use crate::files::model::quoted;
 use crate::say::capitalised;
 pub use camcraft_core::say::thousands;
 use camcraft_core::say::{Lengths, many, times};

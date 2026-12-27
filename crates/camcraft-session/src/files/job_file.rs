@@ -10,7 +10,8 @@ use std::path::Path;
 use camcraft_core::job::migrate::{self, Formats};
 use camcraft_core::job::{JOB_VERSION, Job, WrittenBy};
 
-use crate::{SessionError, fs};
+use crate::SessionError;
+use crate::files::fs;
 
 /// The camcraft that writes a job: what a saved job's `written_by` says.
 pub const BUILD: &str = concat!("camcraft ", env!("CAMCRAFT_BUILD"));

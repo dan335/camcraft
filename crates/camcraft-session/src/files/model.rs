@@ -2,7 +2,7 @@
 //! model files are. A model is loaded once, as its file has it; each part of
 //! a layout that places it elsewhere is that placed ([decision 0091]).
 //!
-//! [decision 0091]: ../../../docs/decisions/0091-layouts.md
+//! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -20,8 +20,9 @@ use camcraft_import::step::{FileCheck, StepBody, StepError, read_step_body};
 use camcraft_import::stl::{ImportError, Units, read_stl};
 use glam::{DAffine3, DVec3};
 
+use crate::SessionError;
+use crate::files::fs;
 use crate::fingerprint::content_of;
-use crate::{SessionError, fs};
 
 mod measures;
 pub use measures::{MeasureKind, MeasureRow, measure_lines, measure_rows};
@@ -91,7 +92,7 @@ impl Model {
     /// opening a job does not wait on them ([decision 0100]); `None` for a
     /// model with nothing to measure.
     ///
-    /// [decision 0100]: ../../../docs/decisions/0100-a-models-measures.md
+    /// [decision 0100]: ../../../../docs/decisions/0100-a-models-measures.md
     pub fn measures(&self) -> Option<&Measures> {
         self.measured
             .0

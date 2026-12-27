@@ -85,7 +85,7 @@ fn run_with(ops: &[&str], fixtures: &[&str], change: impl FnOnce(&mut Job)) -> R
         .fixtures
         .retain(|f| fixtures.contains(&f.name.as_str()));
     change(&mut job);
-    let loaded = crate::load_models(&job, &crate::fs::job_dir(&file), &[0]).unwrap();
+    let loaded = crate::load_models(&job, &crate::files::fs::job_dir(&file), &[0]).unwrap();
     let models = crate::models_of(&loaded);
     crate::test_support::run_reading_chips(&job, &models)
 }

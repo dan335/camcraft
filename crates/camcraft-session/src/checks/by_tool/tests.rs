@@ -30,7 +30,7 @@ fn job(setup: &str, ops: &[&str], grouped: bool, change: impl Fn(&str, &mut Oper
 /// `job`'s first setup run.
 fn run(job: &Job) -> crate::Ran {
     let file = repo(PASSES);
-    let loaded = crate::load_models(job, &crate::fs::job_dir(&file), &[0]).unwrap();
+    let loaded = crate::load_models(job, &crate::files::fs::job_dir(&file), &[0]).unwrap();
     crate::run_setup(job, 0, &crate::models_of(&loaded)).unwrap()
 }
 
@@ -221,7 +221,7 @@ fn a_program_resumes_at_an_operation_counted_in_the_order_cut() {
     assert_eq!(place, 1);
     let r = crate::resume(
         (&job, &job.setups[0], &ran),
-        &crate::fs::job_dir(&repo(PASSES)),
+        &crate::files::fs::job_dir(&repo(PASSES)),
         (None, None),
         crate::ResumeAt { op: place, at: 0 },
     )

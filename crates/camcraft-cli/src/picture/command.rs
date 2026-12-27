@@ -4,7 +4,7 @@ use camcraft_core::job::{Job, Setup};
 use camcraft_core::load::{GrainReading, Grains};
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::chips;
-use camcraft_session::fs::job_dir;
+use camcraft_session::files::fs::job_dir;
 use camcraft_session::{Ran, Store, load_models, models_of, run_setups};
 
 use crate::args::PictureArgs;

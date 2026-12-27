@@ -77,7 +77,7 @@ struct Finished {
 /// `feed` percent of the cutting feed, on a router moving as [`MOTION`].
 fn finished(file: &Path, finish: &str, on: bool, feed: f64) -> Finished {
     let job = job(file, finish, on, feed);
-    let loaded = crate::load_models(&job, &crate::fs::job_dir(file), &[0]).unwrap();
+    let loaded = crate::load_models(&job, &crate::files::fs::job_dir(file), &[0]).unwrap();
     let models = crate::models_of(&loaded);
     let ran = run_reading_chips(&job, &models);
     let k = job.setups[0].operations.len() - 1;
@@ -205,7 +205,7 @@ fn with_the_switch_off_nothing_is_turned() {
         assert!(off.ways.is_none(), "{name}");
         let mut job = job(&file, finish, true, 100.0);
         job.layouts[0].stocks[0].material.as_mut().unwrap().grain = None;
-        let loaded = crate::load_models(&job, &crate::fs::job_dir(&file), &[0]).unwrap();
+        let loaded = crate::load_models(&job, &crate::files::fs::job_dir(&file), &[0]).unwrap();
         let models = crate::models_of(&loaded);
         let ran = run_reading_chips(&job, &models);
         let op = ran.result.operations.last().unwrap();

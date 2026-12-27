@@ -253,7 +253,7 @@ mod tests {
     /// job's unit.
     #[test]
     fn a_models_measures_read_as_a_person_says_them() {
-        let block = crate::model::load_model(&fixture("ops_block.step"), None, None, 0.05).unwrap();
+        let block = crate::load_model(&fixture("ops_block.step"), None, None, 0.05).unwrap();
         assert_eq!(
             block.measure_lines(LengthUnit::Mm),
             [
@@ -270,7 +270,7 @@ mod tests {
             Some("Tightest wall corner: radius 0.2362 in, 4 of them")
         );
 
-        let ops_3d = crate::model::load_model(&fixture("ops_3d.step"), None, None, 0.05).unwrap();
+        let ops_3d = crate::load_model(&fixture("ops_3d.step"), None, None, 0.05).unwrap();
         let lines = ops_3d.measure_lines(LengthUnit::Mm);
         assert_eq!(
             lines.get(..3),
@@ -285,7 +285,7 @@ mod tests {
         );
 
         let stl = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/stl/boss-pocket.stl");
-        let oval = crate::model::load_model(
+        let oval = crate::load_model(
             &stl,
             Some(camcraft_import::stl::Units::Millimetres),
             None,
@@ -306,7 +306,7 @@ mod tests {
     /// show until it is, and measuring it gives them.
     #[test]
     fn rows_are_the_lines_and_wait_until_measured() {
-        let block = crate::model::load_model(&fixture("ops_block.step"), None, None, 0.05).unwrap();
+        let block = crate::load_model(&fixture("ops_block.step"), None, None, 0.05).unwrap();
         assert_eq!(block.measured_rows(LengthUnit::Mm), None);
         let rows = block.measure_rows(LengthUnit::Mm);
         assert_eq!(block.measured_rows(LengthUnit::Mm).as_ref(), Some(&rows));
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
     fn a_bowls_side_is_a_hollow_curve() {
-        let bowl = crate::model::load_model(&fixture("bowl_01.step"), None, None, 0.05).unwrap();
+        let bowl = crate::load_model(&fixture("bowl_01.step"), None, None, 0.05).unwrap();
         let lines = bowl.measure_lines(LengthUnit::Mm);
         assert!(
             lines.iter().any(|l| l == "Floor corners: none"),

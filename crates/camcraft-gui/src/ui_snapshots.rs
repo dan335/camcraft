@@ -6519,7 +6519,7 @@ fn material_beneath() {
 fn material_beneath_two_sides() {
     let file = repo("fixtures/jobs/two-sides.camcraft");
     let job = camcraft_session::read_job(&file).unwrap();
-    let dir = camcraft_session::fs::job_dir(&file);
+    let dir = camcraft_session::files::fs::job_dir(&file);
     let ran = crate::test_jobs::run_setup_after_its_starts(&job, &dir, 1);
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);

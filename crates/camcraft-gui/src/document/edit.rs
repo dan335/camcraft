@@ -10,7 +10,7 @@ use camcraft_core::job::{
     Origin, OutputSetup, Setup, Shape, StrategySpec, ToolNumber, ToolSpec, Transform, starting,
 };
 use camcraft_geom::bvh::MeshBvh;
-use camcraft_session::fs::relative_path;
+use camcraft_session::files::fs::relative_path;
 use camcraft_session::library::presets::{self, ForMachine};
 
 use crate::tools::editor::WorkFor;

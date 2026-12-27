@@ -42,7 +42,7 @@ use camcraft_core::run::StrategyDetail;
 use camcraft_core::strategy::adaptive::AdaptiveReport;
 use camcraft_core::threads::Threads;
 
-use crate::fs::job_dir;
+use crate::files::fs::job_dir;
 use crate::{LaidOut, load_models, models_of, read_job, run_setup_watched};
 
 /// The held jobs that use adaptive clearing, by name and file from the

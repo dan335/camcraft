@@ -978,7 +978,7 @@ fn moves_under_the_resolution() {
     ] {
         let path = repo(file);
         let job = camcraft_session::read_job(&path).unwrap();
-        jobs.push((file, (job, camcraft_session::fs::job_dir(&path))));
+        jobs.push((file, (job, camcraft_session::files::fs::job_dir(&path))));
     }
     for (name, (job, dir)) in &jobs {
         let Some(r) = camcraft_session::checks::sense::resolution_of(job, 0, job.first_machine(0))
@@ -1030,7 +1030,7 @@ fn sense_of_a_job() {
     };
     let path = std::path::PathBuf::from(file);
     let job = camcraft_session::read_job(&path).unwrap();
-    let ran = run_setup_zero(&job, &camcraft_session::fs::job_dir(&path));
+    let ran = run_setup_zero(&job, &camcraft_session::files::fs::job_dir(&path));
     let scene = Scene::build(
         &job,
         &job.setups[0],

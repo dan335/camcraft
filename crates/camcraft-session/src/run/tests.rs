@@ -1172,7 +1172,7 @@ fn two_machines_timed() {
 
     use crate::store::SetupStore;
 
-    use crate::fs::job_dir;
+    use crate::files::fs::job_dir;
     use crate::{load_models, models_of, read_job};
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");
@@ -1491,7 +1491,7 @@ fn two_sides_runs() -> (Job, Job, [(Ran, f64); 3]) {
 
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
     let job = crate::read_job(&file).unwrap();
-    let dir = crate::fs::job_dir(&file);
+    let dir = crate::files::fs::job_dir(&file);
     let threads = Threads::all().unwrap();
     let loaded = threads
         .install(|| crate::load_models(&job, &dir, &[0, 1]))
@@ -1738,7 +1738,7 @@ fn two_sides_reading_timed() {
 fn the_example_jobs_warnings_are_counted_once() {
     use camcraft_core::threads::Threads;
 
-    use crate::fs::job_dir;
+    use crate::files::fs::job_dir;
     use crate::{load_models, models_of, read_job};
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");

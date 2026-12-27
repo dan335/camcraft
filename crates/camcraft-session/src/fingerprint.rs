@@ -81,7 +81,8 @@ use camcraft_post::profile::Profile;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::{SessionError, fs};
+use crate::SessionError;
+use crate::files::fs;
 
 /// What the fingerprint is taken over, in the order it is written.
 #[derive(Serialize)]

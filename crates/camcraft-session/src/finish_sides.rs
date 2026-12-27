@@ -103,7 +103,7 @@ fn job(
 /// `job` run, its first setup, reading the chips, and its models.
 fn run(path: &str, job: &Job) -> crate::Ran {
     let file = repo(path);
-    let loaded = crate::load_models(job, &crate::fs::job_dir(&file), &[0]).unwrap();
+    let loaded = crate::load_models(job, &crate::files::fs::job_dir(&file), &[0]).unwrap();
     let models = crate::models_of(&loaded);
     let ran = run_reading_chips(job, &models);
     if !ran.checks.passed() {

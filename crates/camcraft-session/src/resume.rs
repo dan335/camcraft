@@ -34,10 +34,11 @@ use camcraft_post::resume::{self, Resumed};
 use camcraft_sim::stock::{MoveClass, SimMove};
 use glam::dvec3;
 
+use crate::files::fs;
 use crate::post::{
     one_program_of, output_folder, posted, program_spec, setup_programs, shown, work_zero_at,
 };
-use crate::{Ran, SessionError, fs};
+use crate::{Ran, SessionError};
 
 /// Where a program is asked to resume, or does: an operation, by its place
 /// in the order its setup's operations are cut from 0, and a move of its

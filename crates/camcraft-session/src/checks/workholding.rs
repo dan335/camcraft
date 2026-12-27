@@ -11,7 +11,7 @@ use camcraft_core::say::Lengths;
 use glam::DVec3;
 
 use crate::checks::{Finding, Level, finding};
-use crate::model::quoted;
+use crate::files::model::quoted;
 
 /// What the checks say of `held`, each with the operation it is said of by
 /// its place in the setup, `None` for the setup as it starts; the setup is

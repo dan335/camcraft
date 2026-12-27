@@ -215,9 +215,9 @@ impl OpenFailed {
     }
 
     /// Whether this is about the file `path` names, however it is written
-    /// ([`camcraft_session::fs::named`]).
+    /// ([`camcraft_session::files::fs::named`]).
     pub(crate) fn is_of(&self, path: &Path) -> bool {
-        camcraft_session::fs::named(path) == camcraft_session::fs::named(&self.path)
+        camcraft_session::files::fs::named(path) == camcraft_session::files::fs::named(&self.path)
     }
 }
 
@@ -236,7 +236,7 @@ fn sentence(text: &str) -> String {
 
 /// The share `path` is on, `\\server\share`, where it is on one.
 fn share(path: &Path) -> Option<String> {
-    let tidy = camcraft_session::fs::tidy(path);
+    let tidy = camcraft_session::files::fs::tidy(path);
     let Some(Component::Prefix(prefix)) = tidy.components().next() else {
         return None;
     };
@@ -258,7 +258,7 @@ pub(crate) fn place(path: &Path) -> String {
     if let Some(share) = share(path) {
         return share;
     }
-    let tidy = camcraft_session::fs::tidy(path);
+    let tidy = camcraft_session::files::fs::tidy(path);
     if let Some(Component::Prefix(prefix)) = tidy.components().next()
         && let Prefix::Disk(d) | Prefix::VerbatimDisk(d) = prefix.kind()
     {

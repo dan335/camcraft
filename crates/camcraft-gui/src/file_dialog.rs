@@ -44,7 +44,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use camcraft_session::fs::with_job_extension;
+use camcraft_session::files::fs::with_job_extension;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 

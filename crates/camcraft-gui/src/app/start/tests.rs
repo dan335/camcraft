@@ -75,8 +75,8 @@ fn one_file_written_several_ways_is_one_row() {
         remember(&mut recent, way);
         assert_eq!(recent.len(), 2, "{way:?} made a row of its own: {recent:?}");
         assert_eq!(
-            camcraft_session::fs::named(&recent[0]),
-            camcraft_session::fs::named(&job)
+            camcraft_session::files::fs::named(&recent[0]),
+            camcraft_session::files::fs::named(&job)
         );
         assert!(!recent[0].display().to_string().starts_with(r"\\?\"));
         assert!(!recent[0].display().to_string().contains(".."));
@@ -87,7 +87,7 @@ fn one_file_written_several_ways_is_one_row() {
     assert_eq!(recent.len(), 2, "{recent:?}");
     assert_eq!(
         recent[0],
-        camcraft_session::fs::tidy(&cwd.join("other.camcraft"))
+        camcraft_session::files::fs::tidy(&cwd.join("other.camcraft"))
     );
 }
 

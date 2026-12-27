@@ -68,7 +68,7 @@ use camcraft_post::render::build_line;
 use camcraft_post::work_zero::WorkZero;
 use sha2::{Digest, Sha256};
 
-use crate::fs::job_dir;
+use crate::files::fs::job_dir;
 use crate::post::frames::one_program_is_its_operations;
 
 use crate::{

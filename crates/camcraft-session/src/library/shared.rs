@@ -36,7 +36,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use crate::fs::write_atomically;
+use crate::files::fs::write_atomically;
 use crate::library::machines::{MACHINE_LIBRARY_ENV, files_named};
 use crate::library::{LIBRARY_ENV, library_path};
 
@@ -292,7 +292,10 @@ pub fn fill(into: &Places, from: &Places) -> Filled {
         // The profile files it names from its folder, to be found from the
         // new one: those named by where they are on the computer stay.
         if let Ok(Some(text)) = text_at(from) {
-            let (from_dir, to_dir) = (crate::fs::job_dir(from), crate::fs::job_dir(to));
+            let (from_dir, to_dir) = (
+                crate::files::fs::job_dir(from),
+                crate::files::fs::job_dir(to),
+            );
             for file in files_named(&text) {
                 copy_absent(&from_dir.join(&file), &to_dir.join(&file), &mut filled);
             }
