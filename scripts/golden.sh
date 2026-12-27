@@ -6,8 +6,8 @@
 #   bash scripts/golden.sh --record   record the hashes anew, for a change meant
 #                                     to move the programs; say why in its commit
 #
-# Each job is posted on one thread and on eight, and the two must agree byte for
-# byte either way. scripts/golden-linux.ps1 runs this in WSL's Linux.
+# Recording posts each job on one thread and on eight, and the two must agree byte
+# for byte; holding posts it on eight. scripts/golden-linux.ps1 runs this in WSL's Linux.
 
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1

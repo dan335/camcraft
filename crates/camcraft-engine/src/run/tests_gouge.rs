@@ -2,7 +2,7 @@
 //! (CC107) lets through, and that the check of the part itself ([`gouges`],
 //! CC112) finds: each through the whole run, its program made by hand and
 //! kept ([`Plan::Keep`]), so it is cut into the material and verified as any
-//! operation's, on a small block and on a full sheet.
+//! operation's, on a small block and, in the full run, on a full sheet.
 //!
 //! The grid's verdict on each, with the pitch and budget it judged them to,
 //! is in the simulation's documentation (`docs/simulation.md`, "What each
@@ -252,6 +252,7 @@ fn a_rib_half_the_budget_wide_cut_away_is_a_gouge_on_a_small_block() {
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_rib_half_the_budget_wide_cut_away_is_a_gouge_on_a_sheet() {
     rib_cut_through(Block::Sheet, Block::Sheet.grid().budget / 2.0).finds_it_at(CUT);
 }
@@ -264,6 +265,7 @@ fn a_rib_four_budgets_wide_cut_away_is_a_gouge_on_a_small_block() {
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_rib_four_budgets_wide_cut_away_is_a_gouge_on_a_sheet() {
     let cut = rib_cut_through(Block::Sheet, Block::Sheet.grid().budget * 4.0);
     cut.finds_it_at(CUT);
@@ -278,6 +280,7 @@ fn a_pin_the_budget_across_cut_away_is_a_gouge_on_a_small_block() {
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_pin_the_budget_across_cut_away_is_a_gouge_on_a_sheet() {
     pin_cut_through(Block::Sheet, Block::Sheet.grid().budget).finds_it_at(CUT);
 }
@@ -310,11 +313,13 @@ fn a_cut_into_the_outer_wall_ten_millimetres_down_is_a_gouge_on_a_small_block() 
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_cut_into_the_outer_wall_one_millimetre_down_is_a_gouge_on_a_sheet() {
     wall_cut_into(Block::Sheet, 1.0).finds_it_at(CUT);
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_cut_into_the_outer_wall_ten_millimetres_down_is_a_gouge_on_a_sheet() {
     wall_cut_into(Block::Sheet, 10.0).finds_it_at(CUT);
 }
@@ -340,6 +345,7 @@ fn a_tenth_of_a_millimetre_into_the_top_is_a_gouge_on_a_small_block() {
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_tenth_of_a_millimetre_into_the_top_is_a_gouge_on_a_sheet() {
     let cut = top_cut_into(Block::Sheet, 0.1);
     cut.finds_it_at(CUT);
@@ -377,6 +383,7 @@ fn following_the_part_is_clean_and_a_gross_gouge_is_found_on_a_small_block() {
 }
 
 #[test]
+#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn following_the_part_is_clean_and_a_gross_gouge_is_found_on_a_sheet() {
     follows_and_gouges(Block::Sheet);
 }

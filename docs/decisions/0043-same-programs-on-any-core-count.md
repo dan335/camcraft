@@ -84,6 +84,11 @@ boundary, and a choice made on a hair goes the other way.
   on eight, and hold every program to its SHA-256 in
   `crates/camcraft-session/golden/<platform>/<job>.sha256`, the format
   `sha256sum -c` reads. `bash scripts/golden.sh --record` records them anew.
+  (Amended 2026-12-27: each job is run on one thread and on eight where its
+  hashes are recorded, and they are recorded only where the two agree; held to
+  them it is run on eight alone, since what is as recorded is what one thread
+  posted. What its tools met, which the two were compared in too, is recorded
+  as one hash in `<job>.met` beside its programs'.)
   Together they take three minutes or more, so they are `#[ignore]`d: a plain
   `cargo test` and the everyday `scripts/check.sh` skip them, the full run's
   "test" gate runs them with every other ignored test, and its "determinism"

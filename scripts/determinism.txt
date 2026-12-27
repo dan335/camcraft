@@ -1,8 +1,9 @@
 # The tests the "determinism" gate runs, for scripts/check.sh and
 # scripts/check.ps1 alike: a crate, then a test of its library by its whole
 # path. Each runs its work on one thread and on eight and holds the two the
-# same, asserting it was given as many as it asked for; the golden ones also
-# hold whole programs to the SHA-256 recorded for each (decision 0043). The
+# same, asserting it was given as many as it asked for; the golden ones run on
+# eight and hold whole programs to the SHA-256 recorded for each where one
+# thread and eight agreed (decision 0043). The
 # drop-cutter and the morph do no parallel work: the morph's test holds the
 # same answer however often it is asked, and the drop-cutter's the same drop
 # whatever was asked of it before. A test of one of a crate's test files is

@@ -287,8 +287,8 @@ if [ ${#SELECT[@]} -gt 0 ]; then
   # was expensive and did not test what it claimed: running a deterministic test at
   # two thread counts just passes twice. The evidence lives in tests that run their
   # work on one thread and on eight and compare the two, each holding that it got
-  # as many as it asked for, and in the golden tests, which post whole jobs both
-  # ways and hold every program to its recorded SHA-256 (decision 0043). They are
+  # as many as it asked for, and in the golden tests, which hold whole jobs run on
+  # eight to the SHA-256 recorded where one thread and eight agreed (decision 0043). They are
   # named in scripts/determinism.txt, which check.ps1 reads too, a crate and a
   # test a line; a crate's are looked for when that crate is being checked.
   #

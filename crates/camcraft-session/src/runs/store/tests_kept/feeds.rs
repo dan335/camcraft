@@ -372,8 +372,7 @@ fn holds(strategy: &str) {
     eprintln!("moved {strategy}: {}", moved.join(", "));
     // What the lists of `MOVES` are explained by: the ways its moves go, and
     // what easing did, in millimetres.
-    let ran = run(&base, &models, &[]);
-    let op = &ran.result.operations[0];
+    let op = &first.result.operations[0];
     let of = |role| op.path.moves().iter().filter(|m| m.role == role).count();
     eprintln!(
         "read {strategy}: {} plunges, {} ramps, {} retracts; against the grain, eased, held: {:?}",
@@ -414,7 +413,16 @@ fn holds(strategy: &str) {
     for (_, _, set) in CHANGES {
         set(&mut changed);
     }
-    let (was, now) = (run(&base, &models, &[]), run(&changed, &models, &[]));
+    // Made with a keep that holds nothing yet, and so afresh.
+    let mut store = SetupStore::new(Arc::default());
+    let keep = Arc::clone(store.kept_in());
+    let (_, made, was) = kept(&mut store, &base, &models);
+    assert_eq!(
+        made,
+        Made::Generated,
+        "{strategy}, neither fitted nor eased"
+    );
+    let now = run(&changed, &models, &[]);
     assert_ne!(
         programs(&was),
         programs(&now),
@@ -435,9 +443,6 @@ fn holds(strategy: &str) {
     for (_, _, set) in CHANGES.iter().filter(|(name, _, _)| *name != FLUTES) {
         set(&mut changed);
     }
-    let mut store = SetupStore::new(Arc::default());
-    let keep = Arc::clone(store.kept_in());
-    let (_, _, was) = kept(&mut store, &base, &models);
     assert_eq!(cuts(&keep), (1, 0), "{strategy}: cut once");
     let (_, how, now) = kept(&mut store, &changed, &models);
     let what = format!("{strategy}, neither fitted nor eased, every feed changed");

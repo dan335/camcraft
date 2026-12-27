@@ -160,9 +160,9 @@ This drives a machine that can destroy a part, a cutter, or itself. These are
 not style preferences:
 
 - **Deterministic output.** Identical inputs produce byte-identical G-code on
-  any core count. The golden tests post whole jobs on one thread and on eight
-  and hold every program to its recorded SHA-256, recorded for Windows and
-  for Linux each on their own
+  any core count. The golden tests post whole jobs on eight threads and hold
+  every program to its SHA-256, recorded where one thread and eight agreed,
+  for Windows and for Linux each on their own
   ([decision 0043](docs/decisions/0043-same-programs-on-any-core-count.md)).
 - **No panics in library crates.** Geometry code meets degenerate meshes,
   zero-area triangles, NaNs and open shells. Fallible paths return `Result`;

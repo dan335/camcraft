@@ -15,20 +15,25 @@
 //! `fixtures/jobs/repeated.camcraft` and
 //! `fixtures/jobs/model-origin-corner.camcraft`, are each loaded, run, checked and
 //! posted as `camcraft job --out` posts them, each setup after those it
-//! starts from ([`run_setups`]), once on
-//! one thread and once on eight ([`Threads`]). The two must post the same
-//! programs, byte for byte, and each program must be the one recorded: its
+//! starts from ([`run_setups`]), on eight threads ([`Threads`]). Each program
+//! must be the one recorded: its
 //! SHA-256 is in `golden/<platform>/<job>.sha256` beside this crate's
 //! manifest, a line a program, as `sha256sum` writes them, so a folder
 //! `camcraft job --out` wrote is checked against it with `sha256sum -c` from
-//! inside it.
+//! inside it. What the job's tools met, read as each was cut, is held the same
+//! way, by one hash in `<job>.met` beside it.
+//!
+//! The hashes are recorded from a run on one thread, and only where a run on
+//! eight posts the same programs, byte for byte, and its tools met the same:
+//! so a run on eight that is as recorded is the run on one thread too, and
+//! the job need not be run on both each time.
 //!
 //! The hashes are kept for each platform: Windows's maths library and Linux's
 //! round sines, cosines and the like differently in their last bit, and a
 //! part's tessellation, an arc's points or a pass that a hair decides can move
 //! with them (decision 0043). On Windows and Linux a hash missing or moved
 //! fails the test. On another platform with no folder of hashes (macOS today)
-//! it holds one thread to agreeing with eight, says once that none are
+//! it runs both and holds one thread to agreeing with eight, says once that none are
 //! recorded there and how to record them, and passes.
 //!
 //! The twenty-one are `#[ignore]`d for the time they take: the full run
@@ -96,6 +101,12 @@ fn hashes_of(name: &str) -> PathBuf {
         .join(format!("{name}.sha256"))
 }
 
+/// Where the hash of what job `name`'s tools met is kept, beside
+/// [`hashes_of`] its programs.
+fn met_of(name: &str) -> PathBuf {
+    hashes_of(name).with_extension("met")
+}
+
 /// What a program's build line is put as before it is hashed.
 const TOKEN: &str = "BUILD";
 
@@ -157,12 +168,12 @@ struct Posted {
 /// it ([decision 0054]).
 ///
 /// [decision 0054]: ../../../docs/decisions/0054-the-chip-a-tooth-takes.md
-fn posted(job: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>) {
+fn posted(job: &Path, threads: &Threads) -> Run {
     posted_job(&read_job(job).unwrap(), &job_dir(job), threads)
 }
 
 /// The same for job `spec`, its files found from `dir`.
-fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Posted>, Vec<Met>) {
+fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> Run {
     let (spec, dir) = (spec.clone(), dir.to_path_buf());
     let all: Vec<usize> = (0..spec.setups.len()).collect();
     let loaded = threads.install(|| load_models(&spec, &dir, &all)).unwrap();
@@ -252,12 +263,31 @@ type Met = Option<std::sync::Arc<camcraft_toolpath::load::Engagement>>;
 
 /// `text`'s SHA-256, in hex.
 fn sha256(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .fold(String::with_capacity(64), |mut hex, b| {
-            let _ = write!(hex, "{b:02x}");
-            hex
-        })
+    hex(&Sha256::digest(text.as_bytes()))
+}
+
+/// `bytes` in hex.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::with_capacity(64), |mut hex, b| {
+        let _ = write!(hex, "{b:02x}");
+        hex
+    })
+}
+
+/// The SHA-256 of what each operation's tool met, in hex: of its debug text,
+/// which gives every number to its last bit, hashed as it is written, being
+/// long.
+fn met_hash(met: &[Met]) -> String {
+    struct Hashing(Sha256);
+    impl std::fmt::Write for Hashing {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.update(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut w = Hashing(Sha256::new());
+    write!(w, "{met:?}").unwrap();
+    hex(&w.0.finalize())
 }
 
 /// The first line `a` and `b` differ at, numbered from one, with each.
@@ -295,77 +325,122 @@ fn read(text: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// Job `name`, in `file` from the repository's root, posting the same
-/// programs on one thread as on eight, and the ones recorded.
+/// Job `name`, in `file` from the repository's root, posting on eight threads
+/// the programs recorded, its tools meeting what is recorded.
 fn holds(name: &str, file: &str) {
+    holds_on(name, file, &[8]);
+}
+
+/// The same on each of `threads`. Where the hashes are being recorded, or none
+/// are kept for this platform, each is held to a run on one thread too.
+fn holds_on(name: &str, file: &str, threads: &[usize]) {
     let job = root().join(file);
-    let (one, met_one) = posted(&job, &Threads::new(1).unwrap());
-    let (eight, met_eight) = posted(&job, &Threads::new(8).unwrap());
-    assert!(!one.is_empty(), "{file} posts nothing");
+    let kept = hashes_of(name);
+    let os = std::env::consts::OS;
+    let recording = std::env::var(RECORD).is_ok_and(|v| v == "record");
+    let unkept = !KEPT.contains(&os) && !kept.parent().is_some_and(Path::is_dir);
+    let on = |n: usize| posted(&job, &Threads::new(n).unwrap());
+    if !recording && !unkept {
+        for &n in threads {
+            as_recorded(name, file, n, &on(n));
+        }
+        return;
+    }
+    let one = on(1);
+    assert!(!one.0.is_empty(), "{file} posts nothing");
+    for &n in threads {
+        agree(file, &one, (n, &on(n)));
+    }
+    if recording {
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, written(&hashes(&one.0))).unwrap();
+        std::fs::write(met_of(name), met_hash(&one.1) + "\n").unwrap();
+        return;
+    }
+    // Said once, to the terminal past the test's own capture, where a
+    // passing test's words would never be seen.
+    static SAID: Once = Once::new();
+    SAID.call_once(|| {
+        let _ = writeln!(
+            std::io::stderr(),
+            "golden: no hashes are recorded for {os}; the programs were held to one \
+             thread agreeing with eight only. Record them with \
+             `bash scripts/golden.sh --record`."
+        );
+    });
+}
+
+/// What a job posts and what its tools met, as [`posted`] gives them.
+type Run = (BTreeMap<String, Posted>, Vec<Met>);
+
+/// Each program's hash, by its name.
+fn hashes(programs: &BTreeMap<String, Posted>) -> BTreeMap<String, String> {
+    programs
+        .iter()
+        .map(|(program, p)| (program.clone(), sha256(&p.held)))
+        .collect()
+}
+
+/// `many`, the run of `file` on `n` threads, is `one`, its run on one: the
+/// same programs, byte for byte, and what its tools met.
+fn agree(file: &str, (one, met_one): &Run, (n, (many, met_many)): (usize, &Run)) {
     assert!(
-        met_one == met_eight,
-        "{file}: what the tools met differs on one thread and on eight"
+        met_one == met_many,
+        "{file}: what the tools met differs on one thread and on {n}"
     );
     assert_eq!(
         one.keys().collect::<Vec<_>>(),
-        eight.keys().collect::<Vec<_>>(),
-        "{file}: other programs on one thread than on eight"
+        many.keys().collect::<Vec<_>>(),
+        "{file}: other programs on one thread than on {n}"
     );
     let apart: Vec<String> = one
         .iter()
-        .filter(|(program, p)| eight[*program] != **p)
+        .filter(|(program, p)| many[*program] != **p)
         .map(|(program, p)| {
             format!(
                 "  {program}: {}",
-                first_difference(&p.text, &eight[program].text)
+                first_difference(&p.text, &many[program].text)
             )
         })
         .collect();
     assert!(
         apart.is_empty(),
-        "{file} posts other programs on one thread than on eight (one / eight):\n{}",
+        "{file} posts other programs on one thread than on {n} (one / {n}):\n{}",
         apart.join("\n")
     );
+}
 
-    let now: BTreeMap<String, String> = one
-        .iter()
-        .map(|(program, p)| (program.clone(), sha256(&p.held)))
-        .collect();
+/// What `file`, job `name`, posted on `n` threads, and what its tools met,
+/// are as recorded for this platform.
+fn as_recorded(name: &str, file: &str, n: usize, (programs, met): &Run) {
+    assert!(!programs.is_empty(), "{file} posts nothing");
+    let now = hashes(programs);
     let kept = hashes_of(name);
-    if std::env::var(RECORD).is_ok_and(|v| v == "record") {
-        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
-        std::fs::write(&kept, written(&now)).unwrap();
-        return;
-    }
     let os = std::env::consts::OS;
-    if !KEPT.contains(&os) && !kept.parent().is_some_and(Path::is_dir) {
-        // Said once, to the terminal past the test's own capture, where a
-        // passing test's words would never be seen.
-        static SAID: Once = Once::new();
-        SAID.call_once(|| {
-            let _ = writeln!(
-                std::io::stderr(),
-                "golden: no hashes are recorded for {os}; the programs were held to one \
-                 thread agreeing with eight only. Record them with \
-                 `bash scripts/golden.sh --record`."
-            );
-        });
-        return;
-    }
     let Ok(recorded) = std::fs::read_to_string(&kept).map(|t| read(&t)) else {
         panic!(
-            "{file}: no hashes are recorded for {os}, in {kept}. The programs are the same \
-             on one thread and on eight; record them with `bash scripts/golden.sh --record`.",
+            "{file}: no hashes are recorded for {os}, in {kept}. Record them with \
+             `bash scripts/golden.sh --record`.",
             kept = kept.display(),
         );
     };
     if recorded == now {
+        let kept = met_of(name);
+        let recorded = std::fs::read_to_string(&kept).unwrap_or_default();
+        assert!(
+            recorded.trim() == met_hash(met),
+            "{file}, on {n} threads: its programs are as recorded, but what its tools met is \
+             not what {kept} holds. If that is meant, record it anew with \
+             `bash scripts/golden.sh --record` (and Linux's from Windows with \
+             `.\\scripts\\golden-linux.ps1 -Record`), and say in the commit why it moved.",
+            kept = kept.display(),
+        );
         return;
     }
     // Moved: the programs as posted now, kept to look at.
     let out = std::env::temp_dir().join("camcraft-golden").join(name);
     std::fs::create_dir_all(&out).unwrap();
-    for (program, p) in &one {
+    for (program, p) in programs {
         std::fs::write(out.join(program), &p.text).unwrap();
     }
     let mut moved = String::new();
@@ -387,7 +462,7 @@ fn holds(name: &str, file: &str) {
         }
     }
     panic!(
-        "{file}: programs moved from the hashes in {kept}:\n{moved}\
+        "{file}, on {n} threads: programs moved from the hashes in {kept}:\n{moved}\
          The programs as posted now are in {out}. To see how they moved, post the job \
          from the commit that recorded the hashes (`git log -1 -- {kept}`) with \
          `cargo run --release -p camcraft-cli -- job {file} --out before`, and compare \
@@ -545,22 +620,12 @@ fn slotted_programs() {
 /// Every way a feed is worked out move by move: Adaptive, 3D and 2D, fed
 /// from the cut on a machine that says how it moves and gone into along
 /// slots, with smoothing off and on; and a contour slowed at its corners and
-/// eased against the grain. On twelve threads as on one, beside what every
-/// job is held to.
+/// eased against the grain. On twelve threads too, beside what every job is
+/// held to.
 #[test]
 #[ignore = "slow: the full run (scripts/check.sh --all) and scripts/golden.sh run it"]
 fn feeds_programs() {
-    let file = "fixtures/jobs/feeds.camcraft";
-    let on = |n: usize| {
-        let (programs, met) = posted(&root().join(file), &Threads::new(n).unwrap());
-        let text: Vec<_> = programs.into_iter().map(|(n, p)| (n, p.text)).collect();
-        (text, met)
-    };
-    assert!(
-        on(1) == on(12),
-        "{file} posts other programs on twelve threads than on one"
-    );
-    holds("feeds", file);
+    holds_on("feeds", "fixtures/jobs/feeds.camcraft", &[8, 12]);
 }
 
 /// The lego brick cut from both sides of one block: its top, then the block

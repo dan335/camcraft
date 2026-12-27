@@ -53,10 +53,10 @@ The gates are:
 - **determinism**: the tests named in `scripts/determinism.txt`, which both
   scripts read, the golden ones among them. Each works on one thread and on
   eight, holds that it was given as many as it asked for, and compares the two;
-  the golden ones post whole jobs and hold every program, but for its line
-  naming the build, to the SHA-256 recorded for it in
-  `crates/camcraft-session/golden/`, a folder for each
-  platform ([decision 0043](docs/decisions/0043-same-programs-on-any-core-count.md)).
+  the golden ones post whole jobs on eight and hold every program, but for its
+  line naming the build, and what the tools met, to the SHA-256 recorded in
+  `crates/camcraft-session/golden/` where one thread and eight agreed, a folder
+  for each platform ([decision 0043](docs/decisions/0043-same-programs-on-any-core-count.md)).
   On a platform with no folder (macOS today) they say so and pass on one
   thread agreeing with eight. The test gate runs them with the rest; this gate
   reads what it printed and fails unless every one named is among the tests

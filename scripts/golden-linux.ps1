@@ -5,8 +5,8 @@
 
 .DESCRIPTION
   The golden test (crates/camcraft-session/src/golden.rs) posts the example jobs
-  on one thread and on eight and holds every program to the SHA-256 recorded
-  for it, for each platform in crates/camcraft-session/golden/<platform>/: the
+  on eight threads and holds every program to the SHA-256 recorded for it from
+  one thread and eight agreeing, for each platform in crates/camcraft-session/golden/<platform>/: the
   maths libraries of Windows and Linux round some functions differently in their
   last bit, which moves some programs (decision 0043).
 
@@ -81,7 +81,7 @@ echo "checking on $(uname -sr)"
 CARGO_TARGET_DIR="$home/target" nice -n 19 bash scripts/golden.sh $record
 status=$?
 if [ "$status" -eq 0 ] && [ -n "$record" ]; then
-  mkdir -p "$back" && cp crates/camcraft-session/golden/linux/*.sha256 "$back/"
+  mkdir -p "$back" && cp crates/camcraft-session/golden/linux/*.{sha256,met} "$back/"
 fi
 exit "$status"
 '@ -replace "`r", '' | Set-Content -NoNewline -Encoding utf8NoBOM $script

@@ -1477,10 +1477,10 @@ fn bounded_runs_are_deterministic() {
     same_on_one_and_eight(&job, &bodies);
 }
 
-/// The plate with an 8 mm hole, standing in a sheet 10 mm bigger all round and no
-/// thicker, and one operation with the 6 mm flat and no stock to leave, made
-/// `strategy`, cutting in levels 2 mm apart where it can.
-fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
+/// A part standing in a sheet 10 mm bigger all round and no thicker, and one
+/// operation with the 6 mm flat and no stock to leave, made `strategy`, cutting
+/// in levels 2 mm apart where it can.
+fn sheet_job(strategy: StrategySpec) -> Job {
     use camcraft_job::StockSpec;
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
@@ -1493,6 +1493,12 @@ fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
     op.strategy = strategy;
     op.passes.stepdown = (strategy.uses().depths != camcraft_job::Depths::None).then_some(2.0);
     op.passes.stock_to_leave = Default::default();
+    job
+}
+
+/// [`sheet_job`] with `body` as its part, and its run.
+fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
+    let job = sheet_job(strategy);
     let bodies: Bodies<'_> = [("dome", body)].into_iter().collect();
     let result = run_setup(&job, 0, &bodies).unwrap();
     (job, result)
@@ -1557,7 +1563,7 @@ fn a_pocket_with_finishing_passes_verifies() {
     let pocket = StrategySpec::Pocket {
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(pocket, &body);
+    let mut job = sheet_job(pocket);
     job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
@@ -1622,7 +1628,7 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
     let pocket = StrategySpec::Pocket {
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(pocket, &body);
+    let mut job = sheet_job(pocket);
     job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
@@ -1728,7 +1734,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
         side: ProfileSide::Outside,
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(profile, &plate);
+    let mut job = sheet_job(profile);
     let op = &mut job.setups[0].operations[0];
     op.passes.stock_to_leave.radial = 2.0;
     op.boundary.margin = 5.0;
@@ -1752,7 +1758,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
     let pocket = StrategySpec::Pocket {
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(pocket, &step);
+    let mut job = sheet_job(pocket);
     job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
@@ -1885,7 +1891,7 @@ fn a_profile_leads_on_and_off_each_ring() {
         side: ProfileSide::Outside,
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(profile, &plate);
+    let mut job = sheet_job(profile);
     job.layouts[0].tabs = Some(Tabs {
         width: 4.0,
         height: 2.0,
@@ -1942,7 +1948,7 @@ fn a_profile_leaves_stock_beside_or_cuts_past_the_part() {
         side: ProfileSide::Outside,
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(profile, &plate);
+    let mut job = sheet_job(profile);
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     for radial in [0.5, -0.5] {
         job.setups[0].operations[0].passes.stock_to_leave = StockToLeave { radial, axial: 0.0 };
@@ -1979,7 +1985,7 @@ fn a_pocket_leaves_stock_on_its_walls() {
     let pocket = StrategySpec::Pocket {
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(pocket, &body);
+    let mut job = sheet_job(pocket);
     job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
@@ -2750,7 +2756,7 @@ fn a_smoothed_profile_is_arcs_and_still_verifies() {
         side: ProfileSide::Outside,
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(profile, &plate);
+    let mut job = sheet_job(profile);
     job.layouts[0].tabs = Some(Tabs {
         width: 4.0,
         height: 2.0,
@@ -2813,7 +2819,7 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
     let pocket = StrategySpec::Pocket {
         conventional: false,
     };
-    let (mut job, _) = in_a_sheet(pocket, &body);
+    let mut job = sheet_job(pocket);
     job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
