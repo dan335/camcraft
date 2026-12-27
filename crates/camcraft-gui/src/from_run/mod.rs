@@ -132,5 +132,5 @@ pub fn judge_of(result: &SetupResult) -> Judge {
 )]
 mod tests;
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests_judge;
