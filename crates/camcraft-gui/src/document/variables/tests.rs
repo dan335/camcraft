@@ -282,7 +282,7 @@ fn what_reads_a_variable_is_generated_again_and_nothing_else() {
     let mut doc = Document::opened(1, Some(dir.join("rail-jig.camcraft")), job);
     let seq = doc.started("top", Control::new(2), &[]);
     let ran = crate::test_jobs::run_setup_zero(&doc.job, &dir);
-    let scene = crate::view::scene::Scene::build(
+    let scene = crate::from_run::scene_of(
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),

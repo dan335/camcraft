@@ -6,11 +6,10 @@
 //! them, toolpaths in the toolpath palette, and what the field sets in amber.
 
 use camcraft_core::job::{ToolKind, ToolSpec};
-use camcraft_core::path::toolpath::MoveRole;
 use eframe::egui::{self, Align, Align2, Color32, Pos2, Stroke};
 
-use crate::tools::drawing::tip_profile;
 use crate::ui::theme;
+use crate::ui::tool_profile::tip_profile;
 
 /// A point in a figure's own units, x to the right and y up.
 pub type P = [f32; 2];
@@ -70,13 +69,13 @@ pub enum Move {
 }
 
 impl Move {
-    /// Its colour in the toolpath palette: its role's, as the view draws it.
+    /// Its colour in the toolpath palette, as the view draws it.
     pub fn color(self) -> Color32 {
-        theme::egui_color(theme::role_srgb(match self {
-            Move::Cut => MoveRole::Cut,
-            Move::Rapid => MoveRole::Rapid,
-            Move::Lead => MoveRole::Lead,
-        }))
+        theme::egui_color(match self {
+            Move::Cut => theme::PATH_CUT,
+            Move::Rapid => theme::PATH_RAPID,
+            Move::Lead => theme::PATH_LEAD,
+        })
     }
 }
 

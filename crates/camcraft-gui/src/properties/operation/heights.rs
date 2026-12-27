@@ -18,9 +18,10 @@ use crate::help::topics::heights as ht;
 use crate::ui::field::choice;
 use crate::ui::form::Form;
 use crate::ui::measure::Measure;
+use crate::ui::plane::PlaneKind;
 use crate::ui::theme;
 use crate::ui::widgets::{error, form, hint};
-use crate::view::viewport::{Plane, PlaneKind};
+use crate::view::viewport::Plane;
 use crate::worker::DocId;
 
 /// Whether a 2D operation goes down to its picks without a Bottom: it has some,

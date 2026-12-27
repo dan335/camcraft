@@ -88,7 +88,7 @@ pub(super) fn stock(
             };
             (
                 p.model.clone(),
-                crate::ui::formulas::of(doc, &of, p, None, m),
+                crate::ui::formulas::of(&doc.job, doc.faults_of(&of), p, None, m),
             )
         })
         .collect();
@@ -149,7 +149,7 @@ pub(super) fn stock(
         .job
         .layout(layout)
         .and_then(|l| l.stocks.get(i))
-        .map(|s| crate::ui::formulas::of(doc, &of, s, None, m))?;
+        .map(|s| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
     let Layout { parts, stocks, .. } = doc.job.layout_mut(layout)?;
     let stock = stocks.get_mut(i)?;
     let (spec, kept) = (&mut stock.spec, &mut stock.expressions);

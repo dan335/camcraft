@@ -421,7 +421,7 @@ fn the_bottom_plays_back_from_what_the_top_left() {
     use camcraft_core::run::replay::{Live, ReplaySource};
     use std::time::{Duration, Instant};
 
-    use crate::stock::live::{Goal, LiveStock};
+    use crate::from_run::live::{Goal, LiveStock};
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
     let job = camcraft_session::read_job(&path).unwrap();

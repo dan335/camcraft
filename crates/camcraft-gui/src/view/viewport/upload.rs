@@ -7,10 +7,11 @@ use eframe::wgpu;
 use glam::Vec3;
 use wgpu::util::DeviceExt;
 
-use super::content::{Content, Outline, OutlineKind, Plane, PlaneKind};
+use super::content::{Content, Outline, OutlineKind, Plane};
 use super::gpu::Gpu;
 use super::lines::{line_instances, outline_instances, zero_mark_of};
 use super::v3;
+use crate::ui::plane::PlaneKind;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]

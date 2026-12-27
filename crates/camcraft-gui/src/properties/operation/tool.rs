@@ -4,7 +4,7 @@
 use camcraft_core::job::entries::{self, RPM};
 use camcraft_core::job::{Operation, Preset, Resolved, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
-use camcraft_session::presets;
+use camcraft_session::library::presets;
 use eframe::egui;
 
 use crate::document::Document;
@@ -111,10 +111,9 @@ pub(super) fn tool(
         setup: setup.to_string(),
         index,
     };
-    let Some(formulas) = doc
-        .operation(setup, index)
-        .map(|op| crate::ui::formulas::of(doc, &of, op, doc.job.tool_for(op), m))
-    else {
+    let Some(formulas) = doc.operation(setup, index).map(|op| {
+        crate::ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
+    }) else {
         return;
     };
     if let Some(op) = doc.operation_mut(setup, index) {

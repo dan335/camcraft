@@ -177,7 +177,7 @@ use camcraft_core::job::{
 };
 use camcraft_core::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
-use camcraft_session::fs::{job_dir, named, relative_path, resolve};
+use camcraft_session::files::fs::{job_dir, named, relative_path, resolve};
 use camcraft_session::{Model, SessionError, write_job};
 
 use crate::worker::DocId;
@@ -199,6 +199,7 @@ use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{
     Halt, Look, OpWork, RanSetup, Ready, Running, SetupState, SetupView, Shown, Transport,
+    out_of_date, paths_fit, playing_back,
 };
 #[cfg(test)]
 pub(crate) use tests::{load_all, with_pins, with_plate};
@@ -800,7 +801,7 @@ impl Document {
         let new_dir = job_dir(&path);
         let old_dir = self.dir();
         let another = self.path.as_ref().is_some_and(|was| {
-            camcraft_session::fs::real(was) != camcraft_session::fs::real(&path)
+            camcraft_session::files::fs::real(was) != camcraft_session::files::fs::real(&path)
         });
         let mut job = self.job.clone();
         if another {
@@ -822,7 +823,7 @@ impl Document {
         // Everything kept from before finds its files from the new folder too:
         // the edits to undo and redo, and the jobs each setup ran from. What
         // each ran and was laid out from is kept by keys, which hold no path
-        // ([`camcraft_session::stage`]), so none reads as changed.
+        // ([`camcraft_session::runs::stage`]), so none reads as changed.
         if old_dir != new_dir {
             for j in self.history.steps_mut() {
                 rebase(&mut j.job, &old_dir, &new_dir);

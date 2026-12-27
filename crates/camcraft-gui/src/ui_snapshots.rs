@@ -843,7 +843,7 @@ fn nc_programs() {
     let path = dir.join("nc-programs.camcraft");
     let fingerprint = {
         let o = &job.outputs[0];
-        camcraft_session::fingerprint::fingerprint(&job, o, &o.setups[0], &dir).unwrap()
+        camcraft_session::posting::fingerprint::fingerprint(&job, o, &o.setups[0], &dir).unwrap()
     };
     job.outputs[0].setups[0].posted = Some(fingerprint);
     camcraft_session::write_job(&path, &job).unwrap();
@@ -959,7 +959,7 @@ fn nc_programs() {
 fn posted_files() {
     use crate::document::Selection;
     use camcraft_core::job::{Files, NcProgram, OutputSetup, PostedFile};
-    use camcraft_session::fingerprint::{content_of, fingerprint};
+    use camcraft_session::posting::fingerprint::{content_of, fingerprint};
 
     let dir = output_dir().join("posted-files");
     let _ = std::fs::remove_dir_all(&dir);
@@ -2140,7 +2140,7 @@ fn setup_panel() {
         );
         doc.job.outputs[0].machine = "MR-1".into();
         let tool = doc.job.setups[0].operations[1].tool.clone().unwrap();
-        let name = camcraft_session::presets::worked_name(&steel);
+        let name = camcraft_session::library::presets::worked_name(&steel);
         doc.use_tool("top", 1, tool, Some(&name));
         assert_eq!(
             doc.job.setups[0].operations[1].preset.as_deref(),
@@ -2166,7 +2166,7 @@ fn setup_panel() {
             },
         );
         let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
-        let name = camcraft_session::presets::worked_name(&steel);
+        let name = camcraft_session::library::presets::worked_name(&steel);
         let op = doc
             .add_operation(
                 "top",
@@ -6519,12 +6519,12 @@ fn material_beneath() {
 fn material_beneath_two_sides() {
     let file = repo("fixtures/jobs/two-sides.camcraft");
     let job = camcraft_session::read_job(&file).unwrap();
-    let dir = camcraft_session::fs::job_dir(&file);
+    let dir = camcraft_session::files::fs::job_dir(&file);
     let ran = crate::test_jobs::run_setup_after_its_starts(&job, &dir, 1);
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let part = std::sync::Arc::clone(&result.part);
-    let judge = crate::stock::stock_view::Judge::of(result);
+    let judge = crate::from_run::judge_of(result);
     let start = result.keyframes.first().unwrap().unpack().unwrap();
     let end = result.keyframes.last().unwrap().unpack().unwrap();
     assert!(start.under().is_some() && end.under().is_some(), "carried");

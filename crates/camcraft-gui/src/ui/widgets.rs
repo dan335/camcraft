@@ -60,7 +60,7 @@ pub enum Icon {
     RotateCcw,
     /// Stop: Lucide's square.
     Square,
-    /// The tree's pictures of what a row is ([`crate::browser`]): a
+    /// The tree's pictures of what a row is: a
     /// variable, a named number to change: Lucide's sliders-horizontal
     /// (its variable, an x in brackets, read as text).
     Variable,

@@ -23,13 +23,14 @@ use eframe::egui;
 use camcraft_session::checks::{Finding, Level};
 
 use super::checks_window::finding;
-use crate::document::SetupState;
+use crate::document::{SetupState, playing_back};
 use crate::help::Help;
 use crate::help::topics::app;
-use crate::playback::{finding_segment, playing_back, thousands};
+use crate::playback::{finding_segment, thousands};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets;
+use crate::view::roles;
 use crate::view::scene::{Contact, OpSpan, Playhead, Scene, Segment, clock};
 use crate::view::shading::ColorBy;
 
@@ -166,7 +167,7 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
             m.number(at_tool.z, 2),
             m.unit()
         ),
-        kind: (capital(theme::role_name(s.role)), theme::role_srgb(s.role)),
+        kind: (capital(roles::role_name(s.role)), roles::role_srgb(s.role)),
         speed,
         chip: chip(s, op, m),
         power: Law::of(scene.material).map(|_| power(s, op, m)),

@@ -18,14 +18,14 @@
 //!
 //! It lives in the user's app-data folder (`~/Library/Application Support/camcraft/
 //! tools.toml` on macOS), in the shared folder the person chooses instead
-//! ([`crate::shared`]), or wherever `CAMCRAFT_TOOL_LIBRARY` points, which is
+//! ([`crate::library::shared`]), or wherever `CAMCRAFT_TOOL_LIBRARY` points, which is
 //! over both.
 //!
 //! The shared folder is one several computers share. Each reads the whole
 //! file and writes the whole file, so one that wrote over a file another had
 //! changed since would lose the other's changes: whoever keeps a library open
 //! keeps the text it last read or wrote and writes only over that
-//! ([`crate::shared::Kept`], with [`Library::from_text`] and
+//! ([`crate::library::shared::Kept`], with [`Library::from_text`] and
 //! [`Library::text`]).
 //!
 //! Beside the user's own tools the library shows the [`system`] library, a folder
@@ -43,10 +43,13 @@ use std::path::{Path, PathBuf};
 use camcraft_core::job::{ToolFieldError, ToolSpec};
 use serde::{Deserialize, Serialize};
 
-use crate::fs::write_atomically;
+use crate::files::fs::write_atomically;
 
+pub(crate) mod builtin;
 pub mod follow;
 pub mod machines;
+pub mod presets;
+pub mod shared;
 pub mod system;
 pub mod tool_csv;
 
@@ -472,7 +475,7 @@ impl Library {
     }
 
     /// What [`Self::save`] writes, for whoever writes it by the shared
-    /// folder's rule ([`crate::shared::Kept`]): the System library left out,
+    /// folder's rule ([`crate::library::shared::Kept`]): the System library left out,
     /// and refused for a tool that does not check clean.
     pub fn text(&self) -> Result<String, LibraryError> {
         let mut own = self.clone();

@@ -37,9 +37,9 @@ fn same_part(a: &Component<'_>, b: &Component<'_>) -> bool {
 
 /// `path` as a person reads it: whole, and under `home` begun with `~`.
 pub(super) fn shown_from(path: &Path, home: Option<&Path>) -> String {
-    let tidy = camcraft_session::fs::tidy(path);
+    let tidy = camcraft_session::files::fs::tidy(path);
     if let Some(home) = home {
-        let home = camcraft_session::fs::tidy(home);
+        let home = camcraft_session::files::fs::tidy(home);
         let mut parts = tidy.components();
         let under = home
             .components()
@@ -71,7 +71,7 @@ pub(super) fn name_of(path: &Path) -> String {
 
 /// The folder the file `path` names is in, whole.
 pub(super) fn folder_of(path: &Path) -> PathBuf {
-    camcraft_session::fs::tidy(path)
+    camcraft_session::files::fs::tidy(path)
         .parent()
         .map_or_else(PathBuf::new, Path::to_path_buf)
 }
@@ -79,16 +79,16 @@ pub(super) fn folder_of(path: &Path) -> PathBuf {
 // ---- the list ---------------------------------------------------------------
 
 /// Put `path` first in the list `recent`, made whole and plain
-/// ([`camcraft_session::fs::tidy`]), in place of the same file under any
+/// ([`camcraft_session::files::fs::tidy`]), in place of the same file under any
 /// other name of it there: written with `/` or `\`, in another case on
 /// Windows, relative to the folder the app was started in, with `.` or `..`
 /// in it, or with the `\\?\` Windows puts before a path it has resolved
-/// ([`camcraft_session::fs::named`]). Nothing is asked of the file system,
+/// ([`camcraft_session::files::fs::named`]). Nothing is asked of the file system,
 /// which may be a share asleep: a drive letter and the share it stands for
 /// are two names only the file system can tie, and stay two rows, as they
 /// would be two tabs.
 pub(super) fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
-    let path = camcraft_session::fs::tidy(path);
+    let path = camcraft_session::files::fs::tidy(path);
     forget(recent, &path);
     recent.insert(0, path);
     recent.truncate(super::RECENT);
@@ -96,8 +96,8 @@ pub(super) fn remember(recent: &mut Vec<PathBuf>, path: &Path) {
 
 /// Take the file `path` names off the list `recent`.
 pub(super) fn forget(recent: &mut Vec<PathBuf>, path: &Path) {
-    let named = camcraft_session::fs::named(path);
-    recent.retain(|p| camcraft_session::fs::named(p) != named);
+    let named = camcraft_session::files::fs::named(path);
+    recent.retain(|p| camcraft_session::files::fs::named(p) != named);
 }
 
 /// The list as an earlier build kept it, which kept a file once for each
@@ -278,7 +278,7 @@ impl App {
                 // Its own id, from its file, so the keyboard stays on its
                 // name or × while what is drawn above it changes, as the
                 // spinner does once it is opened.
-                let row = egui::Id::new(("recent job", camcraft_session::fs::named(&path)));
+                let row = egui::Id::new(("recent job", camcraft_session::files::fs::named(&path)));
                 ui.scope_builder(egui::UiBuilder::new().id(row), |ui| {
                     ui.horizontal(|ui| {
                         let cross = theme::CONTROL_SM + ui.spacing().item_spacing.x;

@@ -68,8 +68,8 @@ use camcraft_post::render::build_line;
 use camcraft_post::work_zero::WorkZero;
 use sha2::{Digest, Sha256};
 
-use crate::fs::job_dir;
-use crate::post::frames::one_program_is_its_operations;
+use crate::files::fs::job_dir;
+use crate::posting::post::frames::one_program_is_its_operations;
 
 use crate::{
     BUILD_NAME, SetupRun, gate, load_models, models_of, output_profile, plan_posting, read_job,
@@ -217,7 +217,7 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> (BTreeMap<String, Po
             one_program_is_its_operations(
                 &entry.file_name(),
                 entry.wcs,
-                &crate::post::work_zero(&spec, &spec.setups[i], ran),
+                &crate::posting::post::work_zero(&spec, &spec.setups[i], ran),
                 &ran.numbered(&spec, &spec.setups[i]),
                 &profile,
             );
@@ -658,7 +658,7 @@ fn model_origin_corner_programs() {
 #[test]
 fn a_program_names_its_build_and_hashes_without_it() {
     let ran = crate::test_support::run_small();
-    let op = &crate::post::tests::alone(ran.result.operations.first().unwrap());
+    let op = &crate::posting::post::tests::alone(ran.result.operations.first().unwrap());
     for name in Profile::builtin_names() {
         let profile = Profile::builtin(name).unwrap().unwrap();
         let text = crate::program(op, 54, &WorkZero::default(), &profile, "01-finish")
@@ -685,7 +685,7 @@ fn a_program_names_its_build_and_hashes_without_it() {
         // Posted by another build, it hashes the same; changed anywhere
         // else, it does not.
         let other = "9.9.9+fedcba9.dirty";
-        let spec = crate::post::program_spec(op, 54, &WorkZero::default(), &profile);
+        let spec = crate::posting::post::program_spec(op, 54, &WorkZero::default(), &profile);
         let ops = camcraft_post::op::lower(&op.path, &spec).unwrap();
         let (again, _) = camcraft_post::render::render(&ops, &profile, "01-finish", other).unwrap();
         assert_ne!(again, text, "{name}");

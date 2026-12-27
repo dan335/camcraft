@@ -559,7 +559,7 @@ fn post_writes_each_nc_program_into_its_folder_and_records_it() {
         assert_eq!(
             entry.posted.as_deref(),
             Some(
-                camcraft_session::fingerprint::fingerprint(&read, o, entry, &dir)
+                camcraft_session::posting::fingerprint::fingerprint(&read, o, entry, &dir)
                     .unwrap()
                     .as_str()
             ),

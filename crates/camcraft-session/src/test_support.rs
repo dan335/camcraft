@@ -222,11 +222,11 @@ fn worked(
     job: &Job,
     ran: &Ran,
     ops: &[camcraft_core::run::OperationResult],
-) -> Vec<crate::chips::Worked> {
-    let motion = crate::timing::motion_of(job, job.first_machine(0)).map(|(_, m)| m);
+) -> Vec<checks::chips::Worked> {
+    let motion = checks::timing::motion_of(job, job.first_machine(0)).map(|(_, m)| m);
     let stock =
-        crate::chips::Stock::of(job, &job.setups[0], &ran.result.places, &ran.result.stocks);
-    crate::chips::Worked::all(ops, &ran.result.keyframes, motion, &stock)
+        checks::chips::Stock::of(job, &job.setups[0], &ran.result.places, &ran.result.stocks);
+    checks::chips::Worked::all(ops, &ran.result.keyframes, motion, &stock)
 }
 
 /// Re-check a run of `job` after its first operation's path has been

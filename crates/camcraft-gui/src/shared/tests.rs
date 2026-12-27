@@ -159,7 +159,7 @@ fn an_empty_folder_chosen_gets_this_computers() {
         Some(dir.join("one").join("tools.toml").as_path())
     );
     assert!(!first.has_tool("more"));
-    assert_eq!(first.shared.themes(), None);
+    assert_eq!(first.shared.themes(), Some(dir.join("one").join("themes")));
 }
 
 /// A second computer pointed at a folder the first filled takes what is

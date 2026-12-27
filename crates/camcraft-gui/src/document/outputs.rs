@@ -4,7 +4,7 @@
 //! themselves ([decision 0075]).
 //!
 //! Whether an NC program is as the job makes it is the fingerprint's
-//! ([`camcraft_session::fingerprint`]): about the job as it is loaded. It is
+//! ([`camcraft_session::posting::fingerprint`]): about the job as it is loaded. It is
 //! worked out again when the job changes or what is loaded does, from what
 //! is in memory: each model's content as its file was read when it was
 //! loaded, and a machine profile file's as the worker read it when it was
@@ -16,7 +16,7 @@
 //! load, where it stands is not known.
 //!
 //! Whether the files in its folder are the ones the job wrote is the
-//! record's ([`camcraft_session::on_disk`], [decision 0112]): an NC program
+//! record's ([`camcraft_session::posting::on_disk`], [decision 0112]): an NC program
 //! is shown up to date only where each file the job recorded writing is
 //! there and holds what was written. The worker looks at them, never the
 //! window's thread: when the job is opened, when what is recorded changes,
@@ -31,10 +31,10 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
-use camcraft_session::fingerprint::{Standing, known, operations_changed, standing_with};
-use camcraft_session::fs::resolve;
-use camcraft_session::on_disk::{FileNow, Recorded, Seen, recorded_files};
-use camcraft_session::stage::cut_alike;
+use camcraft_session::files::fs::resolve;
+use camcraft_session::posting::fingerprint::{Standing, known, operations_changed, standing_with};
+use camcraft_session::posting::on_disk::{FileNow, Recorded, Seen, recorded_files};
+use camcraft_session::runs::stage::cut_alike;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError, output_folder};
 
 use super::{Document, ModelKey, ModelSlot, Selection, Status, checked_name, free, shift};

@@ -152,7 +152,7 @@ pub(super) fn show(
     let of = camcraft_core::job::ExpressionOf::Setup(name.to_string());
     let formulas = doc
         .setup(name)
-        .map(|s| crate::ui::formulas::of(doc, &of, s, None, m))?;
+        .map(|s| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
     // How it is located, where it starts from another setup, and what of
     // that the job refuses or the layout finds no room for.
     let pinned = pinned(doc, name, ready.and_then(|l| l.prepared.as_ref().ok()), m);

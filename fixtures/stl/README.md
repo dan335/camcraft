@@ -39,9 +39,9 @@ rings as the bowl is and written the same way. At an angle θ from +X its rings 
 ## How `vise-jaws.stl` is made
 
 It is two boxes, X 60 to 75 and X -75 to -60, each Y -50 to 50 and Z 0 to 10
-(`crates/camcraft-session/src/fixtures_clamped.rs`, `jaws()`), written as the
+(`crates/camcraft-session/src/runs/fixtures_clamped.rs`, `jaws()`), written as the
 bowl is.
 
-`cargo test -p camcraft-session --lib fixtures_clamped::the_vise_fixture_is_these_jaws`
+`cargo test -p camcraft-session --lib runs::fixtures_clamped::the_vise_fixture_is_these_jaws`
 holds the file to the jaws byte for byte, and with `CAMCRAFT_FIXTURE=write` set it
 writes the file again.

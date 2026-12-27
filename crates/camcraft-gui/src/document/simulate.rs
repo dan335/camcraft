@@ -5,8 +5,8 @@
 //!
 //! [decision 0093]: ../../../../docs/decisions/0093-what-is-shown.md
 
-use super::{Document, Selection};
-use crate::playback::{playing_back, transport};
+use super::{Document, Selection, playing_back};
+use crate::playback::transport;
 use crate::view::scene::Playhead;
 
 impl Document {

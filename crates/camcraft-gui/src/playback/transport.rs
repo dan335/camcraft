@@ -13,14 +13,15 @@ use camcraft_session::checks::Level;
 use eframe::egui;
 
 use crate::analyze::series::Axis;
-use crate::document::{Document, Look, SetupState, Transport};
+use crate::document::{Document, Look, SetupState, Transport, playing_back};
 use crate::help::Help;
 use crate::help::topics::app;
-use crate::playback::{finding_segment, playing_back, thousands};
+use crate::playback::{finding_segment, thousands};
 use crate::ui::field::choice;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets::{self, Icon, Size, Variant};
+use crate::view::roles;
 use crate::view::scene::{Playhead, Scene, clock};
 
 /// The speeds on offer, in machining seconds per second.
@@ -532,7 +533,7 @@ fn move_readout(ui: &mut egui::Ui, state: &SetupState, m: Measure) {
         s.op + 1,
         thousands(index + 1),
         thousands(scene.segments.len()),
-        theme::role_name(s.role),
+        roles::role_name(s.role),
         m.number(s.b.x, 2),
         m.number(s.b.y, 2),
         m.number(s.b.z, 2),

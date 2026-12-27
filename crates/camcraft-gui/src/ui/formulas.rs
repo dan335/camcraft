@@ -15,11 +15,9 @@ use std::rc::Rc;
 use camcraft_core::job::expr::{Amount, Value};
 use camcraft_core::job::quantity::{Quantity, Scope};
 use camcraft_core::job::{
-    EXPRESSION_NAMES, ExpressionOf, Job, Keeps, Reading, ToolSpec, Trial, VariableValues,
-    formula_setting,
+    EXPRESSION_NAMES, Job, Keeps, Reading, ToolSpec, Trial, VariableValues, formula_setting,
 };
 
-use crate::document::Document;
 use crate::ui::field::formula::{Owner, Reads};
 use crate::ui::measure::Measure;
 
@@ -69,19 +67,20 @@ impl<T: Keeps> Owner for Of<T> {
     }
 }
 
-/// The formulas of `thing`, which is `of` in `doc`, `tool` its tool where it
-/// is an operation, their values shown in `m`.
+/// The formulas of `thing`, which is in `job`, `faults` why any of its own
+/// cannot be worked out, by setting, `tool` its tool where it is an
+/// operation, their values shown in `m`.
 pub fn of<T: Keeps + Clone + 'static>(
-    doc: &Document,
-    of: &ExpressionOf,
+    job: &Job,
+    faults: Vec<(String, String)>,
     thing: &T,
     tool: Option<&ToolSpec>,
     m: Measure,
 ) -> Formulas {
-    let trial = doc.job.trial(tool);
-    let reads = Rc::new(reads(&doc.job, trial.variables(), T::SCOPE, m));
+    let trial = job.trial(tool);
+    let reads = Rc::new(reads(job, trial.variables(), T::SCOPE, m));
     Formulas {
-        faults: doc.faults_of(of),
+        faults,
         reads,
         owner: Rc::new(Of {
             thing: thing.clone(),

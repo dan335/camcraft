@@ -4184,14 +4184,14 @@ fingerprint `posted` says and each file it recorded writing is still as
 written; out of date when any setup has another fingerprint; and not output
 when none says one. It needs no run: it is known once the job is read, its
 models loaded and its files looked at, and while a model is not loaded, or
-failed to load, it is not known (`camcraft_session::fingerprint`).
+failed to load, it is not known (`camcraft_session::posting::fingerprint`).
 
 ### Whose a file is
 
 A job records each file it writes: its name in the NC program's folder and
 the SHA-256 of the bytes written (`posted_file`,
 [decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
-`camcraft_session::on_disk`). From that record:
+`camcraft_session::posting::on_disk`). From that record:
 
 - **An NC program is up to date only where its files are the ones it
   wrote.** Where the job is as it was posted and a recorded file is missing

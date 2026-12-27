@@ -17,9 +17,6 @@
 //! colour is chosen on the GPU from each cell's code, so switching redraws
 //! nothing.
 
-#[cfg(test)]
-use camcraft_core::run::LEFTOVER_LIMIT;
-use camcraft_core::run::SetupResult;
 use camcraft_geom::heightmap::narrow;
 pub use camcraft_sim::stock::Class;
 use camcraft_sim::stock::{CellRect, PartSurface, Stock, leftover_shade};
@@ -30,6 +27,11 @@ use std::sync::Arc;
 use crate::stock::beneath::BeneathImage;
 use crate::stock::stock_ao::{self, Occluder};
 use crate::ui::theme;
+
+/// The leftover limit of a stock that is no metal, in millimetres, as the
+/// run has it: for the tests, which have no run to read it from.
+#[cfg(test)]
+const LEFTOVER_LIMIT: f64 = 1.0;
 
 /// Every class, in the order the legend lists them.
 pub const CLASSES: [Class; 4] = [Class::Gouge, Class::Leftover, Class::OnPart, Class::OffPart];
@@ -62,20 +64,11 @@ pub fn classify(stock: f64, part: Option<(f64, f64)>, judge: Judge) -> Class {
 pub struct Judge {
     /// The gouge budget: the job's tolerance and the simulation's.
     pub budget: f64,
-    /// The leftover limit: the stock's material's
-    /// ([`camcraft_core::run::leftover_limit`]).
+    /// The leftover limit: the stock's material's.
     pub leftover: f64,
 }
 
 impl Judge {
-    /// What `result`'s run judged its material by.
-    pub fn of(result: &SetupResult) -> Self {
-        Self {
-            budget: result.verify_budget,
-            leftover: result.leftover_limit,
-        }
-    }
-
     /// `budget`, and the leftover limit of a stock that is no metal: for the
     /// tests and the UI snapshots, which have no run to read it from.
     #[cfg(test)]

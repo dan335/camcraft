@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{Machine, TableTool};
 use camcraft_session::library::machines::{MachineLibrary, clear_repeated_ids};
+use camcraft_session::library::shared::Kept;
 use camcraft_session::library::{free_name, new_id};
-use camcraft_session::shared::Kept;
 
 use super::{LOCKED, MachineManager, Said, Which, tool_table};
 use crate::ui::widgets::Level;
@@ -168,7 +168,7 @@ impl MachineManager {
     }
 
     /// Keep the library at `path` from now on: what is there is the library,
-    /// an empty one where there is no file yet ([`camcraft_session::shared`]
+    /// an empty one where there is no file yet ([`camcraft_session::library::shared`]
     /// fills a folder before). Call [`Self::save_before_leaving`] first.
     /// Nothing changes where the file there cannot be read, and why is said.
     pub fn keep_at(&mut self, path: Option<PathBuf>) -> Result<(), String> {

@@ -14,7 +14,6 @@ use camcraft_session::library::machines::MachineLibrary;
 
 use super::*;
 use crate::document::{Document, OpStatus, OutputState};
-use crate::view::scene::Scene;
 
 /// A folder of the test's own, emptied.
 fn scratch(name: &str) -> PathBuf {
@@ -73,7 +72,7 @@ fn generate(doc: &mut Document, dir: &Path) {
     let operations = doc.job.setups[0].operations.len();
     let seq = doc.started("top", Control::new(operations), &[]);
     let ran = crate::test_jobs::run_setup_zero(&doc.job, dir);
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
@@ -214,10 +213,17 @@ fn linking_alone_changes_nothing() {
             .map(|s| Posted {
                 output: o.name.clone(),
                 setup: s.name.clone(),
-                fingerprint: camcraft_session::fingerprint::fingerprint(&doc.job, o, s, &doc.dir())
-                    .unwrap(),
-                operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s)
-                    .unwrap(),
+                fingerprint: camcraft_session::posting::fingerprint::fingerprint(
+                    &doc.job,
+                    o,
+                    s,
+                    &doc.dir(),
+                )
+                .unwrap(),
+                operations: camcraft_session::posting::fingerprint::operation_fingerprints(
+                    &doc.job, s,
+                )
+                .unwrap(),
                 files: Vec::new(),
             })
             .collect()

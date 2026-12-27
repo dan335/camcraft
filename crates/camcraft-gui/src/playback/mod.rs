@@ -26,8 +26,8 @@ use camcraft_session::checks::{Finding, Level};
 use eframe::egui;
 use glam::DVec3;
 
-use crate::document::{Look, Selection, SetupState, Shown};
-use crate::stock::live::{Goal, LiveStock};
+use crate::document::{Look, Selection, SetupState, Shown, paths_fit, playing_back};
+use crate::from_run::live::{Goal, LiveStock};
 use crate::ui::theme;
 use crate::view::scene::{Playhead, Scene, Steep};
 use crate::view::viewport::{Content, Marker, NO_MODEL, PointerEvent, StockRef, StockShow, View};
@@ -38,32 +38,6 @@ pub use readout::info;
 /// `12345` as `12,345`, as counts are printed ([`camcraft_session::checks::thousands`]).
 pub fn thousands(n: usize) -> String {
     camcraft_session::checks::thousands(u64::try_from(n).unwrap_or(u64::MAX))
-}
-
-/// Whether the last run was laid out as the setup is now, so its paths belong on
-/// the part as drawn.
-pub fn paths_fit(state: &SetupState) -> bool {
-    match (&state.ran, &state.ready) {
-        (Some(ran), Some(ready)) => ready.prepared.as_ref().is_ok_and(|p| {
-            let r = &ran.ran.result;
-            p.places == r.places && p.stocks == r.stocks && p.standing == r.standing
-        }),
-        (Some(_), None) => true,
-        _ => false,
-    }
-}
-
-/// Whether the setup is simulated: Simulate `on`, and its last run laid out
-/// as the setup is now. Otherwise it is shown as designed, until a run that
-/// fits comes, with Simulate still on.
-pub fn playing_back(state: &SetupState, on: bool) -> bool {
-    on && paths_fit(state)
-}
-
-/// Whether its run is out of date: it has one, laid out as the setup no longer
-/// is, so it plays back only once it is generated again.
-pub fn out_of_date(state: &SetupState) -> bool {
-    state.ran.is_some() && !paths_fit(state)
 }
 
 /// How the setup is being looked at, Simulate `on` or off.

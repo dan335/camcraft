@@ -6,8 +6,8 @@ use eframe::egui::{self, Align2};
 
 use super::sketch::{Move, Sketch, Tone, hot, square};
 use super::{Clearance, Margin};
+use crate::ui::plane::PlaneKind;
 use crate::ui::theme;
-use crate::view::viewport::PlaneKind;
 
 /// The stock and part in section with the operation's four heights across
 /// them, each in its colour in the view, the one the field sets drawn solid.

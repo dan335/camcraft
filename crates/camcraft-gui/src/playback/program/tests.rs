@@ -17,7 +17,7 @@ fn generated() -> (Document, PathBuf) {
     let operations = doc.job.setups[0].operations.len();
     let seq = doc.started("top", Control::new(operations), &[]);
     let ran = crate::test_jobs::run_setup_zero(&doc.job, &dir);
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),

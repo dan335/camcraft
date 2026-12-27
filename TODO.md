@@ -852,14 +852,14 @@ is reasoned from the code and wants a test or a measurement first.
     everything. Change: keys a stage (passes, links, feeds), owned by the
     session, shared with the command line. Sure: medium to high.
     State, 2026-12-08 (decision 0086), stage 1: whether a run stands is
-    decided by stage keys the session writes (`camcraft_session::stage`),
+    decided by stage keys the session writes (`camcraft_session::runs::stage`),
     stamped on each run and compared in the app with the keys of the job as
     it is now, made once for each state of it; the app's hand-written
     comparisons are gone. Stage 3: an adaptive clearing's passes are kept
     by what its setup starts from, as a fresh run makes them; a run is
     linked again when its material's grid changes (a narrower tool added).
     Stage 2: the plans and the pass cache are in a session store
-    (`camcraft_session::store`) the app holds for each setup and the command
+    (`camcraft_session::runs::store`) the app holds for each setup and the command
     line for each time it is run. Stage 4: the read-off is a function of its
     own, called alone on the last run where only the material, the machine's
     motion or spindle, or the post changed. Stage 5, 2026-12-24 (decision

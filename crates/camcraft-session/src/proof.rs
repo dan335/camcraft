@@ -42,7 +42,7 @@ use camcraft_core::strategy::adaptive::AdaptiveReport;
 use camcraft_core::strategy::score::{CUTS, Scorecard, WORKS};
 use camcraft_core::threads::Threads;
 
-use crate::fs::job_dir;
+use crate::files::fs::job_dir;
 use crate::{LaidOut, load_models, models_of, read_job, run_setup_watched};
 
 /// The held jobs that use adaptive clearing, by name and file from the
@@ -347,15 +347,15 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     let run_s = started.elapsed().as_secs_f64();
     // The scorecards worked out again, timed: what they add to a run.
     let setup = &spec.setups[0];
-    let worked = crate::chips::Worked::all(
+    let worked = crate::checks::chips::Worked::all(
         &ran.result.operations,
         &ran.result.keyframes,
-        crate::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m),
-        &crate::chips::Stock::of(&spec, setup, &ran.result.places, &ran.result.stocks),
+        crate::checks::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m),
+        &crate::checks::chips::Stock::of(&spec, setup, &ran.result.places, &ran.result.stocks),
     );
     let carded = Instant::now();
     let plain = threads.install(|| {
-        crate::scorecard::cards(&spec, 0, &ran.result, &ran.prepared.part, &worked, false)
+        crate::checks::scorecard::cards(&spec, 0, &ran.result, &ran.prepared.part, &worked, false)
     });
     let card_s = carded.elapsed().as_secs_f64();
     assert_eq!(
@@ -367,7 +367,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
     // where the run's cell is coarser: the table's.
     let carded = Instant::now();
     let again = threads.install(|| {
-        crate::scorecard::cards(&spec, 0, &ran.result, &ran.prepared.part, &worked, true)
+        crate::checks::scorecard::cards(&spec, 0, &ran.result, &ran.prepared.part, &worked, true)
     });
     let fine_s = carded.elapsed().as_secs_f64();
     let mut rows = Vec::new();
@@ -415,7 +415,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
             && let Ok((text, _)) = crate::program(
                 &numbered[i],
                 wcs,
-                &crate::post::work_zero(&spec, &spec.setups[0], &ran),
+                &crate::posting::post::work_zero(&spec, &spec.setups[0], &ran),
                 &profile,
                 &op.name,
             )
@@ -475,11 +475,11 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
                 met,
                 &seconds,
                 None,
-                (&crate::sense::asked(op_spec, op.spindle), None),
+                (&crate::checks::sense::asked(op_spec, op.spindle), None),
             );
             // A lift a fixture forced is not one that could have stayed
             // down, as CC243 and the app count them.
-            if let Some(held) = crate::sense::held_over(&spec, op_spec, op, &fixtures) {
+            if let Some(held) = crate::checks::sense::held_over(&spec, op_spec, op, &fixtures) {
                 sense.kept_off(path, &seconds, |a, b| !held.clear(a, b));
             }
             lifts = sense.lifts.len();
@@ -506,7 +506,8 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
                 })
                 .count()
         });
-        let motion = crate::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m);
+        let motion =
+            crate::checks::timing::motion_of(&spec, ran.machine.as_deref()).map(|(_, m)| m);
         let (over_bite, through_air) = match (op.engagement.as_deref(), card) {
             (Some(met), Some(c)) => arithmetic(path, met, &c.score.target, motion),
             _ => Default::default(),

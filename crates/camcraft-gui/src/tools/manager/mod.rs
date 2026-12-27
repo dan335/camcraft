@@ -34,11 +34,11 @@ mod tree;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::job::{Machine, ToolSpec};
+use camcraft_session::library::shared::Kept;
 #[cfg(all(test, feature = "ui-snapshots"))]
 use camcraft_session::library::system::SYSTEM;
 use camcraft_session::library::system::is_system;
 use camcraft_session::library::{Folder, FolderPath, Library, LibraryError, folder_label};
-use camcraft_session::shared::Kept;
 use eframe::egui;
 
 use crate::machines::tool_table::loaded_on;
@@ -146,7 +146,7 @@ pub struct ToolManager {
 
 impl ToolManager {
     /// A manager for the person's library, kept at `path`: in the shared
-    /// folder, or on this computer ([`camcraft_session::shared::Places`]).
+    /// folder, or on this computer ([`camcraft_session::library::shared::Places`]).
     /// None, there is nowhere to keep it, and it says so.
     pub fn at(path: Option<PathBuf>) -> Self {
         match path {

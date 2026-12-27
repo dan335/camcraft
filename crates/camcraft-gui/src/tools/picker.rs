@@ -5,12 +5,12 @@
 //! the library's tool from then on; a copy of it the job already holds is used
 //! again rather than put in twice. One of the tool's presets is chosen with it,
 //! the one for the stock's material to begin with, or one worked out for its
-//! metal ([`camcraft_session::presets`]), and its values are copied into the
+//! metal ([`camcraft_session::library::presets`]), and its values are copied into the
 //! operation, where they stay the operation's.
 
 use camcraft_core::job::{Job, Machine, Material, ToolSpec};
+use camcraft_session::library::presets::{self, ForMachine};
 use camcraft_session::library::{Folder, FolderPath, folder_label, tool_matches};
-use camcraft_session::presets::{self, ForMachine};
 use eframe::egui;
 
 use crate::document::made_in;

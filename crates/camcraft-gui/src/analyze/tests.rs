@@ -98,7 +98,7 @@ fn shares_after(line: &str, after: &str) -> [f64; 3] {
 fn the_figures_agree_with_the_runs_report() {
     let job: Job = crate::test_jobs::read(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -193,7 +193,7 @@ fn the_grain_row_is_for_finishes_on_a_grain() {
     let scene_of = |text: &str| {
         let job: Job = crate::test_jobs::read(text).unwrap();
         let ran = run_setup_zero(&job, &repo(""));
-        Scene::build(
+        crate::from_run::scene_of(
             &job,
             &job.setups[0],
             job.first_machine(0),
@@ -251,7 +251,7 @@ fn no_flutes_says_why() {
     let mut job: Job = crate::test_jobs::read(JOB).unwrap();
     job.tools.get_mut("flat").unwrap().flutes = None;
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -337,6 +337,7 @@ fn slot_at(feed: f64, machine: bool) -> Scene {
         fixtures: None,
         bend_limit: 0.025,
         dwell: 0.0,
+        bottoms: Vec::new(),
         grain: None,
         eased: None,
         surface: None,
@@ -628,7 +629,7 @@ fn a_slot_at_two_feeds_differs_by_its_time() {
 fn a_kept_reading_is_what_was_shown() {
     let job: Job = crate::test_jobs::read(JOB).unwrap();
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -706,7 +707,7 @@ fn no_removal_rate_is_more_than_the_cut_allows() {
     use crate::view::scene::{RATE_OVER, stretches};
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -775,7 +776,7 @@ fn turns_back_traced() {
     use std::collections::BTreeMap;
     let (job, dir) = example_with_chips();
     let ran = run_setup_zero(&job, &dir);
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -978,10 +979,11 @@ fn moves_under_the_resolution() {
     ] {
         let path = repo(file);
         let job = camcraft_session::read_job(&path).unwrap();
-        jobs.push((file, (job, camcraft_session::fs::job_dir(&path))));
+        jobs.push((file, (job, camcraft_session::files::fs::job_dir(&path))));
     }
     for (name, (job, dir)) in &jobs {
-        let Some(r) = camcraft_session::sense::resolution_of(job, 0, job.first_machine(0)) else {
+        let Some(r) = camcraft_session::checks::sense::resolution_of(job, 0, job.first_machine(0))
+        else {
             println!("{name}: its post is not built in");
             continue;
         };
@@ -1029,8 +1031,8 @@ fn sense_of_a_job() {
     };
     let path = std::path::PathBuf::from(file);
     let job = camcraft_session::read_job(&path).unwrap();
-    let ran = run_setup_zero(&job, &camcraft_session::fs::job_dir(&path));
-    let scene = Scene::build(
+    let ran = run_setup_zero(&job, &camcraft_session::files::fs::job_dir(&path));
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -1138,6 +1140,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
             fixtures: clamped.then_some(&held),
             bend_limit: 0.025,
             dwell: 0.0,
+            bottoms: Vec::new(),
             grain: None,
             eased: None,
             surface: None,
@@ -1166,7 +1169,7 @@ fn the_power_agrees_with_the_runs_report() {
     router.power = Some(2.5);
     router.rated_rpm = Some(5030);
     let ran = run_setup_zero(&job, &repo(""));
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
         job.first_machine(0),
@@ -1233,7 +1236,7 @@ fn the_power_agrees_with_the_runs_report() {
     // In wood, nothing of it.
     let wood: Job = crate::test_jobs::read(JOB).unwrap();
     let ran = run_setup_zero(&wood, &repo(""));
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &wood,
         &wood.setups[0],
         wood.first_machine(0),

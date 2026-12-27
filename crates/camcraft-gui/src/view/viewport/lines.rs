@@ -4,10 +4,12 @@
 
 use eframe::wgpu;
 
-use super::content::{Outline, OutlineKind, PlaneKind, View};
+use super::content::{Outline, OutlineKind, View};
 use super::gpu::{PipelineSpec, linear_rgba, pipeline, source};
 use super::v3;
+use crate::ui::plane::PlaneKind;
 use crate::ui::theme;
+use crate::view::roles::{self, ROLES};
 use crate::view::scene::Scene;
 use crate::view::shading::{self, MEASURES, SHADES};
 
@@ -132,7 +134,7 @@ const fn ticked(outline: OutlineKind, color: [u8; 3], shown: ShownWith) -> LineK
 }
 
 /// Every kind of line that is not a move. The kind the shader knows one by is
-/// its place here, after the move roles ([`theme::ROLES`]).
+/// its place here, after the move roles ([`ROLES`]).
 const LINE_KINDS: [LineKind; 23] = [
     ticked(OutlineKind::Stock, theme::MATERIAL, ShownWith::Stock),
     // The grain on the stock's underside: the outline's colour, faint, a hint
@@ -197,7 +199,7 @@ const fn plane(kind: PlaneKind) -> LineKind {
 }
 
 /// Kinds of line that are moves: one a role.
-const MOVE_KINDS: usize = theme::ROLES.len();
+const MOVE_KINDS: usize = ROLES.len();
 
 /// Kinds of line in all, and so colours.
 pub(super) const KINDS: usize = MOVE_KINDS + LINE_KINDS.len();
@@ -221,7 +223,7 @@ pub(super) fn kind_of(outline: OutlineKind) -> u32 {
 /// roles', then the rest's.
 pub(super) fn kind_colors() -> [[f32; 4]; KINDS] {
     let mut out = [[0.0; 4]; KINDS];
-    let roles = theme::ROLES.map(theme::role_srgb);
+    let roles = ROLES.map(roles::role_srgb);
     let colors = roles
         .into_iter()
         .chain(LINE_KINDS.iter().map(LineKind::drawn));
@@ -346,7 +348,7 @@ pub(super) fn line_instances(scene: &Scene) -> (Vec<LineInstance>, Vec<u32>) {
             lines.push(LineInstance {
                 a: v3(a),
                 b: v3(b),
-                kind: theme::role_index(s.role),
+                kind: roles::role_index(s.role),
                 op: s.op,
                 shade,
             });

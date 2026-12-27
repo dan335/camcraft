@@ -595,7 +595,7 @@ impl App {
     pub fn live_caught_up_for_snapshot(&mut self) -> bool {
         self.state_for_snapshot()
             .and_then(|s| s.live.as_ref())
-            .is_some_and(crate::stock::live::LiveStock::settled)
+            .is_some_and(crate::from_run::live::LiveStock::settled)
     }
 
     /// Why the playback material does not stand at the playhead, said for a
@@ -604,7 +604,7 @@ impl App {
         let Some(s) = self.state_for_snapshot() else {
             return "no setup showing".into();
         };
-        let fit = crate::playback::paths_fit(s);
+        let fit = crate::document::paths_fit(s);
         let ran = s.ran.is_some();
         let places = match (&s.ran, &s.ready) {
             (Some(r), Some(ready)) => match ready.prepared.as_ref() {
@@ -629,7 +629,7 @@ impl App {
     pub fn live_heard_for_snapshot(&mut self) -> u64 {
         self.state_for_snapshot()
             .and_then(|s| s.live.as_ref())
-            .map_or(0, crate::stock::live::LiveStock::heard)
+            .map_or(0, crate::from_run::live::LiveStock::heard)
     }
 
     /// How many words the worker has had from its threads, progress and

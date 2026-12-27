@@ -23,7 +23,7 @@ use camcraft_core::job::Job;
 use camcraft_post::readback;
 use camcraft_sim::stock::{Stock, VerifyReport};
 
-use crate::compare::figures;
+use crate::posting::compare::figures;
 use crate::{Ran, load_models, models_of, program, run_setup, setup_post};
 
 mod ops_2d;
@@ -115,7 +115,7 @@ pub(crate) fn measure(job: &Job, ran: &Ran, op: &str) -> Measured {
     let (text, _) = program(
         &ran.numbered(job, &job.setups[0])[index],
         wcs,
-        &crate::post::work_zero(job, &job.setups[0], ran),
+        &crate::posting::post::work_zero(job, &job.setups[0], ran),
         &profile,
         op,
     )

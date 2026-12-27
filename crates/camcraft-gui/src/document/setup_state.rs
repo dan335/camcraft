@@ -10,15 +10,14 @@ use camcraft_core::keep::{Keep, Key};
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
-use camcraft_session::stage::SetupKeys;
+use camcraft_session::runs::stage::SetupKeys;
 use camcraft_session::{Ran, SetupStore};
 
 use super::run::ShadowKey;
 use super::{ModelKey, SlotOf, next_key};
+use crate::from_run::live::LiveStock;
 use crate::playback::transport::{Mark, marks};
-use crate::stock::live::LiveStock;
 use crate::stock::stock_view::ColorMode;
-use crate::ui::theme;
 use crate::view::camera::Camera;
 use crate::view::scene::{Playhead, Scene};
 use crate::view::viewport::{Highlight, Outline, View};
@@ -26,7 +25,7 @@ use crate::view::viewport::{Highlight, Outline, View};
 /// A setup's last run, and what is drawn from it.
 #[derive(Debug, Clone)]
 pub struct RanSetup {
-    /// The keys of what it was run from ([`camcraft_session::stage`]), as
+    /// The keys of what it was run from ([`camcraft_session::runs::stage`]), as
     /// the app made them when it was sent.
     pub keys: Arc<SetupKeys>,
     /// The job as it was run.
@@ -44,14 +43,14 @@ pub struct RanSetup {
 }
 
 /// What a setup made ready was laid out from ([`Ready::laid_from`]): its key
-/// ([`camcraft_session::stage::ready`]), its models as loaded, and what the
+/// ([`camcraft_session::runs::stage::ready`]), its models as loaded, and what the
 /// run it stands on was read from, where it starts from another.
 pub(super) type LaidFrom = (Key, Vec<(SlotOf, ModelKey)>, Option<Key>);
 
 /// A setup laid out for drawing, before or without a run.
 #[derive(Debug, Clone)]
 pub struct Ready {
-    /// What it was laid out from ([`camcraft_session::stage::ready`]),
+    /// What it was laid out from ([`camcraft_session::runs::stage::ready`]),
     /// which of its models had loaded, each as it was loaded, and for a
     /// setup that starts from another, what the run of that one it stands on
     /// was read from (decision 0108); none for a layout or a model laid out
@@ -699,7 +698,34 @@ impl SetupState {
     }
 }
 
-/// Cut `scene` back to its first `kept` operations: what [`Scene::build`] makes
+/// Whether the last run was laid out as the setup is now, so its paths belong on
+/// the part as drawn.
+pub fn paths_fit(state: &SetupState) -> bool {
+    match (&state.ran, &state.ready) {
+        (Some(ran), Some(ready)) => ready.prepared.as_ref().is_ok_and(|p| {
+            let r = &ran.ran.result;
+            p.places == r.places && p.stocks == r.stocks && p.standing == r.standing
+        }),
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+/// Whether the setup is simulated: Simulate `on`, and its last run laid out
+/// as the setup is now. Otherwise it is shown as designed, until a run that
+/// fits comes, with Simulate still on.
+pub fn playing_back(state: &SetupState, on: bool) -> bool {
+    on && paths_fit(state)
+}
+
+/// Whether its run is out of date: it has one, laid out as the setup no longer
+/// is, so it plays back only once it is generated again.
+pub fn out_of_date(state: &SetupState) -> bool {
+    state.ran.is_some() && !paths_fit(state)
+}
+
+/// Cut `scene` back to its first `kept` operations: what
+/// [`crate::from_run::scene_of`] makes
 /// of them alone. Each operation's segments, their times and its steep descents
 /// come from it and the ones before, so they stand as they are; only the counts
 /// of what is left are made again.
@@ -715,7 +741,7 @@ pub(super) fn keep_first(scene: &mut Scene, kept: usize) {
     for s in &scene.segments {
         if let Some(c) = scene
             .role_counts
-            .get_mut(theme::role_index(s.role) as usize)
+            .get_mut(crate::view::roles::role_index(s.role) as usize)
         {
             *c += 1;
         }

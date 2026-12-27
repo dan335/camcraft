@@ -13,7 +13,7 @@
 //! Every run is checked ([`camcraft_session::checks`]), and the list is printed.
 //! `job` without `--post` or `--out` stops there: it runs and checks, and writes
 //! nothing. With `--json`, what was found is also written to standard output
-//! as one document ([`camcraft_session::report`]), and nothing else is.
+//! as one document ([`camcraft_session::runs::report`]), and nothing else is.
 //!
 //! `picture` runs a setup the same way and draws it, in software ([`mod@picture`]).
 
@@ -29,8 +29,8 @@ use std::process::ExitCode;
 use camcraft_core::job::{Job as JobSpec, Setup};
 use camcraft_core::threads::Threads;
 use camcraft_session::checks::{Checks, Level};
-use camcraft_session::fs::write_atomically;
-use camcraft_session::report::{self, Document};
+use camcraft_session::files::fs::write_atomically;
+use camcraft_session::runs::report::{self, Document};
 use camcraft_session::{Model, Passed, Program, Ran, SessionError, gate, open_job};
 use clap::Parser;
 

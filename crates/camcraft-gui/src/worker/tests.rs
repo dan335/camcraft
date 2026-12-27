@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use camcraft_session::Models;
-use camcraft_session::fs::job_dir;
+use camcraft_session::files::fs::job_dir;
 use std::time::{Duration, Instant};
 
 fn wait(worker: &mut Worker) -> (DocId, Task, Reply) {
@@ -65,7 +65,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let model = model.unwrap().0;
     // The model's content as it was loaded, by where the job finds it.
     let contents = HashMap::from([(
-        camcraft_session::fs::resolve(&job_dir(&path), &def.path),
+        camcraft_session::files::fs::resolve(&job_dir(&path), &def.path),
         model.content.clone().unwrap(),
     )]);
     // Each part where its file puts it, as the example's are.
@@ -142,7 +142,7 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     assert_eq!(a.verify.compared, b.verify.compared);
     assert_eq!(a.is_clean(), b.is_clean());
     // Its toolpaths come laid out for drawing, as the run made them.
-    let drawn = Scene::build(&job, &job.setups[0], job.first_machine(0), (a, &[]));
+    let drawn = crate::from_run::scene_of(&job, &job.setups[0], job.first_machine(0), (a, &[]));
     assert_eq!(scene.segments, drawn.segments);
     assert!(!scene.segments.is_empty());
 
