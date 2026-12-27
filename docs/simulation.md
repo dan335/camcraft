@@ -262,7 +262,7 @@ part and its stock together and can always zoom out to all the stock.
 **What lies beneath the tops is drawn too.** A stock carried from an earlier
 setup (decision 0079) has, under the top of a column, a bottom above the floor
 and voids. It never changes during a run, so it is laid out once
-(`stock/beneath.rs`), in the same tiles, beside each tile's tops: the bottoms
+(`camcraft_view::stock::beneath`), in the same tiles, beside each tile's tops: the bottoms
 with a pyramid of their minima, and each column's two lowest voids with a
 pyramid of the voids every column of a square holds. A ray passes a square in
 one step where, across it, it stays over the highest top, under the lowest

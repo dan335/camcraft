@@ -15,14 +15,14 @@ use eframe::egui;
 use crate::analyze::series::Axis;
 use crate::document::{Document, Look, SetupState, Transport, playing_back};
 use crate::playback::{finding_segment, thousands};
-use camcraft_view::roles;
-use camcraft_view::scene::{Playhead, Scene, clock};
 use camcraft_ui::field::choice;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Size, Variant};
+use camcraft_view::roles;
+use camcraft_view::scene::{Playhead, Scene, clock};
 
 /// The speeds on offer, in machining seconds per second.
 pub const SPEEDS: [f64; 15] = [

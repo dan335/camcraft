@@ -1,0 +1,34 @@
+[package]
+name        = "camcraft-view"
+description = "The camcraft app's 3D view: the camera, the toolpaths and models as lines and meshes, the stock as it is cut, and the wgpu widget that draws them."
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+authors.workspace      = true
+
+[dependencies]
+camcraft-geom.workspace     = true
+camcraft-job.workspace      = true
+camcraft-sim.workspace      = true
+camcraft-toolpath.workspace = true
+camcraft-ui.workspace       = true
+bytemuck.workspace          = true
+eframe.workspace            = true
+glam.workspace              = true
+rayon.workspace             = true
+camcraft-workspace-hack.workspace = true
+
+[dev-dependencies]
+# wgpu's own shader compiler, the version wgpu builds with: the shaders are
+# parsed and validated by the ordinary tests, not first by a GPU at run time.
+naga = { version = "30.0.1", features = ["wgsl-in"] }
+
+[features]
+# What a test above asks of the view: where it drew, what a cut comes to by the
+# stretch, and the limits a stock that is no metal is judged by.
+testing = []
+
+[lints]
+workspace = true

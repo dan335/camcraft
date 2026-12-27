@@ -1,9 +1,9 @@
 use super::*;
-use camcraft_view::scene::{Chipped, Cut, OpChips};
 use camcraft_job::Material;
 use camcraft_job::chip_window::Window;
 use camcraft_toolpath::load::ByState;
 use camcraft_toolpath::path::toolpath::{MoveKind, MoveRole};
+use camcraft_view::scene::{Chipped, Cut, OpChips};
 use glam::DVec3;
 
 /// A move ending at `ends_at` seconds, at `feed`, with `cut` what the tool did.

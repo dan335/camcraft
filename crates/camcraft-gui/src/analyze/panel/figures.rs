@@ -9,12 +9,12 @@ use camcraft_toolpath::path::walls::WallCount;
 
 use crate::analyze::summary::Summary;
 use crate::playback::thousands;
-use camcraft_view::scene::{Scene, clock};
 use camcraft_ui::help::topics::app;
 use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets;
+use camcraft_view::scene::{Scene, clock};
 
 /// A share as a whole percentage.
 fn pct(part: f64, whole: f64) -> String {

@@ -3,7 +3,7 @@
 //! small sketch.
 //!
 //! Every field label in the app is made from a [`Topic`]
-//! ([`crate::widgets::field_label`], [`widgets::row`]), so none can be left without
+//! (`widgets::field_label`, [`widgets::row`]), so none can be left without
 //! one; anything else that edits takes one with [`Help::help`]. The topics are
 //! in [`topics`], one file per panel, and the sketches in [`figures`].
 

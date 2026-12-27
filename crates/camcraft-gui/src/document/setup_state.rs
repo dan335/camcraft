@@ -17,9 +17,9 @@ use super::run::ShadowKey;
 use super::{ModelKey, SlotOf, next_key};
 use crate::from_run::live::LiveStock;
 use crate::playback::transport::{Mark, marks};
-use camcraft_view::stock::stock_view::ColorMode;
 use camcraft_view::camera::Camera;
 use camcraft_view::scene::{Playhead, Scene};
+use camcraft_view::stock::stock_view::ColorMode;
 use camcraft_view::viewport::{Highlight, Outline, View};
 
 /// A setup's last run, and what is drawn from it.

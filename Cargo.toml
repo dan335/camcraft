@@ -29,11 +29,15 @@ camcraft-strategy = { path = "crates/camcraft-strategy", version = "0.27.0" }
 camcraft-engine = { path = "crates/camcraft-engine", version = "0.27.0" }
 camcraft-post   = { path = "crates/camcraft-post",   version = "0.27.0" }
 camcraft-ui     = { path = "crates/camcraft-ui",     version = "0.27.0" }
+camcraft-view   = { path = "crates/camcraft-view",   version = "0.27.0" }
 camcraft-session = { path = "crates/camcraft-session", version = "0.27.0" }
 
 # external
 bytemuck           = { version = "1", features = ["derive"] }
-eframe             = "0.36"
+# `persistence` is the app's, asked for here so that every crate that draws asks
+# for the same: with two ways of building it, `cargo hakari` would have every
+# crate depend on it.
+eframe             = { version = "0.36", features = ["persistence"] }
 egui_extras        = "0.36"
 # The operating system's own file dialogs (docs/decisions/0032-native-file-dialogs.md).
 # Linux's backend is the XDG portal, which loads libdbus as it runs: nothing to

@@ -14,7 +14,6 @@ use glam::DVec2;
 
 use super::OperationTab;
 use crate::document::{Document, Selection};
-use camcraft_view::viewport::Plane;
 use crate::worker::DocId;
 use camcraft_ui::field::choice;
 use camcraft_ui::form::Form;
@@ -23,6 +22,7 @@ use camcraft_ui::measure::Measure;
 use camcraft_ui::plane::PlaneKind;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{error, form, hint};
+use camcraft_view::viewport::Plane;
 
 /// Whether a 2D operation goes down to its picks without a Bottom: it has some,
 /// and they are what it cuts round.

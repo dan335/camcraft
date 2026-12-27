@@ -37,7 +37,7 @@ use crate::shading::{self, ShadeCounts};
 use camcraft_ui::tool_profile::tip_profile;
 
 pub use cut::{Chipped, Contact, Cut, OpChips, OpPower, Powered};
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub use cut::{RATE_OVER, stretches};
 
 /// One move, drawn from where the tool was to where it went: straight, or
@@ -168,7 +168,7 @@ pub struct OpSpan {
 }
 
 /// One operation as a scene is built from it ([`Scene::add_operation`]).
-pub(crate) struct Made<'a> {
+pub struct Made<'a> {
     /// Its name.
     pub name: &'a str,
     /// Its path.
@@ -290,7 +290,7 @@ impl Scene {
     /// where they end. Its pauses where no move holds it are in its time, as
     /// the run's report counts them, each at the end of the move that reaches
     /// the bottom of its hole, where the tool stands through it.
-    pub(crate) fn add_operation(&mut self, made: &Made<'_>) {
+    pub fn add_operation(&mut self, made: &Made<'_>) {
         let i = self.ops.len();
         let op = u32::try_from(i).unwrap_or(u32::MAX);
         let first = self.segments.len();
@@ -437,7 +437,7 @@ impl Scene {
 
     /// What is worked out once its operations are all in: its steep descents
     /// in order, and its moves counted by class.
-    pub(crate) fn finish(&mut self) {
+    pub fn finish(&mut self) {
         // Once, here, rather than each frame they are listed.
         self.steep.sort_by(|a, b| b.drop.total_cmp(&a.drop));
         self.shade_counts = shading::counts(self);

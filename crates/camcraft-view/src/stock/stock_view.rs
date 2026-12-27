@@ -30,7 +30,7 @@ use camcraft_ui::theme;
 
 /// The leftover limit of a stock that is no metal, in millimetres, as the
 /// run has it: for the tests, which have no run to read it from.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const LEFTOVER_LIMIT: f64 = 1.0;
 
 /// Every class, in the order the legend lists them.
@@ -71,7 +71,7 @@ pub struct Judge {
 impl Judge {
     /// `budget`, and the leftover limit of a stock that is no metal: for the
     /// tests and the UI snapshots, which have no run to read it from.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn not_metal(budget: f64) -> Self {
         Self {
             budget,
@@ -454,7 +454,7 @@ impl StockImage {
     }
 
     /// Cells of `class`.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn count(&self, class: Class) -> usize {
         count_of(&self.counts, class)
     }

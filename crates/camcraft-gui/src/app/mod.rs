@@ -74,13 +74,13 @@ use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{For, Numbers, Outcome, Over, Picked, ToolPicker};
 use crate::tools::replace::{self, ReplaceTool};
-use camcraft_view::viewport::{Content, Viewport};
 use crate::worker::{DocId, Reply, Request, Task, Worker};
 use camcraft_ui::field::pending;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::themes::Follower;
 use camcraft_ui::widgets;
+use camcraft_view::viewport::{Content, Viewport};
 
 use prompts::Prompt;
 

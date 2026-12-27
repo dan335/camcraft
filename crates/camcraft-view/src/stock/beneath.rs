@@ -166,7 +166,7 @@ fn column(under: &Under, ix: u32, iy: u32) -> (f32, [f32; 4], bool, bool) {
 pub struct BeneathTile {
     /// The bottoms, and their minima: [`NONE`] past the stock.
     pub bottoms: Vec<Mip<f32>>,
-    /// How much of the room under each bottom it sees ([`sky_below`]), one
+    /// How much of the room under each bottom it sees (`sky_below`), one
     /// level: [`stock_ao::OPEN`] past the stock.
     pub sky: Mip<u8>,
     /// The voids, `(lo, hi, lo, hi)` a texel, and the voids common to each

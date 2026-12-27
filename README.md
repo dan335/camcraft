@@ -125,15 +125,15 @@ camcraft-post     Op IR, TOML-driven dialect renderers             -> toolpath, 
 camcraft-session  load, run, check, gate, post: both front ends    -> all libraries
 camcraft-cli      post, job, compare, picture: the command line     -> session, engine, toolpath, job, sim, geom
 camcraft-ui       the app's look, fields, forms and help             -> job
-camcraft-gui      desktop app (egui, wgpu)                         -> session, ui
+camcraft-view     the 3D view and the stock as it is drawn (wgpu)  -> ui, toolpath, job, sim, geom
+camcraft-gui      desktop app (egui)                               -> session, view, ui, and what is under them
 ```
 
 Every crate also depends on `camcraft-workspace-hack`, which holds no code:
 kept by `cargo hakari`, it makes each shared dependency build one way whichever
 crates are built ([decision 0119](docs/decisions/0119-build-time.md)).
 
-The crates are layers, and the app's `ui` and `view` are two more, on their
-way to being crates; the **layers** gate holds them all
+The crates are layers; the **layers** gate holds each to those it may use
 ([decision 0133](docs/decisions/0133-layers-that-depend-one-way.md)).
 
 `engine` and all under it cannot see `post`, so they *cannot* reference a

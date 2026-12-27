@@ -15,19 +15,10 @@ authors.workspace      = true
 
 ### BEGIN HAKARI SECTION
 [dependencies]
-accesskit = { version = "0.24", default-features = false, features = ["serde"] }
-ahash = { version = "0.8", default-features = false, features = ["no-rng", "serde", "std"] }
 approx = { version = "0.5" }
-arrayvec = { version = "0.7", default-features = false, features = ["std"] }
 bitflags = { version = "2", default-features = false, features = ["serde"] }
 bytemuck = { version = "1", default-features = false, features = ["derive", "extern_crate_alloc", "min_const_generics"] }
-ecolor = { version = "0.36", default-features = false, features = ["bytemuck", "serde"] }
-eframe = { version = "0.36", features = ["persistence"] }
-egui = { version = "0.36", default-features = false, features = ["bytemuck", "default_fonts", "persistence"] }
 either = { version = "1", default-features = false, features = ["use_std"] }
-emath = { version = "0.36", default-features = false, features = ["bytemuck", "serde"] }
-epaint = { version = "0.36", default-features = false, features = ["bytemuck", "default_fonts", "serde"] }
-font-types = { version = "0.12", default-features = false, features = ["bytemuck", "serde", "std"] }
 glam = { version = "0.33", features = ["approx", "nostd-libm", "serde"] }
 hashbrown = { version = "0.17", default-features = false, features = ["default-hasher", "inline-more"] }
 libm = { version = "0.2" }
@@ -41,7 +32,6 @@ serde_core = { version = "1", features = ["alloc", "rc"] }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 spade = { version = "2" }
 thiserror = { version = "2" }
-uuid = { version = "1", default-features = false, features = ["serde"] }
 zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 
 [build-dependencies]
@@ -51,7 +41,6 @@ syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-trai
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 
 [target.x86_64-pc-windows-msvc.dependencies]
-egui-winit = { version = "0.36", default-features = false, features = ["accesskit", "clipboard", "links", "serde", "wayland", "x11"] }
 tracing = { version = "0.1" }
 tracing-core = { version = "0.1" }
 windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
@@ -61,14 +50,12 @@ log = { version = "0.4", default-features = false, features = ["std"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", default-features = false, features = ["visit"] }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
-ahash = { version = "0.8" }
 bitflags = { version = "2", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd"] }
-crossbeam-utils = { version = "0.8" }
-egui-winit = { version = "0.36", default-features = false, features = ["accesskit", "clipboard", "links", "serde", "wayland", "x11"] }
 fastrand = { version = "2" }
 getrandom = { version = "0.3", default-features = false, features = ["std"] }
 indexmap = { version = "2" }
+libc = { version = "0.2" }
 linux-raw-sys = { version = "0.12", default-features = false, features = ["auxvec", "elf", "errno", "general", "if_ether", "ioctl", "net", "netlink", "no_std", "prctl", "system", "xdp"] }
 phf_shared = { version = "0.13", default-features = false, features = ["std"] }
 proc-macro2 = { version = "1" }

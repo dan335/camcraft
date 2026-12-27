@@ -31,9 +31,9 @@ use super::{
     SetupState, SlotOf, next_key,
 };
 use crate::playback::transport::marks;
+use crate::worker::Request;
 use camcraft_view::scene::{Scene, box_edges};
 use camcraft_view::viewport::{Highlight, Outline, OutlineKind};
-use crate::worker::Request;
 
 /// The keys of what each setup is made from now ([`camcraft_session::runs::stage`]),
 /// for each machine asked for, and of what each is laid out from: made once

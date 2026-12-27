@@ -20,12 +20,12 @@ use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use crate::document::SetupState;
 use crate::playback::{go_to_move, transport};
-use camcraft_view::scene::{OpPower, OpSpan, Scene};
 use camcraft_ui::help::topics::app;
 use camcraft_ui::help::{Help, Topic};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Size, Variant};
+use camcraft_view::scene::{OpPower, OpSpan, Scene};
 
 use comparison::Asked;
 

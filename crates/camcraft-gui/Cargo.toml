@@ -21,11 +21,11 @@ camcraft-geom.workspace    = true
 camcraft-sim.workspace     = true
 camcraft-session.workspace = true
 camcraft-ui.workspace      = true
-bytemuck.workspace         = true
+camcraft-view.workspace    = true
 mimalloc.workspace         = true
 # The home folder, for the start screen.
 directories.workspace      = true
-eframe = { workspace = true, features = ["persistence"] }
+eframe.workspace           = true
 egui_extras.workspace      = true
 glam.workspace             = true
 # The operating system's file dialogs, and what waits on their answers.
@@ -41,9 +41,7 @@ camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
 camcraft-ui = { workspace = true, features = ["testing"] }
-# wgpu's own shader compiler, the version wgpu builds with: the shaders are
-# parsed and validated by the ordinary tests, not first by a GPU at run time.
-naga = { version = "30.0.1", features = ["wgsl-in"] }
+camcraft-view = { workspace = true, features = ["testing"] }
 
 [features]
 # Renders real UI headlessly to PNGs under target/ui-snapshots. Off by default:

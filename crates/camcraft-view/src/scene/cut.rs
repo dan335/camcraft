@@ -53,7 +53,7 @@ pub struct Cut {
     /// material is counted from where its chips are not known.
     pub share: f32,
     /// What the stretch it is in takes a minute, in cubic millimetres
-    /// ([`removal_rates`]): nothing in air.
+    /// (`removal_rates`): nothing in air.
     pub rate: f32,
     /// The most power it asks of the spindle, in kW, in a metal, where it was
     /// worked out ([`camcraft_toolpath::load::power`]).
@@ -270,9 +270,10 @@ pub struct OpPower {
     pub law: Law,
     /// Its tool, as a beam.
     pub beam: Beam,
-    /// The torque the machine's spindle has at its speed, in N·m, and its
-    /// power there, in kW, where the machine says its power.
+    /// The torque the machine's spindle has at its speed, in N·m, where the
+    /// machine says its power.
     pub spindle: Option<f64>,
+    /// Its power there, in kW, where the machine says it.
     pub spindle_kw: Option<f64>,
     /// How far its tool may bend at the tip, in millimetres: camcraft's
     /// limit for it ([`camcraft_toolpath::load::power::bend_limit`]).
@@ -283,13 +284,14 @@ pub struct OpPower {
     pub typical: Option<f64>,
     /// The most its tool bends at the tip, in millimetres, and where.
     pub most_bend: Option<Place>,
-    /// How long it is in material with its power worked out, and cutting
-    /// with its end alone where it is not, in seconds.
+    /// How long it is in material with its power worked out, in seconds.
     pub seconds: f64,
+    /// How long it cuts with its end alone, where its power is not worked
+    /// out, in seconds.
     pub unworked: f64,
-    /// How long it asks more torque than the spindle has, and bends its tool
-    /// past the limit, in seconds.
+    /// How long it asks more torque than the spindle has, in seconds.
     pub over_spindle: f64,
+    /// How long it bends its tool past the limit, in seconds.
     pub over_bend: f64,
 }
 

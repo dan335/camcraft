@@ -3702,9 +3702,9 @@ fn operation_passes_use_grain() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn cut_analysis() {
+    use camcraft_toolpath::path::toolpath::MoveRole;
     use camcraft_view::scene::Contact;
     use camcraft_view::shading::ColorBy;
-    use camcraft_toolpath::path::toolpath::MoveRole;
     let path = rail_jig_chips(&output_dir().join("cut-analysis"));
 
     let mut h = harness();
@@ -6314,8 +6314,8 @@ impl HandStock {
         )>,
         beneath: Option<std::sync::Arc<camcraft_view::stock::beneath::BeneathImage>>,
     ) -> Self {
-        use camcraft_view::stock::stock_view::{Judge, StockImage};
         use camcraft_sim::stock::PartSurface;
+        use camcraft_view::stock::stock_view::{Judge, StockImage};
         use glam::{DVec3, dvec3};
         camcraft_ui::theme::apply(&cc.egui_ctx);
         let top = stock.top();
@@ -7523,8 +7523,8 @@ fn display_tabs_box() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn the_display_panel() {
     use crate::document::Selection;
-    use camcraft_view::stock::stock_view::ColorMode;
     use camcraft_view::shading::ColorBy;
+    use camcraft_view::stock::stock_view::ColorMode;
     let mut h = harness();
     let ctx = h.ctx.clone();
     h.state_mut()

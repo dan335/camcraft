@@ -1,12 +1,12 @@
 use super::*;
 use crate::picking::describe::{describe_box_point, describe_circle};
-use camcraft_view::camera::Camera;
 use camcraft_engine::setup::{Bodies, prepare};
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::FaceKind;
 use camcraft_job::stand::WHERE_IT_IS;
 use camcraft_job::{Job, Layout, LayoutPart, LayoutPlace, ModelDef, Setup, StockDef, StockSpec};
 use camcraft_ui::measure::Measure;
+use camcraft_view::camera::Camera;
 use eframe::egui::{Rect, pos2, vec2};
 use glam::{Vec3, dvec3};
 

@@ -200,7 +200,7 @@ pub fn place(view: Rect) -> Rect {
 
 /// Where on the screen the cube in `view` turns to `region`, for `camera`: the
 /// middle of its cell, if one is seen. Only the snapshot harness asks.
-#[cfg(all(test, feature = "ui-snapshots"))]
+#[cfg(any(test, feature = "testing"))]
 pub fn point_of(view: Rect, camera: &Camera, region: Region) -> Option<Pos2> {
     let cube = Cube::new(camera, place(view));
     cube.faces()

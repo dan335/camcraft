@@ -33,8 +33,8 @@ use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 use glam::{DVec3, Mat4, Vec2, Vec3};
 
-use crate::stock::stock_ao;
 use crate::camera::{Camera, Projector};
+use crate::stock::stock_ao;
 use crate::viewcube::{self, Action};
 use camcraft_ui::theme;
 use gpu::Gpu;
@@ -149,7 +149,7 @@ impl Viewport {
     }
 
     /// Where the view was last drawn. Only the snapshot harness asks.
-    #[cfg(all(test, feature = "ui-snapshots"))]
+    #[cfg(any(test, feature = "testing"))]
     pub fn rect(&self) -> Option<egui::Rect> {
         self.rect
     }
@@ -173,7 +173,7 @@ impl Viewport {
 
     /// Whether what is shown is to be fitted again on the next frame that
     /// has it. Only the tests ask.
-    #[cfg(all(test, feature = "ui-snapshots"))]
+    #[cfg(any(test, feature = "testing"))]
     pub fn fits_again(&self) -> bool {
         self.fit_again
     }
@@ -198,14 +198,14 @@ impl Viewport {
 
     /// Where on the screen the view cube turns to `region`. Only the snapshot
     /// harness asks.
-    #[cfg(all(test, feature = "ui-snapshots"))]
+    #[cfg(any(test, feature = "testing"))]
     pub fn cube_point_for_snapshot(&self, region: glam::IVec3) -> Option<egui::Pos2> {
         viewcube::point_of(self.rect?, &self.camera, viewcube::Region(region))
     }
 
     /// Orbit the view as a drag of `dx`, `dy` points would. Only the snapshot
     /// harness asks.
-    #[cfg(all(test, feature = "ui-snapshots"))]
+    #[cfg(any(test, feature = "testing"))]
     pub fn orbit_for_snapshot(&mut self, dx: f32, dy: f32) {
         self.turn = None;
         self.camera.orbit(dx, dy);

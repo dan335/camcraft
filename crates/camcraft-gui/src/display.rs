@@ -20,16 +20,16 @@ use eframe::egui;
 
 use crate::document::{SetupState, SetupView, playing_back};
 use crate::playback::{look, thousands};
-use camcraft_view::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
-use camcraft_view::roles;
-use camcraft_view::scene::Scene;
-use camcraft_view::shading::ColorBy;
-use camcraft_view::viewport::OutlineKind;
 use camcraft_ui::field::choice;
 use camcraft_ui::help::Help;
 use camcraft_ui::help::topics::app;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, hint_text, section_label};
+use camcraft_view::roles;
+use camcraft_view::scene::Scene;
+use camcraft_view::shading::ColorBy;
+use camcraft_view::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
+use camcraft_view::viewport::OutlineKind;
 
 /// What the button says.
 pub const DISPLAY: &str = "Display";

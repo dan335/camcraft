@@ -8,10 +8,10 @@ use camcraft_toolpath::fixtures::PlacedFixture;
 use eframe::egui;
 use glam::{DVec2, DVec3, Vec3};
 
-use crate::stock::stock_view::{ColorMode, StockImage};
 use crate::camera::Projector;
 use crate::scene::Scene;
 use crate::shading::ColorBy;
+use crate::stock::stock_view::{ColorMode, StockImage};
 use camcraft_ui::plane::PlaneKind;
 
 /// What an outline line shows.
@@ -73,8 +73,9 @@ pub struct Plane {
     pub kind: PlaneKind,
     /// Its height.
     pub z: f64,
-    /// Its corners, seen from above.
+    /// Its corner nearest along X and Y, seen from above.
     pub lo: DVec2,
+    /// The corner farthest along X and Y.
     pub hi: DVec2,
     /// What it is called in the view, beside its corner.
     pub label: String,

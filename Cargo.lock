@@ -754,7 +754,6 @@ dependencies = [
 name = "camcraft-gui"
 version = "0.27.0"
 dependencies = [
- "bytemuck",
  "camcraft-engine",
  "camcraft-geom",
  "camcraft-job",
@@ -763,6 +762,7 @@ dependencies = [
  "camcraft-strategy",
  "camcraft-toolpath",
  "camcraft-ui",
+ "camcraft-view",
  "camcraft-workspace-hack",
  "directories",
  "eframe",
@@ -771,7 +771,6 @@ dependencies = [
  "glam",
  "image",
  "mimalloc",
- "naga",
  "pollster",
  "rayon",
  "rfd",
@@ -909,29 +908,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "camcraft-view"
+version = "0.27.0"
+dependencies = [
+ "bytemuck",
+ "camcraft-geom",
+ "camcraft-job",
+ "camcraft-sim",
+ "camcraft-toolpath",
+ "camcraft-ui",
+ "camcraft-workspace-hack",
+ "eframe",
+ "glam",
+ "naga",
+ "rayon",
+]
+
+[[package]]
 name = "camcraft-workspace-hack"
 version = "0.1.0"
 dependencies = [
- "accesskit",
- "ahash",
  "approx",
- "arrayvec",
  "bitflags 2.13.2",
  "bytemuck",
- "crossbeam-utils",
- "ecolor",
- "eframe",
- "egui",
- "egui-winit",
  "either",
- "emath",
- "epaint",
  "fastrand",
- "font-types",
  "getrandom 0.3.4",
  "glam",
  "hashbrown 0.17.1",
  "indexmap",
+ "libc",
  "libm",
  "linux-raw-sys 0.12.1",
  "log",
@@ -954,7 +960,6 @@ dependencies = [
  "toml_parser",
  "tracing",
  "tracing-core",
- "uuid",
  "windows-sys 0.61.2",
  "winnow",
  "zerocopy",

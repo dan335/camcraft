@@ -32,12 +32,12 @@ use crate::document::{
 };
 use crate::progress;
 use crate::properties::{FixtureAdd, output_dot};
-use camcraft_view::scene::clock;
 use camcraft_ui::file_manager;
 use camcraft_ui::help::{Help as _, topics};
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, hint_text};
+use camcraft_view::scene::clock;
 
 mod drag;
 mod look;
