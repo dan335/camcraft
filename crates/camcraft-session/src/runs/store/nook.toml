@@ -1,0 +1,114 @@
+# The nook (crates/camcraft-geom/src/parts.rs), cleared, its pocket's walls
+# finished by a tool pulled away for its holder, its notch gone over, and what
+# the wide tool could not reach behind the island cleared with a narrow one.
+#
+# The machine changes the second operation alone, by its nose: the first is
+# before it, the third reads nothing of it but goes over what it left, and the
+# fourth clears what the ones before it left.
+version = 7
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+rpm = 18000
+flutes = 2
+flute_length = 12.0
+stickout = 20.0
+
+[tools.flat-6-short]
+kind = "flat"
+diameter = 6.0
+rpm = 18000
+flutes = 2
+flute_length = 4.0
+shank_diameter = 8.0
+shoulder_length = 4.0
+stickout = 20.0
+
+[tools.ball-4]
+kind = "ball"
+diameter = 4.0
+rpm = 18000
+flutes = 2
+flute_length = 12.0
+stickout = 20.0
+
+[tools.flat-3]
+kind = "flat"
+diameter = 3.0
+rpm = 18000
+flutes = 2
+flute_length = 9.0
+stickout = 16.0
+
+[machines.router]
+post = "masso"
+
+[[model]]
+name = "nook"
+path = "nook.stl"
+units = "mm"
+
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "nook"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [1.0, 1.0, 0.7]
+material = { kind = "hardwood", grain = "x" }
+
+[[setup]]
+name = "top"
+
+[[setup.place]]
+layout = "block"
+
+[[setup.operation]]
+name = "clear"
+strategy = "pocket-clearing"
+tool = "flat-6"
+selection = { faces = [{ model = "nook", index = 0, at = [10.0, 15.0, 5.0] }, { model = "nook", index = 0, at = [43.0, 10.0, 7.0] }] }
+boundary = { kind = "selection", containment = "center" }
+passes = { stepover = 2.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.4, axial = 0.0 } }
+heights = { clearance = { ref = "stock-top", offset = 5.0 }, bottom = { ref = "model-bottom", offset = 5.0 } }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6-short"
+selection = { faces = [{ model = "nook", index = 0, at = [10.0, 15.0, 5.0] }] }
+boundary = { kind = "selection", containment = "center" }
+passes = { stepdown = 1.5, feed = 1200.0, holder = { mode = "pull-away", shank_clearance = 0.4 } }
+heights = { clearance = { ref = "stock-top", offset = 5.0 } }
+
+[[setup.operation]]
+name = "notch"
+strategy = "parallel"
+tool = "ball-4"
+angle = 20.0
+selection = { faces = [{ model = "nook", index = 0, at = [43.0, 10.0, 7.0] }] }
+boundary = { kind = "selection", containment = "center" }
+passes = { stepover = 0.9, feed = 1400.0 }
+heights = { clearance = { ref = "stock-top", offset = 5.0 } }
+
+[[setup.operation]]
+name = "rest"
+strategy = "pocket-clearing"
+tool = "flat-3"
+selection = { faces = [{ model = "nook", index = 0, at = [10.0, 15.0, 5.0] }] }
+boundary = { kind = "selection", containment = "center" }
+passes = { stepover = 1.2, stepdown = 3.5, feed = 1000.0, stock_to_leave = { radial = 0.1, axial = 0.0 } }
+heights = { clearance = { ref = "stock-top", offset = 5.0 }, bottom = { ref = "model-bottom", offset = 5.0 } }
+
+[[output]]
+name = "nook"
+machine = "router"
+
+[[output.setup]]
+name = "top"
+wcs = 54

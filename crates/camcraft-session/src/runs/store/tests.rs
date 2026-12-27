@@ -256,7 +256,7 @@ const HELD: [&str; 12] = [
 /// command line runs them, what each tool meets read, keeping what `store`
 /// keeps and keeping each run in it, on a coarse grid: for holding one run to
 /// another. What is measured or timed is [`run_all_as_asked`].
-fn run_all(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
+pub(super) fn run_all(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
     run_all_told(job, models, store, &|control| {
         control.read_chips();
         control.simulate_coarsely();
@@ -321,7 +321,7 @@ fn alike(kept: &[SetupRun], fresh: &[SetupRun], what: &str) {
 }
 
 /// What each operation of each run was made as.
-fn made(runs: &[SetupRun]) -> Vec<(usize, Option<String>, Vec<Made>)> {
+pub(super) fn made(runs: &[SetupRun]) -> Vec<(usize, Option<String>, Vec<Made>)> {
     runs.iter()
         .map(|((i, m), r)| {
             (
@@ -482,22 +482,19 @@ fn read_alone_as_run(
 /// - The first operation of a setup another starts from changed: every
 ///   operation of that other worked out again, since it is laid out on the
 ///   stock as that setup left it (decision 0108).
-fn edits_hold(file: &str) {
-    let path = repo(file);
-    let job = read_job(&path).unwrap();
-    let all: Vec<usize> = (0..job.setups.len()).collect();
-    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
-    let models = models_of(&loaded);
+///
+/// `file` is what the job is called where something fails.
+pub(super) fn edits_hold_of(file: &str, job: &Job, models: &Models<'_>) {
     let mut store = Store::default();
-    let before = run_all(&job, &models, &mut store);
+    let before = run_all(job, models, &mut store);
     // `edit` made to the job, run keeping what the store kept, and afresh:
     // the two the same; what each run made.
     let edited = |what: &str, edit: &dyn Fn(&mut Job)| {
         let mut job = job.clone();
         edit(&mut job);
         job.validate().unwrap();
-        let kept = run_all(&job, &models, &mut store.clone());
-        let fresh = run_all(&job, &models, &mut Store::default());
+        let kept = run_all(&job, models, &mut store.clone());
+        let fresh = run_all(&job, models, &mut Store::default());
         alike(&kept, &fresh, &format!("{file}, {what}"));
         (job, kept)
     };
@@ -527,9 +524,9 @@ fn edits_hold(file: &str) {
             );
         }
     }
-    let alone = read_alone_as_run(&changed, &models, (&before, &kept), "the material");
+    let alone = read_alone_as_run(&changed, models, (&before, &kept), "the material");
     let first = (0..job.setups.len())
-        .filter(|&i| !starts_from_others(&job, i))
+        .filter(|&i| !starts_from_others(job, i))
         .map(|i| job.machines_of(i).len())
         .sum::<usize>();
     assert_eq!(
@@ -564,7 +561,7 @@ fn edits_hold(file: &str) {
     });
 
     // The feed of the last operation of a setup no other starts from.
-    let last = last_alone(&job);
+    let last = last_alone(job);
     let op = job.setups[last].operations.len() - 1;
     let (_, kept) = edited("a feed", &|job| {
         job.setups[last].operations[op].passes.feed += 100.0;
@@ -628,7 +625,7 @@ fn edits_hold(file: &str) {
             machine.power = Some(machine.power.unwrap_or(2.2) * 1.5);
         }
     });
-    read_alone_as_run(&changed, &models, (&before, &kept), "a spindle");
+    read_alone_as_run(&changed, models, (&before, &kept), "a spindle");
     let (changed, kept) = edited("a post", &|job| {
         for machine in job.machines.values_mut() {
             let other = Profile::builtin_names()
@@ -637,7 +634,7 @@ fn edits_hold(file: &str) {
             machine.post = other.to_string();
         }
     });
-    let alone = read_alone_as_run(&changed, &models, (&before, &kept), "a post");
+    let alone = read_alone_as_run(&changed, models, (&before, &kept), "a post");
     assert_eq!(
         alone, first,
         "{file}: every run that starts from no other read alone"
@@ -662,6 +659,15 @@ fn edits_hold(file: &str) {
             assert_eq!(made, want, "{file}, a start: setup {i} for {m:?}");
         }
     }
+}
+
+/// [`edits_hold_of`] the held job in `file`.
+fn edits_hold(file: &str) {
+    let path = repo(file);
+    let job = read_job(&path).unwrap();
+    let all: Vec<usize> = (0..job.setups.len()).collect();
+    let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
+    edits_hold_of(file, &job, &models_of(&loaded));
 }
 
 /// What a store holds of each held job's runs that the runs do not share

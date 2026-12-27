@@ -19,13 +19,13 @@
 use std::sync::Arc;
 
 use camcraft_engine::run::{Made, Plan};
-use camcraft_geom::topology::Body;
 use camcraft_job::Job;
 use camcraft_toolpath::threads::Threads;
 
 use super::*;
 use crate::runs::stage;
-use crate::{Model, Models, Ran, run_setup_watched};
+use crate::test_support::model_of;
+use crate::{Models, Ran, run_setup_watched};
 
 mod feeds;
 
@@ -37,23 +37,6 @@ mod cases {
 }
 use cases::{FED_ON, LATER, STRATEGIES, case, offered};
 
-/// `body` as a model the job makes, loaded from no file.
-fn model_of(body: Body) -> Model {
-    Model {
-        file: Arc::new(body.clone()),
-        own: None,
-        measured: Default::default(),
-        bounds: body.mesh().bounds().unwrap(),
-        body,
-        path: String::new(),
-        content: None,
-        units: "mm".into(),
-        notes: Vec::new(),
-        warnings: Vec::new(),
-        bodies: Vec::new(),
-    }
-}
-
 /// The machine a case is run for: the one it is fed on, or none.
 fn machine(job: &Job) -> Option<&str> {
     job.machines.contains_key(FED_ON).then_some(FED_ON)
@@ -61,13 +44,16 @@ fn machine(job: &Job) -> Option<&str> {
 
 /// Setup 0 of `job` run for its machine with `models`, as `plans` say, what
 /// the tool meets read, its material on a coarser grid, on which a run costs
-/// a fraction: but for the circular pocket's, whose feed against the grain
-/// moves nothing on it.
+/// a fraction: but for two whose feed against the grain moves nothing on it,
+/// the morphed spiral's on one not so coarse, and the circular pocket's on
+/// its own.
 fn run(job: &Job, models: &Models<'_>, plans: &[Plan]) -> Ran {
     let control = camcraft_toolpath::control::Control::new(job.setups[0].operations.len());
     control.read_chips();
-    if job.setups[0].operations[0].strategy.name() != "circular" {
-        control.simulate_coarsely();
+    match job.setups[0].operations[0].strategy.name() {
+        "circular" => {}
+        "morphed-spiral" => control.simulate_less_finely(),
+        _ => control.simulate_coarsely(),
     }
     run_setup_watched(
         job,

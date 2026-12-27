@@ -66,6 +66,9 @@ struct Shared {
     /// Whether the material is simulated on a coarser grid
     /// ([`Control::simulate_coarsely`]).
     coarse: AtomicBool,
+    /// Whether the coarser grid is only three times as coarse
+    /// ([`Control::simulate_less_finely`]).
+    thrice: AtomicBool,
     /// The run's own stages, timed.
     run: Timer,
     /// Each operation's stages, timed, by its place.
@@ -89,6 +92,7 @@ impl Control {
                 shown: (0..operations).map(|_| Mutex::new(Vec::new())).collect(),
                 chips: AtomicBool::new(false),
                 coarse: AtomicBool::new(false),
+                thrice: AtomicBool::new(false),
                 run: Timer::new(),
                 timers: (0..operations).map(|_| Timer::new()).collect(),
             }),
@@ -130,14 +134,27 @@ impl Control {
         self.shared.chips.store(true, Ordering::Relaxed);
     }
 
-    /// Simulate the material on a grid three times as coarse as the job
-    /// asks for. For tests alone, never for a program that is to be cut: a
-    /// small stock is given two million cells however simple its job, and a
-    /// test that holds two runs of a small case the same, each run dozens of
+    /// Simulate the material on a grid at least three times as coarse as the
+    /// job asks for, a small stock's as coarse as a large one's. For tests
+    /// alone, never for a program that is to be cut: a small stock is given
+    /// two million cells however simple its job, and a test that holds two runs of a small case the same, each run dozens of
     /// times, holds as much on fewer. Two runs are held the same only where
     /// both ask it or neither does.
     pub fn simulate_coarsely(&self) {
         self.shared.coarse.store(true, Ordering::Relaxed);
+    }
+
+    /// As [`simulate_coarsely`](Self::simulate_coarsely), but never more than
+    /// three times as coarse as the job asks for: for a test of what is too
+    /// fine for a large stock's grid to show.
+    pub fn simulate_less_finely(&self) {
+        self.shared.thrice.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the material is simulated on a grid three times as coarse
+    /// ([`Control::simulate_less_finely`]).
+    pub fn simulates_less_finely(&self) -> bool {
+        self.shared.thrice.load(Ordering::Relaxed)
     }
 
     /// Whether the material is simulated on a coarser grid

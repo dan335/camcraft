@@ -32,9 +32,9 @@ pub(super) const FINEST_PITCH: f64 = 0.02;
 /// Cells across the smallest tool: its slot is this many cells wide.
 pub(super) const CELLS_PER_TOOL: f64 = 8.0;
 
-/// How many times coarser the grid is where a test asks for a coarser one
-/// ([`Control::simulate_coarsely`](camcraft_toolpath::control::Control::simulate_coarsely)).
-pub(super) const COARSER: f64 = 3.0;
+/// How many times coarser the grid is, at least, where a test asks for a
+/// coarser one ([`coarse_pitch`]).
+const COARSER: f64 = 3.0;
 
 /// The grid pitch for the material over a stock `size` across, at `tolerance`,
 /// for a setup whose narrowest tool is `narrowest` across.
@@ -44,10 +44,7 @@ pub(super) const COARSER: f64 = 3.0;
 /// the stock is small enough to spend [`SIM_CELLS`] on it; but never so fine that
 /// it takes more than [`MAX_SIM_CELLS`], and never finer than [`FINEST_PITCH`].
 pub(super) fn sim_pitch(tolerance: f64, size: DVec2, narrowest: Option<f64>) -> f64 {
-    let mut wanted = (tolerance * 8.0).clamp(0.05, 1.0);
-    if let Some(d) = narrowest.filter(|d| is_positive(*d)) {
-        wanted = wanted.min(d / CELLS_PER_TOOL);
-    }
+    let wanted = asked_pitch(tolerance, narrowest);
     let area = (size.x * size.y).abs();
     if !area.is_finite() {
         return wanted.max(FINEST_PITCH);
@@ -55,4 +52,29 @@ pub(super) fn sim_pitch(tolerance: f64, size: DVec2, narrowest: Option<f64>) -> 
     let small = (area / SIM_CELLS).sqrt();
     let most = (area / MAX_SIM_CELLS).sqrt();
     wanted.min(small).max(most).max(FINEST_PITCH)
+}
+
+/// What the tolerance and the narrowest tool ask of the grid, whatever the
+/// stock's size.
+fn asked_pitch(tolerance: f64, narrowest: Option<f64>) -> f64 {
+    let wanted = (tolerance * 8.0).clamp(0.05, 1.0);
+    match narrowest.filter(|d| is_positive(*d)) {
+        Some(d) => wanted.min(d / CELLS_PER_TOOL),
+        None => wanted,
+    }
+}
+
+/// The pitch where a test asks for a coarse grid
+/// ([`Control::simulate_coarsely`](camcraft_toolpath::control::Control::simulate_coarsely)):
+/// [`COARSER`] times [`sim_pitch`]'s, and for a small stock the pitch a large
+/// one cut with the same tools is given, not the finer one a small stock has
+/// cells to spare for, so that a small part is quick to run.
+pub(super) fn coarse_pitch(tolerance: f64, size: DVec2, narrowest: Option<f64>) -> f64 {
+    less_fine_pitch(tolerance, size, narrowest).max(asked_pitch(tolerance, narrowest))
+}
+
+/// [`COARSER`] times [`sim_pitch`]'s, however small the stock
+/// ([`Control::simulate_less_finely`](camcraft_toolpath::control::Control::simulate_less_finely)).
+pub(super) fn less_fine_pitch(tolerance: f64, size: DVec2, narrowest: Option<f64>) -> f64 {
+    sim_pitch(tolerance, size, narrowest) * COARSER
 }

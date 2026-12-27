@@ -296,3 +296,20 @@ pub(crate) fn recheck_as(ran: &Ran, detail: camcraft_engine::run::StrategyDetail
         &camcraft_geom::timer::Timer::default(),
     )
 }
+
+/// `body` as a model the job makes, loaded from no file.
+pub(crate) fn model_of(body: camcraft_geom::topology::Body) -> crate::Model {
+    crate::Model {
+        file: std::sync::Arc::new(body.clone()),
+        own: None,
+        measured: Default::default(),
+        bounds: body.mesh().bounds().unwrap(),
+        body,
+        path: String::new(),
+        content: None,
+        units: "mm".into(),
+        notes: Vec::new(),
+        warnings: Vec::new(),
+        bodies: Vec::new(),
+    }
+}

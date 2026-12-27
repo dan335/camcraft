@@ -1387,14 +1387,16 @@ fn a_whole_job_runs_each_setup_once_in_order() {
 }
 
 /// A bottom whose top did not pass its checks still runs, and plays back,
-/// but fails CC116 and is not posted.
+/// but fails CC116 and is not posted. It fails nothing else, so it is run on
+/// the grid the job asks for: on a coarse one the thin web that holds the
+/// part is not there.
 #[test]
 fn a_bottom_from_a_top_that_failed_fails_cc116() {
     let job = two_sided();
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
     let threads = Threads::all().unwrap();
-    let mut top = run_setup_coarsely(&job, 0, &models, &[]).unwrap();
+    let mut top = run_setup(&job, 0, &models).unwrap();
     assert!(top.passed(), "{:?}", top.checks.failure_lines());
     top.checks.add_to_setup(checks::Finding {
         level: checks::Level::Fail,
@@ -1405,7 +1407,6 @@ fn a_bottom_from_a_top_that_failed_fails_cc116() {
     });
     assert!(!top.passed());
     let control = Control::new(job.setups[1].operations.len());
-    control.simulate_coarsely();
     let bottom = run_setup_from(
         &job,
         (1, None),

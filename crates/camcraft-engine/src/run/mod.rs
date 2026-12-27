@@ -173,7 +173,7 @@ use operation::{
     round_walls, slots_picked,
 };
 pub use pitch::narrowest_tool;
-use pitch::{COARSER, sim_pitch};
+use pitch::{coarse_pitch, less_fine_pitch, sim_pitch};
 
 /// Material further above the part than this, in millimetres, counts as left over.
 ///
@@ -493,10 +493,14 @@ pub fn run_prepared_from(
     let ctx = prepared.heights();
 
     let narrowest = narrowest_tool(job, setup);
-    let mut own_pitch = sim_pitch(job.tolerance, hi - lo, narrowest);
-    if control.simulates_coarsely() {
-        own_pitch *= COARSER;
-    }
+    let pitch = if control.simulates_coarsely() {
+        coarse_pitch
+    } else if control.simulates_less_finely() {
+        less_fine_pitch
+    } else {
+        sim_pitch
+    };
+    let own_pitch = pitch(job.tolerance, hi - lo, narrowest);
     let blocks: Vec<(DVec2, DVec2, f64)> = prepared.stocks.iter().map(start::laid).collect();
     // What the operations read of each block: where it is, and its top as
     // it stands.
