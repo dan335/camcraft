@@ -1,6 +1,8 @@
-//! How a count is said in a sentence a person reads: the thing in the
-//! singular for one and in the plural for more, so that no message says
-//! "move(s)", with its thousands grouped.
+//! How what the job, a run and the checks report is said in a sentence a
+//! person reads: a count, the thing in the singular for one and in the plural
+//! for more, so that no message says "move(s)", with its thousands grouped; a
+//! length in the job's unit; a point; the speeds a spindle turns at and those
+//! a figure is worked out at; and what a stock is made of.
 
 /// `n` with its thousands grouped by commas: `18,000`.
 pub fn thousands(n: u64) -> String {
@@ -183,9 +185,74 @@ impl Lengths {
     }
 }
 
+/// A point: `X… Y… Z…`, each to a thousandth of a millimetre.
+pub fn xyz(p: glam::DVec3) -> String {
+    format!("X{:.3} Y{:.3} Z{:.3}", p.x, p.y, p.z)
+}
+
+/// `v` to `places` places with its trailing noughts dropped, and its point
+/// where nothing is left after it: 2.50 is "2.5", 3.00 is "3".
+pub fn trimmed(v: f64, places: usize) -> String {
+    let text = format!("{v:.places$}");
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        text
+    }
+}
+
+/// `s` with its first letter a capital, to begin a sentence.
+pub fn capitalised(s: &str) -> String {
+    let mut chars = s.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+/// The speeds machine `def`'s spindle turns at, where it says them.
+pub fn turns(def: &crate::job::Machine) -> String {
+    match (def.min_rpm, def.max_rpm) {
+        (Some(least), Some(most)) => format!("{least} to {most} rev/min"),
+        (None, Some(most)) => format!("{most} rev/min at most"),
+        (Some(least), None) => format!("{least} rev/min at least"),
+        (None, None) => String::new(),
+    }
+}
+
+/// At what speeds figures are worked out: those `reached` on machine
+/// `machine`, where there is one that says how it moves, else the feeds
+/// asked.
+pub fn speeds(reached: bool, machine: Option<&str>) -> String {
+    match machine {
+        Some(name) if reached => format!("at the speeds reached on machine '{name}'"),
+        _ => "at the feeds asked".into(),
+    }
+}
+
+/// What a stock is made of, `name`, saying where it was taken as the stock
+/// does not say what it is made of (`kind_taken`) or its grade
+/// (`grade_taken`).
+pub fn made_of(name: &str, kind_taken: bool, grade_taken: bool) -> String {
+    if kind_taken {
+        format!("{name}, taken as the stock does not say what it is made of")
+    } else if grade_taken {
+        format!("{name}, taken as the stock does not say its grade")
+    } else {
+        name.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_figure_is_said_without_its_trailing_noughts() {
+        assert_eq!(trimmed(2.5, 2), "2.5");
+        assert_eq!(trimmed(3.0, 3), "3");
+        assert_eq!(trimmed(10.0, 0), "10");
+        assert_eq!(trimmed(0.0126, 3), "0.013");
+    }
 
     #[test]
     fn a_length_is_said_in_the_jobs_unit() {

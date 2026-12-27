@@ -248,7 +248,7 @@ fn earlier(s: &dyn Shape, pitch: f64) -> (Stock, Vec<(DVec2, DVec2, f64)>) {
 
 /// The later setup's fresh blocks for the earlier block `size` turned by
 /// `t`: the box it turns into, and its floor.
-fn later_block(size: [f64; 3], t: &Turn) -> ((DVec2, DVec2, f64), f64) {
+fn later_block(size: [f64; 3], t: &AxisTurn) -> ((DVec2, DVec2, f64), f64) {
     let (a, b) = (t.apply(DVec3::ZERO), t.apply(DVec3::from_array(size)));
     let (lo, hi) = (a.min(b), a.max(b));
     ((lo.truncate(), hi.truncate(), hi.z), lo.z)
@@ -264,7 +264,7 @@ const FINEST: f64 = 0.02;
 fn lined_up_block(
     before: &Stock,
     size: [f64; 3],
-    t: &Turn,
+    t: &AxisTurn,
     own: f64,
 ) -> (Stock, (DVec2, DVec2, f64), f64) {
     let (block, floor) = later_block(size, t);
@@ -282,7 +282,7 @@ fn lined_up_block(
 fn lined_up_under(
     before: &Stock,
     size: [f64; 3],
-    t: &Turn,
+    t: &AxisTurn,
     own: f64,
 ) -> (Stock, (DVec2, DVec2, f64), f64) {
     let (block, floor) = later_block(size, t);
@@ -310,7 +310,7 @@ fn column(s: &Stock, ix: u32, iy: u32) -> Set {
 }
 
 /// The earlier point that later point `q` is.
-fn back_point(t: &Turn, q: DVec3) -> [f64; 3] {
+fn back_point(t: &AxisTurn, q: DVec3) -> [f64; 3] {
     let mut p = [0.0; 3];
     for i in 0..3 {
         p[t.axis[i]] = t.back(i, q.to_array()[i]);
@@ -328,7 +328,7 @@ fn into_block(s: &dyn Shape, p: [f64; 3]) -> [f64; 3] {
 /// after shape `s` turned by `t` removed what it did. A column past the
 /// block's sides, where the later grid grows the block to whole cells, has
 /// what is at the nearest point of the block.
-fn exact(s: &dyn Shape, t: &Turn, xy: DVec2, (floor, top): (f64, f64)) -> Set {
+fn exact(s: &dyn Shape, t: &AxisTurn, xy: DVec2, (floor, top): (f64, f64)) -> Set {
     let fixed = into_block(s, back_point(t, xy.extend(0.0)));
     let v = t.axis[2];
     let removed: Set = removed_along(s, v, fixed)
@@ -346,9 +346,9 @@ fn exact(s: &dyn Shape, t: &Turn, xy: DVec2, (floor, top): (f64, f64)) -> Set {
 
 /// The turn of `t0` shifted so that the block `size` turns into the later
 /// frame's first octant, as a setup measures from its block's corner.
-fn into_octant(t0: Turn, size: [f64; 3]) -> Turn {
+fn into_octant(t0: AxisTurn, size: [f64; 3]) -> AxisTurn {
     let (a, b) = (t0.apply(DVec3::ZERO), t0.apply(DVec3::from_array(size)));
-    Turn {
+    AxisTurn {
         shift: -a.min(b),
         ..t0
     }
@@ -363,7 +363,7 @@ fn into_octant(t0: Turn, size: [f64; 3]) -> Turn {
 fn the_24_turns_against_exact_intervals() {
     let pitch = 0.25;
     let (before, blocks) = earlier(&Asym, pitch);
-    let turns = Turn::all(DVec3::ZERO);
+    let turns = AxisTurn::all(DVec3::ZERO);
     assert_eq!(turns.len(), 24);
     for t0 in turns {
         let t = into_octant(t0, Asym.size());
@@ -408,7 +408,10 @@ fn nothing_stands_past_an_edge_cut_away() {
     let pitch = 0.25;
     let (before, blocks) = earlier(&Asym, pitch);
     let off = dvec2(0.11, 0.07);
-    for t0 in Turn::all(DVec3::ZERO).into_iter().filter(Turn::upright) {
+    for t0 in AxisTurn::all(DVec3::ZERO)
+        .into_iter()
+        .filter(AxisTurn::upright)
+    {
         let t = into_octant(t0, Asym.size());
         let (block, floor) = later_block(Asym.size(), &t);
         let fresh =
@@ -450,7 +453,7 @@ fn never_less_material_than_exact() {
     let pitch = 0.3;
     for shape in [Analytic::Pocket, Analytic::Slope, Analytic::Slot] {
         let (before, blocks) = earlier(&shape, pitch);
-        let check = |fresh: &Stock, t: &Turn, (block, floor): ((DVec2, DVec2, f64), f64)| {
+        let check = |fresh: &Stock, t: &AxisTurn, (block, floor): ((DVec2, DVec2, f64), f64)| {
             let r = Removed {
                 after: &before,
                 blocks: &blocks,
@@ -480,7 +483,7 @@ fn never_less_material_than_exact() {
             for t in [flip(off), side(off)] {
                 let (block, floor) = later_block(
                     shape.size(),
-                    &Turn {
+                    &AxisTurn {
                         shift: t.shift - off.extend(0.0),
                         ..t
                     },
@@ -493,8 +496,8 @@ fn never_less_material_than_exact() {
 }
 
 /// The part turned over about X, its later grid shifted by `off`.
-fn flip(off: DVec2) -> Turn {
-    Turn {
+fn flip(off: DVec2) -> AxisTurn {
+    AxisTurn {
         axis: [0, 1, 2],
         sign: [1.0, -1.0, -1.0],
         shift: dvec3(off.x, 40.0 + off.y, 20.0),
@@ -504,8 +507,8 @@ fn flip(off: DVec2) -> Turn {
 /// The part stood on its −X end: the later X along the earlier Y, the later
 /// Y up the earlier Z, the later Z along the earlier X; the later grid shifted
 /// by `off`.
-fn side(off: DVec2) -> Turn {
-    Turn {
+fn side(off: DVec2) -> AxisTurn {
+    AxisTurn {
         axis: [1, 2, 0],
         sign: [1.0, 1.0, 1.0],
         shift: dvec3(off.x, off.y, 0.0),
@@ -572,7 +575,7 @@ fn a_flip_on_the_lined_up_grid() {
     let b = before.top();
     let pitch = b.pitch();
     for thick in [0.0, size[2]] {
-        let t = Turn {
+        let t = AxisTurn {
             axis: [0, 1, 2],
             sign: [1.0, -1.0, -1.0],
             shift: dvec3(0.0, size[1], thick),
@@ -696,7 +699,7 @@ fn a_side_carry_within_a_cell() {
             let t = side(off);
             let (block, floor) = later_block(
                 shape.size(),
-                &Turn {
+                &AxisTurn {
                     shift: t.shift - off.extend(0.0),
                     ..t
                 },
@@ -754,7 +757,7 @@ fn a_chain_of_three() {
         }
     }
     // B: turned over about X.
-    let a_to_b = Turn {
+    let a_to_b = AxisTurn {
         axis: [0, 1, 2],
         sign: [1.0, -1.0, -1.0],
         shift: dvec3(0.0, 8.0, 6.0),
@@ -790,12 +793,12 @@ fn a_chain_of_three() {
     b.sweep(&slot, &Flat(1.15));
     assert!(b.under().is_some());
     // C: the part stood on its end, from A and from B.
-    let a_to_c = Turn {
+    let a_to_c = AxisTurn {
         axis: [1, 2, 0],
         sign: [1.0, 1.0, 1.0],
         shift: DVec3::ZERO,
     };
-    let b_to_c = Turn {
+    let b_to_c = AxisTurn {
         axis: [1, 2, 0],
         sign: [-1.0, -1.0, 1.0],
         shift: dvec3(8.0, 6.0, 0.0),
@@ -951,7 +954,7 @@ fn no_sheet_under_a_cut_to_the_bottom() {
         }
     }
     // Turned over, its old top at 6.8, which no `f32` is.
-    let t = Turn {
+    let t = AxisTurn {
         axis: [0, 1, 2],
         sign: [1.0, -1.0, -1.0],
         shift: dvec3(0.0, 4.0, 10.1),
@@ -996,7 +999,7 @@ fn one_thread_equals_eight() {
                     "worked on the wrong pool"
                 );
                 let (f, s) = (flip(dvec2(0.031, 0.047)), side(dvec2(0.031, 0.047)));
-                let one = |t: Turn| Removed {
+                let one = |t: AxisTurn| Removed {
                     after: &before,
                     blocks: &blocks,
                     turn: t,
@@ -1028,7 +1031,7 @@ fn one_thread_equals_eight() {
 #[test]
 fn the_lined_up_grid() {
     let earlier = HeightMap::covering(dvec2(-0.4, 0.3), dvec2(100.0, 50.0), 0.1, 0.0).unwrap();
-    let flip = Turn {
+    let flip = AxisTurn {
         axis: [0, 1, 2],
         sign: [1.0, -1.0, -1.0],
         shift: dvec3(0.4, 50.07, 30.0),
@@ -1076,7 +1079,7 @@ fn the_lined_up_grid() {
     }
     // Stood on a side: the later X along the earlier Y lines up; the later Y,
     // up the earlier Z, starts where the block does.
-    let end = Turn {
+    let end = AxisTurn {
         axis: [1, 2, 0],
         sign: [1.0, 1.0, 1.0],
         shift: dvec3(0.02, -3.0, 0.0),
@@ -1085,9 +1088,9 @@ fn the_lined_up_grid() {
     let (o, p) = lined_up(&earlier, &end, &blocks, 0.1, CAP, FINEST).unwrap();
     assert!(near(o.x, -0.08) && o.y == -3.0 && p == 0.1, "{o}");
     // Not a turn.
-    let mirror = Turn {
+    let mirror = AxisTurn {
         sign: [1.0, 1.0, -1.0],
-        ..Turn::none()
+        ..AxisTurn::NONE
     };
     assert_eq!(lined_up(&earlier, &mirror, &blocks, 0.1, CAP, FINEST), None);
 }
@@ -1120,18 +1123,18 @@ fn blocks_on_a_grid_given() {
 
 #[test]
 fn turns_are_checked() {
-    assert!(Turn::none().is_turn());
-    let mirror = Turn {
+    assert!(AxisTurn::NONE.is_turn());
+    let mirror = AxisTurn {
         sign: [1.0, 1.0, -1.0],
-        ..Turn::none()
+        ..AxisTurn::NONE
     };
     assert!(!mirror.is_turn());
-    let twice = Turn {
+    let twice = AxisTurn {
         axis: [0, 0, 2],
-        ..Turn::none()
+        ..AxisTurn::NONE
     };
     assert!(!twice.is_turn());
-    for t in Turn::all(dvec3(1.0, 2.0, 3.0)) {
+    for t in AxisTurn::all(dvec3(1.0, 2.0, 3.0)) {
         let p = dvec3(0.5, -7.25, 3.0);
         let q = t.apply(p);
         assert_eq!(back_point(&t, q), p.to_array());
@@ -1376,7 +1379,7 @@ fn carry_timed(name: &str, fresh: &Stock, r: &[Removed<'_>]) -> Stock {
 fn mirrored(
     fresh: &Stock,
     cuts: &[(Box<dyn SweptTool>, Vec<SimMove>)],
-    t: &Turn,
+    t: &AxisTurn,
     (earlier_floor, earlier_size): (f64, DVec2),
     top: f64,
     slack: f64,
@@ -1442,7 +1445,7 @@ fn mirrored(
 /// The yardstick three ways: as the tool is, and with every distance from
 /// the tool's axis a nanometre longer and a nanometre shorter, so that a cell
 /// on the rim of a cut is left out by the one and taken by the other.
-fn yardsticks(fresh: &Stock, l: f64, t: f64, turn: &Turn) -> [Vec<f64>; 3] {
+fn yardsticks(fresh: &Stock, l: f64, t: f64, turn: &AxisTurn) -> [Vec<f64>; 3] {
     let cuts = a_real_cut(l, t);
     [0.0, 1.0e-6, -1.0e-6].map(|slack| mirrored(fresh, &cuts, turn, (0.0, dvec2(l, l)), t, slack))
 }
@@ -1518,7 +1521,7 @@ fn at_the_cap() {
     let threads = rayon::current_num_threads();
     eprintln!("rayon threads: {threads}");
     // Turned over about X.
-    let flip = Turn {
+    let flip = AxisTurn {
         axis: [0, 1, 2],
         sign: [1.0, -1.0, -1.0],
         shift: dvec3(0.0, l, t),
@@ -1542,7 +1545,7 @@ fn at_the_cap() {
     // the earlier Z, the later Z along the earlier −X. On its own grid at
     // 0.02 mm, 64 million cells, since a third of 0.05 mm is finer than the
     // finest; then on the grid lined up at 0.05 mm.
-    let end = Turn {
+    let end = AxisTurn {
         axis: [1, 2, 0],
         sign: [-1.0, 1.0, -1.0],
         shift: dvec3(l, 0.0, l),
@@ -1624,7 +1627,7 @@ fn precision_on_analytic_shapes() {
                     } else {
                         let (block, floor) = later_block(
                             shape.size(),
-                            &Turn {
+                            &AxisTurn {
                                 shift: t.shift - off.extend(0.0),
                                 ..t
                             },
@@ -1718,14 +1721,14 @@ fn flip_against_the_mirrored_cut() {
         ),
         ("at 0.13 mm", DVec2::ZERO, 0.13),
     ] {
-        let flip = Turn {
+        let flip = AxisTurn {
             axis: [0, 1, 2],
             sign: [1.0, -1.0, -1.0],
             shift: dvec3(off.x, l + off.y, t),
         };
         let (block, floor) = later_block(
             [l, l, t],
-            &Turn {
+            &AxisTurn {
                 shift: flip.shift - off.extend(0.0),
                 ..flip
             },

@@ -16,7 +16,7 @@
 //! ([`Frame::to_setup_as`]). A model off a sheet stands once, where it is, and
 //! its stand does nothing at all.
 
-use camcraft_sim::stock::Turn;
+use camcraft_geom::axis_turn::AxisTurn;
 use glam::{DMat4, DVec2, DVec3, DVec4};
 use serde::{Deserialize, Serialize};
 
@@ -279,7 +279,7 @@ impl Frame {
 /// does: for the material one setup carries into the next
 /// (`camcraft_sim::stock::Stock::carried`). Each later coordinate is an
 /// earlier one, swapped and perhaps negated, and one add.
-pub fn between(from: &Frame, to: &Frame) -> Turn {
+pub fn between(from: &Frame, to: &Frame) -> AxisTurn {
     let (f, t) = (from.orientation, to.orientation);
     let earlier = [f.x, f.y(), f.z].map(Axis::parts);
     let mut axis = [0, 1, 2];
@@ -307,7 +307,7 @@ pub fn between(from: &Frame, to: &Frame) -> Turn {
         );
         g * o.get(a).copied().unwrap_or(0.0) - to.origin.to_array().get(k).copied().unwrap_or(0.0)
     }));
-    Turn { axis, sign, shift }
+    AxisTurn { axis, sign, shift }
 }
 
 #[cfg(test)]

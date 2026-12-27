@@ -31,7 +31,7 @@ use camcraft_core::load::metal::Metal;
 
 use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;
-use crate::say::trimmed;
+use camcraft_core::say::trimmed;
 
 /// The System library's folder, at the top of the library.
 pub const SYSTEM: &str = "System library";

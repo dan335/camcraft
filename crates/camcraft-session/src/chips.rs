@@ -33,9 +33,8 @@ use camcraft_sim::stock::PackedStock;
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level};
-use crate::say::{self, made_of, xyz};
 use crate::timing::minutes;
-use camcraft_core::say::Lengths;
+use camcraft_core::say::{self, Lengths, made_of, xyz};
 
 /// What a setup's chips are read against: what its stocks are made of, the
 /// way their grain runs in the setup, where it is level there, and which way

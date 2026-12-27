@@ -40,7 +40,7 @@ fn speed(machine: &str, def: &Machine, rpm: u32) -> Option<Finding> {
     if def.min_rpm.is_none() && def.max_rpm.is_none() {
         return None;
     }
-    let range = crate::say::turns(def);
+    let range = camcraft_core::say::turns(def);
     let fix = format!(
         "Give the operation, or its tool, a spindle speed machine '{machine}' can turn at: \
          {range}."

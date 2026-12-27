@@ -69,7 +69,7 @@ use camcraft_geom::heightmap::{HeightMap, HeightMapError, cell_index, narrow};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
-pub use carry::{Removed, Turn, lined_up};
+pub use carry::{Removed, lined_up};
 pub use guard::{Collision, Guard};
 pub use openings::Openings;
 pub use packed::PackedStock;

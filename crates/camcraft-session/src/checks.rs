@@ -45,9 +45,8 @@ use rayon::prelude::*;
 
 use crate::chips::Worked;
 use crate::model::quoted;
-use crate::say::capitalised;
 pub use camcraft_core::say::thousands;
-use camcraft_core::say::{Lengths, many, times};
+use camcraft_core::say::{Lengths, capitalised, many, times};
 
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

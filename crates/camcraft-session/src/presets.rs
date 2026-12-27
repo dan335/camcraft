@@ -639,7 +639,7 @@ fn work_out_drill(
 /// A length in millimetres as a line says it: to a thousandth, no trailing
 /// noughts.
 fn mm(v: f64) -> String {
-    format!("{} mm", crate::say::trimmed(v, 3))
+    format!("{} mm", camcraft_core::say::trimmed(v, 3))
 }
 
 impl WorkedOut {

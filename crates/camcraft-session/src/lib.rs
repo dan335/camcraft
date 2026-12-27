@@ -64,7 +64,6 @@ mod resume;
 mod run;
 #[cfg(test)]
 mod saved_picks;
-mod say;
 pub mod scorecard;
 pub mod sense;
 pub mod shared;
