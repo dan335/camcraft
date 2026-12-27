@@ -96,6 +96,10 @@ itself a stuck one.
 - Heavy commands (a build, a test run, a job) run one at a time. Where this
   machine has `.claude/heavy.ps1`, run them through it:
   `.claude\heavy.ps1 { <command> } -Owner <who>`. In WSL use `nice -n 19`.
+- In a new worktree, before the first build, run
+  `.\scripts\warm-target.ps1 -From <a checkout that is built>`: it copies the
+  compiled dependencies, and the first build takes a third of the time
+  (decision 0134).
 - Each worktree builds into its own `target`. Delete it when the branch has
   landed: one is 10 GB or more.
 - Read the part of a file you need, not the whole of a long one.

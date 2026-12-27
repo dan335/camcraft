@@ -22,6 +22,7 @@ change:
 | the strategies' own, the first time after all were built | 113 s | 0.6 s |
 | the session's own, the first time after all were built | 99 s | 0.6 s |
 | the app's own, the first time after all were built | 55 s | 0.7 s |
+| all, the first time in a new worktree | 18 min 16 s | 5 min 24 s |
 
 - **The build's name.** Each program and saved job names the build of camcraft
   that wrote it, with its commit and whether tracked files differed from it. To
@@ -32,6 +33,10 @@ change:
   tests share under a feature only tests asked for. Cargo gives a crate the
   features the crates being built ask of it, so `-p` of one crate and a build
   of them all wanted those two built differently, and everything above them.
+
+- **A new worktree.** It compiled every dependency again: the compiler's cache
+  misses those whose build scripts write into the worktree's own folder, and
+  every crate that stands on one of them.
 
 ## Decision
 
@@ -45,6 +50,10 @@ change:
    come to depend on them. camcraft-ui and camcraft-view keep the feature: there
    it puts code in the middle of what draws each control, which the app must
    not run.
+3. **A new worktree is given the dependencies another has compiled**, by
+   `scripts/warm-target.ps1`: 2.4 GB in a few seconds, with their times, which
+   cargo tells a built one by. It copies none of camcraft's own crates, and
+   cargo still judges each: in the trial it compiled camcraft's crates alone.
 
 ## Why not
 
