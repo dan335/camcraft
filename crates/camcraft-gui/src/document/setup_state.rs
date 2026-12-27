@@ -10,7 +10,7 @@ use camcraft_core::keep::{Keep, Key};
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
-use camcraft_session::stage::SetupKeys;
+use camcraft_session::runs::stage::SetupKeys;
 use camcraft_session::{Ran, SetupStore};
 
 use super::run::ShadowKey;
@@ -26,7 +26,7 @@ use crate::view::viewport::{Highlight, Outline, View};
 /// A setup's last run, and what is drawn from it.
 #[derive(Debug, Clone)]
 pub struct RanSetup {
-    /// The keys of what it was run from ([`camcraft_session::stage`]), as
+    /// The keys of what it was run from ([`camcraft_session::runs::stage`]), as
     /// the app made them when it was sent.
     pub keys: Arc<SetupKeys>,
     /// The job as it was run.
@@ -44,14 +44,14 @@ pub struct RanSetup {
 }
 
 /// What a setup made ready was laid out from ([`Ready::laid_from`]): its key
-/// ([`camcraft_session::stage::ready`]), its models as loaded, and what the
+/// ([`camcraft_session::runs::stage::ready`]), its models as loaded, and what the
 /// run it stands on was read from, where it starts from another.
 pub(super) type LaidFrom = (Key, Vec<(SlotOf, ModelKey)>, Option<Key>);
 
 /// A setup laid out for drawing, before or without a run.
 #[derive(Debug, Clone)]
 pub struct Ready {
-    /// What it was laid out from ([`camcraft_session::stage::ready`]),
+    /// What it was laid out from ([`camcraft_session::runs::stage::ready`]),
     /// which of its models had loaded, each as it was loaded, and for a
     /// setup that starts from another, what the run of that one it stands on
     /// was read from (decision 0108); none for a layout or a model laid out

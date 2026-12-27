@@ -91,10 +91,10 @@
 //!
 //! The keys live only as long as a session: nothing writes them to a file.
 //!
-//! [decision 0017]: ../../../docs/decisions/0017-what-a-run-keeps.md
-//! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
-//! [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
-//! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+//! [decision 0017]: ../../../../docs/decisions/0017-what-a-run-keeps.md
+//! [decision 0086]: ../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
+//! [decision 0108]: ../../../../docs/decisions/0108-the-stock-as-it-stands.md
+//! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
 use camcraft_core::arrange::Stand;
 use camcraft_core::job::{
@@ -403,7 +403,7 @@ struct OpKeys {
 /// a setting that first reaches a later stage leaves an earlier one's key as
 /// it was ([decision 0127]).
 ///
-/// [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+/// [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StageKeys {
     /// What it cuts: from where the part sits, its picks and its settings.

@@ -278,7 +278,7 @@ fn a_drillings_pauses_are_in_the_apps_time() {
             ran.machine.as_deref(),
             (&ran.result, &ran.prepared.fixtures),
         );
-        let report = camcraft_session::report::setup_report(&job, 0, &ran, true);
+        let report = camcraft_session::runs::report::setup_report(&job, 0, &ran, true);
         (scene, report)
     };
     let (plain, _) = scene_of("");

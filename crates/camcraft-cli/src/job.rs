@@ -7,7 +7,7 @@ use camcraft_core::threads::Threads;
 use camcraft_session::files::fs::job_dir;
 use camcraft_session::posting::fingerprint::{known, standing_with};
 use camcraft_session::posting::on_disk::{self, not_as_written};
-use camcraft_session::report::{self, Document, ResumedReport};
+use camcraft_session::runs::report::{self, Document, ResumedReport};
 use camcraft_session::{
     InTheWay, Program, ResumeAt, SessionError, SetupRun, Store, expected_in_the_way, load_models,
     models_of, output_profile, plan_posting_with, resume, run_setups, write_job, write_posting,

@@ -34,7 +34,7 @@ use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSet
 use camcraft_session::files::fs::resolve;
 use camcraft_session::posting::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::posting::on_disk::{FileNow, Recorded, Seen, recorded_files};
-use camcraft_session::stage::cut_alike;
+use camcraft_session::runs::stage::cut_alike;
 use camcraft_session::{Posted, ProfileRead, Ran, SessionError, output_folder};
 
 use super::{Document, ModelKey, ModelSlot, Selection, Status, checked_name, free, shift};

@@ -849,7 +849,7 @@ pub struct Sides {
 }
 
 /// A program that resumes a setup partway, as `job --from-operation`
-/// wrote it ([decision 0124](../../../docs/decisions/0124-resuming-a-program.md)).
+/// wrote it ([decision 0124](../../../../../docs/decisions/0124-resuming-a-program.md)).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ResumedReport {
     /// The setup.
@@ -968,7 +968,7 @@ pub struct FileReport {
 }
 
 /// A model the command loaded, and what it measures for choosing a tool
-/// ([decision 0100](../../../docs/decisions/0100-a-models-measures.md)).
+/// ([decision 0100](../../../../../docs/decisions/0100-a-models-measures.md)).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ModelReport {
     /// Its name in the job; `model` for `post`'s.

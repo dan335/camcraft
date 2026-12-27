@@ -5,7 +5,7 @@
 //! conventional against the grain where cutting it the other way climbs;
 //! off, nothing of it is turned.
 //!
-//! [decision 0107]: ../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
+//! [decision 0107]: ../../../../docs/decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -107,7 +107,7 @@ fn finished(file: &Path, finish: &str, on: bool, feed: f64) -> Finished {
             *kinds.entry(format!("{:?}", m.role)).or_default() += mm;
         }
     }
-    let report = crate::report::setup_report(&job, 0, &ran, true);
+    let report = crate::runs::report::setup_report(&job, 0, &ran, true);
     let o = serde_json::to_value(&report.operations[k]).unwrap();
     Finished {
         path: (*op.path).clone(),
@@ -222,7 +222,7 @@ fn with_the_switch_off_nothing_is_turned() {
 /// and its time on the router of `docs/jobs.md`. Printed as a table, a row
 /// as each is measured.
 ///
-/// `CAMCRAFT_GRAIN_JOBS=<a.camcraft;b.camcraft> cargo test --release -p camcraft-session --lib grain_ways::measure -- --ignored --nocapture`
+/// `CAMCRAFT_GRAIN_JOBS=<a.camcraft;b.camcraft> cargo test --release -p camcraft-session --lib runs::grain_ways::measure -- --ignored --nocapture`
 #[test]
 #[ignore = "a measurement, run by hand: what turning a finish cut both ways by the grain costs"]
 fn measure() {

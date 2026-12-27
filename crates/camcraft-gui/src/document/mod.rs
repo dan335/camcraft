@@ -822,7 +822,7 @@ impl Document {
         // Everything kept from before finds its files from the new folder too:
         // the edits to undo and redo, and the jobs each setup ran from. What
         // each ran and was laid out from is kept by keys, which hold no path
-        // ([`camcraft_session::stage`]), so none reads as changed.
+        // ([`camcraft_session::runs::stage`]), so none reads as changed.
         if old_dir != new_dir {
             for j in self.history.steps_mut() {
                 rebase(&mut j.job, &old_dir, &new_dir);

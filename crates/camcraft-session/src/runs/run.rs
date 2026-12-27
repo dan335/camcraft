@@ -18,7 +18,7 @@ use camcraft_geom::timer::StageTime;
 
 use crate::checks::chips::{self, Worked};
 use crate::checks::{self, Checks, Finding, Group, Level, scorecard, timing};
-use crate::stage::{self, SetupKeys};
+use crate::runs::stage::{self, SetupKeys};
 use crate::{Models, SessionError, sheet_notes};
 
 /// A setup, run: generated for a machine, or for none.

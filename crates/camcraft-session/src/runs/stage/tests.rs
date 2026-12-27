@@ -100,7 +100,7 @@ type Edit = fn(&mut Job);
 /// those the app's own comparisons moved before the keys replaced them
 /// ([decision 0086]).
 ///
-/// [decision 0086]: ../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
+/// [decision 0086]: ../../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
     fn rough(job: &mut Job) -> &mut ToolSpec {
         job.tools.get_mut("rough-6-flat").unwrap()

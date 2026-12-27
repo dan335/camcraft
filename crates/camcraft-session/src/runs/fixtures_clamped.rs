@@ -11,7 +11,7 @@
 //! - With only the vise, which no pass of the profile comes near, the profile
 //!   is move for move what it is with no fixtures.
 //!
-//! [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+//! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -224,7 +224,7 @@ fn off_ring(p: DVec2, ring: &[DVec2]) -> f64 {
 /// tools are 6 mm across), and 3 mm more of the fixture's clearance
 /// outline seen from above.
 ///
-/// `cargo test --release -p camcraft-session --lib -- --ignored --nocapture fixtures_clamped::measure`
+/// `cargo test --release -p camcraft-session --lib -- --ignored --nocapture runs::fixtures_clamped::measure`
 #[test]
 #[ignore = "a measurement, run by hand (scripts/by-hand.txt)"]
 fn measure() {

@@ -375,7 +375,7 @@ fn a_pick_on_a_part_of_copies_cuts_every_copy() {
 /// a release build on four threads: arranging it, laying the copies out as
 /// one part, what is worked out from that part alone, and one 2D and one 3D
 /// operation run on it, each run alone.
-/// `cargo test --release -p camcraft-session --lib run::tests_sheets::twenty_copies_timed -- --ignored --nocapture`
+/// `cargo test --release -p camcraft-session --lib runs::run::tests_sheets::twenty_copies_timed -- --ignored --nocapture`
 #[test]
 #[ignore = "times a sheet of twenty copies: a minute or more, in a release build"]
 fn twenty_copies_timed() {

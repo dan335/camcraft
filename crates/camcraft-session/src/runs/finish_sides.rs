@@ -26,9 +26,9 @@
 //! the time in air, and the time at the feeds asked and on a machine that
 //! moves as the router of `docs/jobs.md` (*How a machine moves*) does.
 //!
-//! `cargo test -p camcraft-session --lib finish_sides::measure -- --ignored --nocapture`
+//! `cargo test -p camcraft-session --lib runs::finish_sides::measure -- --ignored --nocapture`
 //!
-//! [decision 0096]: ../../../docs/decisions/0096-scallop-climbs-unless-asked.md
+//! [decision 0096]: ../../../../docs/decisions/0096-scallop-climbs-unless-asked.md
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -117,7 +117,7 @@ fn run(path: &str, job: &Job) -> crate::Ran {
 /// the time at the feeds asked and on the machine, and how many passes
 /// CC244 notes as cut against the way asked.
 fn costs(part: &str, name: &str, job: &Job, ran: &crate::Ran, k: usize) -> String {
-    let report = crate::report::setup_report(job, 0, ran, true);
+    let report = crate::runs::report::setup_report(job, 0, ran, true);
     let o = serde_json::to_value(&report.operations[k]).unwrap();
     let sense = &o["load"]["sense"];
     let air: f64 = sense["air"]
@@ -358,7 +358,7 @@ fn notes(part: &str, name: &str, job: &Job, ran: &crate::Ran, k: usize) {
 /// 30° (cut open where the ground steepens, round the pocket's walls and the
 /// dome's foot).
 ///
-/// `cargo test -p camcraft-session --lib finish_sides::open_passes -- --ignored --nocapture`
+/// `cargo test -p camcraft-session --lib runs::finish_sides::open_passes -- --ignored --nocapture`
 #[test]
 #[ignore = "a measurement, run by hand: what climbing costs where rings are cut open"]
 fn open_passes() {

@@ -15,7 +15,7 @@ use camcraft_core::arrange::arrange;
 use camcraft_core::job::{StrategySpec, ToolSpec};
 use camcraft_core::run::Plan;
 use camcraft_geom::topology::Body;
-use camcraft_session::stage::SetupKeys;
+use camcraft_session::runs::stage::SetupKeys;
 
 use super::*;
 use crate::worker::{Reply, Request, execute};

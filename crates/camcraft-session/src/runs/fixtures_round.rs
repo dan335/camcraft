@@ -29,7 +29,7 @@
 //! clearance, and the corners its roundness leaves; and the finishing passes
 //! are stretches of those the job without them has, none round a fixture.
 //!
-//! [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+//! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 #![allow(
     clippy::unwrap_used,
@@ -519,7 +519,7 @@ fn flat_leaves_out_what_is_within_a_clearance() {
 /// for a picture from above. Into the folder `CAMCRAFT_ROUND_DIR` names, or
 /// `camcraft-fixtures-round` in the system's temporary folder.
 ///
-/// `cargo test -p camcraft-session --lib -- --ignored --nocapture fixtures_round::measure`
+/// `cargo test -p camcraft-session --lib -- --ignored --nocapture runs::fixtures_round::measure`
 #[test]
 #[ignore = "a measurement, run by hand (scripts/by-hand.txt)"]
 fn measure() {

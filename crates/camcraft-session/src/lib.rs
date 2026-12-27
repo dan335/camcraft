@@ -25,30 +25,16 @@ mod build_name;
 pub mod checks;
 mod error;
 pub mod files;
-mod finish;
-#[cfg(test)]
-mod finish_sides;
-#[cfg(test)]
-mod fixtures_clamped;
-#[cfg(test)]
-mod fixtures_round;
-#[cfg(test)]
-mod flat_rings;
 #[cfg(test)]
 mod golden;
-#[cfg(test)]
-mod grain_ways;
 pub mod library;
 pub mod posting;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]
 mod regression;
-pub mod report;
-mod run;
+pub mod runs;
 mod say;
-pub mod stage;
-pub mod store;
 #[cfg(test)]
 mod test_support;
 
@@ -65,7 +51,6 @@ pub use files::model::{
     load_job_model, load_model, load_models, measure_lines, measure_rows, models_of, sheet_notes,
     units_of,
 };
-pub use finish::{FinishSpec, single_operation};
 pub use library::builtin::{
     MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds,
 };
@@ -78,9 +63,10 @@ pub use posting::post::{
     tool_program_name, uses_tool_numbers, work_zero, work_zero_at, write_posting,
 };
 pub use posting::resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
-pub use run::{
+pub use runs::finish::{FinishSpec, single_operation};
+pub use runs::run::{
     LaidOut, Passed, Ran, SetupRun, ToLookAt, Underway, Warned, check_runnable, gate, read_again,
     reads_alone, run_setup, run_setup_from, run_setup_on, run_setup_planned, run_setup_watched,
     run_setups, start_machine,
 };
-pub use store::{SetupStore, Store};
+pub use runs::store::{SetupStore, Store};

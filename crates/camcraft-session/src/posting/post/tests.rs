@@ -571,7 +571,7 @@ fn an_operation_named_with_a_comma_is_one_operation() {
     job.outputs[0].files = Files::PerSetup;
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert_eq!(p.programs[0].ops, ["rough, top", "finish"]);
-    let file = crate::report::file_report(&p.programs[0], &dir);
+    let file = crate::runs::report::file_report(&p.programs[0], &dir);
     assert_eq!(file.operations, ["rough, top", "finish"]);
 }
 

@@ -24,7 +24,8 @@ use camcraft_core::threads::Threads;
 use camcraft_geom::topology::Body;
 
 use super::*;
-use crate::{Model, Models, Ran, run_setup_watched, stage};
+use crate::runs::stage;
+use crate::{Model, Models, Ran, run_setup_watched};
 
 mod feeds;
 
@@ -32,7 +33,7 @@ mod feeds;
 #[allow(dead_code)] // Each reader of it reads its own part.
 mod cases {
     use camcraft_core as cc;
-    include!("../../../camcraft-core/src/run/views_cases.rs");
+    include!("../../../../camcraft-core/src/run/views_cases.rs");
 }
 use cases::{FED_ON, LATER, STRATEGIES, case, offered};
 

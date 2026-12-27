@@ -33,9 +33,9 @@
 //! is not. A front end that trims a run, as the app does to what an edit
 //! leaves standing, trims it here too ([`SetupStore::cut_back`]).
 //!
-//! [decision 0086]: ../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
-//! [decision 0127]: ../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
-//! [decision 0131]: ../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
+//! [decision 0086]: ../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
+//! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
+//! [decision 0131]: ../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,10 +43,10 @@ use std::sync::Arc;
 use camcraft_core::keep::Keep;
 use camcraft_core::run::{Kept, Made, Plan, Planned, SetupResult, Stages};
 
-use crate::stage::SetupKeys;
+use crate::runs::stage::SetupKeys;
 
 /// The keys of what a setup is made from now, for the machine asked, by
-/// name, or for none ([`crate::stage::keys`]): `None` while they cannot be
+/// name, or for none ([`crate::runs::stage::keys`]): `None` while they cannot be
 /// told, as while where its parts stand is being worked out.
 pub type Now<'a> = dyn Fn(Option<&str>) -> Option<Arc<SetupKeys>> + 'a;
 
@@ -134,7 +134,7 @@ impl Last {
     /// its tool, and the machine and the grain where they reach it, as they
     /// are now; where the part and stock sit, the grid and the setups it
     /// starts from, as they are now for the machine this run was for
-    /// ([`crate::stage::Against::standing`]). None while the keys now cannot
+    /// ([`crate::runs::stage::Against::standing`]). None while the keys now cannot
     /// be told.
     fn standing(&self, count: usize, machine: Option<&str>, now: &Now<'_>) -> Vec<bool> {
         match (now(machine), now(self.keys.machine())) {

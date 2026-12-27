@@ -10,8 +10,8 @@ use camcraft_core::job::{Job, JobError};
 use camcraft_core::threads::Threads;
 
 use super::{LaidOut, Ran, run_setup_from, start_machine};
-use crate::stage::{self, SetupKeys};
-use crate::store::Store;
+use crate::runs::stage::{self, SetupKeys};
+use crate::runs::store::Store;
 use crate::{Models, SessionError};
 
 /// One run of a setup: the setup, by its place in the job, and the machine
@@ -28,7 +28,7 @@ pub type SetupRun = ((usize, Option<String>), Ran);
 /// from is run, but is not among `wanted`, for its caller to leave unposted.
 ///
 /// Each run keeps, links again or works out each operation as `store` says
-/// ([`crate::store::SetupStore::plans`]), and is kept in it: a setup run for
+/// ([`crate::runs::store::SetupStore::plans`]), and is kept in it: a setup run for
 /// a second machine takes from its first machine's run every operation the
 /// machine cannot change, and the passes of every one whose passes it cannot
 /// change. One that starts from what others left also takes its first

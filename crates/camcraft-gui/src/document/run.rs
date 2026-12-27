@@ -19,7 +19,7 @@ use camcraft_core::setup::frame::{Frame, Orientation};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared, prepare, prepare_standing};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::shadow::Shadow;
-use camcraft_session::stage::{self, SetupKeys};
+use camcraft_session::runs::stage::{self, SetupKeys};
 use camcraft_session::{
     LaidOut, Model, Models, Ran, SessionError, SetupStore, check_runnable, reads_alone,
     start_machine,
@@ -35,7 +35,7 @@ use crate::view::scene::{Scene, box_edges};
 use crate::view::viewport::{Highlight, Outline, OutlineKind};
 use crate::worker::Request;
 
-/// The keys of what each setup is made from now ([`camcraft_session::stage`]),
+/// The keys of what each setup is made from now ([`camcraft_session::runs::stage`]),
 /// for each machine asked for, and of what each is laid out from: made once
 /// for each state of the job, its folder, its models as loaded and its
 /// sheets' arrangements, as each is first asked for, and kept until one of

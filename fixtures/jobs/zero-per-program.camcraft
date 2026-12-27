@@ -6,7 +6,7 @@
 # cleared and its two holes drilled. The face takes the whole top the zero
 # is on 2 mm down before the pockets' program starts, and each later
 # program says how to set Z on what stands; CC257 says so of the mill's.
-# crates/camcraft-session/src/run/tests_standing.rs measures it.
+# crates/camcraft-session/src/runs/run/tests_standing.rs measures it.
 
 version = 5
 tolerance = 0.05

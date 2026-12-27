@@ -15,7 +15,8 @@ use camcraft_core::run::Made;
 
 use super::cases::{self, FED_ON, FEEDS, STRATEGIES, case, with_feeds_read};
 use super::*;
-use crate::{Models, Ran, stage};
+use crate::runs::stage;
+use crate::{Models, Ran};
 
 /// A change to a job by which a feed comes to another number, or by which it
 /// is worked out, beside the operation's own feeds ([`FEEDS`]), and whether
@@ -525,7 +526,7 @@ fn alone(
     models: &Models<'_>,
     from: &[&Ran],
 ) -> (Ran, Asked) {
-    let starts: Vec<&crate::stage::SetupKeys> = from.iter().map(|r| &r.keys).collect();
+    let starts: Vec<&crate::runs::stage::SetupKeys> = from.iter().map(|r| &r.keys).collect();
     let now = |m: Option<&str>| stage::keys(job, index, m, models, &starts).map(Arc::new);
     let count = job.setups[index].operations.len();
     let plans = store.plans(count, Some(FED_ON), only, &now);

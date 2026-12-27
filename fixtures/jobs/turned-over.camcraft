@@ -6,7 +6,7 @@
 # bottom setup's zero is on the top of the stock as it stands, its heights
 # are measured on it, and its cut-out goes 0.2 mm under it, leaving tabs.
 # Its stock's own bottom is the part's, so its facing has nothing to cut.
-# crates/camcraft-session/src/run/tests_standing.rs measures it.
+# crates/camcraft-session/src/runs/run/tests_standing.rs measures it.
 
 version = 6
 tolerance = 0.05

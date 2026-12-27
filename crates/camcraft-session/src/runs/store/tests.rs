@@ -14,10 +14,11 @@ use camcraft_core::threads::Threads;
 use camcraft_post::profile::Profile;
 
 use super::*;
+use crate::runs::stage;
 use crate::test_support::{repo, small_job};
 use crate::{
     Models, Ran, SetupRun, load_job_model, load_models, models_of, read_again, read_job,
-    reads_alone, run_setup_watched, run_setups, stage,
+    reads_alone, run_setup_watched, run_setups,
 };
 
 /// What each plan is, by name.
@@ -646,7 +647,7 @@ fn edits_hold(file: &str) {
 /// result as made too, all but its paths, passes, what its tool met and the
 /// material after it, which are shared. Beside it, how many moves the runs
 /// hold, for scale.
-/// `cargo test -p camcraft-session --lib store::tests::what_a_store_holds -- --ignored --nocapture`
+/// `cargo test -p camcraft-session --lib runs::store::tests::what_a_store_holds -- --ignored --nocapture`
 #[test]
 #[ignore = "a measurement, run by hand: each held job run once"]
 fn what_a_store_holds() {
@@ -700,7 +701,7 @@ fn what_a_store_holds() {
 /// feeds written after the paths (decision 0130) is judged by: what each
 /// operation was made as, its own stages in seconds, and what the keep made
 /// and handed back.
-/// `cargo test --release -p camcraft-session --lib store::tests::a_feed_changed_timed -- --ignored --nocapture`
+/// `cargo test --release -p camcraft-session --lib runs::store::tests::a_feed_changed_timed -- --ignored --nocapture`
 #[test]
 #[ignore = "a timing, run by hand: a feed changed on a large bowl"]
 fn a_feed_changed_timed() {
@@ -749,7 +750,7 @@ fn stages_said(stages: &[camcraft_geom::timer::StageTime]) -> String {
 /// How long each held job takes, in seconds, run afresh, run again keeping
 /// every operation after what its stocks are made of changed, and read again
 /// alone after the same change, where it can be.
-/// `cargo test --release -p camcraft-session --lib store::tests::read_alone_timed -- --ignored --nocapture`
+/// `cargo test --release -p camcraft-session --lib runs::store::tests::read_alone_timed -- --ignored --nocapture`
 #[test]
 #[ignore = "a timing, run by hand: each held job run three ways"]
 fn read_alone_timed() {

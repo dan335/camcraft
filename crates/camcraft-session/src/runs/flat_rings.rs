@@ -27,9 +27,9 @@
 //! and on a machine that moves as the router of `docs/jobs.md` (*How a
 //! machine moves*) does, and CC244's count.
 //!
-//! `cargo test -p camcraft-session --lib flat_rings::measure -- --ignored --nocapture`
+//! `cargo test -p camcraft-session --lib runs::flat_rings::measure -- --ignored --nocapture`
 //!
-//! [decision 0106]: ../../../docs/decisions/0106-flat-rings-climb.md
+//! [decision 0106]: ../../../../docs/decisions/0106-flat-rings-climb.md
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -342,7 +342,7 @@ fn measure() {
                 s[0], s[1], s[2], s[3], s[4], s[5], s[6]
             );
         }
-        let report = crate::report::setup_report(&job, 0, &ran, true);
+        let report = crate::runs::report::setup_report(&job, 0, &ran, true);
         let o = serde_json::to_value(&report.operations[k]).unwrap();
         let sense = &o["load"]["sense"];
         let air = ["cut", "link", "ramp", "helix", "plunge"]

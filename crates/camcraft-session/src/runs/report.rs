@@ -60,7 +60,7 @@ pub fn shown(path: &Path, dir: &Path) -> String {
 /// from. Empty where the job has no machine of its name, which a job that
 /// was read never is.
 ///
-/// [decision 0081]: ../../../docs/decisions/0081-the-post-is-the-machines.md
+/// [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
 pub fn post_of<'a>(job: &'a Job, output: &'a NcProgram) -> &'a str {
     job.post_of(output).unwrap_or_default()
 }

@@ -800,7 +800,7 @@ stickout = 20.0
 /// setup's where the machine says how it moves, and is as it was where it
 /// does not ([decision 0053]).
 ///
-/// [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
+/// [decision 0053]: ../../../../../docs/decisions/0053-how-a-machine-moves.md
 #[test]
 fn the_summary_says_the_times_only_where_the_machine_moves() {
     use camcraft_core::job::Motion;
@@ -1161,7 +1161,7 @@ model = "jig"
 /// from the first what the machine cannot change; first with no trimming,
 /// then with the finish trimmed, as the example has it. Each machine's
 /// checks are its own: the nose fails CC108 and the bare machine does not.
-/// `cargo test --release -p camcraft-session --lib run::tests::two_machines_timed -- --ignored --nocapture`
+/// `cargo test --release -p camcraft-session --lib runs::run::tests::two_machines_timed -- --ignored --nocapture`
 #[test]
 #[ignore = "times the rail jig on two machines: a minute or more, in a release build"]
 fn two_machines_timed() {
@@ -1170,7 +1170,7 @@ fn two_machines_timed() {
     use camcraft_core::job::{HolderMode, HolderSegment, Machine};
     use camcraft_core::threads::Threads;
 
-    use crate::store::SetupStore;
+    use crate::runs::store::SetupStore;
 
     use crate::files::fs::job_dir;
     use crate::{load_models, models_of, read_job};
@@ -1231,7 +1231,8 @@ fn two_machines_timed() {
         let (fresh, afresh) = run(&job, "nose", &[]);
         let mut store = SetupStore::new(Arc::default());
         store.keep(&Arc::new(bare.keys.clone()), &bare.result);
-        let now = |m: Option<&str>| crate::stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
+        let now =
+            |m: Option<&str>| crate::runs::stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
         let count = job.setups[0].operations.len();
         let plans = store.plans(count, Some("nose"), None, &now);
         let (shared, sharing) = run(&job, "nose", &plans);
@@ -1535,7 +1536,7 @@ fn two_sides_runs() -> (Job, Job, [(Ran, f64); 3]) {
 /// moves, each marked in material where its tool met any, and each setup's
 /// material before and after, are written there, for a picture. By hand, in
 /// a release build: `cargo test --release -p camcraft-session --lib
-/// run::tests::two_sides_measured -- --ignored --nocapture`.
+/// runs::run::tests::two_sides_measured -- --ignored --nocapture`.
 #[test]
 #[ignore = "by hand: a measurement (scripts/by-hand.txt)"]
 fn two_sides_measured() {
@@ -1679,7 +1680,7 @@ fn two_sides_measured() {
 /// before it, alone and with the reading, in turn, seven rounds; the best,
 /// the median and the worst of each, in seconds. By hand, in a release
 /// build: `cargo test --release -p camcraft-session --lib
-/// run::tests::two_sides_reading_timed -- --ignored --nocapture`.
+/// runs::run::tests::two_sides_reading_timed -- --ignored --nocapture`.
 #[test]
 #[ignore = "by hand: a timing (scripts/by-hand.txt)"]
 fn two_sides_reading_timed() {
