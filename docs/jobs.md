@@ -4354,7 +4354,8 @@ the build that posted it: `(camcraft 0.11.1+a1b2c3d)`, the version and the first
 seven digits of the commit it was built from, with `.dirty` after them where
 the build's tracked files differed from that commit, and the version alone,
 `(camcraft 0.11.1)`, for a build made without its repository, as from a source
-archive. It is the build a saved job's `written_by` names, and what
+archive. A build that is not a release build says so in place of the commit,
+`(camcraft 0.11.1+dev)`. It is the build a saved job's `written_by` names, and what
 `camcraft --version` says. The Centroid profiles' comments hold no `+`, so
 theirs reads `(CAMCRAFT 0.11.1 A1B2C3D)`.
 

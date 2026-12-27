@@ -21,6 +21,8 @@ layer ui          job
 layer view        ui toolpath job sim geom
 layer gui         view ui session engine strategy toolpath job sim geom post import step-check
 layer cli         session engine strategy toolpath job sim geom post import step-check
+# What the tests share: no layer may use it, so only tests do (decision 0134).
+layer testing     toolpath job sim geom
 
 module camcraft_geom              geom
 module step_check                 step-check
@@ -36,3 +38,5 @@ module camcraft_gui               gui
 module camcraft_ui                ui
 module camcraft_view              view
 module camcraft_cli               cli
+module camcraft_job::testing      testing
+module camcraft_toolpath::testing testing

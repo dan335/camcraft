@@ -3,7 +3,11 @@
 //! (`src/build_name.rs`). Where git or the repository is not there, the
 //! version alone; the build never fails over it.
 //!
-//! It runs again when a commit, a checkout or a reset moves `HEAD`, when the
+//! Only a release build asks git. Any other is named `<version>+dev`: every
+//! edit moves what git says, and this crate and the two programs would be
+//! built again for it (decision 0134).
+//!
+//! A release build's runs again when a commit, a checkout or a reset moves `HEAD`, when the
 //! index changes, and when any tracked file does, so the name is right after
 //! each; and only then, since a name that changed rebuilds what reads it.
 
@@ -36,6 +40,14 @@ fn main() {
     watch(Path::new("build.rs"));
     watch(Path::new("src/build_name.rs"));
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    // Watching only the two files above.
+    if std::env::var("PROFILE").as_deref() != Ok("release") {
+        println!(
+            "cargo:rustc-env=CAMCRAFT_BUILD={}",
+            build_name::development(&version)
+        );
+        return;
+    }
     let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let head = git(&here, &["rev-parse", "HEAD"]);
     // Without optional locks, so asking does not write the index, which is

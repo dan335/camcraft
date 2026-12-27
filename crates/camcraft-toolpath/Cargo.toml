@@ -25,10 +25,5 @@ camcraft-workspace-hack.workspace = true
 camcraft-import.workspace = true
 proptest.workspace = true
 
-[features]
-# What the tests share (src/testing.rs), and the slower drops the quicker ones
-# are held to, for the tests of the crates above.
-testing = []
-
 [lints]
 workspace = true

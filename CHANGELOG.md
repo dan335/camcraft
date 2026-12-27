@@ -13,6 +13,10 @@ patterns (`camcraft_core::strategy`), and `camcraft-engine` the setups and the
 run. Depend on those you use; nothing keeps the old name. The app, the command
 line and every posted program are as they were.
 
+A build of camcraft that is not a release build names itself `0.27.0+dev` in
+the programs it posts and the jobs it saves, not by its commit. The downloads
+are release builds and name theirs as before.
+
 ## 0.27.0 — 2026-12-26
 
 **Tool numbers belong to the machine.** A tool in the tool library no longer

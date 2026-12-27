@@ -25,9 +25,21 @@ pub fn build_name(version: &str, head: Option<&str>, status: Option<&str>) -> St
     }
 }
 
+/// The name of a build of `version` that is not a release build:
+/// `0.11.1+dev`. It says no commit, so that no edit renames it.
+pub fn development(version: &str) -> String {
+    format!("{version}+dev")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::build_name;
+    use super::{build_name, development};
+
+    /// A development build says so, and no commit.
+    #[test]
+    fn a_development_build_says_so() {
+        assert_eq!(development("0.11.1"), "0.11.1+dev");
+    }
 
     const HEAD: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\n";
 

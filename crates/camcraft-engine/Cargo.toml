@@ -20,9 +20,6 @@ thiserror.workspace     = true
 camcraft-workspace-hack.workspace = true
 
 [dev-dependencies]
-# The job, the tools and the paths the tests share.
-camcraft-job = { workspace = true, features = ["testing"] }
-camcraft-toolpath = { workspace = true, features = ["testing"] }
 toml.workspace = true
 
 [lints]

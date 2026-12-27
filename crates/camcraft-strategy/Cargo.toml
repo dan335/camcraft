@@ -21,8 +21,6 @@ camcraft-workspace-hack.workspace = true
 [dev-dependencies]
 # To read the parts of fixtures/: it does not depend on this crate.
 camcraft-import.workspace = true
-# The tools, the paths and the slower drops the tests share.
-camcraft-toolpath = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

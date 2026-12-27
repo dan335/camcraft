@@ -24,6 +24,5 @@ pub mod keep;
 pub mod load;
 pub mod path;
 pub mod reach;
-#[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod threads;

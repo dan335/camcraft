@@ -20,9 +20,5 @@ camcraft-workspace-hack.workspace = true
 proptest.workspace = true
 approx = "0.5"
 
-[features]
-# The job the tests share (src/testing.rs), for the tests of the crates above.
-testing = []
-
 [lints]
 workspace = true

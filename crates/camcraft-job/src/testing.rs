@@ -1,5 +1,5 @@
-//! A job the tests share, here and in the crates above: built for tests only,
-//! under the feature `testing`.
+//! A job the tests share, here and in the crates above. Built always, so that
+//! this crate is built one way whatever asks for it; for tests alone.
 
 use crate::StrategySpec;
 

@@ -1,6 +1,6 @@
 //! Tools and paths the tests share, here and in the crates above, and how
-//! an answer is held the same on any number of threads: built for tests only,
-//! under the feature `testing`.
+//! an answer is held the same on any number of threads. Built always, so that
+//! this crate is built one way whatever asks for it; for tests alone.
 
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::mesh::TriMesh;

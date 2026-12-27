@@ -1379,7 +1379,6 @@ fn cone_touch(cone: &Cone, x: f64, y: f64, tri: &[DVec3; 3], sink: &mut Touches)
 
 mod ball_over;
 
-#[cfg(any(test, feature = "testing"))]
 pub(crate) mod as_it_was;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]

@@ -18,8 +18,9 @@ pub const BUILD: &str = concat!("camcraft ", env!("CAMCRAFT_BUILD"));
 
 /// This build's name, as the build script worked it out (`build.rs`): the
 /// version and the commit, `0.11.1+a1b2c3d`, with `.dirty` where tracked files
-/// differed from it, or the version alone where there was no repository. Each
-/// posted program's header names it, so a job and its programs say the same.
+/// differed from it, or the version alone where there was no repository;
+/// `0.11.1+dev` for a build that is not a release build. Each posted program's
+/// header names it, so a job and its programs say the same.
 pub const BUILD_NAME: &str = env!("CAMCRAFT_BUILD");
 
 /// A job as its file was read.
@@ -289,7 +290,8 @@ mod tests {
     }
 
     /// A saved job names the build as its programs do: the version, and the
-    /// commit where the build had one, and reads back saying so.
+    /// commit where the build had one or that it is a development build, and
+    /// reads back saying so.
     #[test]
     fn a_saved_job_names_the_build_its_programs_do() {
         assert_eq!(BUILD, format!("camcraft {BUILD_NAME}"));
@@ -298,6 +300,7 @@ mod tests {
         let commit = commit.strip_suffix(".dirty").unwrap_or(commit);
         assert!(
             commit.is_empty()
+                || commit == "+dev"
                 || commit
                     .strip_prefix('+')
                     .is_some_and(|c| { c.len() == 7 && c.chars().all(|c| c.is_ascii_hexdigit()) }),

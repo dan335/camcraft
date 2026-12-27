@@ -72,7 +72,7 @@ was given it. No other path of the computer it ran on is in it.
 | Key | What it is |
 |-----|------------|
 | `format` | The document's own format: `1`. Raised when a key changes meaning or is taken away; a key added is said in the changelog. |
-| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.18.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository. |
+| `camcraft` | The build of camcraft that wrote it, as its programs' headers name it: its version and the commit it was built from (`0.18.0+a1b2c3d`), with `.dirty` after where tracked files differed from that commit, or the version alone where it was built with no git repository; `0.18.0+dev` for a build that is not a release build. |
 | `command` | `job`, `post` or `compare`. |
 | `file` | The job file, or for `post` the model, as it was given. |
 | `passed` | Whether nothing stopped the command and every setup asked for passed its checks. A program written with `--force` that failed one did not. |

@@ -45,11 +45,10 @@ plain data: what reads a run for it is the app's (`from_run`).
 **What the tests share.** A test above a crate may need what its own tests use:
 the job most tests run, tools and paths made in a line, the slower drops the
 quicker ones are held to. camcraft-job and camcraft-toolpath hold theirs in a
-module `testing`, built only for their own tests and under a feature `testing`,
-which only `[dev-dependencies]` ask for. In camcraft-ui and camcraft-view the
-same feature builds what the app's tests read of what was drawn, each beside
-the code that draws it. So `cargo test -p` of a crate above that asks for none
-builds those two without it, once more than a run of the whole workspace does.
+module `testing`, always built since [decision 0134](0134-builds-that-stay-built.md),
+in a layer of its own that only tests may use. In camcraft-ui and camcraft-view a
+feature `testing`, which only `[dev-dependencies]` ask for, builds what the app's
+tests read of what was drawn, each beside the code that draws it.
 The tests of camcraft-ui that click and type in real fields need its feature
 `ui-snapshots`, as the app's pictures need the app's. A test that needs a crate
 above its own moves up instead: a crate that its own test depends on through
