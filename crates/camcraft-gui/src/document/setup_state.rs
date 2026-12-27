@@ -724,7 +724,8 @@ pub fn out_of_date(state: &SetupState) -> bool {
     state.ran.is_some() && !paths_fit(state)
 }
 
-/// Cut `scene` back to its first `kept` operations: what [`crate::from_run::scene_of`] makes
+/// Cut `scene` back to its first `kept` operations: what
+/// [`crate::from_run::scene_of`] makes
 /// of them alone. Each operation's segments, their times and its steep descents
 /// come from it and the ones before, so they stand as they are; only the counts
 /// of what is left are made again.
