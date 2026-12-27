@@ -14,7 +14,7 @@ use super::panel::graphs::nice;
 use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
-use crate::test_jobs::run_setup_zero;
+use crate::test_jobs::{run_setup_zero, run_setup_zero_finely};
 use camcraft_ui::measure::Measure;
 use camcraft_view::scene::{Contact, Cut, Made, OpSpan, Playhead, Scene, Segment};
 
@@ -706,7 +706,7 @@ pub(crate) fn example_with_chips() -> (Job, std::path::PathBuf) {
 fn no_removal_rate_is_more_than_the_cut_allows() {
     use camcraft_view::scene::{RATE_OVER, stretches};
     let (job, dir) = example_with_chips();
-    let ran = run_setup_zero(&job, &dir);
+    let ran = run_setup_zero_finely(&job, &dir);
     let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
@@ -775,7 +775,7 @@ fn kind_of(s: &Segment) -> &'static str {
 fn turns_back_traced() {
     use std::collections::BTreeMap;
     let (job, dir) = example_with_chips();
-    let ran = run_setup_zero(&job, &dir);
+    let ran = run_setup_zero_finely(&job, &dir);
     let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],
@@ -987,7 +987,7 @@ fn moves_under_the_resolution() {
             println!("{name}: its post is not built in");
             continue;
         };
-        let ran = run_setup_zero(job, dir);
+        let ran = run_setup_zero_finely(job, dir);
         #[allow(clippy::cast_possible_truncation)]
         let round = |v: f64| (v / r).round() as i64;
         for op in &ran.result.operations {
@@ -1031,7 +1031,7 @@ fn sense_of_a_job() {
     };
     let path = std::path::PathBuf::from(file);
     let job = camcraft_session::read_job(&path).unwrap();
-    let ran = run_setup_zero(&job, &camcraft_session::files::fs::job_dir(&path));
+    let ran = run_setup_zero_finely(&job, &camcraft_session::files::fs::job_dir(&path));
     let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],

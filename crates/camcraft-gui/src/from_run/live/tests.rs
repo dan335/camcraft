@@ -1,6 +1,6 @@
 use super::*;
 use crate::from_run::scene_of;
-use crate::test_jobs::run_setup_zero;
+use crate::test_jobs::{run_setup_zero, run_setup_zero_finely};
 use camcraft_job::Job;
 use camcraft_view::scene::Playhead;
 
@@ -343,7 +343,7 @@ fn what_is_beneath_is_laid_out_once_for_a_playback() {
 
 fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     let job = job.clone();
-    let ran = run_setup_zero(&job, dir);
+    let ran = run_setup_zero_finely(&job, dir);
     let result = &ran.result;
     let setup = &job.setups[0];
     let scene = scene_of(&job, setup, job.first_machine(0), (result, &[]));

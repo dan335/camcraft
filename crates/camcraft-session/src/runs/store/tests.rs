@@ -21,6 +21,7 @@ use crate::{
     Models, Ran, SetupRun, load_job_model, load_models, models_of, read_again, read_job,
     reads_alone, run_setup_watched, run_setups,
 };
+use camcraft_toolpath::control::Control;
 
 /// What each plan is, by name.
 fn kinds(plans: &[Plan]) -> Vec<&'static str> {
@@ -50,7 +51,7 @@ fn two_finishes() -> Job {
 /// say, on a coarse grid: these tests hold one run to another, and never ask
 /// how well either cut.
 fn run(job: &Job, machine: Option<&str>, models: &Models<'_>, plans: &[Plan]) -> Ran {
-    let control = camcraft_toolpath::control::Control::new(job.setups[0].operations.len());
+    let control = Control::new(job.setups[0].operations.len());
     control.simulate_coarsely();
     run_setup_watched(
         job,
@@ -253,8 +254,27 @@ const HELD: [&str; 12] = [
 
 /// Every setup of `job` run for each machine it is generated for, as the
 /// command line runs them, what each tool meets read, keeping what `store`
-/// keeps and keeping each run in it.
+/// keeps and keeping each run in it, on a coarse grid: for holding one run to
+/// another. What is measured or timed is [`run_all_as_asked`].
 fn run_all(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
+    run_all_told(job, models, store, &|control| {
+        control.read_chips();
+        control.simulate_coarsely();
+    })
+}
+
+/// As [`run_all`], on the grid the job asks for.
+fn run_all_as_asked(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
+    run_all_told(job, models, store, &Control::read_chips)
+}
+
+/// Every setup run as [`run_all`] says, `asks` told each run's control.
+fn run_all_told(
+    job: &Job,
+    models: &Models<'_>,
+    store: &mut Store,
+    asks: &dyn Fn(&Control),
+) -> Vec<SetupRun> {
     let all: Vec<usize> = (0..job.setups.len()).collect();
     let machines = |i: usize| -> Vec<Option<String>> {
         job.machines_of(i)
@@ -267,10 +287,7 @@ fn run_all(job: &Job, models: &Models<'_>, store: &mut Store) -> Vec<SetupRun> {
         &all,
         &machines,
         models,
-        (&Threads::all().unwrap(), &|control| {
-            control.read_chips();
-            control.simulate_coarsely();
-        }),
+        (&Threads::all().unwrap(), asks),
         store,
         &mut |_| {},
     )
@@ -666,7 +683,7 @@ fn what_a_store_holds() {
         let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &all).unwrap();
         let models = models_of(&loaded);
         let mut store = Store::default();
-        let runs = run_all(&job, &models, &mut store);
+        let runs = run_all_as_asked(&job, &models, &mut store);
         let moves: usize = runs
             .iter()
             .flat_map(|(_, r)| &r.result.operations)
@@ -728,13 +745,13 @@ fn a_feed_changed_timed() {
         println!("  the keep: {} bytes, {:?}", keep.held(), keep.all_counts());
     };
     let mut store = Store::default();
-    let before = run_all(&job, &models, &mut store);
+    let before = run_all_as_asked(&job, &models, &mut store);
     say("afresh", &before, store.keep());
     for op in 0..job.setups[0].operations.len() {
         let mut changed = job.clone();
         changed.setups[0].operations[op].passes.feed += 100.0;
         let mut kept = store.clone();
-        let runs = run_all(&changed, &models, &mut kept);
+        let runs = run_all_as_asked(&changed, &models, &mut kept);
         let name = &job.setups[0].operations[op].name;
         say(
             &format!("the cutting feed of '{name}' changed"),
@@ -770,7 +787,7 @@ fn read_alone_timed() {
         let models = models_of(&loaded);
         let mut store = Store::default();
         let start = Instant::now();
-        let before = run_all(&job, &models, &mut store);
+        let before = run_all_as_asked(&job, &models, &mut store);
         let afresh = start.elapsed().as_secs_f64();
         let mut changed = job.clone();
         for stock in changed.layouts.iter_mut().flat_map(|l| &mut l.stocks) {
@@ -788,7 +805,7 @@ fn read_alone_timed() {
             });
         }
         let start = Instant::now();
-        let kept = run_all(&changed, &models, &mut store);
+        let kept = run_all_as_asked(&changed, &models, &mut store);
         let keeping = start.elapsed().as_secs_f64();
         let start = Instant::now();
         let mut alone = 0;
@@ -1249,7 +1266,7 @@ fn a_run_stopped_leaves_nothing_half_made() {
     let mut store = SetupStore::new(Arc::default());
     let now = |m: Option<&str>| stage::keys(&job, 0, m, &models, &[]).map(Arc::new);
     let plans = store.plans(2, None, None, &now);
-    let control = camcraft_toolpath::control::Control::new(2);
+    let control = Control::new(2);
     let stopped = run_setup_watched(
         &job,
         0,

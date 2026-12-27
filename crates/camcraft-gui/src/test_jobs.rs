@@ -8,7 +8,8 @@ use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_on, run_s
 use camcraft_toolpath::control::Control;
 use camcraft_toolpath::threads::Threads;
 
-/// Each job run so far, from the folder its models were found from: run
+/// Each job run so far, from the folder its models were found from, on one
+/// grid: run
 /// once, by whichever test asks first, and the others wait for that run.
 type Runs = Mutex<Vec<(Job, PathBuf, Arc<OnceLock<Ran>>)>>;
 
@@ -24,14 +25,30 @@ pub fn read(text: &str) -> Result<Job, camcraft_session::SessionError> {
 /// same result whoever asks and however often (decision 0043); several tests
 /// run the example job unchanged, and this runs it once for them all.
 ///
+/// On a coarse grid ([`Control::simulate_coarsely`]), as they ask what the app
+/// shows of a run. One that measures the cut asks [`run_setup_zero_finely`];
+/// one that holds another run to this one asks a coarse grid of that too.
+///
 /// # Panics
 ///
 /// When a model does not load or the setup does not run: a test's job must.
-#[allow(clippy::unwrap_used)]
 pub fn run_setup_zero(job: &Job, dir: &Path) -> Ran {
     static RUNS: Runs = Mutex::new(Vec::new());
+    run_once(&RUNS, job, dir, true)
+}
+
+/// As [`run_setup_zero`], on the grid the job asks for: for a test that
+/// measures the cut, and for a measurement run by hand.
+pub fn run_setup_zero_finely(job: &Job, dir: &Path) -> Ran {
+    static RUNS: Runs = Mutex::new(Vec::new());
+    run_once(&RUNS, job, dir, false)
+}
+
+/// What `runs` holds of `job` from `dir`, run now where it holds nothing.
+#[allow(clippy::unwrap_used)]
+fn run_once(runs: &Runs, job: &Job, dir: &Path, coarsely: bool) -> Ran {
     let once = {
-        let mut runs = RUNS.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut runs = runs.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, _, once)) = runs.iter().find(|(j, d, _)| j == job && d == dir) {
             Arc::clone(once)
         } else {
@@ -44,8 +61,9 @@ pub fn run_setup_zero(job: &Job, dir: &Path) -> Ran {
         let loaded = load_models(job, dir, &[0]).unwrap();
         let control = Control::new(job.setups.first().map_or(0, |s| s.operations.len()));
         control.read_chips();
-        // The app's tests ask what it shows of a run, not how well it cut.
-        control.simulate_coarsely();
+        if coarsely {
+            control.simulate_coarsely();
+        }
         run_setup_watched(
             job,
             0,

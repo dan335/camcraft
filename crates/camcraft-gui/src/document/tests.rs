@@ -1501,6 +1501,8 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     // Made again as the app makes it: its plans, reading what each tool meets.
     let loaded = load_models(&doc.job, &dir, &[0]).unwrap();
     let control = Control::new(plans.len());
+    // On the grid of the run it is held to.
+    control.simulate_coarsely();
     control.read_chips();
     let seq = doc.started("top", control.clone(), &plans);
     let ran = run_setup_watched(
@@ -1586,6 +1588,8 @@ fn the_grain_turned_lays_a_grain_finish_again() {
     );
     let loaded = load_models(&doc.job, &dir, &[0]).unwrap();
     let control = Control::new(plans.len());
+    // On the grid of the run it is held to.
+    control.simulate_coarsely();
     let seq = doc.started("top", control.clone(), &plans);
     let ran = run_setup_watched(
         &doc.job,
