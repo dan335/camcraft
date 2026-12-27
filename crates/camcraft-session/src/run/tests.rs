@@ -809,7 +809,7 @@ fn the_summary_says_the_times_only_where_the_machine_moves() {
     let ops = &ran.result.operations;
     let plain = summary(
         &ran.result,
-        &Worked::all(ops, &[], None, &crate::chips::Stock::default()),
+        &Worked::all(ops, &[], None, &crate::checks::chips::Stock::default()),
         &[],
         (None, None),
     );
@@ -821,7 +821,12 @@ fn the_summary_says_the_times_only_where_the_machine_moves() {
     };
     let timed = summary(
         &ran.result,
-        &Worked::all(ops, &[], Some(&motion), &crate::chips::Stock::default()),
+        &Worked::all(
+            ops,
+            &[],
+            Some(&motion),
+            &crate::checks::chips::Stock::default(),
+        ),
         &[],
         (Some("router"), None),
     );
@@ -1521,7 +1526,7 @@ fn two_sides_runs() -> (Job, Job, [(Ran, f64); 3]) {
 /// The two-sided fixture's top setup and its bottom setup measured, the
 /// bottom starting from what the top left and from a fresh block, by the
 /// measures the checks and the app read from what each tool met
-/// (`crate::sense::sense_of`, decision 0058): what each operation removes,
+/// (`crate::checks::sense::sense_of`, decision 0058): what each operation removes,
 /// how far its fed moves go through material and through air, its entries
 /// and those that took less than the tool's own body, its lifts and those
 /// that could have stayed down; with its rapids, its moves up at rapid, its
@@ -1585,7 +1590,7 @@ fn two_sides_measured() {
         for (k, op) in ran.result.operations.iter().enumerate() {
             let spec = &job.setups[index].operations[k];
             // The run reads what each tool meets, as `two_sides_runs` asks.
-            let sense = crate::sense::sense_of(op, spec, None, (None, None)).unwrap();
+            let sense = crate::checks::sense::sense_of(op, spec, None, (None, None)).unwrap();
             let met = op.engagement.as_deref().unwrap();
             let air: f64 = sense.air.iter().map(|&(_, mm)| mm).sum();
             let (mut fed, mut rapids, mut rapid_mm, mut ups) = (0.0, 0_usize, 0.0, 0_usize);

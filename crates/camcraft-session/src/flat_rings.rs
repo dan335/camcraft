@@ -243,9 +243,13 @@ fn measure() {
         let k = job.setups[0].operations.len() - 1;
         let op = &ran.result.operations[k];
         let met = op.engagement.as_deref().unwrap();
-        let stock =
-            crate::chips::Stock::of(&job, &job.setups[0], &ran.result.places, &ran.result.stocks);
-        let surface = crate::chips::surface_of(op, k, &stock, &ran.result.keyframes);
+        let stock = crate::checks::chips::Stock::of(
+            &job,
+            &job.setups[0],
+            &ran.result.places,
+            &ran.result.stocks,
+        );
+        let surface = crate::checks::chips::surface_of(op, k, &stock, &ran.result.keyframes);
         let turned_over = op.spindle == SpindleDirection::CounterClockwise;
         let mut rings: Vec<Ring> = Vec::new();
         let mut open = false;

@@ -5,7 +5,7 @@
 //! A job whose machine does not say how it moves is reported as before, with
 //! nothing of this.
 //!
-//! [decision 0053]: ../../../docs/decisions/0053-how-a-machine-moves.md
+//! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 
 use camcraft_core::job::{Job, Motion};
 use camcraft_core::path::motion::Planned;

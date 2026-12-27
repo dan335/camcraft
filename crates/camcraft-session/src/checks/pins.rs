@@ -2,7 +2,7 @@
 //! CC122, where the holes cannot be bored as the pins ask, and CC263, where
 //! a hole or a pin would meet a fixture.
 //!
-//! [decision 0125]: ../../../docs/decisions/0125-locating-a-block-turned-over.md
+//! [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
 
 use camcraft_core::job::{Job, TurnAbout};
 use camcraft_core::say::Lengths;

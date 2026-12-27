@@ -20,20 +20,15 @@
 //! what happened as data (`notes` and `warnings`), and each front end presents it
 //! in its own way.
 
-mod below_stock;
 #[cfg(test)]
 mod build_name;
-mod by_tool;
 pub mod checks;
-pub mod chips;
 pub mod compare;
-mod coolant;
 mod error;
 pub mod fingerprint;
 mod finish;
 #[cfg(test)]
 mod finish_sides;
-mod fixtures;
 #[cfg(test)]
 mod fixtures_clamped;
 #[cfg(test)]
@@ -50,10 +45,7 @@ pub mod library;
 mod machines;
 mod model;
 pub mod on_disk;
-mod pins;
-mod plunge;
 mod post;
-pub mod power;
 pub mod presets;
 #[cfg(test)]
 mod proof;
@@ -65,21 +57,16 @@ mod run;
 #[cfg(test)]
 mod saved_picks;
 mod say;
-pub mod scorecard;
-pub mod sense;
 pub mod shared;
-mod spindle;
 pub mod stage;
 pub mod store;
 #[cfg(test)]
 mod test_support;
-pub mod timing;
-mod tool_table;
-mod workholding;
 
 pub use camcraft_import::step::StepBody;
 /// Which moves of which operation a line of a posted program does ([`listing`]).
 pub use camcraft_post::op::Source;
+pub use checks::tool_table::check_programs;
 pub use error::SessionError;
 pub use finish::{FinishSpec, single_operation};
 pub use job_file::{
@@ -106,4 +93,3 @@ pub use run::{
     run_setups, start_machine,
 };
 pub use store::{SetupStore, Store};
-pub use tool_table::check_programs;

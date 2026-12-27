@@ -3,7 +3,7 @@
 //! what the run found in the stock before its first operation and after
 //! each ([`Workholding`]).
 //!
-//! [decision 0123]: ../../../docs/decisions/0123-workholding-checks.md
+//! [decision 0123]: ../../../../docs/decisions/0123-workholding-checks.md
 
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::run::{Foot, Loose, LooseModel, Workholding};

@@ -13,12 +13,12 @@
 //! Wood, a board, a plastic and a stock that does not say are given none of
 //! this: a job that is not of metal reads and is checked as before.
 //!
-//! [decision 0083]: ../../../docs/decisions/0083-metals.md
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
+use crate::checks::chips::Worked;
+use crate::checks::timing::minutes;
 use crate::checks::{Finding, Level};
-use crate::chips::Worked;
 use crate::say::{self, made_of, turns, xyz};
-use crate::timing::minutes;
 use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
 use camcraft_core::job::{Job, Machine, Material, Operation, Resolved, ToolKind, ToolMaterial};
 use camcraft_core::load::metal::Metal;
@@ -335,7 +335,7 @@ mod tests {
     use camcraft_core::job::MaterialKind;
 
     use super::*;
-    use crate::chips::Stock;
+    use crate::checks::chips::Stock;
     use crate::test_support::{recheck_job, run_small, small_job, small_op};
 
     /// The small job, its stock `kind`, its tool two flutes and `stickout`

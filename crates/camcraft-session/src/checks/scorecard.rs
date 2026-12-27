@@ -3,7 +3,7 @@
 //! the run's report for each, and the columns of the proof measurement's
 //! table. It decides nothing: no check reads it, and it moves no program.
 //!
-//! [decision 0069]: ../../../docs/decisions/0069-what-adaptive-clearing-is-for.md
+//! [decision 0069]: ../../../../docs/decisions/0069-what-adaptive-clearing-is-for.md
 
 use camcraft_core::job::{Job, Resolved};
 use camcraft_core::load::score::{CUTS, Inputs, Most, Scorecard, Target, WORKS};
@@ -14,8 +14,8 @@ use camcraft_core::run::{Made, OperationResult, SetupResult, StrategyDetail, rea
 use camcraft_core::say::Lengths;
 use camcraft_geom::mesh::TriMesh;
 
-use crate::chips::Worked;
-use crate::timing::minutes;
+use crate::checks::chips::Worked;
+use crate::checks::timing::minutes;
 
 /// One adaptive operation's scorecard: the operation, by its place in its
 /// setup, and its card.

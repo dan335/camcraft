@@ -18,7 +18,7 @@ use camcraft_core::load::{Band, GrainFigures, Travel};
 use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::toolpath::Toolpath;
 
-use crate::chips::{Stock, Worked, findings, grain_of};
+use crate::checks::chips::{Stock, Worked, findings, grain_of};
 use crate::test_support::{cut_on, repo, run_reading_chips};
 
 /// The router's motion of `docs/jobs.md`, as its example gives it.

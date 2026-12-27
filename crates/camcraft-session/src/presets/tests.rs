@@ -1079,7 +1079,7 @@ fn a_default_tool_on_the_mr1_in_steel_turns_as_it_can() {
     let def = &job.machines["MR-1"];
     let mut level = |rpm| {
         ran.rpm = rpm;
-        crate::spindle::findings("MR-1", def, &ran)
+        crate::checks::spindle::findings("MR-1", def, &ran)
             .iter()
             .find(|f| f.code == "CC118")
             .map(|f| f.level)

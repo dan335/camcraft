@@ -1544,14 +1544,24 @@ fn a_drillings_pauses_are_in_its_time() {
     let paused = drilled_holes("", "dwell = 0.5", "");
     let op = &paused.result.operations[0];
     let moves = plan(&op.path, &motion);
-    let worked = crate::chips::Worked::of(op, 0, Some(&motion), &crate::chips::Stock::default());
+    let worked = crate::checks::chips::Worked::of(
+        op,
+        0,
+        Some(&motion),
+        &crate::checks::chips::Stock::default(),
+    );
     let planned = worked.planned.unwrap();
     assert!((planned.seconds() - moves.seconds() - 1.0).abs() < 1e-9);
     assert!((planned.asked_seconds() - moves.asked_seconds() - 1.0).abs() < 1e-9);
 
     let plain = drilled_holes("", "", "");
     let op = &plain.result.operations[0];
-    let worked = crate::chips::Worked::of(op, 0, Some(&motion), &crate::chips::Stock::default());
+    let worked = crate::checks::chips::Worked::of(
+        op,
+        0,
+        Some(&motion),
+        &crate::checks::chips::Stock::default(),
+    );
     let planned = worked.planned.unwrap();
     assert!((planned.seconds() - plan(&op.path, &motion).seconds()).abs() < 1e-12);
 }

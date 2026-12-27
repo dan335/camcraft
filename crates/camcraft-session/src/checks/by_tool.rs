@@ -1,6 +1,6 @@
 //! What a run says of a setup cut tool by tool (CC262, [decision 0122]).
 //!
-//! [decision 0122]: ../../../docs/decisions/0122-group-operations-by-tool.md
+//! [decision 0122]: ../../../../docs/decisions/0122-group-operations-by-tool.md
 
 use camcraft_core::job::{Job, Operation};
 use camcraft_core::run::{SetupResult, moved_up};

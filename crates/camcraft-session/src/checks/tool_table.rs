@@ -7,7 +7,7 @@
 //! again, so the run keeps its checks and [`check_programs`] writes over what
 //! they say of the programs.
 //!
-//! [decision 0132]: ../../../docs/decisions/0132-tool-numbers-are-the-machines.md
+//! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
 use camcraft_core::job::{Job, NotAsLoaded};
 

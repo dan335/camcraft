@@ -25,8 +25,8 @@ use camcraft_core::run::OperationResult;
 use camcraft_geom::measure::{Corners, Measures};
 use camcraft_sim::stock::PackedStock;
 
-use crate::checks::{self, Level};
-use crate::chips::{Stock, Worked};
+use crate::checks::chips::{self, Stock, Worked};
+use crate::checks::{self, Level, power, sense, timing};
 use crate::compare::{Compared, Figures};
 use crate::fingerprint::Standing;
 use crate::on_disk::FileNow;
@@ -95,7 +95,7 @@ pub fn setup_report(job: &Job, index: usize, ran: &Ran, asked: bool) -> SetupRep
         .collect();
     let time = Time {
         asked_s: operations.iter().map(|o| o.time.asked_s).sum(),
-        machine_s: crate::timing::motion_of(job, machine)
+        machine_s: timing::motion_of(job, machine)
             .map(|_| operations.iter().filter_map(|o| o.time.machine_s).sum()),
     };
     let (checks, counts) = checks_of(&ran.checks, ran);
@@ -228,12 +228,12 @@ fn operation_report(
     let tool = spec.and_then(|s| job.tool_for(s));
     let tool_name = spec.and_then(|s| s.tool.as_deref());
     let number = tool_name.and_then(|t| job.tool_number_on(machine, t));
-    let motion = crate::timing::motion_of(job, machine).map(|(_, m)| m);
+    let motion = timing::motion_of(job, machine).map(|(_, m)| m);
     let worked = Worked::of(op, i, motion, stock);
     let path = &op.path;
     let time = Time {
         asked_s: worked.planned.as_ref().map_or_else(
-            || seconds_of(path, None).iter().sum::<f64>() + crate::chips::paused(op),
+            || seconds_of(path, None).iter().sum::<f64>() + chips::paused(op),
             |p| p.asked_seconds(),
         ),
         machine_s: worked.planned.as_ref().map(|p| p.seconds()),
@@ -245,9 +245,9 @@ fn operation_report(
         // as CC243, the app and the proof count them.
         let sense = spec
             .and_then(|s| {
-                let held = crate::sense::held_over(job, s, op, fixtures);
-                let surface = crate::chips::surface_of(op, i, stock, keyframes);
-                crate::sense::sense_of(
+                let held = sense::held_over(job, s, op, fixtures);
+                let surface = chips::surface_of(op, i, stock, keyframes);
+                sense::sense_of(
                     op,
                     s,
                     worked.planned.as_ref(),
@@ -273,7 +273,7 @@ fn operation_report(
             Some(Ok(p)) => Some(power_report(
                 p,
                 job.machine(machine),
-                crate::power::bend_limit_of(job, op.resolved.as_ref()),
+                power::bend_limit_of(job, op.resolved.as_ref()),
             )),
             _ => None,
         };
@@ -301,7 +301,7 @@ fn operation_report(
             // again.
             grain: spec
                 .filter(|s| !s.strategy.uses().clears)
-                .and_then(|_| crate::chips::grain_of(op, i, stock, keyframes))
+                .and_then(|_| chips::grain_of(op, i, stock, keyframes))
                 .map(|g| GrainReport {
                     eased: op.grain_eased.map(Into::into),
                     walls: op.detail.walls().map(Into::into),

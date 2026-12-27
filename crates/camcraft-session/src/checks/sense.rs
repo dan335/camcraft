@@ -70,7 +70,7 @@ pub fn held_over<'a>(
     if fixtures.is_empty() {
         return None;
     }
-    let (cutter, assembly) = crate::fixtures::tool(job, spec, op).ok()?;
+    let (cutter, assembly) = crate::checks::fixtures::tool(job, spec, op).ok()?;
     fixtures
         .held(&cutter, &assembly.body(0.0, 0.0), 0.0, job.tolerance)
         .ok()
@@ -82,7 +82,7 @@ pub fn held_over<'a>(
 /// over the setup's fixtures as `fixtures` holds it ([`held_over`]), not
 /// one that could have stayed down; which side a finish cuts on read at the
 /// surface it makes, as `surface` says where it is known
-/// ([`crate::chips::surface_of`]).
+/// ([`crate::checks::chips::surface_of`]).
 pub fn sense_of(
     op: &OperationResult,
     spec: &Operation,

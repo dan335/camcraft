@@ -981,7 +981,8 @@ fn moves_under_the_resolution() {
         jobs.push((file, (job, camcraft_session::fs::job_dir(&path))));
     }
     for (name, (job, dir)) in &jobs {
-        let Some(r) = camcraft_session::sense::resolution_of(job, 0, job.first_machine(0)) else {
+        let Some(r) = camcraft_session::checks::sense::resolution_of(job, 0, job.first_machine(0))
+        else {
             println!("{name}: its post is not built in");
             continue;
         };

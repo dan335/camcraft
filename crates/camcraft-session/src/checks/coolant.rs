@@ -9,7 +9,7 @@
 //! controller's code for it. Where the metal wants dry or air, dry is what
 //! is asked for.
 //!
-//! [decision 0083]: ../../../docs/decisions/0083-metals.md
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use camcraft_core::job::{Coolant, ToolMaterial, ToolSpec};
 use camcraft_core::load::metal::{Metal, Wants};

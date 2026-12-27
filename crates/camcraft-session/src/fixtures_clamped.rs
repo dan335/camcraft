@@ -311,7 +311,7 @@ fn measure() {
                 &seconds,
                 None,
                 (
-                    &crate::sense::asked(&job.setups[0].operations[k], o.spindle),
+                    &crate::checks::sense::asked(&job.setups[0].operations[k], o.spindle),
                     None,
                 ),
             );

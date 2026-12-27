@@ -16,10 +16,10 @@ use camcraft_core::setup::{Prepared, prepare_standing};
 use camcraft_geom::shadow::Shadow;
 use camcraft_geom::timer::StageTime;
 
-use crate::checks::{self, Checks, Finding, Group, Level};
-use crate::chips::Worked;
+use crate::checks::chips::{self, Worked};
+use crate::checks::{self, Checks, Finding, Group, Level, scorecard, timing};
 use crate::stage::{self, SetupKeys};
-use crate::{Models, SessionError, chips, scorecard, sheet_notes, timing};
+use crate::{Models, SessionError, sheet_notes};
 
 /// A setup, run: generated for a machine, or for none.
 #[derive(Debug, Clone)]
@@ -548,7 +548,7 @@ fn read_off(
     // fixture over stock cut away.
     let paths: Vec<&camcraft_core::path::toolpath::Toolpath> =
         result.operations.iter().map(|op| &*op.path).collect();
-    for (op, found) in crate::workholding::findings(
+    for (op, found) in checks::workholding::findings(
         &result.workholding,
         setup.held_from_below,
         &paths,
@@ -559,7 +559,7 @@ fn read_off(
     // CC122 and CC263: the dowel pins it bores the holes for or is located
     // on.
     for (op, found) in
-        crate::pins::findings(job, index, &prepared, camcraft_core::say::Lengths(job.unit))
+        checks::pins::findings(job, index, &prepared, camcraft_core::say::Lengths(job.unit))
     {
         checks.add_to(op, found);
     }
@@ -573,8 +573,8 @@ fn read_off(
         checks.add_to_setup(checks::started_from(&result.started_from, &failed));
     }
     // CC262: the operations cut tool by tool, and which moved.
-    if let Some(found) = crate::by_tool::grouped(job, index, &result) {
-        notes.push(crate::by_tool::note(&found));
+    if let Some(found) = checks::by_tool::grouped(job, index, &result) {
+        notes.push(checks::by_tool::note(&found));
         checks.add_to_setup(found);
     }
     // CC257: a later program zeroed on a top an earlier one cut away.
@@ -754,7 +754,7 @@ fn summary(
                 first,
                 second,
                 chips::line(op, w.chips.as_ref(), machine),
-                crate::power::line(op, w, (machine, def)),
+                checks::power::line(op, w, (machine, def)),
             ]
             .into_iter()
             .flatten()

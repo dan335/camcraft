@@ -2,7 +2,7 @@
 //! nothing of the tool comes within their clearance (CC117), and what they
 //! made it leave (CC249).
 //!
-//! [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+//! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::cutter::tool::{Cutter, ToolProfile};
@@ -43,7 +43,7 @@ pub(crate) fn tool(
 /// this says why it was left. It never fails a job: a fixture in the way
 /// that nothing could keep out of fails CC117.
 ///
-/// [decision 0080]: ../../../docs/decisions/0080-fixtures.md
+/// [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 pub(crate) fn left(op: &OperationResult, u: Lengths) -> Option<Finding> {
     if op.fixtures.is_empty() {
         return None;

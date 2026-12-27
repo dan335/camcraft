@@ -311,7 +311,7 @@ fn way_down_cuts_nothing(
 
 /// Whether the way down to where `r` resumes operation `op`, made of
 /// `spec_op`, keeps clear of the setup's fixtures as CC117 holds every move
-/// of a program ([`crate::fixtures::kept`]): the tool and the rest of it,
+/// of a program ([`crate::checks::fixtures::kept`]): the tool and the rest of it,
 /// its shank and holder, kept each fixture's clearance less the operation's
 /// tolerance. Its first move, which the machine comes to across from
 /// anywhere at its height, no lower than every fixture's top and clearance
@@ -332,7 +332,7 @@ fn way_down_keeps_clear(
     let Some(first) = moves.first() else {
         return Ok(());
     };
-    let (cutter, assembly) = crate::fixtures::tool(job, spec_op, op).map_err(refuse)?;
+    let (cutter, assembly) = crate::checks::fixtures::tool(job, spec_op, op).map_err(refuse)?;
     let slack = op
         .resolved
         .as_ref()

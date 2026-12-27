@@ -10,7 +10,7 @@
 //! taken to be into material, and the finding says so. A tool that cuts at
 //! its centre, or does not say, is not checked.
 //!
-//! [decision 0083]: ../../../docs/decisions/0083-metals.md
+//! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use camcraft_core::job::{Entry, Resolved, ToolSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, starting_at};

@@ -43,7 +43,22 @@ use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
 use glam::DVec3;
 use rayon::prelude::*;
 
-use crate::chips::Worked;
+mod below_stock;
+pub(crate) mod by_tool;
+pub mod chips;
+mod coolant;
+pub(crate) mod fixtures;
+pub(crate) mod pins;
+mod plunge;
+pub mod power;
+pub mod scorecard;
+pub mod sense;
+pub(crate) mod spindle;
+pub mod timing;
+pub(crate) mod tool_table;
+pub(crate) mod workholding;
+
+use self::chips::Worked;
 use crate::model::quoted;
 use crate::say::capitalised;
 pub use camcraft_core::say::thousands;
@@ -260,14 +275,14 @@ pub fn check(
     let fixtures = Fixtures::of(&prepared.fixtures);
     // The machine, where the job says how it moves: CC236 and CC237, and the
     // speeds the chips are worked out at.
-    let resolution = crate::sense::resolution_of(job, setup, machine);
+    let resolution = sense::resolution_of(job, setup, machine);
     // The machine as it is, whether or not it says how it moves: CC118,
     // CC119 and CC250, where it says what its spindle does.
     let spindle = machine.and_then(|name| Some((name, job.machines.get(name)?)));
     // The metal the setup's stock is, where it is one: CC254.
     let metal = job.setups.get(setup).and_then(|s| job.metal_of(s));
     // The machine where it says how it moves: its name.
-    let moving = crate::timing::motion_of(job, machine).map(|(name, _)| name);
+    let moving = timing::motion_of(job, machine).map(|(name, _)| name);
     // Where the setup's stock and models stand: CC256.
     let heights = prepared.heights();
     // Only what has paths: an operation left out of the run has nothing to check.
@@ -285,12 +300,12 @@ pub fn check(
             let mut findings = operation_findings(op, tool.as_ref(), &cutter, job.tolerance, u);
             // CC256, where it goes below the stock's bottom unasked: pin
             // holes go into the spoilboard as their pins ask.
-            let floor = crate::below_stock::floor(op, &heights);
+            let floor = below_stock::floor(op, &heights);
             let floor = match (spec, &prepared.pins) {
                 (Some(s), Some(pins)) if s.locates.is_some() => floor.min(pins.bottom),
                 _ => floor,
             };
-            findings.extend(crate::below_stock::finding_of(
+            findings.extend(below_stock::finding_of(
                 &op.path,
                 (floor, heights.stock_bottom),
                 job.tolerance,
@@ -307,52 +322,50 @@ pub fn check(
             // CC117, where the setup has fixtures, and CC249, what they made
             // it leave.
             if !fixtures.is_empty() {
-                findings.push(cc117.time(|| crate::fixtures::kept(job, spec, op, &fixtures)));
+                findings.push(cc117.time(|| fixtures::kept(job, spec, op, &fixtures)));
             }
-            findings.extend(crate::fixtures::left(op, u));
+            findings.extend(fixtures::left(op, u));
             if let (Some(name), Some(planned)) = (moving, &worked.planned) {
-                findings.extend(crate::timing::findings(name, planned));
+                findings.extend(timing::findings(name, planned));
             }
             if let Some((name, def)) = spindle {
-                findings.extend(crate::spindle::findings(name, def, op));
+                findings.extend(spindle::findings(name, def, op));
             }
             // CC120, where its tool says it does not cut at its centre, and
             // CC254, in a metal.
             if let Some(tool) = spec.and_then(|s| job.tool_for(s)) {
-                findings.extend(crate::plunge::finding(tool, op, job.tolerance, u));
+                findings.extend(plunge::finding(tool, op, job.tolerance, u));
                 if let Some(metal) = metal {
-                    findings.extend(crate::coolant::finding(metal, tool, op.coolant));
+                    findings.extend(coolant::finding(metal, tool, op.coolant));
                 }
             }
             // The chips: CC238 where it clears material, CC239, and CC240
             // where the stock gives a grain.
             let clears = spec.is_some_and(|s| s.strategy.uses().clears);
-            findings.extend(crate::chips::findings(op, worked, moving, clears, u));
+            findings.extend(chips::findings(op, worked, moving, clears, u));
             // CC255, where it asks to use the grain and there is none to use.
             if let (Some(spec), Some(s)) = (spec, job.setups.get(setup)) {
-                findings.extend(crate::chips::grain_unused(job, s, spec, op));
+                findings.extend(chips::grain_unused(job, s, spec, op));
             }
             // What cutting a metal asks of the spindle and the tool: CC251 to
             // CC253.
-            findings.extend(crate::power::findings(
-                job, spec, op, worked, moving, spindle,
-            ));
+            findings.extend(power::findings(job, spec, op, worked, moving, spindle));
             // Whether the path makes sense: CC241 to CC246; a lift that went
             // over a fixture, its tool held as the moves between cuts are
             // planned, all of each clearance kept, not one that could have
             // stayed down.
-            let over_fixtures = spec.and_then(|s| crate::sense::held_over(job, s, op, &fixtures));
+            let over_fixtures = spec.and_then(|s| sense::held_over(job, s, op, &fixtures));
             if let Some(spec) = spec
-                && let Some(sense) = crate::sense::sense_of(
+                && let Some(sense) = sense::sense_of(
                     op,
                     spec,
                     worked.planned.as_ref(),
                     (over_fixtures.as_ref(), worked.surface.as_ref()),
                 )
             {
-                findings.extend(crate::sense::findings(
+                findings.extend(sense::findings(
                     &op.path,
-                    &crate::sense::asked(spec, op.spindle),
+                    &sense::asked(spec, op.spindle),
                     &sense,
                     resolution,
                     u,

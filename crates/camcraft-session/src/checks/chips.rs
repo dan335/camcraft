@@ -9,8 +9,8 @@
 //! an edge is likely to rub, one over it where it is likely to tear out, and
 //! neither says that it will.
 //!
-//! [decision 0054]: ../../../docs/decisions/0054-the-chip-a-tooth-takes.md
-//! [decision 0061]: ../../../docs/decisions/0061-what-the-stock-is-made-of.md
+//! [decision 0054]: ../../../../docs/decisions/0054-the-chip-a-tooth-takes.md
+//! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 
 use std::sync::Arc;
 
@@ -32,16 +32,16 @@ use camcraft_geom::mesh::Aabb;
 use camcraft_sim::stock::PackedStock;
 use rayon::prelude::*;
 
+use crate::checks::timing::minutes;
 use crate::checks::{Finding, Level};
 use crate::say::{self, made_of, xyz};
-use crate::timing::minutes;
 use camcraft_core::say::Lengths;
 
 /// What a setup's chips are read against: what its stocks are made of, the
 /// way their grain runs in the setup, where it is level there, and which way
 /// each operation's spindle turns ([decision 0061]).
 ///
-/// [decision 0061]: ../../../docs/decisions/0061-what-the-stock-is-made-of.md
+/// [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 #[derive(Debug, Clone, Default)]
 pub struct Stock {
     /// What its stocks are made of, where they say: a setup's stocks are one
@@ -265,7 +265,7 @@ pub fn surface_of(
 /// level in the setup, the run did not read what its tool met, or its tool
 /// is not one the job has.
 ///
-/// [decision 0097]: ../../../docs/decisions/0097-cut-by-the-grain.md
+/// [decision 0097]: ../../../../docs/decisions/0097-cut-by-the-grain.md
 /// [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
 pub fn grain_of(
     op: &OperationResult,

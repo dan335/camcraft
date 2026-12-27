@@ -239,13 +239,13 @@ fn measure() {
                 );
             }
             let seconds = seconds_of(&op.path, None);
-            let stock = crate::chips::Stock::of(
+            let stock = crate::checks::chips::Stock::of(
                 &job,
                 &job.setups[0],
                 &ran.result.places,
                 &ran.result.stocks,
             );
-            let surface = crate::chips::surface_of(op, k, &stock, &ran.result.keyframes);
+            let surface = crate::checks::chips::surface_of(op, k, &stock, &ran.result.keyframes);
             // By region: the time fed, of it in material (its samples
             // cutting), of that with its side in material, and on which side;
             // then on which side read at the surface it makes.
@@ -326,9 +326,10 @@ fn notes(part: &str, name: &str, job: &Job, ran: &crate::Ran, k: usize) {
     let op = &ran.result.operations[k];
     let s = &job.setups[0];
     let spec = &s.operations[k];
-    let stock = crate::chips::Stock::of(job, s, &ran.result.places, &ran.result.stocks);
-    let surface = crate::chips::surface_of(op, k, &stock, &ran.result.keyframes);
-    let Some(sense) = crate::sense::sense_of(op, spec, None, (None, surface.as_ref())) else {
+    let stock = crate::checks::chips::Stock::of(job, s, &ran.result.places, &ran.result.stocks);
+    let surface = crate::checks::chips::surface_of(op, k, &stock, &ran.result.keyframes);
+    let Some(sense) = crate::checks::sense::sense_of(op, spec, None, (None, surface.as_ref()))
+    else {
         return;
     };
     for (first, share) in &sense.against {

@@ -203,10 +203,10 @@ pub(crate) struct Made<'a> {
     /// Its tool held over the setup's fixtures as the moves between cuts are
     /// planned round them, where it has some: a lift a fixture forced is not
     /// one that could have stayed down
-    /// ([`camcraft_session::sense::held_over`]).
+    /// ([`camcraft_session::checks::sense::held_over`]).
     pub fixtures: Option<&'a Held<'a>>,
     /// How far its tool may bend at the tip, in millimetres, in a metal
-    /// ([`camcraft_session::power::bend_limit_of`]).
+    /// ([`camcraft_session::checks::power::bend_limit_of`]).
     pub bend_limit: f64,
     /// How long it stands still at the bottom of each hole, in seconds,
     /// where no move holds it: a drilling's pause ([`dwell`]).
@@ -302,9 +302,10 @@ impl Scene {
         let cut = result.cut_setup(setup);
         let setup: &Setup = &cut;
         let fixtures = Fixtures::of(fixtures);
-        let timed = camcraft_session::timing::motion_of(job, machine);
+        let timed = camcraft_session::checks::timing::motion_of(job, machine);
         let machine = job.machine(machine);
-        let stock = camcraft_session::chips::Stock::of(job, setup, &result.places, &result.stocks);
+        let stock =
+            camcraft_session::checks::chips::Stock::of(job, setup, &result.places, &result.stocks);
         let material = stock.material;
         let mut scene = Self {
             machine: timed.map(|(name, _)| name.to_string()),
@@ -323,7 +324,7 @@ impl Scene {
                 if spec.strategy.uses().clears {
                     return None;
                 }
-                camcraft_session::chips::grain_of(run, i, &stock, &result.keyframes)
+                camcraft_session::checks::chips::grain_of(run, i, &stock, &result.keyframes)
             })
             .collect();
         // How each finish's travel meets the surfaces it makes, which side it
@@ -332,14 +333,15 @@ impl Scene {
             .operations
             .par_iter()
             .enumerate()
-            .map(|(i, run)| camcraft_session::chips::surface_of(run, i, &stock, &result.keyframes))
+            .map(|(i, run)| {
+                camcraft_session::checks::chips::surface_of(run, i, &stock, &result.keyframes)
+            })
             .collect();
         for (i, run) in result.operations.iter().enumerate() {
             let tool = setup.operations.get(i).and_then(|spec| job.tool_for(spec));
-            let held = setup
-                .operations
-                .get(i)
-                .and_then(|spec| camcraft_session::sense::held_over(job, spec, run, &fixtures));
+            let held = setup.operations.get(i).and_then(|spec| {
+                camcraft_session::checks::sense::held_over(job, spec, run, &fixtures)
+            });
             scene.add_operation(&Made {
                 name: &run.name,
                 path: &run.path,
@@ -351,12 +353,15 @@ impl Scene {
                 asked: setup
                     .operations
                     .get(i)
-                    .map(|spec| camcraft_session::sense::asked(spec, run.spindle)),
+                    .map(|spec| camcraft_session::checks::sense::asked(spec, run.spindle)),
                 allowance: run.max_cut_step,
                 motion: timed.map(|(_, motion)| motion),
                 material,
                 fixtures: held.as_ref(),
-                bend_limit: camcraft_session::power::bend_limit_of(job, run.resolved.as_ref()),
+                bend_limit: camcraft_session::checks::power::bend_limit_of(
+                    job,
+                    run.resolved.as_ref(),
+                ),
                 dwell: dwell(run),
                 grain: grains.get(i).and_then(Option::as_ref),
                 eased: run.grain_eased,
@@ -705,7 +710,7 @@ impl Scene {
 
 /// How long `run` stands still at the bottom of each hole, in seconds: a
 /// drilling's pause, as its program pauses there
-/// ([`camcraft_session::chips::paused`] counts them all).
+/// ([`camcraft_session::checks::chips::paused`] counts them all).
 fn dwell(run: &OperationResult) -> f64 {
     match &run.detail {
         StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).unwrap_or(0.0),

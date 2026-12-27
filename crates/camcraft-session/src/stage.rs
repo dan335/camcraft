@@ -342,7 +342,7 @@ struct MachineRead<'a> {
 }
 
 /// The post the setup is written with on its machine, as the checks read it
-/// ([`crate::sense::resolution_of`]): one built in, by name; a profile file,
+/// ([`crate::checks::sense::resolution_of`]): one built in, by name; a profile file,
 /// which they do not read, as that alone; none where no NC program writes
 /// the setup on that machine.
 #[derive(Debug, Serialize)]
