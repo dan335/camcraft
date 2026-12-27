@@ -26,6 +26,7 @@ use crate::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name
 use crate::ui::field::choice;
 use crate::ui::theme;
 use crate::ui::widgets::{self, hint_text, section_label};
+use crate::view::roles;
 use crate::view::scene::Scene;
 use crate::view::shading::ColorBy;
 use crate::view::viewport::OutlineKind;
@@ -305,7 +306,7 @@ fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool)
     let by = view.view.color_by;
     shades(ui, by, scene);
     ui.add_space(theme::SPACE_2);
-    for (i, role) in theme::ROLES.iter().enumerate() {
+    for (i, role) in roles::ROLES.iter().enumerate() {
         let n = scene.role_counts.get(i).copied().unwrap_or(0);
         if n == 0 {
             continue;
@@ -314,9 +315,9 @@ fn toolpaths(ui: &mut egui::Ui, view: &mut SetupView, scene: &Scene, back: bool)
             bit(ui, &mut view.view.roles, i, "");
             // Coloured by a measure, a kind's colour is not drawn.
             if by == ColorBy::Kind {
-                swatch(ui, theme::egui_color(theme::role_srgb(*role)));
+                swatch(ui, theme::egui_color(roles::role_srgb(*role)));
             }
-            ui.label(theme::role_name(*role));
+            ui.label(roles::role_name(*role));
         });
     }
     if back && scene.ops.len() > 1 {

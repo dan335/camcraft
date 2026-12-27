@@ -696,11 +696,10 @@ mod tests {
     /// An adaptive operation's formulas, none faulting, as a job in
     /// millimetres with no variables has them.
     fn formulas() -> Formulas {
-        let doc = crate::document::Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
         let op = adaptive();
         crate::ui::formulas::of(
-            &doc,
-            &camcraft_core::job::ExpressionOf::Variable(String::new()),
+            &camcraft_core::job::Job::default(),
+            Vec::new(),
             &op,
             None,
             crate::ui::measure::Measure::Metric,

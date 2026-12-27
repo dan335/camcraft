@@ -310,9 +310,9 @@ pub(super) fn show(
         setup: setup.to_string(),
         index,
     };
-    let formulas = doc
-        .operation(setup, index)
-        .map(|op| crate::ui::formulas::of(doc, &of, op, doc.job.tool_for(op), m))?;
+    let formulas = doc.operation(setup, index).map(|op| {
+        crate::ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
+    })?;
     let form = |op: &Operation| {
         Form::of(op, &def)
             .started(&started)

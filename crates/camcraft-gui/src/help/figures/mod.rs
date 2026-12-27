@@ -14,8 +14,8 @@ mod tool;
 
 use eframe::egui;
 
+use crate::ui::plane::PlaneKind;
 use crate::ui::theme;
-use crate::view::viewport::PlaneKind;
 
 /// A sketch for a topic.
 #[derive(Debug, Clone, Copy, PartialEq)]

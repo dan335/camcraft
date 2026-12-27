@@ -9,7 +9,6 @@
 //! the system's graphite surfaces, hairline borders, sharp corners and amber
 //! selection without asking. The components built on top are in `widgets.rs`.
 
-use camcraft_core::path::toolpath::MoveRole;
 use std::sync::{PoisonError, RwLock};
 
 use eframe::egui;
@@ -661,59 +660,6 @@ pub fn font(style: &eframe::egui::Style, text: eframe::egui::TextStyle) -> efram
 /// The caption font, as the current style sets it.
 pub fn caption(style: &eframe::egui::Style) -> eframe::egui::FontId {
     font(style, eframe::egui::TextStyle::Name(CAPTION.into()))
-}
-
-/// Every role, in the order the controls list them.
-pub const ROLES: [MoveRole; 8] = [
-    MoveRole::Cut,
-    MoveRole::Rapid,
-    MoveRole::Plunge,
-    MoveRole::Retract,
-    MoveRole::Lead,
-    MoveRole::Ramp,
-    MoveRole::Transition,
-    MoveRole::Link,
-];
-
-/// A role's colour, as the design system gives it.
-pub fn role_srgb(role: MoveRole) -> [u8; 3] {
-    match role {
-        MoveRole::Cut => PATH_CUT,
-        MoveRole::Rapid => PATH_RAPID,
-        MoveRole::Plunge => PATH_PLUNGE,
-        // Leads, ramps and transitions share one colour.
-        MoveRole::Lead | MoveRole::Ramp | MoveRole::Transition => PATH_LEAD,
-        MoveRole::Retract => GRAY_7,
-        MoveRole::Link => GRAY_10,
-    }
-}
-
-/// A role's name, as a person would say it.
-pub fn role_name(role: MoveRole) -> &'static str {
-    match role {
-        MoveRole::Cut => "cut",
-        MoveRole::Rapid => "rapid",
-        MoveRole::Plunge => "plunge",
-        MoveRole::Retract => "retract",
-        MoveRole::Lead => "lead",
-        MoveRole::Ramp => "ramp",
-        MoveRole::Transition => "transition",
-        MoveRole::Link => "link",
-    }
-}
-
-/// The role's bit in a visibility mask, and its index in [`ROLES`].
-pub fn role_index(role: MoveRole) -> u32 {
-    match role {
-        MoveRole::Cut => 0,
-        MoveRole::Rapid => 1,
-        MoveRole::Plunge => 2,
-        MoveRole::Retract => 3,
-        MoveRole::Lead => 4,
-        MoveRole::Ramp => 5,
-        MoveRole::Transition => 6,
-        MoveRole::Link => 7,
-    }
 }
 
 /// An sRGB colour in linear light, for shading on the GPU.

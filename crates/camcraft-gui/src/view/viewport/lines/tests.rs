@@ -150,9 +150,9 @@ fn every_line_has_a_kind_and_a_colour_of_its_own() {
     kinds.sort_unstable();
     kinds.dedup();
     assert_eq!(kinds.len(), all.len(), "a kind each");
-    for (i, role) in theme::ROLES.iter().enumerate() {
-        assert_eq!(theme::role_index(*role) as usize, i);
-        assert_eq!(colors[i], linear_rgba(theme::role_srgb(*role), 1.0));
+    for (i, role) in roles::ROLES.iter().enumerate() {
+        assert_eq!(roles::role_index(*role) as usize, i);
+        assert_eq!(colors[i], linear_rgba(roles::role_srgb(*role), 1.0));
     }
 }
 

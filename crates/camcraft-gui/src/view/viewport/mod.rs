@@ -19,7 +19,7 @@
 //! avoids, tinted so the same way; its edges as wide lines; its points as
 //! marks painted over the picture. What the view hits is not decided here: the view
 //! reports where the pointer is and whether it clicked, as a ray, and
-//! [`crate::picking::ray`] answers.
+//! the picker answers.
 
 mod content;
 mod gpu;
@@ -40,8 +40,8 @@ use crate::view::viewcube::{self, Action};
 use gpu::Gpu;
 
 pub use content::{
-    Content, FaceTint, Highlight, Marker, NO_MODEL, Outline, OutlineKind, Plane, PlaneKind,
-    PointerEvent, StockChange, StockRef, StockShow, View,
+    Content, FaceTint, Highlight, Marker, NO_MODEL, Outline, OutlineKind, Plane, PointerEvent,
+    StockChange, StockRef, StockShow, View,
 };
 
 /// Toolpath width, in points.

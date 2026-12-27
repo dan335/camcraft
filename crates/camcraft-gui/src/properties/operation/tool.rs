@@ -111,10 +111,9 @@ pub(super) fn tool(
         setup: setup.to_string(),
         index,
     };
-    let Some(formulas) = doc
-        .operation(setup, index)
-        .map(|op| crate::ui::formulas::of(doc, &of, op, doc.job.tool_for(op), m))
-    else {
+    let Some(formulas) = doc.operation(setup, index).map(|op| {
+        crate::ui::formulas::of(&doc.job, doc.faults_of(&of), op, doc.job.tool_for(op), m)
+    }) else {
         return;
     };
     if let Some(op) = doc.operation_mut(setup, index) {

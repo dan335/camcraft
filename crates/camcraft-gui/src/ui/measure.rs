@@ -7,13 +7,12 @@
 
 use camcraft_core::job::entries::{Entry, Range};
 use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Leave, StockToLeave};
+use camcraft_core::job::{Leave, LengthUnit, StockToLeave};
+use camcraft_core::say::thousands;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 use crate::ui::field;
-
-use camcraft_geom::MM_PER_INCH;
 
 /// How lengths are shown.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,19 +29,19 @@ impl Measure {
     pub const ALL: [Self; 2] = [Self::Metric, Self::Imperial];
 
     /// What shows lengths in `unit`: a job's.
-    pub fn of(unit: camcraft_core::job::LengthUnit) -> Self {
+    pub fn of(unit: LengthUnit) -> Self {
         match unit {
-            camcraft_core::job::LengthUnit::Mm => Self::Metric,
-            camcraft_core::job::LengthUnit::Inch => Self::Imperial,
+            LengthUnit::Mm => Self::Metric,
+            LengthUnit::Inch => Self::Imperial,
         }
     }
 
     /// The length unit it shows: what a new job's formulas read a bare number
     /// in.
-    pub fn length_unit(self) -> camcraft_core::job::LengthUnit {
+    pub fn length_unit(self) -> LengthUnit {
         match self {
-            Self::Metric => camcraft_core::job::LengthUnit::Mm,
-            Self::Imperial => camcraft_core::job::LengthUnit::Inch,
+            Self::Metric => LengthUnit::Mm,
+            Self::Imperial => LengthUnit::Inch,
         }
     }
 
@@ -72,10 +71,7 @@ impl Measure {
 
     /// Millimetres per shown unit.
     fn scale(self) -> f64 {
-        match self {
-            Self::Metric => 1.0,
-            Self::Imperial => MM_PER_INCH,
-        }
+        self.length_unit().millimetres()
     }
 
     /// `mm` in the shown unit.
@@ -159,7 +155,7 @@ impl Measure {
                 // A feed: whole, positive and far inside a u64.
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let whole = mm_per_min.max(0.0).round() as u64;
-                camcraft_session::checks::thousands(whole)
+                thousands(whole)
             }
             Self::Imperial => format!("{:.1}", self.show(mm_per_min)),
         }
@@ -170,7 +166,7 @@ impl Measure {
     pub fn removal(self, mm3_per_min: f64) -> String {
         match self {
             Self::Metric => format!("{:.1} cm³/min", mm3_per_min / 1000.0),
-            Self::Imperial => format!("{:.2} in³/min", mm3_per_min / MM_PER_INCH.powi(3)),
+            Self::Imperial => format!("{:.2} in³/min", mm3_per_min / self.scale().powi(3)),
         }
     }
 
@@ -178,7 +174,7 @@ impl Measure {
     pub fn area(self, mm2: f64) -> String {
         match self {
             Self::Metric => format!("{mm2:.1} mm²"),
-            Self::Imperial => format!("{:.3} in²", mm2 / MM_PER_INCH.powi(2)),
+            Self::Imperial => format!("{:.3} in²", mm2 / self.scale().powi(2)),
         }
     }
 
@@ -437,7 +433,7 @@ mod field_tests {
         let seen = type_into(&mut h, ".07");
         assert_eq!(seen, [2.54, 2.54, 2.54], "nothing taken while typing");
         assert!(
-            (*h.state() - 0.07 * MM_PER_INCH).abs() < 1e-9,
+            (*h.state() - 0.07 * LengthUnit::Inch.millimetres()).abs() < 1e-9,
             "{}",
             h.state()
         );
@@ -465,9 +461,8 @@ mod field_tests {
     /// clamp the value, which the form then read as typed over the formula.
     #[test]
     fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
-        use crate::document::Document;
         use crate::ui::form::Form;
-        use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, StrategySpec};
+        use camcraft_core::job::{Job, Operation, StrategySpec};
         let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
         let mut op = def.clone();
         op.passes.stepover = 150.0;
@@ -476,8 +471,8 @@ mod field_tests {
         let mut h = Harness::new_ui_state(
             move |ui, op: &mut Operation| {
                 let formulas = crate::ui::formulas::of(
-                    &Document::untitled(1, LengthUnit::Mm),
-                    &ExpressionOf::Variable(String::new()),
+                    &Job::default(),
+                    Vec::new(),
                     &*op,
                     None,
                     Measure::Metric,

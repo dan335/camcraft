@@ -118,10 +118,10 @@ impl Shared {
         &self.places
     }
 
-    /// The themes folder, where it is the shared folder's: for
-    /// [`crate::ui::themes::keep_in`].
+    /// The themes folder now, the shared folder's or this computer's own:
+    /// for [`crate::ui::themes::keep_in`].
     pub fn themes(&self) -> Option<PathBuf> {
-        self.reach.reached().and(self.places.themes.clone())
+        self.places.themes.clone()
     }
 
     /// What Settings says under the folder: where it is, or that there is

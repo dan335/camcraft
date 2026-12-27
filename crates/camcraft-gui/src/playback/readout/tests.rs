@@ -100,7 +100,7 @@ fn a_cut_says_what_the_tool_does() {
         fraction: 0.5,
     };
     let f = figures(&scene, at, Measure::Metric).unwrap();
-    assert_eq!(f.kind, ("Cut".into(), theme::role_srgb(MoveRole::Cut)));
+    assert_eq!(f.kind, ("Cut".into(), roles::role_srgb(MoveRole::Cut)));
     assert_eq!(f.speed, "2,690 of 5,842 mm/min");
     let ChipFigure::Chip {
         text,

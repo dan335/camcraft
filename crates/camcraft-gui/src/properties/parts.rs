@@ -294,7 +294,7 @@ pub(super) fn model(
         .job
         .models
         .get(i)
-        .map(|def| crate::ui::formulas::of(doc, &of, def, None, m));
+        .map(|def| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), def, None, m));
     if let (Some(def), Some(formulas)) = (doc.job.models.get_mut(i), formulas) {
         // Its own as it is, a box's size having no default to differ from,
         // but read as drawn: its rotation, scale and origin differ from that.
@@ -934,7 +934,7 @@ pub(super) fn part(
         .job
         .layout(layout)
         .and_then(|l| l.parts.get(i))
-        .map(|p| crate::ui::formulas::of(doc, &of, p, None, m));
+        .map(|p| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), p, None, m));
     let sheet_turns = doc
         .job
         .layout(layout)

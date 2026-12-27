@@ -1,7 +1,7 @@
 //! An operation's Heights tab. Each is an offset from what is chosen beside it.
 
 use crate::help::Figure;
-use crate::view::viewport::PlaneKind;
+use crate::ui::plane::PlaneKind;
 
 topics! {
     CLEARANCE: "Clearance",

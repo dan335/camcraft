@@ -29,6 +29,7 @@ use crate::playback::{finding_segment, playing_back, thousands};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets;
+use crate::view::roles;
 use crate::view::scene::{Contact, OpSpan, Playhead, Scene, Segment, clock};
 use crate::view::shading::ColorBy;
 
@@ -165,7 +166,7 @@ pub fn figures(scene: &Scene, at: Playhead, m: Measure) -> Option<Figures> {
             m.number(at_tool.z, 2),
             m.unit()
         ),
-        kind: (capital(theme::role_name(s.role)), theme::role_srgb(s.role)),
+        kind: (capital(roles::role_name(s.role)), roles::role_srgb(s.role)),
         speed,
         chip: chip(s, op, m),
         power: Law::of(scene.material).map(|_| power(s, op, m)),

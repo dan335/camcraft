@@ -4,6 +4,7 @@
 pub mod camera;
 pub mod fixtures;
 pub mod part_ao;
+pub mod roles;
 pub mod scene;
 pub mod shading;
 pub mod viewcube;

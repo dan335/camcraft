@@ -18,7 +18,6 @@ use super::{ModelKey, SlotOf, next_key};
 use crate::playback::transport::{Mark, marks};
 use crate::stock::live::LiveStock;
 use crate::stock::stock_view::ColorMode;
-use crate::ui::theme;
 use crate::view::camera::Camera;
 use crate::view::scene::{Playhead, Scene};
 use crate::view::viewport::{Highlight, Outline, View};
@@ -715,7 +714,7 @@ pub(super) fn keep_first(scene: &mut Scene, kept: usize) {
     for s in &scene.segments {
         if let Some(c) = scene
             .role_counts
-            .get_mut(theme::role_index(s.role) as usize)
+            .get_mut(crate::view::roles::role_index(s.role) as usize)
         {
             *c += 1;
         }

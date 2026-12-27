@@ -9,7 +9,7 @@ use eframe::egui;
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::stock::stock_view::{ColorMode, StockImage};
-use crate::ui::theme;
+use crate::ui::plane::PlaneKind;
 use crate::view::camera::Projector;
 use crate::view::scene::Scene;
 use crate::view::shading::ColorBy;
@@ -63,51 +63,6 @@ pub enum OutlineKind {
     Preview,
     /// The edge of one of an operation's height planes.
     Plane(PlaneKind),
-}
-
-/// Which of an operation's heights a plane shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PlaneKind {
-    /// Where it arrives and leaves.
-    Clearance,
-    /// Where it goes up to between cuts, at most, or at least with a full
-    /// retraction.
-    Retract,
-    /// Where cutting starts.
-    Top,
-    /// How deep it cuts.
-    Bottom,
-}
-
-impl PlaneKind {
-    /// All of them, in the order their colours are kept.
-    pub(super) const ALL: [PlaneKind; 4] = [
-        PlaneKind::Clearance,
-        PlaneKind::Retract,
-        PlaneKind::Top,
-        PlaneKind::Bottom,
-    ];
-
-    /// Its colour, from the toolpath palette: rapids fly at the clearance, leads
-    /// come in at the top, and cuts reach the bottom.
-    pub const fn color(self) -> [u8; 3] {
-        match self {
-            PlaneKind::Clearance => theme::PATH_RAPID,
-            // Rapids stop coming down here, and feeds start.
-            PlaneKind::Retract => theme::PATH_PLUNGE,
-            PlaneKind::Top => theme::PATH_LEAD,
-            PlaneKind::Bottom => theme::PATH_CUT,
-        }
-    }
-
-    pub(super) fn index(self) -> usize {
-        match self {
-            PlaneKind::Clearance => 0,
-            PlaneKind::Retract => 1,
-            PlaneKind::Top => 2,
-            PlaneKind::Bottom => 3,
-        }
-    }
 }
 
 /// A level plane across the stock, in the setup's frame, showing one of an
@@ -164,7 +119,7 @@ pub struct View {
     pub fixtures: bool,
     /// Draw the layout's tabs.
     pub tabs: bool,
-    /// Bit per role, in [`theme::ROLES`] order.
+    /// Bit per role, in [`crate::view::roles::ROLES`] order.
     pub roles: u32,
     /// Bit per operation, from zero. Operations past 32 are always shown.
     pub ops: u32,

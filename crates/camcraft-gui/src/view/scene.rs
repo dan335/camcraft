@@ -36,8 +36,7 @@ use camcraft_geom::mesh::Aabb;
 use glam::{DVec3, Vec3};
 use rayon::prelude::*;
 
-use crate::tools::drawing::tip_profile;
-use crate::ui::theme;
+use crate::ui::tool_profile::tip_profile;
 use crate::view::shading::{self, ShadeCounts};
 
 pub use cut::{Chipped, Contact, Cut, OpChips, OpPower, Powered};
@@ -235,7 +234,7 @@ pub struct Scene {
     pub segments: Vec<Segment>,
     /// Each operation's range of `segments`.
     pub ops: Vec<OpSpan>,
-    /// Segments per role, indexed as [`theme::ROLES`].
+    /// Segments per role, indexed as [`crate::view::roles::ROLES`].
     pub role_counts: [usize; 8],
     /// Continuous cutting descents steeper than [`PLUNGE_RATIO`] and deeper than
     /// their operation's `max_cut_step`, each at its last move: deepest first, the
@@ -458,7 +457,7 @@ impl Scene {
                 ends_at: clock,
                 ..segment
             });
-            let r = theme::role_index(to.role) as usize;
+            let r = crate::view::roles::role_index(to.role) as usize;
             if let Some(c) = self.role_counts.get_mut(r) {
                 *c += 1;
             }

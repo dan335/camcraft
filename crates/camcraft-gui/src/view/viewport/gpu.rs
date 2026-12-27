@@ -9,7 +9,6 @@ use eframe::wgpu;
 use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
-use super::content::PlaneKind;
 use super::lines::{
     self, HIDDEN_LINE, KINDS, SHADE_SLOTS, kind_colors, kinds_shown, lines_shown, only_op,
     shade_colors,
@@ -17,6 +16,7 @@ use super::lines::{
 use super::stock_gpu::{self, StockGpu};
 use super::upload::{HighlightGpu, Uploaded, Vertex};
 use super::{FrameInput, v3};
+use crate::ui::plane::PlaneKind;
 use crate::ui::theme;
 use crate::view::part_ao::PartAo;
 
