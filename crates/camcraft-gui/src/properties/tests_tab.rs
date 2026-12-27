@@ -7,7 +7,7 @@
 //! Each walk is printed (`--nocapture`), the node with the keyboard after
 //! each press, to read where it goes.
 
-use camcraft_core::job::{FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec};
+use camcraft_job::{FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
@@ -16,7 +16,7 @@ use crate::ui::measure::Measure;
 
 /// No tools nor machines of the person's nor System ones.
 fn no_machines() -> Libraries<'static> {
-    static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
+    static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
         std::collections::BTreeMap::new();
     Libraries {
         tools: None,
@@ -255,11 +255,11 @@ fn tab_goes_through_the_tool_editors_inputs() {
             diameter: 6.35,
             flutes: Some(2),
             rpm: 18_000,
-            presets: vec![camcraft_core::job::Preset {
+            presets: vec![camcraft_job::Preset {
                 name: "Roughing".into(),
                 feed: Some(1000.0),
                 plunge_feed: Some(300.0),
-                ..camcraft_core::job::Preset::default()
+                ..camcraft_job::Preset::default()
             }],
             ..ToolSpec::default()
         };
@@ -368,7 +368,7 @@ fn tab_goes_through_a_setups_places() {
 #[test]
 fn tab_goes_through_a_layouts_panel() {
     let (mut doc, _) = job();
-    doc.job.models.push(camcraft_core::job::ModelDef {
+    doc.job.models.push(camcraft_job::ModelDef {
         name: "q".into(),
         ..doc.job.models[0].clone()
     });
@@ -376,7 +376,7 @@ fn tab_goes_through_a_layouts_panel() {
     let other = doc.add_layout();
     doc.job.setups[0]
         .places
-        .push(camcraft_core::job::LayoutPlace::of(other));
+        .push(camcraft_job::LayoutPlace::of(other));
     let layout = doc.job.layouts[0].name.clone();
     doc.select(Selection::Layout(layout));
     doc.checkpoint();

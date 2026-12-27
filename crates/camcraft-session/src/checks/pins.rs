@@ -4,10 +4,10 @@
 //!
 //! [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
 
-use camcraft_core::job::{Job, TurnAbout};
-use camcraft_core::say::Lengths;
 use camcraft_core::setup::Prepared;
 use camcraft_core::setup::pins::{PIN_WALL, Pinning};
+use camcraft_job::say::Lengths;
+use camcraft_job::{Job, TurnAbout};
 use glam::DVec2;
 
 use crate::checks::{Finding, Level, finding};

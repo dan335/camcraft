@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_core::job::{FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec};
+use camcraft_job::{FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec};
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;

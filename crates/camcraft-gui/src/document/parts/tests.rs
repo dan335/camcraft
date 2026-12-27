@@ -255,7 +255,7 @@ fn a_turn_is_one_step_after_what_was_taken_before() {
     doc.undo();
     assert_eq!(
         doc.job.tolerance,
-        Document::untitled(1, camcraft_core::job::LengthUnit::Mm)
+        Document::untitled(1, camcraft_job::LengthUnit::Mm)
             .job
             .tolerance
     );
@@ -306,7 +306,7 @@ fn a_flat_face_of_a_step_part_turns_up_and_a_round_one_does_not() {
 /// again changes nothing.
 #[test]
 fn a_models_face_turns_it_and_a_corner_picked_is_its_origin() {
-    use camcraft_core::job::{OwnOrigin, PointRef, Snap};
+    use camcraft_job::{OwnOrigin, PointRef, Snap};
     let (mut doc, _) = with_plate();
     let model = doc.models["p"].model().unwrap().clone();
     let topology = model.body.topology();

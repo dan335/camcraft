@@ -11,7 +11,6 @@ use camcraft_core::control::Watch;
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::dropcutter::DropCutter;
 use camcraft_core::cutter::surfaces::PartSurfaces;
-use camcraft_core::job::tool_shape::{Ball, Flat, ToolProfile};
 use camcraft_core::path::linker::{ClearancePlane, LinkParams, NoPart, Unchanging, link};
 use camcraft_core::path::rate::FeedNumbers;
 use camcraft_core::path::simadapt::sim_moves;
@@ -20,6 +19,7 @@ use camcraft_core::strategy::lay::LayParams;
 use camcraft_core::strategy::parallel::{ParallelParams, parallel_finish};
 use camcraft_core::strategy::scallop::{ScallopParams, scallop_finish};
 use camcraft_geom::synthetic;
+use camcraft_job::tool_shape::{Ball, Flat, ToolProfile};
 use camcraft_sim::stock::{MoveClass, PartSurface, SimMove, Stock};
 use glam::{dvec2, dvec3};
 
@@ -366,10 +366,10 @@ fn machines_clean(
 /// dome: a pattern dropped onto the part never cuts into it.
 #[test]
 fn patterns_on_a_dome_match_the_part() {
-    use camcraft_core::job::RadialDirection;
     use camcraft_core::strategy::morph::{MorphParams, morphed_spiral};
     use camcraft_core::strategy::patterns::{Centred, radial, spiral};
     use camcraft_core::strategy::projected::{ProjectParams, project};
+    use camcraft_job::RadialDirection;
 
     let sphere_r = 12.0;
     let mesh = synthetic::uv_sphere(sphere_r, 160, 220);

@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 
 use camcraft_core::arrange::{Laid, Outcome, arrange};
-use camcraft_core::job::{Arranged, StockSpec, StrategySpec, ToolSpec, Transform};
 use camcraft_geom::topology::Body;
+use camcraft_job::{Arranged, StockSpec, StrategySpec, ToolSpec, Transform};
 
 use super::*;
 
@@ -244,8 +244,8 @@ fn a_part_put_on_a_sheet_has_no_position() {
 /// boundary, and tinted avoided on every copy.
 #[test]
 fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
-    use camcraft_core::job::FeatureRef;
     use camcraft_core::setup::features::find_face;
+    use camcraft_job::FeatureRef;
 
     use crate::picking::ray::PickScene;
     use crate::picking::shown::shown;
@@ -332,7 +332,7 @@ fn a_pick_on_any_real_copy_is_one_pick_drawn_on_every_copy() {
     // The same face avoided in a group: picked into, it is drawn on every
     // copy in place of the boundary's picks, and the part is tinted, that
     // face avoided on every copy and every other machined.
-    use camcraft_core::job::{SurfaceAction, SurfaceGroup};
+    use camcraft_job::{SurfaceAction, SurfaceGroup};
     let avoid = SurfaceGroup {
         action: SurfaceAction::Avoid,
         radial: 0.0,

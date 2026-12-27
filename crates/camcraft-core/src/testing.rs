@@ -3,11 +3,11 @@
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_job::StrategySpec;
+use camcraft_job::tool_shape::{Ball, Flat};
 use glam::{DVec3, dvec2, dvec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::job::StrategySpec;
-use crate::job::tool_shape::{Ball, Flat};
 use crate::path::toolpath::{Facts, Hand, Lay, MoveRole, PassRef, Toolpath};
 
 /// Drilling pecking by `peck`, the rest as a job file that gives none has
@@ -156,19 +156,19 @@ heights = { clearance = { ref = "stock-top", offset = 6.0 } }
 "#;
 
 /// The job `text` says, read as a job file is: one of an older format taken
-/// through the migration's steps ([`crate::job::migrate`]), so a test whose
+/// through the migration's steps ([`camcraft_job::migrate`]), so a test whose
 /// subject is not the format keeps the text it was written in. What is
 /// wrong, as text.
-pub(crate) fn try_read(text: &str) -> Result<crate::job::Job, String> {
+pub(crate) fn try_read(text: &str) -> Result<camcraft_job::Job, String> {
     let mut file: toml::Table = toml::from_str(text).map_err(|e| e.to_string())?;
-    crate::job::migrate::migrate(&mut file, &mut Vec::new()).map_err(|e| e.to_string())?;
+    camcraft_job::migrate::migrate(&mut file, &mut Vec::new()).map_err(|e| e.to_string())?;
     let text = toml::to_string(&file).map_err(|e| e.to_string())?;
     toml::from_str(&text).map_err(|e| e.to_string())
 }
 
 /// [`try_read`], of a job that reads.
 #[allow(clippy::unwrap_used)]
-pub(crate) fn read(text: &str) -> crate::job::Job {
+pub(crate) fn read(text: &str) -> camcraft_job::Job {
     try_read(text).unwrap()
 }
 

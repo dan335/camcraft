@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
-use camcraft_core::job::chip_window::State;
-use camcraft_core::job::{NumberFrom, ToolKind};
 use camcraft_core::load::sense::KINDS;
 use camcraft_core::run::Made;
+use camcraft_job::chip_window::State;
+use camcraft_job::{NumberFrom, ToolKind};
 use glam::DVec3;
 use serde::Serialize;
 

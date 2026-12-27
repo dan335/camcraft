@@ -1,7 +1,7 @@
 //! The variables' edits: added, set, renamed with what reads them, deleted
 //! asking first, and each undone and redone under its own name.
 
-use camcraft_core::job::{FixedBox, Place, StockSpec, StrategySpec, ToolSpec};
+use camcraft_job::{FixedBox, Place, StockSpec, StrategySpec, ToolSpec};
 
 use super::*;
 use crate::document::OpStatus;

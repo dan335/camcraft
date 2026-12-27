@@ -4,8 +4,8 @@
 use super::*;
 use crate::cutter::allowance::{Allowance, Grown};
 use crate::cutter::dropcutter::as_it_was::ball_as_it_was;
-use crate::job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat};
 use camcraft_geom::mesh::TriMesh;
+use camcraft_job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat};
 use rayon::prelude::*;
 
 /// [`entry_with`] as it was: every triangle dropped onto at the move's start,

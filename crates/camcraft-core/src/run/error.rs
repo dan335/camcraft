@@ -1,11 +1,11 @@
 //! Why a setup could not be run.
 
 use camcraft_geom::contour::RegionError;
+use camcraft_job::JobError;
+use camcraft_job::tool_shape::ToolError;
 use camcraft_sim::stock::StockError;
 
 use crate::cutter::allowance::AllowanceError;
-use crate::job::JobError;
-use crate::job::tool_shape::ToolError;
 use crate::path::drilling::{DrillError, HoleError};
 use crate::path::linker::LinkError;
 use crate::path::toolpath::ToolpathError;
@@ -29,7 +29,7 @@ pub enum RunError {
     #[error(transparent)]
     Job(#[from] JobError),
     /// A setup that starts from what another left
-    /// ([`Setup::starts_from`](crate::job::Setup::starts_from)) was given
+    /// ([`Setup::starts_from`](camcraft_job::Setup::starts_from)) was given
     /// nothing to start from: run from fresh blocks, it would be planned and
     /// checked against material the other already took away.
     #[error("setup '{setup}' starts from what '{from}' left, and was given none")]

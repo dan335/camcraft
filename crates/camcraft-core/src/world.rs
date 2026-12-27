@@ -31,11 +31,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use camcraft_job::tool_shape::ToolError;
+use camcraft_job::{Job, SurfaceAction, Surfaces};
+
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::{Group, Groups, PartSurfaces, Seat};
-use crate::job::tool_shape::ToolError;
-use crate::job::{Job, SurfaceAction, Surfaces};
 use crate::keep::{Keep, Key, Writer};
 use crate::reach::{LevelReach, ReachError, RestOfTool};
 use crate::run::{RunError, in_op};

@@ -19,9 +19,9 @@
 
 use std::borrow::Cow;
 
-use camcraft_core::job::stand::{Stand, WHERE_IT_IS};
-use camcraft_core::job::{Job, Layout, LayoutPart, LayoutPlace, Origin, Setup, StockDef};
 use camcraft_core::setup::Bodies;
+use camcraft_job::stand::{Stand, WHERE_IT_IS};
+use camcraft_job::{Job, Layout, LayoutPart, LayoutPlace, Origin, Setup, StockDef};
 
 use super::{Document, Ready, Selection, SetupState, SetupView};
 

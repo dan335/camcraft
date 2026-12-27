@@ -1,6 +1,6 @@
 use super::*;
 use crate::library::machines::MachineLibrary;
-use camcraft_core::job::Machine;
+use camcraft_job::Machine;
 
 /// A folder of the test's own, empty: a run before this one may have had the
 /// same process id, and left its own behind.

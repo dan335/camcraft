@@ -5,10 +5,10 @@
 //! field. A value is converted when shown, and written back only when the person
 //! changes it, so looking at a job in inches never rounds what is in it.
 
-use camcraft_core::job::entries::{Entry, Range};
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Leave, LengthUnit, StockToLeave};
-use camcraft_core::say::thousands;
+use camcraft_job::entries::{Entry, Range};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::say::thousands;
+use camcraft_job::{Leave, LengthUnit, StockToLeave};
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
@@ -365,7 +365,7 @@ mod field_tests {
     #[test]
     fn a_changed_field_resets_to_its_default() {
         use crate::ui::form::Form;
-        use camcraft_core::job::{Operation, StrategySpec};
+        use camcraft_job::{Operation, StrategySpec};
         let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
         let mut op = def.clone();
         op.passes.stepover = def.passes.stepover + 2.25;
@@ -462,7 +462,7 @@ mod field_tests {
     #[test]
     fn drawing_a_formulas_value_out_of_range_keeps_the_formula() {
         use crate::ui::form::Form;
-        use camcraft_core::job::{Job, Operation, StrategySpec};
+        use camcraft_job::{Job, Operation, StrategySpec};
         let def = Operation::new("rough", StrategySpec::named("adaptive").unwrap());
         let mut op = def.clone();
         op.passes.stepover = 150.0;

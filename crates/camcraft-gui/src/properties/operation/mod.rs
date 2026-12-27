@@ -13,9 +13,9 @@ mod tool;
 
 pub use heights::HeightPlanes;
 
-use camcraft_core::job::entries;
-use camcraft_core::job::metal::Metal;
-use camcraft_core::job::{
+use camcraft_job::entries;
+use camcraft_job::metal::Metal;
+use camcraft_job::{
     Finishing, Leads, LengthUnit, Operation, Resolved, StockToLeave, StrategySpec, ToolKind,
     ToolSpec, named, starting,
 };
@@ -159,7 +159,7 @@ fn started(op: &Operation, def: &Operation, unit: LengthUnit) -> Operation {
 
 /// What a new operation starts with in `metal`, as its panel says it, in
 /// `m`: the defaults its settings show as changed from, and go back to, are
-/// these ([`Operation::fit_metal`](camcraft_core::job::Operation::fit_metal)).
+/// these ([`Operation::fit_metal`](camcraft_job::Operation::fit_metal)).
 fn metal_defaults(metal: &Metal, rough_conventional: bool, drilling: bool, m: Measure) -> String {
     if drilling {
         return format!(
@@ -229,7 +229,7 @@ pub(super) fn show(
     // In a metal, what its settings go back to is the metal's.
     let made_for = doc.made_for(setup);
     // What stands in for a preset where the tool has none: the metal's.
-    let stand_in = camcraft_core::job::StandIn::of(made_for.metal);
+    let stand_in = camcraft_job::StandIn::of(made_for.metal);
     if let Some(metal) = made_for.metal {
         let drilling = matches!(op.strategy, StrategySpec::Drill { .. });
         widgets::hint(
@@ -306,7 +306,7 @@ pub(super) fn show(
         .map(|op| started(op, &def, m.length_unit()))?;
     // Each tab's form: its settings against those, and a formula able to be
     // kept in each number.
-    let of = camcraft_core::job::ExpressionOf::Operation {
+    let of = camcraft_job::ExpressionOf::Operation {
         setup: setup.to_string(),
         index,
     };

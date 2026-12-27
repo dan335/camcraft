@@ -171,12 +171,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use camcraft_core::arrange::{Arrangement, Outlines};
 use camcraft_core::control::Control;
-use camcraft_core::job::{
+use camcraft_core::setup::Bodies;
+use camcraft_geom::bvh::MeshBvh;
+use camcraft_job::{
     ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, ModelDef, Shape, StockDef,
     StockSpec, Transform,
 };
-use camcraft_core::setup::Bodies;
-use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::files::fs::{job_dir, named, relative_path, resolve};
 use camcraft_session::{Model, SessionError, write_job};
 
@@ -265,8 +265,8 @@ fn own_key(def: &ModelDef) -> [u64; 8] {
 /// A model's origin as bits: none as its file has it; 1 then where along X,
 /// Y and Z for a point of its box; 2 then the point's coordinates for a
 /// point picked on it.
-fn origin_key(origin: Option<camcraft_core::job::OwnOrigin>) -> [u64; 4] {
-    use camcraft_core::job::{Along, OwnOrigin};
+fn origin_key(origin: Option<camcraft_job::OwnOrigin>) -> [u64; 4] {
+    use camcraft_job::{Along, OwnOrigin};
     let along = |a: Along| match a {
         Along::Min => 0,
         Along::Center => 1,
@@ -630,11 +630,11 @@ impl Document {
     /// added, and one setup holding it, its formulas' bare numbers in `unit`,
     /// the one the app shows; and one NC program writing the setup, on the
     /// job's one machine, [`NEW_MACHINE`], which says nothing but that it
-    /// posts with [`DEFAULT_POST`](camcraft_core::job::DEFAULT_POST).
+    /// posts with [`DEFAULT_POST`](camcraft_job::DEFAULT_POST).
     pub fn untitled(id: DocId, unit: LengthUnit) -> Self {
         let mut job = Job {
             unit,
-            tolerance: camcraft_core::job::starting::TOLERANCE.of(unit),
+            tolerance: camcraft_job::starting::TOLERANCE.of(unit),
             ..Job::default()
         };
         job.layouts.push(new_layout("Layout 1", "Stock 1", unit));
@@ -644,11 +644,11 @@ impl Document {
         // One NC program, named after its machine's post, writing it beside
         // the job, on a machine that says nothing but its post.
         job.machines
-            .insert(NEW_MACHINE.into(), camcraft_core::job::Machine::default());
-        job.outputs.push(camcraft_core::job::NcProgram {
-            files: camcraft_core::job::Files::PerSetup,
-            setups: vec![camcraft_core::job::OutputSetup::new("Setup 1")],
-            ..camcraft_core::job::NcProgram::new(camcraft_core::job::DEFAULT_POST, NEW_MACHINE)
+            .insert(NEW_MACHINE.into(), camcraft_job::Machine::default());
+        job.outputs.push(camcraft_job::NcProgram {
+            files: camcraft_job::Files::PerSetup,
+            setups: vec![camcraft_job::OutputSetup::new("Setup 1")],
+            ..camcraft_job::NcProgram::new(camcraft_job::DEFAULT_POST, NEW_MACHINE)
         });
         let mut doc = Self::opened(id, None, job);
         // A new job's first step is a model: Models selected, its panel

@@ -28,14 +28,14 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::stand::Stand;
-use camcraft_core::job::{Along, PointRef, Snap};
 use camcraft_core::setup::features::{snap_point, unplaced};
 use camcraft_core::setup::frame::Frame;
 use camcraft_core::setup::{Placed, Prepared};
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;
+use camcraft_job::stand::Stand;
+use camcraft_job::{Along, PointRef, Snap};
 use camcraft_session::Model;
 use eframe::egui::Pos2;
 use glam::DVec3;

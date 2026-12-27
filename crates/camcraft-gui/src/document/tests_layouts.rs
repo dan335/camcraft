@@ -4,7 +4,7 @@
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
-use camcraft_core::job::starting;
+use camcraft_job::starting;
 
 /// The gap a place added stands at, in a job in millimetres.
 const PLACE_GAP: f64 = starting::GAP.mm;
@@ -85,7 +85,7 @@ fn places_are_added_copied_and_removed() {
 /// not that something is to be put right.
 #[test]
 fn a_new_job_opens_on_models() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(
         doc.selection,
         Selection::Models,
@@ -448,7 +448,7 @@ fn a_model_is_laid_twice_in_one_layout() {
 fn a_model_repeated_in_a_row() {
     let (mut doc, _) = plate();
     load_all(&mut doc);
-    doc.job.layouts[0].parts[0].repeat = camcraft_core::job::Repeat {
+    doc.job.layouts[0].parts[0].repeat = camcraft_job::Repeat {
         across: 3,
         down: 1,
         gap: 5.0,
@@ -475,7 +475,7 @@ fn a_model_repeated_in_a_row() {
     let p = &mut doc.job.layouts[0].parts[0];
     p.expressions.insert("repeat.gap".into(), "2 * 3".into());
     crate::document::put_on_sheet(p, "Stock 1");
-    assert_eq!(p.repeat, camcraft_core::job::Repeat::default());
+    assert_eq!(p.repeat, camcraft_job::Repeat::default());
     assert!(p.expressions.is_empty());
 }
 
@@ -488,7 +488,7 @@ fn a_model_repeated_in_a_row() {
 fn a_layouts_tabs_are_drawn_once_its_parts_shadow_is_cast() {
     let (mut doc, setup) = plate();
     load_all(&mut doc);
-    let tabs = camcraft_core::job::Tabs::starting(doc.job.unit);
+    let tabs = camcraft_job::Tabs::starting(doc.job.unit);
     doc.job.layouts[0].tabs = Some(tabs);
     let tab_lines = |ready: &crate::document::Ready| -> Vec<Outline> {
         ready

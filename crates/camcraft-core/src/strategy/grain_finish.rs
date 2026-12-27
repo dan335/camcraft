@@ -43,11 +43,11 @@
 //! [decision 0067]: ../../../../docs/decisions/0067-grain-finish.md
 
 use camcraft_geom::contour::Region;
+use camcraft_job::tool_shape::ToolProfile;
 use glam::DVec2;
 
 use crate::control::Watch;
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
 use crate::path::rate::RatedPath;
 use crate::strategy::lay::{LayParams, LayReport};
 use crate::strategy::parallel::{ParallelParams, parallel_strips};
@@ -86,7 +86,7 @@ impl Default for GrainFinishParams {
             stepover: spiral.stepover,
             tolerance: spiral.tolerance,
             max_cut_step: spiral.max_cut_step,
-            split: crate::job::GRAIN_SPLIT.to_radians(),
+            split: camcraft_job::GRAIN_SPLIT.to_radians(),
             grain: DVec2::X,
             anticlockwise: spiral.anticlockwise,
             bottom: spiral.bottom,
@@ -122,13 +122,13 @@ pub enum Refused {
 
 impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.said(crate::say::Lengths::MM))
+        f.write_str(&self.said(camcraft_job::say::Lengths::MM))
     }
 }
 
 impl Refused {
     /// Why, as a person reads it, its places said in `u`.
-    pub fn said(&self, u: crate::say::Lengths) -> String {
+    pub fn said(&self, u: camcraft_job::say::Lengths) -> String {
         match self {
             Refused::NoGrain => {
                 "Grain finish cuts along the grain, and the stock does not say which way its \

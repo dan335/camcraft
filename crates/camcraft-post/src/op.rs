@@ -19,11 +19,11 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_core::path::drilling::{
     Back, DrillFeeds, Hole, Pecks, RETRACT_GAP, drill_hole, hole_bottoms,
 };
 use camcraft_core::path::toolpath::{Arc, Lay, Move, MoveKind, MoveRole, Toolpath, principal};
+use camcraft_job::{Coolant, SpindleDirection};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::profile::ProgramUnits;

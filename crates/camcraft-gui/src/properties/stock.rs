@@ -8,12 +8,12 @@
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
-use camcraft_core::job::limits::stock as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{
+use camcraft_geom::mesh::Aabb;
+use camcraft_job::limits::stock as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{
     Arranged, ExpressionOf, FixedBox, Layout, LengthUnit, Place, StockSpec, starting,
 };
-use camcraft_geom::mesh::Aabb;
 use eframe::egui;
 use glam::DVec3;
 
@@ -502,11 +502,7 @@ struct Placement {
 
 /// Stock `stock` of layout `l`, a box, where its layout's parts loaded put
 /// it; `None` while one it is around is not loaded.
-fn placement(
-    doc: &Document,
-    l: &Layout,
-    stock: &camcraft_core::job::StockDef,
-) -> Option<Placement> {
+fn placement(doc: &Document, l: &Layout, stock: &camcraft_job::StockDef) -> Option<Placement> {
     let bodies = doc.bodies_of(&l.name);
     let block = camcraft_core::setup::stock_block(l, stock, &bodies).ok()?;
     let around: Vec<String> = l

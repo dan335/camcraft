@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_core::control::Control;
-use camcraft_core::job::Job;
 use camcraft_core::threads::Threads;
+use camcraft_job::Job;
 
 use super::*;
 use crate::{load_models, models_of, plan_posting, read_job};
@@ -149,13 +149,13 @@ fn a_block_turned_over_and_zeroed_on_the_bed_is_faced_where_it_stands() {
     let (mut job, dir) = fixture_job("turned-over.camcraft");
     // 2 mm over and 2 mm under the part, the zero on the bed.
     for stock in &mut job.layouts[0].stocks {
-        if let camcraft_core::job::StockSpec::AroundModels { margin, below, .. } = &mut stock.spec {
+        if let camcraft_job::StockSpec::AroundModels { margin, below, .. } = &mut stock.spec {
             *margin = [8.0, 8.0, 2.0];
             *below = 2.0;
         }
     }
-    if let camcraft_core::job::Origin::BoxPoint { z, .. } = &mut job.setups[1].origin {
-        *z = camcraft_core::job::Along::Min;
+    if let camcraft_job::Origin::BoxPoint { z, .. } = &mut job.setups[1].origin {
+        *z = camcraft_job::Along::Min;
     }
     let mut face = job.setups[0].operations[0].clone();
     face.name = "face under".into();

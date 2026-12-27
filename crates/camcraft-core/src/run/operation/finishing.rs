@@ -1,8 +1,9 @@
 //! The 3D finishing strategies' paths, each from its own settings and where the
 //! tool may go.
 
+use camcraft_job::{Centre, Reaching};
+
 use super::*;
-use crate::job::{Centre, Reaching};
 
 /// Raster finishing, with the tool's centre kept to `limit` as well as the
 /// sweep, and off the steep ground, which rings round the walls finish
@@ -205,7 +206,7 @@ pub(super) fn scallop_paths(
         watch: work.watch.part(0.0, 1.0),
         // The linking's default, as contour finishing ramps from level to
         // level: a scallop takes no ramp setting (decision 0034).
-        ramp: crate::job::Linking::default().ramp_angle.to_radians(),
+        ramp: camcraft_job::Linking::default().ramp_angle.to_radians(),
         stepover: work.resolved.passes.stepover,
         tolerance: job.tolerance,
         max_cut_step: work.resolved.passes.max_cut_step,
@@ -281,7 +282,7 @@ pub(super) fn spiral_3d_paths(
         warnings,
     );
     for (name, spiral) in report.named() {
-        for said in spiral.said(report.stepover, crate::say::Lengths(work.job.unit)) {
+        for said in spiral.said(report.stepover, camcraft_job::say::Lengths(work.job.unit)) {
             let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
             warnings.push(format!("{named}{} {}", said.summary, said.detail));
         }
@@ -345,7 +346,7 @@ pub(super) fn grain_paths(
     sampling_warnings(&report.lines, warnings);
     for (k, ring) in report.rings.iter().enumerate() {
         for (name, spiral) in ring.named() {
-            for said in spiral.said(ring.stepover, crate::say::Lengths(work.job.unit)) {
+            for said in spiral.said(ring.stepover, camcraft_job::say::Lengths(work.job.unit)) {
                 let named = name.as_ref().map_or(String::new(), |n| format!("{n}: "));
                 warnings.push(format!(
                     "Steep ring {}: {named}{} {}",
@@ -878,7 +879,7 @@ pub(super) fn morphed_spiral_paths(
         warnings.push(format!(
             "The spiral's turns are up to {} apart, more than the stepover. The boundary is too \
              far from its centre in places for one spiral to cover evenly.",
-            crate::say::Lengths(work.job.unit).len(pattern.widest, 3)
+            camcraft_job::say::Lengths(work.job.unit).len(pattern.widest, 3)
         ));
     }
     let how = Dropping::pattern(work);

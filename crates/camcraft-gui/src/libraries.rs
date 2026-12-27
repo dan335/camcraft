@@ -8,7 +8,7 @@
 //!
 //! [decision 0077]: ../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
-use camcraft_core::job::{Machine, TableTool, ToolSpec};
+use camcraft_job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::follow::{Libraries, Place, links_by_name};
 
 use crate::document::{At, Document, Level, NewTool};

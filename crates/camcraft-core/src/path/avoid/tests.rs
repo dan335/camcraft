@@ -1,10 +1,10 @@
 use super::*;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::surfaces::{Group, PartSurfaces};
-use crate::job::tool_shape::Ball;
 use crate::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_job::tool_shape::Ball;
 use glam::{DVec3, dvec3};
 
 const TOLERANCE: f64 = 0.01;

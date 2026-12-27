@@ -3,7 +3,7 @@
 //!
 //! When an NC program writes a setup's files, the job records each one: its
 //! name in the NC program's folder and the SHA-256 of the bytes written
-//! (`posted_file`, [`camcraft_core::job::PostedFile`]). The hash is of the
+//! (`posted_file`, [`camcraft_job::PostedFile`]). The hash is of the
 //! file as it was written, the line naming the build with it: what is asked
 //! of it is whether the file there is the one this job wrote, which any
 //! build can answer by reading it, and not whether this build would write
@@ -32,7 +32,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use camcraft_core::job::{Job, NcProgram};
+use camcraft_job::{Job, NcProgram};
 
 use crate::posting::fingerprint::{Standing, content_of};
 use crate::posting::post::output_folder;

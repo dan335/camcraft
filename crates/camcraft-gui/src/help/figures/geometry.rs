@@ -1,7 +1,7 @@
 //! Figures for where an operation cuts: its heights, its boundary, a profile's
 //! side, the clearance it keeps from a face it avoids, and the stock's margins.
 
-use camcraft_core::job::ToolKind;
+use camcraft_job::ToolKind;
 use eframe::egui::{self, Align2};
 
 use super::sketch::{Move, Sketch, Tone, hot, square};

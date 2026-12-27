@@ -9,9 +9,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use camcraft_core::job::limits::output::TOOL_NUMBER;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Machine, TableTool, ToolSpec};
+use camcraft_job::limits::output::TOOL_NUMBER;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::{Folder, folder_label};
 use eframe::egui;
 

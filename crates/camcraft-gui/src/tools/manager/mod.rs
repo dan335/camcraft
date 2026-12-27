@@ -33,7 +33,7 @@ mod tree;
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{Machine, ToolSpec};
+use camcraft_job::{Machine, ToolSpec};
 use camcraft_session::library::shared::Kept;
 #[cfg(all(test, feature = "ui-snapshots"))]
 use camcraft_session::library::system::SYSTEM;

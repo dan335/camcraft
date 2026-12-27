@@ -25,10 +25,10 @@ use camcraft_geom::contour::Region;
 use camcraft_geom::isoline::{self, IsoLine, Mark, nest};
 use camcraft_geom::surface::SurfaceMesh;
 use camcraft_geom::trigrid::{FromAbove, TriSurface};
+use camcraft_job::tool_shape::ToolProfile;
 use glam::DVec2;
 
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
 use crate::strategy::field::{count, level_lines};
 use crate::strategy::slope::Sloped;
 

@@ -1,10 +1,10 @@
 use super::*;
 use crate::cutter::dropcutter::{DropCutter, DropTest};
 use crate::cutter::surfaces::PartSurfaces;
-use crate::job::tool_shape::{Ball, Cone, Cutter, Flat, ToolProfile};
 use crate::path::toolpath::{MoveKind, Toolpath};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_job::tool_shape::{Ball, Cone, Cutter, Flat, ToolProfile};
 use glam::{DVec2, dvec3};
 
 const SLACK: f64 = 0.05;

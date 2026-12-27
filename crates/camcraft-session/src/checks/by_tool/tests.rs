@@ -2,7 +2,7 @@
 //! parts: what moves, what never does, and that the stock left is the
 //! stock the order listed leaves.
 
-use camcraft_core::job::{Job, Operation};
+use camcraft_job::{Job, Operation};
 
 use super::*;
 use crate::checks::Level;

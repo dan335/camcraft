@@ -19,10 +19,10 @@ use camcraft_sim::stock::Stock;
 use glam::DVec2;
 
 use super::{RunError, TabHeld, TabsHeld};
-use crate::job::Job;
 use crate::path::tabs::{TabBar, place_on_ring, ray_out_of_box, ray_to_rings};
 use crate::setup::Prepared;
 use camcraft_geom::heightmap::cell_index;
+use camcraft_job::Job;
 
 /// Where a setup's tabs stand, each as a bar and as the solid a clearing
 /// plans round.

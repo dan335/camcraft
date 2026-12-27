@@ -2,8 +2,8 @@
 //! that names the operations on the same axis, the playhead through them
 //! all and the time under them.
 
-use camcraft_core::job::chip_window::State;
 use camcraft_core::load::{chip_known, deeper_than};
+use camcraft_job::chip_window::State;
 use eframe::egui;
 
 use super::{Frame, GUTTER, LEAST_PLOT, Other, PLOT, f32_of};

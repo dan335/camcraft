@@ -16,9 +16,9 @@
 //! end is nearer where the last one left the tool. A closed curve starts where
 //! the last left off, at its nearest point; the first at its own start.
 
+use camcraft_job::ProjectDirection;
 use glam::DVec2;
 
-use crate::job::ProjectDirection;
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::projected::Curve;
 

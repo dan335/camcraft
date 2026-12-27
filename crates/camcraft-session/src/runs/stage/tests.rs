@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use camcraft_core::arrange::Arrangement;
-use camcraft_core::job::orientation::{Axis, Orientation};
-use camcraft_core::job::{
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::{
     Coating, Coolant, FixtureDef, Grade, Grain, GrainAxis, Holder, HolderSegment, LayoutPart,
     Material, MaterialKind, ModelDef, Motion, Preset, SpindleDirection, StockSpec, StrategySpec,
     TableTool, ToolMaterial,
@@ -117,7 +117,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         ),
         (
             "tool kind",
-            |j| rough(j).kind = camcraft_core::job::ToolKind::Ball,
+            |j| rough(j).kind = camcraft_job::ToolKind::Ball,
             ROUGH_TOOL,
         ),
         (
@@ -464,7 +464,7 @@ fn table() -> Vec<(&'static str, Edit, &'static [&'static str])> {
         // What an operation's work warns of names lengths in it.
         (
             "job unit",
-            |j| j.unit = camcraft_core::job::LengthUnit::Inch,
+            |j| j.unit = camcraft_job::LengthUnit::Inch,
             EVERY_CUT,
         ),
         (
@@ -612,8 +612,8 @@ fn the_grain_moves_a_grain_finish() {
     let grained = || {
         let mut j = job();
         j.setups[0].operations[1].strategy =
-            StrategySpec::named(camcraft_core::job::GRAIN_FINISH).unwrap();
-        j.setups[0].operations[1].passes.holder.mode = camcraft_core::job::HolderMode::Off;
+            StrategySpec::named(camcraft_job::GRAIN_FINISH).unwrap();
+        j.setups[0].operations[1].passes.holder.mode = camcraft_job::HolderMode::Off;
         j.layouts[0].stocks[0].material = Some(Material {
             grain: Some(Grain::Along(GrainAxis::X)),
             ..Material::of(MaterialKind::Hardwood)

@@ -1,7 +1,7 @@
-use camcraft_core::job::Machine;
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::path::position::Position;
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO};
+use camcraft_job::Machine;
 
 use super::*;
 use crate::test_jobs::run_setup_zero;
@@ -178,7 +178,7 @@ fn machining_time_is_length_over_feed() {
 #[test]
 fn machining_time_is_the_machines_where_it_says_how_it_moves() {
     let (mut job, result, plain) = scene();
-    let motion = camcraft_core::job::Motion {
+    let motion = camcraft_job::Motion {
         top_speed: [15000.0, 15000.0, 7500.0],
         acceleration: [500.0; 3],
         junction_deviation: 0.01,
@@ -190,9 +190,9 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
             ..Machine::default()
         },
     );
-    job.outputs.push(camcraft_core::job::NcProgram {
-        setups: vec![camcraft_core::job::OutputSetup::new("top")],
-        ..camcraft_core::job::NcProgram::new("router", "router")
+    job.outputs.push(camcraft_job::NcProgram {
+        setups: vec![camcraft_job::OutputSetup::new("top")],
+        ..camcraft_job::NcProgram::new("router", "router")
     });
     let timed = scene_of(&job, &job.setups[0], job.first_machine(0), (&result, &[]));
     assert_eq!(timed.segments.len(), plain.segments.len());

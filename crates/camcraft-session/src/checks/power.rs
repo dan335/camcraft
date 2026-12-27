@@ -19,11 +19,11 @@ use crate::checks::chips::Worked;
 use crate::checks::timing::minutes;
 use crate::checks::{Finding, Level};
 use camcraft_core::cutter::cutting::{rpm_for, surface_speed};
-use camcraft_core::job::metal::Metal;
-use camcraft_core::job::{Job, Machine, Material, Operation, Resolved, ToolKind, ToolMaterial};
 use camcraft_core::load::power::{Power, bend_limit};
 use camcraft_core::run::OperationResult;
-use camcraft_core::say::{self, Lengths, made_of, turns, xyz};
+use camcraft_job::metal::Metal;
+use camcraft_job::say::{self, Lengths, made_of, turns, xyz};
+use camcraft_job::{Job, Machine, Material, Operation, Resolved, ToolKind, ToolMaterial};
 
 /// A time, as a note says it: seconds under a minute, else minutes.
 fn span(seconds: f64) -> String {
@@ -245,7 +245,7 @@ fn bent(p: &Power, limit: f64, r: Option<&Resolved>, u: Lengths) -> Option<Findi
 /// be inside it are the ones it turns at.
 fn speed(
     m: Material,
-    tool: &camcraft_core::job::ToolSpec,
+    tool: &camcraft_job::ToolSpec,
     rpm: u32,
     def: Option<(&str, &Machine)>,
     u: Lengths,
@@ -331,7 +331,7 @@ fn speed(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use camcraft_core::job::MaterialKind;
+    use camcraft_job::MaterialKind;
 
     use super::*;
     use crate::checks::chips::Stock;
@@ -534,10 +534,10 @@ mod tests {
         // still noted: HSS in pre-hardened alloy steel, 14 to 15 m/min, is
         // 11.1 to 11.9 rev/min for a 400 mm tool.
         let hard = Material {
-            grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
+            grade: Some(camcraft_job::Grade::AlloyPreHardened),
             ..Material::of(MaterialKind::Steel)
         };
-        let wide = camcraft_core::job::ToolSpec {
+        let wide = camcraft_job::ToolSpec {
             diameter: 400.0,
             material: Some(ToolMaterial::Hss),
             ..Default::default()
@@ -588,7 +588,7 @@ mod tests {
             f.detail
         );
         assert!(of(&noted(&steel, &small_op(Some(2), 5000), None), "CC253").is_none());
-        let spot = camcraft_core::job::ToolSpec {
+        let spot = camcraft_job::ToolSpec {
             kind: ToolKind::Drill,
             diameter: 10.0,
             angle: Some(90.0),

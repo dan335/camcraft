@@ -26,8 +26,8 @@ mod post;
 use std::path::Path;
 use std::process::ExitCode;
 
-use camcraft_core::job::{Job as JobSpec, Setup};
 use camcraft_core::threads::Threads;
+use camcraft_job::{Job as JobSpec, Setup};
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::files::fs::write_atomically;
 use camcraft_session::runs::report::{self, Document};
@@ -142,7 +142,7 @@ fn log_notes(name: Option<&str>, model: &Model) {
 fn log_measures(
     name: Option<&str>,
     model: &Model,
-    unit: camcraft_core::job::LengthUnit,
+    unit: camcraft_job::LengthUnit,
     doc: &mut Option<Document>,
 ) {
     let name = name.unwrap_or("model");

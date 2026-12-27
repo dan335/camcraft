@@ -1,10 +1,10 @@
 use super::*;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::dropcutter::DropCutter;
-use crate::job::tool_shape::Flat;
 use crate::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
+use camcraft_job::tool_shape::Flat;
 use camcraft_sim::stock::{CellRect, Stock, UnderBuilder};
 use glam::DVec3;
 

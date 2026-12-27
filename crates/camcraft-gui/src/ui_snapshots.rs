@@ -644,10 +644,10 @@ fn main_window_after_a_run() {
     let origin = h.state_mut().doc_for_snapshot().unwrap().job.setups[0]
         .origin
         .clone();
-    let camcraft_core::job::Origin::Point { point, .. } = &origin else {
+    let camcraft_job::Origin::Point { point, .. } = &origin else {
         panic!("the click did not set the work zero: {origin:?}");
     };
-    assert_eq!(point.snap, camcraft_core::job::Snap::CircleCenter);
+    assert_eq!(point.snap, camcraft_job::Snap::CircleCenter);
     println!("work zero on {point:?}, rim centre was {centre}");
     // Back as it was, for the shots after.
     h.state_mut().doc_for_snapshot().unwrap().undo();
@@ -724,8 +724,8 @@ fn omarchy_themes() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn two_setups_in_tabs() {
     use crate::document::Selection;
-    use camcraft_core::job::orientation::Orientation;
-    use camcraft_core::job::{Along, BoxOf, Origin};
+    use camcraft_job::orientation::Orientation;
+    use camcraft_job::{Along, BoxOf, Origin};
 
     // The example, with a second setup turned over and zeroed on the stock's top.
     let dir = output_dir().join("two-sided");
@@ -743,9 +743,9 @@ fn two_setups_in_tabs() {
         offset: [0.0; 3],
     };
     bottom.operations.truncate(1);
-    job.outputs[0].setups.push(camcraft_core::job::OutputSetup {
+    job.outputs[0].setups.push(camcraft_job::OutputSetup {
         wcs: 55,
-        ..camcraft_core::job::OutputSetup::new("bottom")
+        ..camcraft_job::OutputSetup::new("bottom")
     });
     job.setups.push(bottom);
     let path = dir.join("two-sided.camcraft");
@@ -814,7 +814,7 @@ fn two_setups_in_tabs() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn nc_programs() {
     use crate::document::Selection;
-    use camcraft_core::job::{Files, NcProgram, OutputSetup};
+    use camcraft_job::{Files, NcProgram, OutputSetup};
 
     let dir = output_dir().join("nc-programs");
     std::fs::create_dir_all(&dir).unwrap();
@@ -825,7 +825,7 @@ fn nc_programs() {
     job.outputs[0].files = Files::PerSetup;
     for (machine, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
         job.machines
-            .insert(machine.into(), camcraft_core::job::Machine::posting(post));
+            .insert(machine.into(), camcraft_job::Machine::posting(post));
     }
     job.outputs.push(NcProgram {
         folder: Some("avid".into()),
@@ -958,7 +958,7 @@ fn nc_programs() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn posted_files() {
     use crate::document::Selection;
-    use camcraft_core::job::{Files, NcProgram, OutputSetup, PostedFile};
+    use camcraft_job::{Files, NcProgram, OutputSetup, PostedFile};
     use camcraft_session::posting::fingerprint::{content_of, fingerprint};
 
     let dir = output_dir().join("posted-files");
@@ -969,7 +969,7 @@ fn posted_files() {
     job.outputs[0].files = Files::PerSetup;
     job.machines.insert(
         "avid".into(),
-        camcraft_core::job::Machine::posting("centroid-avid"),
+        camcraft_job::Machine::posting("centroid-avid"),
     );
     job.outputs.push(NcProgram {
         folder: Some("avid".into()),
@@ -1055,7 +1055,7 @@ fn posted_files() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn output_panel_per_tool() {
     use crate::document::Selection;
-    use camcraft_core::job::Files;
+    use camcraft_job::Files;
 
     let dir = output_dir().join("output-per-tool");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1063,7 +1063,7 @@ fn output_panel_per_tool() {
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
     job.machines.insert(
         "gantry mill".into(),
-        camcraft_core::job::Machine::posting("cutcontrol"),
+        camcraft_job::Machine::posting("cutcontrol"),
     );
     job.outputs[0].name = "mill".into();
     job.outputs[0].machine = "gantry mill".into();
@@ -1106,7 +1106,7 @@ fn output_panel_per_tool() {
 /// cutter under a number, and not at all; two numbers typed for the job, one
 /// onto another's; written under `name`.
 fn job_of_many_tools(name: &str) -> PathBuf {
-    use camcraft_core::job::{TableTool, ToolSpec};
+    use camcraft_job::{TableTool, ToolSpec};
     let dir = output_dir().join(name);
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
@@ -1130,7 +1130,7 @@ fn job_of_many_tools(name: &str) -> PathBuf {
         };
         job.tools.insert(tool.into(), spec);
     }
-    let of = |job: &camcraft_core::job::Job, t: &str| TableTool::of(t, &job.tools[t]);
+    let of = |job: &camcraft_job::Job, t: &str| TableTool::of(t, &job.tools[t]);
     let table = std::collections::BTreeMap::from([
         (1, of(&job, "rough-6-flat")),
         (4, of(&job, "3 mm ball")),
@@ -1211,7 +1211,7 @@ fn output_panel_tools() {
 #[ignore = "runs a job and writes a UI snapshot; run it by name"]
 fn checks_tools_not_as_loaded() {
     use crate::document::Selection;
-    use camcraft_core::job::{TableTool, ToolSpec};
+    use camcraft_job::{TableTool, ToolSpec};
     let dir = output_dir().join("cc264");
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
@@ -1259,7 +1259,7 @@ fn checks_tools_not_as_loaded() {
 #[ignore = "writes a UI snapshot; run it by name"]
 fn replace_tool() {
     use crate::document::{NewTool, Selection};
-    use camcraft_core::job::{Material, MaterialKind, Preset, TableTool, ToolKind, ToolSpec};
+    use camcraft_job::{Material, MaterialKind, Preset, TableTool, ToolKind, ToolSpec};
     let path = job_of_many_tools("replace-tool");
     for (suffix, size) in [
         ("", egui::vec2(1400.0, 1250.0)),
@@ -1274,7 +1274,7 @@ fn replace_tool() {
         // The rough's tool in the finish too, and in a facing.
         let mut face = doc.job.setups[0].operations[1].clone();
         face.name = "face the top".into();
-        face.strategy = camcraft_core::job::StrategySpec::named("face").unwrap();
+        face.strategy = camcraft_job::StrategySpec::named("face").unwrap();
         doc.job.setups[0].operations.insert(0, face);
         for op in doc.job.setups[0].operations.iter_mut().take(3) {
             op.tool = Some("rough-6-flat".into());
@@ -1407,7 +1407,7 @@ const PANEL_LABELS: f32 = 1042.0;
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn output_panel_long() {
     use crate::document::Selection;
-    use camcraft_core::job::Files;
+    use camcraft_job::Files;
 
     let dir = output_dir().join("output-long");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1416,7 +1416,7 @@ fn output_panel_long() {
     let machine = "Shop router with the 1500 by 3000 bed and the ten-pocket tool changer";
     job.machines.insert(
         machine.into(),
-        camcraft_core::job::Machine::posting("centroid-avid"),
+        camcraft_job::Machine::posting("centroid-avid"),
     );
     job.outputs[0].machine = machine.into();
     job.outputs[0].files = Files::PerOperation;
@@ -1491,7 +1491,7 @@ fn output_panel_long() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn job_unit() {
     use crate::document::Selection;
-    use camcraft_core::job::{LengthUnit, Variable};
+    use camcraft_job::{LengthUnit, Variable};
 
     let dir = output_dir().join("job-unit");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1532,7 +1532,7 @@ fn job_unit() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn variables() {
     use crate::document::Selection;
-    use camcraft_core::job::{LengthUnit, Variable};
+    use camcraft_job::{LengthUnit, Variable};
 
     let dir = output_dir().join("variables");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1641,7 +1641,7 @@ fn variables() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn formula_fields() {
     use crate::document::Selection;
-    use camcraft_core::job::{LengthUnit, Variable};
+    use camcraft_job::{LengthUnit, Variable};
 
     let dir = output_dir().join("formula-fields");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1824,7 +1824,7 @@ fn setup_starts_from() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn setup_locate_by_pins() {
     use crate::document::Selection;
-    use camcraft_core::job::{Locate, Pins, StockSpec};
+    use camcraft_job::{Locate, Pins, StockSpec};
 
     let dir = output_dir().join("locate-by-pins");
     std::fs::create_dir_all(&dir).unwrap();
@@ -1968,7 +1968,7 @@ fn setup_starts_from_nothing() {
 fn setup_panel() {
     use crate::document::Selection;
     use crate::picking::slots::Slot;
-    use camcraft_core::job::{FixedBox, LayoutPart, ModelDef, StockDef, StockSpec};
+    use camcraft_job::{FixedBox, LayoutPart, ModelDef, StockDef, StockSpec};
 
     // The example, with two more parts the setup does not machine and a
     // second stock.
@@ -2025,11 +2025,11 @@ fn setup_panel() {
 
     // The work zero on the stock's top back-left corner, chosen from the grid.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.job.setups[0].origin = camcraft_core::job::Origin::BoxPoint {
-            of: camcraft_core::job::BoxOf::Stock,
-            x: camcraft_core::job::Along::Min,
-            y: camcraft_core::job::Along::Max,
-            z: camcraft_core::job::Along::Max,
+        doc.job.setups[0].origin = camcraft_job::Origin::BoxPoint {
+            of: camcraft_job::BoxOf::Stock,
+            x: camcraft_job::Along::Min,
+            y: camcraft_job::Along::Max,
+            z: camcraft_job::Along::Max,
             offset: [0.0, 0.0, 1.5],
         };
     }
@@ -2065,7 +2065,7 @@ fn setup_panel() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job
             .machines
-            .insert("router".into(), camcraft_core::job::Machine::default());
+            .insert("router".into(), camcraft_job::Machine::default());
         doc.job.outputs[0].machine = "router".into();
         doc.select(Selection::Output(doc.job.outputs[0].name.clone()));
     }
@@ -2084,7 +2084,7 @@ fn setup_panel() {
     h.state_mut().machines_for_snapshot(
         machines,
         "my router",
-        camcraft_core::job::Machine {
+        camcraft_job::Machine {
             id: None,
             ..camcraft_session::builtin_machine("80 mm ER20 spindle").unwrap()
         },
@@ -2132,7 +2132,7 @@ fn setup_panel() {
     // out, and from what. The job is put back as it was after.
     let saved = h.state_mut().doc_for_snapshot().map(|doc| doc.job.clone());
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
+        let steel = camcraft_job::Material::of(camcraft_job::MaterialKind::Steel);
         doc.job.layouts[0].stocks[0].material = Some(steel);
         doc.job.machines.insert(
             "MR-1".into(),
@@ -2157,28 +2157,25 @@ fn setup_panel() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job.tools.insert(
             "drill6".into(),
-            camcraft_core::job::ToolSpec {
-                kind: camcraft_core::job::ToolKind::Drill,
+            camcraft_job::ToolSpec {
+                kind: camcraft_job::ToolKind::Drill,
                 diameter: 6.0,
                 angle: Some(118.0),
-                material: Some(camcraft_core::job::ToolMaterial::Hss),
-                ..camcraft_core::job::ToolSpec::default()
+                material: Some(camcraft_job::ToolMaterial::Hss),
+                ..camcraft_job::ToolSpec::default()
             },
         );
-        let steel = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Steel);
+        let steel = camcraft_job::Material::of(camcraft_job::MaterialKind::Steel);
         let name = camcraft_session::library::presets::worked_name(&steel);
         let op = doc
-            .add_operation(
-                "top",
-                camcraft_core::job::StrategySpec::named("drill").unwrap(),
-            )
+            .add_operation("top", camcraft_job::StrategySpec::named("drill").unwrap())
             .unwrap();
         doc.use_tool("top", op, "drill6".into(), Some(&name));
         let o = &doc.job.setups[0].operations[op];
         assert!(
             matches!(
                 o.strategy,
-                camcraft_core::job::StrategySpec::Drill {
+                camcraft_job::StrategySpec::Drill {
                     peck_by_depth: true,
                     break_through: Some(_),
                     ..
@@ -2216,7 +2213,7 @@ fn setup_panel() {
     // slowing down in corners.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.job.setups[0].operations[0].passes.feed_optimization =
-            Some(camcraft_core::job::FeedOptimization::default());
+            Some(camcraft_job::FeedOptimization::default());
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
     h.run_steps(3);
@@ -2226,8 +2223,8 @@ fn setup_panel() {
     // geometry, and how its links stay down.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         let op = &mut doc.job.setups[0].operations[0];
-        op.strategy = camcraft_core::job::StrategySpec::named("adaptive").unwrap_or(op.strategy);
-        if let camcraft_core::job::StrategySpec::Adaptive {
+        op.strategy = camcraft_job::StrategySpec::named("adaptive").unwrap_or(op.strategy);
+        if let camcraft_job::StrategySpec::Adaptive {
             min_cutting_radius,
             order,
             rest_machining,
@@ -2242,7 +2239,7 @@ fn setup_panel() {
         } = &mut op.strategy
         {
             *min_cutting_radius = 1.0;
-            *order = camcraft_core::job::ContourOrder::ByArea;
+            *order = camcraft_job::ContourOrder::ByArea;
             *rest_machining = true;
             *ignore_stock_less_than = 0.2;
             *slot_clearing = true;
@@ -2275,7 +2272,7 @@ fn setup_panel() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.select(Selection::Operation("top".into(), 1));
         let op = &mut doc.job.setups[0].operations[1];
-        op.strategy = camcraft_core::job::StrategySpec::named("3d-spiral").unwrap_or(op.strategy);
+        op.strategy = camcraft_job::StrategySpec::named("3d-spiral").unwrap_or(op.strategy);
     }
     for (tab, name) in [
         (3_usize, "operation_passes_spiral_3d"),
@@ -2290,8 +2287,8 @@ fn setup_panel() {
     // split, and a maximum stepover.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         let op = &mut doc.job.setups[0].operations[1];
-        op.strategy = camcraft_core::job::StrategySpec::named(camcraft_core::job::GRAIN_FINISH)
-            .unwrap_or(op.strategy);
+        op.strategy =
+            camcraft_job::StrategySpec::named(camcraft_job::GRAIN_FINISH).unwrap_or(op.strategy);
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
     h.run_steps(3);
@@ -2320,9 +2317,9 @@ fn setup_panel() {
     {
         s.spec = StockSpec::FixedBox(FixedBox {
             place: [
-                camcraft_core::job::Place::Center {},
-                camcraft_core::job::Place::Min { offset: 5.0 },
-                camcraft_core::job::Place::Max { offset: 1.5 },
+                camcraft_job::Place::Center {},
+                camcraft_job::Place::Min { offset: 5.0 },
+                camcraft_job::Place::Max { offset: 1.5 },
             ],
             ..FixedBox::centred([200.0, 120.0, 30.0])
         });
@@ -2339,7 +2336,7 @@ fn setup_panel() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn stock_material() {
     use crate::document::Selection;
-    use camcraft_core::job::{Grain, GrainAxis, Material, MaterialKind, Species};
+    use camcraft_job::{Grain, GrainAxis, Material, MaterialKind, Species};
 
     let mut h = harness();
     h.run_steps(2);
@@ -2422,7 +2419,7 @@ fn stock_material() {
     let picked = h.state_mut().doc_for_snapshot().unwrap().job.layouts[0].stocks[0].material;
     assert_eq!(
         picked.and_then(|m| m.grade),
-        Some(camcraft_core::job::Grade::AlloyPreHardened)
+        Some(camcraft_job::Grade::AlloyPreHardened)
     );
     shoot(&mut h, "stock_material_steel_graded");
 }
@@ -2464,7 +2461,7 @@ fn add_operation_menus() {
 
     // Its Geometry on the part's silhouette: where the tool goes against it.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.job.setups[0].operations[1].boundary.kind = camcraft_core::job::Boundary::Silhouette;
+        doc.job.setups[0].operations[1].boundary.kind = camcraft_job::Boundary::Silhouette;
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 1_usize));
     h.run_steps(3);
@@ -2503,7 +2500,7 @@ fn surface_groups() {
 fn stock_arranged() {
     use crate::document::{Selection, SheetNow};
     use camcraft_core::arrange::Laid;
-    use camcraft_core::job::StockSpec;
+    use camcraft_job::StockSpec;
 
     let dir = output_dir().join("stock-arranged");
     std::fs::create_dir_all(&dir).unwrap();
@@ -2635,7 +2632,7 @@ stocks = ["sheet"]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn model_transform() {
     use crate::document::Selection;
-    use camcraft_core::job::{LayoutPart, ModelDef, Transform};
+    use camcraft_job::{LayoutPart, ModelDef, Transform};
 
     let dir = output_dir().join("model-transform");
     std::fs::create_dir_all(&dir).unwrap();
@@ -2771,7 +2768,7 @@ fn model_transform() {
     // That one repeated, three across: its Repeat rows, its count in the
     // tree, and its copies in a row clear of the rest.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    doc.job.layouts[0].parts[again].repeat = camcraft_core::job::Repeat {
+    doc.job.layouts[0].parts[again].repeat = camcraft_job::Repeat {
         across: 3,
         down: 1,
         gap: 10.0,
@@ -3262,7 +3259,7 @@ fn layouts_pass(mut h: Harness<'static, App>, path: &Path, tag: &str) {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tool_manager() {
     use crate::tools::manager::ToolManager;
-    use camcraft_core::job::{
+    use camcraft_job::{
         Coolant, Holder, HolderSegment, Preset, SpindleDirection, StockToLeave, ToolKind,
         ToolMaterial, ToolSpec,
     };
@@ -3328,7 +3325,7 @@ fn tool_manager() {
         overall_length: Some(63.0),
         stickout: Some(32.0),
         material: Some(ToolMaterial::Carbide),
-        coating: Some(camcraft_core::job::Coating::Altin),
+        coating: Some(camcraft_job::Coating::Altin),
         centre_cutting: Some(true),
         vendor: Some("Amana".into()),
         product: Some("46260".into()),
@@ -3411,8 +3408,8 @@ fn tool_manager() {
     // tagged, the line saying from what, and the way to work it out again.
     let mr1 = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
     manager.work_for = crate::tools::editor::WorkFor {
-        material: Some(camcraft_core::job::Material::of(
-            camcraft_core::job::MaterialKind::Steel,
+        material: Some(camcraft_job::Material::of(
+            camcraft_job::MaterialKind::Steel,
         )),
         machine: Some(("MR-1".into(), mr1)),
     };
@@ -3451,7 +3448,7 @@ fn tool_manager() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn machine_library() {
     use crate::machines::MachineManager;
-    use camcraft_core::job::{HolderSegment, Machine};
+    use camcraft_job::{HolderSegment, Machine};
 
     let library = output_dir().join("snapshot-machines.toml");
     let _ = std::fs::remove_file(&library);
@@ -3660,7 +3657,7 @@ fn toolpaths_by_grain() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn operation_passes_use_grain() {
     use crate::document::Selection;
-    use camcraft_core::job::{Material, MaterialKind};
+    use camcraft_job::{Material, MaterialKind};
     use egui_kittest::kittest::Queryable as _;
     let mut h = harness();
     let ctx = h.ctx.clone();
@@ -4270,7 +4267,7 @@ fn machine_window(
 /// A tool library with a folder of tools, each with an id: what a machine's
 /// tool table is filled from.
 fn tools_to_load() -> camcraft_session::library::Folder {
-    use camcraft_core::job::{ToolKind, ToolSpec};
+    use camcraft_job::{ToolKind, ToolSpec};
     let mut root = camcraft_session::library::Folder::default();
     let at = root.create(&[], "Shop router").unwrap();
     for (id, name, kind, diameter) in [
@@ -4306,7 +4303,7 @@ fn tools_to_load() -> camcraft_session::library::Folder {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn machine_tools() {
     use crate::machines::MachineManager;
-    use camcraft_core::job::{Machine, TableTool};
+    use camcraft_job::{Machine, TableTool};
 
     let library = output_dir().join("snapshot-machine-tools.toml");
     let _ = std::fs::remove_file(&library);
@@ -4319,7 +4316,7 @@ fn machine_tools() {
     for (n, (_, name, tool)) in [1, 2, 3, 12].into_iter().zip(tools.walk()) {
         router.tool_table.insert(n, TableTool::of(name, tool));
     }
-    let mut gone = TableTool::of("3/8 downcut", &camcraft_core::job::ToolSpec::default());
+    let mut gone = TableTool::of("3/8 downcut", &camcraft_job::ToolSpec::default());
     gone.id = Some("deleted".into());
     router.tool_table.insert(7, gone);
 
@@ -4369,7 +4366,7 @@ fn machine_tools() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tool_library_loaded_as() {
-    use camcraft_core::job::{Machine, TableTool};
+    use camcraft_job::{Machine, TableTool};
 
     let dir = output_dir().join("loaded-as");
     let mut h = harness();
@@ -4402,7 +4399,7 @@ fn tool_library_loaded_as() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn machine_motion_kinds() {
     use crate::machines::MachineManager;
-    use camcraft_core::job::Machine;
+    use camcraft_job::Machine;
 
     let library = output_dir().join("snapshot-motion-kinds.toml");
     let _ = std::fs::remove_file(&library);
@@ -4775,7 +4772,7 @@ boundary = {{ kind = "silhouette", containment = "outside", margin = 6.35 }}
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn lego_profile_and_pocket() {
     use crate::document::Selection;
-    use camcraft_core::job::{ProfileSide, StrategySpec};
+    use camcraft_job::{ProfileSide, StrategySpec};
     let dir = output_dir().join("lego-2d");
     std::fs::create_dir_all(&dir).unwrap();
     let model = repo("fixtures/step/lego_4x2_01.step");
@@ -4894,8 +4891,8 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
     if let Some(doc) = h.state_mut().doc_for_snapshot()
         && let Some(o) = doc.operation_mut("top", 1)
     {
-        o.heights.bottom = Some(camcraft_core::job::Height {
-            reference: camcraft_core::job::HeightRef::Selection,
+        o.heights.bottom = Some(camcraft_job::Height {
+            reference: camcraft_job::HeightRef::Selection,
             offset: -0.5,
         });
     }
@@ -4909,7 +4906,7 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
         && let Some(o) = doc.operation_mut("top", 1)
     {
         o.heights.bottom = None;
-        o.outline = camcraft_core::job::Outline::Silhouette;
+        o.outline = camcraft_job::Outline::Silhouette;
         o.selection.edges.clear();
         if let StrategySpec::Profile { side, .. } = &mut o.strategy {
             *side = ProfileSide::Outside;
@@ -4925,13 +4922,13 @@ passes = {{ stepdown = 3.0, feed = 1500.0 }}
             .and_then(|s| s.places.first())
             .map(|p| p.layout.clone());
         if let Some(l) = layout.and_then(|n| doc.job.layout_mut(&n)) {
-            l.tabs = Some(camcraft_core::job::Tabs {
-                shape: camcraft_core::job::TabShape::Triangular,
+            l.tabs = Some(camcraft_job::Tabs {
+                shape: camcraft_job::TabShape::Triangular,
                 ..Default::default()
             });
         }
         if let Some(o) = doc.operation_mut("top", 1) {
-            o.linking.leads = Some(camcraft_core::job::Leads::default());
+            o.linking.leads = Some(camcraft_job::Leads::default());
         }
     }
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("operation-tab"), 3_usize));
@@ -5316,7 +5313,7 @@ fn field_states() {
                                at: &mut Vec<_>| {
                         widgets::setting_row(ui, name, &STEPOVER, changed, |ui| {
                             let r = ui.add(
-                                m.field(v, camcraft_core::job::quantity::Quantity::Length)
+                                m.field(v, camcraft_job::quantity::Quantity::Length)
                                     .at_least(0.0)
                                     .at_most(100.0),
                             );
@@ -5345,7 +5342,7 @@ fn field_states() {
                         };
                         typed::row(opens, || {
                             ui.add(
-                                m.field(formula, camcraft_core::job::quantity::Quantity::Length)
+                                m.field(formula, camcraft_job::quantity::Quantity::Length)
                                     .at_least(0.0)
                                     .at_most(100.0),
                             )
@@ -5358,7 +5355,7 @@ fn field_states() {
                     widgets::setting_row(ui, "not given", &STEPOVER, false, |ui| {
                         choice::optional(ui, &mut f.absent, 1.0, "not given", |ui, v| {
                             ui.add(
-                                m.field(v, camcraft_core::job::quantity::Quantity::Length)
+                                m.field(v, camcraft_job::quantity::Quantity::Length)
                                     .at_least(0.0)
                                     .at_most(100.0),
                             );
@@ -5367,7 +5364,7 @@ fn field_states() {
                     widgets::setting_row(ui, "disabled", &STEPOVER, false, |ui| {
                         ui.add_enabled_ui(false, |ui| {
                             ui.add(
-                                m.field(disabled, camcraft_core::job::quantity::Quantity::Length)
+                                m.field(disabled, camcraft_job::quantity::Quantity::Length)
                                     .at_least(0.0)
                                     .at_most(100.0),
                             );
@@ -5475,7 +5472,7 @@ fn choices() {
     use crate::help::topics::{app, library, stock};
     use crate::ui::measure::Measure;
     use crate::ui::{field, widgets};
-    use camcraft_core::job::quantity::Quantity;
+    use camcraft_job::quantity::Quantity;
 
     struct Choices {
         machine: u8,
@@ -5872,7 +5869,7 @@ fn generating_as_it_goes() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tree_panel() {
-    use camcraft_core::job::{NcProgram, OutputSetup};
+    use camcraft_job::{NcProgram, OutputSetup};
 
     let dir = output_dir().join("tree-panel");
     std::fs::create_dir_all(&dir).unwrap();
@@ -5888,7 +5885,7 @@ fn tree_panel() {
     }
     for (name, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
         job.machines
-            .insert(name.into(), camcraft_core::job::Machine::posting(post));
+            .insert(name.into(), camcraft_job::Machine::posting(post));
         job.outputs.push(NcProgram {
             folder: Some(name.into()),
             setups: vec![OutputSetup::new("top"), OutputSetup::new("side 2")],
@@ -6621,7 +6618,7 @@ fn material_beneath_two_sides() {
 fn fixtures() {
     use crate::document::Selection;
     use crate::picking::slots::Slot;
-    use camcraft_core::job::{
+    use camcraft_job::{
         FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, ModelDef, Transform,
     };
 

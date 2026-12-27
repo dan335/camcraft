@@ -5,7 +5,7 @@
 //!
 //! [decision 0094]: ../../../../docs/decisions/0094-tree-groups-and-drag-and-drop.md
 
-use camcraft_core::job::{Operation, StrategySpec};
+use camcraft_job::{Operation, StrategySpec};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 

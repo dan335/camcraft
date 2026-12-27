@@ -3,7 +3,7 @@
 //! it; every number field of a stock, a model, a setup and an operation able
 //! to keep one; the variables' panel; and the owner's job end to end.
 
-use camcraft_core::job::{
+use camcraft_job::{
     ExpressionOf, FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolKind, ToolSpec,
     Variable,
 };
@@ -15,7 +15,7 @@ use crate::ui::measure::Measure;
 
 /// No tools nor machines of the person's nor System ones.
 fn no_machines() -> Libraries<'static> {
-    static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
+    static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
         std::collections::BTreeMap::new();
     Libraries {
         tools: None,
@@ -178,7 +178,7 @@ fn a_formula_typed_into_a_field_is_kept() {
 
     // A shape's sizes, as a box's: a tube's inner diameter, its second.
     let (mut doc, _) = owners_job(LengthUnit::Inch);
-    let tube = doc.add_shape(camcraft_core::job::Shape::ALL[1]);
+    let tube = doc.add_shape(camcraft_job::Shape::ALL[1]);
     doc.select(Selection::Model(tube.clone()));
     let mut h = panel(doc, Measure::Metric);
     type_into(&mut h, 1, "stock_height / 2");
@@ -193,8 +193,7 @@ fn a_formula_typed_into_a_field_is_kept() {
 
     // A setup's work zero, moved so its offsets show.
     let (mut doc, _) = owners_job(LengthUnit::Inch);
-    doc.job.setups[0].origin =
-        camcraft_core::job::Origin::stock_corner().with_offset([1.0, 0.0, 0.0]);
+    doc.job.setups[0].origin = camcraft_job::Origin::stock_corner().with_offset([1.0, 0.0, 0.0]);
     doc.select(Selection::Setup(setup.clone()));
     let before = formulas(&doc);
     let mut h = panel(doc, Measure::Metric);
@@ -323,7 +322,7 @@ pub(super) fn every_panel(
     (setup, boxed): (&str, &str),
     look: &mut dyn FnMut(&mut Harness<'_, Document>, &str, &str),
 ) {
-    use camcraft_core::job::{Arranged, Finishing, Leads, Rotation};
+    use camcraft_job::{Arranged, Finishing, Leads, Rotation};
     let stock = h.state().job.layouts[0].stocks[0].name.clone();
     // Models and their parts: a box, and a file moved, each as it stands
     // before any sheet places it.
@@ -437,8 +436,7 @@ pub(super) fn every_panel(
 fn every_number_field_can_keep_a_formula() {
     let (mut doc, setup) = owners_job(LengthUnit::Mm);
     let boxed = doc.add_box();
-    doc.job.setups[0].origin =
-        camcraft_core::job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
+    doc.job.setups[0].origin = camcraft_job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
     let mut h = panel(doc, Measure::Metric);
     let mut seen = 0;
     let mut wrong: Vec<String> = Vec::new();

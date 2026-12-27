@@ -4,11 +4,11 @@
 use std::path::Path;
 
 use camcraft_core::arrange::Outcome;
-use camcraft_core::job::{
+use camcraft_core::run::StrategyDetail;
+use camcraft_job::{
     Arranged, Boundary, FeatureRef, Job, Layout, LayoutPart, Operation, Outline, StockDef,
     StockSpec, StrategySpec,
 };
-use camcraft_core::run::StrategyDetail;
 
 use crate::checks::Level;
 use crate::test_support::small_job;
@@ -25,7 +25,7 @@ fn on_a_sheet(size: [f64; 3]) -> Job {
     let hinge = job.models[0].clone();
     job.models = ["a", "b"]
         .into_iter()
-        .map(|name| camcraft_core::job::ModelDef {
+        .map(|name| camcraft_job::ModelDef {
             box_size: None,
             shape: None,
             body: None,

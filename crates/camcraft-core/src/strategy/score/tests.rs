@@ -7,12 +7,12 @@
 use std::f64::consts::FRAC_PI_2;
 
 use camcraft_geom::mesh::TriMesh;
+use camcraft_job::tool_shape::{Cutter, Flat};
 use camcraft_sim::stock::{CellRect, Stock};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::*;
 use crate::cutter::allowance::{Allowance, EffectiveTool};
-use crate::job::tool_shape::{Cutter, Flat};
 use crate::load::skin;
 use crate::load::skin::Skin;
 use crate::load::*;

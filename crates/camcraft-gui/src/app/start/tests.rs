@@ -257,7 +257,7 @@ mod whole_app {
 
     /// A job saved at `path`, as the app saves one.
     fn a_job_at(path: &Path) {
-        let mut doc = crate::document::Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+        let mut doc = crate::document::Document::untitled(1, camcraft_job::LengthUnit::Mm);
         doc.save_to(path).unwrap();
     }
 

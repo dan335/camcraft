@@ -27,8 +27,8 @@ pub mod slots;
 
 use std::borrow::Cow;
 
-use camcraft_core::job::stand::WHERE_IT_IS;
-use camcraft_core::job::{
+use camcraft_job::stand::WHERE_IT_IS;
+use camcraft_job::{
     self, Boundary, FeatureRef, MachiningBoundary, Operation, Origin, Outline, StockToLeave,
     StrategySpec, Surfaces, ToolSpec,
 };
@@ -784,14 +784,14 @@ fn row_target(scene: &PickScene, doc: &Document, r: &FeatureRef, kind: Kind) -> 
 #[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{Height, HeightRef, ProfileSide};
+    use camcraft_job::{Height, HeightRef, ProfileSide};
 
     /// The picks are worked out again only for an edit to what draws them: not a
     /// 3D operation's angle or heights, but its boundary; and a 2D operation's
     /// heights once they are measured from its picks.
     #[test]
     fn picks_are_worked_out_again_only_for_what_draws_them() {
-        let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+        let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
         let setup = doc.job.setups[0].name.clone();
         doc.add_operation(&setup, StrategySpec::Parallel { angle: 0.0 });
         doc.add_operation(

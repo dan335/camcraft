@@ -22,7 +22,7 @@
 
 use std::cell::RefCell;
 
-use camcraft_core::job::{ExpressionOf, LengthUnit, Operation, Setup, Shape, StrategySpec};
+use camcraft_job::{ExpressionOf, LengthUnit, Operation, Setup, Shape, StrategySpec};
 use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
@@ -837,7 +837,7 @@ fn layouts(
 fn layout_groups(
     ui: &mut egui::Ui,
     d: &Document,
-    l: &camcraft_core::job::Layout,
+    l: &camcraft_job::Layout,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let name = &l.name;
@@ -910,7 +910,7 @@ fn layout_groups(
 fn layout_menu(
     ui: &mut egui::Ui,
     d: &Document,
-    (k, l): (usize, &camcraft_core::job::Layout),
+    (k, l): (usize, &camcraft_job::Layout),
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let row = Selection::Layout(l.name.clone());
@@ -968,7 +968,7 @@ fn layout_menu(
 fn layout_adds(
     ui: &mut egui::Ui,
     d: &Document,
-    l: &camcraft_core::job::Layout,
+    l: &camcraft_job::Layout,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     item(ui, "New stock", edits, || Edit::AddStock(l.name.clone()));
@@ -982,7 +982,7 @@ fn layout_adds(
 fn model_adds(
     ui: &mut egui::Ui,
     d: &Document,
-    l: &camcraft_core::job::Layout,
+    l: &camcraft_job::Layout,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
 ) {
     let models: Vec<&str> = d.job.models.iter().map(|m| m.name.as_str()).collect();
@@ -1105,8 +1105,8 @@ fn other_layouts<'d>(d: &'d Document, layout: &str) -> Vec<&'d str> {
 fn part_row(
     ui: &mut egui::Ui,
     d: &Document,
-    (l, index): (&camcraft_core::job::Layout, usize),
-    p: &camcraft_core::job::LayoutPart,
+    (l, index): (&camcraft_job::Layout, usize),
+    p: &camcraft_job::LayoutPart,
     edits: &RefCell<Vec<Edit>>,
 ) -> egui::Rect {
     {
@@ -1249,7 +1249,7 @@ fn setups(
 
 /// The layouts a setup's `places` hold, by name, each with how many of them
 /// stand it where more than one does: *board ×2, lid*.
-pub(crate) fn places_text(places: &[camcraft_core::job::LayoutPlace]) -> String {
+pub(crate) fn places_text(places: &[camcraft_job::LayoutPlace]) -> String {
     let mut each: Vec<(&str, usize)> = Vec::new();
     for p in places {
         match each.iter_mut().find(|(l, _)| *l == p.layout) {
@@ -1933,7 +1933,7 @@ pub fn strategy_label(s: &StrategySpec) -> &'static str {
         StrategySpec::Parallel { .. } => "Parallel",
         StrategySpec::Scallop { .. } => "Scallop",
         StrategySpec::Spiral3d { .. } => "3D spiral",
-        StrategySpec::GrainFinish { .. } => camcraft_core::job::GRAIN_FINISH_SHOWN,
+        StrategySpec::GrainFinish { .. } => camcraft_job::GRAIN_FINISH_SHOWN,
         StrategySpec::Contour { .. } => "Contour",
         StrategySpec::Ramp { .. } => "Ramp",
         StrategySpec::Pencil { .. } => "Pencil",
@@ -2011,7 +2011,7 @@ fn read_operation_groups() -> OperationGroups {
                     "parallel",
                     "scallop",
                     "3d-spiral",
-                    camcraft_core::job::GRAIN_FINISH,
+                    camcraft_job::GRAIN_FINISH,
                     "contour",
                     "ramp",
                     "flat",
@@ -2859,7 +2859,7 @@ mod menu_tests {
                 "face",
                 "adaptive",
                 "3d-spiral",
-                camcraft_core::job::GRAIN_FINISH,
+                camcraft_job::GRAIN_FINISH,
                 "contour"
             ]
         );

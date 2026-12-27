@@ -74,14 +74,14 @@ use camcraft_geom::contour::{Contour, Indexed, Region, contour_above, polyline_l
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::steps::bounded_count;
 use camcraft_geom::timer::{Clock, Meter, Timer};
+use camcraft_job::CutDirection;
+use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_sim::stock::Stock;
 use glam::{DVec2, DVec3, dvec3};
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::flat_heights::{SAME_FLAT_TOLERANCES, merged_highest};
-use crate::job::CutDirection;
-use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::rate::{Found, Rate, RatedPath};
 use crate::path::toolpath::{Facts, Lay, MoveRole, PLUNGE_RATIO};
 use crate::reach::LevelReach;

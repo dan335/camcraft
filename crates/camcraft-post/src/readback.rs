@@ -29,8 +29,8 @@
 use std::f64::consts::TAU;
 use std::fmt;
 
-use camcraft_core::job::{Coolant, LengthUnit, SpindleDirection};
 use camcraft_core::path::toolpath::{Move, MoveKind, Toolpath};
+use camcraft_job::{Coolant, LengthUnit, SpindleDirection};
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::op::{DrillCycles, Drilled, ProgramSpec, Source, drilled};

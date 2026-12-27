@@ -5,7 +5,7 @@
 //! Colours are the design system's: material and part grey as the view has
 //! them, toolpaths in the toolpath palette, and what the field sets in amber.
 
-use camcraft_core::job::{ToolKind, ToolSpec};
+use camcraft_job::{ToolKind, ToolSpec};
 use eframe::egui::{self, Align, Align2, Color32, Pos2, Stroke};
 
 use crate::ui::theme;

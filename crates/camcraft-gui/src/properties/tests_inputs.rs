@@ -2,7 +2,7 @@
 //! machine library windows and Settings, is one of `ui::field`'s, and in a
 //! job's panels names the setting it edits.
 
-use camcraft_core::job::{LengthUnit, Machine, ToolKind};
+use camcraft_job::{LengthUnit, Machine, ToolKind};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -100,7 +100,7 @@ fn every_input_of_a_jobs_panels_is_a_field_naming_its_setting() {
     let (doc, setup) = owners_job(LengthUnit::Mm);
     let mut doc = doc;
     let boxed = doc.add_box();
-    let tube = doc.add_shape(camcraft_core::job::Shape::ALL[1]);
+    let tube = doc.add_shape(camcraft_job::Shape::ALL[1]);
     // Two fixtures of each kind, so that the cards of one kind stand
     // together with fields of the same names.
     for new in [NewFixture::Box, NewFixture::Box, NewFixture::Cylinder] {
@@ -174,7 +174,7 @@ fn every_input_of_the_libraries_is_a_field() {
         nose: vec![taper()],
         tool_table: std::iter::once((
             3,
-            camcraft_core::job::TableTool::of("flat-6", &camcraft_core::job::ToolSpec::default()),
+            camcraft_job::TableTool::of("flat-6", &camcraft_job::ToolSpec::default()),
         ))
         .collect(),
         ..Machine::default()

@@ -3,10 +3,10 @@
 use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::{FeatureRef, SurfaceGroup};
 
 use super::*;
 use crate::control::Control;
-use crate::job::{FeatureRef, SurfaceGroup};
 use crate::run::{cutting_tool, run_prepared_planned};
 use crate::testing::JOB;
 use crate::threads::Threads;

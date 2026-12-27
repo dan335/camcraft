@@ -15,11 +15,11 @@
 
 use std::sync::{Arc, OnceLock};
 
-use camcraft_core::job::{
-    FeatureRef, Job, Operation, ProjectDirection, StrategySpec, SurfaceAction, SurfaceGroup,
-};
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::{Kept, Plan};
+use camcraft_job::{
+    FeatureRef, Job, Operation, ProjectDirection, StrategySpec, SurfaceAction, SurfaceGroup,
+};
 use glam::{DVec2, DVec3};
 
 use super::{Recorded, here, measure, passed, run};

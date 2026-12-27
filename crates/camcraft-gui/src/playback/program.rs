@@ -19,7 +19,7 @@
 //!
 //! [decision 0121]: ../../../../docs/decisions/0121-the-program-in-the-app.md
 
-use camcraft_core::job::Job;
+use camcraft_job::Job;
 use camcraft_session::{Listing, Source};
 use eframe::egui;
 use glam::DVec3;

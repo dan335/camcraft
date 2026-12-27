@@ -3,14 +3,14 @@
 //! A step keeps the whole job as it was ([decision 0019]), so nothing an
 //! edit touches can be missed. What it is called and where it is are worked
 //! out from the two jobs, compared as job files setting by setting, the way
-//! the panels tell a changed setting ([`camcraft_core::job::settings`]).
+//! the panels tell a changed setting ([`camcraft_job::settings`]).
 //!
 //! [decision 0019]: ../../../../docs/decisions/0019-undo.md
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::settings::put;
-use camcraft_core::job::{Job, Layout, Operation, Setup};
+use camcraft_job::settings::put;
+use camcraft_job::{Job, Layout, Operation, Setup};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
@@ -589,7 +589,7 @@ fn leaf(path: &str, value: &Value, out: &mut BTreeMap<String, Value>) {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{StrategySpec, ToolSpec};
+    use camcraft_job::{StrategySpec, ToolSpec};
 
     fn job() -> Job {
         let mut job = Job::default();
@@ -687,7 +687,7 @@ mod tests {
     /// for the part, shown where it is.
     #[test]
     fn a_model_removed_is_named_for_itself() {
-        use camcraft_core::job::{Layout, LayoutPart, LayoutPlace, ModelDef, StockDef, StockSpec};
+        use camcraft_job::{Layout, LayoutPart, LayoutPlace, ModelDef, StockDef, StockSpec};
         let mut before = job();
         before.models.push(ModelDef {
             expressions: Default::default(),

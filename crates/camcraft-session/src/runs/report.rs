@@ -17,12 +17,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use camcraft_core::fixtures::Fixtures;
-use camcraft_core::job::{Job, NcProgram};
 use camcraft_core::load::sense::{Sense, seconds_of};
 use camcraft_core::load::{Chips, Unknown};
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;
 use camcraft_geom::measure::{Corners, Measures};
+use camcraft_job::{Job, NcProgram};
 use camcraft_sim::stock::PackedStock;
 
 use crate::checks::chips::{self, Stock, Worked};
@@ -449,7 +449,7 @@ fn chips_report(c: &Chips) -> ChipsReport {
 /// tool held to bending `bend_limit` millimetres.
 fn power_report(
     p: &camcraft_core::load::power::Power,
-    def: Option<&camcraft_core::job::Machine>,
+    def: Option<&camcraft_job::Machine>,
     bend_limit: f64,
 ) -> PowerReport {
     let torque = p.most_torque();

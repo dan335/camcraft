@@ -1,10 +1,10 @@
 use super::*;
-use camcraft_core::job::{Along, PointRef, Snap};
+use camcraft_job::{Along, PointRef, Snap};
 
 fn doc_with_op() -> Document {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     for m in ["p", "q"] {
-        doc.job.models.push(camcraft_core::job::ModelDef {
+        doc.job.models.push(camcraft_job::ModelDef {
             expressions: Default::default(),
             box_size: None,
             shape: None,
@@ -21,13 +21,10 @@ fn doc_with_op() -> Document {
     for m in ["p", "q"] {
         doc.job.layouts[0]
             .parts
-            .push(camcraft_core::job::LayoutPart::of(m));
+            .push(camcraft_job::LayoutPart::of(m));
     }
     doc.job.setups[0].models = vec!["p".into()];
-    doc.add_operation(
-        &setup,
-        camcraft_core::job::StrategySpec::Parallel { angle: 0.0 },
-    );
+    doc.add_operation(&setup, camcraft_job::StrategySpec::Parallel { angle: 0.0 });
     doc
 }
 
@@ -268,7 +265,7 @@ fn models_toggle() {
 /// two; an edge means nothing to a group.
 #[test]
 fn group_faces_toggle_and_move_between_groups() {
-    use camcraft_core::job::{SurfaceAction, SurfaceGroup};
+    use camcraft_job::{SurfaceAction, SurfaceGroup};
     let mut doc = doc_with_op();
     let setup = doc.job.setups[0].name.clone();
     let group = |action| SurfaceGroup {
@@ -316,7 +313,7 @@ fn group_faces_toggle_and_move_between_groups() {
 /// operation whose strategy takes no groups.
 #[test]
 fn a_group_slot_lasts_while_its_groups_do() {
-    use camcraft_core::job::{StrategySpec, SurfaceAction, SurfaceGroup};
+    use camcraft_job::{StrategySpec, SurfaceAction, SurfaceGroup};
     let mut doc = doc_with_op();
     let setup = doc.job.setups[0].name.clone();
     let avoid = SurfaceGroup {

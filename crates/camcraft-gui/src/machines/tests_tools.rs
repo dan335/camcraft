@@ -2,7 +2,7 @@
 //! frame at a time: a tool's number changes only when one is typed and taken,
 //! and then only that tool moves, or it and the one that had the number.
 
-use camcraft_core::job::{Machine, TableTool, ToolSpec};
+use camcraft_job::{Machine, TableTool, ToolSpec};
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;

@@ -19,8 +19,8 @@
 //!
 //! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
-use camcraft_core::job::settings::{at, put};
-use camcraft_core::job::{
+use camcraft_job::settings::{at, put};
+use camcraft_job::{
     Job, NumberFrom, Operation, Preset, StockToLeave, StrategySpec, ToolNumber, ToolSpec,
     cannot_bore,
 };

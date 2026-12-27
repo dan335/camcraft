@@ -1,7 +1,7 @@
 //! The manager's table of tools: where it is, what can be done to the tool
 //! selected, and a row for each tool, sorted by the column chosen.
 
-use camcraft_core::job::ToolSpec;
+use camcraft_job::ToolSpec;
 use camcraft_session::library::system::is_system;
 use camcraft_session::library::{FolderPath, folder_label};
 use eframe::egui;

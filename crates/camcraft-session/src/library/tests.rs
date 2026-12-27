@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_core::job::{Job, ToolKind};
+use camcraft_job::{Job, ToolKind};
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-library-{}-{name}", std::process::id()));
@@ -56,11 +56,8 @@ fn a_library_tool_is_a_job_tool() {
     );
     lib.save(&path).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    let job: Job = toml::from_str(&format!(
-        "version = {}\n{text}",
-        camcraft_core::job::JOB_VERSION
-    ))
-    .unwrap();
+    let job: Job =
+        toml::from_str(&format!("version = {}\n{text}", camcraft_job::JOB_VERSION)).unwrap();
     job.check_common().unwrap();
     assert_eq!(job.tools["fl"], lib.root.tools["fl"]);
 }

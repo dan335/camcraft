@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use camcraft_core::job::{
+use camcraft_geom::bvh::MeshBvh;
+use camcraft_job::{
     Job, LayoutPart, LayoutPlace, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation,
     Origin, OutputSetup, Setup, Shape, StrategySpec, ToolNumber, ToolSpec, Transform, starting,
 };
-use camcraft_geom::bvh::MeshBvh;
 use camcraft_session::files::fs::relative_path;
 use camcraft_session::library::presets::{self, ForMachine};
 
@@ -534,7 +534,7 @@ impl Document {
 
     /// Remove a model, taking it out of every layout, setup and stock that
     /// names it, and removing every fixture that is it
-    /// ([`camcraft_core::job::Job::remove_model`]), in one edit that one undo
+    /// ([`camcraft_job::Job::remove_model`]), in one edit that one undo
     /// puts back whole, and say so in the log.
     pub fn remove_model(&mut self, name: &str) {
         let was = self.job.clone();
@@ -602,7 +602,7 @@ impl Document {
 
     /// The setups setup `name` may start from, in the job's order: each the
     /// job takes as where it starts
-    /// ([`Job::check_starts`](camcraft_core::job::Job::check_starts)), asked
+    /// ([`Job::check_starts`](camcraft_job::Job::check_starts)), asked
     /// of the job with that one named, so no chain comes back round and every
     /// setup of it uses the same stocks.
     pub fn starts_offered(&self, name: &str) -> Vec<String> {
@@ -641,7 +641,7 @@ impl Document {
 
     /// A copy of setup `name`, after it. It starts from the setup the
     /// original starts from where the job takes that
-    /// ([`Job::check_starts`](camcraft_core::job::Job::check_starts)), and
+    /// ([`Job::check_starts`](camcraft_job::Job::check_starts)), and
     /// from fresh blocks otherwise.
     pub fn duplicate_setup(&mut self, name: &str) -> Option<String> {
         let i = self.setup_index(name)?;
@@ -706,7 +706,7 @@ impl Document {
     }
 
     /// Remove a setup and what it ran, taking it out of everything that names
-    /// it ([`camcraft_core::job::Job::remove_setup`]), in one edit that one
+    /// it ([`camcraft_job::Job::remove_setup`]), in one edit that one
     /// undo puts back whole, and say in the log which setups started from it.
     pub fn remove_setup(&mut self, name: &str) {
         let Some(started) = self.job.remove_setup(name) else {
@@ -817,7 +817,7 @@ impl Document {
             if let Some(located) = gone.locates.as_deref()
                 && let Some(l) = self.setup_mut(located)
             {
-                l.locate = camcraft_core::job::Locate::Edges;
+                l.locate = camcraft_job::Locate::Edges;
             }
         }
         self.select(Selection::Setup(setup.to_string()));

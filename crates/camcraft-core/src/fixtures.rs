@@ -58,13 +58,13 @@ use std::sync::Arc;
 
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::TriMesh;
+use camcraft_job::tool_shape::{Cone, Cutter, Flat, ToolError};
 use glam::{DVec2, DVec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool, ball_grown_cone};
 use crate::cutter::assembly::Body;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::keep_out::{KeepOut, Piece};
-use crate::job::tool_shape::{Cone, Cutter, Flat, ToolError};
 use crate::path::linker::Clearance;
 use crate::path::toolpath::{FeedKind, Move};
 use crate::reach::{PieceReach, ReachError};

@@ -6,7 +6,7 @@
 //! (300 mm/min), the stock 5 mm round it and 2 mm over, and work zero at the
 //! model's origin.
 
-use camcraft_core::job::{FeatureRef, Job, Operation, Outline, StrategySpec};
+use camcraft_job::{FeatureRef, Job, Operation, Outline, StrategySpec};
 
 use super::{Recorded, holds};
 use crate::test_support::fixture;

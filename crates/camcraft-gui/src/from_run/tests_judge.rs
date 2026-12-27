@@ -1,7 +1,7 @@
 //! The material is judged as the run's verdict judged it.
 
-use camcraft_core::job::Job;
 use camcraft_core::run::LEFTOVER_LIMIT;
+use camcraft_job::Job;
 
 use super::*;
 use crate::stock::stock_view::{Class, StockImage, classify, code};

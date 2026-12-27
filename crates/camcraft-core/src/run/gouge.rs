@@ -25,6 +25,7 @@
 //! there. Moves are looked at in parallel and their answers added up in
 //! order, so the result does not depend on thread count.
 
+use camcraft_job::{Operation, SurfaceAction};
 use glam::DVec3;
 use rayon::prelude::*;
 
@@ -33,7 +34,6 @@ use super::{OperationResult, RunError, tool_of};
 use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::keep_out::{KeepOut, Verdict};
 use crate::cutter::surfaces::PartSurfaces;
-use crate::job::{Operation, SurfaceAction};
 use crate::path::toolpath::{Move, MoveRole};
 use crate::world::World;
 

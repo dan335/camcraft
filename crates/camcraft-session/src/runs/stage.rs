@@ -32,7 +32,7 @@
 //! - `passes[i]`: its passes before they are linked: as `op[i]` but where
 //!   the machine and the grain reach its passes ([`reaches_passes`]); for one
 //!   that clears what the operations before it left
-//!   ([`Uses::rest`](camcraft_core::job::Uses::rest)), every operation before
+//!   ([`Uses::rest`](camcraft_job::Uses::rest)), every operation before
 //!   it with its tool; and `starts`, where the material it starts from can
 //!   change them ([`start_shapes`]) and in every setup that starts from
 //!   others, which is laid out on what they left, its heights and work zero
@@ -67,10 +67,10 @@
 //!   part reads, the setup by name, and `from`.
 //! - for each operation ([`StageKeys`]), each written from the operation as
 //!   that stage sees it
-//!   ([`Operation::seen_by`](camcraft_core::job::Operation::seen_by)):
+//!   ([`Operation::seen_by`](camcraft_job::Operation::seen_by)):
 //!   `target`, what it cuts; `paths`, its strategy's own paths, with the
 //!   tabs only where its strategy plans round them
-//!   ([`Uses::rounds_tabs`](camcraft_core::job::Uses::rounds_tabs)); and
+//!   ([`Uses::rounds_tabs`](camcraft_job::Uses::rounds_tabs)); and
 //!   `passes`, its passes ready to link, with the tabs. Each of the last two
 //!   ends as `passes[i]` does: the machine and the grain where they reach
 //!   it, the operations before one that clears what was left, each as what
@@ -96,16 +96,16 @@
 //! [decision 0108]: ../../../../docs/decisions/0108-the-stock-as-it-stands.md
 //! [decision 0127]: ../../../../docs/decisions/0127-everything-costly-is-kept-by-what-it-is-made-from.md
 
-use camcraft_core::job::orientation::Orientation;
-use camcraft_core::job::stand::Stand;
-use camcraft_core::job::{
-    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, LengthUnit, Locate, Machine,
-    Material, ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec,
-    Transform, WorkStage, machine_shapes,
-};
 use camcraft_core::keep::{Key, Writer};
 use camcraft_core::run::{
     grain_shapes, narrowest_tool, reaches_passes, reaches_paths, start_shapes,
+};
+use camcraft_job::orientation::Orientation;
+use camcraft_job::stand::Stand;
+use camcraft_job::{
+    Files, FixtureDef, Grain, Job, Layout, LayoutPart, LayoutPlace, LengthUnit, Locate, Machine,
+    Material, ModelDef, Operation, Origin, Repeat, Rotation, Setup, StockSpec, Tabs, ToolSpec,
+    Transform, WorkStage, machine_shapes,
 };
 use camcraft_post::profile::Profile;
 use serde::Serialize;
@@ -399,7 +399,7 @@ struct OpKeys {
 
 /// The keys of the stages of one operation's work, each written from the
 /// operation as that stage sees it
-/// ([`Operation::seen_by`](camcraft_core::job::Operation::seen_by)), so that
+/// ([`Operation::seen_by`](camcraft_job::Operation::seen_by)), so that
 /// a setting that first reaches a later stage leaves an earlier one's key as
 /// it was ([decision 0127]).
 ///

@@ -1,14 +1,14 @@
 //! Job files: how a job is read and written.
 //!
-//! A file is read by its format ([`camcraft_core::job::migrate`]): one of an
+//! A file is read by its format ([`camcraft_job::migrate`]): one of an
 //! older format is read as this build's, a step at a time, and one newer than
 //! this build is refused. A file is written in this build's format, saying
 //! which camcraft wrote it ([`BUILD`]).
 
 use std::path::Path;
 
-use camcraft_core::job::migrate::{self, Formats};
-use camcraft_core::job::{JOB_VERSION, Job, WrittenBy};
+use camcraft_job::migrate::{self, Formats};
+use camcraft_job::{JOB_VERSION, Job, WrittenBy};
 
 use crate::SessionError;
 use crate::files::fs;
@@ -197,8 +197,8 @@ pub fn write_job(path: &Path, job: &Job) -> Result<(), SessionError> {
     clippy::float_cmp
 )]
 mod tests {
-    use camcraft_core::job::JobError;
-    use camcraft_core::job::migrate::keep_default;
+    use camcraft_job::JobError;
+    use camcraft_job::migrate::keep_default;
 
     use super::*;
 
@@ -404,7 +404,7 @@ mod tests {
     /// cut both ways.
     #[test]
     fn an_old_scallop_still_cuts_both_ways_and_saves_saying_so() {
-        use camcraft_core::job::CutDirection;
+        use camcraft_job::CutDirection;
         let ops = "[[setup]]\nname = \"top\"\n\
                    [[setup.operation]]\nname = \"finish\"\nstrategy = \"scallop\"\n";
         let file = parse_job_file(&format!("version = 4\n{ops}"), "old.camcraft").unwrap();
@@ -510,7 +510,7 @@ mod tests {
             )
         };
         let height = |job: &Job| match &job.layouts[0].stocks[0].spec {
-            camcraft_core::job::StockSpec::FixedBox(b) => b.size[2],
+            camcraft_job::StockSpec::FixedBox(b) => b.size[2],
             other => panic!("{other:?}"),
         };
         assert_eq!(height(&parse_job(&text("1"), "a").unwrap()), 25.4);

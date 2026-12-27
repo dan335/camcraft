@@ -38,9 +38,9 @@
 
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::ring::{Ring, Span};
+use camcraft_job::{Own, Picks, ProfileSide, Resolved};
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::job::{Own, Picks, ProfileSide, Resolved};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Arc, Facts, Hand, Lay, MoveRole};
 use crate::path::walls::{Wall, WallCount, WallGrain};

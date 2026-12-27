@@ -6,14 +6,14 @@
 
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::fixtures::{Fixtures, Inside};
-use camcraft_core::job::tool_shape::{Cutter, ToolProfile};
-use camcraft_core::job::{Job, Operation};
 use camcraft_core::run::OperationResult;
+use camcraft_job::tool_shape::{Cutter, ToolProfile};
+use camcraft_job::{Job, Operation};
 use rayon::prelude::*;
 
 use crate::checks::{Finding, Level, finding};
 use crate::files::model::quoted;
-use camcraft_core::say::Lengths;
+use camcraft_job::say::Lengths;
 
 /// The tool operation `spec` cuts `op` with, as the fixtures are asked of
 /// it: its cutter as the job gives it, and its assembly as the run held it,
@@ -90,7 +90,7 @@ pub(crate) fn left(op: &OperationResult, u: Lengths) -> Option<Finding> {
     if skipped > 0 {
         what.push(format!(
             "did not cut {}",
-            camcraft_core::say::many(skipped, "feature", "features")
+            camcraft_job::say::many(skipped, "feature", "features")
         ));
     }
     let what = match what.split_last() {
@@ -260,7 +260,7 @@ pub(crate) fn kept(
         format!(
             "The tool comes too close to a fixture on {}, first to {}. Do not run this \
              program.",
-            camcraft_core::say::many(inside.len(), "move", "moves"),
+            camcraft_job::say::many(inside.len(), "move", "moves"),
             name(at.fixture)
         ),
         format!(

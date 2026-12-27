@@ -1,6 +1,6 @@
 use super::*;
-use crate::job::orientation::{Axis, Orientation};
-use crate::job::{Along, FixedBox, Layout, LayoutPart, ModelDef, Place, StockDef};
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::{Along, FixedBox, Layout, LayoutPart, ModelDef, Place, StockDef};
 use glam::dvec3;
 
 /// A job of model `m`, a part of layout `l` with stock `s`, and a setup
@@ -251,9 +251,9 @@ fn a_missing_mesh_is_named() {
 /// origin, however the part sits.
 #[test]
 fn a_work_zero_on_a_picked_point() {
-    use crate::job::{PointRef, Snap};
     use camcraft_geom::synthetic;
     use camcraft_geom::topology::EdgeKind;
+    use camcraft_job::{PointRef, Snap};
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 32));
     let rim = body
         .topology()
@@ -496,9 +496,9 @@ fn a_model_with_no_copy_adds_nothing() {
 /// model with no copy, or several, it is no one place, and is refused.
 #[test]
 fn a_work_zero_is_picked_on_a_model_that_stands_once() {
-    use crate::job::{PointRef, Snap};
     use camcraft_geom::synthetic;
     use camcraft_geom::topology::EdgeKind;
+    use camcraft_job::{PointRef, Snap};
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 32));
     let rim = body
         .topology()
@@ -573,8 +573,8 @@ fn a_work_zero_is_picked_on_a_model_that_stands_once() {
 fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
     use crate::arrange::{Outlines, arrange};
     use crate::control::Watch;
-    use crate::job::Arranged;
     use camcraft_geom::synthetic::cuboid;
+    use camcraft_job::Arranged;
 
     let mut sheet = Arranged::new([200.0, 100.0, 18.0]);
     sheet.corner = [100.0, 50.0, -18.0];
@@ -644,7 +644,7 @@ fn a_setup_on_a_sheet_machines_its_parts_where_they_stand() {
 /// left edge 18 mm above its top, a screw 15 mm past its right side halfway
 /// along, 4 mm above the work zero, and the vise.
 fn fixtured(stock: StockSpec) -> Job {
-    use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, HeightRef};
+    use camcraft_job::{FixtureDef, FixturePlace, FixtureShape, Height, HeightRef};
     let mut j = job(stock);
     j.models.push(ModelDef {
         expressions: Default::default(),
@@ -792,10 +792,10 @@ fn fixtures_stand_where_the_frame_says() {
             assert_eq!(vise_f.mesh.vertices(), &drawn[..], "{at}");
             assert_eq!(vise_f.mesh.triangles(), vise.mesh().triangles());
             // Turned as the setup is, where the frame has the model's.
-            if let crate::job::FixtureShape::Model { transform, .. } =
+            if let camcraft_job::FixtureShape::Model { transform, .. } =
                 &mut j.setups[0].fixtures[2].shape
             {
-                *transform = crate::job::Transform::default().turned(o);
+                *transform = camcraft_job::Transform::default().turned(o);
             }
             let p = prepare(&j, 0, &bodies).unwrap();
             let turned = &p.fixtures[2].mesh;
@@ -824,11 +824,12 @@ fn a_fixture_of_a_turned_model_stands_turned() {
     model.rotation = [0.0, 0.0, 90.0];
     model.scale = 2.0;
     let own = model.matrix();
-    let transform = crate::job::Transform {
+    let transform = camcraft_job::Transform {
         position: [-60.0, 0.0, 0.0],
         ..Default::default()
     };
-    if let crate::job::FixtureShape::Model { transform: t, .. } = &mut j.setups[0].fixtures[2].shape
+    if let camcraft_job::FixtureShape::Model { transform: t, .. } =
+        &mut j.setups[0].fixtures[2].shape
     {
         *t = transform;
     }
@@ -886,7 +887,7 @@ fn fixtures_change_nothing_of_the_part() {
 /// whose top is not above the table is refused, saying where both are.
 #[test]
 fn a_fixture_that_cannot_stand_is_refused() {
-    use crate::job::{FixtureShape, HeightRef};
+    use camcraft_job::{FixtureShape, HeightRef};
     let (part, _) = part_and_vise();
     let bodies: Bodies<'_> = [("m", &part)].into_iter().collect();
     let j = fixtured(StockSpec::default());

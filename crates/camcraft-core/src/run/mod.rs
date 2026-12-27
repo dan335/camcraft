@@ -125,6 +125,10 @@ mod tests_views;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
+use camcraft_job::{
+    Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Resolved, Setup, StrategySpec,
+    ToolSpec, WorkStage,
+};
 use camcraft_sim::stock::{PackedStock, PartSurface, Stock};
 use glam::DVec2;
 use rayon::prelude::*;
@@ -134,10 +138,6 @@ use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::assembly::Assembly;
 use crate::cutter::surfaces::PartSurfaces;
 use crate::fixtures::Fixtures;
-use crate::job::{
-    Curves, HeightContext, Holes, Job, JobError, Machine, Operation, Resolved, Setup, StrategySpec,
-    ToolSpec, WorkStage,
-};
 use crate::keep::Key;
 use crate::load::plunges::PlungeWatch;
 use crate::load::{Grains, Reading, Recorder};
@@ -149,8 +149,8 @@ use crate::strategy::morph_curves::MorphError;
 use crate::threads::Threads;
 use crate::world::World;
 
-pub use crate::job::machine_shapes;
 pub use crate::path::toolpath::PLUNGE_RATIO;
+pub use camcraft_job::machine_shapes;
 pub use error::RunError;
 pub(crate) use error::in_op;
 pub use fine::{FINE_CELLS, read_finely};
@@ -392,7 +392,7 @@ const PLANNING: f64 = 0.85;
 /// nose holds a tool that has no holder of its own, and how fast it moves
 /// caps feeds worked out from the cut. A setup is generated for a machine,
 /// not with one of its own: what is a machine's is an NC program's
-/// ([`crate::job::NcProgram`]).
+/// ([`camcraft_job::NcProgram`]).
 ///
 /// It tells `progress` what it starts on and each operation as it is made
 /// ([`Progress`]), and `control` how far each has got.
@@ -407,7 +407,7 @@ const PLANNING: f64 = 0.85;
 /// All of it is worked on `threads`, and only on them. Every operation's
 /// passes that are worked out from the part alone are worked out at once,
 /// each started on them as a piece of work of its own; one that clears what
-/// the ones before it left ([`Uses::rest`](crate::job::Uses::rest)) waits for
+/// the ones before it left ([`Uses::rest`](camcraft_job::Uses::rest)) waits for
 /// them. Each is linked over the material and cut into it in order, as soon as
 /// its passes and the ones before it are done, so the result is the same
 /// however the threads go, and however many there are. Called from one of

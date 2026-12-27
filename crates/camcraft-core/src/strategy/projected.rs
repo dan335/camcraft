@@ -14,12 +14,12 @@ use std::collections::HashMap;
 
 use camcraft_geom::contour::{Region, polyline_length, simplify};
 use camcraft_geom::mesh::distance_to_segment;
+use camcraft_job::tool_shape::ToolProfile;
 use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
 use crate::path::rate::RatedPath;
 use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run, start_near};
@@ -287,13 +287,13 @@ fn clip_in_order(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     use glam::dvec2;
 
     use super::*;
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
     use crate::cutter::surfaces::PartSurfaces;
-    use crate::job::tool_shape::Flat;
 
     /// The slope range is the one asked for and nothing else: a
     /// step lower than a cut step, steeper than a plunge where the tool drops

@@ -502,7 +502,7 @@ each_strategy! {
     parallel: "parallel",
     scallop: "scallop",
     spiral_3d: "3d-spiral",
-    grain_finish: crate::job::GRAIN_FINISH,
+    grain_finish: camcraft_job::GRAIN_FINISH,
     contour: "contour",
     ramp: "ramp",
     pencil: "pencil",

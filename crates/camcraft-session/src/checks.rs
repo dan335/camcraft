@@ -25,8 +25,6 @@ use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::cutter::dropcutter::{DropCutter, DropTest};
 use camcraft_core::fixtures::Fixtures;
-use camcraft_core::job::tool_shape::ToolProfile;
-use camcraft_core::job::{Job, Operation, Setup, StockSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::run::{
     Gouges, Incursion, MeantPart, OperationResult, RunError, StrategyDetail, TabHeld, TabsHeld,
@@ -39,6 +37,8 @@ use camcraft_core::strategy::lay::LayReport;
 use camcraft_core::strategy::spiral_3d::{Saying, Spiral3dReport};
 use camcraft_core::world::World;
 use camcraft_geom::timer::Timer;
+use camcraft_job::tool_shape::ToolProfile;
+use camcraft_job::{Job, Operation, Setup, StockSpec};
 use camcraft_sim::stock::{LeftoverPlace, Openings, VerifyReport};
 use glam::DVec3;
 use rayon::prelude::*;
@@ -60,8 +60,8 @@ pub(crate) mod workholding;
 
 use self::chips::Worked;
 use crate::files::model::quoted;
-pub use camcraft_core::say::thousands;
-use camcraft_core::say::{Lengths, capitalised, many, times};
+pub use camcraft_job::say::thousands;
+use camcraft_job::say::{Lengths, capitalised, many, times};
 
 /// How serious a finding is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -2423,7 +2423,7 @@ mod tests {
     /// every check, CC117 among them.
     #[test]
     fn a_run_comes_and_goes_over_a_clamp_and_passes() {
-        use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape, Height, HeightRef};
+        use camcraft_job::{FixtureDef, FixturePlace, FixtureShape, Height, HeightRef};
         let mut job = crate::test_support::small_job();
         job.setups[0].fixtures.push(FixtureDef {
             name: "clamp".into(),
@@ -2575,8 +2575,8 @@ mod tests {
     /// inside its clearance, fails, and only that.
     #[test]
     fn a_program_inside_an_avoided_clearance_fails() {
-        use camcraft_core::job::{FeatureRef, SurfaceAction, SurfaceGroup};
         use camcraft_core::path::toolpath::MoveRole;
+        use camcraft_job::{FeatureRef, SurfaceAction, SurfaceGroup};
         use glam::dvec3;
         let mut job = crate::test_support::small_job();
         let model = crate::load_job_model(std::path::Path::new("."), &job.models[0], job.tolerance)
@@ -2683,9 +2683,9 @@ mod tests {
     #[test]
     fn a_job_in_inches_is_told_in_inches() {
         use camcraft_core::cutter::assembly::PieceKind;
-        use camcraft_core::job::LengthUnit;
         use camcraft_core::path::toolpath::MoveRole;
         use camcraft_core::run::Contact;
+        use camcraft_job::LengthUnit;
         use glam::dvec3;
         let mut ran = run_small();
         ran.result.verify.gouged = 3;

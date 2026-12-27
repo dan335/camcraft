@@ -2,12 +2,12 @@ use std::sync::LazyLock;
 
 use super::pitch::{CELLS_PER_TOOL, FINEST_PITCH, MAX_SIM_CELLS};
 use super::*;
-use crate::job::{Boundary, Height, HeightRef, Outline, StrategySpec};
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::setup::PrepareError;
 use crate::testing::JOB;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::{Boundary, Height, HeightRef, Outline, StrategySpec};
 use glam::{DVec2, DVec3, dvec2};
 
 /// A small stock is simulated finely, a large one fine enough for its
@@ -68,9 +68,9 @@ fn a_setup_given_no_start_is_refused() {
     let mut bottom = job.setups[0].clone();
     bottom.name = "bottom".into();
     bottom.starts_from = Some("top".into());
-    bottom.places[0].orientation = crate::job::orientation::Orientation {
-        z: crate::job::orientation::Axis::NegZ,
-        x: crate::job::orientation::Axis::PosX,
+    bottom.places[0].orientation = camcraft_job::orientation::Orientation {
+        z: camcraft_job::orientation::Axis::NegZ,
+        x: camcraft_job::orientation::Axis::PosX,
     };
     job.setups.push(bottom);
     job.validate().unwrap();
@@ -257,7 +257,7 @@ fn the_finished_result_is_the_part() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
@@ -279,7 +279,7 @@ fn a_vbit_finishes_and_verifies() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
@@ -306,7 +306,8 @@ fn an_empty_model_is_refused() {
 #[test]
 fn a_flipped_setup_machines_the_underside() {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.setups[0].places[0].orientation = crate::job::orientation::Orientation::default().flipped();
+    job.setups[0].places[0].orientation =
+        camcraft_job::orientation::Orientation::default().flipped();
     let dome = dome().mapped(|p| p + glam::dvec3(0.0, 0.0, 3.0)).unwrap();
     let result = run_job(&job, &dome).unwrap();
     assert!((result.heights.model_top - 5.0).abs() < 1e-6);
@@ -314,7 +315,7 @@ fn a_flipped_setup_machines_the_underside() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
@@ -324,20 +325,20 @@ fn a_flipped_setup_machines_the_underside() {
 fn two_blocks_are_one_stock() {
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.layouts[0].stocks = vec![
-        crate::job::StockDef {
+        camcraft_job::StockDef {
             expressions: Default::default(),
             name: "left".into(),
             material: None,
-            spec: crate::job::StockSpec::FixedBox(crate::job::FixedBox::at(
+            spec: camcraft_job::StockSpec::FixedBox(camcraft_job::FixedBox::at(
                 [-10.0, -10.0, -8.0],
                 [10.0, 20.0, 17.0],
             )),
         },
-        crate::job::StockDef {
+        camcraft_job::StockDef {
             expressions: Default::default(),
             name: "right".into(),
             material: None,
-            spec: crate::job::StockSpec::FixedBox(crate::job::FixedBox::at(
+            spec: camcraft_job::StockSpec::FixedBox(camcraft_job::FixedBox::at(
                 [0.0, -10.0, -8.0],
                 [10.0, 20.0, 18.0],
             )),
@@ -351,14 +352,15 @@ fn two_blocks_are_one_stock() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
 /// The step as the "dome" of `JOB`, with one operation left: `finish` or
 /// `rough`, kept to the plateau.
-fn kept_to_plateau(keep: &str, containment: crate::job::Containment) -> (Job, Body) {
-    use crate::job::FeatureRef;
+fn kept_to_plateau(keep: &str, containment: camcraft_job::Containment) -> (Job, Body) {
+    use camcraft_job::FeatureRef;
+
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let mut job: Job = toml::from_str(JOB).unwrap();
@@ -389,7 +391,8 @@ fn drilled(peck: Option<f64>) -> (SetupResult, Job) {
 /// [`drilled`], the stock standing `over` mm over the plate's top, the
 /// hole's rim.
 fn drilled_under(over: f64, peck: Option<f64>) -> (SetupResult, Job) {
-    use crate::job::{FeatureRef, ToolSpec};
+    use camcraft_job::{FeatureRef, ToolSpec};
+
     use crate::setup::features::find_edge;
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(&JOB.replace(
@@ -451,7 +454,7 @@ fn a_hole_is_drilled_through_in_pecks() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert!(result.verify.gouged == 0);
 }
@@ -494,7 +497,7 @@ fn a_hole_under_stock_is_drilled_from_the_stocks_top() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
@@ -547,8 +550,8 @@ fn a_drill_wider_than_its_hole_cuts_into_the_part() {
 
 /// Where the plate's three copies stand: where it is, a quarter turn round and
 /// moved, and turned by a free angle and moved; and where each has its hole.
-fn three_copies() -> ([crate::job::stand::Stand; 3], [DVec2; 3]) {
-    use crate::job::stand::Stand;
+fn three_copies() -> ([camcraft_job::stand::Stand; 3], [DVec2; 3]) {
+    use camcraft_job::stand::Stand;
     let stand = |degrees: f64, x: f64, y: f64| Stand {
         turn: camcraft_geom::turn::Turn::from_degrees(degrees).unwrap(),
         offset: DVec3::new(x, y, 0.0),
@@ -723,7 +726,7 @@ const HOLE_WALL: [f64; 3] = [4.0, 0.0, 2.5];
 /// The plate's 8 mm hole, picked by its wall and cut with a 6 mm flat end mill
 /// by `strategy`, a new operation of it.
 fn round_wall_cut(strategy: &str) -> (SetupResult, Job) {
-    use crate::job::Operation;
+    use camcraft_job::Operation;
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.clear();
@@ -753,7 +756,7 @@ fn a_hole_is_bored_and_milled_round() {
         assert!(
             result.is_clean(),
             "{strategy}: {:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         assert_eq!(result.verify.gouged, 0, "{strategy}");
         assert_eq!(op.sim.rapid_contacts, 0, "{strategy}");
@@ -803,7 +806,8 @@ fn a_hole_is_bored_and_milled_round() {
 /// thread it cuts.
 #[test]
 fn a_hole_is_threaded_into_its_wall() {
-    use crate::job::{Operation, ToolKind, ToolSpec};
+    use camcraft_job::{Operation, ToolKind, ToolSpec};
+
     use crate::strategy::thread::ThreadReport;
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(JOB).unwrap();
@@ -854,7 +858,7 @@ fn a_hole_is_threaded_into_its_wall() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert!(op.contacts.is_empty(), "{:?}", op.contacts);
@@ -1013,8 +1017,9 @@ const OUTLINE: [[f64; 3]; 4] = [
 ];
 
 /// The faces and edges of `body` nearest each of `faces` and `edges`, picked.
-fn picks_at(body: &Body, faces: &[[f64; 3]], edges: &[[f64; 3]]) -> crate::job::Selection {
-    use crate::job::{FeatureRef, Selection};
+fn picks_at(body: &Body, faces: &[[f64; 3]], edges: &[[f64; 3]]) -> camcraft_job::Selection {
+    use camcraft_job::{FeatureRef, Selection};
+
     use crate::setup::features::{find_edge, find_face};
     let pick = |at: [f64; 3]| FeatureRef {
         model: "dome".into(),
@@ -1043,10 +1048,10 @@ fn picks_at(body: &Body, faces: &[[f64; 3]], edges: &[[f64; 3]]) -> crate::job::
 /// `tool` of the job's, changed by `change`, given the block.
 fn on_slotted_block(
     strategy: &str,
-    tool: (&str, crate::job::ToolSpec),
-    change: impl FnOnce(&mut crate::job::Operation, &Body),
+    tool: (&str, camcraft_job::ToolSpec),
+    change: impl FnOnce(&mut camcraft_job::Operation, &Body),
 ) -> (SetupResult, Job) {
-    use crate::job::Operation;
+    use camcraft_job::Operation;
     let body = slotted_block();
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.tools.insert(tool.0.into(), tool.1);
@@ -1089,7 +1094,7 @@ fn left_over(result: &SetupResult, job: &Job, inside: impl Fn(DVec2) -> bool, fl
 #[test]
 fn a_slot_is_cut_along_its_middle() {
     use crate::path::toolpath::MoveRole;
-    let flat = |d: f64| crate::job::ToolSpec {
+    let flat = |d: f64| camcraft_job::ToolSpec {
         diameter: d,
         ..toml::from_str::<Job>(JOB).unwrap().tools["rough"].clone()
     };
@@ -1111,7 +1116,7 @@ fn a_slot_is_cut_along_its_middle() {
         assert!(
             result.is_clean(),
             "{tool}: {:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         assert_eq!(result.verify.gouged, 0);
         assert_eq!(op.sim.rapid_contacts, 0);
@@ -1162,9 +1167,9 @@ fn a_slot_is_cut_along_its_middle() {
 /// and nothing picked.
 #[test]
 fn a_slot_refuses_what_it_cannot_cut() {
-    use crate::job::Operation;
+    use camcraft_job::Operation;
     let body = slotted_block();
-    let wide = crate::job::ToolSpec {
+    let wide = camcraft_job::ToolSpec {
         diameter: 8.0,
         ..toml::from_str::<Job>(JOB).unwrap().tools["rough"].clone()
     };
@@ -1199,10 +1204,11 @@ fn a_slot_refuses_what_it_cannot_cut() {
 /// clean and verified.
 #[test]
 fn a_trace_follows_the_picked_edges() {
-    use crate::job::Compensation;
+    use camcraft_job::Compensation;
+
     use crate::path::toolpath::MoveRole;
     // Long enough to reach the floor, 6 mm down, with its flutes.
-    let small = crate::job::ToolSpec {
+    let small = camcraft_job::ToolSpec {
         diameter: 2.0,
         flute_length: Some(8.0),
         ..toml::from_str::<Job>(JOB).unwrap().tools["rough"].clone()
@@ -1221,7 +1227,7 @@ fn a_trace_follows_the_picked_edges() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -1240,9 +1246,9 @@ fn a_trace_follows_the_picked_edges() {
 
 /// A 6 mm 90° V-bit, its flutes long enough to stand through the 2 mm of
 /// stock over the block.
-fn vee() -> crate::job::ToolSpec {
-    crate::job::ToolSpec {
-        kind: crate::job::ToolKind::Cone,
+fn vee() -> camcraft_job::ToolSpec {
+    camcraft_job::ToolSpec {
+        kind: camcraft_job::ToolKind::Cone,
         diameter: 6.0,
         angle: Some(90.0),
         flute_length: Some(10.0),
@@ -1274,7 +1280,7 @@ fn a_slot_is_engraved_from_its_rim() {
         assert!(
             result.is_clean(),
             "{:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         assert_eq!(result.verify.gouged, 0);
         assert_eq!(op.sim.rapid_contacts, 0);
@@ -1314,7 +1320,7 @@ fn an_engraving_into_the_part_is_said() {
     let body = slotted_block();
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.clear();
-    let mut op = crate::job::Operation::new("engrave", StrategySpec::named("engrave").unwrap());
+    let mut op = camcraft_job::Operation::new("engrave", StrategySpec::named("engrave").unwrap());
     op.tool = Some("rough".into());
     op.selection = picks_at(&body, &[FLOOR], &[]);
     job.setups[0].operations.push(op);
@@ -1337,7 +1343,7 @@ fn cuts(result: &SetupResult) -> Vec<DVec2> {
 /// with the whole tool inside, a radius in from its edges.
 #[test]
 fn parallel_keeps_to_a_picked_face() {
-    use crate::job::Containment;
+    use camcraft_job::Containment;
     for (containment, inset) in [(Containment::Center, 0.0), (Containment::Inside, 2.0)] {
         let (job, body) = kept_to_plateau("finish", containment);
         let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
@@ -1372,7 +1378,7 @@ fn parallel_keeps_to_a_picked_face() {
 /// block.
 #[test]
 fn roughing_keeps_to_a_picked_face() {
-    use crate::job::Containment;
+    use camcraft_job::Containment;
     let (job, body) = kept_to_plateau("rough", Containment::Center);
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let kept = run_setup(&job, 0, &bodies).unwrap();
@@ -1399,7 +1405,7 @@ fn roughing_keeps_to_a_picked_face() {
 /// outside with an offset, a channel that wide is cut round it and no further.
 #[test]
 fn roughing_keeps_to_the_silhouette() {
-    use crate::job::{Containment, StockSpec};
+    use camcraft_job::{Containment, StockSpec};
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let mut job: Job = toml::from_str(JOB).unwrap();
@@ -1451,7 +1457,7 @@ fn roughing_keeps_to_the_silhouette() {
 /// A pick on nothing stops the run and names the operation.
 #[test]
 fn a_gone_pick_stops_the_run() {
-    let (mut job, body) = kept_to_plateau("finish", crate::job::Containment::Center);
+    let (mut job, body) = kept_to_plateau("finish", camcraft_job::Containment::Center);
     job.setups[0].operations[0].selection.faces[0].at = [40.0, 40.0, 40.0];
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let err = run_setup(&job, 0, &bodies).unwrap_err();
@@ -1465,7 +1471,7 @@ fn a_gone_pick_stops_the_run() {
 /// threads.
 #[test]
 fn bounded_runs_are_deterministic() {
-    let (job, body) = kept_to_plateau("rough", crate::job::Containment::Center);
+    let (job, body) = kept_to_plateau("rough", camcraft_job::Containment::Center);
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     same_on_one_and_eight(&job, &bodies);
 }
@@ -1474,7 +1480,7 @@ fn bounded_runs_are_deterministic() {
 /// thicker, and one operation with the 6 mm flat and no stock to leave, made
 /// `strategy`, cutting in levels 2 mm apart where it can.
 fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
-    use crate::job::StockSpec;
+    use camcraft_job::StockSpec;
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
     job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
@@ -1484,7 +1490,7 @@ fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
     };
     let op = &mut job.setups[0].operations[0];
     op.strategy = strategy;
-    op.passes.stepdown = (strategy.uses().depths != crate::job::Depths::None).then_some(2.0);
+    op.passes.stepdown = (strategy.uses().depths != camcraft_job::Depths::None).then_some(2.0);
     op.passes.stock_to_leave = Default::default();
     let bodies: Bodies<'_> = [("dome", body)].into_iter().collect();
     let result = run_setup(&job, 0, &bodies).unwrap();
@@ -1496,7 +1502,7 @@ fn in_a_sheet(strategy: StrategySpec, body: &Body) -> (Job, SetupResult) {
 /// result verifies.
 #[test]
 fn a_part_is_profiled_out_hole_first() {
-    use crate::job::ProfileSide;
+    use camcraft_job::ProfileSide;
     let body = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
         side: ProfileSide::Outside,
@@ -1526,7 +1532,7 @@ fn a_part_is_profiled_out_hole_first() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
 }
@@ -1536,7 +1542,8 @@ fn a_part_is_profiled_out_hole_first() {
 /// leads in what is cleared; it still reaches the walls and verifies.
 #[test]
 fn a_pocket_with_finishing_passes_verifies() {
-    use crate::job::{FeatureRef, Finishing};
+    use camcraft_job::{FeatureRef, Finishing};
+
     use crate::path::toolpath::MoveRole;
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
@@ -1550,7 +1557,7 @@ fn a_pocket_with_finishing_passes_verifies() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1591,7 +1598,7 @@ fn a_pocket_with_finishing_passes_verifies() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
 }
@@ -1601,7 +1608,8 @@ fn a_pocket_with_finishing_passes_verifies() {
 /// result verifies. A tool too wide for it is refused.
 #[test]
 fn a_pocket_is_cleared_to_its_picked_floor() {
-    use crate::job::FeatureRef;
+    use camcraft_job::FeatureRef;
+
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let pick = FeatureRef {
@@ -1614,7 +1622,7 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1656,7 +1664,7 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
 
@@ -1701,7 +1709,8 @@ fn a_pocket_is_cleared_to_its_picked_floor() {
 /// still goes down to the floor picked on the boundary itself.
 #[test]
 fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
-    use crate::job::{FeatureRef, ProfileSide};
+    use camcraft_job::{FeatureRef, ProfileSide};
+
     use crate::setup::features::find_face;
     let cuts = |result: &SetupResult| -> Vec<DVec3> {
         result.operations[0]
@@ -1743,7 +1752,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &step);
-    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -1775,7 +1784,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
 /// verifies.
 #[test]
 fn a_profiled_part_is_held_by_tabs() {
-    use crate::job::{ProfileSide, TabShape, Tabs};
+    use camcraft_job::{ProfileSide, TabShape, Tabs};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
         side: ProfileSide::Outside,
@@ -1796,7 +1805,7 @@ fn a_profiled_part_is_held_by_tabs() {
         assert!(
             with.is_clean(),
             "{shape:?}: {:?}",
-            with.warnings(crate::say::Lengths::MM)
+            with.warnings(camcraft_job::say::Lengths::MM)
         );
         assert_eq!(with.verify.gouged, 0);
         assert_eq!(op.sim.rapid_contacts, 0);
@@ -1824,7 +1833,7 @@ fn a_profiled_part_is_held_by_tabs() {
 /// height above the stock's bottom while cutting less than it does without.
 #[test]
 fn every_operation_leaves_the_layouts_tabs() {
-    use crate::job::{ProfileSide, Tabs};
+    use camcraft_job::{ProfileSide, Tabs};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
     let strategies = [
@@ -1867,7 +1876,8 @@ fn every_operation_leaves_the_layouts_tabs() {
 /// with tabs on it still, and the result verifies: the arcs stay in the waste.
 #[test]
 fn a_profile_leads_on_and_off_each_ring() {
-    use crate::job::{Leads, ProfileSide, Tabs};
+    use camcraft_job::{Leads, ProfileSide, Tabs};
+
     use crate::path::toolpath::MoveRole;
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
@@ -1889,7 +1899,7 @@ fn a_profile_leads_on_and_off_each_ring() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -1925,7 +1935,7 @@ fn a_profile_leads_on_and_off_each_ring() {
 /// what is cut past the part on purpose is no gouge.
 #[test]
 fn a_profile_leaves_stock_beside_or_cuts_past_the_part() {
-    use crate::job::{ProfileSide, StockToLeave};
+    use camcraft_job::{ProfileSide, StockToLeave};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
         side: ProfileSide::Outside,
@@ -1955,7 +1965,8 @@ fn a_profile_leaves_stock_beside_or_cuts_past_the_part() {
 /// keeps off them by it, and less is taken out.
 #[test]
 fn a_pocket_leaves_stock_on_its_walls() {
-    use crate::job::{FeatureRef, StockToLeave};
+    use camcraft_job::{FeatureRef, StockToLeave};
+
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let pick = FeatureRef {
@@ -1968,7 +1979,7 @@ fn a_pocket_leaves_stock_on_its_walls() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -2051,7 +2062,7 @@ fn roughing_twice_leaves_nothing_for_the_second() {
 /// the result verifies.
 #[test]
 fn facing_takes_the_stock_down_to_the_part() {
-    use crate::job::{FaceDirection, StockSpec};
+    use camcraft_job::{FaceDirection, StockSpec};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
@@ -2119,7 +2130,7 @@ fn facing_takes_the_stock_down_to_the_part() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
 }
@@ -2132,7 +2143,8 @@ fn facing_takes_the_stock_down_to_the_part() {
 /// 131.5° against 116.3° one way, at 45° a turn 128.3° against 120.3°).
 #[test]
 fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
-    use crate::job::{FaceDirection, StockSpec};
+    use camcraft_job::{FaceDirection, StockSpec};
+
     use crate::path::toolpath::{MoveKind, MoveRole};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
@@ -2170,7 +2182,7 @@ fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
         assert!(
             result.is_clean(),
             "{angle}° {direction:?}: {:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         let op = &result.operations[0];
         let met = op.engagement.as_deref().unwrap();
@@ -2217,7 +2229,7 @@ fn a_facing_turn_loads_the_tool_no_more_than_a_pass() {
 /// the sides.
 #[test]
 fn facing_is_padded_side_by_side() {
-    use crate::job::{FaceDirection, StockSpec};
+    use camcraft_job::{FaceDirection, StockSpec};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.retain(|op| op.name == "rough");
@@ -2278,7 +2290,7 @@ fn facing_is_padded_side_by_side() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 
     let op = &mut job.setups[0].operations[0];
@@ -2300,7 +2312,7 @@ fn facing_is_padded_side_by_side() {
 /// The shared job with its roughing made adaptive: a tenth of the 6 mm flat's
 /// width, the same levels.
 fn adaptive_job() -> Job {
-    use crate::job::CutDirection;
+    use camcraft_job::CutDirection;
     let mut job: Job = toml::from_str(JOB).unwrap();
     let rough = &mut job.setups[0].operations[0];
     rough.strategy = StrategySpec::named("adaptive").unwrap();
@@ -2334,7 +2346,7 @@ fn adaptive_roughing_is_finished_to_the_part() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     // Not even over the dome's top, where the level on its peak leaves
     // material too narrow to load the tool, does a pass go round on the spot.
@@ -2385,7 +2397,7 @@ fn turned_within(points: &[glam::DVec2], distance: f64) -> f64 {
 /// and more, as its flat levels take the terraces over flats.
 #[test]
 fn adaptive_clears_what_zlevel_roughing_does() {
-    use crate::job::StockSpec;
+    use camcraft_job::StockSpec;
     let body = Body::derived(synthetic::step(5.0, 10.0));
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let removed = |mut job: Job| {
@@ -2399,7 +2411,7 @@ fn adaptive_clears_what_zlevel_roughing_does() {
         assert!(
             result.is_clean(),
             "{:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         result.operations[0].sim.removed_mm3
     };
@@ -2415,7 +2427,7 @@ fn adaptive_clears_what_zlevel_roughing_does() {
 /// down a helix, and the result still verifies.
 #[test]
 fn adaptive_goes_down_a_helix_where_it_cannot_come_from_the_side() {
-    let (mut job, body) = kept_to_plateau("rough", crate::job::Containment::Center);
+    let (mut job, body) = kept_to_plateau("rough", camcraft_job::Containment::Center);
     let op = &mut job.setups[0].operations[0];
     op.strategy = StrategySpec::named("adaptive").unwrap();
     op.passes.stepover = 0.6;
@@ -2427,7 +2439,7 @@ fn adaptive_goes_down_a_helix_where_it_cannot_come_from_the_side() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
@@ -2461,7 +2473,7 @@ fn rest_machining_clears_only_what_the_operations_before_left() {
         assert!(
             result.is_clean(),
             "{:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         let op = result.operations[1].clone();
         assert!(op.sim.is_clean(), "{:?}", op.warnings);
@@ -2674,7 +2686,7 @@ fn a_finish_over_the_part_leaves_its_walls_to_rings_round_them() {
         assert!(
             result.is_clean(),
             "{strategy}: {:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
     }
 }
@@ -2717,7 +2729,7 @@ fn adaptive_with_shallow_areas_and_lifted_links_is_finished_to_the_part() {
     assert!(
         result.is_clean(),
         "job did not verify: {:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
 }
 
@@ -2727,7 +2739,8 @@ fn adaptive_with_shallow_areas_and_lifted_links_is_finished_to_the_part() {
 /// verifies.
 #[test]
 fn a_smoothed_profile_is_arcs_and_still_verifies() {
-    use crate::job::{Leads, ProfileSide, Tabs};
+    use camcraft_job::{Leads, ProfileSide, Tabs};
+
     use crate::path::toolpath::{MoveKind, MoveRole};
     let plate = Body::derived(synthetic::plate_with_hole(20.0, 5.0, 4.0, 48));
     let profile = StrategySpec::Profile {
@@ -2751,7 +2764,7 @@ fn a_smoothed_profile_is_arcs_and_still_verifies() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -2783,7 +2796,8 @@ fn a_smoothed_profile_is_arcs_and_still_verifies() {
 /// still verifies.
 #[test]
 fn a_pockets_corners_are_slowed_and_it_still_verifies() {
-    use crate::job::{FeatureRef, FeedOptimization};
+    use camcraft_job::{FeatureRef, FeedOptimization};
+
     use crate::path::toolpath::MoveRole;
     use crate::setup::features::find_face;
     let body = Body::derived(synthetic::step(5.0, 10.0));
@@ -2797,7 +2811,7 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
         conventional: false,
     };
     let (mut job, _) = in_a_sheet(pocket, &body);
-    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -2831,7 +2845,7 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert!(plain.operations[0].corners.is_none());
@@ -2846,8 +2860,9 @@ fn a_pockets_corners_are_slowed_and_it_still_verifies() {
 /// [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 #[test]
 fn the_shank_and_the_spindle_nose_are_checked() {
+    use camcraft_job::{HolderSegment, Machine};
+
     use crate::cutter::assembly::PieceKind;
-    use crate::job::{HolderSegment, Machine};
     let job: Job = toml::from_str(JOB).unwrap();
     let rough = |job: &Job| run_job(job, &dome()).unwrap().operations.remove(0);
 
@@ -2887,10 +2902,10 @@ fn the_shank_and_the_spindle_nose_are_checked() {
             ..Machine::default()
         },
     );
-    let mut output = crate::job::NcProgram::new("router", "router");
+    let mut output = camcraft_job::NcProgram::new("router", "router");
     output
         .setups
-        .push(crate::job::OutputSetup::new(held.setups[0].name.clone()));
+        .push(camcraft_job::OutputSetup::new(held.setups[0].name.clone()));
     held.outputs.push(output);
     let held = rough(&held);
     assert!(
@@ -2910,7 +2925,7 @@ fn the_shank_and_the_spindle_nose_are_checked() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_finish_keeps_the_holder_off_the_part_as_it_is_asked() {
-    use crate::job::{Holder, HolderMode, HolderSegment};
+    use camcraft_job::{Holder, HolderMode, HolderSegment};
     let mut job: Job = toml::from_str(JOB).unwrap();
     let tool = job.tools.get_mut("finish").unwrap();
     tool.flute_length = Some(3.0);
@@ -2965,7 +2980,7 @@ fn a_finish_keeps_the_holder_off_the_part_as_it_is_asked() {
 /// [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 #[test]
 fn clearing_keeps_the_holder_off_the_part_by_the_region_it_clears() {
-    use crate::job::{Holder, HolderMode, HolderSegment};
+    use camcraft_job::{Holder, HolderMode, HolderSegment};
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.setups[0].operations.truncate(1);
     let tool = job.tools.get_mut("rough").unwrap();
@@ -2994,7 +3009,7 @@ fn clearing_keeps_the_holder_off_the_part_by_the_region_it_clears() {
 /// The test job, its stock a block exactly the size of the model it is run on.
 fn flush_stock() -> Job {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.layouts[0].stocks[0].spec = crate::job::StockSpec::AroundModels {
+    job.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
         models: vec![],
         margin: [0.0, 0.0, 0.0],
         below: 0.0,
@@ -3003,12 +3018,12 @@ fn flush_stock() -> Job {
 }
 
 /// What a test does to a new operation, on the body it is run on.
-type Change = Box<dyn FnOnce(&mut crate::job::Operation, &Body)>;
+type Change = Box<dyn FnOnce(&mut camcraft_job::Operation, &Body)>;
 
 /// A 90° V-bit 6 mm across: what a 2D chamfer cuts with.
-fn vbit() -> crate::job::ToolSpec {
-    crate::job::ToolSpec {
-        kind: crate::job::ToolKind::Cone,
+fn vbit() -> camcraft_job::ToolSpec {
+    camcraft_job::ToolSpec {
+        kind: camcraft_job::ToolKind::Cone,
         angle: Some(90.0),
         diameter: 6.0,
         ..toml::from_str::<Job>(JOB).unwrap().tools["rough"].clone()
@@ -3018,7 +3033,7 @@ fn vbit() -> crate::job::ToolSpec {
 /// `operations`, each a new one of its strategy made by its function, run on
 /// `body` in a block exactly its size, every one with the job's V-bit.
 fn chamfered(body: &Body, operations: Vec<(&str, Change)>) -> (SetupResult, Job) {
-    use crate::job::Operation;
+    use camcraft_job::Operation;
     let mut job = flush_stock();
     job.tools.insert("vbit".into(), vbit());
     job.setups[0].operations.clear();
@@ -3037,7 +3052,7 @@ fn chamfered(body: &Body, operations: Vec<(&str, Change)>) -> (SetupResult, Job)
 /// A chamfer `width` across, its tip offset `tip`, round the slotted block's
 /// top outline.
 fn outline_chamfer(width: f64, tip: f64) -> Change {
-    Box::new(move |op: &mut crate::job::Operation, body: &Body| {
+    Box::new(move |op: &mut camcraft_job::Operation, body: &Body| {
         op.selection = picks_at(body, &[], &OUTLINE);
         if let StrategySpec::Chamfer2d {
             width: w,
@@ -3055,7 +3070,7 @@ fn outline_chamfer(width: f64, tip: f64) -> Change {
 
 /// A V-bit traced along `edges`, its tip `down` below them.
 fn traced(edges: &'static [[f64; 3]], down: f64) -> Change {
-    Box::new(move |op: &mut crate::job::Operation, body: &Body| {
+    Box::new(move |op: &mut camcraft_job::Operation, body: &Body| {
         op.selection = picks_at(body, &[], edges);
         if let StrategySpec::Trace { axial_offset, .. } = &mut op.strategy {
             *axial_offset = -down;
@@ -3082,7 +3097,7 @@ fn a_chamfer_is_cut_to_the_width_asked_and_verifies() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -3233,7 +3248,7 @@ fn a_chamfer_the_model_has_is_followed() {
         [-20.0, 0.0, 9.0],
     ];
     let follow = |clearance: f64| -> Change {
-        Box::new(move |op: &mut crate::job::Operation, body: &Body| {
+        Box::new(move |op: &mut camcraft_job::Operation, body: &Body| {
             op.selection = picks_at(body, &[], &lower);
             if let StrategySpec::Chamfer2d {
                 width,
@@ -3255,7 +3270,7 @@ fn a_chamfer_the_model_has_is_followed() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     let stock = result.keyframes.last().unwrap().unpack().unwrap();
@@ -3293,7 +3308,7 @@ fn a_chamfer_the_model_has_is_followed() {
 /// its flank reaches, nothing picked, and an edge with no lower side.
 #[test]
 fn a_chamfer_refuses_what_it_cannot_cut() {
-    use crate::job::{JobError, Operation};
+    use camcraft_job::{JobError, Operation};
     let body = slotted_block();
     let mut job: Job = toml::from_str(JOB).unwrap();
     job.tools.insert("vbit".into(), vbit());
@@ -3480,7 +3495,7 @@ const OPEN_POCKET: [f64; 3] = [20.0, 0.0, 6.0];
 /// passing. Each pocket's own floor, as a 2D pocket's.
 #[test]
 fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
-    use crate::job::Operation;
+    use camcraft_job::Operation;
     let body = pocketed_block();
     let mut job = flush_stock();
     let mut op = Operation::new("adaptive", StrategySpec::named("adaptive-2d").unwrap());
@@ -3501,7 +3516,7 @@ fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
     assert!(
         result.is_clean(),
         "{:?}",
-        result.warnings(crate::say::Lengths::MM)
+        result.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -3566,7 +3581,7 @@ fn adaptive_2d_clears_a_pocket_round_an_island_and_one_open_to_the_side() {
 /// same result either way, and a cone refused.
 #[test]
 fn adaptive_2d_cuts_in_levels_as_asked() {
-    use crate::job::{ContourOrder, Operation};
+    use camcraft_job::{ContourOrder, Operation};
     let body = pocketed_block();
     let run = |even: bool, by_area: bool| {
         let mut job = flush_stock();
@@ -3611,14 +3626,14 @@ fn adaptive_2d_cuts_in_levels_as_asked() {
     assert!(
         whole.is_clean(),
         "{:?}",
-        whole.warnings(crate::say::Lengths::MM)
+        whole.warnings(camcraft_job::say::Lengths::MM)
     );
     assert_eq!(levels(&whole), [8.0, 6.0, 5.5]);
     let even = run(true, false);
     assert!(
         even.is_clean(),
         "{:?}",
-        even.warnings(crate::say::Lengths::MM)
+        even.warnings(camcraft_job::say::Lengths::MM)
     );
     let e = levels(&even);
     assert_eq!(e.len(), 3);
@@ -3644,13 +3659,15 @@ fn adaptive_2d_cuts_in_levels_as_asked() {
 #[test]
 fn material_left_is_counted_finer_in_a_metal() {
     let mut job: Job = toml::from_str(JOB).unwrap();
-    job.layouts[0].stocks[0].material =
-        Some(crate::job::Material::of(crate::job::MaterialKind::Steel));
+    job.layouts[0].stocks[0].material = Some(camcraft_job::Material::of(
+        camcraft_job::MaterialKind::Steel,
+    ));
     let setup = job.setups[0].clone();
     assert_eq!(leftover_limit(&job, &setup, 0.02), 0.1);
     assert_eq!(leftover_limit(&job, &setup, 0.08), 0.16);
-    job.layouts[0].stocks[0].material =
-        Some(crate::job::Material::of(crate::job::MaterialKind::Hardwood));
+    job.layouts[0].stocks[0].material = Some(camcraft_job::Material::of(
+        camcraft_job::MaterialKind::Hardwood,
+    ));
     assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);
     job.layouts[0].stocks[0].material = None;
     assert_eq!(leftover_limit(&job, &setup, 0.08), LEFTOVER_LIMIT);

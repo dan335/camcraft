@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use camcraft_core::job::{NumberFrom, ToolKind};
 use camcraft_core::load::sense::KINDS;
+use camcraft_job::{NumberFrom, ToolKind};
 
 use super::*;
 use crate::test_support::run_small;

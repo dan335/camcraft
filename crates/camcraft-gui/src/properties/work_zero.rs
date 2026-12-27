@@ -2,9 +2,9 @@
 //! side of the stock (or of the models' box) from a small top view, a height,
 //! and an offset from there; or a point picked on the part in the view.
 
-use camcraft_core::job::limits::setup as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Along, BoxOf, Job, Origin, PinRole, Setup};
+use camcraft_job::limits::setup as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{Along, BoxOf, Job, Origin, PinRole, Setup};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks};

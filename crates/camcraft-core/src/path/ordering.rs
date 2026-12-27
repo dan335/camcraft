@@ -164,7 +164,7 @@ impl Pass {
 /// for an operation cut in levels: those at one depth, in their order. With
 /// `allow_reverse`, an open pass may be taken from its end where that is
 /// nearer: for an operation that cuts both ways, or is asked to
-/// ([`Operation::reverses`](crate::job::Operation::reverses)).
+/// ([`Operation::reverses`](camcraft_job::Operation::reverses)).
 ///
 /// The input must still be unlinked — passes are identified by their leading
 /// [`MoveRole::Link`]. Reordering after linking would move retracts and plunges

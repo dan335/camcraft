@@ -7,10 +7,10 @@
 //! [decision 0061]: ../../../../docs/decisions/0061-what-the-stock-is-made-of.md
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::job::LengthUnit;
-use camcraft_core::job::limits::material as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
+use camcraft_job::LengthUnit;
+use camcraft_job::limits::material as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{Family, Grade, Grain, GrainAxis, Material, MaterialKind, Species};
 use eframe::egui;
 
 use crate::help::topics::stock as topics;

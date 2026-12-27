@@ -14,12 +14,12 @@
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::tool_surface::{Change, Crossing, Lattice, Probe, ROUNDING, ToolSurface};
+use camcraft_job::tool_shape::ToolProfile;
 use glam::{DVec2, DVec3};
 
 use crate::control::Watch;
 use crate::cutter::keep_out::{Sweep, Touch};
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
 use crate::strategy::StrategyError;
 use crate::strategy::field::{self, AreaGrid};
 
@@ -221,12 +221,12 @@ mod tests {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
     use crate::cutter::surfaces::{Group, PartSurfaces, by_an_edge};
-    use crate::job::tool_shape::{Ball, Bullnose, Cutter, Flat};
     use camcraft_geom::mesh::TriMesh;
     use camcraft_geom::surface::Origin;
     use camcraft_geom::synthetic;
     use camcraft_geom::tool_surface::{Placed, Vertex};
     use camcraft_geom::trigrid::TriSurface;
+    use camcraft_job::tool_shape::{Ball, Bullnose, Cutter, Flat};
 
     /// The tools tried: a flat, a ball and a bullnose.
     fn cutters() -> [Cutter; 3] {

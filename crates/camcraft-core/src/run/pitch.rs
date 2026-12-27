@@ -1,9 +1,8 @@
 //! How finely a setup's material is simulated.
 
+use camcraft_job::must::is_positive;
+use camcraft_job::{Job, Setup};
 use glam::DVec2;
-
-use crate::job::must::is_positive;
-use crate::job::{Job, Setup};
 
 /// The diameter of the narrowest tool any operation of `setup` names, turned
 /// on or off: what its material's grid is made fine enough for

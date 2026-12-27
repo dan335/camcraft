@@ -7,10 +7,10 @@
 //! its spindle does, and how it moves. A tab with something wrong on it
 //! carries a red dot.
 
-use camcraft_core::job::entries::Range;
-use camcraft_core::job::limits::machine as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{Coolant, Machine, MachineFault, ToolKind, ToolSpec};
+use camcraft_job::entries::Range;
+use camcraft_job::limits::machine as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{Coolant, Machine, MachineFault, ToolKind, ToolSpec};
 use camcraft_session::library::Folder;
 use eframe::egui;
 
@@ -385,7 +385,7 @@ fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
 /// saying on hover what it is and where its figures are from.
 fn start_nose(
     ui: &mut egui::Ui,
-    nose: &mut Vec<camcraft_core::job::HolderSegment>,
+    nose: &mut Vec<camcraft_job::HolderSegment>,
     system: &[(&str, Machine)],
 ) {
     let with = |holders: bool| -> Vec<&(&str, Machine)> {
@@ -558,9 +558,7 @@ fn motion(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
             choice::optional(
                 ui,
                 &mut machine.fastest_feed,
-                slower.unwrap_or_else(|| {
-                    camcraft_core::job::starting::FASTEST_FEED.of(m.length_unit())
-                }),
+                slower.unwrap_or_else(|| camcraft_job::starting::FASTEST_FEED.of(m.length_unit())),
                 &absent,
                 |ui, v| {
                     ui.add(

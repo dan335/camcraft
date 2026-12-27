@@ -4,8 +4,8 @@
 //!
 //! [decision 0078]: ../../../../docs/decisions/0078-variables-and-the-jobs-unit.md
 
-use camcraft_core::job::expr::Amount;
-use camcraft_core::job::{ExpressionOf, Job, LengthUnit, Variable, variable_name_fault};
+use camcraft_job::expr::Amount;
+use camcraft_job::{ExpressionOf, Job, LengthUnit, Variable, variable_name_fault};
 
 use super::{Document, Level, Selection};
 
@@ -75,7 +75,7 @@ impl Document {
     }
 
     /// Rename variable `from` to `to`, and every formula that reads it with it
-    /// ([`camcraft_core::job::Job::rename_variable`]); one selected stays
+    /// ([`camcraft_job::Job::rename_variable`]); one selected stays
     /// selected. Why not, where it cannot be.
     pub fn rename_variable(&mut self, from: &str, to: &str) -> Result<(), String> {
         let to = to.trim();
@@ -154,7 +154,7 @@ impl Document {
     }
 
     /// Change the job's unit to `to`, every formula coming to what it did
-    /// ([`camcraft_core::job::Job::change_unit`]), and say in the log what was
+    /// ([`camcraft_job::Job::change_unit`]), and say in the log what was
     /// written again: how many formulas and variables now carry their unit,
     /// with one of them. Where a formula would not come to the same, nothing
     /// changes, and each such formula is the error.

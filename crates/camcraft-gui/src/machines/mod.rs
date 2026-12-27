@@ -35,7 +35,7 @@ pub mod tool_table;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::Machine;
+use camcraft_job::Machine;
 use camcraft_session::library::Folder;
 use camcraft_session::library::machines::{
     MachineLibrary, MachineLibraryError, clear_repeated_ids,

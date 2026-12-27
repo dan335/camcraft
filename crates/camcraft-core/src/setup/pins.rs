@@ -28,10 +28,10 @@
 //! [decision 0125]: ../../../../docs/decisions/0125-locating-a-block-turned-over.md
 
 use camcraft_geom::mesh::Aabb;
+use camcraft_job::{Job, TurnAbout, turn_about};
 use glam::{DVec2, DVec3};
 
 use super::{Bodies, Placed};
-use crate::job::{Job, TurnAbout, turn_about};
 
 /// How far a pin hole is kept from a model beyond its own radius and the
 /// reach of the setups' widest tool, in millimetres: room for the tool's

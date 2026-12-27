@@ -68,14 +68,14 @@ use crate::arrange::Arrangement;
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::flat_heights::{Flatness, flat_heights_said};
 use crate::fixtures::PlacedFixture;
-use crate::job::orientation::{BadOrientation, Orientation};
-use crate::job::stand::{Stand, WHERE_IT_IS};
-use crate::job::{
+use crate::load::Grains;
+use crate::run::StartKey;
+use camcraft_job::orientation::{BadOrientation, Orientation};
+use camcraft_job::stand::{Stand, WHERE_IT_IS};
+use camcraft_job::{
     Arranged, BoxOf, HeightContext, Job, JobError, Layout, LayoutPart, Origin, Setup, StockDef,
     StockSpec,
 };
-use crate::load::Grains;
-use crate::run::StartKey;
 pub use faces::{PartFace, PartFaces};
 use features::FeatureError;
 use frame::Frame;
@@ -89,7 +89,7 @@ pub struct Copies<'a> {
     pub body: &'a Body,
     /// Where each copy stands, in order: one, [`Stand::NONE`], for a model off
     /// a sheet; one for each copy of a part repeated in a row or a grid
-    /// ([`LayoutPart::stands`](crate::job::LayoutPart::stands)); none for one
+    /// ([`LayoutPart::stands`](camcraft_job::LayoutPart::stands)); none for one
     /// its sheet had no room for, which has nothing to machine.
     pub stands: Cow<'a, [Stand]>,
 }
@@ -280,7 +280,7 @@ impl<'a> Bodies<'a> {
 
     /// Model `name` as its file has it, if it is given: what a fixture of it
     /// is placed from, by the fixture's transform on top of the model's own
-    /// turn, scale and origin ([`ModelDef::own`](crate::job::ModelDef::own)),
+    /// turn, scale and origin ([`ModelDef::own`](camcraft_job::ModelDef::own)),
     /// which this body never has.
     pub fn file(&self, name: &str) -> Option<&'a Body> {
         self.files.get(name).copied()
@@ -1068,7 +1068,7 @@ pub fn stock_in_frame(
 /// One of a setup's places as it is being laid out: its layout, the parts
 /// of it the setup machines, and its blocks, in the layout's coordinates.
 struct At<'j> {
-    place: &'j crate::job::LayoutPlace,
+    place: &'j camcraft_job::LayoutPlace,
     layout: &'j Layout,
     machined: Vec<String>,
     blocks: Vec<Aabb>,

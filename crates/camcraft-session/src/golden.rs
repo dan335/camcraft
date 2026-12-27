@@ -61,8 +61,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Once;
 
-use camcraft_core::job::Job;
 use camcraft_core::threads::Threads;
+use camcraft_job::Job;
 use camcraft_post::profile::Profile;
 use camcraft_post::render::build_line;
 use camcraft_post::work_zero::WorkZero;

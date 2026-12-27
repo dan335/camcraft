@@ -12,7 +12,7 @@
 //!
 //! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 
-use camcraft_core::job::{Coolant, DEFAULT_POST, Holder, HolderSegment, Machine, Motion};
+use camcraft_job::{Coolant, DEFAULT_POST, Holder, HolderSegment, Machine, Motion};
 
 /// The built-in machines, by name: spindles that hold the bit in their own
 /// collet, by diameter, then tool changers, by taper, then mills. Each
@@ -398,9 +398,9 @@ mod tests {
             "two built-in machines share a name"
         );
         for holder in builtin_holders() {
-            let tool = camcraft_core::job::ToolSpec {
+            let tool = camcraft_job::ToolSpec {
                 holder: Some(holder.clone()),
-                ..camcraft_core::job::ToolSpec::default()
+                ..camcraft_job::ToolSpec::default()
             };
             assert!(tool.check().is_empty(), "{}", holder.name);
         }
@@ -491,10 +491,10 @@ mod tests {
             .into_iter()
             .find(|h| h.name.starts_with("ISO30 ER32"))
             .unwrap();
-        let tool = camcraft_core::job::ToolSpec {
+        let tool = camcraft_job::ToolSpec {
             stickout: Some(25.0),
             holder: Some(holder.clone()),
-            ..camcraft_core::job::ToolSpec::default()
+            ..camcraft_job::ToolSpec::default()
         };
         let held = camcraft_core::cutter::assembly::Assembly::of(&tool, Some(&spindle));
         let holder_top: f64 = 25.0 + holder.segments.iter().map(|s| s.length).sum::<f64>();

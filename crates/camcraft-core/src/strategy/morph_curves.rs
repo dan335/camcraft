@@ -33,9 +33,9 @@
 //! part as a pattern's lines are ([`crate::strategy::projected::project`]), in
 //! that order, each closed pass after the first started where the last left off.
 
+use camcraft_job::ProjectDirection;
 use glam::{DVec2, DVec3};
 
-use crate::job::ProjectDirection;
 use crate::strategy::curve::Curve as Picked;
 use crate::strategy::morph::Lap;
 use crate::strategy::projected::{Curve, ProjectReport};

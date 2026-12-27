@@ -12,15 +12,15 @@
 //! material. Nothing here changes what the run makes.
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
-//! [`ToolSpec::centre_cutting`]: crate::job::ToolSpec::centre_cutting
+//! [`ToolSpec::centre_cutting`]: camcraft_job::ToolSpec::centre_cutting
 
+use camcraft_job::ToolSpec;
+use camcraft_job::tool_shape::ToolProfile;
 use camcraft_sim::stock::Stock;
 use glam::{DVec2, DVec3};
 
 use super::engagement::IN_MATERIAL;
 use crate::cutter::allowance::EffectiveTool;
-use crate::job::ToolSpec;
-use crate::job::tool_shape::ToolProfile;
 use crate::path::toolpath::{FeedKind, Move, MoveRole, PLUNGE_RATIO, steep};
 
 /// How much of the tool's end, across, is read for material under its

@@ -1,6 +1,6 @@
 use super::*;
 use crate::library::system::add_system;
-use camcraft_core::job::{Motion, ToolKind};
+use camcraft_job::{Motion, ToolKind};
 
 fn flat(id: Option<&str>, diameter: f64, stickout: f64) -> ToolSpec {
     ToolSpec {
@@ -294,7 +294,7 @@ fn a_machine_made_before_ids_is_linked_by_name() {
 /// now is, and what reads a variable as before.
 #[test]
 fn a_tool_followed_leaves_formulas_alone() {
-    use camcraft_core::job::{LengthUnit, Operation, Setup, StrategySpec, Variable};
+    use camcraft_job::{LengthUnit, Operation, Setup, StrategySpec, Variable};
     let root = library();
     let none = BTreeMap::new();
     let mut job = Job {

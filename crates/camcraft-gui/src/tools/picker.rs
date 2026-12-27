@@ -8,7 +8,7 @@
 //! metal ([`camcraft_session::library::presets`]), and its values are copied into the
 //! operation, where they stay the operation's.
 
-use camcraft_core::job::{Job, Machine, Material, ToolSpec};
+use camcraft_job::{Job, Machine, Material, ToolSpec};
 use camcraft_session::library::presets::{self, ForMachine};
 use camcraft_session::library::{Folder, FolderPath, folder_label, tool_matches};
 use eframe::egui;

@@ -34,7 +34,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{Machine, MachineFault};
+use camcraft_job::{Machine, MachineFault};
 use serde::{Deserialize, Serialize};
 
 use crate::files::fs::write_atomically;
@@ -236,7 +236,7 @@ impl MachineLibrary {
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{HolderSegment, Job, Motion, TableTool, ToolSpec};
+    use camcraft_job::{HolderSegment, Job, Motion, TableTool, ToolSpec};
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -340,11 +340,8 @@ mod tests {
         lib.machines.insert("my router".into(), router());
         lib.save(&path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
-        let job: Job = toml::from_str(&format!(
-            "version = {}\n{text}",
-            camcraft_core::job::JOB_VERSION
-        ))
-        .unwrap();
+        let job: Job =
+            toml::from_str(&format!("version = {}\n{text}", camcraft_job::JOB_VERSION)).unwrap();
         job.check_common().unwrap();
         assert_eq!(job.machines["my router"], lib.machines["my router"]);
     }

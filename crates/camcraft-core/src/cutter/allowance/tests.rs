@@ -1,7 +1,7 @@
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
-use crate::job::tool_shape::{Ball, Flat};
 use camcraft_geom::synthetic;
+use camcraft_job::tool_shape::{Ball, Flat};
 use glam::{DVec2, dvec2, dvec3};
 
 #[test]
@@ -136,7 +136,7 @@ fn the_real_tool_is_kept() {
 /// still refused.
 #[test]
 fn a_cone_shrunk_all_round_is_a_cone() {
-    use crate::job::tool_shape::Cone;
+    use camcraft_job::tool_shape::Cone;
     let s = 0.05;
     let half = 30.0_f64.to_radians();
     let shrunk = |cone: Cone| {

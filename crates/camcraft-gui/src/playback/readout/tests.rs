@@ -1,9 +1,9 @@
 use super::*;
 use crate::view::scene::{Chipped, Cut, OpChips};
-use camcraft_core::job::Material;
-use camcraft_core::job::chip_window::Window;
 use camcraft_core::load::ByState;
 use camcraft_core::path::toolpath::{MoveKind, MoveRole};
+use camcraft_job::Material;
+use camcraft_job::chip_window::Window;
 use glam::DVec3;
 
 /// A move ending at `ends_at` seconds, at `feed`, with `cut` what the tool did.
@@ -147,7 +147,7 @@ fn a_cut_says_what_the_tool_does() {
         "mild steel, because the stock's grade is not set. The tool is taken as carbide, because its material is not set"
     );
     named.material = Some(Material {
-        grade: Some(camcraft_core::job::Grade::AlloyPreHardened),
+        grade: Some(camcraft_job::Grade::AlloyPreHardened),
         ..Material::of(MaterialKind::Steel)
     });
     if let Some(Ok(c)) = named.ops[0].chips.as_mut() {
@@ -233,8 +233,7 @@ fn a_chip_near_the_window_is_told_from_its_end() {
     let mut scene = scene(chips(), true, cut);
     scene.ops[0].diameter = 6.0;
     if let Some(Ok(c)) = &mut scene.ops[0].chips {
-        c.window =
-            Window::for_bit(camcraft_core::job::MaterialKind::Hardwood, None, None, 6.0).unwrap();
+        c.window = Window::for_bit(camcraft_job::MaterialKind::Hardwood, None, None, 6.0).unwrap();
     }
     let f = figures(&scene, Playhead::at(2), Measure::Metric).unwrap();
     let ChipFigure::Chip { text, .. } = &f.chip else {
@@ -333,8 +332,8 @@ fn the_move_is_the_one_under_way() {
 /// What a 3/8 in tool asks at 8000 rev/min, on a spindle of `spindle_kw`
 /// kW there where given.
 fn op_power(spindle_kw: Option<f64>) -> crate::view::scene::OpPower {
-    use camcraft_core::job::{ToolSpec, torque};
     use camcraft_core::load::power::{Beam, Law};
+    use camcraft_job::{ToolSpec, torque};
     crate::view::scene::OpPower {
         rpm: 8000.0,
         law: Law::of(Some(Material::of(MaterialKind::Steel))).unwrap(),

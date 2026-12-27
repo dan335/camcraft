@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::tests_starts::generate;
 use super::*;
-use camcraft_core::job::{ToolKind, ToolSpec};
+use camcraft_job::{ToolKind, ToolSpec};
 use camcraft_session::Ran;
 
 /// The two-sided brick (`fixtures/jobs/two-sides.camcraft`), as `edit`

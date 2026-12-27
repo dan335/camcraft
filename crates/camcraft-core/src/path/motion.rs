@@ -44,10 +44,10 @@
 //!
 //! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 
+use camcraft_job::Motion;
 use glam::DVec3;
 
 use super::toolpath::{Move, MoveKind, MoveRole, Toolpath};
-use crate::job::Motion;
 
 /// Shorter than this, in millimetres, a move goes nowhere: it takes no time,
 /// and the tool goes on in the direction it was going.

@@ -18,10 +18,10 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::Job;
 use camcraft_core::run::{Made, Plan};
 use camcraft_core::threads::Threads;
 use camcraft_geom::topology::Body;
+use camcraft_job::Job;
 
 use super::*;
 use crate::runs::stage;
@@ -354,7 +354,7 @@ each_strategy! {
     parallel: "parallel",
     scallop: "scallop",
     spiral_3d: "3d-spiral",
-    grain_finish: camcraft_core::job::GRAIN_FINISH,
+    grain_finish: camcraft_job::GRAIN_FINISH,
     contour: "contour",
     ramp: "ramp",
     pencil: "pencil",

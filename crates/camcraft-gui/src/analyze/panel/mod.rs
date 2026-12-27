@@ -11,7 +11,7 @@ pub(super) mod figures;
 mod flags;
 pub(super) mod graphs;
 
-use camcraft_core::job::chip_window::Window;
+use camcraft_job::chip_window::Window;
 use eframe::egui;
 
 use super::analysis;

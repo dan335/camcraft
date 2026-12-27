@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::ToolSpec;
+use camcraft_job::ToolSpec;
 use camcraft_session::library::shared::Kept;
 use camcraft_session::library::system::{add_system, is_system};
 use camcraft_session::library::{
@@ -539,7 +539,7 @@ pub(super) fn as_read(library: Library) -> (Folder, Vec<String>) {
 /// Two machines' folders of tools, for pictures and tests.
 #[cfg(test)]
 pub(super) fn fill_for_snapshot(root: &mut Folder) {
-    use camcraft_core::job::ToolKind;
+    use camcraft_job::ToolKind;
     let tool = |kind, diameter: f64, comment: &str| ToolSpec {
         kind,
         diameter,

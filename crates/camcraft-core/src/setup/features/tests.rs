@@ -1,7 +1,7 @@
 use super::*;
-use crate::job::stand::Stand;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::{EdgeKind, FaceKind};
+use camcraft_job::stand::Stand;
 use glam::{dvec2, dvec3};
 
 fn plate() -> Body {
@@ -64,7 +64,7 @@ fn an_unchanged_model_finds_picks_by_number() {
 /// it now is.
 #[test]
 fn picks_move_with_their_model() {
-    use crate::job::Transform;
+    use camcraft_job::Transform;
     let body = plate();
     let place = Transform {
         position: [100.0, 50.0, -5.0],
@@ -216,7 +216,7 @@ fn an_edge_that_could_be_several_is_refused() {
 }
 
 fn laid_out(body: &Body) -> Prepared {
-    use crate::job::{Job, Layout, LayoutPart, ModelDef, Setup, StockDef, StockSpec};
+    use camcraft_job::{Job, Layout, LayoutPart, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
         expressions: Default::default(),
@@ -475,7 +475,7 @@ fn three_stands() -> [Stand; 3] {
 
 /// The plate laid out standing at each of `stands`.
 fn laid_out_standing(body: &Body, stands: &[Stand]) -> Prepared {
-    use crate::job::{Job, Layout, LayoutPart, ModelDef, Setup, StockDef, StockSpec};
+    use camcraft_job::{Job, Layout, LayoutPart, ModelDef, Setup, StockDef, StockSpec};
     let mut j = Job::default();
     j.models.push(ModelDef {
         expressions: Default::default(),

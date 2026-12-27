@@ -1,8 +1,8 @@
 //! An operation's Linking tab: how it moves between cuts, and into and out of
 //! them.
 
-use camcraft_core::job::entries;
-use camcraft_core::job::{
+use camcraft_job::entries;
+use camcraft_job::{
     Entry, LeadSizes, Leads, Operation, Own, Reach, Resolved, Retraction, SLOT_RAMP_STEPDOWN,
     StrategySpec,
 };

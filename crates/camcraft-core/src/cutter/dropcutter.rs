@@ -33,8 +33,7 @@ use crate::cutter::contact::{
     APART, Contact, Feature, Holder, Kind, Resting, feature_of, resting_normal,
 };
 pub use ball_over::BallOver;
-
-use crate::job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
+use camcraft_job::tool_shape::{Ball, Bullnose, Cone, Cutter, Flat, ToolProfile};
 
 /// Triangles smaller than this in squared normal length are treated as degenerate
 /// and contribute only through their vertices.

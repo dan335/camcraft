@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use camcraft_core::job::StrategySpec;
 use camcraft_core::run::Kept;
+use camcraft_job::StrategySpec;
 
 use super::*;
 use crate::test_support::{recheck, run_small, small_job};
@@ -91,9 +91,9 @@ fn operations_are_kept_skipped_and_turned_off() {
 /// is written and read back the same.
 #[test]
 fn a_real_part_kept_to_a_picked_face() {
-    use camcraft_core::job::{FeatureRef, Origin, PointRef, Snap};
     use camcraft_core::path::toolpath::MoveRole;
     use camcraft_geom::topology::FaceKind;
+    use camcraft_job::{FeatureRef, Origin, PointRef, Snap};
     let mut job = small_job();
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let (mesh, t) = (model.mesh(), model.body.topology());
@@ -120,7 +120,7 @@ fn a_real_part_kept_to_a_picked_face() {
             index: face,
             at: at.to_array(),
         });
-    job.setups[0].operations[0].boundary.kind = camcraft_core::job::Boundary::Selection;
+    job.setups[0].operations[0].boundary.kind = camcraft_job::Boundary::Selection;
     let corner = t
         .edge(f.edges[0])
         .and_then(|e| e.ends)
@@ -181,11 +181,11 @@ fn a_real_part_kept_to_a_picked_face() {
 /// is the placed corner, and the run verifies clean against all three.
 #[test]
 fn several_placed_models_are_cut_where_they_are() {
-    use camcraft_core::job::{
-        Boundary, FeatureRef, LayoutPart, ModelDef, Origin, PointRef, Snap, Transform,
-    };
     use camcraft_core::path::toolpath::MoveRole;
     use camcraft_geom::topology::FaceKind;
+    use camcraft_job::{
+        Boundary, FeatureRef, LayoutPart, ModelDef, Origin, PointRef, Snap, Transform,
+    };
     let mut job = small_job();
     let hinge = job.models[0].clone();
     let places = [
@@ -469,8 +469,8 @@ margin = [5.0, 5.0, 2.0]
 
 /// A new operation called `name` of `strategy` with `job`'s `tool`, as the
 /// app makes one, cutting at 1500 mm/min.
-fn fresh(job: &Job, name: &str, strategy: &str, tool: &str) -> camcraft_core::job::Operation {
-    let mut op = camcraft_core::job::Operation::fresh(
+fn fresh(job: &Job, name: &str, strategy: &str, tool: &str) -> camcraft_job::Operation {
+    let mut op = camcraft_job::Operation::fresh(
         name,
         StrategySpec::named(strategy).unwrap(),
         (Some(tool.to_string()), job.tools.get(tool), None),
@@ -488,8 +488,8 @@ fn read_back(job: &Job) -> Job {
 }
 
 /// A pick on the part at `at`.
-fn on_part(at: [f64; 3]) -> camcraft_core::job::FeatureRef {
-    camcraft_core::job::FeatureRef {
+fn on_part(at: [f64; 3]) -> camcraft_job::FeatureRef {
+    camcraft_job::FeatureRef {
         model: "part".into(),
         index: 0,
         at,
@@ -499,7 +499,7 @@ fn on_part(at: [f64; 3]) -> camcraft_core::job::FeatureRef {
 /// The edges round the rectangular pocket at height `z`, its floor at 14 mm or
 /// its rim at 20, by a point on each: it runs from -40 to 0 in X and -18 to 18
 /// in Y, its corners 6 mm round.
-fn pocket_edges(z: f64) -> Vec<camcraft_core::job::FeatureRef> {
+fn pocket_edges(z: f64) -> Vec<camcraft_job::FeatureRef> {
     let s = 6.0 * std::f64::consts::FRAC_1_SQRT_2;
     [
         [-20.0, 18.0],
@@ -657,7 +657,7 @@ stickout = 20.0
 /// edges is refused, as the loop of a pocket, not a slot.
 #[test]
 fn trace_follows_a_pocket_floor_and_slot_refuses_it() {
-    use camcraft_core::job::Compensation;
+    use camcraft_job::Compensation;
 
     use crate::{load_models, models_of};
 
@@ -722,7 +722,7 @@ fn trace_follows_a_pocket_floor_and_slot_refuses_it() {
 /// the chamfer asked, to the job's tolerance.
 #[test]
 fn adaptive_2d_clears_a_pocket_and_chamfer_2d_breaks_its_rim() {
-    use camcraft_core::job::StockToLeave;
+    use camcraft_job::StockToLeave;
 
     use crate::{load_models, models_of};
 
@@ -740,7 +740,7 @@ stickout = 20.0
     let mut job = on_ops_block(v90, &["pocket"]);
     let face = fresh(&job, "face", "face", "flat6");
     let mut adaptive = fresh(&job, "adaptive", "adaptive-2d", "flat6");
-    adaptive.outline = camcraft_core::job::Outline::Selection;
+    adaptive.outline = camcraft_job::Outline::Selection;
     adaptive.passes.stock_to_leave = StockToLeave::default();
     adaptive.selection.faces.push(on_part([-20.0, 0.0, 14.0]));
     let mut chamfer = fresh(&job, "chamfer", "chamfer-2d", "v90");
@@ -803,8 +803,8 @@ stickout = 20.0
 /// [decision 0053]: ../../../../../docs/decisions/0053-how-a-machine-moves.md
 #[test]
 fn the_summary_says_the_times_only_where_the_machine_moves() {
-    use camcraft_core::job::Motion;
     use camcraft_core::path::motion::plan;
+    use camcraft_job::Motion;
     let ran = run_small();
     let ops = &ran.result.operations;
     let plain = summary(
@@ -1167,8 +1167,8 @@ model = "jig"
 fn two_machines_timed() {
     use std::time::Instant;
 
-    use camcraft_core::job::{HolderMode, HolderSegment, Machine};
     use camcraft_core::threads::Threads;
+    use camcraft_job::{HolderMode, HolderSegment, Machine};
 
     use crate::runs::store::SetupStore;
 
@@ -1197,7 +1197,7 @@ fn two_machines_timed() {
     let loaded = load_models(&job, &job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);
     let threads = Threads::all().unwrap();
-    let run = |job: &camcraft_core::job::Job, machine: &str, plans: &[Plan]| {
+    let run = |job: &camcraft_job::Job, machine: &str, plans: &[Plan]| {
         let control = Control::new(job.setups[0].operations.len());
         control.read_chips();
         let start = Instant::now();
@@ -1270,7 +1270,7 @@ fn two_machines_timed() {
 /// hinge is tall, so that its shank meets nothing either way up: with the
 /// lengths assumed, it meets the underside's deep walls (CC108).
 fn two_sided() -> Job {
-    use camcraft_core::job::orientation::{Axis, Orientation};
+    use camcraft_job::orientation::{Axis, Orientation};
     let mut job = small_job();
     for tool in job.tools.values_mut() {
         tool.flute_length = Some(40.0);

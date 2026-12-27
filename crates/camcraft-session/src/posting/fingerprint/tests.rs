@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use camcraft_core::job::TableTool;
+use camcraft_job::TableTool;
 
 use super::*;
 use crate::{parse_job, read_job, write_job};
@@ -132,7 +132,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
 /// preset's feed, which was always in it, still does.
 #[test]
 fn what_a_preset_is_for_does_not_decide_the_fingerprint() {
-    use camcraft_core::job::{Coating, Grade, MaterialKind, Preset};
+    use camcraft_job::{Coating, Grade, MaterialKind, Preset};
     let dir = scratch("preset-for");
     let mut job = job_in(&dir);
     let name = job.setups[0].operations[0].tool.clone().unwrap();
@@ -218,18 +218,18 @@ fn what_is_written_decides_the_fingerprint() {
             j.machines.get_mut(&m).unwrap().post = "grbl".into();
         }),
         ("one file or several", &|j| {
-            j.outputs[0].files = camcraft_core::job::Files::PerSetup;
+            j.outputs[0].files = camcraft_job::Files::PerSetup;
         }),
         ("the tolerance", &|j| j.tolerance = 0.04),
         ("the stock", &|j| {
-            j.layouts[0].stocks[0].spec = camcraft_core::job::StockSpec::AroundModels {
+            j.layouts[0].stocks[0].spec = camcraft_job::StockSpec::AroundModels {
                 models: Vec::new(),
                 margin: [3.0; 3],
                 below: 0.0,
             };
         }),
         ("the work zero", &|j| {
-            j.setups[0].origin = camcraft_core::job::Origin::stock_corner();
+            j.setups[0].origin = camcraft_job::Origin::stock_corner();
         }),
     ];
     for (what, change) in changes {
@@ -419,7 +419,7 @@ fn the_body_a_model_is_changes_the_fingerprint() {
 /// nothing to it; and the top's own fingerprint is the same either way.
 #[test]
 fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
-    use camcraft_core::job::orientation::{Axis, Orientation};
+    use camcraft_job::orientation::{Axis, Orientation};
     let dir = scratch("starts");
     let mut job = job_in(&dir);
     let mut bottom = job.setups[0].clone();
@@ -471,7 +471,7 @@ fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
 /// [`an_unchanged_job_keeps_its_fingerprint`].
 #[test]
 fn a_setup_is_fingerprinted_with_its_fixtures() {
-    use camcraft_core::job::{
+    use camcraft_job::{
         FIXTURE_CLEARANCE, FixtureDef, FixturePlace, FixtureShape, Height, HeightRef,
     };
     let dir = scratch("fixtures");

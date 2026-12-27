@@ -4,9 +4,9 @@
 //!
 //! [decision 0120]: ../../../../docs/decisions/0120-tabs-on-the-layout.md
 
-use camcraft_core::job::limits::tabs as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{TabShape, Tabs};
+use camcraft_job::limits::tabs as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{TabShape, Tabs};
 use eframe::egui;
 
 use crate::document::Document;

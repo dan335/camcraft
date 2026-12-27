@@ -3,10 +3,17 @@
 
 use std::sync::Arc;
 
-use crate::say::{Lengths, many};
+use camcraft_job::say::{Lengths, many};
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::timer::Timer;
+use camcraft_job::chip_window::THINNEST;
+use camcraft_job::tool_shape::{ToolError, ToolProfile};
+use camcraft_job::{
+    Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
+    HeldClear, HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
+    ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
+};
 use camcraft_sim::stock::{Guard, PackedStock, SimReport, Stock};
 use glam::{DVec2, DVec3, dvec2};
 
@@ -20,13 +27,6 @@ use crate::cutter::allowance::{Allowance, EffectiveTool};
 use crate::cutter::assembly::{Assembly, Body};
 use crate::cutter::surfaces::{PartSurfaces, Seat};
 use crate::fixtures::{ClearOfFixtures, Fixtures, Held as FixturesHeld};
-use crate::job::chip_window::THINNEST;
-use crate::job::tool_shape::{ToolError, ToolProfile};
-use crate::job::{
-    Compensation, ContourOrder, CutDirection, Depths, Entry, FaceDirection, HeightContext,
-    HeldClear, HolderMode, Job, Links, Machine, Operation, Own, PassOrder, Passes, Pecks, Picks,
-    ProjectDirection, RadialDirection, Resolved, Retraction, Selection, StrategySpec, ToolSpec,
-};
 use crate::keep::Key;
 use crate::load::plunges::PlungeWatch;
 use crate::load::{GrainReading, Grains, Reading, Recorder};
@@ -166,7 +166,7 @@ pub(super) struct Work<'a> {
     /// and upper corner and its top.
     pub(super) blocks: &'a [(DVec2, DVec2, f64)],
     /// The operations before it in the setup, as cut, for a strategy that
-    /// clears what they left ([`Uses::rest`](crate::job::Uses::rest)); none
+    /// clears what they left ([`Uses::rest`](camcraft_job::Uses::rest)); none
     /// for any other.
     pub(super) before: &'a [Earlier],
     /// What its work tells how far it has got, and asks whether to stop.
@@ -249,11 +249,11 @@ pub fn grain_shapes(op: &Operation) -> bool {
 }
 
 /// Whether the material a setup starts from, where it starts from what other
-/// setups left ([`Setup::starts_from`](crate::job::Setup::starts_from)), can
+/// setups left ([`Setup::starts_from`](camcraft_job::Setup::starts_from)), can
 /// change an operation's passes: adaptive clearing, 3D or 2D, clears only
 /// where that material stands ([`Work::carried`], read by its parameters);
 /// and a strategy that clears what the operations before it left
-/// ([`Uses::rest`](crate::job::Uses::rest)) plans over the material as it
+/// ([`Uses::rest`](camcraft_job::Uses::rest)) plans over the material as it
 /// stands, which starts as that. Every other strategy's passes are found from
 /// the part alone, beyond the material. Every operation's heights and work
 /// zero are measured on the stock as that material stands (decision 0108),
@@ -264,7 +264,7 @@ pub fn start_shapes(op: &Operation) -> bool {
 }
 
 /// Whether what `shapes` says can change an operation's moves (as
-/// [`machine_shapes`](crate::job::machine_shapes) says of the machine) can change the paths of operation
+/// [`machine_shapes`](camcraft_job::machine_shapes) says of the machine) can change the paths of operation
 /// `i` of `ops`: it can change that one's moves, or those of one before it,
 /// which leaves the material that one's links are laid over. The operations
 /// before the first it can change are the same however it is.
@@ -275,7 +275,7 @@ pub fn reaches_paths(ops: &[Operation], i: usize, shapes: fn(&Operation) -> bool
 /// Whether what `shapes` says can change an operation's moves can change
 /// the passes of operation `i` of `ops`, before they are linked: that one's
 /// moves, or, for one that clears what the operations before it left
-/// ([`Uses::rest`](crate::job::Uses::rest)), the paths of any of them. Passes
+/// ([`Uses::rest`](camcraft_job::Uses::rest)), the paths of any of them. Passes
 /// it cannot change are linked again as they are ([`Plan::Relink`]).
 ///
 /// [`Plan::Relink`]: super::Plan::Relink
@@ -958,12 +958,12 @@ impl crate::keep::Kept for Target {
 
 /// One operation's strategy's own paths, to `target`. Only a strategy that
 /// clears what the operations before it left
-/// ([`Uses::rest`](crate::job::Uses::rest)) reads `stock`, the material as it
+/// ([`Uses::rest`](camcraft_job::Uses::rest)) reads `stock`, the material as it
 /// stands; every other works from the part alone, so may be worked out at once
 /// with the operations before it.
 ///
 /// `work` is the operation as its paths see it
-/// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)). Its stages are
+/// ([`Resolved::seen_by`](camcraft_job::Resolved::seen_by)). Its stages are
 /// timed on `timer` (decision 0126), the strategy's within `passes`, on the
 /// timer `work`'s watch carries.
 pub(super) fn lay_operation(
@@ -1053,7 +1053,7 @@ fn feeds_written(work: &Work<'_>, laid: &Laid) -> Result<(Toolpath, StrategyDeta
 /// operation asks.
 ///
 /// `work` is the operation as its passes see it
-/// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)). Its stages are
+/// ([`Resolved::seen_by`](camcraft_job::Resolved::seen_by)). Its stages are
 /// timed on `timer` (decision 0126).
 pub(super) fn plan_laid(work: &Work<'_>, laid: &Laid, timer: &Timer) -> Result<Planned, RunError> {
     let (name, uses) = (work.name, work.resolved.uses);
@@ -1119,7 +1119,7 @@ fn within_top_and_bottom(
 }
 
 /// The Bottom `work`'s passes are kept above, where it finishes over the part
-/// with a Bottom ([`Uses::bottom`](crate::job::Uses::bottom)): as given, or
+/// with a Bottom ([`Uses::bottom`](camcraft_job::Uses::bottom)): as given, or
 /// its strategy's own where it is not. A tool dropped onto the part beside a
 /// foot that stands on nothing comes to rest on its side against the foot's
 /// edge, its tip below the foot, as far down as its radius; kept above its

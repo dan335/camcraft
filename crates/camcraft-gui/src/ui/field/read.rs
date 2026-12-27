@@ -2,7 +2,7 @@
 //!
 //! A field takes arithmetic as well as a number: `11+15/16`, `(3/8)/2`,
 //! `2*25.4`, and a whole number and a fraction as they are said, `11 15/16`.
-//! It is read as an operation's expressions are ([`camcraft_core::job::expr`]),
+//! It is read as an operation's expressions are ([`camcraft_job::expr`]),
 //! with no names to give: the arithmetic alone, and the field shows what it
 //! comes to.
 //!
@@ -18,7 +18,7 @@
 //! ([`crate::ui::typed::row`]), which keeps it as its setting's where that
 //! setting may have one ([`crate::ui::form::Form`]).
 
-use camcraft_core::job::expr::Expr;
+use camcraft_job::expr::Expr;
 
 /// The kind of unit typed after a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

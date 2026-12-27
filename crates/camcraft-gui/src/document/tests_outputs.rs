@@ -6,9 +6,9 @@ use std::path::Path;
 
 use super::*;
 use camcraft_core::control::Control;
-use camcraft_core::job::{HolderMode, HolderSegment, Machine, NcProgram, OutputSetup};
 use camcraft_core::run::{Made, Plan};
 use camcraft_core::threads::Threads;
+use camcraft_job::{HolderMode, HolderSegment, Machine, NcProgram, OutputSetup};
 use camcraft_session::{LaidOut, Posted, Ran, load_models, models_of, run_setup_watched};
 
 /// The example, cutting the small fixture so a test runs quickly, saved
@@ -134,7 +134,7 @@ fn the_files_an_nc_program_writes_are_named() {
     doc.operation_mut("top", 0).unwrap().enabled = false;
     assert_eq!(doc.output_files("masso"), ["top-02-finish.nc"]);
     let o = doc.output_mut("masso").unwrap();
-    o.files = camcraft_core::job::Files::PerSetup;
+    o.files = camcraft_job::Files::PerSetup;
     o.setups[0].file = Some("jig_top".into());
     assert_eq!(doc.output_files("masso"), ["jig_top.nc"]);
     let o = doc.output_mut("masso").unwrap();
@@ -157,7 +157,7 @@ fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change()
     again.name = "rough again".into();
     doc.job.setups[0].operations.push(again);
     let o = doc.output_mut("masso").unwrap();
-    o.files = camcraft_core::job::Files::PerTool;
+    o.files = camcraft_job::Files::PerTool;
     assert_eq!(
         doc.output_files("masso"),
         ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
@@ -179,15 +179,15 @@ fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change()
         doc.job.machines.get_mut(&machine).unwrap().post = post.into();
         doc.output_mut("masso").unwrap().setups[0].operations = None;
         for (files, refused) in [
-            (camcraft_core::job::Files::PerSetup, true),
-            (camcraft_core::job::Files::PerTool, false),
-            (camcraft_core::job::Files::PerOperation, false),
+            (camcraft_job::Files::PerSetup, true),
+            (camcraft_job::Files::PerTool, false),
+            (camcraft_job::Files::PerOperation, false),
         ] {
             doc.output_mut("masso").unwrap().files = files;
             assert_eq!(blocked(&doc), refused, "{post} {files:?}");
         }
         // One tool in the setup: one file of it can be posted.
-        doc.output_mut("masso").unwrap().files = camcraft_core::job::Files::PerSetup;
+        doc.output_mut("masso").unwrap().files = camcraft_job::Files::PerSetup;
         doc.output_mut("masso").unwrap().setups[0].operations =
             Some(vec!["rough".into(), "rough again".into()]);
         assert!(!blocked(&doc), "{post}");
@@ -212,7 +212,7 @@ fn numbers(doc: &mut Document) -> &mut std::collections::BTreeMap<String, u32> {
 #[test]
 fn a_machines_tool_numbers_name_files_and_are_undone() {
     let (mut doc, _) = quick_example();
-    doc.output_mut("masso").unwrap().files = camcraft_core::job::Files::PerTool;
+    doc.output_mut("masso").unwrap().files = camcraft_job::Files::PerTool;
     doc.checkpoint();
     let machine = doc.job.outputs[0].machine.clone();
     numbers(&mut doc).insert("finish-6-ball".into(), 12);
@@ -328,7 +328,7 @@ fn where_an_nc_program_stands_reads_nothing() {
 /// named as the other edits are, and a setting of one named for it.
 #[test]
 fn nc_programs_are_edited_and_undone() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.checkpoint();
     let added = doc.add_output();
     assert_eq!(added, "masso 2");
@@ -380,7 +380,7 @@ fn nc_programs_are_edited_and_undone() {
 /// it was started with, and leaves nothing behind under either.
 #[test]
 fn what_is_kept_of_an_nc_program_goes_with_it() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.checkpoint();
     doc.writing_output("masso", true);
     assert_eq!(doc.output_state("masso"), OutputState::Writing);
@@ -448,7 +448,7 @@ fn renames_are_carried_through_nc_programs() {
 /// every setup, and in no other.
 #[test]
 fn a_new_setup_is_written_where_every_setup_is() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     let o = &doc.job.outputs[0];
     assert_eq!(
@@ -458,7 +458,7 @@ fn a_new_setup_is_written_where_every_setup_is() {
     assert_eq!(doc.job.machines.len(), 1);
     let machine = &doc.job.machines[super::NEW_MACHINE];
     assert!(machine.says_only_its_post());
-    assert_eq!(machine.post, camcraft_core::job::DEFAULT_POST);
+    assert_eq!(machine.post, camcraft_job::DEFAULT_POST);
     doc.job.check_outputs().unwrap();
     let second = doc.add_setup();
     assert!(doc.job.outputs[0].includes(&second));
@@ -481,7 +481,7 @@ fn a_new_setup_is_written_where_every_setup_is() {
 /// so the job it leaves is one the job file takes.
 #[test]
 fn an_nc_program_added_has_a_machine() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.job
         .machines
         .insert("router".into(), Machine::posting("grbl"));
@@ -493,7 +493,7 @@ fn an_nc_program_added_has_a_machine() {
     doc.output_mut(&added).unwrap().folder = Some("grbl".into());
     doc.job.check_outputs().unwrap();
 
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.job.outputs.clear();
     doc.job.machines.clear();
     let added = doc.add_output();
@@ -509,8 +509,8 @@ fn an_nc_program_added_has_a_machine() {
 /// files are still the last machine's; chosen otherwise, they are kept.
 #[test]
 fn a_new_nc_program_for_a_machine_that_cannot_change_tools_writes_a_file_for_each_tool() {
-    use camcraft_core::job::Files;
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    use camcraft_job::Files;
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs[0].files, Files::PerSetup, "on Masso");
     doc.job
         .machines

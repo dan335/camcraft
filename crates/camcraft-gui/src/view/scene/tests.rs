@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_core::job::ToolKind;
+use camcraft_job::ToolKind;
 
 #[test]
 fn a_move_takes_its_length_over_its_feed() {

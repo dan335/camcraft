@@ -22,7 +22,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::{Job, Machine, TableTool, ToolSpec};
+use camcraft_job::{Job, Machine, TableTool, ToolSpec};
 use serde::Serialize;
 use toml::Value;
 

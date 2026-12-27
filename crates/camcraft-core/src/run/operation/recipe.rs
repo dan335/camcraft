@@ -2,7 +2,7 @@
 //! reports having made none.
 //!
 //! What else is said of a strategy is in its row of
-//! [`Uses`](crate::job::Uses) ([`StrategySpec::uses`]); this is the part of
+//! [`Uses`](camcraft_job::Uses) ([`StrategySpec::uses`]); this is the part of
 //! the row that needs the run's own types. An operation's paths are made by
 //! the function its strategy's row names, and nowhere else does the run go
 //! over the strategies one by one: adding one is adding its row here, its row
@@ -106,7 +106,7 @@ pub(in crate::run) fn recipe(strategy: &StrategySpec) -> Recipe {
 /// What a row's function says of an operation that resolved to another
 /// strategy's settings than its own: a fault in camcraft, said rather than
 /// left to make paths from settings that are not its own. Never, while
-/// [`Operation::resolve`](crate::job::Operation::resolve) gives each strategy
+/// [`Operation::resolve`](camcraft_job::Operation::resolve) gives each strategy
 /// its own, which the table's test holds.
 fn not_its_own(work: &Work<'_>) -> RunError {
     RunError::NotItsOwn {

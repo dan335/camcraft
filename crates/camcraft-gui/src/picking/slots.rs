@@ -12,9 +12,9 @@
 //! What the view and the panel show of the picks made is worked out in
 //! [`super::shown`].
 
-use camcraft_core::job::{BoxOf, FeatureRef, Operation, Origin};
 use camcraft_core::setup::features::{self, FeatureError};
 use camcraft_geom::topology::Body;
+use camcraft_job::{BoxOf, FeatureRef, Operation, Origin};
 use glam::DVec3;
 
 use crate::document::{Document, Selection};

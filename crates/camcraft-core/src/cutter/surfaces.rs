@@ -12,7 +12,7 @@
 //!
 //! # Groups
 //!
-//! An operation's [`Surfaces`](crate::job::Surfaces) put the part's faces in
+//! An operation's [`Surfaces`](camcraft_job::Surfaces) put the part's faces in
 //! groups, each machined or avoided, and each met by the tool grown by the
 //! group's own offsets as well as the operation's stock to leave. Each group is
 //! a mesh of its faces with an index of its own. The tool rests on whatever is
@@ -34,6 +34,7 @@ use camcraft_geom::contour::{Region, RegionError};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::shadow::{Shadow, shadow_above};
 use camcraft_geom::topology::CREASE_DEGREES;
+use camcraft_job::tool_shape::{ToolError, ToolProfile};
 use glam::{DVec3, dvec3};
 
 use crate::cutter::allowance::{Allowance, EffectiveTool, Grown};
@@ -41,7 +42,6 @@ use crate::cutter::contact::{APART, Holder, Resting};
 use crate::cutter::dropcutter::DropCutter;
 use crate::cutter::flat_heights::{Flatness, flat_heights_said, merged_highest};
 use crate::cutter::placed::Placed;
-use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key};
 use crate::reach::{LevelReach, ReachError, RestOfTool};
 

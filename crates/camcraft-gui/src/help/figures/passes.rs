@@ -1,7 +1,7 @@
 //! Figures for how an operation cuts: its passes, levels, stock to leave and
 //! tabs, and a tool's bite.
 
-use camcraft_core::job::ToolKind;
+use camcraft_job::ToolKind;
 use eframe::egui::{self, Align2};
 
 use super::sketch::{Move, P, Sketch, Tone, arc, faint, hot, quiet, square};

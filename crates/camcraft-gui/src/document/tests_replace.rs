@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::{
+use camcraft_job::{
     Machine, NumberFrom, Operation, Preset, StrategySpec, TableTool, ToolKind, ToolSpec,
 };
 
@@ -200,11 +200,11 @@ fn a_number_still_in_use_is_not_taken() {
 #[test]
 fn speeds_and_feeds_follow_the_stock_and_what_was_set_by_hand_stays() {
     let mut doc = example();
-    let material = camcraft_core::job::Material::of(camcraft_core::job::MaterialKind::Hardwood);
+    let material = camcraft_job::Material::of(camcraft_job::MaterialKind::Hardwood);
     doc.job.layouts[0].stocks[0].material = Some(material);
     let preset = Preset {
         name: "hardwood".into(),
-        material: Some(camcraft_core::job::MaterialKind::Hardwood),
+        material: Some(camcraft_job::MaterialKind::Hardwood),
         rpm: Some(17_000),
         feed: Some(3210.0),
         plunge_feed: Some(456.0),
@@ -248,7 +248,7 @@ fn speeds_and_feeds_follow_the_stock_and_what_was_set_by_hand_stays() {
     );
 
     // Not for this stock.
-    for material in [None, Some(camcraft_core::job::MaterialKind::HardPlastic)] {
+    for material in [None, Some(camcraft_job::MaterialKind::HardPlastic)] {
         let other = Preset {
             material,
             ..preset.clone()
@@ -272,7 +272,7 @@ fn speeds_and_feeds_follow_the_stock_and_what_was_set_by_hand_stays() {
 /// those looked at for what the person set.
 #[test]
 fn every_setting_a_preset_sets_is_looked_at() {
-    let version = camcraft_core::job::JOB_VERSION;
+    let version = camcraft_job::JOB_VERSION;
     let list = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../camcraft-core/job-defaults/version-{version}.txt"
     ));
@@ -329,7 +329,7 @@ fn an_operation_the_new_tool_cannot_cut_is_said() {
 /// cannot bore them, since the app would choose it one that can.
 #[test]
 fn pin_holes_keep_a_tool_that_can_bore_them() {
-    use camcraft_core::job::{Locate, Pins, Setup};
+    use camcraft_job::{Locate, Pins, Setup};
     let mut doc = example();
     let mut back = Setup::new("back");
     back.starts_from = Some("top".into());

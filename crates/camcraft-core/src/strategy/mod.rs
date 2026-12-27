@@ -53,10 +53,10 @@ mod sparse;
 pub(crate) mod tool_surface;
 
 use camcraft_geom::contour::Region;
+use camcraft_job::must::is_positive;
 use glam::DVec2;
 pub use ground::GroundFaults;
 
-use crate::job::must::is_positive;
 use crate::path::drilling::DrillError;
 use crate::path::toolpath::ToolpathError;
 

@@ -3,8 +3,8 @@
 //! unit. A line is its row's label and value, joined by a colon, so the two
 //! say the same.
 
-use camcraft_core::job::LengthUnit;
 use camcraft_geom::measure::{Corners, Measures};
+use camcraft_job::LengthUnit;
 
 use super::Model;
 

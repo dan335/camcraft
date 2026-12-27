@@ -3,11 +3,11 @@
 
 use std::cell::{Cell, RefCell};
 
+use camcraft_job::tool_shape::ToolProfile;
 use glam::{DVec2, DVec3};
 
 use crate::cutter::allowance::EffectiveTool;
 use crate::cutter::dropcutter::{DropCutter, DropTest, IN_TRI_EPS, ceiling, room};
-use crate::job::tool_shape::ToolProfile;
 
 /// How far past the slack a tool must come to rest to be in the part, in
 /// millimetres: rounding.
@@ -1020,8 +1020,9 @@ mod tests {
     /// only nought goes wrong.
     #[test]
     fn a_hair_of_nought_goes_into_a_floor_at_the_level() {
+        use camcraft_job::tool_shape::{Ball, Cutter};
+
         use crate::cutter::allowance::{Allowance, EffectiveTool};
-        use crate::job::tool_shape::{Ball, Cutter};
         let z0 = 0.731;
         let mesh = floor_and_wall(z0);
         let ball: Cutter = Ball::new(3.0).unwrap().into();

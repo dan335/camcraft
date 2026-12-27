@@ -7,12 +7,10 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::limits::model as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{
-    ExpressionOf, LayoutPart, LengthUnit, ModelDef, Repeat, Setup, Transform,
-};
 use camcraft_geom::mesh::Aabb;
+use camcraft_job::limits::model as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{ExpressionOf, LayoutPart, LengthUnit, ModelDef, Repeat, Setup, Transform};
 use eframe::egui;
 
 use super::{PropAction, ViewPicks, header};
@@ -418,7 +416,7 @@ fn origin_rows(
     (loaded, picks): (bool, ViewPicks<'_>),
     actions: &mut Vec<PropAction>,
 ) {
-    use camcraft_core::job::OwnOrigin;
+    use camcraft_job::OwnOrigin;
     widgets::row(ui, &topics::ORIGIN, |ui| {
         ui.horizontal_wrapped(|ui| {
             let said = match (&def.origin, file_zero) {
@@ -455,7 +453,7 @@ fn origin_rows(
 /// nine points, and its heights beside it, the point of the box set lit;
 /// a click on either sets the origin there.
 fn origin_on_box(ui: &mut egui::Ui, def: &mut ModelDef) {
-    use camcraft_core::job::{Along, OwnOrigin};
+    use camcraft_job::{Along, OwnOrigin};
     let on_box = match def.origin {
         Some(OwnOrigin::BoxPoint { x, y, z }) => Some((x, y, z)),
         _ => None,
@@ -940,7 +938,7 @@ pub(super) fn part(
         .layout(layout)
         .and_then(|l| l.parts.get(i)?.sheet.as_deref().and_then(|s| l.stock(s)))
         .and_then(|s| match &s.spec {
-            camcraft_core::job::StockSpec::Arranged(a) => Some(a.rotation),
+            camcraft_job::StockSpec::Arranged(a) => Some(a.rotation),
             _ => None,
         });
     let unit = doc.job.unit;
@@ -1079,7 +1077,7 @@ fn on_sheet(
     ui: &mut egui::Ui,
     m: Measure,
     p: &mut LayoutPart,
-    (sheet, turns): (&str, Option<camcraft_core::job::Rotation>),
+    (sheet, turns): (&str, Option<camcraft_job::Rotation>),
     formulas: crate::ui::formulas::Formulas,
 ) {
     ui.label(widgets::section_label(&format!("On sheet {sheet}")));
@@ -1095,14 +1093,14 @@ fn on_sheet(
             let unit = if p.copies == 1 { "copy" } else { "copies" };
             ui.add(
                 m.field(&mut p.copies, Quantity::Count)
-                    .within(camcraft_core::job::limits::stock::COPIES)
+                    .within(camcraft_job::limits::stock::COPIES)
                     .unit(unit),
             );
         });
         d.row(ui, &crate::help::topics::stock::GRAIN, "turns", |ui| {
             super::sheet::turns_choice(ui, "part-turns", &mut p.turns, turns);
         });
-        if let Some(camcraft_core::job::Rotation::Step(step)) = &mut p.turns {
+        if let Some(camcraft_job::Rotation::Step(step)) = &mut p.turns {
             d.row(
                 ui,
                 &crate::help::topics::stock::GRAIN_STEP,
@@ -1131,7 +1129,7 @@ fn repeat(
     p: &mut LayoutPart,
     formulas: crate::ui::formulas::Formulas,
 ) {
-    use camcraft_core::job::{limits, starting};
+    use camcraft_job::{limits, starting};
     ui.label(widgets::section_label("Repeat"));
     ui.add_space(theme::SPACE_2);
     let start = Repeat {

@@ -42,11 +42,11 @@ use camcraft_geom::geodesic::Seed;
 use camcraft_geom::isoline::{self, IsoLine};
 use camcraft_geom::surface::Origin;
 use camcraft_geom::trigrid::TriSurface;
+use camcraft_job::PassOrder;
 use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::cutter::surfaces::Seat;
-use crate::job::PassOrder;
 use crate::strategy::field::OFF_PART;
 
 use super::{ScallopParams, ScallopReport};

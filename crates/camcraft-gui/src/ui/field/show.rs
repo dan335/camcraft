@@ -1,8 +1,8 @@
 //! A field's value as text: shown at rest, and given to edit; and the one
 //! way each quantity is shown ([`way`]), in millimetres or inches.
 
-use camcraft_core::job::LengthUnit;
-use camcraft_core::job::quantity::Quantity;
+use camcraft_job::LengthUnit;
+use camcraft_job::quantity::Quantity;
 use eframe::egui;
 
 use super::read::Kind;

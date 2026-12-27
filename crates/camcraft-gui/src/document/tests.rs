@@ -3,8 +3,8 @@
 
 use super::*;
 use camcraft_core::control::Control;
-use camcraft_core::job::{Files, LayoutPart, Origin, Preset, StrategySpec, ToolSpec};
 use camcraft_core::run::{Plan, RunError, Stage};
+use camcraft_job::{Files, LayoutPart, Origin, Preset, StrategySpec, ToolSpec};
 use camcraft_session::Ran;
 use glam::DVec3;
 
@@ -52,7 +52,7 @@ fn example() -> Document {
 /// A new job whose setup machines a plate with a hole, the one part of its
 /// layout, loaded as if from disk.
 pub(crate) fn with_plate() -> (Document, String) {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
@@ -146,7 +146,7 @@ fn pins() -> std::path::PathBuf {
 /// A job of model `name`, body `body` of the pins' file (the whole of it for
 /// `None`), loaded as the app would load it, its one setup machining it.
 pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let tolerance = 0.1;
     doc.job.tolerance = tolerance;
     let def = ModelDef {
@@ -358,7 +358,7 @@ fn a_model_added_from_the_stock_casts_the_shadow_again() {
 /// the model's own zero and without axes, so it can be picked again.
 #[test]
 fn a_lost_work_zero_still_shows_the_part() {
-    use camcraft_core::job::{PointRef, Snap};
+    use camcraft_job::{PointRef, Snap};
     let (mut doc, setup) = with_plate();
     doc.job.setups[0].origin = Origin::Point {
         point: PointRef {
@@ -382,7 +382,7 @@ fn a_lost_work_zero_still_shows_the_part() {
 /// goes. What the stock is made of changes nothing laid out.
 #[test]
 fn a_stocks_grain_is_drawn_on_its_underside() {
-    use camcraft_core::job::{Grain, GrainAxis, Material, MaterialKind};
+    use camcraft_job::{Grain, GrainAxis, Material, MaterialKind};
     let (mut doc, setup) = with_plate();
     doc.refresh_ready(&setup);
     let ready = |doc: &Document| doc.setups[&setup].ready.clone().unwrap();
@@ -419,7 +419,7 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
 /// A new job is Layout 1 with Stock 1, and Setup 1 holding Layout 1.
 #[test]
 fn a_new_job_is_one_setup_holding_one_layout_of_one_stock() {
-    let doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.title(), "Untitled");
     assert!(!doc.dirty());
     assert_eq!(doc.job.setups.len(), 1);
@@ -438,7 +438,7 @@ fn a_new_job_is_one_setup_holding_one_layout_of_one_stock() {
 /// work zero out, as a job file may, still has the model's own zero.
 #[test]
 fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
-    use camcraft_core::job::{Along, BoxOf};
+    use camcraft_job::{Along, BoxOf};
     let bed = Origin::BoxPoint {
         of: BoxOf::Stock,
         x: Along::Min,
@@ -446,13 +446,13 @@ fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
         z: Along::Min,
         offset: [0.0; 3],
     };
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.setups[0].origin, bed);
     let added = doc.add_setup();
     assert_eq!(doc.setup(&added).unwrap().origin, bed);
     assert_eq!(doc.setup_defaults(&added).unwrap().origin, bed);
     assert_eq!(
-        camcraft_core::job::Setup::new("left out").origin,
+        camcraft_job::Setup::new("left out").origin,
         Origin::ModelOrigin { offset: [0.0; 3] }
     );
 }
@@ -464,7 +464,7 @@ fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
 /// not say is posted one program per operation, and saved without saying.
 #[test]
 fn a_new_setup_is_one_program_and_a_file_keeps_its_own() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     assert_eq!(doc.job.outputs[0].files, Files::PerSetup);
     assert!(doc.job.outputs[0].includes("Setup 1"));
@@ -511,7 +511,7 @@ fn a_job_is_saved_where_it_is_told() {
     let dir = std::env::temp_dir().join(format!("camcraft-doc-told-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let path = dir.join("rail.job");
     doc.save_to(&path).unwrap();
     assert_eq!(doc.path.as_deref(), Some(path.as_path()));
@@ -531,7 +531,7 @@ fn models_are_added_and_saved_relative() {
     let model = dir.join("models/part.step");
     std::fs::write(&model, "").unwrap();
 
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let names = doc.add_models(std::slice::from_ref(&model));
     assert_eq!(names, ["part"]);
     assert!(doc.job.layouts[0].holds("part"));
@@ -880,7 +880,7 @@ fn a_rename_undone_keeps_the_setup_run() {
 /// made for the first tool only.
 #[test]
 fn another_tool_keeps_a_chosen_offset() {
-    use camcraft_core::job::{Boundary, Containment};
+    use camcraft_job::{Boundary, Containment};
     let mut doc = example();
     let b = &mut doc.job.setups[0].operations[0].boundary;
     b.kind = Boundary::Silhouette;
@@ -896,7 +896,7 @@ fn another_tool_keeps_a_chosen_offset() {
 /// in, or any other boundary, is one chosen.
 #[test]
 fn room_is_made_only_where_there_is_none() {
-    use camcraft_core::job::{Boundary, Containment, MachiningBoundary};
+    use camcraft_job::{Boundary, Containment, MachiningBoundary};
     let mut b = MachiningBoundary {
         kind: Boundary::Silhouette,
         containment: Containment::Outside,
@@ -956,7 +956,7 @@ fn an_operation_is_renamed_as_anything_else_is() {
 /// stock renamed, within its layout.
 #[test]
 fn renames_carry_every_reference() {
-    use camcraft_core::job::{FixtureDef, FixtureShape};
+    use camcraft_job::{FixtureDef, FixtureShape};
     let mut doc = example();
     doc.job.setups[0].models = vec!["sled_base".into()];
     doc.job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
@@ -1075,7 +1075,7 @@ fn a_stock_is_duplicated() {
 /// its parts are placed from it.
 #[test]
 fn a_model_is_duplicated_beside_itself() {
-    use camcraft_core::job::Transform;
+    use camcraft_job::Transform;
     let (mut doc, setup) = with_plate();
     doc.job.layouts[0].stocks[0].spec = StockSpec::AroundModels {
         models: vec!["p".into()],
@@ -1088,7 +1088,7 @@ fn a_model_is_duplicated_beside_itself() {
         ..Transform::default()
     };
     // A second layout, the plate in it as its file has it.
-    let mut other = camcraft_core::job::Layout::new("other");
+    let mut other = camcraft_job::Layout::new("other");
     other.parts.push(LayoutPart::of("p"));
     doc.job.layouts.push(other);
     let copy = doc.duplicate_model("p").unwrap();
@@ -1148,7 +1148,7 @@ fn a_model_is_duplicated_beside_itself() {
 /// file serves it again, and a redo finds it placed already.
 #[test]
 fn a_parts_transform_is_edited_and_undone() {
-    use camcraft_core::job::Transform;
+    use camcraft_job::Transform;
     let (mut doc, _) = with_plate();
     doc.checkpoint();
     assert!(doc.wanted_loads().is_empty(), "as its file puts it");
@@ -1434,9 +1434,9 @@ fn a_kept_reading_outlives_runs_and_edits() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_material_changed_reads_the_run_again_keeping_every_path() {
-    use camcraft_core::job::{Grain, Material, MaterialKind};
     use camcraft_core::run::Made;
     use camcraft_core::threads::Threads;
+    use camcraft_job::{Grain, Material, MaterialKind};
     use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     let text = std::fs::read_to_string(dir.join("rail-jig.camcraft")).unwrap();
@@ -1548,9 +1548,9 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_grain_turned_lays_a_grain_finish_again() {
-    use camcraft_core::job::{GRAIN_FINISH, Grain, GrainAxis, HolderMode, Material, MaterialKind};
     use camcraft_core::run::Made;
     use camcraft_core::threads::Threads;
+    use camcraft_job::{GRAIN_FINISH, Grain, GrainAxis, HolderMode, Material, MaterialKind};
     use camcraft_session::{LaidOut, load_models, models_of, run_setup_watched};
     let (mut doc, dir) = quick_example();
     let finish = &mut doc.job.setups[0].operations[1];
@@ -1727,7 +1727,7 @@ fn removed_then_undone(doc: &mut Document, remove: impl FnOnce(&mut Document), s
 /// picks and the work zero picked on it with it.
 #[test]
 fn a_model_in_use_is_removed_with_its_picks() {
-    use camcraft_core::job::{FeatureRef, Origin, PointRef, Snap};
+    use camcraft_job::{FeatureRef, Origin, PointRef, Snap};
     let mut doc = example();
     let s = &mut doc.job.setups[0];
     s.operations[0].selection.faces.push(FeatureRef {
@@ -1780,7 +1780,7 @@ fn a_model_two_setups_machine_is_taken_out_of_both() {
 /// the rest it names.
 #[test]
 fn a_model_a_stock_is_around_is_taken_out_of_it() {
-    use camcraft_core::job::StockSpec;
+    use camcraft_job::StockSpec;
     let mut doc = example();
     let StockSpec::AroundModels { models, .. } = &mut doc.job.layouts[0].stocks[0].spec else {
         panic!("the example's block is around its models");
@@ -1892,7 +1892,7 @@ fn operations_are_added_moved_and_removed() {
 /// conventional. In wood it starts as it always has.
 #[test]
 fn a_new_operation_in_a_metal_starts_as_the_metal_wants() {
-    use camcraft_core::job::{CutDirection, Entry, Material, MaterialKind};
+    use camcraft_job::{CutDirection, Entry, Material, MaterialKind};
     let mut doc = example();
     for t in doc.job.tools.values_mut() {
         t.presets.clear();
@@ -1931,7 +1931,7 @@ fn a_new_operation_in_a_metal_starts_as_the_metal_wants() {
 /// set once the tool is known. A 2D one cuts round the silhouette.
 #[test]
 fn new_operations_start_on_the_silhouette() {
-    use camcraft_core::job::{Boundary, Containment, Outline};
+    use camcraft_job::{Boundary, Containment, Outline};
     let mut doc = example();
     let finish = doc
         .add_operation("top", StrategySpec::Parallel { angle: 0.0 })
@@ -2015,7 +2015,7 @@ fn new_operations_start_on_the_silhouette() {
 /// for the finish; a new finish or profile cuts to size.
 #[test]
 fn new_roughing_leaves_stock_for_the_finish() {
-    use camcraft_core::job::StockToLeave;
+    use camcraft_job::StockToLeave;
     let mut doc = example();
     let rough = doc
         .add_operation(
@@ -2104,17 +2104,17 @@ fn machines_are_adopted_as_copies() {
     let (name, system) = camcraft_session::builtin_machines().remove(0);
     assert_eq!(doc.adopt_machine(name, &system), name);
     assert_eq!(doc.adopt_machine("anything", &system), name);
-    let timed = camcraft_core::job::Machine {
+    let timed = camcraft_job::Machine {
         motion: Some(camcraft_session::motion_kinds()[0].motion),
         ..system.clone()
     };
     assert_eq!(doc.adopt_machine("anything", &timed), name, "by its id");
-    let own = camcraft_core::job::Machine {
+    let own = camcraft_job::Machine {
         id: None,
         ..timed.clone()
     };
     doc.job.machines.insert(name.into(), own.clone());
-    let unlinked = camcraft_core::job::Machine {
+    let unlinked = camcraft_job::Machine {
         id: None,
         ..system.clone()
     };
@@ -2313,7 +2313,7 @@ fn results_know_when_they_are_out_of_date() {
 /// winning, and nothing generated until the part is where its layout says.
 #[test]
 fn a_moved_part_is_placed_again_not_read() {
-    use camcraft_core::job::Transform;
+    use camcraft_job::Transform;
     let (mut doc, setup) = with_plate();
     doc.job.tools.insert("t".into(), ToolSpec::default());
     let op = doc
@@ -2461,7 +2461,7 @@ fn an_operations_defaults_are_a_new_one_with_its_tool() {
 /// defaults are; with a stock that does not say, the first, as before.
 #[test]
 fn a_new_operation_takes_the_preset_for_its_stock() {
-    use camcraft_core::job::{Material, MaterialKind};
+    use camcraft_job::{Material, MaterialKind};
     let (mut doc, setup) = with_plate();
     let preset = |name: &str, kind: MaterialKind, feed: f64| Preset {
         name: name.into(),
@@ -2562,7 +2562,7 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
 /// date, asked both ways. What does decide a cut still puts them out of date.
 #[test]
 fn what_a_tool_says_that_cuts_nothing_leaves_its_run_alone() {
-    use camcraft_core::job::{Coating, Grade, MaterialKind, Preset};
+    use camcraft_job::{Coating, Grade, MaterialKind, Preset};
     let mut doc = example();
     let preset: Preset = toml::from_str(
         "name = \"Mild steel\"
@@ -2744,7 +2744,7 @@ fn passes_show_as_they_are_found_until_their_operation_is_made() {
 /// and a job saved elsewhere leaves a box, which has no file, as it is.
 #[test]
 fn a_box_is_added_as_a_model_with_no_file() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let first = doc.add_box();
     let second = doc.add_box();
     assert_ne!(first, second);
@@ -2774,11 +2774,11 @@ fn a_box_is_added_as_a_model_with_no_file() {
 /// millimetres, at the millimetre ones.
 #[test]
 fn what_is_added_in_inches_starts_round() {
-    use camcraft_core::job::{FixtureShape, LengthUnit, Shape};
+    use camcraft_job::{FixtureShape, LengthUnit, Shape};
     let mut doc = Document::untitled(1, LengthUnit::Inch);
     assert_eq!(doc.job.tolerance, 0.0508);
     let around = |doc: &Document, layout: usize| {
-        let camcraft_core::job::StockSpec::AroundModels { margin, below, .. } =
+        let camcraft_job::StockSpec::AroundModels { margin, below, .. } =
             doc.job.layouts[layout].stocks.last().unwrap().spec
         else {
             panic!("a stock round its models");
@@ -2834,7 +2834,7 @@ fn what_is_added_in_inches_starts_round() {
     assert_eq!(fixture_default(f, LengthUnit::Inch), *f);
 
     let mut mm = Document::untitled(1, LengthUnit::Mm);
-    assert_eq!(mm.job.tolerance, camcraft_core::job::NEW_JOB_TOLERANCE);
+    assert_eq!(mm.job.tolerance, camcraft_job::NEW_JOB_TOLERANCE);
     let b = mm.add_box();
     let size = mm.job.models.iter().find(|m| m.name == b).unwrap().box_size;
     assert_eq!(size, Some([300.0, 150.0, 25.0]));
@@ -2845,8 +2845,8 @@ fn what_is_added_in_inches_starts_round() {
 /// changes.
 #[test]
 fn a_shape_is_added_as_a_box_is() {
-    use camcraft_core::job::Shape;
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    use camcraft_job::Shape;
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let names: Vec<String> = Shape::ALL.iter().map(|s| doc.add_shape(*s)).collect();
     assert_eq!(
         names,
@@ -2877,8 +2877,8 @@ fn a_shape_is_added_as_a_box_is() {
 /// in hand, and of what that setup machines where it names its parts.
 #[test]
 fn a_model_added_goes_into_the_layout_in_hand() {
-    use camcraft_core::job::StockSpec;
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    use camcraft_job::StockSpec;
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.job.layouts.clear();
     doc.job.setups[0].places.clear();
     let first = doc.add_box();
@@ -2893,7 +2893,7 @@ fn a_model_added_goes_into_the_layout_in_hand() {
     assert_eq!(doc.job.setups[0].layout(), Some("Layout 1"));
 
     // A job with no setup and no layout gets both.
-    let mut bare = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut bare = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     bare.job.layouts.clear();
     bare.job.setups.clear();
     bare.active = None;
@@ -2909,14 +2909,14 @@ fn a_model_added_goes_into_the_layout_in_hand() {
 
     // A second layout, held by a second setup in hand that names its parts:
     // the box goes there, and into what it machines.
-    let mut other = camcraft_core::job::Layout::new("other");
+    let mut other = camcraft_job::Layout::new("other");
     other
         .parts
-        .push(camcraft_core::job::LayoutPart::of(first.clone()));
+        .push(camcraft_job::LayoutPart::of(first.clone()));
     doc.job.layouts.push(other);
     let setup = doc.add_setup();
     let s = doc.setup_mut(&setup).unwrap();
-    s.places = vec![camcraft_core::job::LayoutPlace::of("other")];
+    s.places = vec![camcraft_job::LayoutPlace::of("other")];
     s.models = vec![first.clone()];
     doc.select(Selection::Setup(setup.clone()));
     let second = doc.add_box();
@@ -2933,7 +2933,7 @@ fn a_model_added_goes_into_the_layout_in_hand() {
 /// machines them all names the rest.
 #[test]
 fn the_last_part_machined_cannot_be_taken_out() {
-    let mut doc = Document::untitled(1, camcraft_core::job::LengthUnit::Mm);
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
     let a = doc.add_box();
     let b = doc.add_box();
     let setup = doc.job.setups[0].name.clone();

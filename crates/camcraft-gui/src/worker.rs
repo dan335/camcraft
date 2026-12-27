@@ -21,12 +21,12 @@ use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Outlines, arrange};
 use camcraft_core::control::{Control, Stopped};
-use camcraft_core::job::{Job, ModelDef, NcProgram, Transform};
 use camcraft_core::run::{Plan, RunError, Stage};
 use camcraft_core::setup::Prepared;
 use camcraft_core::threads::Threads;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
+use camcraft_job::{Job, ModelDef, NcProgram, Transform};
 use camcraft_session::posting::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Posting, Ran, ResumeAt, ResumedProgram, SessionError, StepBody,

@@ -23,7 +23,7 @@
 //!
 //! Below a chip as thin as its edge is round, a tooth rubs more than it
 //! cuts, and burnishes and tears the fibres it was to cut clean
-//! ([`THINNEST`](crate::job::chip_window::THINNEST)). Where the spindle's speed and the
+//! ([`THINNEST`](camcraft_job::chip_window::THINNEST)). Where the spindle's speed and the
 //! tool's flutes are known, a stretch is never eased so far that the largest
 //! chip on it, `fz · lead`, comes under it; where either is not, the share
 //! alone sets the feed.

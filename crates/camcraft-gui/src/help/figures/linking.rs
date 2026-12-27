@@ -1,7 +1,7 @@
 //! Figures for how an operation moves between cuts: how high it lifts, how it
 //! comes down, and how it enters and leaves a pass.
 
-use camcraft_core::job::ToolKind;
+use camcraft_job::ToolKind;
 use eframe::egui::{self, Align2};
 
 use super::sketch::{Move, P, Sketch, Tone, arc, faint, hot, quiet};

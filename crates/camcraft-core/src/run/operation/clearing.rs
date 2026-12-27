@@ -1,8 +1,9 @@
 //! The paths of the strategies that cut level by level or straight down:
 //! clearing, 2D cutting, facing and drilling, and what they are cut to.
 
+use camcraft_job::{HeightsUsed, LeadSizes, MachineSpeeds, Outline, Own, Pecks};
+
 use super::*;
-use crate::job::{HeightsUsed, LeadSizes, MachineSpeeds, Outline, Own, Pecks};
 use crate::strategy::StrategyError;
 
 /// Pocket clearing of the material as it stands, a level each stepdown and, with
@@ -56,7 +57,7 @@ pub(super) struct AdaptiveShared {
     pub(super) lift_height: f64,
     pub(super) feed_from_cut: bool,
     /// The machine's top speeds, where its moves read the machine
-    /// ([`Own::Adaptive`](crate::job::Own::Adaptive)).
+    /// ([`Own::Adaptive`](camcraft_job::Own::Adaptive)).
     pub(super) machine: Option<MachineSpeeds>,
 }
 
@@ -582,7 +583,7 @@ pub(super) fn face_paths(
     for top in shallow {
         warnings.push(format!(
             "Nothing is faced, as the Bottom is not below the Top, {}.",
-            crate::say::Lengths(work.job.unit).len(top, 3)
+            camcraft_job::say::Lengths(work.job.unit).len(top, 3)
         ));
     }
     Ok((path, report.passes, StrategyDetail::Face(report)))
@@ -632,7 +633,7 @@ pub(super) fn group_by_group(
 /// A 2D operation's areas: its outline, `outline`, which the tool's centre
 /// follows its radius and the stock to leave beside, or inside for a pocket,
 /// split into its pieces, each with its top and floor
-/// ([`HeightsUsed::levels_2d`](crate::job::HeightsUsed::levels_2d)); the
+/// ([`HeightsUsed::levels_2d`](camcraft_job::HeightsUsed::levels_2d)); the
 /// floor raised by the stock to leave down. As `named`, which resolves to
 /// `r`, picks them, `picking`.
 pub(in crate::run) fn planar_areas(
@@ -784,7 +785,7 @@ pub(in crate::run) fn heights_of(
 }
 
 /// Each of `holes` drilled straight down, pecking as the operation's
-/// drilling asks ([`StrategySpec::Drill`](crate::job::StrategySpec::Drill));
+/// drilling asks ([`StrategySpec::Drill`](camcraft_job::StrategySpec::Drill));
 /// a hole the tool is not the size of is drilled, and said. Spotted, each
 /// goes down only until the tool's point is the spot's width at its top;
 /// otherwise a hole through is drilled past its far face by the tool's point
@@ -847,7 +848,7 @@ pub(super) fn drill_paths(
     // A spot drill is not the size of the hole it spots.
     for h in holes.iter().filter(|_| spot.is_none()) {
         if (2.0 * h.radius - width).abs() > job.tolerance.max(0.01) {
-            let u = crate::say::Lengths(job.unit);
+            let u = camcraft_job::say::Lengths(job.unit);
             warnings.push(format!(
                 "The hole at {} is {} across, but the tool is {}.",
                 u.xy(h.at.x, h.at.y),
@@ -871,7 +872,7 @@ pub(super) fn drill_paths(
              holes.",
             under.len(),
             if under.len() == 1 { "is" } else { "are" },
-            crate::say::Lengths(job.unit).len(deepest, 2),
+            camcraft_job::say::Lengths(job.unit).len(deepest, 2),
         ));
     }
     let report = DrillReport {

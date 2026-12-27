@@ -427,7 +427,7 @@ fn its_corners_are_not_slowed() {
     );
     let mut asked = job("");
     asked.setups[0].operations[0].passes.feed_optimization =
-        Some(crate::job::FeedOptimization::default());
+        Some(camcraft_job::FeedOptimization::default());
     asked.validate().unwrap();
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();

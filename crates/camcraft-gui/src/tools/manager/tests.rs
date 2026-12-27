@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::ToolSpec;
+use camcraft_job::ToolSpec;
 use camcraft_session::library::system::SYSTEM;
 use camcraft_session::library::{Folder, FolderPath, Library};
 
@@ -353,7 +353,7 @@ fn a_tool_made_here_has_an_id_of_its_own() {
 #[test]
 fn a_new_tool_in_a_steel_job_turns_as_steel_wants() {
     use crate::tools::editor::WorkFor;
-    use camcraft_core::job::{Material, MaterialKind};
+    use camcraft_job::{Material, MaterialKind};
     let rpm = |work_for: WorkFor| {
         let name = format!("metal-rpm-{:?}", work_for.material.map(|m| m.kind));
         let mut m = manager(&name);

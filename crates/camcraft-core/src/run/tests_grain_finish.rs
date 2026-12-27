@@ -87,8 +87,8 @@ fn the_bowl_is_lines_along_the_grain_then_a_ring() {
     }
     assert!(along > 0);
     assert_eq!(
-        crate::job::StrategySpec::named(crate::job::GRAIN_FINISH).map(|s| s.name()),
-        Some(crate::job::GRAIN_FINISH)
+        camcraft_job::StrategySpec::named(camcraft_job::GRAIN_FINISH).map(|s| s.name()),
+        Some(camcraft_job::GRAIN_FINISH)
     );
 }
 

@@ -1,13 +1,13 @@
 //! Finishing with faces machined and faces avoided.
 
 use super::*;
-use crate::job::stand::Stand;
-use crate::job::{FeatureRef, SurfaceAction, SurfaceGroup};
 use crate::path::toolpath::{MoveRole, Toolpath};
 use crate::testing::JOB;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::stand::Stand;
+use camcraft_job::{FeatureRef, SurfaceAction, SurfaceGroup};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 /// The step, 5 high over `x <= 0` and 0 beyond, its wall at `x = 0`, with its
@@ -342,7 +342,7 @@ fn on_ridges(strategy: &str, grouped: bool) -> Job {
     };
     op.selection.edges = edges.iter().map(|&at| face(at)).collect();
     if !grouped {
-        op.surfaces = crate::job::Surfaces::default();
+        op.surfaces = camcraft_job::Surfaces::default();
     }
     job
 }
@@ -560,7 +560,7 @@ fn a_spiral_turns_its_pieces_round_only_where_it_cuts_both_ways() {
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let mut job = on_ridges("spiral", true);
     if let StrategySpec::Spiral { direction, .. } = &mut job.setups[0].operations[0].strategy {
-        *direction = crate::job::CutDirection::Climb;
+        *direction = camcraft_job::CutDirection::Climb;
     }
     let climbing = run_setup(&job, 0, &bodies).unwrap();
     let (ccw, cw) = turns_across_the_first_ridge(&climbing);
@@ -809,7 +809,7 @@ fn a_parallel_with_ramp_settings_is_entered_as_one_without() {
     let body = step();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let mut plain = finishing(&[], (0.0, 0.0));
-    plain.setups[0].operations[0].surfaces = crate::job::Surfaces::default();
+    plain.setups[0].operations[0].surfaces = camcraft_job::Surfaces::default();
     let mut ramped = plain.clone();
     let linking = &mut ramped.setups[0].operations[0].linking;
     linking.ramp_angle = 5.0;

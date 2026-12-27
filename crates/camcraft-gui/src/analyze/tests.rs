@@ -1,10 +1,10 @@
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
-use camcraft_core::job::tool_shape::{Cutter, Flat};
-use camcraft_core::job::{Job, Motion};
 use camcraft_core::load::{Reading, Recorder, STATES};
 use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::path::simadapt::sim_moves_of;
 use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
+use camcraft_job::tool_shape::{Cutter, Flat};
+use camcraft_job::{Job, Motion};
 use camcraft_sim::stock::Stock;
 use glam::{DVec3, dvec2, dvec3};
 
@@ -1075,9 +1075,9 @@ fn sense_of_a_job() {
 fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
     use camcraft_core::cutter::assembly::Assembly;
     use camcraft_core::fixtures::{Fixtures, PlacedFixture};
-    use camcraft_core::job::{ToolKind, ToolSpec};
     use camcraft_core::load::sense::Asked;
     use camcraft_geom::synthetic::cuboid;
+    use camcraft_job::{ToolKind, ToolSpec};
 
     let mut s = Stock::block(dvec2(-40.0, -20.0), dvec2(40.0, 20.0), 0.0, -20.0, 0.1).unwrap();
     let mut path = Toolpath::new();
@@ -1134,7 +1134,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
                 safe_distance: 2.0,
                 finishing: false,
                 drills: false,
-                spindle: camcraft_core::job::SpindleDirection::Clockwise,
+                spindle: camcraft_job::SpindleDirection::Clockwise,
             }),
             material: None,
             fixtures: clamped.then_some(&held),
@@ -1161,7 +1161,7 @@ fn a_lift_a_fixture_forced_could_not_have_stayed_down() {
 /// reads each move's. In wood, the figures have no power row.
 #[test]
 fn the_power_agrees_with_the_runs_report() {
-    use camcraft_core::job::{Material, MaterialKind};
+    use camcraft_job::{Material, MaterialKind};
     let mut job: Job = crate::test_jobs::read(JOB).unwrap();
     job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Steel));
     let router = job.machines.get_mut("router").unwrap();

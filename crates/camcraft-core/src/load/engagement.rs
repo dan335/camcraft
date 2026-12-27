@@ -88,6 +88,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, PI, SQRT_2, TAU};
 use camcraft_geom::heightmap::HeightMap;
 use camcraft_geom::mesh::distance_to_segment;
 use camcraft_geom::steps::bounded_count;
+use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_sim::stock::{MoveCut, Stock, SweptTool, Watcher};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
@@ -95,7 +96,6 @@ use rayon::prelude::*;
 use super::plunges::PlungeWatch;
 use super::sense::Lift;
 use crate::cutter::dropcutter::DropTest;
-use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::simadapt::sim_move;
 use crate::path::toolpath::{FeedKind, Move, MoveKind, MoveRole};
 

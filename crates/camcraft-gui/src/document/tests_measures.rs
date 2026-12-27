@@ -71,11 +71,7 @@ fn a_lost_measure_waits_for_the_model_loaded_again() {
     // Turned: loaded again as another key, its measures not worked out.
     doc.job.models[0].rotation = [90.0, 0.0, 0.0];
     let turned = ModelKey::of(&doc.dir(), &doc.job.models[0], doc.job.tolerance);
-    let again = Arc::new(
-        model
-            .placed(&camcraft_core::job::Transform::default())
-            .unwrap(),
-    );
+    let again = Arc::new(model.placed(&camcraft_job::Transform::default()).unwrap());
     let bvh = Arc::new(MeshBvh::new(again.mesh()));
     doc.models.insert(
         "p".into(),

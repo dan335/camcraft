@@ -15,12 +15,12 @@ use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::isoline::Mark;
 use camcraft_geom::steps::bounded_count;
 use camcraft_geom::trigrid::{TriGrid, TriSurface};
+use camcraft_job::tool_shape::ToolProfile;
 use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::control::Watch;
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
 use crate::path::toolpath::PLUNGE_RATIO;
 use crate::strategy::StrategyError;
 use crate::strategy::field::{self, AreaGrid};

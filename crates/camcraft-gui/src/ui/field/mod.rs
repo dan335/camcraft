@@ -82,10 +82,10 @@ use std::rc::Rc;
 
 use eframe::egui;
 
-use camcraft_core::job::LengthUnit;
-use camcraft_core::job::entries::{End, Range};
-use camcraft_core::job::expr::Expr;
-use camcraft_core::job::quantity::Quantity;
+use camcraft_job::LengthUnit;
+use camcraft_job::entries::{End, Range};
+use camcraft_job::expr::Expr;
+use camcraft_job::quantity::Quantity;
 
 use crate::ui::typed::{self, ExpressionEdit};
 use crate::ui::{theme, widgets};
@@ -229,8 +229,8 @@ impl Number<'_> {
     }
 
     /// Held to `range`, core's rule for the setting it edits: an operation's
-    /// entry's ([`camcraft_core::job::entries`]), or a model's, a stock's, a
-    /// tool's or a machine's as [`camcraft_core::job::limits`] declares it.
+    /// entry's ([`camcraft_job::entries`]), or a model's, a stock's, a
+    /// tool's or a machine's as [`camcraft_job::limits`] declares it.
     /// What is typed outside it is refused, in words that give its ends in
     /// the field's own unit. An end core leaves free adds nothing.
     pub fn within(self, range: Range) -> Self {

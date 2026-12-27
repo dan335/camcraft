@@ -5,7 +5,7 @@
 //!
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
-use camcraft_core::job::{FeatureRef, Origin, PointRef, Snap, StrategySpec};
+use camcraft_job::{FeatureRef, Origin, PointRef, Snap, StrategySpec};
 use camcraft_session::library::follow::Libraries;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -17,7 +17,7 @@ use crate::ui::measure::Measure;
 
 /// No tools nor machines: these tests are not about them.
 fn no_machines() -> Libraries<'static> {
-    static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
+    static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
         std::collections::BTreeMap::new();
     Libraries {
         tools: None,

@@ -57,7 +57,7 @@
 //!
 //! Past a round end's corner radius, down, the shrunk end is flat where the real
 //! one is round, so a slope is cut past by less than asked; the job refuses that
-//! in 3D ([`crate::job::Operation::cannot_use`]). Beside, the
+//! in 3D ([`camcraft_job::Operation::cannot_use`]). Beside, the
 //! tool cannot shrink past nothing: `R + b` must stay above zero.
 //!
 //! # A cone shrunk
@@ -102,7 +102,7 @@
 //! be swept away with the grown tool's extra width.
 
 use crate::cutter::dropcutter::{BallOver, DropTest, Touched};
-use crate::job::tool_shape::{Bullnose, BullnoseFamily, Cone, Cutter, ToolError, ToolProfile};
+use camcraft_job::tool_shape::{Bullnose, BullnoseFamily, Cone, Cutter, ToolError, ToolProfile};
 use glam::DVec3;
 
 /// How much material to leave behind, measured perpendicular to the tool axis

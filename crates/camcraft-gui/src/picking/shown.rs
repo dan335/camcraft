@@ -10,11 +10,6 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use camcraft_core::cutter::allowance::EffectiveTool;
-use camcraft_core::job::tool_shape::ToolProfile;
-use camcraft_core::job::{
-    self, Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut,
-    Resolved, StrategySpec, SurfaceAction, Surfaces,
-};
 use camcraft_core::run::cutting_tool;
 use camcraft_core::setup::features::{self, FeatureError};
 use camcraft_core::setup::{Bodies, PrepareError, Prepared};
@@ -23,6 +18,11 @@ use camcraft_core::strategy::planar::{centre_offset, picked_pieces};
 use camcraft_geom::contour::Region;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::Body;
+use camcraft_job::tool_shape::ToolProfile;
+use camcraft_job::{
+    self, Boundary, Curves, FeatureRef, MachiningBoundary, Operation, Origin, Outline as Cut,
+    Resolved, StrategySpec, SurfaceAction, Surfaces,
+};
 use glam::{DVec2, DVec3, Vec3};
 
 use crate::document::Document;

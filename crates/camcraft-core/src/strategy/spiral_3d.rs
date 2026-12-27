@@ -245,7 +245,7 @@ impl SpiralFound {
     /// What it says of the spiral, cut at `stepover`, that is not the one
     /// even spiral asked for, each worded once for the run's warnings and
     /// the checks, its lengths and places in `u`.
-    pub fn said(&self, stepover: f64, u: crate::say::Lengths) -> Vec<Said> {
+    pub fn said(&self, stepover: f64, u: camcraft_job::say::Lengths) -> Vec<Said> {
         let place = |p: DVec3| u.xyz(p);
         let mut out = Vec::new();
         let mut say = |what, summary: String, detail: &str, at| {
@@ -261,7 +261,7 @@ impl SpiralFound {
                 Saying::Sharp,
                 format!(
                     "The 3D spiral turns sharply in {}, most by {angle:.0}° at {}.",
-                    crate::say::many(self.sharp, "place", "places"),
+                    camcraft_job::say::many(self.sharp, "place", "places"),
                     place(at)
                 ),
                 "It does so where it crosses an edge of the model, and the machine slows down \
@@ -292,7 +292,7 @@ impl SpiralFound {
                     format!(
                         "Its turns were drawn closer {} and are still that far apart in places. \
                          A smaller stepover leaves less.",
-                        crate::say::times(self.rounds)
+                        camcraft_job::say::times(self.rounds)
                     )
                 } else {
                     "This happens where the tool cannot follow the surface evenly, as at the \
@@ -310,7 +310,7 @@ impl SpiralFound {
                 Saying::OffSpiral,
                 format!(
                     "{} of the 3D spiral's turns could not be joined into it{}.",
-                    crate::say::many(self.off_spiral, "piece", "pieces"),
+                    camcraft_job::say::many(self.off_spiral, "piece", "pieces"),
                     first(self.off_spiral_at)
                 ),
                 "Those places are not finished.",
@@ -322,7 +322,7 @@ impl SpiralFound {
                 Saying::Backward,
                 format!(
                     "The 3D spiral goes back round its middle in {}{}.",
-                    crate::say::many(self.backward, "place", "places"),
+                    camcraft_job::say::many(self.backward, "place", "places"),
                     first(self.backward_at)
                 ),
                 "It is not one even spiral there.",

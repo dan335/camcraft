@@ -18,6 +18,7 @@
 //!
 //! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 
+use camcraft_job::tool_shape::{Flat, ToolError};
 use camcraft_sim::stock::{Guard, Stock};
 use glam::{DVec2, DVec3};
 
@@ -28,7 +29,6 @@ use super::toolpath::{
 };
 use crate::cutter::assembly::Body;
 use crate::cutter::dropcutter::DropCutter;
-use crate::job::tool_shape::{Flat, ToolError};
 
 /// How deep a stretch is halved looking for where it changes, or where a
 /// pulled-away pass bends: a stretch of 1 m to under a micron.
@@ -800,9 +800,9 @@ impl Out {
 mod tests {
     use super::*;
     use crate::cutter::assembly::Assembly;
-    use crate::job::{Holder, HolderSegment, ToolSpec};
     use crate::path::drilling::hole_facts;
     use camcraft_geom::synthetic;
+    use camcraft_job::{Holder, HolderSegment, ToolSpec};
     use glam::dvec3;
 
     /// A 6 mm flat sticking out 10 mm from a 30 mm holder.

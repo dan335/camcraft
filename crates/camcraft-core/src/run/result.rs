@@ -10,10 +10,10 @@ use camcraft_sim::stock::{
 };
 
 use crate::cutter::assembly::{Assembly, PieceKind};
+use camcraft_job::{Coolant, HeightContext, Job, Resolved, Setup, SpindleDirection};
 use glam::DVec2;
 
 use super::Planned;
-use crate::job::{Coolant, HeightContext, Job, Resolved, Setup, SpindleDirection};
 use crate::keep::{Keep, Key};
 use crate::load::Engagement;
 use crate::load::plunges::Plunges;
@@ -169,7 +169,7 @@ pub enum Plan {
     /// earlier run worked out ([`OperationResult::planned`]): what the
     /// operation, its tool and the part were then, they are now; and, for a
     /// strategy that clears what the operations before it left
-    /// ([`Uses::rest`](crate::job::Uses::rest)), those operations too.
+    /// ([`Uses::rest`](camcraft_job::Uses::rest)), those operations too.
     ///
     /// With the keep its cut is asked of, where one is given ([`Stages`]).
     Relink(Arc<Planned>, Option<Stages>),
@@ -348,7 +348,7 @@ pub struct OperationResult {
     /// a figure of it reads, rather than the operation's settings and its own
     /// copy of their rules. `None` where it names no tool the job has.
     ///
-    /// [`Operation::resolve`]: crate::job::Operation::resolve
+    /// [`Operation::resolve`]: camcraft_job::Operation::resolve
     pub resolved: Option<Resolved>,
 }
 
@@ -526,7 +526,7 @@ pub struct SetupResult {
     /// from inside it, to be on them.
     pub threads: usize,
     /// The setups whose material it started from, by name, in the order
-    /// they ran, the one it names last ([`Job::starts`](crate::job::Job::starts)):
+    /// they ran, the one it names last ([`Job::starts`](camcraft_job::Job::starts)):
     /// the first of its keyframes is carried from what they left. Empty for
     /// one that started from fresh blocks.
     pub started_from: Vec<String>,
@@ -721,7 +721,7 @@ impl SetupResult {
 
     /// Everything worth a person's attention, across every operation, its
     /// lengths said in `u`.
-    pub fn warnings(&self, u: crate::say::Lengths) -> Vec<String> {
+    pub fn warnings(&self, u: camcraft_job::say::Lengths) -> Vec<String> {
         let mut out: Vec<String> = self
             .operations
             .iter()
@@ -732,7 +732,7 @@ impl SetupResult {
                 "The program cuts into the model, up to {} deep where {} is allowed, at {}.",
                 u.len(self.verify.deepest_gouge_mm, 3),
                 u.len(self.verify_budget, 3),
-                crate::say::many(self.verify.gouged, "point", "points")
+                camcraft_job::say::many(self.verify.gouged, "point", "points")
             ));
         }
         out

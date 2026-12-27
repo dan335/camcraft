@@ -17,7 +17,7 @@
 //! uses. Comparing unrounded values while emitting rounded ones lets a move be
 //! suppressed as "unchanged" when the machine would have seen a different number.
 
-use camcraft_core::job::LengthUnit;
+use camcraft_job::LengthUnit;
 use serde::Deserialize;
 
 /// How a tool change is expressed.

@@ -1,11 +1,11 @@
 //! What stops a session before it produces anything.
 
 use camcraft_core::arrange::ArrangeError;
-use camcraft_core::job::JobError;
 use camcraft_core::run::RunError;
 use camcraft_core::setup::PrepareError;
 use camcraft_import::step::StepError;
 use camcraft_import::stl::ImportError;
+use camcraft_job::JobError;
 use camcraft_post::op::LowerError;
 use camcraft_post::profile::ProfileError;
 use camcraft_post::render::RenderError;

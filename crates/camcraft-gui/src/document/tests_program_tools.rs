@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::{Machine, NotAsLoaded, NumberFrom, TableTool, ToolSpec};
+use camcraft_job::{Machine, NotAsLoaded, NumberFrom, TableTool, ToolSpec};
 
 use super::*;
 

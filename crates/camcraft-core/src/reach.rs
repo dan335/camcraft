@@ -43,12 +43,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use camcraft_geom::contour::{Region, RegionError};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::shadow::{Shadow, Shadows};
+use camcraft_job::must::is_positive;
+use camcraft_job::tool_shape::{ToolError, ToolProfile};
 use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::cutter::allowance::EffectiveTool;
-use crate::job::must::is_positive;
-use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::keep::{Keep, Kept, Key, Writer};
 
 /// A band limit so that a pathological tool cannot allocate without bound.

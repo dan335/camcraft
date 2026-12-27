@@ -37,11 +37,11 @@
 //! [decision 0106]: ../../../../docs/decisions/0106-flat-rings-climb.md
 
 use camcraft_geom::contour::Region;
+use camcraft_job::PassOrder;
 use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
-use crate::job::PassOrder;
 use crate::path::rate::RatedPath;
 use crate::reach::LevelReach;
 use crate::strategy::emit::{Emit, Run};
@@ -233,11 +233,11 @@ mod tests {
     use super::*;
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::cutter::dropcutter::DropCutter;
-    use crate::job::tool_shape::Flat;
     use crate::path::toolpath::{MoveRole, Toolpath};
     use crate::strategy::adaptive::flat_heights;
     use camcraft_geom::mesh::TriMesh;
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     use glam::{DVec2, DVec3, dvec2};
 
     const TOLERANCE: f64 = 0.02;
@@ -423,8 +423,9 @@ mod tests {
         radius: f64,
         mut stock: camcraft_sim::stock::Stock,
     ) -> Vec<(Vec<DVec3>, [u32; 3])> {
+        use camcraft_job::tool_shape::Cutter;
+
         use crate::cutter::allowance::{Allowance, EffectiveTool};
-        use crate::job::tool_shape::Cutter;
         use crate::load::{Reading, Recorder};
         use crate::path::simadapt::sim_moves_of;
         let mut rings: Vec<Vec<DVec3>> = Vec::new();

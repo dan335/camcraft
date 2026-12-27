@@ -8,14 +8,16 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::engagement::engaged;
+use camcraft_job::chip_window::{SLOT_DEPTH, State, Window};
+use camcraft_job::tool_shape::{Ball, Cutter, Flat};
+use camcraft_job::{
+    Grade, Material, MaterialKind, Motion, Species, SpindleDirection, ToolMaterial,
+};
 use camcraft_sim::stock::{CellRect, Stock};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::engagement::Sample;
 use super::*;
-use crate::job::chip_window::{SLOT_DEPTH, State, Window};
-use crate::job::tool_shape::{Ball, Cutter, Flat};
-use crate::job::{Grade, Material, MaterialKind, Motion, Species, SpindleDirection, ToolMaterial};
 use crate::path::motion::plan;
 use crate::path::toolpath::{Facts, MoveRole, Toolpath};
 
@@ -921,7 +923,7 @@ fn the_side_the_material_is_on_is_read() {
         );
     }
     let climb = Asked {
-        direction: Some(crate::job::CutDirection::Climb),
+        direction: Some(camcraft_job::CutDirection::Climb),
         ..asked()
     };
     let (_, s) = sense_of(strip(pitch, 1.0), &path, &climb);
@@ -941,7 +943,7 @@ fn a_counter_clockwise_spindle_climbs_with_the_material_on_its_left() {
     let pitch = 0.1;
     let path = path_along(&[dvec2(-20.0, 0.0), dvec2(20.0, 0.0)]);
     let climb = Asked {
-        direction: Some(crate::job::CutDirection::Climb),
+        direction: Some(camcraft_job::CutDirection::Climb),
         spindle: SpindleDirection::CounterClockwise,
         ..asked()
     };
@@ -966,7 +968,7 @@ fn a_pass_laid_either_way_is_not_held_to_the_way_asked() {
         ..Facts::none()
     });
     let climb = Asked {
-        direction: Some(crate::job::CutDirection::Climb),
+        direction: Some(camcraft_job::CutDirection::Climb),
         ..asked()
     };
     let (_, s) = sense_of(strip(pitch, 1.0), &path, &climb);
@@ -1752,7 +1754,7 @@ fn a_finish_is_held_to_its_way_at_the_surface_it_makes() {
     };
     let cw = SpindleDirection::Clockwise;
     let finish = Asked {
-        direction: Some(crate::job::CutDirection::Climb),
+        direction: Some(camcraft_job::CutDirection::Climb),
         finishing: true,
         ..asked()
     };
@@ -1944,7 +1946,7 @@ fn a_species_has_its_density() {
     assert_eq!(Species::HardMaple.kind(), MaterialKind::Hardwood);
     assert_eq!(Species::WhitePine.kind(), MaterialKind::Softwood);
     assert!(Species::ALL.iter().all(|s| s.kind().is_wood()));
-    let mut m = crate::job::Material::of(MaterialKind::Hardwood);
+    let mut m = camcraft_job::Material::of(MaterialKind::Hardwood);
     assert_eq!(m.density(), None);
     m.species = Some(Species::Walnut);
     assert!((m.density().unwrap() - 616.0).abs() < 1e-9);
@@ -1960,10 +1962,10 @@ fn plunges_of(
     use crate::cutter::allowance::{Allowance, EffectiveTool};
     use crate::path::simadapt::sim_moves;
     let tool = EffectiveTool::of(&flat(), Allowance::none()).unwrap();
-    let spec = crate::job::ToolSpec {
+    let spec = camcraft_job::ToolSpec {
         diameter: 2.0 * R,
         centre_cutting,
-        ..crate::job::ToolSpec::default()
+        ..camcraft_job::ToolSpec::default()
     };
     let mut watch = plunges::PlungeWatch::if_watched(&spec, &tool);
     let mut read = Reading::new(None, path.moves(), 0).with_plunges(watch.as_mut());
@@ -2066,7 +2068,7 @@ fn the_worked_case_by_hand() {
     assert!((kc - 4595.1).abs() < 0.5, "{kc}");
     let p = power::power(3.0, 9.0, 516.0, kc);
     assert!((p - 1.067).abs() < 0.001, "{p}");
-    let m = crate::job::torque(p, 8064.0);
+    let m = camcraft_job::torque(p, 8064.0);
     assert!((m - 1.2635).abs() < 0.0005, "{m}");
     let f = power::force(m, 6.0);
     assert!((f - 421.2).abs() < 0.1, "{f}");
@@ -2077,7 +2079,7 @@ fn the_worked_case_by_hand() {
         mc: 0.21,
     };
     let p1 = power::power(3.0, 9.0, 516.0, first.kc(hm));
-    assert!((p1 - 0.821).abs() < 0.001 && (crate::job::torque(p1, 8064.0) - 0.973).abs() < 0.001);
+    assert!((p1 - 0.821).abs() < 0.001 && (camcraft_job::torque(p1, 8064.0) - 0.973).abs() < 0.001);
     // The mean chip a tenth of the diameter wide is 0.31 of the chip load,
     // half 0.64, a slot 2/π; nothing where the side is in none.
     let share = |w: f64| power::mean_chip(1.0, (1.0 - 2.0 * w).acos());
@@ -2112,7 +2114,7 @@ fn the_worked_case_by_hand() {
 /// than the 0.025 mm a roughing pass is held to.
 #[test]
 fn a_tool_bends_as_a_cantilever() {
-    use crate::job::ToolSpec;
+    use camcraft_job::ToolSpec;
     let rod = power::Beam::of(&ToolSpec {
         stickout: Some(20.0),
         flute_length: Some(25.0),
@@ -2162,7 +2164,7 @@ fn a_tool_bends_as_a_cantilever() {
 /// width read.
 #[test]
 fn a_side_cuts_power_is_read_from_the_material() {
-    use crate::job::ToolSpec;
+    use camcraft_job::ToolSpec;
     let (path, met, _) = along_a_side_cut(1000.0);
     let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
     let beam = power::Beam::of(&ToolSpec {
@@ -2184,7 +2186,7 @@ fn a_side_cuts_power_is_read_from_the_material() {
         typical <= most * 1.01 && typical > 0.8 * by_hand,
         "{typical}"
     );
-    assert!((asked.most_torque().unwrap() - crate::job::torque(most, 8000.0)).abs() < 1e-12);
+    assert!((asked.most_torque().unwrap() - camcraft_job::torque(most, 8000.0)).abs() < 1e-12);
     // All of its time in material is worked out, and none of it over twice
     // the most; all of it over half the hand figure.
     assert!(asked.seconds > 0.0 && asked.unworked == 0.0);
@@ -2196,7 +2198,7 @@ fn a_side_cuts_power_is_read_from_the_material() {
     assert_eq!(asked.seconds_over(most * 1.001), 0.0);
     // It bends the tool as the force at its edge bends the beam.
     let bend = asked.most_bend.unwrap().value;
-    let force = power::force(crate::job::torque(most, 8000.0), 2.0 * R);
+    let force = power::force(camcraft_job::torque(most, 8000.0), 2.0 * R);
     assert!((bend - beam.bend(force)).abs() < 1e-12);
     assert!(asked.seconds_bent_over(0.5 * bend) > 0.9 * asked.seconds);
     assert_eq!(asked.seconds_bent_over(bend), 0.0);
@@ -2221,7 +2223,7 @@ fn a_side_cuts_power_is_read_from_the_material() {
 /// `71.26 · 300 · 3993 / 6·10⁷ = 1.42` kW.
 #[test]
 fn a_plunge_asks_its_whole_end() {
-    use crate::job::ToolSpec;
+    use camcraft_job::ToolSpec;
     let mut path = Toolpath::new();
     path.rapid_to(dvec3(0.0, 0.0, 1.0)).unwrap();
     path.feed_to(dvec3(0.0, 0.0, -3.0), MoveRole::Plunge, 300.0)
@@ -2252,8 +2254,8 @@ fn a_plunge_asks_its_whole_end() {
 /// ([`a_points_plunge_takes_its_chip_along_the_flank`]).
 #[test]
 fn a_spotting_asks_what_a_drill_its_width_asks() {
-    use crate::job::ToolSpec;
-    use crate::job::tool_shape::Cone;
+    use camcraft_job::ToolSpec;
+    use camcraft_job::tool_shape::Cone;
     let mut path = Toolpath::new();
     path.rapid_to(dvec3(0.0, 0.0, 1.0)).unwrap();
     path.feed_to(dvec3(0.0, 0.0, -3.25), MoveRole::Plunge, 100.0)
@@ -2278,7 +2280,7 @@ fn a_spotting_asks_what_a_drill_its_width_asks() {
         drill(6.5)
     );
     // The whole end would ask (12.7 / 6.5)² as much.
-    let whole = crate::job::torque(
+    let whole = camcraft_job::torque(
         power::plunge_power(PI * 12.7 * 12.7 / 4.0, 100.0, kc),
         1000.0,
     );
@@ -2304,8 +2306,8 @@ fn a_spotting_asks_what_a_drill_its_width_asks() {
 /// lips into mild steel, ask what their end in the cut asks at that chip.
 #[test]
 fn a_points_plunge_takes_its_chip_along_the_flank() {
-    use crate::job::ToolSpec;
-    use crate::job::tool_shape::Cone;
+    use camcraft_job::ToolSpec;
+    use camcraft_job::tool_shape::Cone;
     let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
     let fz = 100.0 / (1000.0 * 2.0);
     for (what, diameter, point, sunk) in [
@@ -2347,7 +2349,7 @@ fn a_points_plunge_takes_its_chip_along_the_flank() {
     }
     // A ball's bottom and a bull nose's flat are level: going straight down
     // they take the whole feed there, the largest chip either takes.
-    let bull: Cutter = crate::job::tool_shape::Bullnose::new(R, 1.0)
+    let bull: Cutter = camcraft_job::tool_shape::Bullnose::new(R, 1.0)
         .unwrap()
         .into();
     for (what, tool) in [("a ball", ball()), ("a bull nose", bull)] {
@@ -2368,14 +2370,14 @@ fn a_points_plunge_takes_its_chip_along_the_flank() {
 /// its flutes two, a bend of 0.009 mm.
 #[test]
 fn the_mills_own_chart_is_inside_the_limits() {
-    use crate::job::{Machine, ToolSpec};
+    use camcraft_job::{Machine, ToolSpec};
     let law = power::Law::of(Some(Material::of(MaterialKind::Steel))).unwrap();
     let d: f64 = 6.35;
     let fz = 1270.0 / (4.0 * 8000.0);
     let arc = (1.0 - 2.0 * 0.76 / d).acos();
     let p = power::power(0.76, 3.8, 1270.0, law.kc(power::mean_chip(fz, arc)));
     assert!((p - 0.2635).abs() < 0.0005, "{p}");
-    let m = crate::job::torque(p, 8000.0);
+    let m = camcraft_job::torque(p, 8000.0);
     let mill = Machine {
         max_rpm: Some(8000),
         power: Some(2.5),
@@ -2399,7 +2401,7 @@ fn the_mills_own_chart_is_inside_the_limits() {
 /// deep in it, over its edge as well.
 #[test]
 fn many_cells_at_once_read_as_each_does() {
-    use crate::job::tool_shape::{Bullnose, Cone};
+    use camcraft_job::tool_shape::{Bullnose, Cone};
     let rough = |p: DVec2| {
         if (p - dvec2(6.0, 3.0)).length() < 1.5 {
             return f64::NAN;

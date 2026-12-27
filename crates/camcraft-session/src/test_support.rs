@@ -5,9 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use camcraft_core::job::{Job, ModelDef, StrategySpec, ToolKind};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::run::OperationResult;
+use camcraft_job::{Job, ModelDef, StrategySpec, ToolKind};
 use glam::DVec3;
 
 use crate::checks::{self, Checks};
@@ -144,10 +144,10 @@ pub(crate) fn run_reading_chips(job: &Job, models: &Models<'_>) -> Ran {
 pub(crate) fn cut_on(job: &mut Job, name: &str) {
     let setup = job.setups[0].name.clone();
     if job.outputs_of(&setup).next().is_none() {
-        let mut output = camcraft_core::job::NcProgram::new(name, name);
+        let mut output = camcraft_job::NcProgram::new(name, name);
         output
             .setups
-            .push(camcraft_core::job::OutputSetup::new(setup.clone()));
+            .push(camcraft_job::OutputSetup::new(setup.clone()));
         job.outputs.push(output);
     }
     for o in job.outputs.iter_mut().filter(|o| o.includes(&setup)) {
@@ -174,10 +174,10 @@ pub(crate) fn plan_one(
     }
     let machine = ran.machine.clone().unwrap_or_default();
     if !job.outputs_of(&setup).any(|o| o.machine == machine) {
-        let mut output = camcraft_core::job::NcProgram::new("test", machine.clone());
+        let mut output = camcraft_job::NcProgram::new("test", machine.clone());
         output
             .setups
-            .push(camcraft_core::job::OutputSetup::new(setup.clone()));
+            .push(camcraft_job::OutputSetup::new(setup.clone()));
         job.outputs.push(output);
     }
     let outputs: Vec<_> = job

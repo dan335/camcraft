@@ -3,9 +3,9 @@
 //! it is laid, and which models its parts card offers.
 
 use camcraft_core::arrange::{CopyLaid, Outcome};
-use camcraft_core::job::StockDef;
-use camcraft_core::job::stand::Stand;
 use camcraft_geom::contour::Region;
+use camcraft_job::StockDef;
+use camcraft_job::stand::Stand;
 use eframe::egui;
 
 use super::*;

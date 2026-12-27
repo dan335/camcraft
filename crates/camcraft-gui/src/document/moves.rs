@@ -11,7 +11,7 @@
 //!
 //! [decision 0094]: ../../../../docs/decisions/0094-tree-groups-and-drag-and-drop.md
 
-use camcraft_core::job::{LayoutPlace, StockSpec, starting};
+use camcraft_job::{LayoutPlace, StockSpec, starting};
 
 use super::{Document, Level, Selection, edit, free, layouts::place_gap};
 

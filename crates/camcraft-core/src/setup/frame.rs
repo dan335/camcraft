@@ -12,10 +12,9 @@
 //! its stand does nothing at all.
 
 use camcraft_geom::axis_turn::AxisTurn;
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::stand::Stand;
 use glam::{DMat4, DVec2, DVec3, DVec4};
-
-use crate::job::orientation::{Axis, Orientation};
-use crate::job::stand::Stand;
 
 /// A setup's frame: model coordinates turned by `orientation`, then measured from
 /// `origin` (a point in the turned coordinates).

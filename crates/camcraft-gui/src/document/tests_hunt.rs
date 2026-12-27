@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use camcraft_core::job::NcProgram;
+use camcraft_job::NcProgram;
 
 use crate::worker::{Reply, execute};
 

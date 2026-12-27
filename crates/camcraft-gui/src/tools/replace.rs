@@ -8,8 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{NumberFrom, ToolSpec, entries};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{NumberFrom, ToolSpec, entries};
 use camcraft_session::library::FolderPath;
 use eframe::egui;
 
@@ -348,7 +348,7 @@ fn said(op: &Replaced, path: &str, m: Measure) -> String {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use camcraft_core::job::ToolKind;
+    use camcraft_job::ToolKind;
 
     /// Only what differs is listed, each with what both tools have.
     #[test]

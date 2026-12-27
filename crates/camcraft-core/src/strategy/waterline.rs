@@ -57,8 +57,6 @@ use rayon::prelude::*;
 use crate::control::{Watch, share};
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
-use crate::job::{ContourOrder, CutDirection};
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, Hand, Lay};
 use crate::path::walls::{Wall, WallCount, WallGrain, started_at};
@@ -69,6 +67,8 @@ use crate::strategy::nesting::{nearest, take_nearest};
 use crate::strategy::slope::{self, SlopeCounts};
 use crate::strategy::{StrategyError, check, with_edge};
 use camcraft_geom::contour::simplify;
+use camcraft_job::tool_shape::ToolProfile;
+use camcraft_job::{ContourOrder, CutDirection};
 
 /// How many times a chord is halved at most, to put it on the part.
 const MAX_SPLITS: u32 = 16;
@@ -159,7 +159,7 @@ pub struct WaterlineReport {
 }
 
 /// Contour finishing's finishing passes round the walls
-/// ([`Passes::finishing`](crate::job::Passes::finishing)): at each level,
+/// ([`Passes::finishing`](camcraft_job::Passes::finishing)): at each level,
 /// passes a stepover apart off each wall, the outermost first, each cut with
 /// the tool as it is held grown by how far off the wall it is, at the cutting
 /// feed; then the pass at the wall at `feed`, twice where `repeat`.

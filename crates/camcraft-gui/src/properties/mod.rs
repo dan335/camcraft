@@ -39,8 +39,8 @@ pub(crate) use parts::size_text;
 pub(crate) use sheet::chosen_id;
 pub use variables::rename_next as rename_variable_next;
 
-use camcraft_core::job::LengthUnit;
-use camcraft_core::job::limits;
+use camcraft_job::LengthUnit;
+use camcraft_job::limits;
 use eframe::egui;
 
 use crate::document::{Document, Level, Selection, UnitRefused};
@@ -661,9 +661,9 @@ fn job(
     ui.label(widgets::section_label("Job"));
     ui.add_space(theme::SPACE_2);
     // A job of metal starts at a metal's tolerance, and goes back to it.
-    let new = camcraft_core::job::Job {
+    let new = camcraft_job::Job {
         tolerance: doc.job.starting_tolerance(),
-        ..camcraft_core::job::Job::default()
+        ..camcraft_job::Job::default()
     };
     let metal = doc.job.has_metal_stock();
     unit_row(ui, doc);
@@ -689,7 +689,7 @@ fn job(
             ui.add(
                 m.field(
                     &mut doc.job.tolerance,
-                    camcraft_core::job::quantity::Quantity::Length,
+                    camcraft_job::quantity::Quantity::Length,
                 )
                 .within(limits::TOLERANCE)
                 .step(0.001),
@@ -811,7 +811,7 @@ mod tests {
     /// No tools nor machines of the person's nor System ones to follow or
     /// choose from: these tests are not about them.
     fn no_machines() -> Libraries<'static> {
-        static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
+        static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
             std::collections::BTreeMap::new();
         Libraries {
             tools: None,
@@ -827,7 +827,7 @@ mod tests {
     #[test]
     fn every_operation_input_is_bound_to_a_setting() {
         use crate::ui::form::ASKED;
-        use camcraft_core::job::{Finishing, Leads, ToolSpec};
+        use camcraft_job::{Finishing, Leads, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
             "t".into(),
@@ -905,7 +905,7 @@ mod tests {
     #[test]
     #[allow(clippy::float_cmp)]
     fn a_new_operation_in_inches_shows_nothing_changed() {
-        use camcraft_core::job::{LengthUnit, ToolSpec, starting};
+        use camcraft_job::{LengthUnit, ToolSpec, starting};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.unit = LengthUnit::Inch;
         doc.job.tools.insert(
@@ -964,13 +964,13 @@ mod tests {
     }
 
     /// Every row of every operation tab, for every strategy, is its setting's
-    /// entry's ([`camcraft_core::job::entries`]): shown by a label and help
+    /// entry's ([`camcraft_job::entries`]): shown by a label and help
     /// the entry has, on the tab it says, saying what a value left out is as
     /// it says, with the help saying the rule a value left out is worked out
     /// by. Each of a strategy's settings the entries show is drawn.
     #[test]
     fn every_operation_row_is_its_settings_entry() {
-        use camcraft_core::job::entries;
+        use camcraft_job::entries;
         let mut wrong: Vec<String> = Vec::new();
         let mut drawn: std::collections::BTreeSet<(String, &'static str)> =
             std::collections::BTreeSet::new();
@@ -1080,12 +1080,12 @@ mod tests {
     /// turned on: by strategy, the operation drawn, and the tab.
     fn operation_rows() -> Vec<(
         String,
-        camcraft_core::job::Operation,
+        camcraft_job::Operation,
         usize,
         Vec<crate::ui::form::Row>,
     )> {
         use crate::ui::form::ROWS;
-        use camcraft_core::job::{Finishing, Leads, StrategySpec, ToolSpec};
+        use camcraft_job::{Finishing, Leads, StrategySpec, ToolSpec};
         let (mut doc, setup) = crate::document::with_plate();
         doc.job.tools.insert(
             "t".into(),
@@ -1205,7 +1205,7 @@ mod tests {
     #[test]
     fn every_other_input_is_bound_to_a_setting() {
         use crate::ui::form::ASKED;
-        use camcraft_core::job::{FixedBox, Preset, StockSpec, ToolKind, ToolSpec};
+        use camcraft_job::{FixedBox, Preset, StockSpec, ToolKind, ToolSpec};
         let (doc, setup) = crate::document::with_plate();
         let mut fonts = false;
         let mut h = Harness::new_ui_state(
@@ -1310,7 +1310,7 @@ mod tests {
         // too: nothing changed as a new one starts, every row a setting. No
         // worker arranges it here, so its drawing spins as it waits: a few
         // frames are drawn, not as many as it takes to stop.
-        use camcraft_core::job::{Arranged, Rotation};
+        use camcraft_job::{Arranged, Rotation};
         let mut sheet = Arranged::new([2440.0, 1220.0, 18.0]);
         h.state_mut().job.layouts[0].stocks[0].spec = StockSpec::Arranged(sheet.clone());
         crate::document::put_on_sheet(&mut h.state_mut().job.layouts[0].parts[0], &stock);
@@ -1411,7 +1411,7 @@ mod tests {
     /// faces in the view at once; shown again as it is, it does not.
     #[test]
     fn a_boundary_set_to_picks_starts_picking() {
-        use camcraft_core::job::StrategySpec;
+        use camcraft_job::StrategySpec;
         use std::cell::RefCell;
         use std::rc::Rc;
         let (mut doc, setup) = crate::document::with_plate();
@@ -1476,7 +1476,7 @@ mod tests {
     /// one being picked into taken out stops picking.
     #[test]
     fn a_group_is_picked_into_as_it_is_added_and_others_go() {
-        use camcraft_core::job::{StrategySpec, SurfaceAction};
+        use camcraft_job::{StrategySpec, SurfaceAction};
         use std::cell::RefCell;
         use std::rc::Rc;
         let (mut doc, setup) = crate::document::with_plate();

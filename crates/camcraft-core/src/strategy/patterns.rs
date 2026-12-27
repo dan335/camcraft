@@ -12,9 +12,9 @@
 use std::f64::consts::TAU;
 
 use camcraft_geom::steps::bounded_count;
+use camcraft_job::RadialDirection;
 use glam::DVec2;
 
-use crate::job::RadialDirection;
 use crate::strategy::projected::Curve;
 use crate::strategy::{StrategyError, check};
 

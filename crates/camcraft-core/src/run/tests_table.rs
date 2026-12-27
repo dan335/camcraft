@@ -1,12 +1,13 @@
 //! The table of strategies, held whole (decision 0127): every strategy has
-//! its row, in [`Uses`](crate::job::Uses) and in the run's recipe, each row
+//! its row, in [`Uses`](camcraft_job::Uses) and in the run's recipe, each row
 //! is its own, and the rows say what the lists the run kept by hand said.
 
 use std::collections::BTreeSet;
 use std::fmt::Debug;
 
+use camcraft_job::{GRAIN_FINISH, HeldClear, Links};
+
 use super::*;
-use crate::job::{GRAIN_FINISH, HeldClear, Links};
 use crate::testing::JOB;
 
 /// Every strategy, by the name a job file gives it.
@@ -50,7 +51,7 @@ fn kind(shown: &impl Debug) -> String {
 
 /// Every strategy has a row of the recipe, the row reports as that strategy,
 /// and the settings an operation of it resolves to are that strategy's own:
-/// so every kind of [`Own`](crate::job::Own) has a row, and the function a
+/// so every kind of [`Own`](camcraft_job::Own) has a row, and the function a
 /// row names is handed its own kind.
 #[test]
 fn every_strategy_has_a_row_that_is_its_own() {

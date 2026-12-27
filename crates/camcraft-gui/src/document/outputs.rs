@@ -30,7 +30,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
+use camcraft_job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
 use camcraft_session::files::fs::resolve;
 use camcraft_session::posting::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::posting::on_disk::{FileNow, Recorded, Seen, recorded_files};
@@ -957,7 +957,7 @@ impl Document {
     /// The operations of the setup NC program entry `entry` writes that it
     /// takes and are turned on, in the setup's order, each with the number of
     /// its tool as machine `machine` numbers it, as posting numbers it
-    /// ([`camcraft_core::job::Job::tool_number_on`]): none where the setup is
+    /// ([`camcraft_job::Job::tool_number_on`]): none where the setup is
     /// not the job's.
     fn written_operations(
         &self,

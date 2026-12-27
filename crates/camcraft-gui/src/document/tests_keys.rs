@@ -12,9 +12,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use camcraft_core::arrange::arrange;
-use camcraft_core::job::{StrategySpec, ToolSpec};
 use camcraft_core::run::Plan;
 use camcraft_geom::topology::Body;
+use camcraft_job::{StrategySpec, ToolSpec};
 use camcraft_session::runs::stage::SetupKeys;
 
 use super::*;
@@ -165,8 +165,8 @@ fn each_system_tool_keeps_its_keys() {
 /// operation, finished. A feed changed asks for a run, as before.
 #[test]
 fn a_material_changed_asks_for_the_last_run_read_alone() {
-    use camcraft_core::job::{Material, MaterialKind, ToolKind};
     use camcraft_core::run::Made;
+    use camcraft_job::{Material, MaterialKind, ToolKind};
     let (mut doc, setup) = with_plate();
     doc.job.tools.insert(
         "t".into(),

@@ -7,10 +7,10 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
-use camcraft_core::job::{
+use camcraft_geom::mesh::Aabb;
+use camcraft_job::{
     FixtureDef, FixturePlace, FixtureShape, Height, HeightRef, LengthUnit, Transform, starting,
 };
-use camcraft_geom::mesh::Aabb;
 use glam::DVec2;
 
 use super::{Document, Selection, checked_name, free};
@@ -228,7 +228,7 @@ impl Document {
 
     /// The job's models setup `setup` may stand as a fixture, in the job's
     /// order: each the job takes as one
-    /// ([`Job::check_fixtures`](camcraft_core::job::Job::check_fixtures)),
+    /// ([`Job::check_fixtures`](camcraft_job::Job::check_fixtures)),
     /// asked of the job with it the setup's only fixture.
     pub fn fixture_models(&self, setup: &str) -> Vec<String> {
         let Some(index) = self.setup_index(setup) else {

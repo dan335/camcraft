@@ -10,7 +10,7 @@ use crate::world::World;
 /// How `work`'s operation links, as it is resolved ([`Resolved::linking`]),
 /// arriving and leaving at its clearance height, `clearance_z`.
 ///
-/// [`Resolved::linking`]: crate::job::Resolved::linking
+/// [`Resolved::linking`]: camcraft_job::Resolved::linking
 pub(super) fn link_params(work: &Work<'_>, clearance_z: f64) -> LinkParams {
     let r = work.resolved;
     let linking = &r.linking;

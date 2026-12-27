@@ -7,8 +7,8 @@
 //! Each is checked only where the machine says: a machine that says nothing
 //! of its spindle is checked for none of them, as before.
 
-use camcraft_core::job::{Coolant, Machine, SpindleDirection};
 use camcraft_core::run::OperationResult;
+use camcraft_job::{Coolant, Machine, SpindleDirection};
 
 use crate::checks::{Finding, Level};
 
@@ -40,7 +40,7 @@ fn speed(machine: &str, def: &Machine, rpm: u32) -> Option<Finding> {
     if def.min_rpm.is_none() && def.max_rpm.is_none() {
         return None;
     }
-    let range = camcraft_core::say::turns(def);
+    let range = camcraft_job::say::turns(def);
     let fix = format!(
         "Give the operation, or its tool, a spindle speed machine '{machine}' can turn at: \
          {range}."
@@ -150,7 +150,7 @@ fn name(coolant: Coolant) -> &'static str {
 mod tests {
     use super::*;
     use crate::test_support::{recheck_job, run_small, small_job};
-    use camcraft_core::job::Job;
+    use camcraft_job::Job;
 
     /// The small job's run's first operation, as it was made.
     fn made() -> OperationResult {

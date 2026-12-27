@@ -6,7 +6,7 @@
 //!
 //! [decision 0074]: ../../../../../docs/decisions/0074-one-program-for-a-setup.md
 
-use camcraft_core::job::{Coolant, SpindleDirection};
+use camcraft_job::{Coolant, SpindleDirection};
 use camcraft_post::op::ProgramSpec;
 use camcraft_post::profile::{Profile, ToolChangeStyle};
 use camcraft_post::readback::{self, Action, Motion, Step};

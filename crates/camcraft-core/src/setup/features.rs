@@ -47,12 +47,12 @@ use camcraft_geom::contour::{Contour, Region, RegionError};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::shadow::shadow_above;
 use camcraft_geom::topology::{Body, FaceSource};
-use glam::{DVec2, DVec3};
-
-use crate::job::{
+use camcraft_job::{
     Boundary, Containment, FeatureRef, MachiningBoundary, Operation, Outline, Picks, PointRef,
     Selection, Snap, Surfaces,
 };
+use glam::{DVec2, DVec3};
+
 use crate::path::chain::Chain;
 use crate::setup::{Bodies, Prepared, Seat};
 
@@ -748,7 +748,7 @@ impl<'a> Picking<'a> {
     ///
     /// The points are every point of the picked faces and edges, when they are
     /// the outline or a height is measured from them (`heights_picked`,
-    /// [`HeightsUsed::levels_2d`](crate::job::HeightsUsed::levels_2d)); none
+    /// [`HeightsUsed::levels_2d`](camcraft_job::HeightsUsed::levels_2d)); none
     /// otherwise.
     pub fn outline(
         &self,

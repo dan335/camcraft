@@ -5,15 +5,15 @@
 //! definition; a measure with neither is a figure only, in the app.
 
 use camcraft_core::fixtures::{Fixtures, Held};
-use camcraft_core::job::{CutDirection, Job, Links, Operation, SpindleDirection, StrategySpec};
 use camcraft_core::load::SurfaceTravel;
 use camcraft_core::load::sense::{Asked, Sense, seconds_of};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::path::toolpath::Toolpath;
 use camcraft_core::run::OperationResult;
+use camcraft_job::{CutDirection, Job, Links, Operation, SpindleDirection, StrategySpec};
 
 use crate::checks::{Finding, Level};
-use camcraft_core::say::Lengths;
+use camcraft_job::say::Lengths;
 
 /// What operation `spec` asks that the measures hold it to, its tool's
 /// spindle turning `spindle`.
@@ -38,11 +38,7 @@ pub fn asked(spec: &Operation, spindle: SpindleDirection) -> Asked {
 /// writes the setup on that machine. `None` where none does, or the post is
 /// not one built in, as a profile file of the job's own is found from the
 /// job's folder, which the checks are not told.
-pub fn resolution_of(
-    job: &camcraft_core::job::Job,
-    index: usize,
-    machine: Option<&str>,
-) -> Option<f64> {
+pub fn resolution_of(job: &camcraft_job::Job, index: usize, machine: Option<&str>) -> Option<f64> {
     use camcraft_post::profile::{Profile, ProgramUnits};
     let setup = job.setups.get(index)?;
     let output = job
@@ -346,9 +342,9 @@ pub(crate) fn findings(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use camcraft_core::job::StrategySpec;
     use camcraft_core::load::sense::{Deep, EntryRead, Lift};
     use camcraft_core::path::toolpath::MoveRole;
+    use camcraft_job::StrategySpec;
     use glam::dvec3;
 
     use super::*;

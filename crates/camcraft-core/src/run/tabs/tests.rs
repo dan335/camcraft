@@ -1,7 +1,7 @@
+use camcraft_job::{TabShape, Tabs};
 use glam::dvec3;
 
 use super::*;
-use crate::job::{TabShape, Tabs};
 
 /// A block from `min` to `max`.
 fn block(min: [f64; 3], max: [f64; 3]) -> Aabb {

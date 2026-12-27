@@ -13,11 +13,11 @@
 //!
 //! [decision 0069]: ../../../../docs/decisions/0069-what-adaptive-clearing-is-for.md
 
+use camcraft_job::Job;
 use camcraft_sim::stock::Stock;
 use glam::DVec2;
 
 use super::{RunError, SetupResult, cutting_tool, tool_of};
-use crate::job::Job;
 use crate::load::{Engagement, Reading, Recorder};
 use crate::path::simadapt::sim_moves;
 
@@ -45,7 +45,7 @@ pub fn read_finely(
     let setup = job
         .setups
         .get(index)
-        .ok_or(crate::job::JobError::NoSetups)?;
+        .ok_or(camcraft_job::JobError::NoSetups)?;
     let (Some(made), Some(spec)) = (result.operations.get(op), setup.operations.get(op)) else {
         return Ok(None);
     };

@@ -252,7 +252,7 @@ fn several_models_loose_together_are_them() {
         area: 100.0,
     };
     assert_eq!(
-        loose(&l, false, Lengths(camcraft_core::job::LengthUnit::Mm)).message,
+        loose(&l, false, Lengths(camcraft_job::LengthUnit::Mm)).message,
         "This operation cuts 'left' and 'back' loose from the stock, and nothing holds them \
          then. The tool can catch them and throw them."
     );

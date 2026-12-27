@@ -11,7 +11,7 @@
 //! as a part cut free from the stock is. Two operations whose places meet
 //! nowhere cannot meet each other's cuts, so either order leaves the same
 //! stock, and neither frees a part the other still cuts. An operation that
-//! reads the stock the others leave ([`Uses::rest`](crate::job::Uses::rest))
+//! reads the stock the others leave ([`Uses::rest`](camcraft_job::Uses::rest))
 //! cannot be marked before it is cut, nor can one whose passes could not be
 //! worked out: each keeps its place among every operation that cuts. One
 //! that cuts nothing, turned off or left out of the run, depends on nothing.
@@ -24,13 +24,13 @@
 //!
 //! [decision 0122]: ../../../../docs/decisions/0122-group-operations-by-tool.md
 
+use camcraft_job::{Job, Operation, Setup};
 use camcraft_sim::stock::Stock;
 use glam::DVec2;
 use rayon::prelude::*;
 
 use super::{PLANNING, Planning, Shared, cutting_tool};
 use crate::control::Control;
-use crate::job::{Job, Operation, Setup};
 use crate::path::toolpath::{Move, Toolpath, starting_at};
 
 use super::result::Plan;

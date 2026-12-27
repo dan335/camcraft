@@ -10,7 +10,7 @@
 //!
 //! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 
-use camcraft_core::job::Job;
+use camcraft_job::Job;
 use camcraft_session::library::follow::{self, Libraries};
 
 use super::{Document, Level};

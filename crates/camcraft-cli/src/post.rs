@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use camcraft_core::job::{Job as JobSpec, ModelDef, StrategySpec, ToolKind};
 use camcraft_core::threads::Threads;
+use camcraft_job::{Job as JobSpec, ModelDef, StrategySpec, ToolKind};
 use camcraft_session::runs::report::{self, Document};
 use camcraft_session::{
     FinishSpec, Model, Models, Program, Store, load_model, load_profile, program, run_setups,

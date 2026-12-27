@@ -10,7 +10,6 @@ use std::sync::{Arc, OnceLock};
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, Outcome, Outlines, arrange};
 use camcraft_core::control::Watch;
-use camcraft_core::job::{Job, LayoutPart, LengthUnit, ModelDef, Shape, Transform};
 use camcraft_core::run::RunError;
 use camcraft_core::setup::Bodies;
 use camcraft_geom::measure::{Measures, measure};
@@ -18,6 +17,7 @@ use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::topology::{Body, FaceSource};
 use camcraft_import::step::{FileCheck, StepBody, StepError, read_step_body};
 use camcraft_import::stl::{ImportError, Units, read_stl};
+use camcraft_job::{Job, LayoutPart, LengthUnit, ModelDef, Shape, Transform};
 use glam::{DAffine3, DVec3};
 
 use crate::SessionError;
@@ -132,7 +132,7 @@ impl Model {
             // Read with no job to hand, so in millimetres.
             model.notes.push(format!(
                 "its origin set: its file's zero now at {}, in millimetres",
-                camcraft_core::say::Lengths::MM.xyz(o)
+                camcraft_job::say::Lengths::MM.xyz(o)
             ));
         }
         Ok(model)
@@ -256,7 +256,7 @@ pub fn load_model(
             if import.degenerate > 0 {
                 warnings.push(format!(
                     "The model file has {}, with no area.",
-                    camcraft_core::say::many(
+                    camcraft_job::say::many(
                         import.degenerate,
                         "broken triangle",
                         "broken triangles"
@@ -307,7 +307,7 @@ pub fn load_model(
             if report.degenerate > 0 {
                 warnings.push(format!(
                     "Turning the model's faces into triangles made {}, with no area.",
-                    camcraft_core::say::many(
+                    camcraft_job::say::many(
                         report.degenerate,
                         "broken triangle",
                         "broken triangles"
@@ -872,7 +872,7 @@ mod tests {
             origin: None,
         };
         let at_file = load_job_model(Path::new("/"), &def, 0.05).unwrap();
-        let mut part = camcraft_core::job::LayoutPart::of("hinge");
+        let mut part = camcraft_job::LayoutPart::of("hinge");
         assert!(place_part(&at_file, &part).unwrap().is_none());
         part.transform = Transform {
             position: [100.0, 0.0, 0.0],
@@ -941,7 +941,7 @@ mod tests {
         );
 
         // A part at the file's place is the model as its job reads it.
-        let mut part = camcraft_core::job::LayoutPart::of("hinge");
+        let mut part = camcraft_job::LayoutPart::of("hinge");
         assert!(place_part(&turned, &part).unwrap().is_none());
         part.transform = Transform {
             position: [100.0, 0.0, 0.0],
@@ -965,7 +965,7 @@ mod tests {
             let first = *f.triangles.first().unwrap();
             let [p, q, r] = drawn.mesh().triangle(first as usize).unwrap();
             let face = u32::try_from(face).unwrap();
-            let pick = camcraft_core::job::FeatureRef {
+            let pick = camcraft_job::FeatureRef {
                 model: "hinge".into(),
                 index: face,
                 at: ((p + q + r) / 3.0).to_array(),
@@ -1008,7 +1008,7 @@ mod tests {
     /// tube's bore a hole through it as wide as its inside.
     #[test]
     fn each_shape_is_made_where_its_sizes_put_it() {
-        use camcraft_core::job::LengthUnit;
+        use camcraft_job::LengthUnit;
         use glam::dvec3;
         let made = |shape: Shape| {
             let def = ModelDef {
@@ -1135,8 +1135,8 @@ mod tests {
     /// own origin picked on that corner puts the corner at 0, 0, 0.
     #[test]
     fn picks_stay_on_the_model_whatever_its_origin() {
-        use camcraft_core::job::{Along, FeatureRef, OwnOrigin, PointRef, Snap};
         use camcraft_core::setup::features::{find_face, find_point};
+        use camcraft_job::{Along, FeatureRef, OwnOrigin, PointRef, Snap};
         let mut def = ModelDef {
             expressions: Default::default(),
             box_size: None,

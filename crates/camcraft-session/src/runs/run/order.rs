@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use camcraft_core::control::Control;
-use camcraft_core::job::{Job, JobError};
 use camcraft_core::threads::Threads;
+use camcraft_job::{Job, JobError};
 
 use super::{LaidOut, Ran, run_setup_from, start_machine};
 use crate::runs::stage::{self, SetupKeys};

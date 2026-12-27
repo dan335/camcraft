@@ -14,11 +14,6 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::chip_window::{State, slot_depth};
-use camcraft_core::job::tool_shape::Cutter;
-use camcraft_core::job::{
-    Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial,
-};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::{
     AGAINST, Chips, GrainReading, Grains, Slots, SurfaceTravel, TearOut, Unknown, slots,
@@ -29,12 +24,15 @@ use camcraft_core::path::motion::{Planned, plan};
 use camcraft_core::run::{OperationResult, StrategyDetail};
 use camcraft_core::setup::{Placed, grains};
 use camcraft_geom::mesh::Aabb;
+use camcraft_job::chip_window::{State, slot_depth};
+use camcraft_job::tool_shape::Cutter;
+use camcraft_job::{Job, Material, MaterialKind, Motion, Setup, SpindleDirection, ToolMaterial};
 use camcraft_sim::stock::PackedStock;
 use rayon::prelude::*;
 
 use crate::checks::timing::minutes;
 use crate::checks::{Finding, Level};
-use camcraft_core::say::{self, Lengths, made_of, xyz};
+use camcraft_job::say::{self, Lengths, made_of, xyz};
 
 /// What a setup's chips are read against: what its stocks are made of, the
 /// way their grain runs in the setup, where it is level there, and which way
@@ -404,7 +402,7 @@ pub(crate) fn line(
 /// full-width cuts deeper than chips clear from (CC239), and walls cut
 /// conventional against the grain, where the stock gives one (CC240).
 ///
-/// [`Uses::clears`]: camcraft_core::job::Uses::clears
+/// [`Uses::clears`]: camcraft_job::Uses::clears
 pub(crate) fn findings(
     op: &OperationResult,
     worked: &Worked,
@@ -462,7 +460,7 @@ fn slotted(kind: MaterialKind, limit: f64, found: &Slots, u: Lengths) -> Option<
         message: format!(
             "{} deeper than {}, {how_deep}, where the chips have no way out but up: {} in all. \
              The deepest is {}, at {}.",
-            camcraft_core::say::many(found.moves, "full-width cut goes", "full-width cuts go"),
+            camcraft_job::say::many(found.moves, "full-width cut goes", "full-width cuts go"),
             u.len(limit, 2),
             u.len(found.length, 0),
             u.len(deepest.value, 2),
@@ -516,7 +514,7 @@ fn rubbing(chips: &Chips, machine: Option<&str>, u: Lengths) -> Option<Finding> 
 pub(crate) fn grain_unused(
     job: &Job,
     setup: &Setup,
-    spec: &camcraft_core::job::Operation,
+    spec: &camcraft_job::Operation,
     op: &OperationResult,
 ) -> Option<Finding> {
     if !(spec.passes.use_grain && spec.strategy.uses().grain) || op.grain_eased.is_some() {
@@ -699,8 +697,8 @@ mod tests {
     /// either; a metal has no grain to read.
     #[test]
     fn a_steel_stocks_chips_are_held_to_steels_window() {
-        use camcraft_core::job::chip_window::Window;
-        use camcraft_core::job::{Grade, Grain, GrainAxis};
+        use camcraft_job::chip_window::Window;
+        use camcraft_job::{Grade, Grain, GrainAxis};
         let op = small_op(Some(2), 18000);
         let steel = Stock {
             material: Some(Material::of(MaterialKind::Steel)),
@@ -903,7 +901,7 @@ mod tests {
     /// or the strategy has none.
     #[test]
     fn use_grain_without_a_grain_warns() {
-        use camcraft_core::job::{Grain, GrainAxis};
+        use camcraft_job::{Grain, GrainAxis};
         let mut job = crate::test_support::small_job();
         let op = crate::test_support::small_op(Some(2), 18000);
         job.setups[0].operations[0].passes.use_grain = true;
@@ -937,8 +935,8 @@ mod tests {
     /// quarter about Z, and is not read where it looks at a side.
     #[test]
     fn the_grain_is_turned_with_the_setup() {
-        use camcraft_core::job::orientation::{Axis, Orientation};
-        use camcraft_core::job::{Grain, GrainAxis};
+        use camcraft_job::orientation::{Axis, Orientation};
+        use camcraft_job::{Grain, GrainAxis};
         let mut job = crate::test_support::small_job();
         let stock = &mut job.layouts[0].stocks[0];
         stock.material = Some(Material {
@@ -1020,7 +1018,7 @@ mod tests {
     /// are not.
     #[test]
     fn only_what_clears_material_is_held_to_the_chart() {
-        use camcraft_core::job::StrategySpec;
+        use camcraft_job::StrategySpec;
         let clearing = [
             "adaptive",
             "adaptive-2d",

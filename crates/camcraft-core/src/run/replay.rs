@@ -31,10 +31,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use camcraft_job::{Job, Setup};
 use camcraft_sim::stock::{CellRect, PackedStock, SimMove, Stock, SweptTool};
 
 use crate::cutter::allowance::EffectiveTool;
-use crate::job::{Job, Setup};
 use crate::path::position::Position;
 use crate::path::simadapt::sim_moves;
 use crate::path::toolpath::Toolpath;

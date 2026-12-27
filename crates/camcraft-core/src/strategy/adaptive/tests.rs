@@ -563,8 +563,8 @@ fn clearing_is_the_same_every_time() {
 #[test]
 fn a_flat_face_between_levels_gets_a_level_of_its_own() {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     let mesh = synthetic::cuboid(dvec3(0.0, 0.0, 0.0), dvec3(40.0, 20.0, 10.0));
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.5, 0.5).unwrap()).unwrap();
@@ -598,8 +598,8 @@ fn a_flat_face_between_levels_gets_a_level_of_its_own() {
 /// nothing where the levels below have cleared already; without, none.
 #[test]
 fn a_fine_stepdown_cuts_the_terraces_on_a_slope() {
-    use crate::job::tool_shape::Flat;
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     // z = x / 2, from -10 at x = -20 to 10 at x = 20.
     let mesh = synthetic::inclined_plane(0.5, 0.0, 0.0, 20.0);
     let flat = Flat::new(R).unwrap();
@@ -672,8 +672,9 @@ fn two_pockets() -> TriMesh {
 
 /// The two pockets roughed 3 mm a level with a 6 mm flat, as `p` asks.
 fn rough_pockets(p: &AdaptiveParams) -> (Toolpath, AdaptiveReport) {
+    use camcraft_job::tool_shape::Flat;
+
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     let mesh = two_pockets();
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.0, 0.0).unwrap()).unwrap();
@@ -780,8 +781,9 @@ fn rough_fine(
     hi: DVec2,
     p: &AdaptiveParams,
 ) -> (Toolpath, AdaptiveReport) {
+    use camcraft_job::tool_shape::Flat;
+
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.0, 0.0).unwrap()).unwrap();
     let mut reach = LevelReach::new(mesh, &tool, 0.01).unwrap();
@@ -1176,8 +1178,9 @@ fn a_ridge_narrower_than_the_load_is_taken_along_it_not_orbited() {
 /// number of moves.
 #[test]
 fn a_nearly_level_rim_just_above_a_fine_level_is_one_level() {
+    use camcraft_job::tool_shape::Flat;
+
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     let centre = dvec2(24.0, 24.0);
     // The rim rises a thousandth over its 2 mm: nearly level, one flat face,
     // whose highest is its level.
@@ -1342,7 +1345,7 @@ fn a_stay_down_link_goes_round_what_stands_between() {
 /// it; and what is left thinner than the stock to ignore is let be.
 #[test]
 fn rest_material_is_what_the_operations_before_left() {
-    use crate::job::tool_shape::{Bullnose, Cutter};
+    use camcraft_job::tool_shape::{Bullnose, Cutter};
     let stocks = [(dvec2(0.0, 0.0), dvec2(40.0, 20.0), 0.0)];
     // A 6 mm flat once along the middle at -6.
     let mut flat_path = Toolpath::new();
@@ -1440,8 +1443,8 @@ fn peaks_are_where_nothing_near_stands_higher() {
 /// flat as `p` asks.
 fn rough_slope(p: &AdaptiveParams) -> (Toolpath, AdaptiveReport) {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     let mesh = synthetic::inclined_plane(0.5, 0.0, 0.0, 20.0);
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.0, 0.0).unwrap()).unwrap();
@@ -1511,8 +1514,8 @@ fn shallow_areas_add_levels_where_the_terraces_are_wide() {
 
     // Walls and a flat top with a level of its own leave no terraces.
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     let mesh = synthetic::cuboid(dvec3(0.0, 0.0, 0.0), dvec3(40.0, 20.0, 10.0));
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.5, 0.5).unwrap()).unwrap();
@@ -1927,8 +1930,9 @@ fn a_slot_is_fed_by_its_slope() {
 /// not at the slot's shallow slope.
 #[test]
 fn a_slots_ramp_goes_down_steeply_through_air_and_by_its_slope_in_material() {
+    use camcraft_job::tool_shape::Flat;
+
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     // A long closed pocket in a block whose top is at 0: a slot down its
     // middle, 20 mm long, 1 mm a way along.
     let allowed = rect(3.0, 3.0, 47.0, 27.0);
@@ -2103,8 +2107,9 @@ fn a_band_a_little_wider_than_the_tool_is_slotted_then_taken_along_its_sides() {
 /// the band's middle, a sliver to go down into.
 #[test]
 fn a_flat_and_a_peak_a_hair_apart_are_one_level() {
+    use camcraft_job::tool_shape::Flat;
+
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     let centre = dvec2(24.0, 24.0);
     let rim = -2.49;
     let knots = [
@@ -2315,8 +2320,8 @@ fn the_feed_from_the_cut_brings_the_chip_back_and_no_further() {
 /// says where there is one, or not fed from the cut: its path and report.
 fn block_roughed(on: bool, machine: Option<Speeds>) -> (Toolpath, AdaptiveReport) {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     use camcraft_geom::synthetic;
+    use camcraft_job::tool_shape::Flat;
     let mesh = synthetic::cuboid(dvec3(0.0, 0.0, 0.0), dvec3(40.0, 20.0, 10.0));
     let flat = Flat::new(R).unwrap();
     let tool = EffectiveTool::new(&flat, Allowance::new(0.5, 0.5).unwrap()).unwrap();
@@ -2489,8 +2494,9 @@ fn a_move_whose_circle_grazes_material_is_not_air() {
 /// (its arc tolerance at each edge); some are fed slower, and none faster.
 #[test]
 fn a_move_wider_than_the_load_is_fed_slower_to_the_loads_removal() {
+    use camcraft_job::tool_shape::Flat;
+
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     assert!(!super::wider(0.6, 0.6));
     assert!(!super::wider(0.6, 0.3));
     assert!(super::wider(0.6, 1.2));
@@ -2894,8 +2900,8 @@ fn no_move_fed_as_air_comes_near_the_stock() {
         // A block standing in the stock.
         for clearance in std::iter::once(0.0).chain(smoothing.map(|s| 3.0 * s)) {
             use crate::cutter::allowance::{Allowance, EffectiveTool};
-            use crate::job::tool_shape::Flat;
             use camcraft_geom::synthetic;
+            use camcraft_job::tool_shape::Flat;
             let mesh = synthetic::cuboid(dvec3(0.0, 0.0, 0.0), dvec3(40.0, 20.0, 10.0));
             let flat = Flat::new(R).unwrap();
             let tool = EffectiveTool::new(&flat, Allowance::new(0.5, 0.5).unwrap()).unwrap();

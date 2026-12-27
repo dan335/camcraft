@@ -12,13 +12,13 @@
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::job::{Entry, Resolved, ToolSpec};
 use camcraft_core::path::toolpath::{MoveRole, PLUNGE_RATIO, starting_at};
 use camcraft_core::run::OperationResult;
+use camcraft_job::{Entry, Resolved, ToolSpec};
 use glam::DVec3;
 
 use crate::checks::{Finding, Level};
-use camcraft_core::say::Lengths;
+use camcraft_job::say::Lengths;
 
 /// CC120 of an operation as the run made it, `made`, cut with `tool`;
 /// `tolerance` the job's, the least material counted. None where the tool
@@ -143,9 +143,9 @@ mod tests {
     use super::*;
     use crate::test_support::{run_reading_chips, run_small, small_job};
     use crate::{Models, load_job_model};
-    use camcraft_core::job::{Job, Operation, StrategySpec};
     use camcraft_core::load::plunges::{Plunged, Plunges};
     use camcraft_core::path::toolpath::Toolpath;
+    use camcraft_job::{Job, Operation, StrategySpec};
     use glam::dvec3;
     use std::path::Path;
     use std::sync::Arc;

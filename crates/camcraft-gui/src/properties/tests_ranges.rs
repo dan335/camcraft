@@ -3,7 +3,7 @@
 //! just inside the field's range leaves what the checks say of its thing as
 //! it was, and one just outside is refused, by the checks or by reading it.
 
-use camcraft_core::job::{
+use camcraft_job::{
     FixedBox, FixturePlace, FixtureShape, Grain, HolderSegment, Job, LengthUnit, Machine, Material,
     MaterialKind, Place, Preset, StockSpec, StockToLeave, ToolKind, ToolSpec, settings,
 };
@@ -214,8 +214,7 @@ fn in_job<'a>(base: &'a str, job: &'a Job) -> impl Fn(&Field) -> String + 'a {
 fn every_fields_range_is_the_checks() {
     let (mut doc, setup) = owners_job(LengthUnit::Mm);
     let boxed = doc.add_box();
-    doc.job.setups[0].origin =
-        camcraft_core::job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
+    doc.job.setups[0].origin = camcraft_job::Origin::stock_corner().with_offset([1.0, 1.0, 1.0]);
     doc.job.layouts[0].stocks[0].spec = StockSpec::FixedBox(FixedBox {
         size: [30.0, 30.0, 10.0],
         models: Vec::new(),
@@ -305,7 +304,7 @@ pub(super) fn full_tool(kind: ToolKind) -> ToolSpec {
     let holder = camcraft_session::builtin_holders()
         .into_iter()
         .next()
-        .map(|h| camcraft_core::job::Holder {
+        .map(|h| camcraft_job::Holder {
             segments: vec![taper()],
             ..h
         });
@@ -427,7 +426,7 @@ fn every_machine_fields_range_is_the_checks() {
         nose: vec![taper()],
         tool_table: std::iter::once((
             3,
-            camcraft_core::job::TableTool::of("flat-6", &ToolSpec::default()),
+            camcraft_job::TableTool::of("flat-6", &ToolSpec::default()),
         ))
         .collect(),
         ..Machine::default()

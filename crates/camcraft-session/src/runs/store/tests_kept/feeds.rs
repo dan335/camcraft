@@ -9,9 +9,9 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::{Job, Preset, StockToLeave, StrategySpec};
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::Made;
+use camcraft_job::{Job, Preset, StockToLeave, StrategySpec};
 
 use super::cases::{self, FED_ON, FEEDS, STRATEGIES, case, with_feeds_read};
 use super::*;
@@ -622,7 +622,7 @@ fn a_feed_changed_reaches_what_comes_after_only_where_moves_are_fitted() {
 /// away from the stock: what works its moves out on the stock as it stands.
 fn then_finished() -> (cases::On, Job) {
     let (on, mut job) = after_another(false);
-    let (_, finish) = case(camcraft_core::job::GRAIN_FINISH);
+    let (_, finish) = case(camcraft_job::GRAIN_FINISH);
     let finish = with_feeds_read(finish, true);
     let mut op = finish.setups[0].operations[0].clone();
     op.name = "finish".into();
@@ -660,7 +660,7 @@ fn a_cut_is_kept_only_over_the_stock_it_was_cut_into() {
     let finish = &first.result.operations[2];
     assert!(finish.path.len() > 20, "{:?}", finish.warnings);
     assert_eq!(cuts(&keep), (4, 0), "each cut once");
-    let of = |i: usize, set: fn(&mut camcraft_core::job::Operation)| {
+    let of = |i: usize, set: fn(&mut camcraft_job::Operation)| {
         let mut changed = job.clone();
         set(&mut changed.setups[0].operations[i]);
         changed
@@ -762,7 +762,7 @@ each_strategy! {
     parallel: "parallel",
     scallop: "scallop",
     spiral_3d: "3d-spiral",
-    grain_finish: camcraft_core::job::GRAIN_FINISH,
+    grain_finish: camcraft_job::GRAIN_FINISH,
     contour: "contour",
     ramp: "ramp",
     pencil: "pencil",

@@ -1,4 +1,4 @@
-use camcraft_core::job::{Operation, StrategySpec};
+use camcraft_job::{Operation, StrategySpec};
 
 use super::*;
 

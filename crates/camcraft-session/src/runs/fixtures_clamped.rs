@@ -17,10 +17,10 @@
 
 use std::path::PathBuf;
 
-use camcraft_core::job::Job;
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic::cuboid;
+use camcraft_job::Job;
 use glam::{DVec2, DVec3, dvec3};
 
 use crate::Ran;
@@ -183,7 +183,7 @@ fn a_profile_a_clamp_stands_on_is_cut_short_of_it() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_profile_no_fixture_reaches_is_as_it_was() {
-    use camcraft_core::job::{FixturePlace, FixtureShape};
+    use camcraft_job::{FixturePlace, FixtureShape};
     let with = run_with(&["profile"], &["screw"], |job| {
         let FixtureShape::Cylinder { x, .. } = &mut job.setups[0].fixtures[0].shape else {
             panic!("the screw is a cylinder");

@@ -6,10 +6,10 @@ use std::sync::LazyLock;
 
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::{Locate, Pins, TurnAbout};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::*;
-use crate::job::{Locate, Pins, TurnAbout};
 use crate::setup::pins::{LEAST_APART, PIN_CLEARANCE, PIN_WALL};
 
 /// A plate 30 mm square and 10 thick with a hole 12 mm across, in a block
@@ -195,7 +195,8 @@ fn the_holes_keep_clear_of_a_model_near_the_end() {
     let mut job = pinned();
     // 18 mm of block past the plate each way: from the plate's side out to
     // 33 mm, the holes no nearer than 8.05 mm to it and 6.05 to the end.
-    if let crate::job::StockSpec::AroundModels { margin, .. } = &mut job.layouts[0].stocks[0].spec {
+    if let camcraft_job::StockSpec::AroundModels { margin, .. } = &mut job.layouts[0].stocks[0].spec
+    {
         margin[0] = 18.0;
     }
     let top = laid(&job, 0);
@@ -210,7 +211,8 @@ fn the_holes_keep_clear_of_a_model_near_the_end() {
     assert!((middle - a.x) - 15.0 >= pins.clear - 1e-9);
     // 12 mm past the plate: the plate keeps out to 23.05 from the middle,
     // the wall from 23.95: no room either side.
-    if let crate::job::StockSpec::AroundModels { margin, .. } = &mut job.layouts[0].stocks[0].spec {
+    if let camcraft_job::StockSpec::AroundModels { margin, .. } = &mut job.layouts[0].stocks[0].spec
+    {
         margin[0] = 12.0;
     }
     let top = laid(&job, 0);
@@ -396,7 +398,8 @@ fn located_by_the_edges_the_work_zero_is_where_the_origin_says() {
 #[test]
 fn with_no_room_the_pin_holes_cut_nothing() {
     let mut job = pinned();
-    if let crate::job::StockSpec::AroundModels { margin, .. } = &mut job.layouts[0].stocks[0].spec {
+    if let camcraft_job::StockSpec::AroundModels { margin, .. } = &mut job.layouts[0].stocks[0].spec
+    {
         margin[0] = 8.0;
     }
     let top = run_from(&job, 0, &[]);
@@ -419,7 +422,7 @@ fn cut_tool_by_tool_the_pin_holes_are_grouped_as_any_operation() {
     assert!(kept.order.is_empty(), "cut as listed: {:?}", kept.order);
     assert_eq!(kept.operations[0].name, "Pin holes");
 
-    let op = |text: &str| -> crate::job::Operation { toml::from_str(text).unwrap() };
+    let op = |text: &str| -> camcraft_job::Operation { toml::from_str(text).unwrap() };
     let top = &mut job.setups[0];
     top.operations.truncate(1);
     top.operations.insert(

@@ -25,14 +25,14 @@
 use std::f64::consts::FRAC_1_SQRT_2;
 
 use camcraft_geom::heightmap::HeightMap;
+use camcraft_job::SpindleDirection;
+use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_sim::stock::Stock;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::engagement::{Engagement, IN_MATERIAL, nearest_cell};
 use super::sense::{SIDES, Side};
-use crate::job::SpindleDirection;
-use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::toolpath::{FeedKind, Move, Toolpath};
 
 /// The bounds, in degrees, of where a surface is cut with or against the

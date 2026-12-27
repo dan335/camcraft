@@ -25,8 +25,8 @@
 
 mod common;
 
-use camcraft_core::job::Origin;
 use camcraft_core::path::toolpath::Toolpath;
+use camcraft_job::Origin;
 use camcraft_post::op::{ProgramSpec, lower};
 use camcraft_post::profile::Profile;
 use camcraft_post::readback;

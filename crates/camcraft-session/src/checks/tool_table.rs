@@ -9,11 +9,11 @@
 //!
 //! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
-use camcraft_core::job::{Job, NotAsLoaded};
+use camcraft_job::{Job, NotAsLoaded};
 
 use crate::Ran;
 use crate::checks::{Finding, Level, finding};
-use camcraft_core::say::capitalised;
+use camcraft_job::say::capitalised;
 
 /// The checks that read how a setup's programs number their tools: CC264, and
 /// CC257, which names the programs, whose names may hold a number.

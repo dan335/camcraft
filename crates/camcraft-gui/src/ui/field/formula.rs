@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use eframe::egui;
 
-use camcraft_core::job::expr::{Amount, Expr};
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{EXPRESSION_NAMES, LengthUnit, Variable, variable_name_fault};
+use camcraft_job::expr::{Amount, Expr};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{EXPRESSION_NAMES, LengthUnit, Variable, variable_name_fault};
 
 use super::look;
 use crate::ui::{theme, widgets};

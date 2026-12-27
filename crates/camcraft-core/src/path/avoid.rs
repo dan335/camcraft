@@ -9,11 +9,12 @@
 //! avoided's clearance; here it is cut where that is all it rests on. Cut, not
 //! lifted over.
 
+use camcraft_job::tool_shape::ToolProfile;
+
 use super::held::cut_out;
 use super::toolpath::{Toolpath, ToolpathError};
 use super::trim::Trimmed;
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
 
 /// `path`, a strategy's passes each a [`MoveRole::Link`] to its start and then
 /// its cuts, laid on the part as `seat` holds the tool over it, less where the

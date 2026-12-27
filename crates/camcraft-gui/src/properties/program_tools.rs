@@ -8,9 +8,9 @@
 //!
 //! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
-use camcraft_core::job::limits::output as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{NotAsLoaded, NumberFrom};
+use camcraft_job::limits::output as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{NotAsLoaded, NumberFrom};
 use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 

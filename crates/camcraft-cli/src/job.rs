@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{Job as JobSpec, NcProgram};
 use camcraft_core::threads::Threads;
+use camcraft_job::{Job as JobSpec, NcProgram};
 use camcraft_session::files::fs::job_dir;
 use camcraft_session::posting::fingerprint::{known, standing_with};
 use camcraft_session::posting::on_disk::{self, not_as_written};
@@ -263,7 +263,7 @@ fn in_the_way_said(found: &[InTheWay]) -> String {
 
 /// The operation of `setup` that `said` names: by its name, or by its
 /// number in the setup, from 1.
-fn operation_said(setup: &camcraft_core::job::Setup, said: &str) -> Fallible<usize> {
+fn operation_said(setup: &camcraft_job::Setup, said: &str) -> Fallible<usize> {
     if setup.operations.iter().any(|o| o.name == said) {
         return operation_named(setup, said);
     }

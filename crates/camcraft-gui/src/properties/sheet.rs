@@ -15,12 +15,12 @@
 use std::sync::Arc;
 
 use camcraft_core::arrange::{Arrangement, Laid, LaidSheet, PartLaid};
-use camcraft_core::job::limits::stock as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::stand::{Corner, Direction};
-use camcraft_core::job::{Arranged, Layout, LayoutPart, Rotation, Seat, StockSpec};
 use camcraft_geom::contour::Contour;
 use camcraft_geom::mesh::distance_to_segment;
+use camcraft_job::limits::stock as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::stand::{Corner, Direction};
+use camcraft_job::{Arranged, Layout, LayoutPart, Rotation, Seat, StockSpec};
 use eframe::egui;
 use glam::{DVec2, DVec3, dvec2};
 

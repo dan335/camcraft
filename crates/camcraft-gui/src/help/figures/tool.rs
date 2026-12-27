@@ -1,6 +1,6 @@
 //! Figures for the tool library: a tool's dimensions, and the shapes of cutter.
 
-use camcraft_core::job::{ToolKind, ToolSpec};
+use camcraft_job::{ToolKind, ToolSpec};
 use eframe::egui::{self, Align2};
 
 use super::ToolDim;

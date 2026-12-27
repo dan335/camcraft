@@ -1,8 +1,8 @@
 //! An operation's Tool tab: the tool it cuts with and its preset, where the
 //! tool follows the tool library, then the speeds and feeds it cuts at.
 
-use camcraft_core::job::entries::{self, RPM};
-use camcraft_core::job::{Operation, Preset, Resolved, StrategySpec};
+use camcraft_job::entries::{self, RPM};
+use camcraft_job::{Operation, Preset, Resolved, StrategySpec};
 use camcraft_session::library::follow::{Libraries, Standing};
 use camcraft_session::library::presets;
 use eframe::egui;
@@ -107,7 +107,7 @@ pub(super) fn tool(
     let Some(def) = doc.operation_defaults(setup, index) else {
         return;
     };
-    let of = camcraft_core::job::ExpressionOf::Operation {
+    let of = camcraft_job::ExpressionOf::Operation {
         setup: setup.to_string(),
         index,
     };

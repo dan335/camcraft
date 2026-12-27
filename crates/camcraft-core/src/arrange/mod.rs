@@ -57,11 +57,11 @@ pub use verify::verify;
 
 use camcraft_geom::contour::{Region, RegionError, TICK};
 use camcraft_geom::turn::Turn;
+use camcraft_job::must;
+use camcraft_job::stand::{Corner, Direction, Stand};
 use glam::DVec2;
 
 use crate::control::Stopped;
-use crate::job::must;
-use crate::job::stand::{Corner, Direction, Stand};
 
 /// How far the clipper's rounding to its tick can move a grown outline's
 /// edge from where it would be exactly: half a tick's diagonal for each point
@@ -149,7 +149,7 @@ pub enum ArrangeError {
     /// A part asks for no copy, or for more than a sheet lays.
     #[error(
         "'{model}' asks for {copies} copies, and a model is from 1 to {} copies",
-        crate::job::MOST_COPIES
+        camcraft_job::MOST_COPIES
     )]
     Copies {
         /// The model.
@@ -217,7 +217,7 @@ pub enum Violation {
 /// Whether the sheet, the shapes and the parts are ones there can be.
 fn check(sheet: &Sheet, shapes: &[Region], parts: &[Part]) -> Result<(), ArrangeError> {
     let positive = |what, v: f64| {
-        crate::job::must::is_positive(v)
+        camcraft_job::must::is_positive(v)
             .then_some(())
             .ok_or(ArrangeError::Sheet {
                 what,

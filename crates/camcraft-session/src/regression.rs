@@ -3,7 +3,7 @@
 //!
 //! Each part in `fixtures/step` made for operations (`ops_block`, `ops_2d`,
 //! `ops_engrave`, `ops_3d`) has its jobs here: the operations made as the app
-//! makes a new one ([`Operation::fresh`](camcraft_core::job::Operation::fresh)),
+//! makes a new one ([`Operation::fresh`](camcraft_job::Operation::fresh)),
 //! with the settings each test names, run, checked and posted. Every check must
 //! pass, but where a test says which fail and why; the material each operation
 //! leaves must not be cut into the part, nor any rapid go through material; and
@@ -19,7 +19,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::Job;
+use camcraft_job::Job;
 use camcraft_post::readback;
 use camcraft_sim::stock::{Stock, VerifyReport};
 

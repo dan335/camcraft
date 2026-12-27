@@ -33,11 +33,11 @@
 //!
 //! [decision 0058]: ../../../../docs/decisions/0058-does-the-path-make-sense.md
 
+use camcraft_job::{CutDirection, SpindleDirection};
 use glam::DVec3;
 
 use super::engagement::{Engagement, deeper_than};
 use super::grain::SurfaceTravel;
-use crate::job::{CutDirection, SpindleDirection};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 

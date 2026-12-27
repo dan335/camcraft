@@ -3,16 +3,15 @@
 //! spindle's nose ([decision 0021]). Each piece is a frustum about the tool's
 //! axis, from the tip up, as OpenCAMLib describes a tool assembly.
 //!
-//! What cuts is [`crate::job::tool_shape`]'s; this is what must not touch: the
+//! What cuts is [`camcraft_job::tool_shape`]'s; this is what must not touch: the
 //! [`Body`] above the flutes, with a clearance round each piece, swept through
 //! the material without cutting, so that whatever stands where it would go
 //! is a collision.
 //!
 //! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
 
+use camcraft_job::{HolderSegment, Machine, ToolKind, ToolSpec};
 use camcraft_sim::stock::SweptTool;
-
-use crate::job::{HolderSegment, Machine, ToolKind, ToolSpec};
 
 /// What a piece of the assembly is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,7 +260,7 @@ impl Body {
         let mut out = Vec::new();
         for r in &self.rings {
             let widening = r.upper_radius - r.lower_radius;
-            if widening <= 0.0 || !crate::job::must::is_positive(step) {
+            if widening <= 0.0 || !camcraft_job::must::is_positive(step) {
                 out.push((r.lower_radius.max(r.upper_radius), r.bottom));
                 continue;
             }
@@ -293,8 +292,9 @@ impl SweptTool for Body {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
 mod tests {
+    use camcraft_job::{Holder, ToolKind};
+
     use super::*;
-    use crate::job::{Holder, ToolKind};
 
     fn quarter_inch() -> ToolSpec {
         ToolSpec {

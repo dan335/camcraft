@@ -9,9 +9,9 @@
 //!
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
-use camcraft_core::job::limits::fixture as limits;
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{FixtureDef, FixturePlace, FixtureShape, starting};
+use camcraft_job::limits::fixture as limits;
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{FixtureDef, FixturePlace, FixtureShape, starting};
 use eframe::egui;
 
 use super::operation::heights::height_field;
@@ -386,14 +386,14 @@ fn card(
                                 &crate::help::topics::model::POSITION,
                                 &mut transform.position,
                                 Quantity::Length,
-                                camcraft_core::job::limits::model::POSITION,
+                                camcraft_job::limits::model::POSITION,
                                 "transform.position",
                             ),
                             (
                                 &crate::help::topics::model::ROTATION,
                                 &mut transform.rotation,
                                 Quantity::Angle,
-                                camcraft_core::job::limits::model::ROTATION,
+                                camcraft_job::limits::model::ROTATION,
                                 "transform.rotation",
                             ),
                         ] {

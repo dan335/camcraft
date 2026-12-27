@@ -13,14 +13,8 @@ fn two_setups() -> (Document, String, String) {
     let second = doc.add_setup();
     doc.job.setups[1].places = doc.job.setups[0].places.clone();
     for s in [first.clone(), second.clone()] {
-        doc.add_operation(
-            &s,
-            camcraft_core::job::StrategySpec::Parallel { angle: 0.0 },
-        );
-        doc.add_operation(
-            &s,
-            camcraft_core::job::StrategySpec::Parallel { angle: 0.0 },
-        );
+        doc.add_operation(&s, camcraft_job::StrategySpec::Parallel { angle: 0.0 });
+        doc.add_operation(&s, camcraft_job::StrategySpec::Parallel { angle: 0.0 });
     }
     doc.select(Selection::Setup(first.clone()));
     (doc, first, second)
@@ -204,7 +198,7 @@ fn a_model_added_selects_the_part_it_became() {
     assert_eq!(doc.selection, Selection::Part("Layout 1".into(), 1));
     assert_eq!(doc.showing(), Some(Showing::Layout("Layout 1".into())));
 
-    let mut bare = Document::opened(2, None, camcraft_core::job::Job::default());
+    let mut bare = Document::opened(2, None, camcraft_job::Job::default());
     bare.job.models.push(file("q"));
     let taken = bare.take_in(&["q".to_string()]);
     bare.select_taken_in(taken, "q");

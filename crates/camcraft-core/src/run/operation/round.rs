@@ -2,12 +2,12 @@
 //! Thread, and the walls they cut, found from the picked faces.
 
 use camcraft_geom::topology::{Face, FaceSurface, Facing};
+use camcraft_job::BoreDown;
+use camcraft_job::ThreadHand;
 
 use super::clearing::level_leads;
 use super::curves::copies_of;
 use super::*;
-use crate::job::BoreDown;
-use crate::job::ThreadHand;
 use crate::setup::Seat;
 use crate::setup::features::{self, find_face};
 use crate::strategy::round::{Down, ExactWall, Levels, RoundParams, Wall, bore, circular, rounds};
@@ -45,7 +45,7 @@ fn round_params(work: &Work<'_>, asked: RoundAsked) -> RoundParams {
 
 /// What a bore or a circular did, said where it is worth a person's
 /// attention.
-fn tell(report: &RoundReport, u: crate::say::Lengths, warnings: &mut Vec<String>) {
+fn tell(report: &RoundReport, u: camcraft_job::say::Lengths, warnings: &mut Vec<String>) {
     if report.cores > 0 {
         warnings.push(format!(
             "{} left with a core standing in the middle, up to {} across. More stepovers, or \
@@ -96,7 +96,7 @@ pub(super) fn bore_paths(
         BoreDown::Pitch(pitch) => Down::Pitch(pitch),
     };
     let (path, report) = bore(walls, down, &round_params(work, asked)).map_err(in_op(name))?;
-    tell(&report, crate::say::Lengths(work.job.unit), warnings);
+    tell(&report, camcraft_job::say::Lengths(work.job.unit), warnings);
     Ok((path, report.passes, StrategyDetail::Bore(report)))
 }
 
@@ -115,7 +115,7 @@ pub(super) fn circular_paths(
     };
     let (path, report) =
         circular(walls, levels, &round_params(work, asked)).map_err(in_op(name))?;
-    tell(&report, crate::say::Lengths(work.job.unit), warnings);
+    tell(&report, camcraft_job::say::Lengths(work.job.unit), warnings);
     Ok((path, report.passes, StrategyDetail::Circular(report)))
 }
 
@@ -168,7 +168,7 @@ pub(super) fn thread_paths(
         }
     }
     if let Some(([x, y], deep)) = report.below_floor {
-        let u = crate::say::Lengths(work.job.unit);
+        let u = camcraft_job::say::Lengths(work.job.unit);
         warnings.push(format!(
             "The thread's lead goes {} below the floor of the hole at {}, as it can where a \
              thread runs to the bottom of a blind hole. Set the Bottom that much higher, or \
@@ -181,7 +181,7 @@ pub(super) fn thread_paths(
     if let Some(ground) = work.spec.pitch
         && (ground - asked.pitch).abs() > 1.0e-6
     {
-        let u = crate::say::Lengths(work.job.unit);
+        let u = camcraft_job::say::Lengths(work.job.unit);
         warnings.push(format!(
             "The thread's pitch, {}, is not the {} the thread mill's tooth is ground for, so \
              the thread will not have the right shape.",

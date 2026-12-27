@@ -9,10 +9,10 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use camcraft_core::job::{FeatureRef, PointRef, Snap};
 use camcraft_core::setup::features::{FoundBy, find_edge, find_face, find_point, snap_point};
 use camcraft_geom::topology::Body;
 use camcraft_import::step::load_step;
+use camcraft_job::{FeatureRef, PointRef, Snap};
 
 use crate::test_support::fixture;
 

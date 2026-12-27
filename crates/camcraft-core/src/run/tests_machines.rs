@@ -3,10 +3,10 @@
 
 use super::*;
 use crate::cutter::assembly::PieceKind;
-use crate::job::{HolderMode, HolderSegment, NcProgram, OutputSetup};
 use crate::testing::JOB;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::{HolderMode, HolderSegment, NcProgram, OutputSetup};
 
 /// The dome's job, its roughing tool held short, cut on two machines: one
 /// whose spindle nose is wide, which comes down onto the block, and one that
@@ -205,7 +205,7 @@ fn the_moves_read_the_grain_only_where_it_can_change_them() {
     let job: Job = toml::from_str(JOB).unwrap();
     let mut ops = job.setups[0].operations.clone();
     assert!(ops.iter().all(|op| !grain_shapes(op)));
-    ops[0].strategy = StrategySpec::named(crate::job::GRAIN_FINISH).unwrap();
+    ops[0].strategy = StrategySpec::named(camcraft_job::GRAIN_FINISH).unwrap();
     assert!(grain_shapes(&ops[0]));
     assert!(reaches_paths(&ops, 1, grain_shapes));
     assert!(!reaches_passes(&ops, 1, grain_shapes), "a parallel finish");

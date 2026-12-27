@@ -1,10 +1,10 @@
 //! What a pick is called, in words: a face, an edge or a point on a model, or a
 //! point on the stock's box, as the panel and the view's card show them.
 
-use camcraft_core::job::{Along, Snap};
 use camcraft_geom::topology::{
     Body, EdgeCurve, EdgeKind, Face, FaceKind, FaceSurface, OtherCurve, OtherSurface,
 };
+use camcraft_job::{Along, Snap};
 
 use crate::ui::measure::Measure;
 

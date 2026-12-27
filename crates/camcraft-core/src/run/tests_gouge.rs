@@ -15,11 +15,11 @@ use std::sync::{Arc, Mutex};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
+use camcraft_job::{FaceDirection, Height, HeightRef, StockSpec};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
 use super::pitch::sim_pitch;
 use super::*;
-use crate::job::{FaceDirection, Height, HeightRef, StockSpec};
 use crate::path::toolpath::{Move, MoveKind, MoveRole, Toolpath};
 use crate::testing::JOB;
 

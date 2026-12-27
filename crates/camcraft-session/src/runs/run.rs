@@ -2,7 +2,6 @@
 
 use camcraft_core::control::{Control, Timings};
 use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::job::{Job, JobError};
 use camcraft_core::path::motion::Planned;
 use camcraft_core::run::{
     Left, Made, OperationResult, Plan, Progress, RunError, SetupResult, Stage, StrategyDetail,
@@ -10,6 +9,7 @@ use camcraft_core::run::{
 };
 use camcraft_core::threads::Threads;
 use camcraft_core::world::World;
+use camcraft_job::{Job, JobError};
 use std::sync::Arc;
 
 use camcraft_core::setup::{Prepared, prepare_standing};
@@ -354,7 +354,7 @@ pub fn run_setup_from(
                 result.keyframes.push(std::sync::Arc::clone(after));
                 result.named.push(named);
                 result.stood.push(stood.clone());
-                let mut warnings = result.warnings(camcraft_core::say::Lengths(job.unit));
+                let mut warnings = result.warnings(camcraft_job::say::Lengths(job.unit));
                 warnings.extend(model_warnings.iter().cloned());
                 underway(Underway::SoFar(Box::new(Ran {
                     machine: machine.map(str::to_string),
@@ -536,12 +536,12 @@ fn read_off(
     if let Some(found) = checks::opened(
         &result.opened,
         result.openings.as_deref(),
-        camcraft_core::say::Lengths(job.unit),
+        camcraft_job::say::Lengths(job.unit),
     ) {
         checks.add_to_setup(found);
     }
     // CC259 and CC260: tabs that hold too little, outlines with none.
-    for found in checks::tabs_hold(result.tabs.as_ref(), camcraft_core::say::Lengths(job.unit)) {
+    for found in checks::tabs_hold(result.tabs.as_ref(), camcraft_job::say::Lengths(job.unit)) {
         checks.add_to_setup(found);
     }
     // CC121 and CC261: a model cut loose with nothing to hold it, and a
@@ -552,14 +552,14 @@ fn read_off(
         &result.workholding,
         setup.held_from_below,
         &paths,
-        camcraft_core::say::Lengths(job.unit),
+        camcraft_job::say::Lengths(job.unit),
     ) {
         checks.add_to(op, found);
     }
     // CC122 and CC263: the dowel pins it bores the holes for or is located
     // on.
     for (op, found) in
-        checks::pins::findings(job, index, &prepared, camcraft_core::say::Lengths(job.unit))
+        checks::pins::findings(job, index, &prepared, camcraft_job::say::Lengths(job.unit))
     {
         checks.add_to(op, found);
     }
@@ -582,7 +582,7 @@ fn read_off(
         checks.add_to_setup(cut);
     }
     checking.end();
-    let mut warnings = result.warnings(camcraft_core::say::Lengths(job.unit));
+    let mut warnings = result.warnings(camcraft_job::say::Lengths(job.unit));
     warnings.extend(model_warnings);
     reading.end();
     Ok(Ran {
@@ -734,7 +734,7 @@ fn summary(
     result: &SetupResult,
     worked: &[Worked],
     cards: &[scorecard::Card],
-    (machine, def): (Option<&str>, Option<&camcraft_core::job::Machine>),
+    (machine, def): (Option<&str>, Option<&camcraft_job::Machine>),
 ) -> Vec<String> {
     let mut out: Vec<String> = result
         .operations
@@ -942,8 +942,8 @@ fn adaptive_line(op: &OperationResult) -> Option<String> {
         } else {
             hit.join(", ")
         },
-        camcraft_core::say::Lengths::MM.some_area(r.left_mm2, 1),
-        camcraft_core::say::Lengths::MM.some_volume(r.left_mm3, 1),
+        camcraft_job::say::Lengths::MM.some_area(r.left_mm2, 1),
+        camcraft_job::say::Lengths::MM.some_volume(r.left_mm3, 1),
         share(g.largest, g.target),
         share(g.largest, g.limit),
     ))

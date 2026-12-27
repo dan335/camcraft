@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_core::job::{LengthUnit, Passes, StrategySpec};
+use camcraft_job::{LengthUnit, Passes, StrategySpec};
 use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::{Fallible, picture};
@@ -436,7 +436,7 @@ impl ValueEnum for StrategyArg {
         let help = if self.reviewed() {
             (*help).to_string()
         } else {
-            format!("{help} {}", camcraft_core::job::UNTESTED)
+            format!("{help} {}", camcraft_job::UNTESTED)
         };
         Some(clap::builder::PossibleValue::new(*name).help(help))
     }

@@ -7,8 +7,8 @@
 //!
 //! [decision 0053]: ../../../../docs/decisions/0053-how-a-machine-moves.md
 
-use camcraft_core::job::{Job, Motion};
 use camcraft_core::path::motion::Planned;
+use camcraft_job::{Job, Motion};
 
 use crate::checks::{Finding, Level};
 
@@ -94,7 +94,7 @@ pub(crate) fn findings(machine: &str, planned: &Planned) -> Vec<Finding> {
             message: format!(
                 "{} for a feed faster than machine '{machine}' can go along them, so they are \
                  timed at its top speed.",
-                camcraft_core::say::many(clamped, "move asks", "moves ask")
+                camcraft_job::say::many(clamped, "move asks", "moves ask")
             ),
             detail: "The program still asks for the feed as written.".into(),
             at_move: first,
@@ -108,8 +108,8 @@ pub(crate) fn findings(machine: &str, planned: &Planned) -> Vec<Finding> {
 mod tests {
     use super::*;
     use crate::test_support::{recheck_job, run_small, small_job};
-    use camcraft_core::job::Machine;
     use camcraft_core::path::motion::plan;
+    use camcraft_job::Machine;
 
     /// The small job cut on a machine that moves as `motion` says.
     fn on(motion: Motion) -> Job {

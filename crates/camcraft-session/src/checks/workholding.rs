@@ -7,7 +7,7 @@
 
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::run::{Foot, Loose, LooseModel, Workholding};
-use camcraft_core::say::Lengths;
+use camcraft_job::say::Lengths;
 use glam::DVec3;
 
 use crate::checks::{Finding, Level, finding};

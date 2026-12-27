@@ -13,10 +13,10 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use camcraft_core::job::{Job, StrategySpec};
 use camcraft_core::load::{Band, GrainFigures, Travel};
 use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::toolpath::Toolpath;
+use camcraft_job::{Job, StrategySpec};
 
 use crate::checks::chips::{Stock, Worked, findings, grain_of};
 use crate::test_support::{cut_on, repo, run_reading_chips};
@@ -86,7 +86,7 @@ fn finished(file: &Path, finish: &str, on: bool, feed: f64) -> Finished {
     let stock = Stock::of(&job, setup, &ran.result.places, &ran.result.stocks);
     let reading = grain_of(op, k, &stock, &ran.result.keyframes).unwrap();
     let worked = Worked::all(&ran.result.operations, &ran.result.keyframes, None, &stock);
-    let noted = findings(op, &worked[k], None, false, camcraft_core::say::Lengths::MM)
+    let noted = findings(op, &worked[k], None, false, camcraft_job::say::Lengths::MM)
         .iter()
         .any(|f| f.code == "CC240");
     let mut kinds: BTreeMap<String, f64> = BTreeMap::new();

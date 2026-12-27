@@ -46,7 +46,7 @@ fn the_strategy_flag_lists_the_reviewed_first() {
                 .get_help()
                 .unwrap()
                 .to_string()
-                .ends_with(camcraft_core::job::UNTESTED);
+                .ends_with(camcraft_job::UNTESTED);
             assert_eq!(marked, !a.spec().unwrap().reviewed(), "{}", v.get_name());
             (v.get_name().to_string(), marked)
         })

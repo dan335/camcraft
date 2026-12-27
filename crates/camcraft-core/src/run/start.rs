@@ -31,12 +31,12 @@
 use std::sync::Arc;
 
 use camcraft_geom::mesh::Aabb;
+use camcraft_job::{Job, JobError};
 use camcraft_sim::stock::{PackedStock, Removed, Stock, lined_up};
 use glam::DVec2;
 
 use super::pitch::{FINEST_PITCH, MAX_SIM_CELLS};
 use super::{Left, RunError};
-use crate::job::{Job, JobError};
 use crate::setup::frame::between;
 use crate::setup::{Bodies, Placed, Prepared};
 

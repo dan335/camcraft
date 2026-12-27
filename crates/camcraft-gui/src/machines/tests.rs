@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use camcraft_core::job::{HolderSegment, Machine, TableTool, ToolSpec};
+use camcraft_job::{HolderSegment, Machine, TableTool, ToolSpec};
 
 use super::tool_table::{loaded_on, renumber};
 use super::{MachineManager, Which};

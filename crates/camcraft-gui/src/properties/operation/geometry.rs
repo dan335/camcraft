@@ -2,8 +2,8 @@
 //! picked for it; then, for a 3D finish, the faces it machines and avoids
 //! ([`surfaces`]).
 
-use camcraft_core::job::entries;
-use camcraft_core::job::{
+use camcraft_job::entries;
+use camcraft_job::{
     self, Boundary, Containment, Curves, FeatureRef, Holes, MachiningBoundary, Operation, Outline,
     ProfileSide, StrategySpec,
 };

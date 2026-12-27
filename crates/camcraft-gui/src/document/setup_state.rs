@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use camcraft_core::control::Control;
-use camcraft_core::job::Job;
 use camcraft_core::keep::{Keep, Key};
 use camcraft_core::run::Stage;
 use camcraft_core::setup::Prepared;
 use camcraft_geom::contour::Region;
+use camcraft_job::Job;
 use camcraft_session::runs::stage::SetupKeys;
 use camcraft_session::{Ran, SetupStore};
 
@@ -345,7 +345,7 @@ pub enum Halt {
 /// What a setup keeps of its runs for one machine: its last run, the one in
 /// flight, why it is left as it is, and its material. A setup is
 /// generated for each machine among the NC programs that write it
-/// ([`camcraft_core::job::Job::machines_of`]); [`SetupState`] keeps the
+/// ([`camcraft_job::Job::machines_of`]); [`SetupState`] keeps the
 /// machine shown's in its own fields and the others' here.
 #[derive(Debug, Default)]
 pub struct MachineRun {

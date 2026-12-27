@@ -1,8 +1,8 @@
 //! What is drawn over the part for what is under the pointer, and for what could
 //! be picked into the setup: faces, edges, points and boxes, in the setup's frame.
 
-use camcraft_core::job::Snap;
 use camcraft_geom::topology::Body;
+use camcraft_job::Snap;
 use glam::{DVec3, Vec3};
 
 use crate::document::Selection;

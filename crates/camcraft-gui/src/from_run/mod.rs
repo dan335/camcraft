@@ -9,10 +9,10 @@ pub mod live;
 
 use camcraft_core::fixtures::Fixtures;
 use camcraft_core::fixtures::PlacedFixture;
-use camcraft_core::job::{Job, Setup};
 use camcraft_core::load::{GrainReading, SurfaceTravel};
 use camcraft_core::path::drilling::hole_bottoms;
 use camcraft_core::run::{OperationResult, SetupResult, StrategyDetail};
+use camcraft_job::{Job, Setup};
 use camcraft_session::checks::{chips, power, sense, timing};
 use rayon::prelude::*;
 

@@ -94,7 +94,7 @@ impl App {
 
     /// Put `tool` in the tool library as `name`. Only the snapshot harness
     /// asks.
-    pub fn library_tool_for_snapshot(&mut self, name: &str, tool: camcraft_core::job::ToolSpec) {
+    pub fn library_tool_for_snapshot(&mut self, name: &str, tool: camcraft_job::ToolSpec) {
         self.tools.edit_for_test(|lib| {
             lib.tools.insert(name.to_string(), tool);
         });
@@ -213,7 +213,7 @@ impl App {
     /// harness asks.
     pub fn surface_groups_for_snapshot(&mut self, op: usize, picking: bool) -> bool {
         use crate::picking::slots::Slot;
-        use camcraft_core::job::{SurfaceAction, SurfaceGroup};
+        use camcraft_job::{SurfaceAction, SurfaceGroup};
         let Some(doc) = self.docs.get_mut(self.active) else {
             return false;
         };
@@ -741,7 +741,7 @@ impl App {
     pub fn loaded_for_snapshot(
         &mut self,
         tools: camcraft_session::library::Folder,
-        machines: impl FnOnce(&mut std::collections::BTreeMap<String, camcraft_core::job::Machine>),
+        machines: impl FnOnce(&mut std::collections::BTreeMap<String, camcraft_job::Machine>),
     ) {
         let first = tools.walk().into_iter().find_map(|(_, _, t)| t.id.clone());
         self.tools.edit_for_test(|lib| *lib = tools);
@@ -757,7 +757,7 @@ impl App {
         &mut self,
         path: PathBuf,
         name: &str,
-        machine: camcraft_core::job::Machine,
+        machine: camcraft_job::Machine,
     ) {
         self.machines = MachineManager::with_library(path);
         self.machines.show_for_snapshot(name, machine);
@@ -797,9 +797,9 @@ fn first_part(doc: &Document, setup: &str) -> Option<(String, String, usize)> {
 
 /// The faces of setup `setup`'s first model that face up, largest first, as
 /// picks, and how many faces it has.
-fn faces_up(doc: &Document, setup: &str) -> Option<(Vec<camcraft_core::job::FeatureRef>, usize)> {
-    use camcraft_core::job::FeatureRef;
+fn faces_up(doc: &Document, setup: &str) -> Option<(Vec<camcraft_job::FeatureRef>, usize)> {
     use camcraft_geom::topology::FaceKind;
+    use camcraft_job::FeatureRef;
     let (layout, model, index) = first_part(doc, setup)?;
     let (loaded, _) = doc.part_loaded(&layout, index)?;
     let t = loaded.body.topology();
@@ -833,8 +833,8 @@ fn faces_up(doc: &Document, setup: &str) -> Option<(Vec<camcraft_core::job::Feat
 }
 
 /// Keep `o` to its picks: a 2D operation's outline, or a 3D one's boundary.
-fn cut_selection(o: &mut camcraft_core::job::Operation) {
-    use camcraft_core::job::{Boundary, Outline};
+fn cut_selection(o: &mut camcraft_job::Operation) {
+    use camcraft_job::{Boundary, Outline};
     if o.strategy.uses().outline {
         o.outline = Outline::Selection;
     } else {

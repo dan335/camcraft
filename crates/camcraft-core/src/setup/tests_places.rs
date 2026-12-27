@@ -3,8 +3,8 @@
 //! it on the bed, and the setup's one work zero is measured from there.
 
 use super::*;
-use crate::job::orientation::{Axis, Orientation};
-use crate::job::{
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::{
     Along, BoxOf, LayoutPart, LayoutPlace, ModelDef, PointRef, Repeat, Snap, StockDef,
 };
 use glam::{DVec2, dvec3};

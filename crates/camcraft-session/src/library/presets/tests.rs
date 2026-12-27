@@ -4,7 +4,7 @@
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use super::*;
-use camcraft_core::job::{Grade, Job, MaterialKind, Operation, StrategySpec};
+use camcraft_job::{Grade, Job, MaterialKind, Operation, StrategySpec};
 
 use crate::builtin_machine;
 
@@ -426,7 +426,7 @@ fn a_feed_is_held_to_the_machines_fastest() {
     );
     let moving = Machine {
         fastest_feed: None,
-        motion: Some(camcraft_core::job::Motion {
+        motion: Some(camcraft_job::Motion {
             top_speed: [400.0, 600.0, 200.0],
             acceleration: [500.0; 3],
             junction_deviation: 0.01,
@@ -1071,7 +1071,7 @@ fn a_default_tool_on_the_mr1_in_steel_turns_as_it_can() {
         "rough",
         StrategySpec::named("adaptive").unwrap(),
         (Some("t".into()), Some(&tool), Some(&took.preset)),
-        camcraft_core::job::MadeFor::of(&job, 0),
+        camcraft_job::MadeFor::of(&job, 0),
     );
     let rpm = op.passes.rpm.unwrap_or(tool.rpm);
     assert_eq!(rpm, 1591);

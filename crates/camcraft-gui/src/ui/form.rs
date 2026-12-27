@@ -24,7 +24,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use camcraft_core::job::settings::{at, put};
+use camcraft_job::settings::{at, put};
 use eframe::egui;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -73,7 +73,7 @@ thread_local! {
 #[cfg(all(test, feature = "ui-snapshots"))]
 thread_local! {
     /// Every row a form drew, for the tests to hold each to its setting's
-    /// entry ([`camcraft_core::job::entries`]).
+    /// entry ([`camcraft_job::entries`]).
     pub static ROWS: std::cell::RefCell<Vec<Row>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -687,7 +687,7 @@ impl<T> Form<T> {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{Operation, StrategySpec};
+    use camcraft_job::{Operation, StrategySpec};
 
     fn adaptive() -> Operation {
         Operation::new("rough", StrategySpec::named("adaptive").unwrap())
@@ -698,7 +698,7 @@ mod tests {
     fn formulas() -> Formulas {
         let op = adaptive();
         crate::ui::formulas::of(
-            &camcraft_core::job::Job::default(),
+            &camcraft_job::Job::default(),
             Vec::new(),
             &op,
             None,
@@ -807,7 +807,7 @@ mod tests {
     /// goes back to none.
     #[test]
     fn a_groups_settings_are_against_what_it_starts_as() {
-        use camcraft_core::job::{Layout, Tabs};
+        use camcraft_job::{Layout, Tabs};
         let def = Layout::new("board");
         let mut layout = def.clone();
         layout.tabs = Some(Tabs::default());
@@ -841,7 +841,7 @@ mod tests {
     /// put back on its own.
     #[test]
     fn a_place_in_a_list_goes_back() {
-        use camcraft_core::job::{FixedBox, StockSpec};
+        use camcraft_job::{FixedBox, StockSpec};
         let def = StockSpec::FixedBox(FixedBox::centred([100.0, 60.0, 20.0]));
         let mut spec = StockSpec::FixedBox(FixedBox::centred([120.0, 60.0, 25.0]));
         let mut d = Form::of(&spec, &def);

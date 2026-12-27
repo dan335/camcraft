@@ -11,9 +11,9 @@
 
 use std::sync::Arc;
 
-use camcraft_core::job::{LayoutPart, Transform};
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;
+use camcraft_job::{LayoutPart, Transform};
 use camcraft_session::Model;
 use glam::DAffine3;
 

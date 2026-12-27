@@ -230,7 +230,7 @@ fn the_checks_from_a_setup() {
 #[test]
 fn a_warned_setups_dot_opens_its_checks() {
     use camcraft_session::checks::{Finding, Group, Level};
-    let mut h = super::tests_job::app("dot", camcraft_core::job::LengthUnit::Mm);
+    let mut h = super::tests_job::app("dot", camcraft_job::LengthUnit::Mm);
     let setup = h.state().docs[0].job.setups[0].name.clone();
     h.run_steps(3);
     let dot = |h: &Harness<'_, App>| {

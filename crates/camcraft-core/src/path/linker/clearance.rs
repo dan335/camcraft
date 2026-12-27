@@ -2,10 +2,10 @@
 
 use camcraft_geom::heightmap::{HeightMap, cell_index};
 use camcraft_geom::mesh::distance_to_segment;
+use camcraft_job::must::{AT_LEAST_ZERO, FINITE, is_positive};
 use glam::{DVec2, DVec3};
 
 use super::LinkError;
-use crate::job::must::{AT_LEAST_ZERO, FINITE, is_positive};
 use crate::path::toolpath::{FeedKind, Move};
 
 /// How high the tool must be to cross safely.

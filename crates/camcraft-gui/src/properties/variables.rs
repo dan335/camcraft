@@ -253,7 +253,7 @@ pub(super) fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure, selected: 
 /// Why `text` cannot be variable `name`'s value, the job's other variables
 /// as `reads` has them: as [`formula::value_fault`], or it reads itself.
 fn value_fault(name: &str, text: &str, reads: &Reads) -> Option<String> {
-    let own = camcraft_core::job::expr::Expr::parse(&text.replace('\u{2212}', "-"))
+    let own = camcraft_job::expr::Expr::parse(&text.replace('\u{2212}', "-"))
         .is_ok_and(|e| e.names().iter().any(|(n, _)| *n == name));
     if own {
         return Some(format!("'{name}' cannot read itself"));

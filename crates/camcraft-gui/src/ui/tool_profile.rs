@@ -1,7 +1,7 @@
 //! The shape of a tool's cutting end, which every picture of a tool is made
 //! from: the tool library's drawing, the help's figures and the 3D cutter.
 
-use camcraft_core::job::{DRILL_POINT, ToolKind, ToolSpec};
+use camcraft_job::{DRILL_POINT, ToolKind, ToolSpec};
 
 /// Steps along a rounded corner.
 const ARC_STEPS: u32 = 8;

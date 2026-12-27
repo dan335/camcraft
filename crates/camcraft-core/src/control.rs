@@ -154,7 +154,7 @@ impl Control {
 
     /// Give every stage of each operation's work all of the operation's
     /// settings, rather than its view of them
-    /// ([`Resolved::seen_by`](crate::job::Resolved::seen_by)): for a test
+    /// ([`Resolved::seen_by`](camcraft_job::Resolved::seen_by)): for a test
     /// that no stage reads what its view leaves out, whose program must then
     /// be the very program the views make.
     #[cfg(test)]

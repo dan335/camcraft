@@ -26,12 +26,12 @@
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
 use camcraft_core::cutter::cutting::{feed_for, rpm_for};
-use camcraft_core::job::metal::Metal;
-use camcraft_core::job::{MaterialKind, Preset, ToolKind, ToolMaterial, ToolSpec};
+use camcraft_job::metal::Metal;
+use camcraft_job::{MaterialKind, Preset, ToolKind, ToolMaterial, ToolSpec};
 
 use super::{Folder, MM_PER_INCH, system_id};
 use crate::checks::thousands;
-use camcraft_core::say::trimmed;
+use camcraft_job::say::trimmed;
 
 /// The System library's folder, at the top of the library.
 pub const SYSTEM: &str = "System library";
@@ -768,7 +768,7 @@ mod tests {
     /// [decision 0064]: ../../../../docs/decisions/0064-how-deep-and-how-wide-adaptive-cuts.md
     #[test]
     fn a_new_adaptive_operation_cuts_deep_at_the_presets_cross_section() {
-        use camcraft_core::job::{Operation, StrategySpec};
+        use camcraft_job::{Operation, StrategySpec};
         let lib = system_library();
         let tool = bit(&lib, END_MILLS, "1/4 upcut");
         let d = 6.35;

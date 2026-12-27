@@ -11,9 +11,9 @@
 //! operation names. What each leaves is then compared column by column, and
 //! against the part.
 
-use camcraft_core::job::Job;
 use camcraft_core::run::cutting_tool;
 use camcraft_geom::arc::Arc;
+use camcraft_job::Job;
 use camcraft_post::readback::{self, Action, Convention, Motion, Problem, Step};
 use camcraft_sim::stock::{MoveClass, SimMove, SimReport, Stock, VerifyReport};
 use glam::{DVec3, dvec3};

@@ -5,7 +5,7 @@
 //!
 //! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
-use camcraft_core::job::{NotAsLoaded, ToolNumber};
+use camcraft_job::{NotAsLoaded, ToolNumber};
 
 use super::Document;
 

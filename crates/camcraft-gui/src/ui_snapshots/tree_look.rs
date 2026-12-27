@@ -474,7 +474,7 @@ fn panel_apart(h: &mut Harness<'_, App>, what: &str) {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn setup_layout() {
     use crate::document::Selection;
-    use camcraft_core::job::LayoutPlace;
+    use camcraft_job::LayoutPlace;
 
     let both = |h: &mut Harness<'_, App>, name: &str| {
         h.set_size(OPENING);

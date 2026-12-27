@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use camcraft_core::job::{
+use camcraft_job::{
     Coolant, Preset, SpindleDirection, ToolKind, ToolMaterial, ToolSpec, free_preset_name,
 };
 

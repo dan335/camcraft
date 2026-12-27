@@ -59,12 +59,12 @@ use std::borrow::Cow;
 use std::f64::consts::PI;
 
 use camcraft_core::cutter::cutting::{feed_for, rpm_for, surface_speed};
-use camcraft_core::job::metal::{Metal, thinned};
-use camcraft_core::job::{
+use camcraft_core::load::power::{Beam, Law, bend_limit, force, mean_chip, plunge_power, power};
+use camcraft_job::metal::{Metal, thinned};
+use camcraft_job::{
     DRILL_POINT, Feeds, Job, Machine, Material, Preset, ToolKind, ToolMaterial, ToolSpec, metal,
     torque,
 };
-use camcraft_core::load::power::{Beam, Law, bend_limit, force, mean_chip, plunge_power, power};
 
 /// The share of the torque the spindle has at a preset's speed that a
 /// worked-out preset's full-width cut may ask: half, leaving the rest for
@@ -638,7 +638,7 @@ fn work_out_drill(
 /// A length in millimetres as a line says it: to a thousandth, no trailing
 /// noughts.
 fn mm(v: f64) -> String {
-    format!("{} mm", camcraft_core::say::trimmed(v, 3))
+    format!("{} mm", camcraft_job::say::trimmed(v, 3))
 }
 
 impl WorkedOut {

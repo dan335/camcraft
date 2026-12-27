@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_core::job::{
+use camcraft_job::{
     DEFAULT_POST, Height, HeightRef, Heights, Job, Layout, LayoutPart, Linking, Machine, ModelDef,
     NcProgram, Operation, OutputSetup, Passes, Setup, StockDef, StockSpec, StockToLeave,
     StrategySpec, ToolKind, ToolSpec,

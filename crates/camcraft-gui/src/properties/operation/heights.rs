@@ -1,14 +1,14 @@
 //! An operation's Heights tab, and its heights drawn in the view as planes
 //! while the tab shows.
 
-use camcraft_core::job::entries::{self, Entry, Range};
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{
+use camcraft_core::setup::Prepared;
+use camcraft_core::setup::features;
+use camcraft_job::entries::{self, Entry, Range};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{
     self, Curves, Height, HeightContext, HeightRef, Heights, HeightsUsed, Links, Operation,
     Outline, Retraction, StrategySpec,
 };
-use camcraft_core::setup::Prepared;
-use camcraft_core::setup::features;
 use eframe::egui;
 use glam::DVec2;
 

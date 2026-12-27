@@ -525,7 +525,7 @@ fn benchmark() {
 }
 
 /// How long copies take to lay, for the most a part may have
-/// ([`crate::job::MOST_COPIES`]): ever more copies of two small blocks, of a
+/// ([`camcraft_job::MOST_COPIES`]): ever more copies of two small blocks, of a
 /// disc and of an L, on a 2440 by 1220 sheet, 10 apart and then 3 apart (a
 /// finer grid), at quarter turns and at a 15° step, on four threads, in all
 /// three orders as a sheet is laid.

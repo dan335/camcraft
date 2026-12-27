@@ -6,9 +6,9 @@
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 use super::*;
-use camcraft_core::job::orientation::{Axis, Orientation};
-use camcraft_core::job::starting;
-use camcraft_core::job::{FixturePlace, FixtureShape, Origin, StrategySpec, ToolKind, ToolSpec};
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::starting;
+use camcraft_job::{FixturePlace, FixtureShape, Origin, StrategySpec, ToolKind, ToolSpec};
 use glam::{DVec2, DVec3};
 
 use crate::picking::ray::Target;
@@ -112,7 +112,7 @@ fn each_edit_is_one_step_named_for_the_fixture() {
     assert_eq!(*x, FixturePlace::Min { offset: 0.0 });
     assert_eq!(*y, FixturePlace::Center {});
     assert_eq!(top.offset, starting::CLAMP_ABOVE.mm);
-    assert_eq!(f.clearance, camcraft_core::job::FIXTURE_CLEARANCE);
+    assert_eq!(f.clearance, camcraft_job::FIXTURE_CLEARANCE);
     // The job takes it as it is.
     doc.job.check_fixtures(0).unwrap();
 
@@ -427,7 +427,7 @@ fn model_files_added_for_fixtures_are_fixtures_only() {
         .skip(fixtures)
         .filter_map(|f| match &f.shape {
             FixtureShape::Model { model, transform } => {
-                assert_eq!(*transform, camcraft_core::job::Transform::default());
+                assert_eq!(*transform, camcraft_job::Transform::default());
                 Some((f.name.as_str(), model.as_str()))
             }
             _ => None,

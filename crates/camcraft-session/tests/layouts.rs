@@ -16,9 +16,9 @@
 
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::orientation::{Axis, Orientation};
-use camcraft_core::job::{Job, LayoutPlace, Transform};
 use camcraft_core::path::toolpath::{Move, MoveRole, starting_at};
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::{Job, LayoutPlace, Transform};
 use camcraft_session::{Ran, load_models, models_of, parse_job, run_setup};
 use glam::{DVec2, DVec3};
 

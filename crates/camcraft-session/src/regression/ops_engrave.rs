@@ -7,7 +7,7 @@
 //! at 300), the stock the plate's own box and work zero at the model's origin,
 //! each shape picked by its rim at the plate's top.
 
-use camcraft_core::job::{FeatureRef, Job, Operation, StrategySpec};
+use camcraft_job::{FeatureRef, Job, Operation, StrategySpec};
 
 use super::{Recorded, holds, run};
 use crate::checks::Level;

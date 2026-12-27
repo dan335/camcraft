@@ -42,9 +42,10 @@
 //! into zones (decision 0039), each zone's tree is cut whole before the
 //! next's, on the one seam.
 
+use camcraft_job::tool_shape::ToolProfile;
+use camcraft_job::{CutDirection, PassOrder};
+
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
-use crate::job::{CutDirection, PassOrder};
 use crate::path::rate::RatedPath;
 use crate::strategy::StrategyError;
 use crate::strategy::emit::{Emit, Run};

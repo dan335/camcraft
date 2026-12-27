@@ -8,9 +8,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use camcraft_core::job::{
-    FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec, Variable,
-};
+use camcraft_job::{FixedBox, LengthUnit, Place, StockSpec, StrategySpec, ToolSpec, Variable};
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;

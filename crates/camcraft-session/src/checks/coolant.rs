@@ -11,8 +11,8 @@
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
-use camcraft_core::job::metal::{Metal, Wants};
-use camcraft_core::job::{Coolant, ToolMaterial, ToolSpec};
+use camcraft_job::metal::{Metal, Wants};
+use camcraft_job::{Coolant, ToolMaterial, ToolSpec};
 
 use crate::checks::{Finding, Level};
 
@@ -52,7 +52,7 @@ pub(crate) fn finding(metal: &Metal, tool: &ToolSpec, asked: Coolant) -> Option<
             "The {} tool{assumed} asks for {}, but in {} it wants {wanted}. {why}",
             made_of.name(),
             asked_as(asked),
-            camcraft_core::job::named(metal.kind, metal.grade),
+            camcraft_job::named(metal.kind, metal.grade),
         ),
         detail: format!("The program runs as written. {change}"),
         at_move: None,
@@ -73,7 +73,7 @@ fn asked_as(coolant: Coolant) -> &'static str {
 mod tests {
     use super::*;
     use crate::test_support::{recheck_job, run_small, small_job};
-    use camcraft_core::job::{Material, MaterialKind};
+    use camcraft_job::{Material, MaterialKind};
 
     /// What a tool made of `made_of` asking for `asked` is noted for in
     /// `kind`: its level, where noted.

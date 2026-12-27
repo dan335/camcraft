@@ -15,14 +15,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use camcraft_core::arrange::Arrangement;
-use camcraft_core::job::{
-    Job, LayoutPart, LayoutPlace, LengthUnit, Origin, Setup, StockDef, StockSpec, Transform,
-    starting,
-};
 use camcraft_core::setup::prepare;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::mesh::Aabb;
 use camcraft_geom::topology::Body;
+use camcraft_job::{
+    Job, LayoutPart, LayoutPlace, LengthUnit, Origin, Setup, StockDef, StockSpec, Transform,
+    starting,
+};
 use camcraft_session::{Model, Models};
 
 use super::{
@@ -569,7 +569,7 @@ impl Document {
         let part = l.parts.get(index)?.clone();
         if part.sheet.is_some() {
             let p = self.job.layout_mut(layout)?.parts.get_mut(index)?;
-            p.copies = (p.copies + 1).min(camcraft_core::job::MOST_COPIES);
+            p.copies = (p.copies + 1).min(camcraft_job::MOST_COPIES);
             p.expressions.remove("copies");
             self.select(Selection::Part(layout.to_string(), index));
             return Some(index);
@@ -803,7 +803,7 @@ impl Document {
 
     /// Remove stock `name` of layout `layout`: the parts its sheet laid, if
     /// it is one, stand where their transforms put them
-    /// ([`camcraft_core::job::Job::remove_stock`]). One edit, which one undo
+    /// ([`camcraft_job::Job::remove_stock`]). One edit, which one undo
     /// puts back whole, said in the log.
     pub fn remove_stock(&mut self, layout: &str, name: &str) {
         let Some(freed) = self.job.remove_stock(layout, name) else {
@@ -824,7 +824,7 @@ impl Document {
 pub fn put_on_sheet(p: &mut LayoutPart, sheet: &str) {
     p.sheet = Some(sheet.to_string());
     p.transform.position = [0.0; 3];
-    p.repeat = camcraft_core::job::Repeat::default();
+    p.repeat = camcraft_job::Repeat::default();
     p.expressions
         .retain(|k, _| !k.starts_with("transform.position.") && !k.starts_with("repeat."));
 }
@@ -843,7 +843,7 @@ pub fn not_duplicated(layout: &str) -> String {
 /// The name the tree gives `layout`'s part at `index`, of model `model`:
 /// the model's, and for each part of the model after its first, its number
 /// among them, as `bowl (2)`.
-pub fn part_name(layout: &camcraft_core::job::Layout, index: usize, model: &str) -> String {
+pub fn part_name(layout: &camcraft_job::Layout, index: usize, model: &str) -> String {
     let k = layout
         .parts_of(model)
         .take_while(|(i, _)| *i < index)

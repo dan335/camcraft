@@ -35,8 +35,8 @@
 
 use std::fmt::Write as _;
 
-use camcraft_core::job::{Job, SpindleDirection};
 use camcraft_core::path::toolpath::MoveRole;
+use camcraft_job::{Job, SpindleDirection};
 use glam::DVec2;
 
 use crate::test_support::{repo, run_reading_chips};

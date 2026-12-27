@@ -271,8 +271,8 @@ fn every_point_is_cut_at_any_angle() {
 /// moves cut.
 fn cut_stock(path: &RatedPath, (lo, hi): (DVec2, DVec2), r: f64) -> camcraft_sim::stock::Stock {
     use crate::cutter::allowance::{Allowance, EffectiveTool};
-    use crate::job::tool_shape::Flat;
     use crate::path::simadapt::sim_move;
+    use camcraft_job::tool_shape::Flat;
     use camcraft_sim::stock::{MoveClass, SimMove, Stock};
     let margin = DVec2::splat(3.0 * r + 12.0);
     let mut stock = Stock::block(lo - margin, hi + margin, 3.0, -5.0, 0.2).unwrap();

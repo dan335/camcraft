@@ -79,14 +79,14 @@ use camcraft_geom::contour::{Region, polyline_length, simplify};
 use camcraft_geom::geodesic::{Seed, march};
 use camcraft_geom::mesh::closest_point_on_segment;
 use camcraft_geom::trigrid::TriGrid;
+use camcraft_job::CutDirection;
+use camcraft_job::tool_shape::ToolProfile;
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::keep_out::KeepOut;
 use crate::cutter::surfaces::Seat;
-use crate::job::CutDirection;
-use crate::job::tool_shape::ToolProfile;
 use crate::path::rate::RatedPath;
 use crate::path::toolpath::Lay;
 use crate::strategy::emit::{Emit, Run};

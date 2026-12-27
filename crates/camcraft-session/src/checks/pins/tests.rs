@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use camcraft_core::job::Job;
+use camcraft_job::Job;
 
 use super::*;
 use crate::checks::Group;

@@ -8,8 +8,9 @@
 //!
 //! [decision 0131]: ../../../../../docs/decisions/0131-a-cut-kept-by-where-the-tool-goes.md
 
+use camcraft_job::SpindleDirection;
+
 use super::*;
-use crate::job::SpindleDirection;
 use crate::keep::Writer;
 use crate::load::Engagement;
 

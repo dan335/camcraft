@@ -15,7 +15,7 @@
 //! [decision 0080]: ../../../../docs/decisions/0080-fixtures.md
 
 use camcraft_core::fixtures::PlacedFixture;
-use camcraft_core::job::{FixtureDef, FixtureShape};
+use camcraft_job::{FixtureDef, FixtureShape};
 use glam::{DVec2, DVec3};
 
 /// How many sides a cylinder's outline is drawn with, about its middle.
@@ -73,7 +73,7 @@ pub fn outline_about_middle(f: &FixtureDef) -> Option<Vec<DVec2>> {
 #[allow(clippy::indexing_slicing, clippy::float_cmp, clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{FixturePlace, Height, HeightRef};
+    use camcraft_job::{FixturePlace, Height, HeightRef};
 
     /// A box's outline about its middle is its size, turned by its angle; a
     /// model has none.

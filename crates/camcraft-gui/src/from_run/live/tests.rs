@@ -2,7 +2,7 @@ use super::*;
 use crate::from_run::scene_of;
 use crate::test_jobs::run_setup_zero;
 use crate::view::scene::Playhead;
-use camcraft_core::job::Job;
+use camcraft_job::Job;
 
 /// How playback keeps up on the router jig, and on the lego brick at its
 /// fine pitch: play each through at 1000x in 60 Hz frames, doing each

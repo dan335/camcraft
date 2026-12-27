@@ -9,9 +9,8 @@
 
 use std::sync::Arc;
 
+use camcraft_job::{HeightContext, Job, StrategySpec};
 use camcraft_sim::stock::{Openings, PartSurface};
-
-use crate::job::{HeightContext, Job, StrategySpec};
 
 /// The openings of setup `index` of `job`, its part `part` on its grid,
 /// each cell more than `near` from the part, and stock in them measured from

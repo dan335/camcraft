@@ -17,10 +17,10 @@
 //!
 //! [decision 0083]: ../../../../docs/decisions/0083-metals.md
 
+use camcraft_job::drill::PECK_DIAMETERS;
+use camcraft_job::must::is_positive;
 use glam::{DVec2, DVec3, dvec3};
 
-use crate::job::drill::PECK_DIAMETERS;
-use crate::job::must::is_positive;
 use crate::path::chain::Chain;
 use crate::path::rate::{Rate, RatedPath};
 use crate::path::toolpath::{Facts, FeedKind, Lay, MoveRole, Toolpath, ToolpathError};

@@ -15,7 +15,7 @@
 //!
 //! [decision 0095]: ../../../../docs/decisions/0095-how-the-tree-is-drawn.md
 
-use camcraft_core::job::StrategySpec;
+use camcraft_job::StrategySpec;
 use eframe::egui;
 
 use crate::progress::ROW_BAR;

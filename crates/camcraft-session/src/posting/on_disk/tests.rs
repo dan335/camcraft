@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_core::job::{OutputSetup, PostedFile};
+use camcraft_job::{OutputSetup, PostedFile};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-on-disk-{}-{name}", std::process::id()));

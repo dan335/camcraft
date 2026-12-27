@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::{Job, NumberFrom, ToolSpec};
+use camcraft_job::{Job, NumberFrom, ToolSpec};
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;

@@ -12,9 +12,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use camcraft_core::job::expr::{Amount, Value};
-use camcraft_core::job::quantity::{Quantity, Scope};
-use camcraft_core::job::{
+use camcraft_job::expr::{Amount, Value};
+use camcraft_job::quantity::{Quantity, Scope};
+use camcraft_job::{
     EXPRESSION_NAMES, Job, Keeps, Reading, ToolSpec, Trial, VariableValues, formula_setting,
 };
 
@@ -200,10 +200,8 @@ mod tests {
     #[test]
     fn variables_come_first() {
         let mut job = Job::default();
-        job.variables.insert(
-            "stock_height".into(),
-            camcraft_core::job::Variable::Number(1.5),
-        );
+        job.variables
+            .insert("stock_height".into(), camcraft_job::Variable::Number(1.5));
         let values = job.variable_values();
         let h = reads(&job, &values, Scope::Stock, Measure::Metric);
         assert_eq!(h.variables[0].0, "stock_height");
@@ -212,7 +210,7 @@ mod tests {
         assert!(!h.names.iter().any(|(n, _)| n == "tool_diameter"));
         let op = reads(&job, &values, Scope::Operation, Measure::Metric);
         assert!(op.names.iter().any(|(n, _)| n == "tool_diameter"));
-        assert_eq!(h.unit, camcraft_core::job::LengthUnit::Mm);
+        assert_eq!(h.unit, camcraft_job::LengthUnit::Mm);
         let own = variable_reads(&job, &values, "stock_height", Measure::Metric);
         assert!(own.variables.is_empty(), "a variable does not read itself");
     }

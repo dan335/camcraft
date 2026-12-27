@@ -11,13 +11,13 @@
 //! Read from the path itself, every move of it and an arc's lowest point, as
 //! the tool's tip goes.
 
-use camcraft_core::job::{Bound, HeightContext};
 use camcraft_core::path::toolpath::{MoveKind, Toolpath};
 use camcraft_core::run::{OperationResult, StrategyDetail};
+use camcraft_job::{Bound, HeightContext};
 use glam::DVec3;
 
 use crate::checks::{Finding, Level, finding};
-use camcraft_core::say::Lengths;
+use camcraft_job::say::Lengths;
 
 /// How low `op` may go without the job having asked it to go lower: the
 /// stock's bottom, or what the operation is asked to go down to where that

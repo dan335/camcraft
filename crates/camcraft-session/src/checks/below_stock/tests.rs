@@ -162,7 +162,7 @@ fn plunged() -> Toolpath {
 /// to a place more than in millimetres.
 #[test]
 fn going_below_the_stock_is_said_in_the_jobs_unit() {
-    let inch = camcraft_core::say::Lengths(camcraft_core::job::LengthUnit::Inch);
+    let inch = camcraft_job::say::Lengths(camcraft_job::LengthUnit::Inch);
     let found = finding_of(&plunged(), (0.0, 0.0), 0.05, inch).unwrap();
     assert!(found.message.contains("up to 0.059 in below"), "{found:?}");
     assert!(found.detail.contains("About 0.5 in"), "{found:?}");
@@ -179,13 +179,7 @@ fn going_below_the_stock_is_said_in_the_jobs_unit() {
 /// goes no lower than the stock's bottom, less what counts as on it.
 #[test]
 fn going_below_the_stock_unasked_is_warned_of() {
-    let found = finding_of(
-        &plunged(),
-        (0.0, 0.0),
-        0.05,
-        camcraft_core::say::Lengths::MM,
-    )
-    .unwrap();
+    let found = finding_of(&plunged(), (0.0, 0.0), 0.05, camcraft_job::say::Lengths::MM).unwrap();
     assert_eq!((found.code, found.level), ("CC256", Level::Warn));
     assert_eq!(found.at_move, Some(1));
     assert!(found.message.contains("up to 1.50 mm below"), "{found:?}");
@@ -200,7 +194,7 @@ fn going_below_the_stock_unasked_is_warned_of() {
             &plunged(),
             (-1.5, 0.0),
             0.05,
-            camcraft_core::say::Lengths::MM
+            camcraft_job::say::Lengths::MM
         )
         .is_none()
     );
@@ -209,7 +203,7 @@ fn going_below_the_stock_unasked_is_warned_of() {
             &plunged(),
             (-1.46, 0.0),
             0.05,
-            camcraft_core::say::Lengths::MM
+            camcraft_job::say::Lengths::MM
         )
         .is_none()
     );
@@ -218,7 +212,7 @@ fn going_below_the_stock_unasked_is_warned_of() {
             &plunged(),
             (-1.4, 0.0),
             0.05,
-            camcraft_core::say::Lengths::MM
+            camcraft_job::say::Lengths::MM
         )
         .is_some()
     );
@@ -237,7 +231,7 @@ fn going_below_the_stock_unasked_is_warned_of() {
     let mut p = Toolpath::new();
     p.feed_to(a, MoveRole::Cut, 1000.0).unwrap();
     p.arc_to(b, arc, MoveRole::Lead, 1000.0).unwrap();
-    let found = finding_of(&p, (0.0, 0.0), 0.05, camcraft_core::say::Lengths::MM).unwrap();
+    let found = finding_of(&p, (0.0, 0.0), 0.05, camcraft_job::say::Lengths::MM).unwrap();
     assert_eq!(found.at_move, Some(1));
     assert!(found.message.contains("up to 0.40 mm"), "{found:?}");
 }

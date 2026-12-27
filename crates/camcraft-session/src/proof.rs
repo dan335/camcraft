@@ -158,7 +158,7 @@ struct Arithmetic {
 
 /// How a machine moves, from the file `CAMCRAFT_PROOF_MOTION` names, if it
 /// names one.
-fn proof_motion() -> Option<camcraft_core::job::Motion> {
+fn proof_motion() -> Option<camcraft_job::Motion> {
     let file = std::env::var_os("CAMCRAFT_PROOF_MOTION")?;
     let text = std::fs::read_to_string(&file).unwrap();
     Some(toml::from_str(&text).unwrap())
@@ -169,8 +169,8 @@ fn proof_motion() -> Option<camcraft_core::job::Motion> {
 /// and its machine moving as `CAMCRAFT_PROOF_MOTION` says where it names a
 /// file, the machine it names given that motion, or one named `proof` where
 /// it names none.
-fn as_measured(spec: &mut camcraft_core::job::Job) {
-    use camcraft_core::job::StrategySpec;
+fn as_measured(spec: &mut camcraft_job::Job) {
+    use camcraft_job::StrategySpec;
     let from_cut = std::env::var_os("CAMCRAFT_PROOF_FEED_FROM_CUT").is_some();
     let fastest = std::env::var("CAMCRAFT_PROOF_FASTEST")
         .ok()
@@ -197,7 +197,7 @@ fn as_measured(spec: &mut camcraft_core::job::Job) {
 /// at the feeds asked and on `motion` where there is one, in seconds.
 fn timed_with(
     path: &camcraft_core::path::toolpath::Toolpath,
-    motion: Option<&camcraft_core::job::Motion>,
+    motion: Option<&camcraft_job::Motion>,
     changed: impl Fn(usize, &camcraft_core::path::toolpath::Move) -> Option<f64>,
 ) -> (camcraft_core::path::toolpath::Toolpath, f64, Option<f64>) {
     let mut out = camcraft_core::path::toolpath::Toolpath::new();
@@ -217,7 +217,7 @@ fn timed_with(
 /// `motion`'s plan of it where there is one, in seconds.
 fn time_of(
     path: &camcraft_core::path::toolpath::Toolpath,
-    motion: Option<&camcraft_core::job::Motion>,
+    motion: Option<&camcraft_job::Motion>,
     which: &[usize],
 ) -> (f64, Option<f64>) {
     let asked = seconds_of(path, None);
@@ -244,7 +244,7 @@ fn arithmetic(
     path: &camcraft_core::path::toolpath::Toolpath,
     met: &camcraft_core::load::Engagement,
     target: &camcraft_core::strategy::score::Target,
-    motion: Option<&camcraft_core::job::Motion>,
+    motion: Option<&camcraft_job::Motion>,
 ) -> (Arithmetic, Arithmetic) {
     use camcraft_core::strategy::score::AS_SET;
     let bite = Scorecard::bite_of(target);
@@ -703,12 +703,12 @@ fn card_cells(r: &Row) -> Vec<String> {
 /// machine it is generated for says how it moves: read again on a raster three times
 /// finer than the run's too.
 fn air_check(
-    spec: &camcraft_core::job::Job,
+    spec: &camcraft_job::Job,
     result: &camcraft_core::run::SetupResult,
     i: usize,
     (met, report): (&camcraft_core::load::Engagement, &AdaptiveReport),
     target: &camcraft_core::strategy::score::Target,
-    motion: Option<&camcraft_core::job::Motion>,
+    motion: Option<&camcraft_job::Motion>,
 ) -> AirCheck {
     let path = &result.operations[i].path;
     let moves = path.moves();

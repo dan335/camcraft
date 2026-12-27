@@ -5,9 +5,9 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-use camcraft_core::job::face_up::{rotation_up, turned_up};
-use camcraft_core::job::{ModelDef, OwnOrigin, Part, PointRef};
 use camcraft_geom::topology::{FaceKind, FaceSurface};
+use camcraft_job::face_up::{rotation_up, turned_up};
+use camcraft_job::{ModelDef, OwnOrigin, Part, PointRef};
 use camcraft_session::StepBody;
 use glam::DVec3;
 
@@ -163,7 +163,7 @@ impl Document {
 
     /// Split model `name`, a whole file of several bodies, into a model for
     /// each, wherever the job names it
-    /// ([`camcraft_core::job::Job::split_model`]), in one edit, and say so in
+    /// ([`camcraft_job::Job::split_model`]), in one edit, and say so in
     /// the log; or say why not, and change nothing. The parts' names, where
     /// it was split.
     pub fn split_into_parts(&mut self, name: &str) -> Option<Vec<String>> {

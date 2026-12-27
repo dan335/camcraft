@@ -8,7 +8,7 @@
 //!   cos φs) / φs`, `φs` the side's arc of engagement read from the material
 //!   (`cos φs = 1 − 2 ae / D`): what kc1 and mc are fitted with.
 //! - **The specific cutting force** `kc = kc1 · hm^(−mc)`, from the metal's
-//!   table ([`crate::job::metal`]).
+//!   table ([`camcraft_job::metal`]).
 //! - **Power** `Pc = ae · ap · vf · kc / (60 · 10⁶)` kW, `ae = D (1 − cos φs)
 //!   / 2` the width the arc gives, `ap` the depth read and `vf` the speed
 //!   there; **torque** `Pc · 30 000 / (π n)` N·m.
@@ -40,10 +40,11 @@
 
 use std::f64::consts::PI;
 
+use camcraft_job::metal::Metal;
+use camcraft_job::{Material, ToolMaterial, ToolSpec, torque};
+
 use super::chips::{Place, Unknown, speed_at};
 use super::engagement::Engagement;
-use crate::job::metal::Metal;
-use crate::job::{Material, ToolMaterial, ToolSpec, torque};
 use crate::path::motion::Planned;
 use crate::path::toolpath::{MoveKind, Toolpath};
 

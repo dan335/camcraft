@@ -1,9 +1,9 @@
 use super::*;
 use crate::cutter::assembly::Assembly;
-use crate::job::tool_shape::{Ball, ToolProfile};
-use crate::job::{Holder, HolderSegment, ToolKind, ToolSpec};
 use crate::path::toolpath::{Arc as ArcMove, MoveKind, MoveRole};
 use camcraft_geom::synthetic::cuboid;
+use camcraft_job::tool_shape::{Ball, ToolProfile};
+use camcraft_job::{Holder, HolderSegment, ToolKind, ToolSpec};
 use glam::{DVec2, dvec2, dvec3};
 
 /// The slack the tests ask to: a twentieth of a millimetre.

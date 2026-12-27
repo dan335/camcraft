@@ -73,7 +73,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{
+use camcraft_job::{
     Files, Job, Layout, Machine, ModelDef, NcProgram, Operation, OutputSetup, PostedOperation,
     Setup, ToolSpec,
 };
@@ -213,7 +213,7 @@ pub fn fingerprint_with(
         .enumerate()
         .find(|(_, s)| s.name == entry.name)
     else {
-        return Err(camcraft_core::job::JobError::UnknownOutputSetup {
+        return Err(camcraft_job::JobError::UnknownOutputSetup {
             output: output.name.clone(),
             setup: entry.name.clone(),
         }

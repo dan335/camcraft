@@ -58,12 +58,12 @@
 
 use camcraft_geom::contour::{Contour, Region, contour_above, polyline_length};
 use camcraft_geom::heightmap::HeightMap;
+use camcraft_job::tool_shape::{Cutter, ToolProfile};
 use camcraft_sim::stock::Stock;
 use glam::DVec2;
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
-use crate::job::tool_shape::{Cutter, ToolProfile};
 use crate::path::rate::RatedPath;
 use crate::path::toolpath::{Facts, Hand, Lay};
 use crate::reach::LevelReach;

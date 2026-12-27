@@ -1,8 +1,8 @@
 //! An operation's Passes tab: how its strategy lays its passes out, how far
 //! apart they are, the levels it cuts in, the stock it leaves and its tabs.
 
-use camcraft_core::job::entries::{self, Entry};
-use camcraft_core::job::{
+use camcraft_job::entries::{self, Entry};
+use camcraft_job::{
     Compensation, ContourOrder, CutDirection, Depths, FINISHING_PASSES, FaceDirection,
     HolderClearance, HolderMode, Leave, LengthUnit, Links, Operation, Own, PassOrder, Passes,
     ProjectDirection, RadialDirection, Resolved, SpindleDirection, StandIn, StockToLeave,
@@ -1795,7 +1795,7 @@ mod tests {
     fn resolved(op: &Operation) -> Resolved {
         op.resolve(
             &super::super::stand_in_tool(op),
-            &camcraft_core::job::Job::default(),
+            &camcraft_job::Job::default(),
             None,
         )
     }
@@ -1897,7 +1897,7 @@ mod field_tests {
                     let mut d = Form::of(&*op, &def);
                     let r = op.resolve(
                         &super::super::stand_in_tool(op),
-                        &camcraft_core::job::Job::default(),
+                        &camcraft_job::Job::default(),
                         None,
                     );
                     strategy_rows(

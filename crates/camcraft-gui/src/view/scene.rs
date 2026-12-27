@@ -19,7 +19,6 @@ mod cut;
 
 use camcraft_core::cutter::assembly::Assembly;
 use camcraft_core::fixtures::Held;
-use camcraft_core::job::{Machine, Material, Motion, ToolSpec};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
@@ -31,6 +30,7 @@ use camcraft_core::path::toolpath::{MoveKind, MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::path::walls::WallCount;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
+use camcraft_job::{Machine, Material, Motion, ToolSpec};
 use glam::{DVec3, Vec3};
 
 use crate::ui::tool_profile::tip_profile;

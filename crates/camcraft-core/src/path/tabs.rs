@@ -34,9 +34,9 @@
 
 use camcraft_geom::arc::Arc;
 use camcraft_geom::mesh::{MeshError, TriMesh};
+use camcraft_job::{TabShape, Tabs};
 use glam::{DVec2, DVec3, dvec2, dvec3};
 
-use crate::job::{TabShape, Tabs};
 use crate::path::toolpath::{
     Move, MoveKind, MoveRole, PLUNGE_RATIO, Toolpath, ToolpathError, steep, turns_about_z,
 };

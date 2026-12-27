@@ -4,7 +4,7 @@
 //!
 //! [decision 0094]: ../../../../docs/decisions/0094-tree-groups-and-drag-and-drop.md
 
-use camcraft_core::job::{Arranged, Operation, StockSpec, StrategySpec};
+use camcraft_job::{Arranged, Operation, StockSpec, StrategySpec};
 
 use super::moves::PLACE_WAITS;
 use super::*;
@@ -23,7 +23,7 @@ fn two_layouts() -> Document {
 /// on a sheet its layout has not, or copies on no sheet. Its layouts are
 /// read before its setups, which have no operations here.
 fn sheets_wrong(doc: &Document) -> Option<String> {
-    use camcraft_core::job::JobError;
+    use camcraft_job::JobError;
     match doc.job.validate() {
         Err(e @ (JobError::UnknownSheet { .. } | JobError::OffSheet { .. })) => Some(e.to_string()),
         _ => None,
@@ -250,8 +250,7 @@ fn a_layout_is_placed_in_a_setup() {
     let b: Vec<_> = doc.place_boxes(0).into_iter().map(Option::unwrap).collect();
     let gap = b[1].min.x - b[0].max.x;
     assert!(
-        (camcraft_core::job::starting::GAP.mm..camcraft_core::job::starting::GAP.mm + 1.0)
-            .contains(&gap),
+        (camcraft_job::starting::GAP.mm..camcraft_job::starting::GAP.mm + 1.0).contains(&gap),
         "{gap} mm apart"
     );
     assert_eq!(doc.selection, Selection::Setup(setup.clone()));

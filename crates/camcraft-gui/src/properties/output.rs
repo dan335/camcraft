@@ -27,7 +27,7 @@
 
 use std::path::Path;
 
-use camcraft_core::job::{Files, NcProgram, OutputSetup, file_safe, is_file_name};
+use camcraft_job::{Files, NcProgram, OutputSetup, file_safe, is_file_name};
 use camcraft_session::library::follow::{Libraries, Standing};
 use eframe::egui;
 

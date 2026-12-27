@@ -2,9 +2,9 @@
 
 use std::f64::consts::FRAC_PI_2;
 
+use camcraft_job::must::{AT_LEAST_ZERO, POSITIVE, is_positive};
 use glam::DVec2;
 
-use crate::job::must::{AT_LEAST_ZERO, POSITIVE, is_positive};
 use crate::path::toolpath::{FeedKind, ToolpathError};
 
 /// When a link is made without lifting clear.

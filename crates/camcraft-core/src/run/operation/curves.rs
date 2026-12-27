@@ -4,11 +4,11 @@
 
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::{Body as Model, EdgeCurve, EdgeKind};
+use camcraft_job::JobError;
+use camcraft_job::tool_shape::{Cone, Cutter};
 
 use super::*;
 use crate::cutter::dropcutter::DropCutter;
-use crate::job::JobError;
-use crate::job::tool_shape::{Cone, Cutter};
 use crate::setup::Seat;
 use crate::setup::features::{self, find_edge, find_face};
 use crate::strategy::chamfer::{ChamferEdge, ChamferError, ChamferParams, chamfer};
@@ -569,7 +569,7 @@ fn part_side(curve: &Curve, cutter: &DropCutter<'_>, tol: f64) -> Result<bool, C
         return Err(no_side);
     };
     // A dot of a tool: what stands there.
-    let Ok(probe) = crate::job::tool_shape::Flat::new(1e-3).map(Cutter::from) else {
+    let Ok(probe) = camcraft_job::tool_shape::Flat::new(1e-3).map(Cutter::from) else {
         return Err(no_side);
     };
     let across = (tol * 20.0).max(0.05);
@@ -722,7 +722,7 @@ pub(super) fn engrave_paths(
     // finds it as a gouge; here it is said why.
     if let Some((x, y, deep)) = cuts_into_part(work, &path, tolerance)? {
         report.into_part = Some(([x, y], deep));
-        let u = crate::say::Lengths(work.job.unit);
+        let u = camcraft_job::say::Lengths(work.job.unit);
         warnings.push(format!(
             "The V-bit cuts up to {} into the model at {}. The shape is sunk less deep in the \
              model than the engraving goes ({}), or is not sunk there at all. Sink it deeper in \
@@ -779,7 +779,7 @@ pub(super) struct ChamferAsked {
     pub(super) finishing_overlap: f64,
     pub(super) preserve_order: bool,
     /// How far onto and off each pass its straight leads go
-    /// ([`Own::Chamfer2d`](crate::job::Own::Chamfer2d)).
+    /// ([`Own::Chamfer2d`](camcraft_job::Own::Chamfer2d)).
     pub(super) lead: f64,
 }
 

@@ -5,7 +5,7 @@
 //!
 //! [decision 0093]: ../../../../../docs/decisions/0093-what-is-shown.md
 
-use camcraft_core::job::{FixedBox, Place, StockSpec, StrategySpec};
+use camcraft_job::{FixedBox, Place, StockSpec, StrategySpec};
 use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;

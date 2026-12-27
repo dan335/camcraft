@@ -108,13 +108,13 @@
 
 use camcraft_geom::contour::Region;
 use camcraft_geom::geodesic::Unfolding;
+use camcraft_job::tool_shape::ToolProfile;
+use camcraft_job::{CutDirection, PassOrder};
 use glam::DVec3;
 use rayon::prelude::*;
 
 use crate::control::{Watch, share};
 use crate::cutter::surfaces::Seat;
-use crate::job::tool_shape::ToolProfile;
-use crate::job::{CutDirection, PassOrder};
 use crate::path::rate::RatedPath;
 use crate::strategy::ground::{self, Ground};
 use crate::strategy::lay::{LayParams, LayReport};

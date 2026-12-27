@@ -1917,7 +1917,7 @@ mod tests {
                 &Scene::default(),
             )
         };
-        let mm = camcraft_core::job::LengthUnit::Mm;
+        let mm = camcraft_job::LengthUnit::Mm;
         let mut docs = vec![Document::untitled(1, mm), Document::untitled(2, mm)];
         for d in &mut docs {
             d.kept = Some(kept());

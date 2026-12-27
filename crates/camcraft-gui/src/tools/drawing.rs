@@ -6,7 +6,7 @@
 //! and marked as assumed, so the picture never claims more than the tool says.
 
 use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::job::{Machine, ToolKind, ToolSpec};
+use camcraft_job::{Machine, ToolKind, ToolSpec};
 use eframe::egui;
 
 use crate::ui::measure::Measure;
@@ -229,7 +229,7 @@ pub fn paint_tool(ui: &mut egui::Ui, tool: &ToolSpec, machine: Option<&Machine>,
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use camcraft_core::job::{Holder, HolderSegment};
+    use camcraft_job::{Holder, HolderSegment};
 
     fn widest(d: &Drawing, part: Part) -> f64 {
         d.outlines

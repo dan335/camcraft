@@ -53,7 +53,7 @@
 //! This holds for a tool grown by stock to leave and one shrunk by the
 //! slack alike, as both are convex. **The condition is a convex tool**: a
 //! tool with an undercut, wider above than below somewhere, is not, and
-//! camcraft has none ([`crate::job::tool_shape::Cutter`]: a bullnose, of which
+//! camcraft has none ([`camcraft_job::tool_shape::Cutter`]: a bullnose, of which
 //! a flat and a ball mill are two, and a cone).
 //!
 //! # Known without a drop
@@ -105,8 +105,8 @@ use crate::cutter::contact::{APART, Contact, Holder, Kind, side_contact};
 use crate::cutter::dropcutter::{DropCutter, DropTest};
 use crate::cutter::placed::{Cleared, Placed};
 use crate::cutter::surfaces::{Seat, by_an_edge};
-use crate::job::tool_shape::{ToolError, ToolProfile};
 use crate::path::toolpath::{FeedKind, Move, MoveKind};
+use camcraft_job::tool_shape::{ToolError, ToolProfile};
 use exact::{Faces, Found};
 
 /// The shares of the slack an arc's chords may stray from it, finest last

@@ -96,7 +96,7 @@ fn a_channel_and_a_pocket_are_each_slotted_and_cleared() {
         assert!(
             result.is_clean(),
             "{slot}: {:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         let op = &result.operations[0];
         let StrategyDetail::Adaptive(r) = &op.detail else {
@@ -130,7 +130,8 @@ fn a_channel_and_a_pocket_are_each_slotted_and_cleared() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_roughing_meets_what_it_steers_by() {
-    use crate::job::chip_window::SLOT_DEPTH;
+    use camcraft_job::chip_window::SLOT_DEPTH;
+
     use crate::load::{Chips, slots};
     use crate::path::toolpath::MoveRole;
     let body = boss();
@@ -149,7 +150,7 @@ fn the_roughing_meets_what_it_steers_by() {
         assert!(
             result.is_clean(),
             "{slot}: {:?}",
-            result.warnings(crate::say::Lengths::MM)
+            result.warnings(camcraft_job::say::Lengths::MM)
         );
         result
     };

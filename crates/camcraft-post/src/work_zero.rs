@@ -14,7 +14,7 @@
 
 use std::fmt::Write as _;
 
-use camcraft_core::job::{Along, BoxOf, LengthUnit, Origin, Snap};
+use camcraft_job::{Along, BoxOf, LengthUnit, Origin, Snap};
 use glam::DVec3;
 
 /// What a program says of its work zero: where the setup puts it, and the

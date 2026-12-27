@@ -11,7 +11,7 @@
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 //! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
-use camcraft_core::job::NcProgram;
+use camcraft_job::NcProgram;
 use camcraft_session::{Posted, Posting, SessionError, Written, output_folder};
 use eframe::egui;
 

@@ -18,7 +18,7 @@ use camcraft_session::library::follow::Libraries;
 
 /// No tools nor machines: these tests are not about them.
 fn no_machines() -> Libraries<'static> {
-    static NONE: std::collections::BTreeMap<String, camcraft_core::job::Machine> =
+    static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
         std::collections::BTreeMap::new();
     Libraries {
         tools: None,

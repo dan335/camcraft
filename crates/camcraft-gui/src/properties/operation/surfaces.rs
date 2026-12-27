@@ -5,8 +5,8 @@
 
 use std::cmp::Ordering;
 
-use camcraft_core::job::entries;
-use camcraft_core::job::{FeatureRef, Operation, SurfaceAction, SurfaceGroup, Surfaces};
+use camcraft_job::entries;
+use camcraft_job::{FeatureRef, Operation, SurfaceAction, SurfaceGroup, Surfaces};
 use eframe::egui;
 
 use super::geometry::{Swatch, each_alone, legend, pick_list, select_button};

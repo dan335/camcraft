@@ -36,9 +36,9 @@
 //! [decision 0046]: ../../../../docs/decisions/0046-passes-that-know-what-they-are.md
 
 pub use camcraft_geom::arc::Arc;
+use camcraft_job::must::is_positive;
 use glam::DVec3;
 
-use crate::job::must::is_positive;
 use crate::keep::Writer;
 
 mod pass;

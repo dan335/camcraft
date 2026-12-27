@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 use camcraft_geom::synthetic::cuboid;
 use camcraft_geom::topology::Body;
+use camcraft_job::{Layout, LayoutPart, MOST_COPIES, ModelDef, Rotation, StockDef};
 use glam::{DVec3, dvec3};
 
 use super::*;
-use crate::job::{Layout, LayoutPart, MOST_COPIES, ModelDef, Rotation, StockDef};
 
 /// The layout every job here has.
 const L: &str = "l";

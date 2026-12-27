@@ -7,10 +7,10 @@
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 //! [decision 0091]: ../../../../docs/decisions/0091-layouts.md
 
-use camcraft_core::job::limits::model as limits;
-use camcraft_core::job::orientation::{Axis, Orientation};
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{LayoutPlace, LengthUnit, Locate, PIN_SIZES, Pins, Setup};
+use camcraft_job::limits::model as limits;
+use camcraft_job::orientation::{Axis, Orientation};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{LayoutPlace, LengthUnit, Locate, PIN_SIZES, Pins, Setup};
 use eframe::egui;
 
 use super::parts::{Names, names_with, row};
@@ -149,7 +149,7 @@ pub(super) fn show(
         .is_some_and(Result::is_err);
     // What each setting shows as changed from, and goes back to.
     let def = doc.setup_defaults(name)?;
-    let of = camcraft_core::job::ExpressionOf::Setup(name.to_string());
+    let of = camcraft_job::ExpressionOf::Setup(name.to_string());
     let formulas = doc
         .setup(name)
         .map(|s| crate::ui::formulas::of(&doc.job, doc.faults_of(&of), s, None, m))?;
@@ -447,7 +447,7 @@ fn locate(
     let Locate::Pins(pins) = value else {
         return;
     };
-    use camcraft_core::job::limits::setup::{FIT, INTO_SPOILBOARD};
+    use camcraft_job::limits::setup::{FIT, INTO_SPOILBOARD};
     d.row(ui, &topics::PIN, "locate.pin", |ui| {
         pin_choice(ui, &mut pins.pin, m, unit);
     });

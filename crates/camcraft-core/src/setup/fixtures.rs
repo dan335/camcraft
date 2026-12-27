@@ -18,11 +18,11 @@
 
 use camcraft_geom::mesh::{Aabb, TriMesh};
 use camcraft_geom::synthetic::{cuboid, prism_round_circle};
+use camcraft_job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, Setup, Transform};
 use glam::{DVec2, DVec3};
 
 use super::{Bodies, PrepareError, Prepared};
 use crate::fixtures::PlacedFixture;
-use crate::job::{FixtureDef, FixturePlace, FixtureShape, Height, Job, Setup, Transform};
 
 /// Every fixture of `setup`, of `job`, placed in `prepared`'s frame, in the
 /// setup's order: against its stock blocks and heights, its models from

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use super::*;
 use crate::test_support::run_small;
 use crate::{load_models, parse_job, run_setup};
-use camcraft_core::job::{Coolant, FeedOptimization, JobError, SpindleDirection};
+use camcraft_job::{Coolant, FeedOptimization, JobError, SpindleDirection};
 use camcraft_post::work_zero::WorkZero;
 
 #[test]
@@ -267,7 +267,7 @@ fn a_format_two_job_posts_as_it_did() {
     let saved = dir.join("saved.camcraft");
     crate::write_job(&saved, &job).unwrap();
     let text = std::fs::read_to_string(&saved).unwrap();
-    assert!(text.contains(&format!("version = {}", camcraft_core::job::JOB_VERSION)));
+    assert!(text.contains(&format!("version = {}", camcraft_job::JOB_VERSION)));
     let again = crate::read_job(&saved).unwrap();
     assert_eq!(again, job, "{text}");
     assert_eq!(posted(&again), held, "saved in format 3");
@@ -614,10 +614,8 @@ fn two_nc_programs_of_two_posts_write_into_one_folder() {
     let dir = scratch("two-posts");
     let mut job = into(job, &dir);
     job.outputs[0].files = Files::PerSetup;
-    job.machines.insert(
-        "grbl router".into(),
-        camcraft_core::job::Machine::posting("grbl"),
-    );
+    job.machines
+        .insert("grbl router".into(), camcraft_job::Machine::posting("grbl"));
     let mut grbl = job.outputs[0].clone();
     grbl.name = "grbl".into();
     grbl.machine = "grbl router".into();
@@ -1188,7 +1186,7 @@ fn a_listing_is_what_posting_writes_with_each_lines_move() {
 /// above, and the program says where Z0 is from both its bottom and its top.
 #[test]
 fn the_work_zero_is_measured_against_the_stock_as_it_stands() {
-    use camcraft_core::job::{Along, BoxOf, Origin};
+    use camcraft_job::{Along, BoxOf, Origin};
     let (mut job, dir, _) = example();
     job.setups[0].origin = Origin::BoxPoint {
         of: BoxOf::Stock,
@@ -1534,8 +1532,8 @@ fn a_dwell_of_nothing_posts_as_none() {
 /// its time is its moves'.
 #[test]
 fn a_drillings_pauses_are_in_its_time() {
-    use camcraft_core::job::Motion;
     use camcraft_core::path::motion::plan;
+    use camcraft_job::Motion;
     let motion = Motion {
         top_speed: [5000.0; 3],
         acceleration: [500.0; 3],

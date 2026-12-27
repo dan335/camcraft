@@ -7,10 +7,10 @@
 //! red dot, so a problem out of sight is still seen.
 
 use camcraft_core::cutter::cutting;
-use camcraft_core::job::entries::Range;
-use camcraft_core::job::limits::{self as job_limits, tool as limits};
-use camcraft_core::job::quantity::Quantity;
-use camcraft_core::job::{
+use camcraft_job::entries::Range;
+use camcraft_job::limits::{self as job_limits, tool as limits};
+use camcraft_job::quantity::Quantity;
+use camcraft_job::{
     Coating, Coolant, DRILL_POINT, Grade, Holder, HolderSegment, Leave, Machine, Material,
     MaterialKind, Preset, SpindleDirection, StockToLeave, THREAD_PROFILE, ToolFieldError, ToolKind,
     ToolMaterial, ToolSpec, free_preset_name, starting,

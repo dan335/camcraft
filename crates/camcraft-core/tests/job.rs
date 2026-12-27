@@ -11,7 +11,6 @@ use camcraft_core::control::Watch;
 use camcraft_core::cutter::allowance::{Allowance, EffectiveTool};
 use camcraft_core::cutter::dropcutter::DropCutter;
 use camcraft_core::cutter::surfaces::PartSurfaces;
-use camcraft_core::job::tool_shape::{Ball, Flat, ToolProfile};
 use camcraft_core::path::linker::{ClearanceField, LinkParams, NoPart, Unchanging, link};
 use camcraft_core::path::ordering::order_passes;
 use camcraft_core::path::rate::FeedNumbers;
@@ -22,6 +21,7 @@ use camcraft_core::strategy::parallel::{ParallelParams, parallel_finish};
 use camcraft_core::strategy::pocket_clearing::{ClearingParams, pocket_clearing};
 use camcraft_geom::contour::Region;
 use camcraft_geom::synthetic;
+use camcraft_job::tool_shape::{Ball, Flat, ToolProfile};
 use camcraft_sim::stock::{PartSurface, Stock};
 use glam::dvec2;
 

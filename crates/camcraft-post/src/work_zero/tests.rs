@@ -1,5 +1,5 @@
-use camcraft_core::job::{Along, BoxOf, Origin, PointRef, Snap};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
+use camcraft_job::{Along, BoxOf, Origin, PointRef, Snap};
 use glam::{DVec3, dvec3};
 
 use super::{Corner, Earlier, Face, OnPins, StockAround, WorkZero, lines};

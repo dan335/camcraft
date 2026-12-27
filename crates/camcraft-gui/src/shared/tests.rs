@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use camcraft_core::job::{Machine, ToolSpec};
+use camcraft_job::{Machine, ToolSpec};
 use camcraft_session::library::Library;
 use camcraft_session::library::machines::MachineLibrary;
 

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_core::job::{Machine, TableTool};
+use camcraft_job::{Machine, TableTool};
 use camcraft_session::library::machines::{MachineLibrary, clear_repeated_ids};
 use camcraft_session::library::shared::Kept;
 use camcraft_session::library::{free_name, new_id};

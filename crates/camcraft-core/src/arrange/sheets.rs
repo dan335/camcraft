@@ -26,13 +26,13 @@ use camcraft_geom::contour::{Region, RegionError};
 use camcraft_geom::mesh::TriMesh;
 use camcraft_geom::topology::Body;
 use camcraft_geom::turn::Turn;
+use camcraft_job::stand::{Direction, Stand, WHERE_IT_IS};
+use camcraft_job::{Arranged, Job, LayoutPart, MOST_COPIES, Seat, StockSpec, must};
 use glam::{DVec2, DVec3};
 use rayon::prelude::*;
 
 use super::{ArrangeError, Outcome, Part, Sheet, pack};
 use crate::control::{Stopped, Watch, share};
-use crate::job::stand::{Direction, Stand, WHERE_IT_IS};
-use crate::job::{Arranged, Job, LayoutPart, MOST_COPIES, Seat, StockSpec, must};
 use crate::setup::features::silhouette;
 
 /// How many outlines are kept beyond those the latest arrangement used: the
@@ -396,7 +396,7 @@ fn lay(
     }
     let [x, y, z] = a.corner;
     let [length, width, thickness] = a.size;
-    if !crate::job::must::is_positive(thickness) {
+    if !camcraft_job::must::is_positive(thickness) {
         return Err(ArrangeError::Sheet {
             what: "thickness",
             must: must::POSITIVE,

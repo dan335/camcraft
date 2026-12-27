@@ -5,14 +5,14 @@
 //!
 //! [decision 0069]: ../../../../docs/decisions/0069-what-adaptive-clearing-is-for.md
 
-use camcraft_core::job::{Job, Resolved};
 use camcraft_core::load::sense::seconds_of;
 use camcraft_core::load::skin::{self, Skin};
 use camcraft_core::path::toolpath::MoveRole;
 use camcraft_core::run::{Made, OperationResult, SetupResult, StrategyDetail, read_finely};
-use camcraft_core::say::Lengths;
 use camcraft_core::strategy::score::{CUTS, Inputs, Most, Scorecard, Target, WORKS};
 use camcraft_geom::mesh::TriMesh;
+use camcraft_job::say::Lengths;
+use camcraft_job::{Job, Resolved};
 
 use crate::checks::chips::Worked;
 use crate::checks::timing::minutes;

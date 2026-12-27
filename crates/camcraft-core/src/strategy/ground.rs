@@ -86,7 +86,7 @@ impl GroundFaults {
                 format!(
                     "The surface the tool's tip follows has a hole in it, where {} could not be \
                      made.",
-                    crate::say::many(self.odd_prisms, "piece", "pieces")
+                    camcraft_job::say::many(self.odd_prisms, "piece", "pieces")
                 ),
                 "The passes over that place may be wrong. Look at the toolpath there.".into(),
             )
