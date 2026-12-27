@@ -22,7 +22,7 @@ use glam::{DAffine3, DVec3};
 
 use crate::SessionError;
 use crate::files::fs;
-use crate::fingerprint::content_of;
+use crate::posting::fingerprint::content_of;
 
 mod measures;
 pub use measures::{MeasureKind, MeasureRow, measure_lines, measure_rows};
@@ -51,7 +51,7 @@ pub struct Model {
     /// Where it came from.
     pub path: String,
     /// What its file said when it was loaded, as the fingerprint takes a
-    /// file's content ([`crate::fingerprint::content_of`]): the SHA-256 of
+    /// file's content ([`crate::posting::fingerprint::content_of`]): the SHA-256 of
     /// the bytes its reader read, so the file is read once. None for a box,
     /// which has no file.
     pub content: Option<String>,
@@ -722,7 +722,7 @@ impl Loaded {
     /// Each model file's content as it was loaded, by where `job`, in
     /// `job_dir`, finds it: what the programs made from these models are
     /// recorded as posted from ([`crate::plan_posting_with`],
-    /// [`crate::fingerprint::known`]).
+    /// [`crate::posting::fingerprint::known`]).
     pub fn contents(&self, job: &Job, job_dir: &Path) -> HashMap<PathBuf, String> {
         job.models
             .iter()
@@ -989,7 +989,7 @@ mod tests {
             (stl, Some(Units::Millimetres)),
         ] {
             let m = load_model(&path, units, None, 0.05).unwrap();
-            let read = crate::fingerprint::file_content(&path).unwrap();
+            let read = crate::posting::fingerprint::file_content(&path).unwrap();
             assert_eq!(m.content.as_deref(), Some(read.as_str()), "{path:?}");
             let moved = m
                 .placed(&Transform {

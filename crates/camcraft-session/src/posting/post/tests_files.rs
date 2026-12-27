@@ -2,12 +2,12 @@
 //! records of the files it writes, what is in the way, what is removed, and
 //! where an NC program stands by the disk.
 //!
-//! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+//! [decision 0112]: ../../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
 use super::tests::{example, into, names, plan, scratch, type_number};
 use super::*;
-use crate::fingerprint::{Standing, standing};
-use crate::on_disk::FileNow;
+use crate::posting::fingerprint::{Standing, standing};
+use crate::posting::on_disk::FileNow;
 
 /// `job`'s NC programs posted from `ran` as a front end posts them: rendered,
 /// written where nothing is in the way, and recorded in the job. What was
@@ -279,7 +279,7 @@ fn a_job_posted_before_files_were_recorded_is_asked_nothing() {
     assert_eq!(recorded[0].name, "top.nc");
     assert_eq!(
         recorded[0].content,
-        crate::fingerprint::file_content(&file).unwrap()
+        crate::posting::fingerprint::file_content(&file).unwrap()
     );
     assert_eq!(standing(&job, &job.outputs[0], &job_dir), Standing::Current);
 

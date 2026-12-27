@@ -27,9 +27,9 @@ use camcraft_sim::stock::PackedStock;
 
 use crate::checks::chips::{self, Stock, Worked};
 use crate::checks::{self, Level, power, sense, timing};
-use crate::compare::{Compared, Figures};
-use crate::fingerprint::Standing;
-use crate::on_disk::FileNow;
+use crate::posting::compare::{Compared, Figures};
+use crate::posting::fingerprint::Standing;
+use crate::posting::on_disk::FileNow;
 use crate::{Model, Program, Ran};
 
 mod document;
@@ -322,7 +322,7 @@ fn operation_report(
             number: number.map_or(0, |n| n.number),
             number_from: number.map(|n| n.from),
             rpm: op.rpm,
-            comment: crate::post::called(tool_name.unwrap_or_default(), &op.tool_comment),
+            comment: crate::posting::post::called(tool_name.unwrap_or_default(), &op.tool_comment),
         },
         passes: op.passes,
         moves: path.len(),

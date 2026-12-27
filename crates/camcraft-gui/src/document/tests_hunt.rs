@@ -139,7 +139,7 @@ fn frame(doc: &mut Document) {
     doc.stop_changed_runs();
     crate::document::load_all(doc);
     for path in doc.wanted_profile_reads() {
-        let read = camcraft_session::fingerprint::file_content(&path);
+        let read = camcraft_session::posting::fingerprint::file_content(&path);
         doc.profile_read(&path, read);
     }
     doc.work_out_expressions();
@@ -186,7 +186,7 @@ fn programs(doc: &Document) -> Result<Vec<(String, String)>, String> {
         },
         &doc.dir(),
         (None, None),
-        &mut camcraft_session::fingerprint::known(&models),
+        &mut camcraft_session::posting::fingerprint::known(&models),
     )
     .map_err(|e| e.to_string())?;
     Ok(plan

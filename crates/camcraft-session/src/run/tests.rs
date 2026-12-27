@@ -521,7 +521,7 @@ fn arcs_in(job: &Job, setup: usize, op: &camcraft_core::run::OperationResult) ->
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let (profile, wcs) = crate::setup_post(job, setup, job.first_machine(setup), dir).unwrap();
     let (program, _) = crate::program(
-        &crate::post::tests::alone(op),
+        &crate::posting::post::tests::alone(op),
         wcs,
         &camcraft_post::work_zero::WorkZero::default(),
         &profile,

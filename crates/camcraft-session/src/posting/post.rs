@@ -14,7 +14,7 @@
 //! same names.
 //!
 //! **Whose a file is** ([decision 0112]). A job records each file it writes,
-//! by name and content ([`crate::on_disk`]). An NC program writes over a file
+//! by name and content ([`crate::posting::on_disk`]). An NC program writes over a file
 //! without asking only where that record says the job wrote it and it is
 //! still as written, or where it already holds what would be written; any
 //! other file where a program goes is in the way ([`InTheWay`]), and nothing
@@ -25,7 +25,7 @@
 //! them. Written into another folder than the NC programs' own, nothing is
 //! recorded, so nothing is asked and nothing removed.
 //!
-//! [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+//! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
 use std::path::{Path, PathBuf};
 
@@ -45,10 +45,10 @@ use glam::{DVec2, DVec3};
 use crate::checks::{Finding, Level, finding};
 use crate::files::fs;
 use crate::files::model::quoted;
-use crate::fingerprint::{
+use crate::posting::fingerprint::{
     Contents, content_of, file_content, fingerprint_with, operation_fingerprints,
 };
-use crate::on_disk::{FileNow, Recorded, look, recorded_files};
+use crate::posting::on_disk::{FileNow, Recorded, look, recorded_files};
 use crate::{Ran, SessionError};
 
 /// A builtin machine profile by name, or a TOML profile by path. A relative path
@@ -172,8 +172,8 @@ pub fn operation_program_name(file: &str, index: usize, op_name: &str) -> String
 /// ([decision 0108]), measured from it, the tolerance the job posts at
 /// deciding whether it is on a face of them.
 ///
-/// [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
-/// [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
+/// [decision 0101]: ../../../../docs/decisions/0101-the-program-says-its-work-zero.md
+/// [decision 0108]: ../../../../docs/decisions/0108-the-stock-as-it-stands.md
 pub fn work_zero(job: &Job, setup: &Setup, ran: &Ran) -> WorkZero {
     work_zero_at(job, setup, ran, 0)
 }
@@ -187,7 +187,7 @@ pub fn work_zero(job: &Job, setup: &Setup, ran: &Ran) -> WorkZero {
 /// it started with, it says how much of it is left, so a program zeroed on
 /// its own says how to set Z0 against what stands.
 ///
-/// [decision 0108]: ../../../docs/decisions/0108-the-stock-as-it-stands.md
+/// [decision 0108]: ../../../../docs/decisions/0108-the-stock-as-it-stands.md
 pub fn work_zero_at(job: &Job, setup: &Setup, ran: &Ran, first: usize) -> WorkZero {
     work_zero_of(job, setup, &ran.result, first)
 }
@@ -426,7 +426,7 @@ pub fn program_spec(op: &Numbered<'_>, wcs: u8, zero: &WorkZero, profile: &Profi
         // Where its zero is, said in the program's header for the operator
         // ([decision 0101]).
         //
-        // [decision 0101]: ../../../docs/decisions/0101-the-program-says-its-work-zero.md
+        // [decision 0101]: ../../../../docs/decisions/0101-the-program-says-its-work-zero.md
         work_zero: Some(zero.clone()),
     }
 }
@@ -498,8 +498,8 @@ pub fn setup_program_name(setup: &str) -> String {
 /// no tool change, or one that stops for the operator but takes no jog while
 /// stopped, as GRBL; nothing in such a program can zero the second tool.
 ///
-/// [decision 0074]: ../../../docs/decisions/0074-one-program-for-a-setup.md
-/// [decision 0111]: ../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
+/// [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
+/// [decision 0111]: ../../../../docs/decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md
 pub fn setup_program(
     ops: &[&Numbered<'_>],
     wcs: u8,
@@ -593,7 +593,7 @@ pub struct Posting {
     /// Setups that did not pass their checks, each with what failed.
     pub refused: Vec<(String, Vec<String>)>,
     /// Each setup of each NC program written, with its fingerprint
-    /// ([`crate::fingerprint`]): what is recorded as posted once it is
+    /// ([`crate::posting::fingerprint`]): what is recorded as posted once it is
     /// written. Empty where the programs are not the NC programs' own: written
     /// with another profile, or into another folder.
     pub posted: Vec<Posted>,
@@ -751,7 +751,7 @@ pub struct Posted {
     /// Its fingerprint.
     pub fingerprint: String,
     /// The fingerprint of each operation it writes, by name, in the setup's
-    /// order ([`crate::fingerprint::operation_fingerprints`]).
+    /// order ([`crate::posting::fingerprint::operation_fingerprints`]).
     pub operations: Vec<PostedOperation>,
     /// Each file written of it, by its name and the SHA-256 of what it
     /// holds, in the order written.
@@ -919,7 +919,7 @@ impl Posting {
     /// that name is taken as its own. None where the posting writes into
     /// another folder than the NC programs' own. Reads each file there is.
     ///
-    /// [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+    /// [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
     pub fn files_in_the_way(&self) -> Vec<InTheWay> {
         let mut found = Vec::new();
         for p in &self.programs {
@@ -986,7 +986,7 @@ pub fn output_folder(output: &NcProgram, job_dir: &Path, into: Option<&Path>) ->
 /// to be recorded as posted.
 ///
 /// What is recorded as posted takes each model's content as its file is now
-/// ([`crate::fingerprint::file_content`]); [`plan_posting_with`] takes it as
+/// ([`crate::posting::fingerprint::file_content`]); [`plan_posting_with`] takes it as
 /// the models were loaded.
 pub fn plan_posting<'r>(
     job: &Job,
@@ -1007,9 +1007,9 @@ pub fn plan_posting<'r>(
 }
 
 /// [`plan_posting`], what is recorded as posted taking each model's content
-/// from `models` ([`crate::fingerprint::fingerprint_with`]): as the models the
+/// from `models` ([`crate::posting::fingerprint::fingerprint_with`]): as the models the
 /// runs were made from were loaded ([`crate::Loaded::contents`],
-/// [`crate::fingerprint::known`]), so it is of what the
+/// [`crate::posting::fingerprint::known`]), so it is of what the
 /// programs were made from. A machine profile file is read once, to render
 /// with, and taken as it was read. `into` and `profile` are as
 /// [`plan_posting`] takes them.
@@ -1557,7 +1557,7 @@ pub fn write_posting(posting: &Posting, replace: bool) -> Result<Written, Sessio
 /// Nothing else is ever removed. One that cannot be removed is said so, and
 /// the posting stands.
 ///
-/// [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+/// [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 fn remove_stale(posting: &Posting, written: &mut Written) {
     let ours: std::collections::HashSet<String> =
         posting.programs.iter().map(|p| file_key(&p.path)).collect();

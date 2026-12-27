@@ -251,7 +251,7 @@ pub fn sim_runs(steps: &[Step]) -> Vec<Vec<SimMove>> {
 /// measured as it is ([decision 0079]); where nothing lies beneath, it is
 /// the tops less the heights.
 ///
-/// [decision 0079]: ../../../docs/decisions/0079-material-beneath-the-top.md
+/// [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
 pub fn difference(
     start: &Stock,
     ours: &Stock,
@@ -431,7 +431,7 @@ pub fn compare(
     let (text, _) = program(
         numbered.get(index).ok_or_else(missing)?,
         wcs,
-        &crate::post::work_zero(job, s, ran),
+        &crate::posting::post::work_zero(job, s, ran),
         &profile,
         op,
     )?;

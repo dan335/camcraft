@@ -4,7 +4,7 @@
 //! and what is written between two operations is exactly the frame the
 //! decision gives, line for line.
 //!
-//! [decision 0074]: ../../../../docs/decisions/0074-one-program-for-a-setup.md
+//! [decision 0074]: ../../../../../docs/decisions/0074-one-program-for-a-setup.md
 
 use camcraft_core::job::{Coolant, SpindleDirection};
 use camcraft_post::op::ProgramSpec;

@@ -1,6 +1,6 @@
 use super::*;
-use crate::compare::sim_runs;
-use crate::post::tests::{drilled_holes, example, scratch};
+use crate::posting::compare::sim_runs;
+use crate::posting::post::tests::{drilled_holes, example, scratch};
 use crate::{Listed, builtin_posts, listing, load_profile};
 use camcraft_core::path::toolpath::{MoveRole, Toolpath};
 use camcraft_core::setup::PlacedFixture;
@@ -378,7 +378,7 @@ fn a_drilling_resumes_at_its_hole_as_a_cycle() {
     let mut profile = load_profile("masso", None).unwrap();
     profile.drill_cycles = true;
     let spec = program_spec(
-        &crate::post::tests::alone(op),
+        &crate::posting::post::tests::alone(op),
         54,
         &WorkZero::default(),
         &profile,

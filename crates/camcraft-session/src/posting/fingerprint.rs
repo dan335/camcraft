@@ -658,17 +658,17 @@ pub enum Standing {
     /// Every setup it writes was written as the job has it now, but these
     /// files it recorded writing are not as it wrote them, each with how it
     /// is: missing, holding something else, or not readable
-    /// ([`crate::on_disk`], decision 0112). What is on disk is not this
+    /// ([`crate::posting::on_disk`], decision 0112). What is on disk is not this
     /// job's program.
-    NotAsPosted(Vec<(PathBuf, crate::on_disk::FileNow)>),
+    NotAsPosted(Vec<(PathBuf, crate::posting::on_disk::FileNow)>),
 }
 
 /// Where NC program `output` of `job` stands ([`Standing`]), files found from
 /// `job_dir`: by the job, each model and profile file read, and by the files
-/// it recorded writing, each read ([`crate::on_disk::not_as_written`]).
+/// it recorded writing, each read ([`crate::posting::on_disk::not_as_written`]).
 pub fn standing(job: &Job, output: &NcProgram, job_dir: &Path) -> Standing {
     standing_with(job, output, job_dir, &mut file_content)
-        .on_disk(crate::on_disk::not_as_written(output, job_dir))
+        .on_disk(crate::posting::on_disk::not_as_written(output, job_dir))
 }
 
 /// Where NC program `output` of `job` stands by the job alone, each file's

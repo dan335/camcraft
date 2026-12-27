@@ -578,7 +578,7 @@ fn read_off(
         checks.add_to_setup(found);
     }
     // CC257: a later program zeroed on a top an earlier one cut away.
-    if let Some(cut) = crate::post::cut_zero(job, index, machine, &result) {
+    if let Some(cut) = crate::posting::post::cut_zero(job, index, machine, &result) {
         checks.add_to_setup(cut);
     }
     checking.end();

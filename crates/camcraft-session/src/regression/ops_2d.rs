@@ -451,7 +451,7 @@ fn posted(job: &Job, ran: &Ran, op: &str) -> Vec<Step> {
     let (text, _) = crate::program(
         numbered.iter().find(|o| o.name == op).unwrap(),
         wcs,
-        &crate::post::work_zero(job, &job.setups[0], ran),
+        &crate::posting::post::work_zero(job, &job.setups[0], ran),
         &profile,
         op,
     )

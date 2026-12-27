@@ -8,7 +8,7 @@
 //! of it is whether the file there is the one this job wrote, which any
 //! build can answer by reading it, and not whether this build would write
 //! the same, which the fingerprint answers of the job
-//! ([`crate::fingerprint`]) with the build left out.
+//! ([`crate::posting::fingerprint`]) with the build left out.
 //!
 //! From that record:
 //!
@@ -17,7 +17,7 @@
 //!   [`Standing::NotAsPosted`], never current;
 //! - posting writes over a file without asking only where the record says
 //!   it is this job's and it is still as written, and removes only such
-//!   files ([`crate::post`]).
+//!   files ([`crate::posting::post`]).
 //!
 //! A setup posted by a build before files were recorded has a fingerprint
 //! and no files: nothing is known of its files, and it stands by the job
@@ -27,15 +27,15 @@
 //! worker ([`look`]), which reads a file again only where its size or date
 //! has changed since it last did.
 //!
-//! [decision 0112]: ../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
+//! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use camcraft_core::job::{Job, NcProgram};
 
-use crate::fingerprint::{Standing, content_of};
-use crate::post::output_folder;
+use crate::posting::fingerprint::{Standing, content_of};
+use crate::posting::post::output_folder;
 
 /// How a file a job recorded writing is on disk now.
 #[derive(Debug, Clone, PartialEq, Eq)]

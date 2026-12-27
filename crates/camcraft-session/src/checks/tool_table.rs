@@ -26,9 +26,10 @@ const OF_PROGRAMS: [&str; 2] = ["CC257", "CC264"];
 /// run's other checks are left as they are.
 pub fn check_programs(ran: &mut Ran, job: &Job, index: usize, uses_numbers: bool) {
     let machine = ran.machine.clone();
-    let mut now: Vec<Finding> = crate::post::cut_zero(job, index, machine.as_deref(), &ran.result)
-        .into_iter()
-        .collect();
+    let mut now: Vec<Finding> =
+        crate::posting::post::cut_zero(job, index, machine.as_deref(), &ran.result)
+            .into_iter()
+            .collect();
     if uses_numbers {
         now.extend(findings(ran, job, index));
     }

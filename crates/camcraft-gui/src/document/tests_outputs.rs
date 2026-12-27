@@ -65,9 +65,15 @@ fn posted(doc: &Document, output: &str) -> Vec<Posted> {
         .map(|s| Posted {
             output: o.name.clone(),
             setup: s.name.clone(),
-            fingerprint: camcraft_session::fingerprint::fingerprint(&doc.job, o, s, &doc.dir())
+            fingerprint: camcraft_session::posting::fingerprint::fingerprint(
+                &doc.job,
+                o,
+                s,
+                &doc.dir(),
+            )
+            .unwrap(),
+            operations: camcraft_session::posting::fingerprint::operation_fingerprints(&doc.job, s)
                 .unwrap(),
-            operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s).unwrap(),
             files: Vec::new(),
         })
         .collect()
@@ -85,7 +91,7 @@ fn state(doc: &mut Document, output: &str) -> OutputState {
 fn load(doc: &mut Document) {
     crate::document::load_all(doc);
     for path in doc.wanted_profile_reads() {
-        let read = camcraft_session::fingerprint::file_content(&path);
+        let read = camcraft_session::posting::fingerprint::file_content(&path);
         doc.profile_read(&path, read);
     }
 }
@@ -656,7 +662,7 @@ fn posting_records_and_posts_by_itself_once() {
         },
         &doc.dir(),
         (None, None),
-        &mut camcraft_session::fingerprint::known(&models),
+        &mut camcraft_session::posting::fingerprint::known(&models),
     )
     .unwrap();
     // The panel names the files as the posting does.

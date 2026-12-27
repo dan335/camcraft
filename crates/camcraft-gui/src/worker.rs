@@ -27,7 +27,7 @@ use camcraft_core::setup::Prepared;
 use camcraft_core::threads::Threads;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
-use camcraft_session::fingerprint::{file_content, known};
+use camcraft_session::posting::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Posting, Ran, ResumeAt, ResumedProgram, SessionError, StepBody,
     Underway, Written, file_bodies, load_job_model, open_job, plan_posting_with, read_again,
@@ -244,7 +244,7 @@ pub enum Request {
         path: PathBuf,
     },
     /// Look at files a job records writing: whether each is there and
-    /// holds what was written ([`camcraft_session::on_disk::look`]).
+    /// holds what was written ([`camcraft_session::posting::on_disk::look`]).
     LookAtFiles {
         /// Each file, what was written, and how it was when last looked at.
         files: Vec<crate::document::FileToLook>,
@@ -334,7 +334,7 @@ pub enum Reply {
     /// it.
     ProfileRead(Result<String, SessionError>),
     /// The files a job records writing, looked at: each as it is now.
-    FilesLooked(Vec<(PathBuf, camcraft_session::on_disk::Seen)>),
+    FilesLooked(Vec<(PathBuf, camcraft_session::posting::on_disk::Seen)>),
     /// What a run has started on: sent as it goes, before [`Reply::Ran`].
     Progress(Stage),
     /// What a run has made so far, with its toolpaths laid out for drawing:
@@ -613,7 +613,8 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
             files
                 .into_iter()
                 .map(|(path, content, seen)| {
-                    let now = camcraft_session::on_disk::look(&path, &content, seen.as_ref());
+                    let now =
+                        camcraft_session::posting::on_disk::look(&path, &content, seen.as_ref());
                     (path, now)
                 })
                 .collect(),

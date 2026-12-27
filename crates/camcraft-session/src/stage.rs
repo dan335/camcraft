@@ -6,7 +6,7 @@
 //! 0017]), and each piece stands while that is unchanged. Each key here is a
 //! SHA-256 ([`Key`], written by the engine's [`Writer`]), with its own `what`,
 //! over what one piece is worked out from, written out as the fingerprint
-//! writes a job ([`crate::fingerprint`]):
+//! writes a job ([`crate::posting::fingerprint`]):
 //!
 //! - `ground`: what shapes every cut of the setup: the tolerance; how each
 //!   of its places holds its layout, which of the parts it machines, where

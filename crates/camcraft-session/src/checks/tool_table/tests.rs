@@ -1,5 +1,5 @@
 use super::*;
-use crate::post::tests::example;
+use crate::posting::post::tests::example;
 use camcraft_core::job::{Files, Machine, TableTool, ToolSpec};
 
 /// The example's rough and finish, T1 and T2 where nothing numbers them, on

@@ -18,7 +18,7 @@
 //! operation's moves before where it starts, which the way down must not
 //! cut at all.
 //!
-//! [decision 0124]: ../../../docs/decisions/0124-resuming-a-program.md
+//! [decision 0124]: ../../../../docs/decisions/0124-resuming-a-program.md
 //! [`SetupResult::keyframes`]: camcraft_core::run::SetupResult::keyframes
 
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ use camcraft_sim::stock::{MoveClass, SimMove};
 use glam::dvec3;
 
 use crate::files::fs;
-use crate::post::{
+use crate::posting::post::{
     one_program_of, output_folder, posted, program_spec, setup_programs, shown, work_zero_at,
 };
 use crate::{Ran, SessionError};

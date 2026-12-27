@@ -415,7 +415,7 @@ fn rows_of(name: &str, file: &Path) -> Vec<Row> {
             && let Ok((text, _)) = crate::program(
                 &numbered[i],
                 wcs,
-                &crate::post::work_zero(&spec, &spec.setups[0], &ran),
+                &crate::posting::post::work_zero(&spec, &spec.setups[0], &ran),
                 &profile,
                 &op.name,
             )

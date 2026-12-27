@@ -75,8 +75,9 @@ pub fn compare(
     let tolerance = args.tolerance.unwrap_or(job.tolerance);
     let mut out = String::new();
     for (op, text) in &pairs {
-        let c =
-            camcraft_session::compare::compare(&job, setup, &job_dir, &ran, op, text, tolerance)?;
+        let c = camcraft_session::posting::compare::compare(
+            &job, setup, &job_dir, &ran, op, text, tolerance,
+        )?;
         let compared = report::compared_report(name, &c, tolerance);
         match doc.as_mut() {
             Some(doc) => doc.compared.push(compared),

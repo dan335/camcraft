@@ -13,7 +13,7 @@
 //! - and how an NC program's files are named, rendered and written
 //!   ([`plan_posting`], [`program_name`], [`setup_program_name`],
 //!   [`tool_program_name`]), and whether
-//!   they are still what the job makes ([`fingerprint`]).
+//!   they are still what the job makes ([`posting::fingerprint`]).
 //!
 //! Position in the dependency DAG: depends on every library crate, and only the two
 //! binaries depend on it. It says nothing about how anything is shown. It returns
@@ -23,10 +23,8 @@
 #[cfg(test)]
 mod build_name;
 pub mod checks;
-pub mod compare;
 mod error;
 pub mod files;
-pub mod fingerprint;
 mod finish;
 #[cfg(test)]
 mod finish_sides;
@@ -41,14 +39,12 @@ mod golden;
 #[cfg(test)]
 mod grain_ways;
 pub mod library;
-pub mod on_disk;
-mod post;
+pub mod posting;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]
 mod regression;
 pub mod report;
-mod resume;
 mod run;
 mod say;
 pub mod stage;
@@ -73,7 +69,7 @@ pub use finish::{FinishSpec, single_operation};
 pub use library::builtin::{
     MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds,
 };
-pub use post::{
+pub use posting::post::{
     InTheWay, Listed, Listing, Made, Naming, NotOurs, Numbered, Posted, Posting, ProfileRead,
     Program, Written, Wrote, builtin_posts, changes_tools, expected_in_the_way, is_builtin_post,
     listing, load_profile, operation_program_name, output_folder, output_profile, plan_posting,
@@ -81,7 +77,7 @@ pub use post::{
     program_traced, setup_post, setup_program, setup_program_name, setup_program_traced,
     tool_program_name, uses_tool_numbers, work_zero, work_zero_at, write_posting,
 };
-pub use resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
+pub use posting::resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
 pub use run::{
     LaidOut, Passed, Ran, SetupRun, ToLookAt, Underway, Warned, check_runnable, gate, read_again,
     reads_alone, run_setup, run_setup_from, run_setup_on, run_setup_planned, run_setup_watched,

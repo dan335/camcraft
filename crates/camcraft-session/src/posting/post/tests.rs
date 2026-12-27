@@ -191,12 +191,12 @@ fn a_format_two_job_posts_as_it_did() {
     let job = crate::read_job(&path).unwrap();
     let on: Vec<&str> = job.outputs.iter().map(|o| o.machine.as_str()).collect();
     assert_eq!(on, ["masso", "router", "router (mine)"]);
-    let stands: Vec<crate::fingerprint::Standing> = job
+    let stands: Vec<crate::posting::fingerprint::Standing> = job
         .outputs
         .iter()
-        .map(|o| crate::fingerprint::standing(&job, o, &dir))
+        .map(|o| crate::posting::fingerprint::standing(&job, o, &dir))
         .collect();
-    use crate::fingerprint::Standing::OutOfDate;
+    use crate::posting::fingerprint::Standing::OutOfDate;
     // Format 4 (decision 0091) takes the fingerprint of a setup's new
     // shape, so what any build before it posted reads as changed, once.
     let out_of_date = || OutOfDate(vec!["top".into()]);
@@ -427,7 +427,7 @@ fn a_posting_writes_a_program_per_operation() {
     assert_eq!(files, ["top-01-rough.nc", "top-02-finish.nc"]);
     assert_eq!(
         p.posted[0].files[0].content,
-        crate::fingerprint::file_content(&p.programs[0].path).unwrap(),
+        crate::posting::fingerprint::file_content(&p.programs[0].path).unwrap(),
         "the content recorded is the file's"
     );
 
@@ -498,7 +498,7 @@ fn what_is_recorded_is_what_the_programs_were_made_from() {
             &runs,
             &job_dir,
             (None, None),
-            &mut crate::fingerprint::known(models),
+            &mut crate::posting::fingerprint::known(models),
         )
     };
 

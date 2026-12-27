@@ -843,7 +843,7 @@ fn nc_programs() {
     let path = dir.join("nc-programs.camcraft");
     let fingerprint = {
         let o = &job.outputs[0];
-        camcraft_session::fingerprint::fingerprint(&job, o, &o.setups[0], &dir).unwrap()
+        camcraft_session::posting::fingerprint::fingerprint(&job, o, &o.setups[0], &dir).unwrap()
     };
     job.outputs[0].setups[0].posted = Some(fingerprint);
     camcraft_session::write_job(&path, &job).unwrap();
@@ -959,7 +959,7 @@ fn nc_programs() {
 fn posted_files() {
     use crate::document::Selection;
     use camcraft_core::job::{Files, NcProgram, OutputSetup, PostedFile};
-    use camcraft_session::fingerprint::{content_of, fingerprint};
+    use camcraft_session::posting::fingerprint::{content_of, fingerprint};
 
     let dir = output_dir().join("posted-files");
     let _ = std::fs::remove_dir_all(&dir);

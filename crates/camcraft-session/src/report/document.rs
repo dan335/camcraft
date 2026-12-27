@@ -901,7 +901,7 @@ pub struct ProgramReport {
     /// removed, its path as [`FileReport::path`] gives one.
     pub removed: Vec<String>,
     /// Where it stands once the command is done, by the job and by the
-    /// files the job records writing ([`crate::fingerprint::Standing`]);
+    /// files the job records writing ([`crate::posting::fingerprint::Standing`]);
     /// `null` for `camcraft post`'s, which is no job's.
     pub standing: Option<Stands>,
     /// Each file the job records it writing that is not as it wrote it;

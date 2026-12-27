@@ -214,10 +214,17 @@ fn linking_alone_changes_nothing() {
             .map(|s| Posted {
                 output: o.name.clone(),
                 setup: s.name.clone(),
-                fingerprint: camcraft_session::fingerprint::fingerprint(&doc.job, o, s, &doc.dir())
-                    .unwrap(),
-                operations: camcraft_session::fingerprint::operation_fingerprints(&doc.job, s)
-                    .unwrap(),
+                fingerprint: camcraft_session::posting::fingerprint::fingerprint(
+                    &doc.job,
+                    o,
+                    s,
+                    &doc.dir(),
+                )
+                .unwrap(),
+                operations: camcraft_session::posting::fingerprint::operation_fingerprints(
+                    &doc.job, s,
+                )
+                .unwrap(),
                 files: Vec::new(),
             })
             .collect()
