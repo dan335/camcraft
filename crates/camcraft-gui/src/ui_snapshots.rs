@@ -6524,7 +6524,7 @@ fn material_beneath_two_sides() {
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let part = std::sync::Arc::clone(&result.part);
-    let judge = crate::stock::stock_view::Judge::of(result);
+    let judge = crate::from_run::judge_of(result);
     let start = result.keyframes.first().unwrap().unpack().unwrap();
     let end = result.keyframes.last().unwrap().unpack().unwrap();
     assert!(start.under().is_some() && end.under().is_some(), "carried");

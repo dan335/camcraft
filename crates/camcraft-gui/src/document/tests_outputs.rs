@@ -11,8 +11,6 @@ use camcraft_core::run::{Made, Plan};
 use camcraft_core::threads::Threads;
 use camcraft_session::{LaidOut, Posted, Ran, load_models, models_of, run_setup_watched};
 
-use crate::view::scene::Scene;
-
 /// The example, cutting the small fixture so a test runs quickly, saved
 /// where it is, with its models found from its folder.
 fn quick_example() -> (Document, PathBuf) {
@@ -47,7 +45,7 @@ fn generate(doc: &mut Document, dir: &Path, name: &str, machine: Option<&str>) {
         &mut |_| {},
     )
     .unwrap();
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &job,
         &job.setups[index],
         machine,

@@ -515,7 +515,7 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
                 job.setups
                     .get(setup)
                     .map(|s| {
-                        Scene::build(
+                        crate::from_run::scene_of(
                             &job,
                             s,
                             ran.machine.as_deref(),

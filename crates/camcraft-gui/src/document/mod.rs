@@ -199,6 +199,7 @@ use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
 pub use setup_state::{
     Halt, Look, OpWork, RanSetup, Ready, Running, SetupState, SetupView, Shown, Transport,
+    out_of_date, paths_fit, playing_back,
 };
 #[cfg(test)]
 pub(crate) use tests::{load_all, with_pins, with_plate};

@@ -991,7 +991,7 @@ impl Document {
     }
 
     /// Run `seq` has finished: what it made, with its
-    /// toolpaths laid out for drawing ([`Scene::build`]) where it ran; or it
+    /// toolpaths laid out for drawing ([`crate::from_run::scene_of`]) where it ran; or it
     /// was stopped, and what it made so far stands; or it failed, and the
     /// setup is left as it is until it changes. A reply for a run since
     /// superseded, or for a setup since removed, is dropped; one for a setup

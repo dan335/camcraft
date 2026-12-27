@@ -18,10 +18,10 @@
 
 use eframe::egui;
 
-use crate::document::{SetupState, SetupView};
+use crate::document::{SetupState, SetupView, playing_back};
 use crate::help::Help;
 use crate::help::topics::app;
-use crate::playback::{look, playing_back, thousands};
+use crate::playback::{look, thousands};
 use crate::stock::stock_view::{CLASSES, Class, ColorMode, cell_color, class_name};
 use crate::ui::field::choice;
 use crate::ui::theme;

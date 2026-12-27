@@ -21,7 +21,7 @@ pub(super) fn start(doc: &mut Document, name: &str) -> u64 {
 
 pub(super) fn ran_zero(job: &Job, dir: &Path) -> Result<(Ran, Scene), SessionError> {
     let ran = crate::test_jobs::run_setup_zero(job, dir);
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         job,
         &job.setups[0],
         job.first_machine(0),
@@ -1516,7 +1516,7 @@ fn a_material_changed_reads_the_run_again_keeping_every_path() {
     )
     .unwrap();
     assert!(ran.result.operations.iter().all(|o| o.made == Made::Kept));
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
@@ -1601,7 +1601,7 @@ fn the_grain_turned_lays_a_grain_finish_again() {
     .unwrap();
     assert_eq!(ran.result.operations[0].made, Made::Kept);
     assert_eq!(ran.result.operations[1].made, Made::Generated);
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),
@@ -1853,7 +1853,7 @@ fn a_setup_left_with_no_model_forgets_its_run() {
     doc.invalidate_changed_operations();
     let state = &doc.setups["top"];
     assert!(state.ran.is_none(), "nothing stands of its run");
-    assert!(!crate::playback::paths_fit(state));
+    assert!(!crate::document::paths_fit(state));
     assert_eq!(
         doc.cannot_generate("top", None).as_deref(),
         Some("setup 'top' has no model: its layout has none, or it machines none of them")
@@ -2401,7 +2401,8 @@ fn a_scene_cut_back_is_the_one_built_for_what_is_left() {
         super::setup_state::keep_first(&mut cut, kept);
         let mut result = ran.result.clone();
         result.operations.truncate(kept);
-        let built = Scene::build(job, &job.setups[0], job.first_machine(0), (&result, &[]));
+        let built =
+            crate::from_run::scene_of(job, &job.setups[0], job.first_machine(0), (&result, &[]));
         assert_eq!(cut.segments, built.segments, "{kept} kept");
         assert_eq!(cut.steep, built.steep, "{kept} kept");
         assert_eq!(cut.role_counts, built.role_counts, "{kept} kept");
@@ -2682,7 +2683,7 @@ fn what_a_run_has_made_so_far_shows_at_once() {
     first.result.keyframes.truncate(2);
     first.result.named.truncate(2);
     first.finished = false;
-    let scene = Scene::build(
+    let scene = crate::from_run::scene_of(
         &doc.job,
         &doc.job.setups[0],
         doc.job.first_machine(0),

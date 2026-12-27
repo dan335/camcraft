@@ -15,8 +15,8 @@ use camcraft_session::{Ran, SetupStore};
 
 use super::run::ShadowKey;
 use super::{ModelKey, SlotOf, next_key};
+use crate::from_run::live::LiveStock;
 use crate::playback::transport::{Mark, marks};
-use crate::stock::live::LiveStock;
 use crate::stock::stock_view::ColorMode;
 use crate::view::camera::Camera;
 use crate::view::scene::{Playhead, Scene};
@@ -698,7 +698,33 @@ impl SetupState {
     }
 }
 
-/// Cut `scene` back to its first `kept` operations: what [`Scene::build`] makes
+/// Whether the last run was laid out as the setup is now, so its paths belong on
+/// the part as drawn.
+pub fn paths_fit(state: &SetupState) -> bool {
+    match (&state.ran, &state.ready) {
+        (Some(ran), Some(ready)) => ready.prepared.as_ref().is_ok_and(|p| {
+            let r = &ran.ran.result;
+            p.places == r.places && p.stocks == r.stocks && p.standing == r.standing
+        }),
+        (Some(_), None) => true,
+        _ => false,
+    }
+}
+
+/// Whether the setup is simulated: Simulate `on`, and its last run laid out
+/// as the setup is now. Otherwise it is shown as designed, until a run that
+/// fits comes, with Simulate still on.
+pub fn playing_back(state: &SetupState, on: bool) -> bool {
+    on && paths_fit(state)
+}
+
+/// Whether its run is out of date: it has one, laid out as the setup no longer
+/// is, so it plays back only once it is generated again.
+pub fn out_of_date(state: &SetupState) -> bool {
+    state.ran.is_some() && !paths_fit(state)
+}
+
+/// Cut `scene` back to its first `kept` operations: what [`crate::from_run::scene_of`] makes
 /// of them alone. Each operation's segments, their times and its steep descents
 /// come from it and the ones before, so they stand as they are; only the counts
 /// of what is left are made again.

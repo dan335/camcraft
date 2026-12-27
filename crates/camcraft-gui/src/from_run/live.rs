@@ -19,6 +19,7 @@ use camcraft_sim::stock::{CellRect, PartSurface};
 use eframe::egui;
 
 use crate::document::{RanSetup, next_key};
+use crate::from_run::judge_of;
 use crate::stock::beneath::Kept;
 use crate::stock::dirty::DirtyTiles;
 use crate::stock::stock_ao::{self, Occluder};
@@ -133,7 +134,7 @@ impl LiveStock {
         // take a while.
         let source = ReplaySource::new(&ran.job, setup, result).ok()?;
         let part = Arc::clone(&result.part);
-        let judge = Judge::of(result);
+        let judge = judge_of(result);
         let (to_thread, rx) = channel();
         let (tx, from_thread) = channel();
         let image: Shared = Arc::new(Mutex::new(StockImage::empty()));

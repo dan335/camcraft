@@ -1483,7 +1483,7 @@ impl App {
             let lit = doc
                 .shown_setup()
                 .and_then(|name| doc.setups.get(name))
-                .filter(|s| playback::playing_back(s, doc.simulating()))
+                .filter(|s| crate::document::playing_back(s, doc.simulating()))
                 .and_then(crate::playback::program::Program::lit_move);
             if let Some(lit) = lit {
                 if content.selection.is_none() {

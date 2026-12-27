@@ -1,6 +1,7 @@
 use super::*;
+use crate::from_run::scene_of;
 use crate::test_jobs::run_setup_zero;
-use crate::view::scene::{Playhead, Scene};
+use crate::view::scene::Playhead;
 use camcraft_core::job::Job;
 
 /// How playback keeps up on the router jig, and on the lego brick at its
@@ -191,10 +192,10 @@ fn a_cut_is_shaded_as_it_is_cut() {
     let ran = run_setup_zero(&job, &dir);
     let result = &ran.result;
     let setup = &job.setups[0];
-    let scene = Scene::build(&job, setup, job.first_machine(0), (result, &[]));
+    let scene = scene_of(&job, setup, job.first_machine(0), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
-    let (part, budget) = (&result.part, Judge::of(result));
+    let (part, budget) = (&result.part, judge_of(result));
     let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
     let mut shading = Shading::default();
     let mut frame = |live: &mut Live, to: Playhead| {
@@ -265,11 +266,11 @@ fn what_is_beneath_is_laid_out_once_for_a_playback() {
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let setup = &job.setups[1];
-    let scene = Scene::build(&job, setup, job.first_machine(1), (result, &[]));
+    let scene = scene_of(&job, setup, job.first_machine(1), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
     assert!(live.stock().under().is_some(), "carried");
-    let (part, budget) = (&result.part, Judge::of(result));
+    let (part, budget) = (&result.part, judge_of(result));
     let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
     let mut shading = Shading::default();
     let mut frame = |live: &mut Live, to: Playhead| {
@@ -345,10 +346,10 @@ fn keeps_up_on(job: &Job, dir: &std::path::Path) {
     let ran = run_setup_zero(&job, dir);
     let result = &ran.result;
     let setup = &job.setups[0];
-    let scene = Scene::build(&job, setup, job.first_machine(0), (result, &[]));
+    let scene = scene_of(&job, setup, job.first_machine(0), (result, &[]));
     let replay = Replay::new(&job, setup, result).unwrap();
     let mut live = Live::new(&replay, CHECKPOINT_BYTES).unwrap();
-    let (part, budget) = (&result.part, Judge::of(result));
+    let (part, budget) = (&result.part, judge_of(result));
     let image: Shared = Arc::new(Mutex::new(StockImage::empty()));
     println!(
         "{} moves, {} of machining, {} x {} cells",

@@ -1,4 +1,5 @@
-//! What the viewport draws, built on the CPU from a finished run.
+//! What the viewport draws, built on the CPU operation by operation
+//! ([`Scene::add_operation`]).
 //!
 //! Pure data, so the rules can be tested without a GPU:
 //!
@@ -17,24 +18,20 @@
 mod cut;
 
 use camcraft_core::cutter::assembly::Assembly;
-use camcraft_core::fixtures::{Fixtures, Held};
-use camcraft_core::job::{Job, Machine, Material, Motion, Setup, ToolSpec};
+use camcraft_core::fixtures::Held;
+use camcraft_core::job::{Machine, Material, Motion, ToolSpec};
 use camcraft_core::load::power::{Beam, Law, Power};
 use camcraft_core::load::sense::{Asked, Sense};
 use camcraft_core::load::{Chips, Engagement, GrainFigures, GrainReading, SurfaceTravel};
 use camcraft_core::path::grain::Eased;
 use camcraft_core::path::grain::ways::Ways;
 use camcraft_core::path::motion::{Planned, Reached, plan};
-use camcraft_core::path::toolpath::{MoveKind, MoveRole, Toolpath};
+use camcraft_core::path::toolpath::{MoveKind, MoveRole, PLUNGE_RATIO, Toolpath};
 use camcraft_core::path::walls::WallCount;
 use camcraft_core::run::replay::Position;
-use camcraft_core::run::{OperationResult, PLUNGE_RATIO, SetupResult, StrategyDetail};
-use camcraft_core::setup::PlacedFixture;
-use camcraft_core::strategy::drilling::hole_bottoms;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::mesh::Aabb;
 use glam::{DVec3, Vec3};
-use rayon::prelude::*;
 
 use crate::ui::tool_profile::tip_profile;
 use crate::view::shading::{self, ShadeCounts};
@@ -201,15 +198,16 @@ pub(crate) struct Made<'a> {
     pub material: Option<Material>,
     /// Its tool held over the setup's fixtures as the moves between cuts are
     /// planned round them, where it has some: a lift a fixture forced is not
-    /// one that could have stayed down
-    /// ([`camcraft_session::checks::sense::held_over`]).
+    /// one that could have stayed down.
     pub fixtures: Option<&'a Held<'a>>,
-    /// How far its tool may bend at the tip, in millimetres, in a metal
-    /// ([`camcraft_session::checks::power::bend_limit_of`]).
+    /// How far its tool may bend at the tip, in millimetres, in a metal.
     pub bend_limit: f64,
     /// How long it stands still at the bottom of each hole, in seconds,
-    /// where no move holds it: a drilling's pause ([`dwell`]).
+    /// where no move holds it: a drilling's pause.
     pub dwell: f64,
+    /// The moves that reach those bottoms, by their index in the path, in
+    /// order: none where it does not stand still there.
+    pub bottoms: Vec<usize>,
     /// How it meets the stock's grain, where the stock gives one and it
     /// finishes a surface ([decision 0097]).
     ///
@@ -288,91 +286,6 @@ pub struct AtMove<'a> {
 }
 
 impl Scene {
-    /// The scene for a finished run of `setup`, in `job`, generated for
-    /// `machine`, by name, where it was for one, with `fixtures`, the setup's
-    /// as it was laid out for the run.
-    pub fn build(
-        job: &Job,
-        setup: &Setup,
-        machine: Option<&str>,
-        (result, fixtures): (&SetupResult, &[PlacedFixture]),
-    ) -> Self {
-        // Its operations in the order cut, as its results are (decision 0122).
-        let cut = result.cut_setup(setup);
-        let setup: &Setup = &cut;
-        let fixtures = Fixtures::of(fixtures);
-        let timed = camcraft_session::checks::timing::motion_of(job, machine);
-        let machine = job.machine(machine);
-        let stock =
-            camcraft_session::checks::chips::Stock::of(job, setup, &result.places, &result.stocks);
-        let material = stock.material;
-        let mut scene = Self {
-            machine: timed.map(|(name, _)| name.to_string()),
-            material,
-            grained: !stock.grain.is_none(),
-            ..Self::default()
-        };
-        // How each finishing operation meets the grain, as the report reads
-        // it: a roughing's walls are cut again.
-        let grains: Vec<Option<GrainReading>> = result
-            .operations
-            .par_iter()
-            .enumerate()
-            .map(|(i, run)| {
-                let spec = setup.operations.get(i)?;
-                if spec.strategy.uses().clears {
-                    return None;
-                }
-                camcraft_session::checks::chips::grain_of(run, i, &stock, &result.keyframes)
-            })
-            .collect();
-        // How each finish's travel meets the surfaces it makes, which side it
-        // cuts on read there, as the checks read it.
-        let surfaces: Vec<Option<SurfaceTravel>> = result
-            .operations
-            .par_iter()
-            .enumerate()
-            .map(|(i, run)| {
-                camcraft_session::checks::chips::surface_of(run, i, &stock, &result.keyframes)
-            })
-            .collect();
-        for (i, run) in result.operations.iter().enumerate() {
-            let tool = setup.operations.get(i).and_then(|spec| job.tool_for(spec));
-            let held = setup.operations.get(i).and_then(|spec| {
-                camcraft_session::checks::sense::held_over(job, spec, run, &fixtures)
-            });
-            scene.add_operation(&Made {
-                name: &run.name,
-                path: &run.path,
-                met: run.engagement.as_deref(),
-                rpm: run.rpm,
-                tool,
-                tool_name: setup.operations.get(i).and_then(|o| o.tool.as_deref()),
-                machine,
-                asked: setup
-                    .operations
-                    .get(i)
-                    .map(|spec| camcraft_session::checks::sense::asked(spec, run.spindle)),
-                allowance: run.max_cut_step,
-                motion: timed.map(|(_, motion)| motion),
-                material,
-                fixtures: held.as_ref(),
-                bend_limit: camcraft_session::checks::power::bend_limit_of(
-                    job,
-                    run.resolved.as_ref(),
-                ),
-                dwell: dwell(run),
-                grain: grains.get(i).and_then(Option::as_ref),
-                eased: run.grain_eased,
-                surface: surfaces.get(i).and_then(Option::as_ref),
-                walls: run.detail.walls(),
-                ways: run.grain_ways,
-            });
-        }
-        scene.finish();
-        scene
-    }
-
     /// Add `made`'s moves after the operations already in it, timed on from
     /// where they end. Its pauses where no move holds it are in its time, as
     /// the run's report counts them, each at the end of the move that reaches
@@ -383,15 +296,8 @@ impl Scene {
         let first = self.segments.len();
         let mut clock = self.total_time();
         let began = clock;
-        // The moves that reach a hole's bottom, by their place in the path,
-        // in order, where it pauses there.
-        let bottoms = if made.dwell > 0.0 {
-            hole_bottoms(made.path)
-        } else {
-            Vec::new()
-        };
         #[allow(clippy::cast_precision_loss)]
-        let paused = made.dwell * bottoms.len() as f64;
+        let paused = made.dwell * made.bottoms.len() as f64;
         let planned = made
             .motion
             .map(|motion| plan(made.path, motion).paused(paused));
@@ -428,7 +334,7 @@ impl Scene {
             let [from, to] = pair else { continue };
             // Segment `k` ends at move `k + 1`.
             let reached = planned.as_ref().and_then(|p| p.moves().get(k + 1));
-            let paused = if bottoms.binary_search(&(k + 1)).is_ok() {
+            let paused = if made.bottoms.binary_search(&(k + 1)).is_ok() {
                 made.dwell
             } else {
                 0.0
@@ -704,16 +610,6 @@ impl Scene {
             op_name,
             segment,
         })
-    }
-}
-
-/// How long `run` stands still at the bottom of each hole, in seconds: a
-/// drilling's pause, as its program pauses there
-/// ([`camcraft_session::checks::chips::paused`] counts them all).
-fn dwell(run: &OperationResult) -> f64 {
-    match &run.detail {
-        StrategyDetail::Drill(r) => r.dwell.filter(|&s| s > 0.0).unwrap_or(0.0),
-        _ => 0.0,
     }
 }
 

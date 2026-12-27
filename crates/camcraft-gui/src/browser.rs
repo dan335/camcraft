@@ -1765,7 +1765,7 @@ fn playhead_in(d: &Document, name: &str) -> Option<usize> {
         && d.shown_setup() == Some(name)
         && d.setups
             .get(name)
-            .is_some_and(|s| crate::playback::playing_back(s, true));
+            .is_some_and(|s| crate::document::playing_back(s, true));
     simulated.then(|| d.playhead_operation(name)).flatten()
 }
 

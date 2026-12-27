@@ -7,7 +7,7 @@ use eframe::egui;
 
 use super::tests::{quick_example, ran_zero, start};
 use super::*;
-use crate::playback::{content, out_of_date, paths_fit, playing_back, transport};
+use crate::playback::{content, transport};
 use crate::view::scene::Playhead;
 
 /// The example, its setup `top` (roughing, then finishing) generated.

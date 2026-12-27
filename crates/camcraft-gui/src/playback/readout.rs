@@ -22,10 +22,10 @@ use eframe::egui;
 use camcraft_session::checks::{Finding, Level};
 
 use super::checks_window::finding;
-use crate::document::SetupState;
+use crate::document::{SetupState, playing_back};
 use crate::help::Help;
 use crate::help::topics::app;
-use crate::playback::{finding_segment, playing_back, thousands};
+use crate::playback::{finding_segment, thousands};
 use crate::ui::measure::Measure;
 use crate::ui::theme;
 use crate::ui::widgets;

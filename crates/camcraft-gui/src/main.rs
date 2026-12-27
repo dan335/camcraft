@@ -24,9 +24,11 @@ mod settings;
 mod shared;
 mod tools;
 
-// A job as the app holds it, its edits to undo, and the work done off the UI
+// A job as the app holds it, what the view is given of its runs, its edits to
+// undo, and the work done off the UI
 // thread.
 mod document;
+mod from_run;
 mod undo;
 mod worker;
 

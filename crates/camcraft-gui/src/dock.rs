@@ -31,12 +31,12 @@
 use eframe::egui;
 
 use crate::analyze;
-use crate::document::{Document, Halt, SetupState, Showing, Status};
+use crate::document::{Document, Halt, SetupState, Showing, Status, out_of_date, playing_back};
 use crate::help::Help;
 use crate::help::topics::app;
 use crate::playback::program::{self, Program};
 use crate::playback::transport::{self, Along, RunOn};
-use crate::playback::{self, GoneTo, playing_back};
+use crate::playback::{self, GoneTo};
 use crate::progress;
 use crate::ui::measure::Measure;
 use crate::ui::theme;
@@ -398,7 +398,7 @@ fn alone(ui: &mut egui::Ui, what: &str) {
 fn state_said(ui: &mut egui::Ui, doc: &Document, name: &str) -> bool {
     let status = doc.status(name);
     let state = doc.setups.get(name);
-    let unfit = state.is_some_and(playback::out_of_date);
+    let unfit = state.is_some_and(out_of_date);
     // Why it cannot be generated now, said beside the Generate it greys.
     let why_not = doc.cannot_generate(name, None);
     let (text, hover): (String, Option<String>) = match status {
