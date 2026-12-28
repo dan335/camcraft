@@ -154,7 +154,9 @@ fn each_triangle(
 }
 
 /// How many moves a tool makes over each part.
-const MOVES: usize = 4000;
+const MOVES: usize = 400;
+/// How many in [`everything_is_as_it_was_exhaustively`], run by hand.
+const MANY: usize = 4000;
 /// How many it makes in the runs made every day, over the dish alone.
 const FEW: usize = 60;
 
@@ -640,7 +642,7 @@ fn drops_in_turn_say_what_they_said() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn drops_in_turn_say_what_they_said_everywhere() {
-    drops_in_turn_say_what_they_said_over(step_and_parts(), 12);
+    drops_in_turn_say_what_they_said_over(step_and_parts(), 3);
 }
 
 /// A move along a part's walls, off them by the tool's radius and a few last
@@ -725,7 +727,7 @@ fn a_move_along_a_wall_says_what_it_said() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_move_along_a_wall_says_what_it_said_everywhere() {
-    a_move_along_a_wall_says_what_it_said_over(step_and_parts(), 24);
+    a_move_along_a_wall_says_what_it_said_over(step_and_parts(), 4);
 }
 
 /// Whether a drop onto a triangle finds anything turns on rounding only within
@@ -812,7 +814,7 @@ fn the_margin_holds() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn the_margin_holds_everywhere() {
-    the_margin_holds_over(step_and_parts(), 4);
+    the_margin_holds_over(step_and_parts(), 2);
 }
 
 /// Nothing is told of drops over a triangle too steep, or of a needle: the
@@ -831,4 +833,21 @@ fn a_triangle_too_steep_tells_nothing() {
     assert!(!over(1e-2) && !over(1e-7), "a wall that leans is not");
     // An upright one holds the ball by its edges, and is.
     assert!(over(0.0));
+}
+
+/// Each of the above over every part, at many times the places the full run
+/// asks: run by hand when how a drop or a move is told changes
+/// (CONTRIBUTING.md).
+#[test]
+#[ignore = "deep: the full run asks fewer places (scripts/by-hand.txt)"]
+fn everything_is_as_it_was_exhaustively() {
+    a_move_says_what_it_said_over(parts(), MANY);
+    no_place_is_told_wrong_over(parts(), MANY);
+    the_lines_bound_the_drops_over(parts(), MANY);
+    a_box_bounds_the_drop_over(parts(), MANY);
+    a_drop_says_what_it_said_over(parts(), MANY);
+    a_ball_over_a_triangle_drops_as_it_did_over(parts(), MANY);
+    drops_in_turn_say_what_they_said_over(step_and_parts(), 12);
+    a_move_along_a_wall_says_what_it_said_over(step_and_parts(), 24);
+    the_margin_holds_over(step_and_parts(), 4);
 }

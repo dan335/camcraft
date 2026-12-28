@@ -21,6 +21,11 @@ camcraft-session runs::store::tests::edits_hold_on_clamped
 camcraft-session runs::store::tests::edits_hold_on_v_bit_avoid
 camcraft-session runs::store::tests::edits_hold_on_two_layouts
 camcraft-session runs::store::tests::edits_hold_on_four_places
+# A drop and a move held to what they were and to a part's points, at ten
+# times the places the full run asks: run when how either is told changes
+# (CONTRIBUTING.md).
+camcraft-toolpath cutter::keep_out::exact::same::everything_is_as_it_was_exhaustively
+camcraft-toolpath cutter::dropcutter::tests::a_drop_is_held_as_a_parts_points_say_exhaustively
 camcraft-engine arrange::tests::copies_benchmark
 camcraft-engine run::tests_carry::carried_band_drawn
 camcraft-strategy adaptive::tests::the_engagement_along_a_step_against_where_it_ends

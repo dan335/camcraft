@@ -598,6 +598,14 @@ fn a_drop_is_held_as_a_parts_points_say() {
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_drop_is_held_as_a_parts_points_say_everywhere() {
+    held_as_its_points_say(50);
+}
+
+/// The same at ten times the places: run by hand when how a drop is told
+/// changes (CONTRIBUTING.md).
+#[test]
+#[ignore = "deep: the full run asks fewer places (scripts/by-hand.txt)"]
+fn a_drop_is_held_as_a_parts_points_say_exhaustively() {
     held_as_its_points_say(160);
 }
 
