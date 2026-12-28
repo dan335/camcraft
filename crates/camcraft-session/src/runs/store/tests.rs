@@ -595,8 +595,9 @@ pub(super) fn edits_hold_of(file: &str, job: &Job, models: &Models<'_>) {
 
     // Each machine's spindle nose made wide.
     let (changed, kept) = edited("a wide nose", &|job| {
-        for machine in job.machines.values_mut() {
-            machine.nose = vec![HolderSegment::cylinder(40.0, 30.0)];
+        // Each its own: of two alike, the second is handed what the first made.
+        for (machine, wide) in job.machines.values_mut().zip([40.0, 42.0, 44.0]) {
+            machine.nose = vec![HolderSegment::cylinder(wide, 30.0)];
         }
     });
     for (i, m, made) in made(&kept) {
@@ -839,7 +840,7 @@ fn read_alone_timed() {
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_the_rail_jig() {
     edits_hold(HELD[0]);
 }
@@ -857,19 +858,19 @@ fn edits_hold_on_ops_3d() {
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_passes() {
     edits_hold(HELD[3]);
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_the_dish() {
     edits_hold(HELD[4]);
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_the_grain() {
     edits_hold(HELD[5]);
 }
@@ -881,31 +882,31 @@ fn edits_hold_on_slotted() {
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_two_sides() {
     edits_hold(HELD[7]);
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_clamped() {
     edits_hold(HELD[8]);
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_v_bit_avoid() {
     edits_hold(HELD[9]);
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_two_layouts() {
     edits_hold(HELD[10]);
 }
 
 #[test]
-#[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
+#[ignore = "deep: a small job stands in for it (scripts/by-hand.txt)"]
 fn edits_hold_on_four_places() {
     edits_hold(HELD[11]);
 }

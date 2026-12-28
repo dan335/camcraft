@@ -12,6 +12,15 @@ camcraft-engine arrange::tests::benchmark
 # (runs/stage.rs) or the store changes (CONTRIBUTING.md).
 camcraft-session runs::store::tests::edits_hold_on_ops_3d
 camcraft-session runs::store::tests::edits_hold_on_slotted
+camcraft-session runs::store::tests::edits_hold_on_the_rail_jig
+camcraft-session runs::store::tests::edits_hold_on_passes
+camcraft-session runs::store::tests::edits_hold_on_the_dish
+camcraft-session runs::store::tests::edits_hold_on_the_grain
+camcraft-session runs::store::tests::edits_hold_on_two_sides
+camcraft-session runs::store::tests::edits_hold_on_clamped
+camcraft-session runs::store::tests::edits_hold_on_v_bit_avoid
+camcraft-session runs::store::tests::edits_hold_on_two_layouts
+camcraft-session runs::store::tests::edits_hold_on_four_places
 camcraft-engine arrange::tests::copies_benchmark
 camcraft-engine run::tests_carry::carried_band_drawn
 camcraft-strategy adaptive::tests::the_engagement_along_a_step_against_where_it_ends

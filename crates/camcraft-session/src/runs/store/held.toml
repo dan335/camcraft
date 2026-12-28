@@ -1,0 +1,121 @@
+# The nook (crates/camcraft-geom/src/parts.rs) held by two clamps of
+# different shapes and heights: cleared round them and cut round, its notch
+# drilled beside and its pocket's floor gone over with a V-bit that keeps
+# clear of the island.
+version = 7
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+rpm = 18000
+flutes = 2
+flute_length = 22.0
+stickout = 30.0
+
+[tools.vee-90]
+kind = "cone"
+diameter = 6.0
+angle = 90.0
+rpm = 18000
+flutes = 2
+flute_length = 3.0
+stickout = 20.0
+
+[tools.drill-4]
+kind = "drill"
+diameter = 4.0
+angle = 118.0
+rpm = 3000
+flute_length = 20.0
+stickout = 30.0
+
+[machines.router]
+post = "masso"
+
+[[model]]
+name = "nook"
+path = "nook.stl"
+units = "mm"
+
+[[layout]]
+name = "block"
+
+[[layout.part]]
+model = "nook"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [7.0, 7.0, 1.0]
+below = 1.0
+material = { kind = "hardwood", grain = "x" }
+
+[[setup]]
+name = "top"
+held_from_below = true
+
+[[setup.place]]
+layout = "block"
+
+[[setup.fixture]]
+name = "strap"
+shape = "box"
+size = [9.0, 12.0]
+x = { from = "min", offset = -20.0 }
+y = { from = "min", offset = -3.0 }
+top = { ref = "stock-top", offset = 6.0 }
+clearance = 2.0
+
+[[setup.fixture]]
+name = "screw"
+shape = "cylinder"
+diameter = 5.0
+x = { from = "max", offset = -4.0 }
+y = { from = "max", offset = -4.0 }
+top = { ref = "stock-top", offset = 2.0 }
+clearance = 1.5
+
+[[setup.operation]]
+name = "clear"
+strategy = "pocket-clearing"
+tool = "flat-6"
+passes = { stepover = 2.5, stepdown = 5.0, feed = 1500.0, stock_to_leave = { radial = 0.4, axial = 0.0 } }
+heights = { bottom = { ref = "model-bottom", offset = 7.0 } }
+
+[[setup.operation]]
+name = "round"
+strategy = "profile"
+tool = "flat-6"
+passes = { stepdown = 4.0, feed = 1400.0 }
+heights = { bottom = { ref = "model-bottom", offset = 3.0 } }
+
+[[setup.operation]]
+name = "floor"
+strategy = "parallel"
+tool = "vee-90"
+angle = 35.0
+selection = { faces = [{ model = "nook", index = 0, at = [10.0, 15.0, 5.0] }] }
+boundary = { kind = "selection", containment = "center" }
+passes = { stepover = 2.0, feed = 1400.0 }
+
+[[setup.operation.surfaces.group]]
+action = "avoid"
+radial = 0.8
+axial = 0.5
+faces = [{ model = "nook", index = 0, at = [20.2, 18.1, 9.0] }]
+
+[[setup.operation]]
+name = "drill"
+strategy = "drill"
+tool = "drill-4"
+selection = { edges = [{ model = "nook", index = 0, at = [41.7, 27.0, 11.0] }] }
+passes = { feed = 300.0 }
+
+[[output]]
+name = "held"
+machine = "router"
+
+[[output.setup]]
+name = "top"
+wcs = 54

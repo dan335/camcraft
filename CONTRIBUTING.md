@@ -37,6 +37,21 @@ every ignored test but those named in `scripts/by-hand.txt`, measurements and
 pictures that no gate has ever run: so a test you mark `#[ignore]` is run by
 the full run unless you name it there
 ([decision 0068](docs/decisions/0068-an-everyday-run-and-a-full-run.md)).
+
+**A test of a whole job runs on a small part.** The parts are in
+`crates/camcraft-geom/src/parts.rs`, each with a few features off centre and
+of unequal sizes, and the jobs beside
+`crates/camcraft-session/src/runs/store/tests_parts.rs`. Keep each operation
+to the feature it is about: one that clears all round the part takes longer
+than all the others. A run held to another is simulated coarsely
+(`Control::simulate_coarsely`); one asked how well it cuts is not. Eleven
+large jobs these stand in for are run before a release, and when what a run
+is kept by (`runs/stage.rs`) or its store changes:
+
+```sh
+cargo test -p camcraft-session --lib -- --ignored edits_hold_on
+```
+
 To run one module's tests with its slow
 ones, `cargo test -p <crate> --lib <module> -- --include-ignored`.
 

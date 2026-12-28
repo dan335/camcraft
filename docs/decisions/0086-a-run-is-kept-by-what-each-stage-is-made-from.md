@@ -165,6 +165,12 @@ or a tool held otherwise, the run is made as before, every operation kept.
   each operation and the checks (`document::tests_regen`); each test fails
   without its fix.
 - No golden program moves, and no posted program's fingerprint.
+- (Amended 2026-12-27: the full run holds this on the sheet and on small jobs
+  made for it (`store::tests_parts`), on parts of camcraft-geom's `parts`.
+  With 25 faults planted in the keys one at a time, two of the small jobs
+  caught fifteen; the ten they missed no held job caught either, and the
+  tests of the keys alone (`runs::stage`) catch all 25. The other eleven held
+  jobs are run by hand: see CONTRIBUTING.md.)
 - The store, on every held job (`store::tests::edits_hold_on_*`): each edit
   below, run keeping what a store kept of the job before it, makes the runs
   a fresh run makes, paths, the material left, what was verified and the
