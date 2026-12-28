@@ -52,6 +52,15 @@ is kept by (`runs/stage.rs`) or its store changes:
 cargo test -p camcraft-session --lib -- --ignored edits_hold_on
 ```
 
+A drop of the cutter onto a part and a move along it are held at random places
+to an exact answer. When how either is worked out changes
+(camcraft-toolpath's `cutter/dropcutter` and `cutter/keep_out`), hold them at
+ten times as many:
+
+```sh
+cargo test -p camcraft-toolpath --lib -- --ignored exhaustively
+```
+
 To run one module's tests with its slow
 ones, `cargo test -p <crate> --lib <module> -- --include-ignored`.
 
