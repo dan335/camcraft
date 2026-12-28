@@ -122,7 +122,19 @@ pub(crate) fn run_small() -> Ran {
 /// Setup 0 of `job` run with `models`, what each operation's tool meets read
 /// as it is cut.
 pub(crate) fn run_reading_chips(job: &Job, models: &Models<'_>) -> Ran {
+    reading_chips(job, models, &Control::new(job.setups[0].operations.len()))
+}
+
+/// As [`run_reading_chips`], its material on a grid three times as coarse
+/// ([`Control::simulate_less_finely`]).
+pub(crate) fn run_reading_chips_less_finely(job: &Job, models: &Models<'_>) -> Ran {
     let control = Control::new(job.setups[0].operations.len());
+    control.simulate_less_finely();
+    reading_chips(job, models, &control)
+}
+
+/// `job`'s first setup run under `control`, its chips read.
+fn reading_chips(job: &Job, models: &Models<'_>, control: &Control) -> Ran {
     control.read_chips();
     let threads = Threads::all().unwrap();
     run_setup_watched(
@@ -132,7 +144,7 @@ pub(crate) fn run_reading_chips(job: &Job, models: &Models<'_>) -> Ran {
         models,
         &[],
         LaidOut::Nothing,
-        &control,
+        control,
         &threads,
         &mut |_| {},
     )

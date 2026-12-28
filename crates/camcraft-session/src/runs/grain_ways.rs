@@ -19,7 +19,7 @@ use camcraft_toolpath::path::grain::ways::Ways;
 use camcraft_toolpath::path::toolpath::Toolpath;
 
 use crate::checks::chips::{Stock, Worked, findings, grain_of};
-use crate::test_support::{cut_on, repo, run_reading_chips};
+use crate::test_support::{cut_on, repo, run_reading_chips, run_reading_chips_less_finely};
 
 /// The router's motion of `docs/jobs.md`, as its example gives it.
 const MOTION: &str = "top_speed = [15240.0, 15240.0, 7620.0]
@@ -51,6 +51,10 @@ const BOTH_WAYS: [(&str, &str); 8] = [
     ("ramp", "strategy = \"ramp\"\ndirection = \"both-ways\""),
 ];
 
+/// How a job is run: on its own grid, or on one three times as coarse, on
+/// which a run costs a fraction and the grain is read the same way.
+type Run = fn(&Job, &crate::Models<'_>) -> crate::Ran;
+
 /// What one run of a finish came to.
 struct Finished {
     /// The finish's path as linked.
@@ -74,12 +78,13 @@ struct Finished {
 
 /// `file`'s first setup run with its last operation finishing as `finish`
 /// says, *Use grain direction* `on` and the feed against the grain at
-/// `feed` percent of the cutting feed, on a router moving as [`MOTION`].
-fn finished(file: &Path, finish: &str, on: bool, feed: f64) -> Finished {
+/// `feed` percent of the cutting feed, on a router moving as [`MOTION`]: as
+/// `run` runs it.
+fn finished(file: &Path, finish: &str, on: bool, feed: f64, run: Run) -> Finished {
     let job = job(file, finish, on, feed);
     let loaded = crate::load_models(&job, &crate::files::fs::job_dir(file), &[0]).unwrap();
     let models = crate::models_of(&loaded);
-    let ran = run_reading_chips(&job, &models);
+    let ran = run(&job, &models);
     let k = job.setups[0].operations.len() - 1;
     let op = &ran.result.operations[k];
     let setup = &job.setups[0];
@@ -174,8 +179,8 @@ fn a_finish_cut_both_ways_climbs_against_the_grain() {
     let file = dish();
     let mut failed = String::new();
     for (name, finish) in BOTH_WAYS {
-        let off = finished(&file, finish, false, 100.0);
-        let on = finished(&file, finish, true, 100.0);
+        let off = finished(&file, finish, false, 100.0, run_reading_chips_less_finely);
+        let on = finished(&file, finish, true, 100.0, run_reading_chips_less_finely);
         let ways = on.ways.unwrap();
         let cut = |f: &Finished| f.kinds.get("Cut").copied().unwrap_or_default();
         let links = |f: &Finished| f.figures.conventional - cut(f);
@@ -201,13 +206,13 @@ fn a_finish_cut_both_ways_climbs_against_the_grain() {
 fn with_the_switch_off_nothing_is_turned() {
     let file = dish();
     for (name, finish) in BOTH_WAYS.into_iter().take(2) {
-        let off = finished(&file, finish, false, 100.0);
+        let off = finished(&file, finish, false, 100.0, run_reading_chips_less_finely);
         assert!(off.ways.is_none(), "{name}");
         let mut job = job(&file, finish, true, 100.0);
         job.layouts[0].stocks[0].material.as_mut().unwrap().grain = None;
         let loaded = crate::load_models(&job, &crate::files::fs::job_dir(&file), &[0]).unwrap();
         let models = crate::models_of(&loaded);
-        let ran = run_reading_chips(&job, &models);
+        let ran = run_reading_chips_less_finely(&job, &models);
         let op = ran.result.operations.last().unwrap();
         assert!(op.grain_ways.is_none(), "{name}");
         assert_eq!(op.path.moves(), off.path.moves(), "{name}");
@@ -242,8 +247,8 @@ fn measure() {
             only.as_ref()
                 .is_none_or(|o| o.split(',').any(|n| n == *name))
         }) {
-            let off = finished(file, finish, false, 100.0);
-            let on = finished(file, finish, true, 100.0);
+            let off = finished(file, finish, false, 100.0, run_reading_chips);
+            let on = finished(file, finish, true, 100.0, run_reading_chips);
             let w = on.ways.unwrap_or_default();
             let longer = on.seconds - off.seconds;
             println!(
