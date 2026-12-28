@@ -78,7 +78,12 @@ fn programs(
         .map_err(|e| e.to_string())?;
     let control = Control::new(job.setups[0].operations.len());
     control.read_chips();
-    control.simulate_coarsely();
+    // On a large stock's grid the pocket clearing's retraction moves nothing.
+    if job.setups[0].operations[0].strategy.name() == "pocket-clearing" {
+        control.simulate_less_finely();
+    } else {
+        control.simulate_coarsely();
+    }
     let stages = cuts.map(Cuts::next);
     let world = match &stages {
         Some(s) => World::new(Arc::clone(&s.keep), s.world, job, &prepared, &bodies),
