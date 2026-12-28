@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use camcraft_geom::contour::{Contour, Region};
 use camcraft_geom::turn::Turn;
 use camcraft_toolpath::control::{Control, Watch};
+use camcraft_toolpath::threads::Threads;
 use glam::{DVec2, dvec2, dvec3};
 
 use super::grid::{GAP_PER_CELL, Grid};
@@ -419,7 +420,10 @@ fn stopping_returns_promptly() {
         watching.stop();
         Instant::now()
     });
-    let result = pack(&sheet, &shapes, &parts, &control.watch(0));
+    // On threads of its own: on those every test shares, it would return only
+    // once other tests' work, taken up while it waited, was done.
+    let threads = Threads::new(4).unwrap();
+    let result = threads.install(|| pack(&sheet, &shapes, &parts, &control.watch(0)));
     let returned = Instant::now();
     let stopped = stopper.join().unwrap();
     assert_eq!(
