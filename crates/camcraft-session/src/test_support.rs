@@ -105,14 +105,15 @@ pub(crate) fn small_job() -> Job {
 }
 
 /// [`small_job`], run, what its tool meets read as it is cut
-/// ([`Control::read_chips`]): once, by whichever test asks first, and each
+/// ([`Control::read_chips`]), its material on a grid three times as coarse as
+/// the job's, on which a run costs a fraction: once, by whichever test asks first, and each
 /// given its own copy, as the run is the same whoever asks.
 pub(crate) fn run_small() -> Ran {
     static RAN: LazyLock<Ran> = LazyLock::new(|| {
         let job = small_job();
         let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
         let models: Models<'_> = [("hinge", &model)].into_iter().collect();
-        let ran = run_reading_chips(&job, &models);
+        let ran = run_reading_chips_less_finely(&job, &models);
         gouges_agree(&ran);
         ran
     });

@@ -125,7 +125,7 @@ fn run_from(
 }
 
 /// Setup `index` of `job` laid out as `prepared`, starting from `from`,
-/// planned as `plans` say.
+/// planned as `plans` say, on a grid three times as coarse as its own.
 fn run_laid_out(
     job: &Job,
     index: usize,
@@ -134,14 +134,36 @@ fn run_laid_out(
     plans: &[Plan],
     threads: &Threads,
 ) -> Result<SetupResult, RunError> {
-    let operations = job.setups[index].operations.len();
+    let control = Control::new(job.setups[index].operations.len());
+    control.simulate_less_finely();
+    run_controlled(
+        job,
+        index,
+        (prepared, from),
+        bodies,
+        plans,
+        threads,
+        &control,
+    )
+}
+
+/// As [`run_laid_out`], as `control` asks.
+fn run_controlled(
+    job: &Job,
+    index: usize,
+    (prepared, from): (&Prepared, &[Left]),
+    bodies: &Bodies<'_>,
+    plans: &[Plan],
+    threads: &Threads,
+    control: &Control,
+) -> Result<SetupResult, RunError> {
     run_prepared_from(
         &World::alone(job, prepared, bodies),
         index,
         None,
         from,
         plans,
-        &Control::new(operations),
+        control,
         threads,
         &mut |_| {},
     )
@@ -411,7 +433,20 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     fine.tool = Some("fine".into());
     fine.enabled = false;
     job.setups[1].operations.push(fine);
-    let own = run_from(&job, 1, &[top.left().unwrap()], &Threads::all().unwrap()).unwrap();
+    let body = plate();
+    let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
+    let from = [top.left().unwrap()];
+    let prepared = prepare_from(&job, 1, &bodies, &from).unwrap();
+    let own = run_controlled(
+        &job,
+        1,
+        (&prepared, &from),
+        &bodies,
+        &[],
+        &Threads::all().unwrap(),
+        &Control::new(job.setups[1].operations.len()),
+    )
+    .unwrap();
     let start = own.keyframes[0].unpack().unwrap();
     assert_eq!(start.top().pitch(), FINEST_PITCH);
     assert!((e.pitch() / FINEST_PITCH).fract() > 1e-6);

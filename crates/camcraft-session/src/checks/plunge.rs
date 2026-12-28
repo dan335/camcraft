@@ -141,7 +141,7 @@ fn straight_down(made: &OperationResult) -> Vec<(usize, DVec3, f64)> {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use crate::test_support::{run_reading_chips, run_small, small_job};
+    use crate::test_support::{run_reading_chips_less_finely, run_small, small_job};
     use crate::{Models, load_job_model};
     use camcraft_job::{Job, Operation, StrategySpec};
     use camcraft_toolpath::load::plunges::{Plunged, Plunges};
@@ -269,7 +269,7 @@ mod tests {
         let models: Models<'_> = [(job.models[0].name.as_str(), &model)]
             .into_iter()
             .collect();
-        let ran = run_reading_chips(&job, &models);
+        let ran = run_reading_chips_less_finely(&job, &models);
         let made = &ran.result.operations[0];
         let read = made.plunges.as_deref().unwrap();
         assert!(read.straight_down > 0, "{read:?}");

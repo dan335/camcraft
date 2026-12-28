@@ -240,6 +240,21 @@ pub(crate) fn run_setup_coarsely(
     run_setup_controlled(job, index, bodies, &Threads::all()?, &control)
 }
 
+/// As [`run_setup`], on a grid three times as coarse
+/// ([`Control::simulate_less_finely`]): for a test that holds one run to
+/// another, or asks whether the tool met something and not how much.
+#[cfg(test)]
+pub(crate) fn run_setup_less_finely(
+    job: &Job,
+    index: usize,
+    bodies: &Bodies<'_>,
+) -> Result<SetupResult, RunError> {
+    let operations = job.setups.get(index).map_or(0, |s| s.operations.len());
+    let control = Control::new(operations);
+    control.simulate_less_finely();
+    run_setup_controlled(job, index, bodies, &Threads::all()?, &control)
+}
+
 /// As [`run_setup`], what the tool meets along each operation's path read
 /// as it is cut ([`Control::read_chips`]).
 #[cfg(test)]

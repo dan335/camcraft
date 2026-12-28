@@ -2436,7 +2436,7 @@ mod tests {
         let model = crate::load_job_model(std::path::Path::new("."), &job.models[0], job.tolerance)
             .unwrap();
         let models: crate::Models<'_> = [("hinge", &model)].into_iter().collect();
-        let ran = crate::test_support::run_reading_chips(&job, &models);
+        let ran = crate::test_support::run_reading_chips_less_finely(&job, &models);
         assert!(ran.checks.passed(), "{:?}", ran.checks.failure_lines());
         let kept = ran
             .checks

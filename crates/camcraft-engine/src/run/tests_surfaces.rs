@@ -562,7 +562,7 @@ fn a_spiral_turns_its_pieces_round_only_where_it_cuts_both_ways() {
     if let StrategySpec::Spiral { direction, .. } = &mut job.setups[0].operations[0].strategy {
         *direction = camcraft_job::CutDirection::Climb;
     }
-    let climbing = run_setup(&job, 0, &bodies).unwrap();
+    let climbing = run_setup_coarsely(&job, 0, &bodies).unwrap();
     let (ccw, cw) = turns_across_the_first_ridge(&climbing);
     assert!(
         ccw.min(cw) == 0 && ccw.max(cw) > 10,

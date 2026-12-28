@@ -1449,8 +1449,8 @@ fn rough_slope(p: &AdaptiveParams) -> (Toolpath, AdaptiveReport) {
     p.top = 10.0;
     p.bottom = -10.0;
     p.stepdown = 6.0;
-    let area = rect(-30.0, -30.0, 30.0, 30.0);
-    let stocks = [(dvec2(-20.0, -20.0), dvec2(20.0, 20.0), 10.0)];
+    let area = rect(-30.0, -16.0, 30.0, 16.0);
+    let stocks = [(dvec2(-20.0, -6.0), dvec2(20.0, 6.0), 10.0)];
     let cut = adaptive_rough(&mut reach, &area, &stocks, tool.base(), &p).unwrap();
     fed(cut, None)
 }
