@@ -49,6 +49,46 @@ fn example() -> Document {
     Document::opened(1, Some(path), job)
 }
 
+/// `mesh` as a model read from a file of millimetres.
+fn model_of(mesh: camcraft_geom::mesh::TriMesh) -> (Arc<Model>, Arc<MeshBvh>) {
+    let body = camcraft_geom::topology::Body::derived(mesh);
+    let bvh = Arc::new(MeshBvh::new(body.mesh()));
+    let model = Arc::new(Model {
+        bounds: body.mesh().bounds().unwrap(),
+        file: Arc::new(body.clone()),
+        own: None,
+        measured: Default::default(),
+        body,
+        path: "p.stl".into(),
+        content: None,
+        units: "mm".into(),
+        notes: Vec::new(),
+        warnings: Vec::new(),
+        bodies: Vec::new(),
+    });
+    (model, bvh)
+}
+
+/// `job` opened, its one model `mesh` rather than what its file holds.
+pub(crate) fn opened_on(job: Job, mesh: camcraft_geom::mesh::TriMesh) -> Document {
+    job.validate().unwrap();
+    let mut doc = Document::opened(1, None, job);
+    let [load] = doc.wanted_loads().try_into().unwrap();
+    doc.loading(&load.what, load.key.clone());
+    doc.loaded(&load.what, &load.key, Ok(model_of(mesh)));
+    assert!(doc.wanted_loads().is_empty());
+    doc
+}
+
+/// A small plate cut from both sides (`two_sides.toml`), as `edit` leaves it,
+/// opened, its model loaded: the top faced, cleared round and its walls cut,
+/// and the bottom, which starts from what that left, cut out.
+pub(crate) fn two_sides(edit: impl FnOnce(&mut Job)) -> Document {
+    let mut job = camcraft_session::parse_job(include_str!("two_sides.toml"), "two-sides").unwrap();
+    edit(&mut job);
+    opened_on(job, camcraft_geom::parts::plate::mesh())
+}
+
 /// A new job whose setup machines a plate with a hole, the one part of its
 /// layout, loaded as if from disk.
 pub(crate) fn with_plate() -> (Document, String) {
@@ -65,23 +105,9 @@ pub(crate) fn with_plate() -> (Document, String) {
         scale: 1.0,
         origin: None,
     };
-    let body = camcraft_geom::topology::Body::derived(camcraft_geom::synthetic::plate_with_hole(
+    let (model, bvh) = model_of(camcraft_geom::synthetic::plate_with_hole(
         20.0, 5.0, 4.0, 32,
     ));
-    let bvh = Arc::new(MeshBvh::new(body.mesh()));
-    let model = Arc::new(Model {
-        bounds: body.mesh().bounds().unwrap(),
-        file: Arc::new(body.clone()),
-        own: None,
-        measured: Default::default(),
-        body,
-        path: "p.stl".into(),
-        content: None,
-        units: "mm".into(),
-        notes: Vec::new(),
-        warnings: Vec::new(),
-        bodies: Vec::new(),
-    });
     let key = ModelKey::of(&doc.dir(), &def, doc.job.tolerance);
     doc.models
         .insert("p".into(), ModelSlot::Ready(key, model, bvh));

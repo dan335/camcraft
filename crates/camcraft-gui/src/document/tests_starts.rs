@@ -6,8 +6,6 @@
 //!
 //! [decision 0079]: ../../../../docs/decisions/0079-material-beneath-the-top.md
 
-use std::path::Path;
-
 use super::*;
 use camcraft_engine::run::Plan;
 use camcraft_job::orientation::Orientation;
@@ -52,7 +50,18 @@ pub(super) fn two_sided_plate() -> (Document, String, String) {
 /// Setup `name` of `doc` generated as the app generates it: the run started
 /// as [`Document::start_run`] starts it, for the machine it is shown for,
 /// its request done by the worker's own hand, and the reply taken in.
-pub(super) fn generate(doc: &mut Document, name: &str) {
+pub(crate) fn generate(doc: &mut Document, name: &str) {
+    generate_on(doc, name, true);
+}
+
+/// As [`generate`], on the grid the job asks for: for a test that measures
+/// the cut.
+pub(crate) fn generate_finely(doc: &mut Document, name: &str) {
+    generate_on(doc, name, false);
+}
+
+/// [`generate`], on a coarse grid or on the one the job asks for.
+fn generate_on(doc: &mut Document, name: &str, coarse: bool) {
     let machine = doc.shown_machine_of(name);
     assert_eq!(
         doc.cannot_generate_for(name, machine.as_deref(), None),
@@ -63,6 +72,11 @@ pub(super) fn generate(doc: &mut Document, name: &str) {
     doc.refresh_ready(name);
     let Some((seq, request)) = doc.start_run(name, machine.as_deref()) else {
         panic!("{name} cannot start");
+    };
+    let request = if coarse {
+        crate::test_jobs::coarsely(request)
+    } else {
+        request
     };
     let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
         panic!("no run");
@@ -240,7 +254,7 @@ fn the_bottom_waits_while_the_top_is_generated() {
     doc.generate_after(&bottom, mine().as_deref());
     assert!(doc.waited_runs().is_empty(), "still waiting");
 
-    let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
+    let Reply::Ran(ran) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
         panic!("no run");
     };
     doc.finished(seq, *ran);
@@ -407,7 +421,7 @@ fn removing_or_renaming_the_top_is_followed() {
     assert!(ran(&doc, &bottom).result.started_from.is_empty());
 }
 
-/// The two-sided fixture's bottom setup played back as the app plays it: the
+/// The two-sided plate's bottom setup played back as the app plays it: the
 /// replay made from its run as the app holds it, and the material of the
 /// app's own playback thread, stand at each position, forward and back, as
 /// the run's keyframe there with the moves up to it swept in (what
@@ -423,10 +437,7 @@ fn the_bottom_plays_back_from_what_the_top_left() {
 
     use crate::from_run::live::{Goal, LiveStock};
 
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
-    let job = camcraft_session::read_job(&path).unwrap();
-    let mut doc = Document::opened(1, Some(path), job);
-    crate::document::load_all(&mut doc);
+    let mut doc = super::tests::two_sides(|_| {});
     generate(&mut doc, "top");
     generate(&mut doc, "bottom");
 

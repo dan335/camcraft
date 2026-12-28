@@ -202,7 +202,9 @@ pub use setup_state::{
     out_of_date, paths_fit, playing_back,
 };
 #[cfg(test)]
-pub(crate) use tests::{load_all, with_pins, with_plate};
+pub(crate) use tests::{load_all, opened_on, two_sides, with_pins, with_plate};
+#[cfg(test)]
+pub(crate) use tests_starts::{generate, generate_finely};
 pub use variables::{Asking, UnitRefused, variable_text};
 
 /// A number never handed out before, for telling uploads apart.

@@ -1,0 +1,119 @@
+# The plate (crates/camcraft-geom/src/parts.rs) cut from both sides: faced,
+# cleared round and its walls cut from the top; then turned over, faced, its
+# ledge cleared and its walls cut, and cut out. The bottom starts from what the
+# top left.
+version = 7
+tolerance = 0.05
+
+[tools.flat-6]
+kind = "flat"
+diameter = 6.0
+rpm = 18000
+flute_length = 26.0
+shank_diameter = 6.0
+stickout = 40.0
+
+[machines.router]
+post = "masso"
+
+[[model]]
+name = "plate"
+path = "plate.stl"
+units = "mm"
+
+[[layout]]
+name = "block"
+
+[layout.tabs]
+width = 4.0
+height = 2.0
+spacing = 45.0
+
+[[layout.part]]
+model = "plate"
+
+[[layout.stock]]
+name = "block"
+kind = "around-models"
+margin = [8.0, 8.0, 1.0]
+below = 1.0
+
+[[setup]]
+name = "top"
+held_from_below = true
+
+[[setup.place]]
+layout = "block"
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+direction = "both-ways"
+passes = { stepover = 4.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "rough"
+strategy = "adaptive"
+tool = "flat-6"
+passes = { stepover = 2.0, stepdown = 5.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { bottom = { ref = "model-bottom", offset = 5.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 4.0 }
+
+[[setup.operation]]
+name = "walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 2.0, feed = 1200.0 }
+heights = { bottom = { ref = "model-bottom", offset = 5.0 } }
+boundary = { kind = "silhouette", containment = "outside", margin = 4.0 }
+
+[[setup]]
+name = "bottom"
+held_from_below = true
+starts_from = "top"
+
+[[setup.place]]
+layout = "block"
+orientation = { z = "-z", x = "+x" }
+
+[[setup.operation]]
+name = "face"
+strategy = "face"
+tool = "flat-6"
+direction = "both-ways"
+passes = { stepover = 4.0, feed = 1500.0 }
+
+[[setup.operation]]
+name = "ledge"
+strategy = "pocket-clearing"
+tool = "flat-6"
+passes = { stepover = 2.5, stepdown = 4.0, feed = 1500.0, stock_to_leave = { radial = 0.3, axial = 0.0 } }
+heights = { bottom = { ref = "model-top", offset = -3.0 } }
+boundary = { kind = "silhouette", containment = "inside" }
+
+[[setup.operation]]
+name = "ledge walls"
+strategy = "contour"
+tool = "flat-6"
+passes = { stepdown = 1.0, feed = 1200.0 }
+heights = { bottom = { ref = "model-top", offset = -3.0 } }
+boundary = { kind = "silhouette", containment = "inside" }
+
+[[setup.operation]]
+name = "cut out"
+strategy = "profile"
+tool = "flat-6"
+passes = { stepdown = 3.0, feed = 1200.0 }
+
+[[output]]
+name = "masso"
+machine = "router"
+
+[[output.setup]]
+name = "top"
+wcs = 54
+
+[[output.setup]]
+name = "bottom"
+wcs = 55

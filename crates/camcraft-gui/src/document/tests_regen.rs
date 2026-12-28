@@ -5,24 +5,11 @@
 //!
 //! [decision 0086]: ../../../../docs/decisions/0086-a-run-is-kept-by-what-each-stage-is-made-from.md
 
-use std::path::Path;
-
+use super::tests::two_sides;
 use super::tests_starts::generate;
 use super::*;
 use camcraft_job::{ToolKind, ToolSpec};
 use camcraft_session::Ran;
-
-/// The two-sided brick (`fixtures/jobs/two-sides.camcraft`), as `edit`
-/// leaves it, opened and its models loaded as the app loads them.
-fn two_sides(edit: impl FnOnce(&mut Job)) -> Document {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/jobs/two-sides.camcraft");
-    let mut job = camcraft_session::read_job(&path).unwrap();
-    edit(&mut job);
-    job.validate().unwrap();
-    let mut doc = Document::opened(1, Some(path), job);
-    crate::document::load_all(&mut doc);
-    doc
-}
 
 /// Setup `name`'s last run.
 fn ran(doc: &Document, name: &str) -> Ran {
@@ -55,7 +42,7 @@ fn alike(made: &Ran, fresh: &Ran) {
     assert_eq!(made.checks, fresh.checks, "the checks");
 }
 
-/// The bottom of the brick also clears round it from below, with an
+/// The bottom of the plate also clears round it from below, with an
 /// adaptive clearing that reads what the top left (the top's own roughing
 /// put into the bottom): it clears only where that material still stands.
 fn clears_round_from_below(job: &mut Job) {
@@ -64,7 +51,7 @@ fn clears_round_from_below(job: &mut Job) {
     job.setups[1].operations.insert(1, round);
 }
 
-/// The top cuts nothing round the brick: its roughing and its walls turned
+/// The top cuts nothing round the plate: its roughing and its walls turned
 /// off, so the bottom starts from the block with only its top faced.
 fn the_top_only_faced(job: &mut Job) {
     job.setups[0].operations[1].enabled = false;
@@ -100,7 +87,7 @@ fn a_changed_start_works_out_again_what_reads_it() {
     // What the top left decides the clearing: the test can tell.
     assert!(
         before.result.operations[1].path != fresh.result.operations[1].path,
-        "the clearing round the brick is the same from either start"
+        "the clearing round the plate is the same from either start"
     );
     alike(&made, &fresh);
 }

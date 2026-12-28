@@ -59,7 +59,7 @@ fn keys_before_and_after(
         control: control.clone(),
     };
     let seq = doc.started_for(&name, machine, control, &plans);
-    let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
+    let Reply::Ran(ran) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
         panic!("no run");
     };
     let stamped = match ran.as_ref() {
@@ -188,7 +188,7 @@ fn a_material_changed_asks_for_the_last_run_read_alone() {
         doc.refresh_ready(&setup);
         let (seq, request) = doc.start_run(&setup, machine.as_deref()).unwrap();
         let alone = matches!(&request, Request::Run { again: Some(_), .. });
-        let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
+        let Reply::Ran(ran) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
             panic!("no run")
         };
         doc.finished(seq, *ran);

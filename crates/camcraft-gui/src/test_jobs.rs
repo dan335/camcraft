@@ -4,9 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use camcraft_job::Job;
-use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_on, run_setup_watched};
+#[cfg(feature = "ui-snapshots")]
+use camcraft_session::run_setup_on;
+use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_watched};
 use camcraft_toolpath::control::Control;
 use camcraft_toolpath::threads::Threads;
+
+use crate::worker::Request;
 
 /// Each job run so far, from the folder its models were found from, on one
 /// grid: run
@@ -42,6 +46,17 @@ pub fn run_setup_zero(job: &Job, dir: &Path) -> Ran {
 pub fn run_setup_zero_finely(job: &Job, dir: &Path) -> Ran {
     static RUNS: Runs = Mutex::new(Vec::new());
     run_once(&RUNS, job, dir, false)
+}
+
+/// `request`, a run the app asks its worker for, on a coarse grid
+/// ([`Control::simulate_coarsely`]): for a test of what the app keeps, shows
+/// or marks out of date, which measures no cut. A run held to it asks a coarse
+/// grid too.
+pub fn coarsely(request: Request) -> Request {
+    if let Request::Run { control, .. } = &request {
+        control.simulate_coarsely();
+    }
+    request
 }
 
 /// What `runs` holds of `job` from `dir`, run now where it holds nothing.
@@ -87,6 +102,7 @@ fn run_once(runs: &Runs, job: &Job, dir: &Path, coarsely: bool) -> Ran {
 /// # Panics
 ///
 /// When a model does not load or a setup does not run: a test's job must.
+#[cfg(feature = "ui-snapshots")]
 #[allow(clippy::unwrap_used)]
 pub fn run_setup_after_its_starts(job: &Job, dir: &Path, index: usize) -> Ran {
     let mut setups = job.starts(index).unwrap();

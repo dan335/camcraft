@@ -14,6 +14,7 @@ use super::panel::graphs::nice;
 use super::series::{Axis, Columns, Trace};
 use super::summary::Summary;
 use super::*;
+use crate::document::{generate_finely, opened_on};
 use crate::test_jobs::{run_setup_zero, run_setup_zero_finely};
 use camcraft_ui::measure::Measure;
 use camcraft_view::scene::{Contact, Cut, Made, OpSpan, Playhead, Scene, Segment};
@@ -697,16 +698,19 @@ pub(crate) fn example_with_chips() -> (Job, std::path::PathBuf) {
     (camcraft_session::parse_job(&text, "rail-jig").unwrap(), dir)
 }
 
-/// No stretch a removal rate is taken over, on the example, takes more than
-/// its own moves could: each the bit's width by how deep it cut, along it,
-/// and the bit's own footprint down as far as it falls. And none lasts less
-/// than [`RATE_OVER`] where its operation cuts that long in all.
+/// No stretch a removal rate is taken over, on a small part cut as the
+/// example is, takes more than its own moves could: each the bit's width by
+/// how deep it cut, along it, and the bit's own footprint down as far as it
+/// falls. And none lasts less than [`RATE_OVER`] where its operation cuts that long in all.
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn no_removal_rate_is_more_than_the_cut_allows() {
     use camcraft_view::scene::{RATE_OVER, stretches};
-    let (job, dir) = example_with_chips();
-    let ran = run_setup_zero_finely(&job, &dir);
+    let (job, _) = example_with_chips();
+    let mut doc = opened_on(job, camcraft_geom::parts::nook::mesh());
+    generate_finely(&mut doc, "top");
+    let job = doc.job.clone();
+    let ran = &doc.setups["top"].ran.as_ref().unwrap().ran;
     let scene = crate::from_run::scene_of(
         &job,
         &job.setups[0],

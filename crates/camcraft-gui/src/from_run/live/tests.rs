@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::{generate, two_sides};
 use crate::from_run::scene_of;
 use crate::test_jobs::{run_setup_zero, run_setup_zero_finely};
 use camcraft_job::Job;
@@ -251,18 +252,18 @@ fn a_cut_is_shaded_as_it_is_cut() {
 }
 
 /// Playing back a setup carried from another, what lies beneath its tops is
-/// laid out once: the lego brick's bottom, after its top, played forward in
+/// laid out once: a small plate's bottom, after its top, played forward in
 /// steps, sought back into an operation and to the start, and on to the end,
 /// every image the thread makes, whole or patched, sharing the one laid out
 /// at the first.
 #[test]
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn what_is_beneath_is_laid_out_once_for_a_playback() {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/jobs/two-sides.camcraft");
-    let job = camcraft_session::read_job(&file).unwrap();
-    let dir = camcraft_session::files::fs::job_dir(&file);
-    let ran = crate::test_jobs::run_setup_after_its_starts(&job, &dir, 1);
+    let mut doc = two_sides(|_| {});
+    generate(&mut doc, "top");
+    generate(&mut doc, "bottom");
+    let job = doc.job.clone();
+    let ran = doc.setups["bottom"].ran.as_ref().unwrap().ran.clone();
     let result = &ran.result;
     assert_eq!(result.started_from, ["top"]);
     let setup = &job.setups[1];

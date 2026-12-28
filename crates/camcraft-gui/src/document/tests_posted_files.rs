@@ -165,7 +165,7 @@ fn generate_wanted(doc: &mut Document) {
         for (name, machine) in wanted {
             doc.refresh_ready(&name);
             let (seq, request) = doc.start_run(&name, machine.as_deref()).unwrap();
-            let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
+            let Reply::Ran(ran) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
                 panic!("no run");
             };
             doc.finished(seq, *ran);
@@ -184,7 +184,7 @@ fn rendered(doc: &Document) -> Posting {
         job_dir: doc.dir(),
         models: doc.model_contents(),
     };
-    let Reply::Planned(plan) = execute(request, &mut |_| {}) else {
+    let Reply::Planned(plan) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
         panic!("not rendered");
     };
     plan.unwrap()
@@ -200,7 +200,7 @@ fn write(doc: &mut Document, plan: Posting, replace: bool) -> Result<Vec<PathBuf
         posting: Box::new(plan),
         replace,
     };
-    let Reply::Written(written) = execute(request, &mut |_| {}) else {
+    let Reply::Written(written) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
         panic!("not written");
     };
     written.map_err(|e| e.to_string())?;

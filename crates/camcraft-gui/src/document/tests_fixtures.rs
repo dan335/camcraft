@@ -46,7 +46,7 @@ fn generate(doc: &mut Document, name: &str) {
     let Some((seq, request)) = doc.start_run(name, machine.as_deref()) else {
         panic!("{name} cannot start: {:?}", doc.log);
     };
-    let Reply::Ran(ran) = execute(request, &mut |_| {}) else {
+    let Reply::Ran(ran) = execute(crate::test_jobs::coarsely(request), &mut |_| {}) else {
         panic!("no run");
     };
     doc.finished(seq, *ran);

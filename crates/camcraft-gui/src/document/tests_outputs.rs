@@ -30,6 +30,7 @@ fn generate(doc: &mut Document, dir: &Path, name: &str, machine: Option<&str>) {
     let index = doc.setup_index(name).unwrap();
     let plans = doc.plans_for(index, machine, None);
     let control = Control::new(doc.setup(name).unwrap().operations.len());
+    control.simulate_coarsely();
     let seq = doc.started_for(name, machine, control.clone(), &plans);
     let job = doc.job.clone();
     let loaded = load_models(&job, dir, &[index]).unwrap();
@@ -855,6 +856,7 @@ fn afresh(doc: &Document, dir: &Path, machine: &str) -> Ran {
     let job = doc.job.clone();
     let loaded = load_models(&job, dir, &[0]).unwrap();
     let control = Control::new(job.setups[0].operations.len());
+    control.simulate_coarsely();
     run_setup_watched(
         &job,
         0,
