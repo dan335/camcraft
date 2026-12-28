@@ -124,6 +124,29 @@ fn run_from(
     run_laid_out(job, index, (&prepared, from), &bodies, &[], threads)
 }
 
+/// As [`run_from`], on the grid the job asks for: where how the cut lies on
+/// the material is what is asked.
+fn run_from_finely(
+    job: &Job,
+    index: usize,
+    from: &[Left],
+    threads: &Threads,
+) -> Result<SetupResult, RunError> {
+    let body = plate();
+    let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
+    let prepared = prepare_from(job, index, &bodies, from)?;
+    let control = Control::new(job.setups[index].operations.len());
+    run_controlled(
+        job,
+        index,
+        (&prepared, from),
+        &bodies,
+        &[],
+        threads,
+        &control,
+    )
+}
+
 /// Setup `index` of `job` laid out as `prepared`, starting from `from`,
 /// planned as `plans` say, on a grid three times as coarse as its own.
 fn run_laid_out(
@@ -175,8 +198,8 @@ fn ran() -> &'static (SetupResult, SetupResult) {
     static RAN: LazyLock<(SetupResult, SetupResult)> = LazyLock::new(|| {
         let job = two_sides();
         let threads = Threads::all().unwrap();
-        let top = run_from(&job, 0, &[], &threads).unwrap();
-        let bottom = run_from(&job, 1, &[top.left().unwrap()], &threads).unwrap();
+        let top = run_from_finely(&job, 0, &[], &threads).unwrap();
+        let bottom = run_from_finely(&job, 1, &[top.left().unwrap()], &threads).unwrap();
         (top, bottom)
     });
     &RAN
@@ -433,20 +456,8 @@ fn the_grid_lies_on_the_top_grid_or_its_own() {
     fine.tool = Some("fine".into());
     fine.enabled = false;
     job.setups[1].operations.push(fine);
-    let body = plate();
-    let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
     let from = [top.left().unwrap()];
-    let prepared = prepare_from(&job, 1, &bodies, &from).unwrap();
-    let own = run_controlled(
-        &job,
-        1,
-        (&prepared, &from),
-        &bodies,
-        &[],
-        &Threads::all().unwrap(),
-        &Control::new(job.setups[1].operations.len()),
-    )
-    .unwrap();
+    let own = run_from_finely(&job, 1, &from, &Threads::all().unwrap()).unwrap();
     let start = own.keyframes[0].unpack().unwrap();
     assert_eq!(start.top().pitch(), FINEST_PITCH);
     assert!((e.pitch() / FINEST_PITCH).fract() > 1e-6);
@@ -809,11 +820,11 @@ fn a_carried_band_cuts_only_what_stands(strategy: &str) {
     let job = deeper_band(strategy);
     let threads = Threads::all().unwrap();
     let (top, _) = ran();
-    let carried = run_from(&job, 1, &[top.left().unwrap()], &threads).unwrap();
+    let carried = run_from_finely(&job, 1, &[top.left().unwrap()], &threads).unwrap();
     assert_eq!(carried.started_from, ["top"]);
     let mut off = job.clone();
     off.setups[1].starts_from = None;
-    let fresh = run_from(&off, 1, &[], &threads).unwrap();
+    let fresh = run_from_finely(&off, 1, &[], &threads).unwrap();
     // Deep, anywhere: up to the block's edge and past it.
     let deep = |p: &&DVec3| p.z > 7.5;
     let start = carried.keyframes[0].unpack().unwrap();

@@ -399,7 +399,7 @@ fn no_ring_rolls_over_the_rim(order: &str) {
     let body = wide_bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
     let job: Job = camcraft_job::testing::read(&JOB.replace("inside-out", order));
-    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
+    let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
     let radius = 2.0;
@@ -597,7 +597,7 @@ fn an_egg_bowl_ringed(order: &str) {
     let body = egg_bowl(40.0);
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
     let job = no_group_cut(order);
-    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
+    let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
     let StrategyDetail::Scallop(report) = &op.detail else {
@@ -724,7 +724,7 @@ fn a_round_bowl_and_a_square_pocket_keep_their_rings() {
         .flat_map(|b| ["inside-out", "outside-in"].map(|o| (b, o)))
     {
         let bodies: Bodies<'_> = [("bowl", body)].into_iter().collect();
-        let result = run_setup_less_finely(&no_group_cut(order), 0, &bodies).unwrap();
+        let result = run_setup(&no_group_cut(order), 0, &bodies).unwrap();
         let op = &result.operations[0];
         assert_eq!(result.verify.gouged, 0);
         let StrategyDetail::Scallop(report) = &op.detail else {
@@ -794,7 +794,7 @@ fn pocketed_block() -> Body {
 fn a_block_with_a_pocket_off_centre_is_cut_as_one() {
     let body = pocketed_block();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
-    let result = run_setup_less_finely(&no_group(), 0, &bodies).unwrap();
+    let result = run_setup(&no_group(), 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
     // The passes over the part that do not end where they start: the level
@@ -910,7 +910,7 @@ fn down_a_bulge(order: &str) {
     let body = bulging();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
     let job: Job = camcraft_job::testing::read(&JOB.replace("inside-out", order));
-    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
+    let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -979,7 +979,7 @@ fn outside_in_the_rings_start_where_the_level_rings_end() {
     let body = bowl();
     let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
     let job: Job = camcraft_job::testing::read(&JOB.replace("inside-out", "outside-in"));
-    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
+    let result = run_setup(&job, 0, &bodies).unwrap();
     let op = &result.operations[0];
     assert_eq!(result.verify.gouged, 0);
     assert_eq!(op.sim.rapid_contacts, 0);
@@ -1094,7 +1094,7 @@ fn rings_blend_into_where_the_tool_leaves_a_tilted_bulge() {
         let body = tilted();
         let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
         let job: Job = camcraft_job::testing::read(&JOB.replace("inside-out", order));
-        let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
+        let result = run_setup(&job, 0, &bodies).unwrap();
         let op = &result.operations[0];
         assert_eq!(result.verify.gouged, 0, "{order}");
         assert_eq!(op.sim.rapid_contacts, 0, "{order}");
@@ -1236,7 +1236,7 @@ fn up_an_upright_wall_the_rings_reach_its_top() {
         let body = cup(degrees);
         let bodies: Bodies<'_> = [("bowl", &body)].into_iter().collect();
         let job: Job = camcraft_job::testing::read(JOB);
-        let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
+        let result = run_setup(&job, 0, &bodies).unwrap();
         let op = &result.operations[0];
         assert_eq!(result.verify.gouged, 0, "{degrees}°");
         let mut passes: Vec<Vec<DVec3>> = Vec::new();

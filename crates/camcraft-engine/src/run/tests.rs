@@ -248,7 +248,7 @@ fn a_clearance_under_the_stock_comes_and_goes_over_it() {
             offset: 1.0,
         };
     }
-    let result = run_job_coarsely(&job, &dome()).unwrap();
+    let result = run_job(&job, &dome()).unwrap();
     let stock_top = result.heights.stock_top;
     let model_top = result.heights.model_top;
     assert!(model_top + 1.0 < stock_top, "{model_top} {stock_top}");
@@ -331,7 +331,7 @@ fn a_flipped_setup_machines_the_underside() {
     job.setups[0].places[0].orientation =
         camcraft_job::orientation::Orientation::default().flipped();
     let dome = dome().mapped(|p| p + glam::dvec3(0.0, 0.0, 3.0)).unwrap();
-    let result = run_job_coarsely(&job, &dome).unwrap();
+    let result = run_job(&job, &dome).unwrap();
     assert!((result.heights.model_top - 5.0).abs() < 1e-6);
     assert!((result.heights.model_bottom + 11.0).abs() < 1e-6);
     assert!(
@@ -366,7 +366,7 @@ fn two_blocks_are_one_stock() {
             )),
         },
     ];
-    let result = run_job_less_finely(&job, &dome()).unwrap();
+    let result = run_job(&job, &dome()).unwrap();
     assert_eq!(result.stocks.len(), 2);
     assert_eq!(result.heights.stock_top, 10.0);
     assert_eq!(result.stock_min, dvec2(-10.0, -10.0));
@@ -1761,7 +1761,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
     op.passes.stock_to_leave.radial = 2.0;
     op.boundary.margin = 5.0;
     let bodies: Bodies<'_> = [("dome", &plate)].into_iter().collect();
-    let result = run_setup_coarsely(&job, 0, &bodies).unwrap();
+    let result = run_setup(&job, 0, &bodies).unwrap();
     // The outline's ring a tool's radius and 2 mm outside it; the hole's, a
     // radius inside the hole less 2 mm, nearer its middle.
     let reach = cuts(&result)
@@ -1794,7 +1794,7 @@ fn stock_to_leave_moves_a_2d_cut_and_an_offset_does_not() {
     op.outline = Outline::Selection;
     job.setups[0].operations[0].passes.stock_to_leave.radial = 1.0;
     let bodies: Bodies<'_> = [("dome", &step)].into_iter().collect();
-    let result = run_setup_coarsely(&job, 0, &bodies).unwrap();
+    let result = run_setup(&job, 0, &bodies).unwrap();
     let cuts = cuts(&result);
     for p in &cuts {
         assert!(

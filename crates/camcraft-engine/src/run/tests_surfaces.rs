@@ -357,8 +357,8 @@ fn kept_to_the_first_ridge(strategy: &str) -> (SetupResult, SetupResult) {
     let body = ridges();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let job = on_ridges(strategy, true);
-    let grouped = run_setup_less_finely(&job, 0, &bodies).unwrap();
-    let whole = run_setup_less_finely(&on_ridges(strategy, false), 0, &bodies).unwrap();
+    let grouped = run_setup(&job, 0, &bodies).unwrap();
+    let whole = run_setup(&on_ridges(strategy, false), 0, &bodies).unwrap();
     assert_eq!(into_clearance(&job, &bodies, &grouped), 0.0, "{strategy}");
     assert_eq!(grouped.verify.gouged, 0, "{strategy}");
     let past = |r: &SetupResult| -> Vec<DVec3> {
@@ -816,8 +816,8 @@ fn a_parallel_with_ramp_settings_is_entered_as_one_without() {
     linking.ramp_feed = Some(100.0);
     linking.ramp_stepdown = Some(0.5);
     ramped.validate().unwrap();
-    let with = run_setup_less_finely(&ramped, 0, &bodies).unwrap();
-    let without = run_setup_less_finely(&plain, 0, &bodies).unwrap();
+    let with = run_setup(&ramped, 0, &bodies).unwrap();
+    let without = run_setup(&plain, 0, &bodies).unwrap();
     let op = &with.operations[0];
     assert_eq!(op.links.ramps, 0);
     assert!(op.path.moves().iter().all(|m| m.role != MoveRole::Ramp));
