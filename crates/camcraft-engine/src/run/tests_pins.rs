@@ -115,17 +115,26 @@ fn pinned() -> Job {
 /// Setup `index` of `job` laid out on the plate, starting from `from`, and
 /// run.
 fn run_from(job: &Job, index: usize, from: &[Left]) -> SetupResult {
+    run_from_on(job, index, from, false)
+}
+
+/// [`run_from`], on the grid the job asks for or, for a test of the paths
+/// alone, on a coarse one.
+fn run_from_on(job: &Job, index: usize, from: &[Left], coarse: bool) -> SetupResult {
     let body = plate();
     let bodies: Bodies<'_> = [("plate", &body)].into_iter().collect();
     let prepared = prepare_from(job, index, &bodies, from).unwrap();
-    let operations = job.setups[index].operations.len();
+    let control = Control::new(job.setups[index].operations.len());
+    if coarse {
+        control.simulate_coarsely();
+    }
     run_prepared_from(
         &World::alone(job, &prepared, &bodies),
         index,
         None,
         from,
         &[],
-        &Control::new(operations),
+        &control,
         &Threads::all().unwrap(),
         &mut |_| {},
     )
@@ -402,7 +411,7 @@ fn with_no_room_the_pin_holes_cut_nothing() {
     {
         margin[0] = 8.0;
     }
-    let top = run_from(&job, 0, &[]);
+    let top = run_from_on(&job, 0, &[], true);
     assert!(top.operations[0].path.is_empty());
     assert!(!top.operations[1].path.is_empty());
 }

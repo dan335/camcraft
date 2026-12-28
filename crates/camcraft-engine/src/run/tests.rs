@@ -51,6 +51,17 @@ fn run_job(job: &Job, mesh: &camcraft_geom::mesh::TriMesh) -> Result<SetupResult
     run_setup(job, 0, &bodies)
 }
 
+/// As [`run_job`], on a coarse grid: for a test of the paths, which measures
+/// no cut.
+fn run_job_coarsely(
+    job: &Job,
+    mesh: &camcraft_geom::mesh::TriMesh,
+) -> Result<SetupResult, RunError> {
+    let body = Body::derived(mesh.clone());
+    let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
+    run_setup_coarsely(job, 0, &bodies)
+}
+
 /// [`JOB`] as it stands on the [`dome`], run: once, by whichever test asks
 /// first, and each given its own copy. The tests that read a run of the job
 /// unchanged read this one, which is the same run whoever asks.
@@ -2650,7 +2661,7 @@ fn a_finish_over_the_part_leaves_its_walls_to_rings_round_them() {
         );
         let job: Job = toml::from_str(&text).unwrap();
         let block = synthetic::cuboid(DVec3::new(-6.0, -6.0, -4.0), DVec3::new(6.0, 6.0, 4.0));
-        let result = run_job(&job, &block).unwrap();
+        let result = run_job_coarsely(&job, &block).unwrap();
         let finish = &result.operations[1];
         // Scallop's rings down the walls are its field's own, the surface it
         // runs over cut at the Bottom, so it has no rings of its own round
@@ -2945,7 +2956,7 @@ fn a_finish_keeps_the_holder_off_the_part_as_it_is_asked() {
     let finish = |mode: HolderMode| {
         let mut job = job.clone();
         job.setups[0].operations[1].passes.holder.mode = mode;
-        run_job(&job, &dome()).map(|r| r.operations[1].clone())
+        run_job_coarsely(&job, &dome()).map(|r| r.operations[1].clone())
     };
 
     let off = finish(HolderMode::Off).unwrap();

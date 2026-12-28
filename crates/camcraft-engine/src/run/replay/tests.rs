@@ -1,13 +1,15 @@
 use std::sync::LazyLock;
 
 use super::*;
-use crate::run::run_setup;
+use crate::run::{run_setup, run_setup_controlled};
 use crate::setup::Bodies;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::testing::JOB;
 use camcraft_sim::stock::{Under, UnderBuilder};
+use camcraft_toolpath::control::Control;
+use camcraft_toolpath::threads::Threads;
 
 /// [`JOB`] on a dome, run: once, by whichever test asks first, and each given
 /// its own copy, as the run is the same whoever asks.
@@ -16,7 +18,11 @@ fn run() -> (Job, SetupResult) {
         let job: Job = toml::from_str(JOB).unwrap();
         let dome = Body::derived(synthetic::uv_sphere(8.0, 60, 84));
         let bodies: Bodies<'_> = [("dome", &dome)].into_iter().collect();
-        let result = run_setup(&job, 0, &bodies).unwrap();
+        // Three times as coarse and no more, so that part of a move shows.
+        let control = Control::new(job.setups[0].operations.len());
+        control.simulate_less_finely();
+        let threads = Threads::all().unwrap();
+        let result = run_setup_controlled(&job, 0, &bodies, &threads, &control).unwrap();
         (job, result)
     });
     RAN.clone()
@@ -459,15 +465,22 @@ fn a_seek_goes_in_steps_and_undoes_its_part_way_sweep_carried() {
 /// The seek of [`a_seek_goes_in_steps_and_undoes_its_part_way_sweep`] in
 /// `replay`, of `result`'s program.
 fn seek_in_steps(replay: &Replay, result: &SetupResult) {
-    let mut live = Live::new(replay, usize::MAX).unwrap();
-    // Somewhere mid-cut, so a part-way move cuts something.
+    // Somewhere mid-cut, on a move whose first part cuts something.
     let moves = result.operations[0].path.moves();
+    let is_cut = |k: usize| moves[k].role == camcraft_toolpath::path::toolpath::MoveRole::Cut;
+    let cuts_part_way = |k: &usize| {
+        let mut live = Live::new(replay, usize::MAX).unwrap();
+        let to = Position { op: 0, moves: *k };
+        seek(&mut live, replay, to, 0.0);
+        let whole = bits(live.stock());
+        seek(&mut live, replay, to, 0.6);
+        bits(live.stock()) != whole
+    };
     let made = (300..moves.len())
-        .find(|&k| {
-            moves[k].role == camcraft_toolpath::path::toolpath::MoveRole::Cut
-                && moves[k - 1].role == camcraft_toolpath::path::toolpath::MoveRole::Cut
-        })
+        .filter(|&k| is_cut(k) && is_cut(k - 1))
+        .find(cuts_part_way)
         .unwrap();
+    let mut live = Live::new(replay, usize::MAX).unwrap();
     let to = Position { op: 0, moves: made };
     let mut steps = 0;
     while !live.seek(replay, to, 0.0, 50).1 {

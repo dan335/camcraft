@@ -228,16 +228,24 @@ fn the_check_and_the_makers_are_held_to_the_exact_answer() {
         synthetic::step(4.0, 12.0),
         synthetic::plate_with_hole(12.0, 5.0, 4.0, 32),
     ];
-    let mut random = Seeded(11);
-    let (mut deep, mut refused) = (0, 0);
-    for mesh in &shapes {
-        let on = DropCutter::new(mesh);
-        let whole = PartSurfaces::whole(DropCutter::new(mesh));
-        for tool in cutters() {
+    // Each shape with each cutter by itself, at places of its own.
+    let cases: Vec<_> = shapes
+        .iter()
+        .flat_map(|mesh| cutters().into_iter().map(move |tool| (mesh, tool)))
+        .collect();
+    let (deep, refused) = cases
+        .into_par_iter()
+        .enumerate()
+        .map(|(n, (mesh, tool))| {
+            let on = DropCutter::new(mesh);
+            let whole = PartSurfaces::whole(DropCutter::new(mesh));
             let bare = EffectiveTool::of(&tool, Allowance::none()).unwrap();
             let keep = KeepOut::new(&whole.under(&bare).unwrap(), SLACK);
             let rest = |p: DVec2| on.drop_at(&bare, p.x, p.y);
-            for _ in 0..60 {
+            let places = (0..60).into_par_iter().map(|k| {
+                let mut random =
+                    Seeded((60 * n as u64 + k + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+                let (mut deep, mut refused) = (0, 0);
                 let a = DVec2::new(random.next() * 20.0 - 10.0, random.next() * 20.0 - 10.0);
                 let way = DVec2::from_angle(random.next() * std::f64::consts::TAU);
                 let b = a + way * (0.2 + random.next() * 6.0);
@@ -265,7 +273,7 @@ fn the_check_and_the_makers_are_held_to_the_exact_answer() {
                 // A span laid on the part: its ends where the tool rests, and
                 // the drop below its middle.
                 let (Some(za), Some(zb)) = (rest(a), rest(b)) else {
-                    continue;
+                    return (deep, refused);
                 };
                 let (a3, b3) = (a.extend(za), b.extend(zb));
                 let middle = rest(a.lerp(b, 0.5)).map(|z| a.lerp(b, 0.5).extend(z));
@@ -278,9 +286,11 @@ fn the_check_and_the_makers_are_held_to_the_exact_answer() {
                 } else {
                     refused += 1;
                 }
-            }
-        }
-    }
+                (deep, refused)
+            });
+            places.reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
+        })
+        .reduce(|| (0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     assert!(
         deep > 100 && refused > 20,
         "{deep} found, {refused} refused"
