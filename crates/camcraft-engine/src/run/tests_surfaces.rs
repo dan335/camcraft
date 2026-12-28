@@ -120,7 +120,7 @@ fn the_tool_stops_its_radius_and_the_clearance_from_an_avoided_wall() {
     let body = step();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let job = finishing(&[PLATEAU, WALL], (1.0, 0.0));
-    let result = run_setup(&job, 0, &bodies).unwrap();
+    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
     let cuts = cut_points(&result.operations[0].path, 0.0);
     assert!(cuts.len() > 20, "{} cuts", cuts.len());
     let tol = job.tolerance;
@@ -144,7 +144,7 @@ fn the_tool_keeps_the_axial_clearance_above_an_avoided_face() {
     let body = step();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let job = finishing(&[PLATEAU], (0.0, 1.0));
-    let result = run_setup(&job, 0, &bodies).unwrap();
+    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
     let cuts = cut_points(&result.operations[0].path, 0.0);
     let tol = job.tolerance;
     let over: Vec<&DVec3> = cuts.iter().filter(|p| p.x < 2.0 - tol).collect();
@@ -172,7 +172,7 @@ fn a_stay_down_link_over_an_avoided_face_lifts() {
     let mut job = finishing(&[RIDGE_TOP, RIDGE_SIDE], (0.0, 0.0));
     // Each line's two pieces one after the other, so each is linked across.
     job.setups[0].operations[0].linking.reorder = false;
-    let result = run_setup(&job, 0, &bodies).unwrap();
+    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
     let moves = result.operations[0].path.moves();
     // The 2 mm ball on the plate touches the 1 mm ridge's top edge 1 + √3
     // from its middle.
@@ -213,7 +213,7 @@ fn a_face_picked_once_is_avoided_on_every_copy() {
     ];
     let bodies = Bodies::standing([("dome", &body, &stands[..])]);
     let job = finishing(&[PLATEAU, WALL], (1.0, 0.0));
-    let result = run_setup(&job, 0, &bodies).unwrap();
+    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
     // Each copy's shelf is cut, and nothing above it.
     let path = &result.operations[0].path;
     for x in [0.0, 40.0] {
@@ -242,7 +242,7 @@ fn a_face_in_two_groups_is_refused() {
             // Another point on the same face.
             faces: vec![face([-2.0, 3.0, 5.0])],
         });
-    let err = run_setup(&job, 0, &bodies).unwrap_err();
+    let err = run_setup_less_finely(&job, 0, &bodies).unwrap_err();
     assert!(
         matches!(
             &err,
@@ -275,7 +275,7 @@ fn a_vbit_keeps_clear_of_faces_avoided_and_cuts_faces_machined_to_size() {
         toml::from_str("kind = \"cone\"\ndiameter = 6.0\nangle = 90.0\n").unwrap(),
     );
     job.setups[0].operations[0].tool = Some("vee".into());
-    let result = run_setup(&job, 0, &bodies).unwrap();
+    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
     let cuts = cut_points(&result.operations[0].path, 0.0);
     assert!(cuts.len() > 20, "{} cuts", cuts.len());
     let tol = job.tolerance;
@@ -290,7 +290,7 @@ fn a_vbit_keeps_clear_of_faces_avoided_and_cuts_faces_machined_to_size() {
     let group = &mut job.setups[0].operations[0].surfaces.groups[0];
     group.action = SurfaceAction::Machine;
     group.radial = 0.5;
-    let err = run_setup(&job, 0, &bodies).unwrap_err();
+    let err = run_setup_less_finely(&job, 0, &bodies).unwrap_err();
     assert!(
         matches!(&err, RunError::Job(JobError::WrongTool { why, .. }) if why.contains("machined group")),
         "{err}"
@@ -357,8 +357,8 @@ fn kept_to_the_first_ridge(strategy: &str) -> (SetupResult, SetupResult) {
     let body = ridges();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let job = on_ridges(strategy, true);
-    let grouped = run_setup(&job, 0, &bodies).unwrap();
-    let whole = run_setup(&on_ridges(strategy, false), 0, &bodies).unwrap();
+    let grouped = run_setup_less_finely(&job, 0, &bodies).unwrap();
+    let whole = run_setup_less_finely(&on_ridges(strategy, false), 0, &bodies).unwrap();
     assert_eq!(into_clearance(&job, &bodies, &grouped), 0.0, "{strategy}");
     assert_eq!(grouped.verify.gouged, 0, "{strategy}");
     let past = |r: &SetupResult| -> Vec<DVec3> {
@@ -643,8 +643,8 @@ fn run_on_boss(strategy: &str, groups: &[Grouping<'_>]) -> (SetupResult, SetupRe
     let body = boss();
     let bodies: Bodies<'_> = [("dome", &body)].into_iter().collect();
     let job = on_boss(strategy, groups);
-    let grouped = run_setup(&job, 0, &bodies).unwrap();
-    let whole = run_setup(&on_boss(strategy, &[]), 0, &bodies).unwrap();
+    let grouped = run_setup_less_finely(&job, 0, &bodies).unwrap();
+    let whole = run_setup_less_finely(&on_boss(strategy, &[]), 0, &bodies).unwrap();
     assert_eq!(into_clearance(&job, &bodies, &grouped), 0.0, "{strategy}");
     assert_eq!(grouped.verify.gouged, 0, "{strategy}");
     (grouped, whole)
@@ -787,9 +787,9 @@ fn a_new_flat_plunges_and_one_read_ramps() {
     let mut job = on_boss("flat", &[]);
     let op = &mut job.setups[0].operations[0];
     op.linking.entry = StrategySpec::named("flat").unwrap().fresh_entry();
-    let plunged = run_setup(&job, 0, &bodies).unwrap();
+    let plunged = run_setup_less_finely(&job, 0, &bodies).unwrap();
     job.setups[0].operations[0].linking.entry = None;
-    let ramped = run_setup(&job, 0, &bodies).unwrap();
+    let ramped = run_setup_less_finely(&job, 0, &bodies).unwrap();
     let (p, r) = (&plunged.operations[0], &ramped.operations[0]);
     assert_eq!(p.links.ramps, 0);
     assert!(r.links.ramps > 0, "{:?}", r.links);
@@ -816,8 +816,8 @@ fn a_parallel_with_ramp_settings_is_entered_as_one_without() {
     linking.ramp_feed = Some(100.0);
     linking.ramp_stepdown = Some(0.5);
     ramped.validate().unwrap();
-    let with = run_setup(&ramped, 0, &bodies).unwrap();
-    let without = run_setup(&plain, 0, &bodies).unwrap();
+    let with = run_setup_less_finely(&ramped, 0, &bodies).unwrap();
+    let without = run_setup_less_finely(&plain, 0, &bodies).unwrap();
     let op = &with.operations[0];
     assert_eq!(op.links.ramps, 0);
     assert!(op.path.moves().iter().all(|m| m.role != MoveRole::Ramp));
@@ -883,7 +883,7 @@ fn a_contour_lifts_over_a_side_avoided() {
         "contour",
         &[(SurfaceAction::Avoid, &[BOSS_TOP, BOSS_Y], (0.0, 0.0))],
     );
-    let result = run_setup(&job, 0, &bodies).unwrap();
+    let result = run_setup_less_finely(&job, 0, &bodies).unwrap();
     assert_eq!(into_clearance(&job, &bodies, &result), 0.0);
     let ring = at_height(&cuts(&result), 1.0, 1e-6);
     assert!(ring.iter().any(|p| p.x > 3.0) && ring.iter().any(|p| p.x < -3.0));
