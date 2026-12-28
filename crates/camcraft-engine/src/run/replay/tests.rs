@@ -1,15 +1,13 @@
 use std::sync::LazyLock;
 
 use super::*;
-use crate::run::{run_setup, run_setup_controlled};
+use crate::run::run_setup;
 use crate::setup::Bodies;
 use camcraft_geom::heightmap::narrow;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::testing::JOB;
 use camcraft_sim::stock::{Under, UnderBuilder};
-use camcraft_toolpath::control::Control;
-use camcraft_toolpath::threads::Threads;
 
 /// [`JOB`] on a dome, run: once, by whichever test asks first, and each given
 /// its own copy, as the run is the same whoever asks.
@@ -18,11 +16,7 @@ fn run() -> (Job, SetupResult) {
         let job: Job = toml::from_str(JOB).unwrap();
         let dome = Body::derived(synthetic::uv_sphere(8.0, 60, 84));
         let bodies: Bodies<'_> = [("dome", &dome)].into_iter().collect();
-        // Three times as coarse and no more, so that part of a move shows.
-        let control = Control::new(job.setups[0].operations.len());
-        control.simulate_less_finely();
-        let threads = Threads::all().unwrap();
-        let result = run_setup_controlled(&job, 0, &bodies, &threads, &control).unwrap();
+        let result = run_setup(&job, 0, &bodies).unwrap();
         (job, result)
     });
     RAN.clone()

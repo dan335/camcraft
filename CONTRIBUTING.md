@@ -44,7 +44,9 @@ of unequal sizes, and the jobs beside
 `crates/camcraft-session/src/runs/store/tests_parts.rs`. Keep each operation
 to the feature it is about: one that clears all round the part takes longer
 than all the others. A run held to another is simulated coarsely
-(`Control::simulate_coarsely`); one asked how well it cuts is not. Eleven
+(`Control::simulate_coarsely`); one asked how well it cuts is not, as on a
+grid even three times as coarse a cut a tenth of a millimetre too deep goes
+unseen by many tests that find it on the job's own. Eleven
 large jobs these stand in for are run before a release, and when what a run
 is kept by (`runs/stage.rs`) or its store changes:
 
