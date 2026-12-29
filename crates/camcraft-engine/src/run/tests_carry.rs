@@ -599,9 +599,9 @@ fn a_chain_of_three_starts_from_both() {
     assert_eq!(job.starts(2).unwrap(), [0, 1]);
 
     let threads = Threads::all().unwrap();
-    let top = run_from(&job, 0, &[], &threads).unwrap();
-    let bottom = run_from(&job, 1, &[top.left().unwrap()], &threads).unwrap();
-    let side = run_from(
+    let top = run_from_finely(&job, 0, &[], &threads).unwrap();
+    let bottom = run_from_finely(&job, 1, &[top.left().unwrap()], &threads).unwrap();
+    let side = run_from_finely(
         &job,
         2,
         &[bottom.left().unwrap(), top.left().unwrap()],
