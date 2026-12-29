@@ -5,10 +5,11 @@ Where a note below says "local main" or names a branch (`cut-analysis`,
 went out in a release by 0.15.0, and the history was begun again on
 2026-12-01 as one commit, so commits named before that date name nothing.
 
-## State, 2026-12-26, at release 0.27.0
+## State, 2026-12-29, at release 0.28.0
 
-CHANGELOG.md has what went in since 0.26.0 in full: a tool's number is its
-machine's, and *Replace tool* ([decision 0132](docs/decisions/0132-tool-numbers-are-the-machines.md)).
+CHANGELOG.md has what went in since 0.27.0 in full: the lists of tools can be
+searched, filtered and sorted, and the code is in crates that depend one way
+([decision 0133](docs/decisions/0133-layers-that-depend-one-way.md)).
 Next: the untested operations are gone over one at a time with the owner.
 For the owner to decide:
 

@@ -2,7 +2,7 @@
 
 **Status:** decided by the owner, 2026-12-27. No program's motion changes; a
 program posted by a development build names it `+dev`. · **Milestone:**
-unreleased
+0.28.0
 
 ## Question
 

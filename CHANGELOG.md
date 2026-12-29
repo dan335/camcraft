@@ -4,7 +4,7 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.28.0 — 2026-12-29
 
 **Tools are easier to find.** The tool library, *Select tool* and a machine's
 tool table now list tools the same way. Each row shows the shape of the cutter,
@@ -33,7 +33,7 @@ patterns (`camcraft_core::strategy`), and `camcraft-engine` the setups and the
 run. Depend on those you use; nothing keeps the old name. The app, the command
 line and every posted program are as they were.
 
-A build of camcraft that is not a release build names itself `0.27.0+dev` in
+A build of camcraft that is not a release build names itself `0.28.0+dev` in
 the programs it posts and the jobs it saves, not by its commit. The downloads
 are release builds and name theirs as before.
 

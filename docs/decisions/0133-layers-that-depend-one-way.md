@@ -3,7 +3,7 @@
 **Status:** decided by the owner, 2026-12-27; the gate built,
 `camcraft-core` split into a crate for each of its layers, and the app's `ui`
 and `view` made crates. No program changes. ·
-**Milestone:** unreleased
+**Milestone:** 0.28.0
 
 ## Question
 
