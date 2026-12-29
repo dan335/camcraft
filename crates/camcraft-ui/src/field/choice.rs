@@ -447,6 +447,28 @@ fn paint_segmented(
     }
 }
 
+/// One of several choices of which any number may be on, lit where it is
+/// `on`, in a row that wraps: a type a list is narrowed to. One that cannot
+/// be `enabled` is there, faded, so that the rest stay in their places.
+/// Clicked, the caller changes what it stands for.
+pub fn chip(ui: &mut egui::Ui, on: bool, enabled: bool, text: &str) -> egui::Response {
+    let ground = theme::egui_color(theme::surface_1());
+    let heavy = widgets::text_galley(ui, text, theme::TEXT_SM, theme::SEMIBOLD);
+    let plain = widgets::text_galley(ui, text, theme::TEXT_SM, "");
+    let width = heavy.size().x.max(plain.size().x) + 2.0 * theme::SPACE_3;
+    // Drawn in a place of its own, to fade alone: a wrapping row is asked for
+    // its room first, or it would run on past the end.
+    let size = egui::vec2(width.ceil(), theme::CONTROL_SM);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let mut place = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    if !enabled {
+        place.disable();
+    }
+    let r = widgets::lit_button(&mut place, on, text, theme::TEXT_SM, Some(ground));
+    typed::note_input(Input::Toggle, r.id);
+    r
+}
+
 /// A box ticked for `on`, `text` beside it (decision 0098): ticked, the box
 /// is filled with the accent and the tick drawn in the words that read on
 /// it; not, it is an empty field's frame. Space ticks it, as a click does.

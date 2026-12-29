@@ -44,13 +44,13 @@ use eframe::egui;
 use crate::machines::tool_table::loaded_on;
 use crate::tools::drawing::paint_tool;
 use crate::tools::editor::{WorkFor, tool_fields};
+use crate::tools::list::{self, Column, Filters, Order};
 use camcraft_ui::field;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon, Level, Size, Variant};
 
 use crate::undo::Edited;
-use rows::Sort;
 
 /// Why nothing in the System library can be changed, and what to do instead.
 const LOCKED: &str = "You can't change the System library. Choose one of your folders, or \
@@ -128,8 +128,12 @@ pub struct ToolManager {
     renaming: Option<FolderPath>,
     /// A folder with tools in it, to be deleted once confirmed.
     confirm_delete: Option<FolderPath>,
-    filter: String,
-    sort: Sort,
+    /// What the table is narrowed to, and how it is ordered.
+    filters: Filters,
+    order: Order,
+    /// For how many frames more the table goes to the tool selected: a few, as
+    /// a window's first is drawn unseen, to size it.
+    scroll: u8,
     message: Option<Message>,
     /// Closing was asked for with unsaved changes.
     closing: bool,
@@ -181,8 +185,9 @@ impl ToolManager {
             selected: None,
             renaming: None,
             confirm_delete: None,
-            filter: String::new(),
-            sort: Sort::Name,
+            filters: Filters::default(),
+            order: Order::by(Column::Type),
+            scroll: 0,
             message: None,
             closing: false,
             import_requested: false,
@@ -321,6 +326,8 @@ impl ToolManager {
 
     /// The whole manager, in `ui`.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        // Before the search field is drawn, which has keys of its own.
+        let key = list::keys(ui.ctx(), search_field(), false);
         let bar = egui::Frame::new()
             .fill(theme::egui_color(theme::surface_1()))
             .inner_margin(egui::Margin::symmetric(12, 8));
@@ -356,7 +363,7 @@ impl ToolManager {
                     .fill(theme::egui_color(theme::bg()))
                     .inner_margin(egui::Margin::symmetric(12, 10)),
             )
-            .show(ui, |ui| self.table(ui));
+            .show(ui, |ui| self.table(ui, key));
         // A field writes only what is taken from it, on Enter or on leaving
         // it, or at the end of a drag: each frame's edits, once nothing is
         // dragged, are one step to undo, and saved.
@@ -414,21 +421,8 @@ impl ToolManager {
             widgets::tag(ui, &self.library.edited.count().to_string())
                 .on_hover_text("tools in the library");
             ui.add_space(theme::SPACE_5);
-            ui.label(
-                Icon::Search
-                    .text(16.0)
-                    .color(theme::egui_color(theme::text_3())),
-            );
-            ui.add(
-                field::filter(&mut self.filter)
-                    .hint("Filter by name or description")
-                    .width(260.0),
-            );
-            if !self.filter.is_empty()
-                && widgets::icon_button(ui, Icon::X, "clear the filter").clicked()
-            {
-                self.filter.clear();
-            }
+            let width = (ui.available_width() - 400.0).clamp(160.0, 360.0);
+            self.filters.search(ui, search_field(), width);
             let locked = is_system(&self.folder);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let keys = |key| {
@@ -628,6 +622,11 @@ impl ToolManager {
             *slot = tool;
         }
     }
+}
+
+/// The search field's name, to know when the keyboard is in it.
+fn search_field() -> egui::Id {
+    egui::Id::new("tool library search")
 }
 
 /// Where a folder is: `Library / machine_01 / flat`, the last part brightest.

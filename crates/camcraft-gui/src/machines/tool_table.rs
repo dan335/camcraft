@@ -16,6 +16,8 @@ use camcraft_session::library::{Folder, folder_label};
 use eframe::egui;
 
 use crate::tools::drawing::kind_name;
+use crate::tools::list::{Column, Filters, Listed, Order, ROW, tool_cell};
+use crate::tools::table::column_header;
 use camcraft_ui::field;
 use camcraft_ui::help::Help as _;
 use camcraft_ui::help::topics::machine as topics;
@@ -165,7 +167,18 @@ pub fn show(
     out
 }
 
-/// The tools of `table`, one a row, by number.
+/// How the table is looked through: kept by the page while the app runs.
+#[derive(Debug, Clone)]
+struct Look {
+    filters: Filters,
+    order: Order,
+}
+
+/// How many tools are enough to want a search over them.
+const MANY: usize = 8;
+
+/// The tools of `table`, one a row, ordered by the column chosen, by number to
+/// begin with; where there are many, those searched for.
 fn rows(
     ui: &mut egui::Ui,
     table: &mut Table,
@@ -179,13 +192,14 @@ fn rows(
     let gap = theme::SPACE_4;
     // Room for the buttons at the end of each row, and the gaps between its
     // columns; the name has what is left.
-    let [number, kind, size] = [84.0, 100.0, 52.0];
+    let [number, kind, size] = [84.0, 80.0, 60.0];
     let actions = if editable { 112.0 } else { 0.0 };
     let left = ui.available_width() - number - kind - size - actions - 4.0 * gap;
     let name = left.clamp(MIN_NAME, MOST_NAME);
+    let height = std::cell::Cell::new(theme::CONTROL_MD);
     let cell = |ui: &mut egui::Ui, width: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
         ui.allocate_ui_with_layout(
-            egui::vec2(width, theme::CONTROL_MD),
+            egui::vec2(width, height.get()),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.set_width(width);
@@ -197,23 +211,72 @@ fn rows(
     // press or the keyboard stays with the tool as numbers change the order.
     let page = ui.id().with("tool table");
     let mut seen: HashMap<egui::Id, usize> = HashMap::new();
+    let mut look = ui
+        .data(|d| d.get_temp::<Look>(page))
+        .unwrap_or_else(|| Look {
+            filters: Filters::default(),
+            order: Order::by(Column::Number),
+        });
+    // What each tool is: as the library has it now, or, gone from there, as
+    // much as the table says of it.
+    let shapes: BTreeMap<u32, ToolSpec> = table
+        .iter()
+        .map(|(n, held)| {
+            let tool = ToolSpec {
+                kind: held.shape.kind,
+                diameter: held.shape.diameter,
+                ..ToolSpec::default()
+            };
+            (*n, tool)
+        })
+        .collect();
+    let mut listed: Vec<Listed<'_>> = table
+        .iter()
+        .filter_map(|(n, held)| {
+            let there = tools.and_then(|t| in_library(held, t));
+            let (folder, name, tool) = match there {
+                Some(there) => there,
+                None => (Vec::new(), held.name.as_str(), shapes.get(n)?),
+            };
+            Some(Listed {
+                folder,
+                name,
+                tool,
+                number: Some(*n),
+            })
+        })
+        .collect();
+    let all = listed.len();
+    if all >= MANY || !look.filters.is_empty() {
+        let width = ui.available_width().min(360.0);
+        look.filters.search(ui, page.with("search"), width);
+        ui.add_space(theme::SPACE_2);
+        look.filters.choices(ui, "machine-table", &listed);
+        listed.retain(|t| look.filters.wants(t));
+        ui.horizontal(|ui| look.filters.tally(ui, listed.len(), all));
+        ui.add_space(theme::SPACE_2);
+    }
+    look.order.sort(&mut listed);
     egui::Grid::new("machine-tool-table")
         .num_columns(5)
         .spacing([gap, theme::ROW_GAP])
         .show(ui, |ui| {
-            let unit = format!("Ø {}", m.unit());
-            for (width, title) in [
-                (number, "Number"),
-                (name, "Tool"),
-                (kind, "Type"),
-                (size, unit.as_str()),
+            for (width, title, unit, by) in [
+                (number, "Number", None, Column::Number),
+                (name, "Tool", None, Column::Name),
+                (kind, "Type", None, Column::Type),
+                (size, "Ø", Some(m.unit()), Column::Size),
             ] {
                 cell(ui, width, &mut |ui| {
-                    ui.label(widgets::section_label(title));
+                    column_header(ui, title, unit, by, &mut look.order, false);
                 });
             }
             ui.end_row();
-            for (n, held) in table.iter() {
+            for t in &listed {
+                height.set(ROW);
+                let Some((n, held)) = t.number.as_ref().and_then(|n| table.get_key_value(n)) else {
+                    continue;
+                };
                 let there = tools.and_then(|t| in_library(held, t));
                 let same = page.with((held.id.as_deref(), held.name.as_str()));
                 // Two of one name with no id, as a file written by hand may
@@ -225,10 +288,7 @@ fn rows(
                 // another folder is the same tool here.
                 let at = there.as_ref().map(|(at, _, _)| folder_label(at));
                 let missing = tools.is_some() && there.is_none();
-                let (called, spec) = there.as_ref().map_or_else(
-                    || (held.name.as_str(), (held.shape.kind, held.shape.diameter)),
-                    |(_, name, t)| (*name, (t.kind, t.diameter)),
-                );
+                let (called, tool) = (t.name, t.tool);
                 cell(ui, number, &mut |ui| {
                     if !editable {
                         ui.label(widgets::mono(format!("T{n}"), theme::TEXT_BASE));
@@ -250,17 +310,17 @@ fn rows(
                     }
                 });
                 cell(ui, name, &mut |ui| {
-                    ui.add(egui::Label::new(called).truncate())
-                        .on_hover_text(match &at {
-                            Some(at) => format!("{called}, in {at}"),
-                            None => called.to_string(),
-                        });
+                    let cell = ui.scope(|ui| tool_cell(ui, called, tool, false, false));
+                    cell.response.on_hover_text(match &at {
+                        Some(at) => format!("{called}, in {at}"),
+                        None => called.to_string(),
+                    });
                 });
                 cell(ui, kind, &mut |ui| {
-                    ui.label(widgets::hint_text(kind_name(spec.0)));
+                    ui.label(widgets::hint_text(kind_name(tool.kind)));
                 });
                 cell(ui, size, &mut |ui| {
-                    ui.label(widgets::mono(m.number(spec.1, 2), theme::TEXT_SM));
+                    ui.label(widgets::mono(m.number(tool.diameter, 2), theme::TEXT_SM));
                 });
                 if editable {
                     cell(ui, actions, &mut |ui| {
@@ -286,6 +346,7 @@ fn rows(
                 }
                 ui.end_row();
                 if missing {
+                    height.set(theme::CONTROL_SM);
                     ui.label("");
                     cell(ui, name, &mut |ui| {
                         let said = egui::RichText::new("Not in the tool library")
@@ -300,6 +361,7 @@ fn rows(
                 }
             }
         });
+    ui.data_mut(|d| d.insert_temp(page, look));
     // The buttons' own row, by the number it was drawn under: before any
     // tool moves.
     if let Some(n) = taken {

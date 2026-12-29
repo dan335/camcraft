@@ -6,6 +6,26 @@ the same notes at more length.
 
 ## Unreleased
 
+**Tools are easier to find.** The tool library, *Select tool* and a machine's
+tool table now list tools the same way. Each row shows the shape of the cutter,
+its name and its description.
+
+- **Search** looks at a tool's name, description, maker, type, size, folder and
+  presets. Type several words to narrow it down, such as `upcut 1/4 hardwood`.
+  A size such as `1/4` or `6mm` finds cutters of that diameter.
+- **Filter** by type and by size with the buttons under the search. The folders
+  show how many matching tools each one has.
+- **Sort** by any column: click its header, and click again to reverse it. Lists
+  start sorted by type and then size, with the tools loaded in the machine first
+  in *Select tool*.
+- **Use the keyboard**: *Select tool* opens ready to type. Up and Down move
+  through the list and Enter uses the tool. Double-clicking a tool uses it too.
+- *Select tool* hides the tools the operation can't use, says how many, and
+  shows them again when you untick the box.
+
+Escape in a search field now brings back the whole list; it used to empty the
+field and leave the list as it was.
+
 **For programs built on camcraft's crates:** `camcraft-core` is four crates.
 `camcraft-job` is what a job file names (`camcraft_core::job` and `say`),
 `camcraft-toolpath` the cutter, the path and its load, `camcraft-strategy` the

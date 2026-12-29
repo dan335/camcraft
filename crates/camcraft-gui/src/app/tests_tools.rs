@@ -193,12 +193,15 @@ fn replace_from_the_button_to_the_job_and_back() {
     let before = job(&h);
     press(&mut h, "Replace…");
     let library = h
-        .get_all_by(|n| n.label().is_some_and(|l| l.starts_with("Library (")))
+        .get_all_by(|n| n.label().is_some_and(|l| l.starts_with("Tool library (")))
         .next()
         .unwrap()
         .rect()
         .center();
     click(&mut h, library);
+    // The keyboard is in the search still.
+    h.event(egui::Event::Text("upcut 1/4".into()));
+    h.run_steps(3);
     let row = h
         .get_all_by(|n| {
             n.value().is_some_and(|v| v == "1/4 upcut")

@@ -33,6 +33,7 @@ use crate::app::App;
 use camcraft_ui::field::choice;
 
 mod control_states;
+mod tool_lists;
 mod tree_look;
 
 fn output_dir() -> PathBuf {

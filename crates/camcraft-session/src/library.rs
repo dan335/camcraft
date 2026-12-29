@@ -49,6 +49,7 @@ pub(crate) mod builtin;
 pub mod follow;
 pub mod machines;
 pub mod presets;
+pub mod search;
 pub mod shared;
 pub mod system;
 pub mod tool_csv;
@@ -248,24 +249,6 @@ impl Folder {
         }
     }
 
-    /// The tools here, and in every folder below when `below`, whose name or
-    /// description has `filter` in it (see [`tool_matches`]): with their folders,
-    /// in the order of [`Folder::walk`].
-    pub fn find(&self, below: bool, filter: &str) -> Vec<(FolderPath, &str, &ToolSpec)> {
-        let tools = if below {
-            self.walk()
-        } else {
-            self.tools
-                .iter()
-                .map(|(n, t)| (Vec::new(), n.as_str(), t))
-                .collect()
-        };
-        tools
-            .into_iter()
-            .filter(|(_, n, t)| tool_matches(n, t, filter))
-            .collect()
-    }
-
     /// Every folder here and below, this one first.
     pub fn folder_paths(&self) -> Vec<FolderPath> {
         let mut out = vec![Vec::new()];
@@ -361,16 +344,6 @@ pub fn new_id() -> String {
 /// that has it.
 pub fn system_id(name: &str) -> String {
     format!("system:{name}")
-}
-
-/// Whether a tool called `name` is one a person filtering by `filter` wants: the
-/// filter is in its name or its description, ignoring case. An empty filter wants
-/// every tool.
-pub fn tool_matches(name: &str, tool: &ToolSpec, filter: &str) -> bool {
-    let filter = filter.to_lowercase();
-    filter.is_empty()
-        || name.to_lowercase().contains(&filter)
-        || tool.comment.to_lowercase().contains(&filter)
 }
 
 fn check_name(name: &str) -> Result<String, FolderError> {

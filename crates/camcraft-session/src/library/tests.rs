@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_job::{Job, ToolKind};
+use camcraft_job::{Job, MaterialKind, Preset, ToolKind};
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-library-{}-{name}", std::process::id()));
@@ -168,29 +168,69 @@ fn tools_move_between_folders() {
     assert_eq!(walked, ["a/t", "a/t-2"]);
 }
 
-/// Tools are found by their name or description, ignoring case, here alone or
-/// here and below.
+/// A tool is found by any of what says what it is, its size as it is sold and
+/// its folder among them, every word typed having to be there.
 #[test]
-fn tools_are_found_by_name_or_description() {
-    let mut root = Folder::default();
-    let a = root.create(&[], "a").unwrap();
-    root.tools.insert("Flat 6".into(), ToolSpec::default());
-    let ball = ToolSpec {
-        comment: "for FINISHING".into(),
+fn a_tool_is_found_by_what_says_what_it_is() {
+    use super::search::tool_matches;
+    let tool = ToolSpec {
+        diameter: 3.175,
+        comment: "SRF4-125UP *Astra Coated* 1/8\" Up-Cut Spiral Bit - 1/4\" Shank".into(),
+        vendor: Some("Bitsbits.com".into()),
+        presets: vec![Preset {
+            name: "slow".into(),
+            material: Some(MaterialKind::Hardwood),
+            ..Preset::default()
+        }],
         ..ToolSpec::default()
     };
-    root.at_mut(&a).unwrap().tools.insert("b".into(), ball);
-    let names = |found: Vec<(FolderPath, &str, &ToolSpec)>| -> Vec<String> {
-        found
-            .iter()
-            .map(|(p, n, _)| format!("{}/{n}", folder_label(p)))
-            .collect()
+    let folder = ["Shop router".to_string()];
+    let finds = |words: &str| tool_matches(&folder, "125-long", &tool, words);
+    for words in [
+        "",
+        "  ",
+        "125-LONG",
+        "spiral",
+        "upcut",
+        "Up-Cut",
+        "bitsbits",
+        "flat",
+        "shop",
+        "hardwood",
+        "1/8",
+        "1/8\"",
+        "0.125in",
+        "3.175mm",
+        "hardwood upcut 1/8",
+    ] {
+        assert!(finds(words), "{words}");
+    }
+    for words in ["ball", "1/4", "3mm", "upcut 1/4", "longsrf4", "1/0"] {
+        assert!(!finds(words), "{words}");
+    }
+    let cone = ToolSpec {
+        kind: ToolKind::Cone,
+        ..ToolSpec::default()
     };
-    assert_eq!(names(root.find(false, "")), ["Library/Flat 6"]);
-    assert_eq!(names(root.find(true, "")), ["Library/Flat 6", "a/b"]);
-    assert_eq!(names(root.find(true, "flat")), ["Library/Flat 6"]);
-    assert_eq!(names(root.find(true, "finish")), ["a/b"]);
-    assert!(root.find(false, "finish").is_empty());
+    assert!(tool_matches(&[], "1504", &cone, "vbit"));
+    assert!(tool_matches(&[], "1504", &cone, "V-bit"));
+}
+
+/// A cutter's size is the one it is sold as, however its maker rounded it.
+#[test]
+fn a_size_is_as_it_is_sold() {
+    use super::search::Size;
+    let said = |mm: f64| Size::of(mm).to_string();
+    for mm in [3.175, 3.17, 3.18] {
+        assert_eq!(said(mm), "1/8 in");
+    }
+    assert_eq!(said(25.4), "1 in");
+    assert_eq!(said(38.1), "1-1/2 in");
+    assert_eq!(said(0.794), "1/32 in");
+    assert_eq!(said(6.0), "6 mm");
+    // 63/64 in is 25.003 mm, and no one means it by 25.
+    assert_eq!(said(25.0), "25 mm");
+    assert_eq!(said(0.25), "0.25 mm");
 }
 
 /// Each id made is one none other is; a tool is found by its id wherever it

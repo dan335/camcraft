@@ -57,8 +57,6 @@ pub enum Icon {
     Folder,
     /// Lucide's folder-input.
     FolderInput,
-    /// Lucide's arrow-down.
-    ArrowDown,
     /// Lucide's play.
     Play,
     /// Lucide's pause.
@@ -131,7 +129,6 @@ impl Icon {
             Icon::FolderPlus => '\u{e0d9}',
             Icon::Folder => '\u{e0d7}',
             Icon::FolderInput => '\u{e334}',
-            Icon::ArrowDown => '\u{e042}',
             Icon::Play => '\u{e13c}',
             Icon::Pause => '\u{e12e}',
             Icon::SkipBack => '\u{e15f}',

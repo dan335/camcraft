@@ -350,7 +350,6 @@ impl egui::Widget for Text<'_> {
         let hint = egui::RichText::new(&self.hint)
             .font(font.clone())
             .color(theme::egui_color(theme::text_4()));
-        let before = e.text.clone();
         let wide_open = opened(&e, &self.value) && !leave;
         let mut r = if let (true, Some((reads, live))) = (wide_open, &self.formula) {
             let refused = e
@@ -428,8 +427,9 @@ impl egui::Widget for Text<'_> {
                 d.remove_temp::<bool>(by_press_id);
             }
         });
-        // A filter shows less as it is typed.
-        if filter && e.text != before {
+        // A filter shows less as it is typed, and all again once Escape has
+        // emptied it.
+        if filter && e.text != self.value {
             changed |= self.take(&e.text).unwrap_or(false);
             e.from.clone_from(&e.text);
         }

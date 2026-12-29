@@ -8,19 +8,21 @@
 //! metal ([`camcraft_session::library::presets`]), and its values are copied into the
 //! operation, where they stay the operation's.
 
-use camcraft_job::{Job, Machine, Material, ToolSpec};
+use camcraft_job::{Job, Machine, Material, Operation, ToolSpec};
 use camcraft_session::library::presets::{self, ForMachine};
-use camcraft_session::library::{Folder, FolderPath, folder_label, tool_matches};
+use camcraft_session::library::system::SYSTEM;
+use camcraft_session::library::{Folder, FolderPath};
 use eframe::egui;
 
 use crate::document::made_in;
 use crate::tools::drawing::{kind_name, paint_tool};
-use crate::tools::table::{column_header, dim, name_cell, number, selected_edge, tool_table};
+use crate::tools::list::{self, Column, Filters, Key, Listed, Order, ROW, folder_cell, tool_cell};
+use crate::tools::table::{column_header, dim, number, selected_edge, tool_table};
 use crate::worker::DocId;
 use camcraft_ui::field::choice;
 use camcraft_ui::measure::Measure;
 use camcraft_ui::theme;
-use camcraft_ui::widgets::{self, Size, Variant, hint_text};
+use camcraft_ui::widgets::{self, Icon, Size, Variant, hint_text};
 
 /// Where the table's tools come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,16 +113,53 @@ pub struct ToolPicker {
     /// What it is choosing for.
     pub target: For,
     source: Source,
-    filter: String,
-    /// The row chosen: its folder (for the library) and name.
-    chosen: Option<(Source, FolderPath, String)>,
+    filters: Filters,
+    /// Tools the operation cannot cut with are left out.
+    only_usable: bool,
+    /// The tool chosen.
+    chosen: Option<Chosen>,
     /// The chosen tool's preset to apply, by name; none keeps the operation's values.
     preset: Option<String>,
+    /// Just opened: the table goes to the tool chosen.
+    opening: bool,
+    /// The keyboard goes to the search: as it opens, and after a click in its
+    /// lists, so that the next words typed go there.
+    to_search: bool,
 }
 
-/// A row of the table: the tool's folder below the source, its name, itself,
-/// and its number on the machine where it has one there.
-type Row<'a> = (FolderPath, &'a str, &'a ToolSpec, Option<u32>);
+/// The tool chosen in the picker, by where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Chosen {
+    /// One of the job's, by name.
+    Job(String),
+    /// One of the library's: its folder there and its name.
+    Library(FolderPath, String),
+}
+
+impl Chosen {
+    /// Whether it is `row`, a tool of the job where `job`.
+    fn is(&self, row: &Listed<'_>, job: bool) -> bool {
+        match self {
+            Self::Job(name) => job && name == row.name,
+            Self::Library(folder, name) => !job && *folder == row.folder && name == row.name,
+        }
+    }
+}
+
+/// How the picker's tools are ordered, kept from one opening to the next
+/// under this name.
+fn kept_order() -> egui::Id {
+    egui::Id::new("tool picker order")
+}
+
+/// The search field's name.
+fn search_field() -> egui::Id {
+    egui::Id::new("tool picker search")
+}
+
+/// The width of the folders, and of what is said of the tool chosen.
+const FOLDERS: f32 = 210.0;
+const ABOUT: f32 = 260.0;
 
 impl ToolPicker {
     /// A picker for operation `op` of `setup` in job `doc`, opening on the job's
@@ -142,9 +181,12 @@ impl ToolPicker {
             } else {
                 Source::Job
             },
-            filter: String::new(),
-            chosen: current.map(|t| (Source::Job, Vec::new(), t)),
+            filters: Filters::default(),
+            only_usable: true,
+            chosen: current.map(Chosen::Job),
             preset,
+            opening: true,
+            to_search: true,
         }
     }
 
@@ -154,9 +196,12 @@ impl ToolPicker {
         Self {
             target: For::Machine(machine, under),
             source: Source::Library(Vec::new()),
-            filter: String::new(),
+            filters: Filters::default(),
+            only_usable: true,
             chosen: None,
             preset: None,
+            opening: true,
+            to_search: true,
         }
     }
 
@@ -171,9 +216,12 @@ impl ToolPicker {
             } else {
                 Source::Library(Vec::new())
             },
-            filter: String::new(),
+            filters: Filters::default(),
+            only_usable: true,
             chosen: None,
             preset: None,
+            opening: true,
+            to_search: true,
         }
     }
 
@@ -203,6 +251,18 @@ impl ToolPicker {
         }
     }
 
+    /// The operation the tool is for, less its stepover: that is changed with
+    /// the tool, by its preset or by hand, and rules none out.
+    fn operation(&self, job: Option<&Job>) -> Option<Operation> {
+        let For::Operation(_, setup, at) = &self.target else {
+            return None;
+        };
+        let setup = job?.setups.iter().find(|s| s.name == *setup)?;
+        let mut op = setup.operations.get(*at)?.clone();
+        op.passes.stepover = 0.0;
+        Some(op)
+    }
+
     /// Draw it over `over`, and say what it has come to.
     pub fn show(
         &mut self,
@@ -214,63 +274,51 @@ impl ToolPicker {
         let mut outcome = Outcome::Open;
         let (title, answer) = self.words();
         let for_operation = matches!(self.target, For::Operation(..));
-        let modal = egui::Modal::new(egui::Id::new("tool-picker")).show(ctx, |ui| {
+        // Asked for until it is there: the first frame is drawn unseen, to size
+        // the window, when nothing in it can have the keyboard, and a field
+        // lets go of it in the frame of a click elsewhere.
+        let opening = self.opening;
+        if ctx.memory(|m| m.has_focus(search_field())) {
+            (self.to_search, self.opening) = (false, false);
+        } else if self.to_search {
+            ctx.memory_mut(|m| m.request_focus(search_field()));
+        }
+        // Before the search field is drawn, which has keys of its own: Escape
+        // in it empties it, and closes the picker once it is empty.
+        let key = list::keys(ctx, search_field(), true);
+        let escaped = self.filters.words.is_empty()
+            && ctx.memory(|m| m.has_focus(search_field()))
+            && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        // A tool double-clicked is taken, as Enter takes the one chosen.
+        let take = std::cell::Cell::new(key == Some(Key::Use));
+        let screen = ctx.content_rect().size() - egui::vec2(64.0, 170.0);
+        let body = egui::vec2(screen.x.clamp(640.0, 1160.0), screen.y.clamp(240.0, 600.0));
+        let modal = egui::Modal::new(egui::Id::new("tool-picker"))
+            .frame(widgets::window_frame(&ctx.global_style()));
+        let modal = modal.show(ctx, |ui| {
             // A fixed size throughout. The tool's picture fills the width it is
             // given and a divider the height, and a window sizes itself to what it
             // holds, so anything left free would grow the window every frame.
-            ui.set_width(860.0);
+            ui.set_width(body.x);
             // Drawn in the body, answered in the footer.
             let picked = std::cell::RefCell::new(None);
             widgets::dialog(
                 ui,
                 &title,
                 |ui| {
-                    let body = egui::vec2(860.0, 420.0);
                     let row = egui::Layout::left_to_right(egui::Align::Min);
                     ui.allocate_ui_with_layout(body, row, |ui| {
                         ui.set_min_size(body);
-                        ui.vertical(|ui| {
-                            ui.set_width(200.0);
-                            egui::ScrollArea::vertical()
-                                .id_salt("picker-sources")
-                                .max_height(body.y)
-                                .show(ui, |ui| self.sources(ui, over.job, library));
-                        });
-                        ui.separator();
-                        ui.vertical(|ui| {
-                            ui.set_width(380.0);
-                            ui.add(
-                                camcraft_ui::field::filter(&mut self.filter)
-                                    .hint("filter")
-                                    .width(ui.available_width()),
-                            );
-                            self.table(ui, over, library, m, body.y - 30.0);
-                        });
-                        ui.separator();
-                        ui.vertical(|ui| {
-                            ui.set_width(240.0);
-                            if let Some(tool) = self.chosen_tool(over.job, library) {
-                                paint_tool(ui, tool, None, m);
-                                ui.label(&tool.comment);
-                                if let (For::Operation(_, setup, _), Some(job)) =
-                                    (self.target.clone(), over.job)
-                                {
-                                    ui.add_space(6.0);
-                                    self.preset_choice(ui, tool, made_in(job, &setup));
-                                }
-                            } else {
-                                ui.label(hint_text("Choose a tool to see it."));
-                            }
-                        });
+                        if self.columns(ui, over, library, m, (body, key, opening)) {
+                            take.set(true);
+                        }
                     });
                     let found = self.picked(over.job, library);
-                    let old = found
-                        .as_ref()
-                        .is_some_and(|p| self.is_the_old(over.job, p));
+                    let old = found.as_ref().is_some_and(|p| self.is_the_old(over.job, p));
                     picked.replace(Some((
                         (found, old),
                         self.preset.clone(),
-                        matches!(self.chosen, Some((Source::Library(_), _, _))),
+                        matches!(self.chosen, Some(Chosen::Library(..))),
                     )));
                 },
                 |ui| {
@@ -282,7 +330,7 @@ impl ToolPicker {
                             widgets::button(ui, Variant::Primary, Size::Md, None, answer)
                         })
                         .inner;
-                    if r.clicked()
+                    if (r.clicked() || take.get())
                         && let Some(tool) = picked
                     {
                         outcome = Outcome::Chosen { tool, preset };
@@ -293,188 +341,402 @@ impl ToolPicker {
                     if old {
                         ui.label(hint_text("This is the tool you are replacing."));
                     } else if from_library && for_operation {
-                        ui.label(hint_text(
-                            "This tool is in the tool library. Change it in the Tools window, and the change applies to every job that uses it.",
-                        ));
+                        // Cut short in a narrow window, whole on hover.
+                        let said = "This tool is in the tool library. Change it in the Tools \
+                                    window, and the change applies to every job that uses it.";
+                        ui.add(egui::Label::new(hint_text(said)).truncate());
                     }
                 },
             );
         });
-        if outcome == Outcome::Open && modal.should_close() {
+        if outcome == Outcome::Open && (escaped || modal.should_close()) {
             outcome = Outcome::Cancelled;
         }
         outcome
     }
 
-    fn sources(&mut self, ui: &mut egui::Ui, job: Option<&Job>, library: &Folder) {
-        if let Some(job) = job {
-            let text = format!("In this job ({})", job.tools.len());
-            if widgets::lit_button(
-                ui,
-                self.source == Source::Job,
-                &text,
-                theme::TEXT_BASE,
-                None,
-            )
-            .clicked()
-            {
-                self.source = Source::Job;
+    /// The picker's three columns, `body` in all: where the tools are, the
+    /// tools, and the one chosen. `key` is pressed for the list, and it is
+    /// `opening` the first time. Whether a tool was double-clicked.
+    fn columns(
+        &mut self,
+        ui: &mut egui::Ui,
+        over: &Over<'_>,
+        library: &Folder,
+        m: Measure,
+        (body, key, opening): (egui::Vec2, Option<Key>, bool),
+    ) -> bool {
+        let op = self.operation(over.job);
+        let cannot = |tool: &ToolSpec| op.as_ref().and_then(|op| op.cannot_use(tool));
+        let of_job = Self::of_job(over);
+        let of_library = Self::of_library(over, library);
+        let wanted = |t: &&Listed<'_>| {
+            self.filters.wants(t) && !(self.only_usable && cannot(t.tool).is_some())
+        };
+        let in_job = of_job.iter().filter(wanted).count();
+        let found: Vec<_> = of_library.iter().filter(wanted).cloned().collect();
+        let counts = list::counts(&found);
+
+        let column = |ui: &mut egui::Ui, width: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                add(ui);
+            });
+        };
+        let mut double = false;
+        column(ui, FOLDERS, &mut |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("picker-sources")
+                .max_height(body.y)
+                .show(ui, |ui| {
+                    self.sources(ui, over.job.map(|_| in_job), library, &counts);
+                });
+        });
+        ui.separator();
+        // The two dividers, and the gaps either side of them.
+        let gaps = 2.0 * (6.0 + 2.0 * ui.spacing().item_spacing.x);
+        column(ui, body.x - FOLDERS - ABOUT - gaps, &mut |ui| {
+            let mut rows = match &self.source {
+                Source::Job => of_job.clone(),
+                Source::Library(path) => {
+                    let mut rows = of_library.clone();
+                    rows.retain(|t| t.folder.starts_with(path));
+                    rows
+                }
+            };
+            self.filters
+                .search(ui, search_field(), ui.available_width());
+            ui.add_space(theme::SPACE_2);
+            self.filters.choices(ui, "picker", &rows);
+            let unusable = rows.iter().filter(|t| cannot(t.tool).is_some()).count();
+            if unusable > 0 {
+                let text = format!("Hide tools this operation can't use ({unusable})");
+                choice::toggle(ui, &mut self.only_usable, &text);
+                if self.only_usable {
+                    rows.retain(|t| cannot(t.tool).is_none());
+                }
             }
-            ui.add_space(6.0);
-        }
-        ui.label(hint_text("Library"));
-        for path in library.folder_paths() {
-            let count = library.at(&path).map_or(0, Folder::count);
-            let name = path.last().map_or("Library", String::as_str);
+            let all = rows.len();
+            rows.retain(|t| self.filters.wants(t));
             ui.horizontal(|ui| {
-                // Whole points of indent per level: a few levels at most.
-                #[allow(clippy::cast_precision_loss)]
-                let indent = path.len() as f32 * 14.0;
-                ui.add_space(indent);
-                let here = self.source == Source::Library(path.clone());
-                let label = format!("{name} ({count})");
-                if widgets::lit_button(ui, here, &label, theme::TEXT_BASE, None).clicked() {
-                    self.source = Source::Library(path.clone());
+                ui.set_min_height(theme::CONTROL_SM);
+                self.filters.tally(ui, rows.len(), all);
+            });
+            if rows.is_empty() {
+                self.nothing(ui, all, found.len());
+            } else {
+                double |= self.table(ui, over, library, m, (rows, &cannot, key, opening));
+            }
+        });
+        ui.separator();
+        column(ui, ABOUT, &mut |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("picker-about")
+                .max_height(body.y)
+                .show(ui, |ui| self.about(ui, over, library, &cannot, m));
+        });
+        double
+    }
+
+    /// What is said of the tool chosen: its picture, its name and what it is,
+    /// why the operation cannot use it where it cannot, and its presets.
+    fn about(
+        &mut self,
+        ui: &mut egui::Ui,
+        over: &Over<'_>,
+        library: &Folder,
+        cannot: &dyn Fn(&ToolSpec) -> Option<&'static str>,
+        m: Measure,
+    ) {
+        let Some((name, tool)) = self.chosen_tool(over.job, library) else {
+            ui.label(hint_text("Choose a tool to see it."));
+            return;
+        };
+        ui.label(widgets::medium(name, theme::TEXT_MD).color(theme::egui_color(theme::text_1())));
+        if !tool.comment.is_empty() {
+            ui.label(hint_text(&tool.comment));
+        }
+        if let Some(why) = cannot(tool) {
+            let why = format!("This operation can't use it: {why}.");
+            ui.label(egui::RichText::new(why).color(widgets::Level::Warn.color()));
+        }
+        ui.add_space(theme::SPACE_2);
+        paint_tool(ui, tool, None, m);
+        ui.add_space(theme::SPACE_3);
+        let length = |v: Option<f64>| v.map(|v| m.length_trimmed(v));
+        let facts = [
+            ("Type", Some(kind_name(tool.kind).to_string())),
+            ("Size", Some(list::Size::of(tool.diameter).to_string())),
+            ("Flutes", tool.flutes.map(|n| n.to_string())),
+            ("Cutting length", length(tool.flute_length)),
+            ("Shank", length(tool.shank_diameter)),
+            ("Maker", tool.vendor.clone()),
+        ];
+        egui::Grid::new("picker-facts")
+            .num_columns(2)
+            .spacing([theme::SPACE_4, theme::SPACE_2])
+            .show(ui, |ui| {
+                for (what, value) in facts {
+                    if let Some(value) = value {
+                        ui.label(hint_text(what));
+                        ui.add(egui::Label::new(value).truncate());
+                        ui.end_row();
+                    }
                 }
             });
+        if let (For::Operation(_, setup, _), Some(job)) = (self.target.clone(), over.job) {
+            ui.add_space(theme::SPACE_3);
+            self.preset_choice(ui, tool, made_in(job, &setup));
         }
     }
 
-    /// The rows showing, by number, those with none last: folder (below the
-    /// source), name, tool, and its number on the machine: the job's for a
-    /// tool of the job, the machine's tool table's for the library's.
-    fn rows<'a>(&self, over: &Over<'a>, library: &'a Folder) -> Vec<Row<'a>> {
-        let mut rows: Vec<Row<'_>> = match &self.source {
-            Source::Job => {
-                let Some(job) = over.job else {
-                    return Vec::new();
-                };
-                let numbers = job.tool_numbers_on(over.in_job());
-                job.tools
-                    .iter()
-                    .filter(|(n, t)| tool_matches(n, t, &self.filter))
-                    .map(|(n, t)| {
-                        let number = numbers.get(n.as_str()).map(|n| n.number);
-                        (Vec::new(), n.as_str(), t, number)
-                    })
-                    .collect()
+    /// Where the tools are: the job, with how many it has listed, where there
+    /// is one, and the library's folders, with how many each has.
+    fn sources(
+        &mut self,
+        ui: &mut egui::Ui,
+        job: Option<usize>,
+        library: &Folder,
+        counts: &std::collections::HashMap<FolderPath, usize>,
+    ) {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        if let Some(n) = job
+            && source_row(ui, 0, "In this job", n, self.source == Source::Job)
+        {
+            self.source = Source::Job;
+            self.to_search = true;
+        }
+        if job.is_some() {
+            ui.add_space(theme::SPACE_3);
+        }
+        // The person's own folders, then the System library.
+        let mut paths = library.folder_paths();
+        paths.sort_by_key(|p| p.first().is_some_and(|top| top == SYSTEM));
+        for path in paths {
+            let name = path.last().map_or("Tool library", String::as_str);
+            let n = counts.get(&path).copied().unwrap_or(0);
+            let here = matches!(&self.source, Source::Library(at) if *at == path);
+            if source_row(ui, path.len(), name, n, here) {
+                self.source = Source::Library(path);
+                self.to_search = true;
             }
-            Source::Library(path) => {
-                let Some(here) = library.at(path) else {
-                    return Vec::new();
-                };
-                let machine = over.machine();
-                here.find(true, &self.filter)
-                    .into_iter()
-                    .map(|(sub, n, t)| (sub, n, t, machine.and_then(|m| m.loaded_as(n, t))))
-                    .collect()
-            }
-        };
-        // Compared in place: a key would copy a folder path per comparison, every
-        // frame.
-        rows.sort_by(|(fa, na, _, a), (fb, nb, _, b)| {
-            (a.is_none(), a, fa, na).cmp(&(b.is_none(), b, fb, nb))
-        });
-        rows
+        }
     }
 
-    /// The tools of the source showing, as the tool library lists them, in a
-    /// table at most `height` tall. Clicking one chooses it.
+    /// The job's tools, each with its number on the machine.
+    fn of_job<'a>(over: &Over<'a>) -> Vec<Listed<'a>> {
+        let Some(job) = over.job else {
+            return Vec::new();
+        };
+        let numbers = job.tool_numbers_on(over.in_job());
+        job.tools
+            .iter()
+            .map(|(name, tool)| Listed {
+                folder: Vec::new(),
+                name,
+                tool,
+                number: numbers.get(name.as_str()).map(|n| n.number),
+            })
+            .collect()
+    }
+
+    /// The library's tools, each with its number in the machine's tool table.
+    fn of_library<'a>(over: &Over<'a>, library: &'a Folder) -> Vec<Listed<'a>> {
+        let machine = over.machine();
+        let every = library.walk().into_iter();
+        every
+            .map(|(folder, name, tool)| Listed {
+                folder,
+                name,
+                tool,
+                number: machine.and_then(|m| m.loaded_as(name, tool)),
+            })
+            .collect()
+    }
+
+    /// What shows in place of the table where no tool of the source's `all` is
+    /// listed: why, and the way to the `found` of the library that would be.
+    fn nothing(&mut self, ui: &mut egui::Ui, all: usize, found: usize) {
+        let (title, detail) = match (&self.source, all) {
+            (_, 1..) => (
+                "Nothing matches",
+                "No tool here matches your search and filters.",
+            ),
+            (Source::Job, _) => ("No tools in this job", "Choose one from the tool library."),
+            (Source::Library(_), _) => ("No tools here", "Add them in the Tools window."),
+        };
+        let whole = Source::Library(Vec::new());
+        let mut show = false;
+        widgets::empty_state(ui, Icon::Search, title, detail, |ui| {
+            if found > 0 && self.source != whole {
+                let text = format!("Show {found} in the tool library");
+                show = widgets::button(ui, Variant::Secondary, Size::Md, None, &text).clicked();
+            }
+        });
+        if show {
+            self.source = whole;
+        }
+    }
+
+    /// The table of `rows`, those the operation `cannot` use quiet, with `key`
+    /// pressed for it. Clicking one chooses it; whether one was double-clicked.
+    #[allow(clippy::type_complexity)]
     fn table(
         &mut self,
         ui: &mut egui::Ui,
         over: &Over<'_>,
         library: &Folder,
         m: Measure,
-        height: f32,
-    ) {
-        let rows = self.rows(over, library);
-        if rows.is_empty() {
-            ui.label(hint_text(match self.source {
-                Source::Job => "This job has no tools yet. Choose one from the library.",
-                Source::Library(_) => "No tools here. Add them in the tool library.",
-            }));
-            return;
-        }
-        let mut clicked = None;
+        (mut rows, cannot, key, opening): (
+            Vec<Listed<'_>>,
+            &dyn Fn(&ToolSpec) -> Option<&'static str>,
+            Option<Key>,
+            bool,
+        ),
+    ) -> bool {
+        let job = self.source == Source::Job;
+        let was = ui
+            .data(|d| d.get_temp::<Order>(kept_order()))
+            .unwrap_or(Order::by(Column::Number));
+        let mut order = was;
+        order.sort(&mut rows);
+        let is = |t: &Listed<'_>| self.chosen.as_ref().is_some_and(|c| c.is(t, job));
+        let at = rows.iter().position(is);
+        let to = key.and_then(|k| list::step(k, at, rows.len()));
+        let mut clicked = to;
+        let mut double = false;
+
+        // The columns there is room for, beside the name.
+        let wide = ui.available_width() >= 480.0;
+        let with_number = rows.iter().any(|t| t.number.is_some());
+        let with_folder = wide && rows.iter().any(|t| !t.folder.is_empty());
         let right = egui::Layout::right_to_left(egui::Align::Center);
-        tool_table(ui, "picker-tools", egui::Sense::click())
-            .max_scroll_height(height)
-            .column(egui_extras::Column::exact(44.0))
-            .column(
-                egui_extras::Column::initial(132.0)
-                    .at_least(72.0)
-                    .clip(true),
-            )
-            .column(egui_extras::Column::initial(84.0).at_least(56.0).clip(true))
-            .column(egui_extras::Column::exact(56.0))
-            .column(egui_extras::Column::remainder().at_least(40.0).clip(true))
+        let exact = egui_extras::Column::exact;
+        let mut table = tool_table(ui, "picker-tools", egui::Sense::click()).auto_shrink(false);
+        if with_number {
+            table = table.column(exact(48.0));
+        }
+        table = table
+            .column(egui_extras::Column::remainder().at_least(120.0).clip(true))
+            .column(exact(72.0).clip(true))
+            .column(exact(60.0));
+        if wide {
+            table = table.column(exact(68.0));
+        }
+        if with_folder {
+            table = table.column(exact(112.0).clip(true));
+        }
+        if let Some(row) = to.or(at.filter(|_| opening)) {
+            table = table.scroll_to_row(row, Some(egui::Align::Center));
+        }
+        table
             .header(theme::CONTROL_MD, |mut header| {
-                header.col(|ui| {
-                    ui.add_space(theme::SPACE_3);
-                    column_header(ui, "T", None, None, false);
-                });
-                header.col(|ui| {
-                    column_header(ui, "Name", None, None, false);
-                });
-                header.col(|ui| {
-                    column_header(ui, "Type", None, None, false);
-                });
-                header.col(|ui| {
-                    column_header(ui, "Ø", Some(m.unit()), None, true);
-                });
-                header.col(|ui| {
-                    column_header(ui, "In", None, None, false);
-                });
-            })
-            .body(|mut body| {
-                for (sub, name, tool, tool_number) in rows {
-                    let is = self
-                        .chosen
-                        .as_ref()
-                        .is_some_and(|(s, f, n)| *s == self.source && *f == sub && n == name);
-                    body.row(theme::CONTROL_MD, |mut row| {
-                        row.set_selected(is);
-                        row.col(|ui| {
-                            selected_edge(ui, is);
-                            match tool_number {
-                                Some(n) => ui.add(number(format!("T{n}"))),
-                                None => ui.add(dim("–".into())),
-                            };
-                        });
-                        row.col(|ui| name_cell(ui, name, is));
-                        row.col(|ui| {
-                            ui.add(dim(kind_name(tool.kind).to_string()).selectable(false));
-                        });
-                        row.col(|ui| {
-                            ui.with_layout(right, |ui| ui.add(number(m.number(tool.diameter, 2))));
-                        });
-                        row.col(|ui| {
-                            let folder = if sub.is_empty() {
-                                String::new()
-                            } else {
-                                folder_label(&sub)
-                            };
-                            ui.add(dim(folder).selectable(false));
-                        });
-                        if row.response().clicked() {
-                            clicked = Some((sub.clone(), name.to_string()));
-                        }
+                let order = &mut order;
+                if with_number {
+                    header.col(|ui| {
+                        ui.add_space(theme::SPACE_3);
+                        column_header(ui, "T", None, Column::Number, order, false);
                     });
                 }
-            });
-        if let Some((sub, name)) = clicked {
-            self.chosen = Some((self.source.clone(), sub, name));
-            self.preset = match (&self.target, over.job) {
-                (For::Operation(_, setup, _), Some(job)) => {
-                    let (material, machine) = made_in(job, setup);
-                    self.chosen_tool(over.job, library)
-                        .and_then(|t| presets::choose(t, material, machine))
-                        .map(|t| t.preset.name.clone())
+                header.col(|ui| {
+                    if !with_number {
+                        ui.add_space(theme::SPACE_3);
+                    }
+                    column_header(ui, "Name", None, Column::Name, order, false);
+                });
+                header.col(|ui| column_header(ui, "Type", None, Column::Type, order, false));
+                header.col(|ui| column_header(ui, "Ø", Some(m.unit()), Column::Size, order, true));
+                if wide {
+                    header.col(|ui| {
+                        column_header(ui, "Flutes", None, Column::Flutes, order, true);
+                    });
                 }
-                _ => None,
-            };
+                if with_folder {
+                    header.col(|ui| {
+                        ui.add_space(theme::SPACE_3);
+                        column_header(ui, "Folder", None, Column::Folder, order, false);
+                    });
+                }
+            })
+            .body(|body| {
+                body.rows(ROW, rows.len(), |mut row| {
+                    let i = row.index();
+                    let Some(listed) = rows.get(i) else {
+                        return;
+                    };
+                    let tool = listed.tool;
+                    let chosen = at == Some(i);
+                    let why = cannot(tool);
+                    row.set_selected(chosen);
+                    if with_number {
+                        row.col(|ui| {
+                            selected_edge(ui, chosen);
+                            if let Some(n) = listed.number {
+                                ui.add(number(format!("T{n}")).selectable(false));
+                            }
+                        });
+                    }
+                    row.col(|ui| {
+                        if !with_number {
+                            selected_edge(ui, chosen);
+                        }
+                        tool_cell(ui, listed.name, tool, chosen, why.is_some());
+                    });
+                    row.col(|ui| {
+                        ui.add(dim(kind_name(tool.kind).to_string()).selectable(false));
+                    });
+                    row.col(|ui| {
+                        ui.with_layout(right, |ui| {
+                            ui.add(number(m.number(tool.diameter, 2)).selectable(false))
+                        });
+                    });
+                    if wide {
+                        row.col(|ui| {
+                            let n = tool.flutes.map_or_else(|| "–".into(), |f| f.to_string());
+                            ui.with_layout(right, |ui| ui.add(number(n).selectable(false)));
+                        });
+                    }
+                    if with_folder {
+                        row.col(|ui| {
+                            folder_cell(ui, &listed.folder);
+                        });
+                    }
+                    let mut r = row.response();
+                    if let Some(why) = why {
+                        r = r.on_hover_text(format!("This operation can't use it: {why}."));
+                    }
+                    if r.clicked() {
+                        clicked = Some(i);
+                    }
+                    double |= r.double_clicked();
+                });
+            });
+        if order != was {
+            ui.data_mut(|d| d.insert_temp(kept_order(), order));
         }
+        if let Some(t) = clicked.and_then(|i| rows.get(i)) {
+            self.to_search = true;
+            let name = t.name.to_string();
+            let chosen = if job {
+                Chosen::Job(name)
+            } else {
+                Chosen::Library(t.folder.clone(), name)
+            };
+            // Chosen again, as by the second click of two, its preset stays.
+            if self.chosen.as_ref() != Some(&chosen) {
+                self.chosen = Some(chosen);
+                self.preset = match (&self.target, over.job) {
+                    (For::Operation(_, setup, _), Some(job)) => {
+                        let (material, machine) = made_in(job, setup);
+                        self.chosen_tool(over.job, library)
+                            .and_then(|(_, t)| presets::choose(t, material, machine))
+                            .map(|t| t.preset.name.clone())
+                    }
+                    _ => None,
+                };
+            }
+        }
+        double
     }
 
     /// Which of the tool's presets to copy into the operation: its own, and
@@ -525,28 +787,60 @@ impl ToolPicker {
         }
     }
 
-    fn chosen_tool<'a>(&self, job: Option<&'a Job>, library: &'a Folder) -> Option<&'a ToolSpec> {
-        let (source, sub, name) = self.chosen.as_ref()?;
-        match source {
-            Source::Job => job?.tools.get(name),
-            Source::Library(path) => {
-                let mut at = path.clone();
-                at.extend(sub.iter().cloned());
-                library.at(&at)?.tools.get(name)
-            }
-        }
+    /// The tool chosen, and its name, while it is still there.
+    fn chosen_tool<'a>(
+        &self,
+        job: Option<&'a Job>,
+        library: &'a Folder,
+    ) -> Option<(&'a str, &'a ToolSpec)> {
+        let (tools, name) = match self.chosen.as_ref()? {
+            Chosen::Job(name) => (&job?.tools, name),
+            Chosen::Library(folder, name) => (&library.at(folder)?.tools, name),
+        };
+        let (name, tool) = tools.get_key_value(name)?;
+        Some((name, tool))
     }
 
     fn picked(&self, job: Option<&Job>, library: &Folder) -> Option<Picked> {
-        let (source, sub, name) = self.chosen.as_ref()?;
-        let tool = self.chosen_tool(job, library)?;
-        Some(match source {
-            Source::Job => Picked::Job(name.clone()),
-            Source::Library(path) => {
-                let mut folder = path.clone();
-                folder.extend(sub.iter().cloned());
-                Picked::Library(folder, name.clone(), Box::new(tool.clone()))
+        let (name, tool) = self.chosen_tool(job, library)?;
+        Some(match self.chosen.as_ref()? {
+            Chosen::Job(_) => Picked::Job(name.to_string()),
+            Chosen::Library(folder, _) => {
+                Picked::Library(folder.clone(), name.to_string(), Box::new(tool.clone()))
             }
         })
     }
+}
+
+/// A place tools are taken from, as a row of the list of them, `deep` folders
+/// in: its name and how many tools it has listed, quiet where that is none.
+/// Whether it was clicked.
+fn source_row(ui: &mut egui::Ui, deep: usize, name: &str, count: usize, on: bool) -> bool {
+    let size = egui::vec2(ui.available_width(), theme::CONTROL_SM + 2.0);
+    let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
+    let said = format!("{name} ({count})");
+    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &said));
+    widgets::list_row_background(ui, rect, on, r.hovered());
+    // A few folders deep at most.
+    #[allow(clippy::cast_precision_loss)]
+    let indent = theme::SPACE_3 + deep as f32 * theme::SPACE_4;
+    let inner = rect.with_min_x(rect.left() + indent);
+    let right = egui::Layout::right_to_left(egui::Align::Center);
+    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(right));
+    row.add_space(theme::SPACE_3);
+    let quiet = theme::egui_color(theme::text_4());
+    row.add(
+        egui::Label::new(widgets::mono(count.to_string(), theme::TEXT_XS).color(quiet))
+            .selectable(false),
+    );
+    let color = match (on, count) {
+        (true, _) => theme::text_1(),
+        (_, 0) => theme::text_4(),
+        _ => theme::text_2(),
+    };
+    row.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        let name = egui::RichText::new(name).color(theme::egui_color(color));
+        ui.add(egui::Label::new(name).truncate().selectable(false));
+    });
+    r.clicked()
 }

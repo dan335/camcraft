@@ -1,8 +1,9 @@
 //! The tool table the manager and the picker share: its rows, the cells of a
-//! tool's number, name and figures, and its column headers.
+//! tool's figures, and its column headers.
 
 use eframe::egui;
 
+use crate::tools::list::{Column, Order};
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Icon};
 
@@ -36,20 +37,6 @@ pub fn selected_edge(ui: &mut egui::Ui, selected: bool) {
     ui.add_space(theme::SPACE_3);
 }
 
-/// A tool's name in a table: brightest when `selected`.
-pub fn name_cell(ui: &mut egui::Ui, name: &str, selected: bool) {
-    let color = if selected {
-        theme::text_1()
-    } else {
-        theme::text_2()
-    };
-    ui.add(
-        egui::Label::new(egui::RichText::new(name).color(theme::egui_color(color)))
-            .truncate()
-            .selectable(false),
-    );
-}
-
 /// A figure in a table: mono, the value to compare.
 pub fn number(text: String) -> egui::Label {
     egui::Label::new(widgets::mono(text, theme::TEXT_SM).color(theme::egui_color(theme::text_1())))
@@ -60,20 +47,26 @@ pub fn dim(text: String) -> egui::Label {
     egui::Label::new(widgets::hint_text(text)).truncate()
 }
 
-/// A column's header: the small uppercase label and its unit, lowercase as
-/// units are written. `sorted` is `None` for a column the table does not sort by,
-/// and otherwise whether it sorts by it now, which puts an arrow on it. Whether it
-/// was clicked.
+/// Column `by`'s header: the small uppercase label and its unit, lowercase as
+/// units are written. A click anywhere on it orders the table by it, and a
+/// second the other way round ([`Order::click`]); an arrow shows which way.
+/// Its words are at the right where `right`, over figures.
 pub fn column_header(
     ui: &mut egui::Ui,
     label: &str,
     unit: Option<&str>,
-    sorted: Option<bool>,
+    by: Column,
+    order: &mut Order,
     right: bool,
-) -> bool {
-    let on = sorted == Some(true);
+) {
+    let rect = ui.max_rect();
+    let id = ui.id().with(("sort by", label));
+    let r = ui.interact(rect, id, egui::Sense::click());
+    let name = format!("Sort by {}", label.to_lowercase());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+    let on = order.by == by;
     let mut text = widgets::section_label(label);
-    if on {
+    if on || r.hovered() {
         text = text.color(theme::egui_color(theme::text_1()));
     }
     let mut parts = vec![text];
@@ -81,11 +74,12 @@ pub fn column_header(
         parts.push(widgets::mono(u, theme::TEXT_XS).color(theme::egui_color(theme::text_4())));
     }
     if on {
-        parts.push(
-            Icon::ArrowDown
-                .text(12.0)
-                .color(theme::egui_color(theme::accent())),
-        );
+        let arrow = if order.down {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronUp
+        };
+        parts.push(arrow.text(12.0).color(theme::egui_color(theme::accent())));
     }
     let layout = if right {
         // Laid out from the right, so added last part first.
@@ -94,29 +88,23 @@ pub fn column_header(
     } else {
         egui::Layout::left_to_right(egui::Align::Center)
     };
-    let sense = if sorted.is_some() {
-        egui::Sense::click()
-    } else {
-        egui::Sense::hover()
-    };
-    let clicked = ui
-        .with_layout(layout, |ui| {
-            ui.spacing_mut().item_spacing.x = theme::SPACE_2;
-            let mut clicked = false;
-            for part in parts {
-                clicked |= ui
-                    .add(egui::Label::new(part).selectable(false).sense(sense))
-                    .clicked();
-            }
-            clicked
-        })
-        .inner;
+    ui.with_layout(layout, |ui| {
+        ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+        for part in parts {
+            ui.add(
+                egui::Label::new(part)
+                    .selectable(false)
+                    .sense(egui::Sense::empty()),
+            );
+        }
+    });
+    if r.on_hover_text(name).clicked() {
+        order.click(by);
+    }
     // The hairline under the header row.
-    let rect = ui.max_rect();
     ui.painter().hline(
         rect.x_range(),
         rect.bottom(),
         egui::Stroke::new(1.0, theme::egui_color(theme::border())),
     );
-    clicked
 }

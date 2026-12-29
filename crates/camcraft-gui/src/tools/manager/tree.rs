@@ -1,6 +1,8 @@
 //! The manager's folder tree: a row for each folder, nested, that selects it,
 //! takes a tool dropped on it, and renames, adds to or deletes it.
 
+use std::collections::HashMap;
+
 use camcraft_session::library::system::{SYSTEM, is_system};
 use camcraft_session::library::{Folder, FolderPath};
 use eframe::egui;
@@ -49,10 +51,13 @@ impl ToolManager {
         ui.add_space(theme::SPACE_2);
         let mut actions = Vec::new();
         ui.spacing_mut().item_spacing.y = 0.0;
+        // Of the tools the table would list there, so that a search says which
+        // folders have what is looked for.
+        let counts = self.counts();
         let root = &self.library.edited;
         folder_row(
             ui,
-            (root, root),
+            (root, root, &counts),
             &mut Vec::new(),
             &self.folder,
             &mut self.renaming,
@@ -124,11 +129,14 @@ impl ToolManager {
     }
 }
 
+/// How many tools are listed in each folder and those inside it.
+type Counts = HashMap<FolderPath, usize>;
+
 /// One folder's row in the tree, then the folders inside it: `folder`, in
-/// the library `root`.
+/// the library `root`, with how many tools each has listed.
 fn folder_row(
     ui: &mut egui::Ui,
-    (root, folder): (&Folder, &Folder),
+    (root, folder, counts): (&Folder, &Folder, &Counts),
     path: &mut FolderPath,
     selected: &FolderPath,
     renaming: &mut Option<FolderPath>,
@@ -185,7 +193,7 @@ fn folder_row(
             ui.data_mut(|d| d.insert_persisted(open_id, open));
         }
     }
-    folder_name(&mut row, (root, folder), path, is, renaming, actions);
+    folder_name(&mut row, (root, counts), path, is, renaming, actions);
     folder_actions(&response, path, actions);
 
     if open {
@@ -196,18 +204,18 @@ fn folder_row(
         }
         for (name, sub) in subs {
             path.push(name.clone());
-            folder_row(ui, (root, sub), path, selected, renaming, actions);
+            folder_row(ui, (root, sub, counts), path, selected, renaming, actions);
             path.pop();
         }
     }
 }
 
-/// A folder's name and how many tools it holds, or the field renaming it:
+/// A folder's name and how many tools it has listed, or the field renaming it:
 /// the keyboard in it as it starts, a name the library refuses refused there
 /// with its reason, and the rename over once the field is left.
 fn folder_name(
     row: &mut egui::Ui,
-    (root, folder): (&Folder, &Folder),
+    (root, counts): (&Folder, &Counts),
     path: &FolderPath,
     is: bool,
     renaming: &mut Option<FolderPath>,
@@ -247,7 +255,12 @@ fn folder_name(
         }
     } else {
         let name = path.last().map_or("Library", String::as_str);
-        let color = if is { theme::text_1() } else { theme::text_2() };
+        let count = counts.get(path).copied().unwrap_or(0);
+        let color = match (is, count) {
+            (true, _) => theme::text_1(),
+            (_, 0) => theme::text_4(),
+            _ => theme::text_2(),
+        };
         row.add(
             egui::Label::new(egui::RichText::new(name).color(theme::egui_color(color)))
                 .truncate()
@@ -256,7 +269,7 @@ fn folder_name(
         row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(theme::SPACE_3);
             ui.label(
-                widgets::mono(folder.count().to_string(), theme::TEXT_XS)
+                widgets::mono(count.to_string(), theme::TEXT_XS)
                     .color(theme::egui_color(theme::text_4())),
             );
         });

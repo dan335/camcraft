@@ -65,6 +65,9 @@ impl Edited<Folder> {
     }
 }
 
+/// How many frames the table is sent to a tool for.
+const SCROLL: u8 = 4;
+
 impl ToolManager {
     /// Save the library if an edit has landed since it was last saved, or tried,
     /// and the edits can be kept. The manager does this itself as edits finish;
@@ -192,9 +195,17 @@ impl ToolManager {
         if !is_system(&folder) {
             self.own_folder.clone_from(&folder);
         }
+        self.reveal();
         self.select(Some((folder, name)));
         self.open = true;
         true
+    }
+
+    /// Have the table show the tool about to be selected, whatever it was
+    /// narrowed to and wherever it was scrolled.
+    fn reveal(&mut self) {
+        self.filters.clear();
+        self.scroll = SCROLL;
     }
 
     /// Read the library from its file again, whatever has been edited since:
@@ -341,6 +352,7 @@ impl ToolManager {
             .or_else(|| merged.extended.first().map(|(n, _)| n))
             .cloned();
         if let Some(name) = first {
+            self.reveal();
             self.select(Some((self.folder.clone(), name)));
         }
     }
@@ -444,6 +456,7 @@ impl ToolManager {
             tool.rpm = rpm;
         }
         here.tools.insert(name.clone(), tool);
+        self.reveal();
         self.select(Some((self.folder.clone(), name)));
     }
 
@@ -468,6 +481,7 @@ impl ToolManager {
             ..tool
         };
         here.tools.insert(copy.clone(), tool);
+        self.scroll = SCROLL;
         self.select(Some((folder.to_vec(), copy)));
     }
 

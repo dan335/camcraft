@@ -135,6 +135,55 @@ pub fn kind_name(kind: ToolKind) -> &'static str {
     }
 }
 
+/// The cutting end of `tool` and the start of its shank, small, in `rect`: what
+/// tells a ball from a V-bit in a list. Wide cutters are drawn wider, though
+/// not to scale, so that a thin one is still seen. Greyed where `faint`.
+pub fn paint_shape(painter: &egui::Painter, rect: egui::Rect, tool: &ToolSpec, faint: bool) {
+    let tip = tip_profile(tool);
+    let r = tip.iter().map(|p| p.0).fold(0.0, f64::max).max(1e-6);
+    let (root, tip_top) = tip.last().copied().unwrap_or((r, 0.0));
+    // From 1 mm across to 25 mm and over, in a step for each doubling.
+    let share = (tool.diameter.clamp(1.0, 25.0).log2() / 25.0_f64.log2()).clamp(0.0, 1.0);
+    let half = f64::from(rect.width()) * (0.08 + 0.27 * share);
+    // A long point is drawn narrower, to leave room for what is above it.
+    let room = f64::from(rect.height());
+    let scale = (half / r).min(0.6 * room / tip_top.max(1e-6));
+    let flutes = (tip_top * scale).max(0.55 * room);
+    let shank = (tool.shank_diameter() / 2.0 * scale).clamp(1.5, f64::from(rect.width()) / 2.0);
+    let base = rect.center_bottom();
+    // A few points across.
+    #[allow(clippy::cast_possible_truncation)]
+    let at = |x: f64, z: f64| base + egui::vec2(x as f32, -z as f32);
+    let (cutter, held) = if faint {
+        (theme::text_4(), theme::border_strong())
+    } else {
+        (theme::accent(), theme::text_3())
+    };
+    let block = |half: f64, bottom: f64, top: f64, color| {
+        let block = egui::Rect::from_two_pos(at(-half, bottom), at(half, top));
+        painter.rect_filled(block, 0.0, theme::egui_color(color));
+    };
+    block(shank, flutes, room, held);
+    // Above a thread mill's tooth is its neck, and above any other end its
+    // flutes.
+    let neck = if tool.kind == ToolKind::ThreadMill {
+        held
+    } else {
+        cutter
+    };
+    block(root * scale, tip_top * scale, flutes, neck);
+    if tip_top > 0.0 {
+        let side = |s: f64| move |p: &(f64, f64)| at(s * p.0 * scale, p.1 * scale);
+        let mut points: Vec<egui::Pos2> = tip.iter().map(side(1.0)).collect();
+        points.extend(tip.iter().rev().map(side(-1.0)));
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            theme::egui_color(cutter),
+            egui::Stroke::NONE,
+        ));
+    }
+}
+
 /// The height of a tool's picture.
 const PICTURE: f32 = 180.0;
 

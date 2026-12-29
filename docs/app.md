@@ -1987,6 +1987,33 @@ holders on the tool, to change there. The drawing is the whole tool as it is
 held, and so is playback's. The Holder, Presets and Post tabs each say first,
 in a line, what a holder, a preset and that tab's settings are.
 
+Tools are listed the same way here, in the tool picker and in a machine's tool
+table: the cutter's shape drawn small, its name with its description under it,
+its type, diameter, flutes and folder, and its number where a machine has it
+loaded. In a narrow window some columns are left out.
+
+- *Search* finds a tool by its name, description, maker, product code, type,
+  folder or presets, ignoring case and hyphens inside words. With several words,
+  each must be found. A size (`1/4`, `1-1/2"`, `6mm`, `0.25in`) finds the cutters
+  of that diameter, however their maker rounded it, and names that have it.
+- The buttons under it narrow the list to one or more types, and *Any size* to
+  one diameter. One that would leave nothing is faded. The folders count the
+  tools that match, and **Clear filters** shows every tool again. Where the
+  folder shown has no match and others do, a button shows those.
+- Clicking a column's header sorts by it, and clicking again reverses it. The
+  library starts by type and then size.
+- Up and Down go through the list while the keyboard is in the search.
+
+A machine's tool table has the search and the filters once it holds eight tools.
+
+The tool picker opens with the keyboard in its search. Enter or a double-click
+uses the tool, and Escape empties the search, then closes the picker. Tools with
+a number on the machine come first until another order is chosen, which is kept
+until the app closes. For an operation, *Hide tools this operation can't use* is
+ticked to begin with and says how many those are; unticked, they are listed
+faded, each saying why under the pointer. A stepover wider than the tool hides
+none, as it changes with the tool's preset.
+
 A tool picked from the library for an operation is put into the job, and
 the job's copy follows the library's tool from then on
 ([What a job follows](#what-a-job-follows)); a tool made here, new,
