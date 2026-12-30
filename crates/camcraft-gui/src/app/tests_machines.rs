@@ -8,7 +8,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 
 use super::App;
-use crate::document::Document;
+use crate::document::{Document, Selection};
 use crate::machines::choice::CHOOSE_A_MACHINE;
 
 /// The app with `machines` in a library of its own, and a new job open.
@@ -114,4 +114,54 @@ fn a_machine_is_made_for_the_job() {
     press(&mut h, "Machines", false);
     assert_eq!(programs(&h), []);
     assert!(asks(&h));
+}
+
+/// The tree is machines, each with its setups under it, every one a row that
+/// is selected and has a panel: a second machine is given a setup by its +,
+/// and one there already is selected, not added again.
+#[test]
+fn setups_are_put_on_machines() {
+    let mut h = app("setups", &["mill", "router"]);
+    let add = |h: &mut Harness<'_, App>, machine: &str| {
+        press(h, "add a machine", false);
+        press(h, machine, true);
+    };
+    add(&mut h, "mill");
+    add(&mut h, "router");
+    add(&mut h, "mill");
+    assert_eq!(programs(&h), [on("mill", "mill"), on("router", "router")]);
+    assert_eq!(doc(&h).selection, Selection::Output("mill".into()));
+
+    // The router's +, the lower of the two.
+    press(&mut h, "add a setup to this machine", true);
+    press(&mut h, "Setup 1", true);
+    let row = Selection::OutputSetup("router".into(), "Setup 1".into());
+    assert_eq!(doc(&h).selection, row);
+    assert!(h.query_by_label("See it run on router").is_some());
+    press(&mut h, "add a setup to this machine", true);
+    press(&mut h, "New setup", true);
+    let setups = |h: &Harness<'_, App>, i: usize| doc(h).job.outputs[i].setups.len();
+    assert_eq!((setups(&h, 0), setups(&h, 1)), (2, 2));
+    doc(&h).job.check_outputs().unwrap();
+
+    // The mill's first setup, clicked: its row, not the setup's own.
+    let rows: Vec<egui::Rect> = h
+        .get_all_by(|n| {
+            n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some("Setup 1")
+        })
+        .map(|n| n.rect())
+        .collect();
+    assert_eq!(rows.len(), 3, "in Setups, and under each machine");
+    h.get_all_by(|n| {
+        n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some("Setup 1")
+    })
+    .nth(1)
+    .unwrap()
+    .click();
+    h.run_steps(4);
+    let row = Selection::OutputSetup("mill".into(), "Setup 1".into());
+    assert_eq!(doc(&h).selection, row);
+    h.get_by_label("Go to Setup 1").click();
+    h.run_steps(4);
+    assert_eq!(doc(&h).selection, Selection::Setup("Setup 1".into()));
 }

@@ -20,8 +20,15 @@ How does a job come to be on the machine it is really cut on?
 added without its machine.**
 
 - **The row is the machine.** An NC program's own name is said beside it only
-  where it is another. A level for the machine above the NC program was not
-  added: with one NC program to a machine it would say everything twice.
+  where it is another. Choosing a machine that has a row selects that row.
+- **Each setup under a machine is a row of its own**, selected and removed as
+  any other, with a panel for what that machine alone is told of it: its work
+  offset, file name and operations. The machine's panel, which held all of
+  that for every setup, only ticks which setups it cuts.
+- **A second machine starts with the setups no machine cuts yet**, and is
+  given others by its +. Where two machines write one setup into one folder,
+  the second's files are named after its NC program too, as one name for both
+  is refused.
 - **A new job is on the library's machine where there is just one.** With
   several none is taken, as a wrong guess is what this is to end.
 - **With no machine chosen, the job has no NC program**, and the tree asks for

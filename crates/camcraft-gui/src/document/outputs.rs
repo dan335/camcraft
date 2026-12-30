@@ -30,7 +30,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_job::{Files, Job, NcProgram, OutputSetup};
+use camcraft_job::{Files, Job, NcProgram, OutputSetup, file_safe};
 use camcraft_session::files::fs::resolve;
 use camcraft_session::posting::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::posting::on_disk::{FileNow, Recorded, Seen, recorded_files};
@@ -148,6 +148,39 @@ pub(super) fn files_with(post: &str, content: Option<&str>) -> Files {
     }
 }
 
+/// Have NC program `output` of `job` write setup `setup` too, in the job's
+/// order of setups: at `G54`, every operation of it, its files named after it,
+/// and after the NC program too where another writes files of that name into
+/// the same folder, as two machines cutting one setup do.
+pub(super) fn write_in(job: &mut Job, output: &str, setup: &str) {
+    let order: Vec<String> = job.setups.iter().map(|s| s.name.clone()).collect();
+    let Some(k) = job.outputs.iter().position(|o| o.name == output) else {
+        return;
+    };
+    let Some(o) = job.outputs.get(k).filter(|o| !o.includes(setup)) else {
+        return;
+    };
+    let mut entry = OutputSetup::new(setup);
+    let taken: Vec<String> = job
+        .outputs
+        .iter()
+        .filter(|x| x.folder.as_deref().unwrap_or("") == o.folder.as_deref().unwrap_or(""))
+        .flat_map(|x| x.setups.iter().map(|s| s.file_name().to_lowercase()))
+        .collect();
+    let is_taken = |name: &str| taken.contains(&name.to_lowercase());
+    if is_taken(&entry.file_name()) {
+        let own = file_safe(&format!("{setup}-{output}"));
+        entry.file = std::iter::once(own.clone())
+            .chain((2..).map(|n| format!("{own}-{n}")))
+            .find(|name| !is_taken(name));
+    }
+    if let Some(o) = job.outputs.get_mut(k) {
+        o.setups.push(entry);
+        o.setups
+            .sort_by_key(|s| order.iter().position(|n| *n == s.name));
+    }
+}
+
 impl Document {
     /// NC program `name`.
     pub fn output(&self, name: &str) -> Option<&NcProgram> {
@@ -203,8 +236,10 @@ impl Document {
     }
 
     /// Add an NC program for the job's machine `machine`, named after it,
-    /// writing every setup into the job's folder, its files as the machine's
-    /// are by default ([`Self::files_for`]), and select it.
+    /// writing into the job's folder, its files as the machine's are by default
+    /// ([`Self::files_for`]), and select it. It writes the setups no other NC
+    /// program writes yet: all of them for the job's first, and for another
+    /// those left, the rest being for the person to put on it.
     pub fn add_output(&mut self, machine: &str) -> String {
         let name = free(machine, self.job.outputs.iter().map(|o| o.name.as_str()));
         let files = self.files_for(machine);
@@ -214,6 +249,7 @@ impl Document {
                 .job
                 .setups
                 .iter()
+                .filter(|s| self.job.outputs.iter().all(|o| !o.includes(&s.name)))
                 .map(|s| OutputSetup::new(s.name.clone()))
                 .collect(),
             ..NcProgram::new(name.clone(), machine)
@@ -266,8 +302,12 @@ impl Document {
             then.name.clone_from(&to);
             self.outputs.held.insert(to.clone(), (then, why));
         }
-        if self.selection == Selection::Output(from.to_string()) {
-            self.select(Selection::Output(to));
+        match &self.selection {
+            Selection::Output(o) if o == from => self.select(Selection::Output(to)),
+            Selection::OutputSetup(o, s) if o == from => {
+                self.select(Selection::OutputSetup(to, s.clone()));
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -289,21 +329,25 @@ impl Document {
         }
     }
 
-    /// Have NC program `output` write setup `setup`, or not: written, at
-    /// `G54`, every operation of it, its files named after it.
+    /// Have NC program `output` write setup `setup` ([`write_in`]), or not:
+    /// its row then gone from the tree, its NC program is selected where it
+    /// was.
     pub fn write_setup(&mut self, output: &str, setup: &str, on: bool) {
-        let order: Vec<String> = self.job.setups.iter().map(|s| s.name.clone()).collect();
-        let Some(o) = self.output_mut(output) else {
-            return;
-        };
-        if on && !o.includes(setup) {
-            o.setups.push(OutputSetup::new(setup));
-            // In the job's order of setups.
-            o.setups
-                .sort_by_key(|s| order.iter().position(|n| *n == s.name));
-        } else if !on {
+        if on {
+            return write_in(&mut self.job, output, setup);
+        }
+        if let Some(o) = self.output_mut(output) {
             o.setups.retain(|s| s.name != setup);
         }
+        if self.selection == Selection::OutputSetup(output.to_string(), setup.to_string()) {
+            self.select(Selection::Output(output.to_string()));
+        }
+    }
+
+    /// Add a setup to the job, written by NC program `output`.
+    pub fn add_setup_to(&mut self, output: &str) {
+        let name = self.add_setup();
+        self.write_setup(output, &name, true);
     }
 
     /// Record that the setups `posted` names were written by their NC
@@ -808,7 +852,7 @@ impl Document {
             return Some(format!("there is no NC program '{name}'"));
         };
         if o.setups.is_empty() {
-            return Some("it writes no setup yet, so tick one".into());
+            return Some("it has no setup yet, so add one".into());
         }
         let beside = o
             .folder

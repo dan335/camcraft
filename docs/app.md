@@ -203,7 +203,8 @@ box*, *Add cylinder*, *Add tube*, *Add cone*, *Add sphere*, *Add dome* and
 files…*, a setup's Operations the groups of operations, its Fixtures'
 *Box*, *Cylinder*, the models that can be a fixture and *Model from a
 file…*, as the Fixtures tab's **Add** offers, and NC programs' the machines
-one can be on, with *New machine…*.
+one can be on, with *New machine…*, and each machine's the setups it does not
+cut yet, with *New setup*.
 In a narrow tree the name wins: the second-rank words give way, the
 leftmost first, and what gave way is said on hovering the row; only then is
 a long name shortened, and never under the +. From the keyboard, Space or
@@ -371,6 +372,15 @@ by the keyboard: Shift+F10 opens the menu of the row that has the keyboard,
 and its *Move to*, *Copy to*, *Lay in*, *Place in*, *Move up* and *Move
 down* do the same; the arrows and Enter go through it.
 
+NC programs holds machines, and each machine its setups: a job can have
+several machines, each several setups, and one setup can be on several
+machines. Choosing a machine that is there already selects it. A setup under a
+machine is a row like any other: clicked, its panel says how that machine cuts
+it (work offset, file name, operations), and its menu goes to the setup itself
+or takes it off the machine, which leaves the setup in the job. A second
+machine starts with the setups no other machine cuts yet; its + adds more. Two
+machines writing one setup into one folder write it under two file names.
+
 An NC program's row says its machine, and beside it, quietly, its own name
 where that is another: a job of an earlier camcraft's, a second one on the
 same machine, or one renamed. Where the job has none, a row says **Choose a
@@ -416,8 +426,8 @@ is a choice of its own, kept with the setup's view
 ([decision 0093](decisions/0093-what-is-shown.md)): where NC programs write
 the setup for more than one machine, *as run on*, at the right of the dock
 under the view, chooses which, and it starts on the first NC program's
-machine. Selecting an NC program changes nothing of it; its panel has, under
-each setup it writes, *See it run on …*, which selects the setup and
+machine. Selecting an NC program changes nothing of it; the panel of each
+setup under it has *See it run on …*, which selects the setup and
 chooses that program's machine. A machine chosen that no longer writes the
 setup gives way to the first NC program's again. Changing one NC program's
 machine leaves another machine's results as they were.
@@ -957,13 +967,8 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     write one file for each tool. An NC program on such a machine starts
     with one file for each tool; put on another machine, its *Programs*
     follow that machine's start while you have not changed them.
-  - *Setups*: each setup of the job, ticked where it writes it, and under a
-    ticked one the *Work offset* it is cut at on this machine, its *File
-    name* (letters, digits, `-` and `_`; left empty, the setup's own name)
-    and its *Operations*: *All*, those added later too, with **Choose…** to
-    tick them one by one, the list shown wherever not all are written; and
-    *See it run on …*, which selects the setup and shows its run on this
-    program's machine.
+  - *Setups*: each setup of the job, ticked where it writes it. Each ticked one is a
+    row under the machine in the tree.
 
   A job made new in the app starts on your machine where the machine library
   has one and no more: it has one NC program on it, beside the job. With none
@@ -972,6 +977,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
   starts with; put on another machine, one still named after its machine takes
   the new one's name. The machine's list has **New machine…** too. A setup added is ticked in every NC
   program that writes every other setup, and in none else.
+- **Setup on a machine**, a setup's row under a machine: the *Work offset* it
+  is cut at on this machine, its *File name* (letters, digits, `-` and `_`;
+  left empty, the setup's own name) and its *Operations*: *All*, those added
+  later too, with **Choose…** to tick them one by one, the list shown wherever
+  not all are written. **Go to …** selects the setup itself, and **See it run
+  on …** also shows its run on this machine.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,
   or picked faces and edges; *Tool position* against it; an additional

@@ -6,8 +6,14 @@ the same notes at more length.
 
 ## Unreleased
 
-**A job starts on your machine, or asks for one.** *NC programs* in the tree
-now shows each machine with the setups it cuts. A new job is on your machine
+**NC programs, then machines, then setups.** *NC programs* in the tree now
+holds machines, and each machine holds the setups it cuts. A job can have
+several of each. The + on a machine adds a setup to it. Click a setup there to
+set its work offset, file name and operations on that machine. These settings
+moved there from the machine's panel. Two machines can cut the same setup, and
+their files no longer clash.
+
+**A job starts on your machine, or asks for one.** A new job is on your machine
 from the start if your machine library has just one. With none or several, the
 tree says **Choose a machine…**: pick one, or choose **New machine…**, set it
 up, and close the window to use it. Until then you can design and simulate, but

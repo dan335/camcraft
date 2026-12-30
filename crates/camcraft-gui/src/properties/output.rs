@@ -18,8 +18,11 @@
 //! - Files: the folder, one program for each setup, for each operation or
 //!   for each tool, the names of the files it writes, as posting names them,
 //!   and whether it posts by itself;
-//! - Setups: each setup of the job, ticked where it writes it, with its work
-//!   offset and file name, and its operations where it does not take all.
+//! - Setups: each setup of the job, ticked where it writes it.
+//!
+//! A setup it writes is a row of its own in the tree, with a panel of its own
+//! ([`show_setup`]): its work offset and file name, and its operations where
+//! it does not take all.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
 //! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
@@ -97,17 +100,7 @@ pub(super) fn show(
     ui.add_space(theme::SPACE_4);
 
     let job_machines: Vec<String> = doc.job.machines.keys().cloned().collect();
-    let setups: Vec<(String, Vec<String>)> = doc
-        .job
-        .setups
-        .iter()
-        .map(|s| {
-            (
-                s.name.clone(),
-                s.operations.iter().map(|o| o.name.clone()).collect(),
-            )
-        })
-        .collect();
+    let setups: Vec<String> = doc.job.setups.iter().map(|s| s.name.clone()).collect();
     // Where its machine stands against the machine library, and its post.
     let standing = doc.output(name).and_then(|o| {
         let m = doc.job.machines.get(&o.machine)?;
@@ -217,10 +210,6 @@ pub(super) fn show(
     ui.add_space(theme::SPACE_3);
 
     let mut ticks: Vec<(String, bool)> = Vec::new();
-    // A setup it writes, to see as run on its machine: selected, and shown
-    // as this program's machine runs it.
-    let mut see: Option<String> = None;
-    let machine = o.machine.clone();
     widgets::topic_card(
         ui,
         &topics::SETUPS,
@@ -229,49 +218,20 @@ pub(super) fn show(
             if setups.is_empty() {
                 hint(ui, "The job has no setups yet.");
             }
-            for (i, (setup, operations)) in setups.iter().enumerate() {
-                if i > 0 {
-                    ui.add_space(theme::SPACE_3);
-                }
-                let k = o.setups.iter().position(|s| s.name == *setup);
-                let mut on = k.is_some();
+            for setup in &setups {
+                let mut on = o.includes(setup);
                 if typed::named("setup", || choice::toggle(ui, &mut on, setup.as_str()))
                     .help(&topics::SETUP)
                     .changed()
                 {
                     ticks.push((setup.clone(), on));
                 }
-                let Some(k) = k else {
-                    continue;
-                };
-                // One line, however long the machine's name: cut short with
-                // an ellipsis, and whole on hovering.
-                let see_it = ui
-                    .scope(|ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                        ui.link(format!("See it run on {machine}"))
-                    })
-                    .inner
-                    .on_hover_text(format!(
-                        "Selects the setup and shows how it runs on {machine}."
-                    ));
-                if see_it.clicked() {
-                    see = Some(setup.clone());
-                }
-                let Some(entry) = o.setups.get_mut(k) else {
-                    continue;
-                };
-                setup_block(ui, &mut d, k, (name, setup, operations), entry);
             }
         },
     );
     d.apply(o);
     for (setup, on) in ticks {
         doc.write_setup(name, &setup, on);
-    }
-    if let Some(setup) = see {
-        doc.select(Selection::Setup(setup.clone()));
-        doc.run_on(&setup, &machine);
     }
     for done in done {
         match done {
@@ -297,6 +257,58 @@ pub(super) fn show(
 /// Room left at the end of a line in a form for a ↺.
 const RESET_ROOM: f32 = 24.0;
 
+/// The panel of setup `setup` as NC program `output` writes it: how its
+/// machine cuts it, apart from the setup itself, which is a click away.
+pub(super) fn show_setup(ui: &mut egui::Ui, doc: &mut Document, output: &str, setup: &str) {
+    let operations: Vec<String> = doc
+        .setup(setup)
+        .map(|s| s.operations.iter().map(|o| o.name.clone()).collect())
+        .unwrap_or_default();
+    let files = doc.output(output).map(|o| doc.files_for(&o.machine));
+    let Some((files, o)) = files.zip(doc.output_mut(output)) else {
+        doc.select(Selection::Outputs);
+        return;
+    };
+    let Some(k) = o.setups.iter().position(|s| s.name == setup) else {
+        doc.select(Selection::Output(output.to_string()));
+        return;
+    };
+    let machine = o.machine.clone();
+    let def = new_one(output, &machine, &o.setups, files);
+    let mut d = Form::of(&*o, &def).keeps_none("an NC program keeps no formula");
+    let mut go = false;
+    let mut see = false;
+
+    ui.label(widgets::section_label("Setup on a machine"));
+    // One line each, however long the names: cut short with an ellipsis,
+    // and whole on hovering.
+    ui.scope(|ui| {
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+        ui.label(widgets::hint_text(format!("How {machine} cuts {setup}.")));
+        go = ui
+            .link(format!("Go to {setup}"))
+            .on_hover_text("Selects the setup itself, with its operations.")
+            .clicked();
+        see = ui
+            .link(format!("See it run on {machine}"))
+            .on_hover_text(format!(
+                "Selects the setup and shows how it runs on {machine}."
+            ))
+            .clicked();
+    });
+    ui.add_space(theme::SPACE_3);
+    if let Some(entry) = o.setups.get_mut(k) {
+        setup_block(ui, &mut d, k, (output, setup, &operations), entry);
+    }
+    d.apply(o);
+    if go || see {
+        doc.select(Selection::Setup(setup.to_string()));
+    }
+    if see {
+        doc.run_on(setup, &machine);
+    }
+}
+
 /// The room from where `ui` draws next to the end of the line, short of a ↺,
 /// in the last column of a form, which reaches to the form's right edge: as
 /// narrow as can be while a new form is first sized, or what is drawn then
@@ -313,8 +325,7 @@ fn room(ui: &egui::Ui) -> f32 {
 const LEAST_ROOM: f32 = 80.0;
 
 /// The settings of setup `setup`, `operations` its operations, as NC
-/// program `program` writes it, `entry`, its `k`-th, in a form under its
-/// tick: its work offset, its file name, and its operations, listed only
+/// program `program` writes it, `entry`, its `k`-th, in a form: its work offset, its file name, and its operations, listed only
 /// where it does not take all of them or the list is opened. What its fields
 /// keep between frames is the program's own: two programs writing one setup
 /// share none of it.

@@ -443,8 +443,11 @@ pub enum Selection {
     Fixture(String, String),
     /// The NC programs group.
     Outputs,
-    /// One NC program, by name.
+    /// One NC program, by name: a machine's row in the tree.
     Output(String),
+    /// One setup as an NC program writes it: the NC program's name and the
+    /// setup's.
+    OutputSetup(String, String),
 }
 
 /// How long the job stays as it is before editing counts as settled.
@@ -996,6 +999,7 @@ impl Document {
                 Selection::Setup(s) if *s == from => Selection::Setup(to),
                 Selection::Operation(s, i) if *s == from => Selection::Operation(to, *i),
                 Selection::Fixture(s, f) if *s == from => Selection::Fixture(to, f.clone()),
+                Selection::OutputSetup(o, s) if *s == from => Selection::OutputSetup(o.clone(), to),
                 other => other.clone(),
             };
         }
@@ -1014,6 +1018,7 @@ impl Document {
             Selection::Fixture(s, f) => self
                 .setup(s)
                 .is_some_and(|s| s.fixtures.iter().any(|x| x.name == *f)),
+            Selection::OutputSetup(o, s) => self.output(o).is_some_and(|o| o.includes(s)),
             _ => true,
         };
         if !ok {

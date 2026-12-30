@@ -296,6 +296,7 @@ pub fn show(
             }
         }
         Selection::Output(name) => output::show(ui, doc, &name, libraries, &mut actions),
+        Selection::OutputSetup(output, setup) => output::show_setup(ui, doc, &output, &setup),
     }
     // Variables made from a field's menu, put in with the formula that
     // reads them: one step to undo.
@@ -1288,7 +1289,17 @@ mod tests {
         ASKED.with(|a| a.borrow_mut().clear());
         h.run();
         h.run();
-        assert_eq!(resets(&h), 2, "its work offset and file name, changed");
+        assert_eq!(resets(&h), 0, "each setup's are on its own panel");
+        let first = h.state().job.setups[0].name.clone();
+        let second = h.state().job.setups[1].name.clone();
+        // Fewer operations than it could write: no setting of a new one's.
+        for (which, changed) in [(first, 0), (second, 2)] {
+            let program = crate::test_jobs::MACHINE.to_string();
+            h.state_mut().select(Selection::OutputSetup(program, which));
+            h.run();
+            h.run();
+            assert_eq!(resets(&h), changed, "its work offset and file name");
+        }
         let asked: Vec<String> =
             ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
         for path in [

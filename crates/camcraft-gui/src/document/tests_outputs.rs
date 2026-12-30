@@ -334,10 +334,8 @@ fn nc_programs_are_edited_and_undone() {
     let added = doc.add_output(crate::test_jobs::MACHINE);
     assert_eq!(added, "My machine 2");
     assert_eq!(doc.selection, Selection::Output(added.clone()));
-    assert!(
-        doc.output(&added).unwrap().includes("Setup 1"),
-        "every setup"
-    );
+    doc.write_setup(&added, "Setup 1", true);
+    assert!(doc.output(&added).unwrap().includes("Setup 1"));
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
@@ -511,7 +509,8 @@ fn an_nc_program_is_added_by_its_machine() {
     assert!(o.machine == "router" && o.includes("Setup 1"));
     assert_eq!(doc.tool_number("Setup 1", "t").unwrap().number, 1);
     assert_eq!(doc.add_output("router"), "router 2", "a second on it");
-    doc.output_mut("router 2").unwrap().folder = Some("second".into());
+    let second = doc.output("router 2").unwrap();
+    assert!(second.setups.is_empty(), "Setup 1 is on a machine already");
     doc.job.check_outputs().unwrap();
 
     doc.select(Selection::Output("router".into()));
@@ -522,6 +521,49 @@ fn an_nc_program_is_added_by_its_machine() {
     assert_eq!(doc.selection, Selection::Output("mill".into()));
     doc.set_output_machine("router 2", "mill");
     assert_eq!(doc.output("router 2").unwrap().machine, "mill");
+}
+
+/// Two machines, each with setups of its own and one they share, whose files
+/// go into one folder under two names; a setup taken off a machine stays in
+/// the job, and its row selected gives way to its machine's.
+#[test]
+fn several_machines_cut_several_setups() {
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
+    let first = crate::test_jobs::MACHINE;
+    doc.job
+        .machines
+        .insert("mill".into(), Machine::posting("grbl"));
+    doc.add_output("mill");
+    doc.write_setup("mill", "Setup 1", true);
+    doc.add_setup_to("mill");
+    let on = |doc: &Document, o: &str| -> Vec<(String, String)> {
+        let setups = doc.output(o).unwrap().setups.iter();
+        setups.map(|s| (s.name.clone(), s.file_name())).collect()
+    };
+    let pair = |s: &str, f: &str| (s.to_string(), f.to_string());
+    let shared = on(&doc, "mill");
+    assert_eq!(shared.len(), 2);
+    assert_eq!(on(&doc, first).len(), 2, "both wrote every setup there was");
+    assert_ne!(shared[0].1, on(&doc, first)[0].1);
+    doc.job.check_outputs().unwrap();
+
+    let row = Selection::OutputSetup(first.into(), "Setup 2".into());
+    doc.select(row.clone());
+    doc.rename_output(first, "router").unwrap();
+    assert_eq!(
+        doc.selection,
+        Selection::OutputSetup("router".into(), "Setup 2".into())
+    );
+    doc.rename_setup("Setup 2", "back").unwrap();
+    assert_eq!(
+        doc.selection,
+        Selection::OutputSetup("router".into(), "back".into())
+    );
+    doc.delete_selected();
+    assert_eq!(doc.selection, Selection::Output("router".into()));
+    assert_eq!(on(&doc, "router"), [pair("Setup 1", "Setup-1")]);
+    assert!(doc.setup("back").is_some(), "still in the job");
+    assert!(doc.output("mill").unwrap().includes("back"));
 }
 
 /// The files an NC program gets as the app makes one follow its machine's

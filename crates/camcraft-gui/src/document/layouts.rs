@@ -155,9 +155,10 @@ impl Document {
     pub fn setup_in_hand(&self) -> Option<String> {
         let exists = |s: &String| self.setup(s).is_some();
         match &self.selection {
-            Selection::Setup(s) | Selection::Operation(s, _) | Selection::Fixture(s, _) => {
-                Some(s.clone())
-            }
+            Selection::Setup(s)
+            | Selection::Operation(s, _)
+            | Selection::Fixture(s, _)
+            | Selection::OutputSetup(_, s) => Some(s.clone()),
             _ => None,
         }
         .filter(exists)

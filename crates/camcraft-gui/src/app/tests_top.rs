@@ -234,7 +234,11 @@ fn a_warned_setups_dot_opens_its_checks() {
     let setup = h.state().docs[0].job.setups[0].name.clone();
     h.run_steps(3);
     let dot = |h: &Harness<'_, App>| {
-        let row = button(h, &setup).rect();
+        // The setup's own row: its machine's, of the same name, is below.
+        let mut rows = h.query_all_by(|n| {
+            n.role() == egui::accesskit::Role::Button && n.label().as_deref() == Some(&setup)
+        });
+        let row = rows.next().unwrap().rect();
         // The status column is 14 points wide, 4 after the row's reach.
         egui::pos2(row.right() + 4.0 + 7.0, row.center().y)
     };

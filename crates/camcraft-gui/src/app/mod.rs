@@ -68,7 +68,7 @@ use eframe::egui;
 
 use crate::browser::{self, BrowserAction};
 use crate::document::{
-    Document, Level, Load, ModelSlot, NewTool, Showing, Status, Wanted, next_key,
+    Document, Level, Load, ModelSlot, NewTool, Selection, Showing, Status, Wanted, next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
@@ -339,7 +339,7 @@ impl App {
     }
 
     /// Put NC program `output` of job `id` on the machine `choice`, or, for
-    /// none, add an NC program on it. A new machine is made in the machine
+    /// none, add an NC program on it, or select the one there is. A new machine is made in the machine
     /// library first, and used once its window closes
     /// ([`Self::use_made_machine`]).
     fn use_machine(&mut self, id: DocId, output: Option<String>, choice: MachineChoice) {
@@ -367,9 +367,13 @@ impl App {
         };
         match output {
             Some(output) => doc.set_output_machine(&output, &machine),
-            None => {
-                doc.add_output(&machine);
-            }
+            // One row for a machine: chosen again, it is the one there is.
+            None => match doc.job.outputs.iter().find(|o| o.machine == machine) {
+                Some(o) => doc.select(Selection::Output(o.name.clone())),
+                None => {
+                    doc.add_output(&machine);
+                }
+            },
         }
     }
 

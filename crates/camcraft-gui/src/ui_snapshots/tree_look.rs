@@ -364,6 +364,33 @@ fn tree_look() {
     h.run_steps(3);
     shoot(&mut h, "tree_look_no_machine_panel");
 
+    // Two machines, each with setups under it.
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        for name in ["shop router", "small mill"] {
+            doc.job
+                .machines
+                .insert(name.into(), camcraft_job::Machine::posting("masso"));
+        }
+        doc.add_setup();
+        doc.add_output("shop router");
+        doc.add_output("small mill");
+        doc.write_setup("small mill", "Setup 1", true);
+        if let Some(s) = doc.output_mut("small mill").unwrap().setup_mut("Setup 1") {
+            s.wcs = 56;
+        }
+        doc.select(Selection::OutputSetup(
+            "small mill".into(),
+            "Setup 1".into(),
+        ));
+    }
+    h.run_steps(4);
+    shoot(&mut h, "tree_look_machines");
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Output("shop router".into()));
+    }
+    h.run_steps(4);
+    shoot(&mut h, "tree_look_machine_panel");
+
     assert!(over.is_empty(), "{}", over.join("\n"));
 }
 

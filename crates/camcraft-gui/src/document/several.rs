@@ -28,6 +28,8 @@ enum Group {
     Layouts,
     Variables,
     Outputs,
+    /// The setups an NC program writes.
+    Written(String),
 }
 
 impl Group {
@@ -43,6 +45,7 @@ impl Group {
             Selection::Layout(_) => Self::Layouts,
             Selection::Variable(_) => Self::Variables,
             Selection::Output(_) => Self::Outputs,
+            Selection::OutputSetup(o, _) => Self::Written(o.clone()),
             Selection::Job
             | Selection::Variables
             | Selection::Models
@@ -59,7 +62,7 @@ impl Group {
             Self::Stocks(_) => ("stock", "stocks"),
             Self::Operations(_) => ("operation", "operations"),
             Self::Fixtures(_) => ("fixture", "fixtures"),
-            Self::Setups => ("setup", "setups"),
+            Self::Setups | Self::Written(_) => ("setup", "setups"),
             Self::Layouts => ("layout", "layouts"),
             Self::Variables => ("variable", "variables"),
             Self::Outputs => ("NC program", "NC programs"),
@@ -133,6 +136,12 @@ impl Document {
                 .iter()
                 .map(|o| Selection::Output(o.name.clone()))
                 .collect(),
+            Group::Written(o) => self.output(o).map_or_else(Vec::new, |x| {
+                x.setups
+                    .iter()
+                    .map(|s| Selection::OutputSetup(o.clone(), s.name.clone()))
+                    .collect()
+            }),
         }
     }
 
@@ -316,6 +325,9 @@ impl Document {
         if done > 0 {
             let what = match &group {
                 Group::Laid(l) => format!("remove {done} {} from layout {l}", group.plural(done)),
+                Group::Written(o) => {
+                    format!("remove {done} {} from NC program {o}", group.plural(done))
+                }
                 _ => format!("delete {done} {}", group.plural(done)),
             };
             self.step_called(what, None);
@@ -363,6 +375,7 @@ impl Document {
                 self.delete_variable(n);
             }
             Selection::Output(n) => self.remove_output(n),
+            Selection::OutputSetup(o, s) => self.write_setup(o, s, false),
             Selection::Job
             | Selection::Variables
             | Selection::Models

@@ -700,6 +700,7 @@ impl Document {
             Selection::Setup(s) if s == from => Selection::Setup(to),
             Selection::Operation(s, i) if s == from => Selection::Operation(to, *i),
             Selection::Fixture(s, f) if s == from => Selection::Fixture(to, f.clone()),
+            Selection::OutputSetup(o, s) if s == from => Selection::OutputSetup(o.clone(), to),
             other => other.clone(),
         };
         Ok(())
@@ -1145,10 +1146,14 @@ pub(super) fn write_new_setup(job: &mut Job, name: &str) {
         .filter(|s| s.name != name)
         .map(|s| s.name.clone())
         .collect();
-    for o in &mut job.outputs {
-        if others.iter().all(|s| o.includes(s)) && !o.includes(name) {
-            o.setups.push(OutputSetup::new(name));
-        }
+    let to: Vec<String> = job
+        .outputs
+        .iter()
+        .filter(|o| others.iter().all(|s| o.includes(s)))
+        .map(|o| o.name.clone())
+        .collect();
+    for output in to {
+        super::outputs::write_in(job, &output, name);
     }
 }
 

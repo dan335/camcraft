@@ -684,7 +684,7 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         ui.spacing_mut().item_spacing.x = 0.0;
         if writers.is_empty() {
             ui.label(widgets::hint_text(
-                "No NC program writes this setup. Tick it in one under ",
+                "No machine cuts this setup yet. Add it to one under ",
             ));
             if ui.link("NC programs").clicked() {
                 go = Some(Selection::Outputs);

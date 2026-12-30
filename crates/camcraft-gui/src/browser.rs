@@ -22,7 +22,9 @@
 
 use std::cell::RefCell;
 
-use camcraft_job::{ExpressionOf, LengthUnit, Operation, Setup, Shape, StrategySpec};
+use camcraft_job::{
+    ExpressionOf, LengthUnit, NcProgram, Operation, OutputSetup, Setup, Shape, StrategySpec,
+};
 use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
@@ -180,6 +182,12 @@ enum Edit {
     /// A stock of a layout, by the layout's name and its.
     DuplicateStock(String, String),
     RemoveStock(String, String),
+    /// Put a setup on a machine: the NC program's name, the setup's.
+    WriteSetup(String, String),
+    /// Take a setup off a machine, the setup staying in the job.
+    UnwriteSetup(String, String),
+    /// A new setup, on an NC program's machine.
+    AddSetupTo(String),
     DuplicateOutput(String),
     RemoveOutput(String),
     MoveOutput(String, isize),
@@ -1595,29 +1603,22 @@ fn outputs(
                     output_dot(ui, &state);
                     false
                 })
+                .adds(Adds::Menu(
+                    "add a setup to this machine",
+                    Box::new(|ui| setups_to_add(ui, d, o, edits)),
+                ))
                 .branch();
             let id = row.id;
             let drawn = look::row(ui, row);
             selects(&drawn.row, selection, edits);
-            drawn
-                .row
-                .context_menu(|ui| output_menu(ui, d, &name, edits, actions));
+            drawn.row.context_menu(|ui| {
+                ui.menu_button("Add a setup", |ui| setups_to_add(ui, d, o, edits));
+                ui.separator();
+                output_menu(ui, d, &name, edits, actions);
+            });
             look::body(ui, id, drawn.line, |ui| {
                 for s in &o.setups {
-                    look::row(
-                        ui,
-                        Row::new(
-                            Style::Note,
-                            egui::Id::new(("tree output setup", d.id, &name, &s.name)),
-                            &s.name,
-                        )
-                        .depth(1)
-                        .kind(Kind::Setup)
-                        .rank(
-                            Piece::new(Rank::Figure(format!("G{}", s.wcs)))
-                                .hover("the work offset it is written at"),
-                        ),
-                    );
+                    output_setup_row(ui, d, &name, s, edits);
                 }
                 if o.setups.is_empty() {
                     look::row(
@@ -1625,7 +1626,7 @@ fn outputs(
                         Row::new(
                             Style::Note,
                             egui::Id::new(("tree output none", d.id, &name)),
-                            "writes no setup yet. Tick one in its panel",
+                            "no setups yet. Add one with +",
                         )
                         .depth(1),
                     );
@@ -1633,6 +1634,62 @@ fn outputs(
             });
         }
     });
+}
+
+/// Setup `s`'s row under the machine of NC program `output`: clicked, it is
+/// selected and its panel says how that machine cuts it. Its menu goes to the
+/// setup itself or takes it off the machine.
+fn output_setup_row(
+    ui: &mut egui::Ui,
+    d: &Document,
+    output: &str,
+    s: &OutputSetup,
+    edits: &RefCell<Vec<Edit>>,
+) {
+    let selection = Selection::OutputSetup(output.to_string(), s.name.clone());
+    let row = Row::new(
+        Style::Item,
+        egui::Id::new(("tree output setup", d.id, output, &s.name)),
+        &s.name,
+    )
+    .depth(1)
+    .kind(Kind::Setup)
+    .selected(d.is_selected(&selection))
+    .rank(
+        Piece::new(Rank::Figure(format!("G{}", s.wcs))).hover("the work offset it is written at"),
+    );
+    let drawn = look::row(ui, row);
+    selects(&drawn.row, selection.clone(), edits);
+    row_menu(&drawn.row, |ui| {
+        item(ui, "Go to the setup", edits, || {
+            Edit::Select(Selection::Setup(s.name.clone()))
+        });
+        ui.separator();
+        item(ui, "Remove from this machine", edits, || {
+            alone_or_all(
+                d,
+                &selection,
+                || Edit::UnwriteSetup(output.to_string(), s.name.clone()),
+                Edit::DeleteSelected,
+            )
+        });
+    });
+}
+
+/// What NC program `o`'s + adds: each setup of the job it does not write yet,
+/// or a new one.
+fn setups_to_add(ui: &mut egui::Ui, d: &Document, o: &NcProgram, edits: &RefCell<Vec<Edit>>) {
+    let mut any = false;
+    for s in d.job.setups.iter().filter(|s| !o.includes(&s.name)) {
+        any = true;
+        item(ui, &s.name, edits, || {
+            Edit::WriteSetup(o.name.clone(), s.name.clone())
+        });
+    }
+    if any {
+        ui.separator();
+    }
+    item(ui, "New setup", edits, || Edit::AddSetupTo(o.name.clone()));
 }
 
 /// An NC program's menu: post it, show its folder, duplicate, move or delete
@@ -2289,6 +2346,12 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::AddFixture(s, new) => {
             doc.add_fixture(&s, &new);
         }
+        Edit::WriteSetup(o, s) => {
+            doc.write_setup(&o, &s, true);
+            doc.select(Selection::OutputSetup(o, s));
+        }
+        Edit::UnwriteSetup(o, s) => doc.write_setup(&o, &s, false),
+        Edit::AddSetupTo(o) => doc.add_setup_to(&o),
         Edit::DuplicateFixture(s, f) => {
             if let Some(copy) = doc.duplicate_fixture(&s, &f) {
                 doc.select(Selection::Fixture(s, copy));
