@@ -94,7 +94,7 @@ fn the_nooks_operations_reach_each_other() {
     let mut store = Store::default();
     every_operation_cuts(&run_all(&job, &models, &mut store));
     let mut wide = job.clone();
-    for machine in wide.machines.values_mut() {
+    for machine in wide.specs_mut() {
         machine.nose = vec![HolderSegment::cylinder(40.0, 30.0)];
     }
     let kept = run_all(&wide, &models, &mut store);

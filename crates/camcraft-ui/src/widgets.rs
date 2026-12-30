@@ -105,6 +105,8 @@ pub enum Icon {
     /// One that makes a hole: Lucide's drill (its circle-dot read as a
     /// radio button).
     Holes,
+    /// A machine: Lucide's factory.
+    Machine,
     /// An NC program: Lucide's file-code.
     NcProgram,
     /// A fixture, a thing holding the work down: Lucide's pin.
@@ -148,6 +150,7 @@ impl Icon {
             Icon::Finishing => '\u{e231}',
             Icon::Outline => '\u{e38b}',
             Icon::Holes => '\u{e58d}',
+            Icon::Machine => '\u{e29f}',
             Icon::NcProgram => '\u{e0c3}',
             Icon::Fixture => '\u{e259}',
         }

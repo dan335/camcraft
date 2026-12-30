@@ -79,7 +79,7 @@ was given it. No other path of the computer it ran on is in it.
 | `error` | What stopped the command, in the sentence the log says; `null` where nothing did. |
 | `models` | Each model the command loaded, with what it measures (below). Added in 0.24.0. |
 | `setups` | Each setup run, once for each machine it was generated for, in the order they ran (below). |
-| `programs` | Each NC program the command kept to (below). `post` gives one, named `post`. |
+| `programs` | Each program the command kept to, one for each setup on each machine (below). `post` gives one. |
 | `compared` | Each comparison `compare` made (below); empty for the others. |
 | `resumed` | The program `job --from-operation` wrote, resuming a setup partway (below); `null` where none was asked for, or none was written. Added in 0.26.0. |
 
@@ -212,35 +212,35 @@ What the app's analysis and the checks CC238 to CC246 read
 | `grain` | How a finishing operation meets the stock's grain where it makes a surface ([decision 0097](decisions/0097-cut-by-the-grain.md)), in millimetres of its path: `in_material_mm`, of it `with_mm`, `neutral_mm` and `against_mm`, and of against `against_conventional_mm`, `against_climbing_mm` and `against_across_mm` (going up or down a slope, or down). `null` for an operation that clears stock (its walls are cut again), and where the stock gives no grain level in the setup. A note: nothing in it fails a job. Where *Use grain direction* (`passes.use_grain`) fed it slower against the grain, `eased`, else `null`: `against_mm`, how far its passes cut against the grain, as read before they were linked (the leads and links linking adds are not eased, so it can be a little less than the figure above), of it `eased_mm` cut slower and `held_by_floor_mm` held faster than the percentage asked so that the chip is no thinner than an edge cuts; `floor_known`, `false` where the tool's flutes or the spindle's speed are not given and the percentage alone set every feed; `mean` and `worst`, the feeds along the against length as a mean over it and on the stretch weighed most against the grain, each `asked_mm_min`, `share_mm_min` (by the percentage alone) and `eased_mm_min` (as cut), with `worst_at`; `slowest_mm_min` and `slowest_at`, the slowest feed any of it is cut at and where; and `longer_s`, how much longer it takes at the feeds asked (the machine's predicted time, `time`, already has it). Where *Use grain direction* ordered a contour's, a 2D profile's or a 2D chamfer's passes round walls, `walls`, else `null`: `passes`, the closed passes at the walls read, each started on the side most along the grain, a pass at each level counted at it; `corners`, their outside corners; `weak_corners`, of those where the edge would run out of end grain onto long grain; `cut_first`, the corners cut on their own before their pass went round (none where the pass is cut conventional, which comes to them in that order); and `no_room`, weak corners with no room to be cut so, cut as their pass went round. Where *Use grain direction* turned a finish that cuts both ways so that it climbs against the grain ([decision 0107](decisions/0107-a-finish-cut-both-ways-climbs-against-the-grain.md)), `ways`, else `null` (the switch off, the finish set to one way, or a flat finish, a 3D spiral or a grain finish): `conventional_mm`, how far its passes cut conventional against the grain as laid, read before they were linked; `left_mm`, how much of that is still cut so (conventional either way, a ramp onto a ring, or a pass down a wall, none of which is turned); `rings_turned` and `passes_turned`, closed passes cut the other way round and open ones cut from their other end; `stretches` and `stretches_mm`, stretches cut backwards on their own and how long they are; `links_added`, the links that added, each over the stock; and `air_added_mm`, how much further the tool goes between cuts seen from above, an estimate made before linking. |
 | `sense` | Whether its path makes sense, measure by measure: `entries` into the stock down a helix or ramp, of them `starved` (CC241); `air`, for each kind of fed move (`cut`, `lead`, `link`, `ramp`, `helix`, `plunge`, `retract`) `{seconds, mm}` through air; `above_s` and `highest_above_mm` fed down before meeting the stock (CC242); `lifts`, of them `needless_lifts` that could have stayed down, taking `needless_s` (CC243); `sides_s` `{climb, conventional, both}`, read as `sides_read` says: `"surface"`, a finish's, at the surface it makes where its cutter's shaped end makes it and by the side that cuts where only its upright side does, or `"cut"`, from where what the tool takes lies, as an operation's that clears is and a finish's whose tool the job does not have; `passes` that cut, of them those `held` to the way it is asked to cut (none where it is asked no one way, and not a pass laid whichever way the one before left the tool, as lines back and forth are), and of those `against` it, more than half of what they cut the other way (CC244), read the same way; `turns` back while cutting by the kind of the move after, and the `sharpest_turn_deg`; `slowing_s` slowing while cutting, on the machine; a finish's `deeper_than_half` and `deeper_than_bit` `{seconds, mm}` and `deepest_finish_mm` (CC245); `in_material_s`, of it `entry_feed_s` at the ramp or plunge feed (CC246). |
 
-### An NC program: `programs[]`
+### A program: `programs[]`
 
 | Key | What it is |
 |-----|------------|
-| `name` | Its name. |
+| `name` | What its files are named after. |
 | `post` | The post it is written with: a built-in profile's name or a profile file's path, as its machine gives it, or as `--profile` gave it in its place. |
-| `machine` | The machine it is for, which an NC program always names ([decision 0081](decisions/0081-the-post-is-the-machines.md)); `null` for `post`'s. |
-| `setups` | The setups it writes, of those run. |
+| `machine` | The machine it is for, by name; `null` for `post`'s. |
+| `setup` | The setup it cuts. Up to 0.28.0, `setups`, a list. |
 | `written` | Whether its files were written. |
 | `reason` | Why not, in words; `null` where they were. A setup of several tools asked of one file for a post whose control has no tool change, as `cutcontrol`'s, is one: nothing is written, and the reason says to write one file for each tool or each operation. |
-| `files` | Each file written, one for each setup, each operation or each tool's run of operations as the NC program's `files` says ([NC programs](jobs.md#nc-programs)): `path`, `setup`, `operations`, the operations it holds in the order cut, the `profile` rendered with, its `lines` and `motion_blocks`. |
+| `files` | Each file written, one for each setup, each operation or each tool's run of operations as the machine's `files` says ([Machines and programs](jobs.md#machines-and-programs)): `path`, `setup`, `operations`, the operations it holds in the order cut, the `profile` rendered with, its `lines` and `motion_blocks`. |
 | `removed` | Each file an earlier posting of it wrote that this one did not, removed, by its path as `files` gives one ([A posting removes its own programs it no longer writes](jobs.md#one-program-per-setup-per-operation-or-per-tool)); empty where none was, or nothing was written. Added after 0.19.1. |
-| `standing` | Where it stands once the command is done ([Whose a file is](jobs.md#whose-a-file-is)): `"not-posted"`, no setup it writes has been posted by it; `"current"`, every setup is as it was posted and each file the job recorded writing is still as written; `"out-of-date"`, a setup has changed since, or was not posted; `"not-as-posted"`, the job is as posted but a file it wrote is not (see `not_as_posted`): what is in its folder is not this job's program; `"not-known"`, a file it is made from could not be read. `null` for `post`'s, which is no job's. Added after 0.24.0. |
+| `standing` | Where it stands once the command is done ([Whose a file is](jobs.md#whose-a-file-is)): `"not-posted"`, it has not been posted; `"current"`, it is as it was posted and each file the job recorded writing is still as written; `"out-of-date"`, what it is made from has changed since; `"not-as-posted"`, the job is as posted but a file it wrote is not (see `not_as_posted`): what is in its folder is not this job's program; `"not-known"`, a file it is made from could not be read. `null` for `post`'s, which is no job's. Added after 0.24.0. |
 | `not_as_posted` | Each file the job records it writing that is not as it wrote it: its `path`, as `files` gives one, and its `state`, `"missing"`, `"changed"` (it holds something else: another job's program, this job's from changes that were not saved, or the file edited) or `"unreadable"`. Empty where each is as written, or none is recorded, as for a job posted by 0.24.0 or earlier. Added after 0.24.0. |
 
 ### A program that resumes a setup: `resumed`
 
 `camcraft job job.camcraft --post --setup top --from-operation 2
 --from-move 418` writes one program that starts the setup partway, in place
-of the NC programs ([decision 0124](decisions/0124-resuming-a-program.md)).
+of the job's programs ([decision 0124](decisions/0124-resuming-a-program.md)).
 `--from-operation` takes the operation's name, or its number in the setup
 from 1, as listed in the job file. `--from-move` is a move of its path, counted from 0 as the app's
 Program tab and its playhead count them, where 0 is the move to the
 operation's start; without it the program starts at the operation's start.
 Inside a hole, a plunge, a ramp or a helix, it starts where that began. It
-needs `--post` (into the NC program's folder) or `--out` (into that
-folder), and one setup named with `--setup`. `--output` names the NC
-program to resume where more than one writes the setup; without it, the
-first that writes it on the machine of its run. A setup that did not pass
+needs `--post` (into the program's folder) or `--out` (into that
+folder), and one setup named with `--setup`. `--machine` names the
+machine it is resumed on where more than one cuts the setup; without it, the
+first that does. A setup that did not pass
 its checks is refused unless `--force` is given, as posting refuses it. The
 file is named for where it starts, `top-from-02-418.nc`; nothing is
 recorded in the job file and no other program is written. A file of that
@@ -250,14 +250,14 @@ alike, unless `--replace` is given.
 | Key | What it is |
 |-----|------------|
 | `setup` | The setup. |
-| `output` | The NC program whose program it resumes; `null` where none writes the setup on the machine of its run, and it resumes the one program the default post writes. |
+| `machine` | The machine whose program it resumes, by name; `null` where no machine cuts the setup, and it resumes the one program the default post writes. |
 | `operation` | The operation it starts in, by name. |
 | `operation_number` | Its place in the order its setup cuts, from 1: its place in the setup, but where the setup groups its operations by tool (`group_by_tool`, [decision 0122](decisions/0122-group-operations-by-tool.md)). |
 | `asked_move` | The move it was asked to start at. |
 | `from_move` | The move it starts at: `asked_move`, or an earlier one where that was inside a hole, a plunge, a ramp or a helix. |
 | `path` | The file written, as `files` gives one. |
 | `resumes` | The file it resumes, as posting names it. |
-| `then` | The files to run after it, as posting names them, where the NC program writes the setup in more than one file; empty where it writes one. |
+| `then` | The files to run after it, as posting names them, where the program is more than one file; empty where it writes one. |
 | `lines` | How many lines it has. |
 
 ### A comparison: `compared[]`
@@ -1114,7 +1114,7 @@ writes nothing else.
   in the order cut, which grouping by tool may change (`group_by_tool`,
   [decision 0122](decisions/0122-group-operations-by-tool.md)).
 - `--machine NAME`: the machine the setup is generated for, where the job has
-  more than one; the first NC program's that writes it when not given.
+  more than one; the first that cuts it when not given.
 - `--view top|front|back|left|right|iso`: from above, +X right and +Y up; from
   the front, back, left or right, square-on, Z up; or `iso` (the default),
   from above the front right corner, square to neither.

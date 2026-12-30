@@ -1,15 +1,15 @@
 //! The machine library: the person's own machines, as the tool library holds
 //! their tools ([decision 0055]).
 //!
-//! It opens in a window inside the app and is where a machine is edited. An
-//! NC program chooses its machine ([`choice`]), which puts it into the job,
+//! It opens in a window inside the app and is where a machine is edited. A
+//! job chooses its machine ([`choice`]), which puts it into the job,
 //! and the job's copy follows the library's machine from then on, every field,
 //! in every open job and in a job opened later ([decision 0077]).
 //!
-//! The machines are listed on the left, the person's own and under them the
-//! System machines, built in, which cannot be changed and are copied out of.
-//! The one selected is edited in place on the right ([`editor`]): what it is,
-//! the tools loaded in it ([`tool_table`]), its spindle's nose with a drawing of it holding a bit, what its spindle
+//! The machines are listed on the left, all the person's own: camcraft has none
+//! built in, only what a machine's settings can start from ([`editor`]). A new
+//! one is asked for by a dialog ([`new`]). The one selected is edited in place on the right ([`editor`]): what it is,
+//! the tools loaded in it ([`tool_table`]), what holds a tool, with a drawing of it holding a bit, what its spindle
 //! does, and how it moves. The
 //! library saves itself whenever an edit is finished and every machine checks
 //! clean, beside the tool library, in the user's app-data folder or the shared
@@ -24,6 +24,7 @@
 pub mod choice;
 pub mod editor;
 mod library;
+mod new;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 mod tests;
@@ -54,28 +55,17 @@ use camcraft_ui::widgets::{self, Icon, Level, Size, Variant, list_row_background
 
 use editor::machine_fields;
 
-/// Why a System machine cannot be changed, and what to do instead.
-const LOCKED: &str = "You can't change a System machine. Copy it to your machines to change it.";
+pub use new::MadeFor;
 
-/// What copying a System machine out is called.
-const COPY_OUT: &str = "Copy to my machines";
-
-/// A machine in the list: one of the person's, or one of the System ones, by
-/// name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Which {
-    /// One of the person's own.
-    Mine(String),
-    /// One of the System machines.
-    System(String),
-}
-
-impl Which {
-    fn name(&self) -> &str {
-        match self {
-            Self::Mine(n) | Self::System(n) => n,
-        }
+/// Post processor `post` as it is shown: a built-in one's name, or a file's,
+/// without its folder.
+fn post_label(post: &str) -> String {
+    if camcraft_session::is_builtin_post(post) {
+        return post.to_string();
     }
+    Path::new(post)
+        .file_name()
+        .map_or_else(|| post.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// The last thing that happened, for the status bar.
@@ -103,10 +93,10 @@ impl Said {
 
 /// Something done to a machine in the list, applied once it has been drawn.
 enum ListAction {
-    Select(Which),
+    Select(String),
     Rename(String),
-    Duplicate(Which),
-    Delete(Which),
+    Duplicate(String),
+    Delete(String),
 }
 
 /// The machine library window's state.
@@ -126,18 +116,21 @@ pub struct MachineManager {
     /// Why the library's last edits could not be saved: tried again once
     /// another edit lands, not every frame.
     library_unsaved: Option<String>,
-    /// The built-in machines, in their order.
-    system: Vec<(&'static str, Machine)>,
-    /// The machine being edited.
-    selected: Option<Which>,
+    /// The machine being edited, by name.
+    selected: Option<String>,
+    /// The machine being made, while its dialog asks.
+    making: Option<new::NewMachine>,
+    /// A machine just made for a job, by name, and which job: for the app to
+    /// put into it.
+    pub made: Option<(String, MadeFor)>,
     /// The name field takes the keyboard next frame, as for a new machine.
     focus_name: bool,
     message: Option<Said>,
     /// Closing was asked for with unsaved changes.
     closing: bool,
-    /// The machine of the person's, by name, a profile file was asked for,
-    /// for its post: the app opens the file dialog.
-    pub profile_requested: Option<String>,
+    /// The machine a profile file was asked for, for its post, by name, or, for
+    /// none, the one being made: the app opens the file dialog.
+    pub profile_requested: Option<Option<String>>,
     /// The machine of the person's, by name, a tool of the tool library was
     /// asked for, for its tool table, and the number it is for
     /// ([`tool_table::ToolWanted`]): the app opens the picker.
@@ -177,8 +170,9 @@ impl MachineManager {
             library: Edited::new(library.machines),
             library_error,
             library_unsaved: None,
-            system: camcraft_session::builtin_machines(),
             selected: None,
+            making: None,
+            made: None,
             focus_name: false,
             message: library::repeated_said(&repeated),
             closing: false,
@@ -187,14 +181,24 @@ impl MachineManager {
         }
     }
 
-    /// Have the person's machine `name` post with the machine profile file
-    /// at `path`, kept by where it is: the library writes it from its own
-    /// folder where it is in it.
-    pub fn post_with_file(&mut self, name: &str, path: &Path) {
-        if let Some(m) = self.library.edit().get_mut(name) {
-            m.post = path.display().to_string();
+    /// Have machine `name`, or, for none, the one being made, post with the
+    /// machine profile file at `path`, kept by where it is: the library writes
+    /// it from its own folder where it is in it.
+    pub fn post_with_file(&mut self, name: Option<&str>, path: &Path) {
+        let post = path.display().to_string();
+        match name {
+            Some(name) => {
+                if let Some(m) = self.library.edit().get_mut(name) {
+                    m.post = post;
+                }
+                self.library.checkpoint();
+            }
+            None => {
+                if let Some(new) = &mut self.making {
+                    new.post = Some(post);
+                }
+            }
         }
-        self.library.checkpoint();
     }
 
     /// The person's machines jobs' machines follow, as the last finished
@@ -220,26 +224,12 @@ impl MachineManager {
         self.library.checkpoint();
     }
 
-    /// The System machines, in their order.
-    pub fn system(&self) -> &[(&'static str, Machine)] {
-        &self.system
-    }
-
-    fn system_machine(&self, name: &str) -> Option<&Machine> {
-        self.system
-            .iter()
-            .find_map(|(n, m)| (*n == name).then_some(m))
-    }
-
-    fn select(&mut self, which: Option<Which>) {
-        self.selected = which;
+    fn select(&mut self, name: Option<String>) {
+        self.selected = name;
     }
 
     fn selected_machine(&self) -> Option<&Machine> {
-        match self.selected.as_ref()? {
-            Which::Mine(name) => self.library.edited.get(name),
-            Which::System(name) => self.system_machine(name),
-        }
+        self.library.edited.get(self.selected.as_ref()?)
     }
 
     /// Undo the library's last edit; the machine selected stays so if it is
@@ -268,7 +258,7 @@ impl MachineManager {
     pub fn show_for_snapshot(&mut self, name: &str, machine: Machine) {
         self.library.edit().insert(name.to_string(), machine);
         self.library.checkpoint();
-        self.select(Some(Which::Mine(name.to_string())));
+        self.select(Some(name.to_string()));
     }
 
     /// The person's machines as they stand. Only the snapshot harness asks.
@@ -283,12 +273,6 @@ impl MachineManager {
         self.library.edit()
     }
 
-    /// Show the System machine `name`. Only the snapshot harness asks.
-    #[cfg(all(test, feature = "ui-snapshots"))]
-    pub fn system_for_snapshot(&mut self, name: &str) {
-        self.select(Some(Which::System(name.to_string())));
-    }
-
     /// The id of its window, which is also its layer's: to tell when it is on
     /// top.
     pub fn window_id() -> egui::Id {
@@ -296,12 +280,16 @@ impl MachineManager {
     }
 
     /// Show the window, if open, inside `area`: under the button that opens
-    /// and closes it. `tools` is the tool library machines' tool tables are
-    /// filled from, none where it could not be read.
+    /// and closes it; and the dialog that asks for a new machine, while it
+    /// does. `tools` is the tool library machines' tool tables are filled from,
+    /// none where it could not be read.
     pub fn show(&mut self, ctx: &egui::Context, area: egui::Rect, tools: Option<&Folder>) {
         camcraft_ui::typed::without_formulas(
             "a machine is in the library, which has no variables",
-            || self.show_window(ctx, area, tools),
+            || {
+                self.show_window(ctx, area, tools);
+                self.show_new(ctx);
+            },
         );
     }
 
@@ -436,7 +424,7 @@ impl MachineManager {
                 .on_hover_text("make a new machine")
                 .clicked()
                 {
-                    self.new_machine();
+                    self.ask_for_new(None);
                 }
             });
         });
@@ -490,55 +478,41 @@ impl MachineManager {
         });
     }
 
-    /// The machines: the person's own, then the System ones.
+    /// The machines, by name.
     fn list(&mut self, ui: &mut egui::Ui) {
         let mut actions = Vec::new();
-        group_heading(ui, "My machines", None);
+        group_heading(ui, "My machines");
         ui.spacing_mut().item_spacing.y = 0.0;
         if self.library.edited.is_empty() {
             ui.add_space(theme::SPACE_2);
             egui::Frame::new()
                 .inner_margin(egui::Margin::symmetric(8, 0))
                 .show(ui, |ui| {
-                    widgets::hint(
-                        ui,
-                        "No machines of yours yet. Make a new one, or copy a System machine to start from.",
-                    );
+                    widgets::hint(ui, "No machines yet. Make one with New machine.");
                 });
         }
         for (name, machine) in &self.library.edited {
-            let which = Which::Mine(name.clone());
-            machine_row(ui, &which, machine, self.selected.as_ref(), &mut actions);
-        }
-        ui.add_space(theme::SPACE_6);
-        group_heading(
-            ui,
-            "System",
-            Some("Built in and read-only. Copy one to your machines to change it."),
-        );
-        for (name, machine) in &self.system {
-            let which = Which::System((*name).to_string());
-            machine_row(ui, &which, machine, self.selected.as_ref(), &mut actions);
+            machine_row(ui, name, machine, self.selected.as_ref(), &mut actions);
         }
         for action in actions {
             match action {
-                ListAction::Select(which) => {
-                    if self.selected.as_ref() != Some(&which) {
-                        self.select(Some(which));
+                ListAction::Select(name) => {
+                    if self.selected.as_ref() != Some(&name) {
+                        self.select(Some(name));
                     }
                 }
                 ListAction::Rename(name) => {
-                    self.select(Some(Which::Mine(name)));
+                    self.select(Some(name));
                     self.focus_name = true;
                 }
-                ListAction::Duplicate(which) => self.duplicate(&which),
-                ListAction::Delete(which) => self.delete(&which),
+                ListAction::Duplicate(name) => self.duplicate(&name),
+                ListAction::Delete(name) => self.delete(&name),
             }
         }
     }
 
     fn editor(&mut self, ui: &mut egui::Ui, tools: Option<&Folder>) {
-        let Some(which) = self.selected.clone() else {
+        let Some(name) = self.selected.clone() else {
             let mut new = false;
             widgets::empty_state(
                 ui,
@@ -557,7 +531,7 @@ impl MachineManager {
                 },
             );
             if new {
-                self.new_machine();
+                self.ask_for_new(None);
             }
             return;
         };
@@ -565,15 +539,12 @@ impl MachineManager {
             self.select(None);
             return;
         };
-        let locked = matches!(which, Which::System(_));
         // Its name, edited in place, beside what its spindle takes. A name
         // another machine has, or none, is refused in the field, which says
         // why.
         ui.horizontal(|ui| {
             let id = ui.id().with("machine name");
-            let name = which.name().to_string();
-            ui.add_enabled(
-                !locked,
+            ui.add(
                 field::checked(&name, |to| self.rename(&name, to))
                     .id(id)
                     .font(egui::FontId::new(
@@ -590,60 +561,34 @@ impl MachineManager {
                 widgets::tag(ui, &original.spindle)
                     .on_hover_text("what its spindle holds tools in");
             }
-            if locked {
-                widgets::tag(ui, "System").on_hover_text("built in, read-only");
-            }
         });
         ui.add_space(theme::SPACE_3);
         ui.horizontal(|ui| {
-            if locked {
-                ui.label(widgets::hint_text(
-                    "This is a System machine, so you can't change it.",
-                ));
-                ui.add_space(theme::SPACE_3);
-                if widgets::button(ui, Variant::Secondary, Size::Sm, Some(Icon::Copy), COPY_OUT)
-                    .on_hover_text("copy it into your machines, where you can change it")
-                    .clicked()
-                {
-                    self.duplicate(&which);
-                }
-            } else {
-                if widgets::button(ui, Variant::Ghost, Size::Sm, Some(Icon::Copy), "Duplicate")
-                    .clicked()
-                {
-                    self.duplicate(&which);
-                }
-                if widgets::button(ui, Variant::Danger, Size::Sm, Some(Icon::Trash), "Delete")
-                    .clicked()
-                {
-                    self.delete(&which);
-                }
+            if widgets::button(ui, Variant::Ghost, Size::Sm, Some(Icon::Copy), "Duplicate")
+                .clicked()
+            {
+                self.duplicate(&name);
+            }
+            if widgets::button(ui, Variant::Danger, Size::Sm, Some(Icon::Trash), "Delete").clicked()
+            {
+                self.delete(&name);
             }
         });
         ui.add_space(theme::SPACE_5);
         let mut machine = original.clone();
-        let asked = machine_fields(
-            ui,
-            &mut machine,
-            (&self.system, tools),
-            self.measure,
-            !locked,
-        );
-        if let Which::Mine(name) = &which {
-            if asked.profile {
-                self.profile_requested = Some(name.clone());
-            }
-            if let Some(under) = asked.tools.wanted {
-                self.tool_requested = Some((name.clone(), under));
-            }
+        let asked = machine_fields(ui, &mut machine, tools, self.measure);
+        if asked.profile {
+            self.profile_requested = Some(Some(name.clone()));
+        }
+        if let Some(under) = asked.tools.wanted {
+            self.tool_requested = Some((name.clone(), under));
         }
         if let Some(said) = asked.tools.said {
             self.message = Some(Said::ok(said));
         }
         // The edit lands under whatever name the machine has now.
         if machine != original
-            && !locked
-            && let Some(Which::Mine(name)) = self.selected.clone()
+            && let Some(name) = self.selected.clone()
             && let Some(slot) = self.library.edit().get_mut(&name)
         {
             *slot = machine;
@@ -651,14 +596,11 @@ impl MachineManager {
     }
 }
 
-/// A heading over a group of machines, with what it is on hover.
-fn group_heading(ui: &mut egui::Ui, title: &str, about: Option<&str>) {
+/// A heading over the machines.
+fn group_heading(ui: &mut egui::Ui, title: &str) {
     ui.horizontal(|ui| {
         ui.add_space(theme::SPACE_2);
-        let r = ui.label(widgets::section_label(title));
-        if let Some(about) = about {
-            r.on_hover_text(about);
-        }
+        ui.label(widgets::section_label(title));
     });
     ui.add_space(theme::SPACE_3);
 }
@@ -667,16 +609,16 @@ fn group_heading(ui: &mut egui::Ui, title: &str, about: Option<&str>) {
 /// click, with what can be done to it on a right-click.
 fn machine_row(
     ui: &mut egui::Ui,
-    which: &Which,
+    name: &str,
     machine: &Machine,
-    selected: Option<&Which>,
+    selected: Option<&String>,
     actions: &mut Vec<ListAction>,
 ) {
     let (rect, response) = ui.allocate_exact_size(
         egui::vec2(ui.available_width(), theme::CONTROL_MD + 4.0),
         egui::Sense::click(),
     );
-    let is = selected == Some(which);
+    let is = selected.is_some_and(|s| s == name);
     list_row_background(ui, rect, is, response.hovered());
     let mut row = ui.new_child(
         egui::UiBuilder::new()
@@ -694,41 +636,33 @@ fn machine_row(
         );
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
             ui.add(
-                egui::Label::new(egui::RichText::new(which.name()).color(theme::egui_color(color)))
+                egui::Label::new(egui::RichText::new(name).color(theme::egui_color(color)))
                     .truncate()
                     .selectable(false),
             );
         });
     });
     if response.clicked() || response.secondary_clicked() {
-        actions.push(ListAction::Select(which.clone()));
+        actions.push(ListAction::Select(name.to_string()));
     }
     let response = if machine.description.is_empty() {
         response
     } else {
         response.on_hover_text(&machine.description)
     };
-    response.context_menu(|ui| match which {
-        Which::System(_) => {
-            if ui.button(COPY_OUT).clicked() {
-                actions.push(ListAction::Duplicate(which.clone()));
-                ui.close();
-            }
+    response.context_menu(|ui| {
+        if ui.button("Rename").clicked() {
+            actions.push(ListAction::Rename(name.to_string()));
+            ui.close();
         }
-        Which::Mine(name) => {
-            if ui.button("Rename").clicked() {
-                actions.push(ListAction::Rename(name.clone()));
-                ui.close();
-            }
-            if ui.button("Duplicate").clicked() {
-                actions.push(ListAction::Duplicate(which.clone()));
-                ui.close();
-            }
-            ui.separator();
-            if ui.button(widgets::error_text("Delete")).clicked() {
-                actions.push(ListAction::Delete(which.clone()));
-                ui.close();
-            }
+        if ui.button("Duplicate").clicked() {
+            actions.push(ListAction::Duplicate(name.to_string()));
+            ui.close();
+        }
+        ui.separator();
+        if ui.button(widgets::error_text("Delete")).clicked() {
+            actions.push(ListAction::Delete(name.to_string()));
+            ui.close();
         }
     });
 }

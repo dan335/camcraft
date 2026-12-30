@@ -161,11 +161,11 @@ pub enum SessionError {
         /// Why.
         source: Box<SessionError>,
     },
-    /// Something went wrong posting one NC program.
-    #[error("NC program '{output}': {source}")]
-    InOutput {
-        /// The NC program's name.
-        output: String,
+    /// Something went wrong posting a machine's program.
+    #[error("machine '{machine}': {source}")]
+    OnMachine {
+        /// The machine's name.
+        machine: String,
         /// Why.
         source: Box<SessionError>,
     },
@@ -197,26 +197,22 @@ pub enum SessionError {
         .0.iter().map(crate::InTheWay::said).collect::<Vec<_>>().join("; ")
     )]
     InTheWay(Vec<crate::InTheWay>),
-    /// An NC program writes a setup that has not been generated for its
-    /// machine.
-    #[error("setup '{setup}' has not been generated {machine} for NC program '{output}'")]
+    /// A program's setup has not been generated for its machine.
+    #[error("setup '{setup}' has not been generated for machine '{machine}'")]
     NotGenerated {
-        /// The NC program.
-        output: String,
         /// The setup.
         setup: String,
-        /// For which machine, as it is said: "for machine 'router'", "for no
-        /// machine".
+        /// The machine.
         machine: String,
     },
-    /// There is no NC program of that name.
-    #[error("the job has no NC program called '{0}'")]
-    NoOutput(String),
-    /// An NC program named for a setup it does not write.
-    #[error("NC program '{output}' does not write setup '{setup}'")]
+    /// There is no machine of that name.
+    #[error("the job has no machine called '{0}'")]
+    NoMachine(String),
+    /// A machine named for a setup it does not cut.
+    #[error("machine '{machine}' does not cut setup '{setup}'")]
     NotWritten {
-        /// The NC program.
-        output: String,
+        /// The machine.
+        machine: String,
         /// The setup.
         setup: String,
     },

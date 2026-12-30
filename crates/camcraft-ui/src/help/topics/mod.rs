@@ -45,8 +45,8 @@ pub mod library;
 pub mod linking;
 pub mod machine;
 pub mod model;
-pub mod output;
 pub mod passes;
+pub mod program;
 pub mod setup;
 pub mod stock;
 pub mod variables;
@@ -67,7 +67,7 @@ pub fn named(id: &str) -> Option<&'static crate::help::Topic> {
         "linking" => linking::NAMED,
         "machine" => machine::NAMED,
         "model" => model::NAMED,
-        "output" => output::NAMED,
+        "program" => program::NAMED,
         "passes" => passes::NAMED,
         "setup" => setup::NAMED,
         "stock" => stock::NAMED,
@@ -93,7 +93,7 @@ mod tests {
             linking::ALL,
             machine::ALL,
             model::ALL,
-            output::ALL,
+            program::ALL,
             passes::ALL,
             setup::ALL,
             stock::ALL,

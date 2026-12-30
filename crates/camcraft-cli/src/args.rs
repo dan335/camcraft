@@ -30,13 +30,13 @@ pub enum Command {
     /// checked against the stock it cuts and not merely against geometry.
     Post(PostArgs),
     /// Run a job file: its setups, each with its own models and stock, and
-    /// write its NC programs.
+    /// write its programs.
     ///
     /// A setup's operations run in order against the setup's stock, each
     /// reading what the last one left. A setup is generated once for each
-    /// machine among the NC programs that write it, and once for no machine
+    /// machine that cuts it, and once for no machine
     /// where none does. Every run is checked and the findings printed. With
-    /// `--post`, each NC program writes its files into its own folder, as it
+    /// `--post`, each program writes its files into its own folder, as it
     /// says: one for each setup, each operation or each tool, with its machine's
     /// post and its work offsets; with `--out`, all of them into one folder instead. No
     /// file is written unless every setup written passed its checks.
@@ -79,7 +79,7 @@ pub struct PictureArgs {
     pub operation: Option<String>,
 
     /// The machine the setup is generated for, by name, where the job has
-    /// more than one: the first NC program's that writes it when not given.
+    /// more than one: the first that cuts it when not given.
     #[arg(long)]
     pub machine: Option<String>,
 
@@ -155,28 +155,28 @@ pub struct JobArgs {
     pub job: PathBuf,
 
     /// Run only this setup, by name. Give it more than once for several; without
-    /// it, every setup runs, or every setup `--output` writes.
+    /// it, every setup runs, or every setup `--machine` cuts.
     #[arg(long = "setup")]
     pub setups: Vec<String>,
 
-    /// Keep to this NC program, by name: only it is run for, and written.
-    /// Without it, every NC program is.
+    /// Keep to this machine of the job, by name: only its programs are run and
+    /// written. Without it, every machine's are.
     #[arg(long)]
-    pub output: Option<String>,
+    pub machine: Option<String>,
 
-    /// Machine profile for every NC program, instead of its machine's post: a
+    /// Machine profile for every program, instead of its machine's post: a
     /// builtin name, or a path to a TOML profile. With `--post` or `--out`.
     #[arg(long, requires = "writing")]
     pub profile: Option<String>,
 
-    /// Write each NC program's files into its own folder, as it says, and
+    /// Write each program's files into its own folder, as it says, and
     /// record in the job file what was written, so the app can say whether
     /// they are still what the job makes. Without it or `--out`, the setups
     /// are run and checked, and nothing is written.
     #[arg(long, conflicts_with = "out")]
     pub post: bool,
 
-    /// Write every NC program's files into this folder instead of each one's
+    /// Write every program's files into this folder instead of each one's
     /// own. Nothing is recorded in the job file.
     #[arg(short, long)]
     pub out: Option<PathBuf>,
@@ -194,12 +194,12 @@ pub struct JobArgs {
     #[arg(long, requires = "writing")]
     pub replace: bool,
 
-    /// Write, in place of the NC programs, one program that resumes the
+    /// Write, in place of its own programs, one program that resumes the
     /// setup at this operation: its number in the setup, from 1, or its
-    /// name. It is the program the app's Program tab shows, as the NC program
-    /// (`--output`, or the first that writes the setup) posts it, from the
+    /// name. It is the program the app's Program tab shows, as its machine
+    /// (`--machine`, or the first that cuts the setup) posts it, from the
     /// operation's start, or the move `--from-move` names, and named for
-    /// where it starts: `top-from-03-1520.nc`. Written into the NC program's
+    /// where it starts: `top-from-03-1520.nc`. Written into the program's
     /// folder with `--post`, or the folder `--out` names; nothing is recorded
     /// in the job file. With `--post` or `--out`, and one setup.
     #[arg(

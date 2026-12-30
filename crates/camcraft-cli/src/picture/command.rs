@@ -142,11 +142,11 @@ pub fn picture(args: PictureArgs, threads: &Threads) -> Fallible<usize> {
         None => None,
     };
     let machine = match &args.machine {
-        Some(name) if job.machines.contains_key(name) => Some(name.clone()),
+        Some(name) if job.machine(name).is_some() => Some(name.clone()),
         Some(name) => {
             return Err(format!(
                 "the job has no machine called '{name}': its machines are {}",
-                listed(job.machines.keys().map(String::as_str))
+                listed(job.machine_names().map(String::as_str))
             )
             .into());
         }

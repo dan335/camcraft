@@ -44,7 +44,7 @@ pub fn compare(
         .install(|| load_models(&job, &job_dir, &needed))
         .map_err(explain)?;
     let models = models_of(&loaded);
-    // For the machine of the first NC program that writes it, and compared
+    // For the first machine that cuts it, and compared
     // with its program as that one posts it; after every setup it starts
     // from.
     let machine = job.first_machine(setup).map(str::to_string);

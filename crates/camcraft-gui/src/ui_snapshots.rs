@@ -744,9 +744,9 @@ fn two_setups_in_tabs() {
         offset: [0.0; 3],
     };
     bottom.operations.truncate(1);
-    job.outputs[0].setups.push(camcraft_job::OutputSetup {
+    job.machines[0].programs.push(camcraft_job::Program {
         wcs: 55,
-        ..camcraft_job::OutputSetup::new("bottom")
+        ..camcraft_job::Program::new("bottom")
     });
     job.setups.push(bottom);
     let path = dir.join("two-sided.camcraft");
@@ -802,51 +802,49 @@ fn two_setups_in_tabs() {
     shoot(&mut h, "close_unsaved_prompt");
 }
 
-/// The job's NC programs ([decision 0075]): the tree's Job row and its
-/// groups, an NC
-/// program in each of the three states its dot shows (output and current, out
-/// of date, not output yet); the Job panel, reached by clicking the tree's
-/// empty space; the Job row chosen, with its menu; an NC program's panel writing one setup, and two, one of them
-/// some of its operations ticked one by one; and a setup's panel with the line
-/// that names the NC programs writing it.
+/// The job's machines and their programs ([decision 0136]): the tree's Job row
+/// and its groups, a program in each of the three states its dot shows (posted
+/// and current, out of date, not posted yet); the Job panel, reached by
+/// clicking the tree's empty space; the Job row chosen, with its menu; a
+/// machine's panel cutting one setup, and two; a program's, some of its
+/// operations ticked one by one; and a setup's panel with the line that names
+/// the machines it is cut on.
 ///
-/// [decision 0075]: ../../../docs/decisions/0075-nc-programs.md
+/// [decision 0136]: ../../../docs/decisions/0136-machines-and-their-programs.md
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn nc_programs() {
     use crate::document::Selection;
-    use camcraft_job::{Files, NcProgram, OutputSetup};
+    use camcraft_job::{Files, JobMachine, Program};
 
     let dir = output_dir().join("nc-programs");
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
     // Masso, posted as the job is now; Avid, posted before something changed;
-    // GRBL, not output yet.
-    job.outputs[0].files = Files::PerSetup;
-    for (machine, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
-        job.machines
-            .insert(machine.into(), camcraft_job::Machine::posting(post));
-    }
-    job.outputs.push(NcProgram {
-        folder: Some("avid".into()),
-        setups: vec![OutputSetup {
+    // GRBL, not posted yet.
+    job.machines[0].files = Files::PerSetup;
+    job.machines.push(JobMachine {
+        programs: vec![Program {
+            folder: Some("avid".into()),
             posted: Some("posted before the finish changed".into()),
-            ..OutputSetup::new("top")
+            ..Program::new("top")
         }],
-        ..NcProgram::new("avid", "avid")
+        ..JobMachine::new("avid", camcraft_job::Machine::posting("centroid-avid"))
     });
-    job.outputs.push(NcProgram {
-        folder: Some("grbl".into()),
-        setups: vec![OutputSetup::new("top")],
-        ..NcProgram::new("grbl", "grbl")
+    job.machines.push(JobMachine {
+        programs: vec![Program {
+            folder: Some("grbl".into()),
+            ..Program::new("top")
+        }],
+        ..JobMachine::new("grbl", camcraft_job::Machine::posting("grbl"))
     });
     let path = dir.join("nc-programs.camcraft");
     let fingerprint = {
-        let o = &job.outputs[0];
-        camcraft_session::posting::fingerprint::fingerprint(&job, o, &o.setups[0], &dir).unwrap()
+        let of = job.programs().next().unwrap();
+        camcraft_session::posting::fingerprint::fingerprint(&job, of, &dir).unwrap()
     };
-    job.outputs[0].setups[0].posted = Some(fingerprint);
+    job.machines[0].programs[0].posted = Some(fingerprint);
     camcraft_session::write_job(&path, &job).unwrap();
 
     let mut h = harness();
@@ -855,7 +853,7 @@ fn nc_programs() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Output("masso".into()));
+        doc.select(Selection::Machine("router".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "nc_programs_tree_and_panel");
@@ -878,8 +876,8 @@ fn nc_programs() {
         .find(|r| r.right() < 320.0)
         .unwrap();
     let below = egui::pos2(tree.x, grbl.bottom() + 48.0);
-    // The three NC programs in sight: output and current, out of date, not
-    // output yet.
+    // The three programs in sight: posted and current, out of date, not posted
+    // yet.
     shoot(&mut h, "nc_programs_three_states");
     h.hover_at(below);
     h.run();
@@ -930,13 +928,13 @@ fn nc_programs() {
     // one by one, at G55 under a name of its own.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         doc.duplicate_setup("top");
-        let o = doc.output_mut("masso").unwrap();
-        if let Some(second) = o.setups.get_mut(1) {
+        let o = doc.machine_mut("router").unwrap();
+        if let Some(second) = o.programs.get_mut(1) {
             second.operations = Some(vec!["finish".into()]);
             second.wcs = 55;
             second.file = Some("top_copy".into());
         }
-        doc.select(Selection::Output("masso".into()));
+        doc.select(Selection::Machine("router".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "nc_programs_two_setups");
@@ -959,7 +957,7 @@ fn nc_programs() {
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn posted_files() {
     use crate::document::Selection;
-    use camcraft_job::{Files, NcProgram, OutputSetup, PostedFile};
+    use camcraft_job::{Files, JobMachine, PostedFile, Program};
     use camcraft_session::posting::fingerprint::{content_of, fingerprint};
 
     let dir = output_dir().join("posted-files");
@@ -967,26 +965,24 @@ fn posted_files() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
-    job.outputs[0].files = Files::PerSetup;
-    job.machines.insert(
-        "avid".into(),
-        camcraft_job::Machine::posting("centroid-avid"),
-    );
-    job.outputs.push(NcProgram {
-        folder: Some("avid".into()),
+    job.machines[0].files = Files::PerSetup;
+    job.machines.push(JobMachine {
         files: Files::PerSetup,
-        setups: vec![OutputSetup::new("top")],
-        ..NcProgram::new("avid", "avid")
+        programs: vec![Program {
+            folder: Some("avid".into()),
+            ..Program::new("top")
+        }],
+        ..JobMachine::new("avid", camcraft_job::Machine::posting("centroid-avid"))
     });
     // Each posted as the job is now. Masso's file holds something else than
     // the job wrote, as after another job in the folder posted; Avid's is not
     // there.
     for (i, name) in [(0, "top.nc"), (1, "top.tap")] {
         let posted = {
-            let o = &job.outputs[i];
-            fingerprint(&job, o, &o.setups[0], &dir).unwrap()
+            let of = job.programs().nth(i).unwrap();
+            fingerprint(&job, of, &dir).unwrap()
         };
-        let entry = &mut job.outputs[i].setups[0];
+        let entry = &mut job.machines[i].programs[0];
         entry.posted = Some(posted);
         entry.posted_files = Some(vec![PostedFile {
             name: name.into(),
@@ -1003,26 +999,30 @@ fn posted_files() {
     h.state_mut().open_job(&ctx, path);
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Output("masso".into()));
+        doc.select(Selection::Program("router".into(), "top".into()));
     }
     settle(&mut h);
     {
-        use crate::document::OutputState;
+        use crate::document::ProgramState;
         let doc = h.state_mut().doc_for_snapshot().unwrap();
+        let of = |o: &str| doc.programs().into_iter().find(|p| p.0 == o).unwrap();
         assert!(
-            matches!(doc.output_state("masso"), OutputState::ChangedOnDisk(_)),
+            matches!(
+                doc.program_state(&of("router")),
+                ProgramState::ChangedOnDisk(_)
+            ),
             "{:?}",
-            doc.output_state("masso")
+            doc.program_state(&of("router"))
         );
         assert!(
-            matches!(doc.output_state("avid"), OutputState::NotOnDisk(_)),
+            matches!(doc.program_state(&of("avid")), ProgramState::NotOnDisk(_)),
             "{:?}",
-            doc.output_state("avid")
+            doc.program_state(&of("avid"))
         );
     }
     shoot(&mut h, "posted_files_changed_on_disk");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Output("avid".into()));
+        doc.select(Selection::Program("avid".into(), "top".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "posted_files_not_on_disk");
@@ -1030,7 +1030,7 @@ fn posted_files() {
     // Generated, and Post pressed on Masso: the file there is not this
     // job's, so it asks.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Output("masso".into()));
+        doc.select(Selection::Program("router".into(), "top".into()));
     }
     h.state_mut().start_run(&ctx);
     settle(&mut h);
@@ -1054,7 +1054,7 @@ fn posted_files() {
 /// pressed.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
-fn output_panel_per_tool() {
+fn machine_panel_per_tool() {
     use crate::document::Selection;
     use camcraft_job::Files;
 
@@ -1062,13 +1062,9 @@ fn output_panel_per_tool() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
-    job.machines.insert(
-        "gantry mill".into(),
-        camcraft_job::Machine::posting("cutcontrol"),
-    );
-    job.outputs[0].name = "mill".into();
-    job.outputs[0].machine = "gantry mill".into();
-    job.outputs[0].files = Files::PerTool;
+    job.machines[0].name = "gantry mill".into();
+    job.machines[0].spec = camcraft_job::Machine::posting("cutcontrol");
+    job.machines[0].files = Files::PerTool;
     let mut again = job.setups[0].operations[0].clone();
     again.name = "rough again".into();
     job.setups[0].operations.push(again);
@@ -1082,24 +1078,27 @@ fn output_panel_per_tool() {
     settle(&mut h);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         assert_eq!(
-            doc.output_files("mill"),
+            doc.label_of(doc.job.programs().next().unwrap()).1,
             ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
         );
-        doc.select(Selection::Output("mill".into()));
+        doc.select(Selection::Machine("gantry mill".into()));
     }
     h.run_steps(4);
-    shoot(&mut h, "output_panel_per_tool");
+    shoot(&mut h, "machine_panel_per_tool");
 
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.output_mut("mill").unwrap().files = Files::PerSetup;
-        let blocker = doc.output_blocker("mill").unwrap_or_default();
+        doc.machine_mut("gantry mill").unwrap().files = Files::PerSetup;
+        let blocker = doc.program_blocker(&doc.programs()[0]).unwrap_or_default();
         assert!(
             blocker.contains("cannot change tools inside a program"),
             "{blocker}"
         );
     }
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Program("gantry mill".into(), "top".into()));
+    }
     h.run_steps(4);
-    shoot(&mut h, "output_panel_per_setup_no_tool_change");
+    shoot(&mut h, "machine_panel_per_setup_no_tool_change");
 }
 
 /// The example with six tools, cut on a machine whose tool table has them
@@ -1146,8 +1145,8 @@ fn job_of_many_tools(name: &str) -> PathBuf {
             ),
         ),
     ]);
-    let machine = job.outputs[0].machine.clone();
-    let m = job.machines.get_mut(&machine).unwrap();
+    let machine = job.machines[0].name.clone();
+    let m = job.spec_mut(&machine).unwrap();
     m.tool_table = table;
     m.tool_numbers.insert("3 mm ball".into(), 5);
     m.tool_numbers.insert("finish-6-ball".into(), 7);
@@ -1163,7 +1162,7 @@ fn job_of_many_tools(name: &str) -> PathBuf {
 /// ordinary size and in a small one.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
-fn output_panel_tools() {
+fn machine_panel_tools() {
     use crate::document::Selection;
     let path = job_of_many_tools("output-tools");
     for (suffix, size) in [
@@ -1176,7 +1175,7 @@ fn output_panel_tools() {
         h.state_mut().open_job(&ctx, path.clone());
         settle(&mut h);
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.select(Selection::Output("masso".into()));
+        doc.select(Selection::Machine("router".into()));
         h.run_steps(4);
         let scroll = |h: &mut Harness<'static, App>, by: f32| {
             h.hover_at(egui::pos2(size.x - 150.0, size.y / 2.0));
@@ -1189,19 +1188,19 @@ fn output_panel_tools() {
             h.run_steps(20);
         };
         scroll(&mut h, 300.0);
-        shoot(&mut h, &format!("output_panel_tools{suffix}"));
+        shoot(&mut h, &format!("machine_panel_tools{suffix}"));
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        doc.type_tool_number("masso", "3 mm ball", Some(7));
+        doc.type_tool_number("router", "3 mm ball", Some(7));
         h.run_steps(4);
-        shoot(&mut h, &format!("output_panel_tools_clash{suffix}"));
+        shoot(&mut h, &format!("machine_panel_tools_clash{suffix}"));
         let doc = h.state_mut().doc_for_snapshot().unwrap();
         doc.undo();
-        let machine = doc.job.outputs[0].machine.clone();
-        let m = doc.job.machines.get_mut(&machine).unwrap();
+        let machine = doc.job.machines[0].name.clone();
+        let m = doc.job.spec_mut(&machine).unwrap();
         m.tool_table.clear();
         m.tool_numbers.clear();
         h.run_steps(4);
-        shoot(&mut h, &format!("output_panel_tools_no_table{suffix}"));
+        shoot(&mut h, &format!("machine_panel_tools_no_table{suffix}"));
     }
 }
 
@@ -1217,8 +1216,8 @@ fn checks_tools_not_as_loaded() {
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
-    let machine = job.outputs[0].machine.clone();
-    let m = job.machines.get_mut(&machine).unwrap();
+    let machine = job.machines[0].name.clone();
+    let m = job.spec_mut(&machine).unwrap();
     let held = ToolSpec {
         diameter: 6.35,
         ..ToolSpec::default()
@@ -1345,8 +1344,8 @@ fn replace_tool() {
             };
             let doc = h.state_mut().doc_for_snapshot().unwrap();
             let was = doc.job.clone();
-            let machine = doc.job.outputs[0].machine.clone();
-            let m = doc.job.machines.get_mut(&machine).unwrap();
+            let machine = doc.job.machines[0].name.clone();
+            let m = doc.job.spec_mut(&machine).unwrap();
             m.tool_table
                 .insert(number, TableTool::of("1/4 ball", &ball));
             m.tool_numbers.insert(old.into(), 1);
@@ -1376,12 +1375,12 @@ fn replace_tool() {
         h.state_mut()
             .library_tool_for_snapshot("1/4 downcut", tool.clone());
         let doc = h.state_mut().doc_for_snapshot().unwrap();
-        let machine = doc.job.outputs[0].machine.clone();
-        let m = doc.job.machines.get_mut(&machine).unwrap();
+        let machine = doc.job.machines[0].name.clone();
+        let m = doc.job.spec_mut(&machine).unwrap();
         m.tool_table.insert(1, TableTool::of("1/4 downcut", &tool));
         m.tool_numbers.insert(old.into(), 1);
         doc.checkpoint();
-        doc.select(Selection::Output("masso".into()));
+        doc.select(Selection::Machine("router".into()));
         h.run_steps(4);
         h.hover_at(egui::pos2(size.x - 150.0, size.y / 2.0));
         h.input_mut().events.push(egui::Event::MouseWheel {
@@ -1406,7 +1405,7 @@ const PANEL_LABELS: f32 = 1042.0;
 /// its operations, their list wrapping.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
-fn output_panel_long() {
+fn machine_panel_long() {
     use crate::document::Selection;
     use camcraft_job::Files;
 
@@ -1415,12 +1414,9 @@ fn output_panel_long() {
     let mut job = camcraft_session::read_job(&repo("examples/rail-jig.camcraft")).unwrap();
     job.models[0].path = repo("fixtures/step/hinge_jig.step").display().to_string();
     let machine = "Shop router with the 1500 by 3000 bed and the ten-pocket tool changer";
-    job.machines.insert(
-        machine.into(),
-        camcraft_job::Machine::posting("centroid-avid"),
-    );
-    job.outputs[0].machine = machine.into();
-    job.outputs[0].files = Files::PerOperation;
+    job.machines[0].name = machine.into();
+    job.machines[0].spec = camcraft_job::Machine::posting("centroid-avid");
+    job.machines[0].files = Files::PerOperation;
     // Eight operations, so a list of some of them wraps.
     let finish = job.setups[0].operations[1].clone();
     for n in 2..=7 {
@@ -1428,7 +1424,7 @@ fn output_panel_long() {
         op.name = format!("finish pass {n}");
         job.setups[0].operations.push(op);
     }
-    job.outputs[0].folder = Some(
+    job.machines[0].programs[0].folder = Some(
         dir.join("programs for the router in the back of the workshop")
             .join("rail jig, second batch for the customer")
             .display()
@@ -1447,9 +1443,9 @@ fn output_panel_long() {
             doc.duplicate_setup("top");
         }
         let names: Vec<String> = doc.job.setups.iter().map(|s| s.name.clone()).collect();
-        let o = doc.output_mut("masso").unwrap();
-        o.setups[0].file = Some("rail_jig_second_batch_top_side_roughing_and_finishing".into());
-        if let Some(second) = o.setups.iter_mut().find(|s| s.name == names[1]) {
+        let o = doc.machine_mut(machine).unwrap();
+        o.programs[0].file = Some("rail_jig_second_batch_top_side_roughing_and_finishing".into());
+        if let Some(second) = o.programs.iter_mut().find(|s| s.setup == names[1]) {
             second.operations = Some(vec![
                 "finish".into(),
                 "finish pass 3".into(),
@@ -1457,17 +1453,17 @@ fn output_panel_long() {
             ]);
             second.wcs = 55;
         }
-        o.setups.retain(|s| s.name != names[2]);
-        doc.select(Selection::Output("masso".into()));
+        o.programs.retain(|s| s.setup != names[2]);
+        doc.select(Selection::Machine(machine.into()));
     }
     h.run_steps(4);
-    // As wide as the panel of a short NC program: nothing long widened it.
+    // As wide as the panel of a machine of short names: nothing long widened it.
     let left = h.get_by_label("Post processor").rect().left();
     assert!(
         (left - PANEL_LABELS).abs() < 1.0,
         "the panel widened: its labels at {left}, not {PANEL_LABELS}"
     );
-    shoot(&mut h, "output_panel_long");
+    shoot(&mut h, "machine_panel_long");
 
     // Scrolled to its setups.
     h.hover_at(egui::pos2(1200.0, 900.0));
@@ -1478,7 +1474,7 @@ fn output_panel_long() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(4);
-    shoot(&mut h, "output_panel_long_setups");
+    shoot(&mut h, "machine_panel_long_setups");
 }
 
 /// Variables: the tree with its Variables root, first; their panel, one of
@@ -2060,57 +2056,72 @@ fn setup_panel() {
     shoot(&mut h, "setup_pick_models");
     h.state_mut().escape_for_snapshot();
 
-    // A machine of the job's own on its NC program's panel: none of how it
-    // moves, which is the machine library's; it says it is not from the
-    // library, with the way to the library, where a machine is made.
+    // A machine of the job's own on its panel: none of how it moves, which is
+    // the machine library's; it says it is not from the library, with the way
+    // to the library, where a machine is made.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.job
-            .machines
-            .insert("router".into(), camcraft_job::Machine::default());
-        doc.job.outputs[0].machine = "router".into();
-        doc.select(Selection::Output(doc.job.outputs[0].name.clone()));
+        let m = &mut doc.job.machines[0];
+        m.name = "router".into();
+        m.spec = camcraft_job::Machine::default();
+        doc.select(Selection::Machine("router".into()));
     }
     h.run_steps(3);
     assert!(
         h.query_by_label("Top speed X").is_none(),
-        "nothing of how it moves on an NC program's panel"
+        "nothing of how it moves on a job's machine's panel"
     );
     h.get_by_label("Open machine library");
-    shoot(&mut h, "output_machine_not_in_library");
+    shoot(&mut h, "machine_not_in_library");
 
-    // The machines an NC program's is chosen from: the job's own, the
-    // person's library and the System ones, each under its heading.
+    // Changed for one of the library's: the list, and the machine chosen.
     let machines = dir.join("machines.toml");
     let _ = std::fs::remove_file(&machines);
     h.state_mut().machines_for_snapshot(
         machines,
         "my router",
         camcraft_job::Machine {
-            id: None,
-            ..camcraft_session::builtin_machine("80 mm ER20 spindle").unwrap()
+            post: "masso".into(),
+            ..camcraft_session::holding_presets().remove(0).1
         },
     );
     h.run_steps(2);
-    h.get_by(|n| {
-        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("router")
-    })
-    .click();
+    h.get_by_label(crate::properties::CHANGE_MACHINE).click();
     h.run_steps(3);
-    shoot(&mut h, "output_machines");
+    shoot(&mut h, "machine_change");
     h.get_by_label("my router").click();
     h.run_steps(3);
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    assert_eq!(doc.job.outputs[0].machine, "my router");
+    assert_eq!(doc.job.machines.len(), 1);
+    assert_eq!(doc.job.machines[0].name, "my router");
     assert!(
-        doc.job.machines.contains_key("router"),
-        "the job's own is kept"
-    );
-    assert!(
-        doc.job.machines["my router"].id.is_some(),
+        doc.job.spec("my router").unwrap().id.is_some(),
         "the library's, given an id to follow"
     );
     h.get_by_label("Show in machine library");
-    shoot(&mut h, "output_machine_chosen");
+    shoot(&mut h, "machine_changed");
+
+    // A new machine asked for in its place: the dialog, empty, and filled in.
+    h.get_by_label(crate::properties::CHANGE_MACHINE).click();
+    h.run_steps(3);
+    h.get_by_label("New machine…").click();
+    h.run_steps(4);
+    shoot(&mut h, "new_machine_empty");
+    h.get_all_by_role(egui::accesskit::Role::TextInput)
+        .find(|n| n.is_focused())
+        .unwrap()
+        .type_text("Hobby router");
+    h.run_steps(2);
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::ComboBox && n.value().as_deref() == Some("Choose…")
+    })
+    .click();
+    h.run_steps(3);
+    shoot(&mut h, "new_machine_posts");
+    h.get_all_by_label("grbl").last().unwrap().click();
+    h.run_steps(3);
+    shoot(&mut h, "new_machine_filled");
+    h.get_by_label("Cancel").click();
+    h.run_steps(2);
 
     // An operation's panel, on its tabs.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
@@ -2135,11 +2146,8 @@ fn setup_panel() {
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
         let steel = camcraft_job::Material::of(camcraft_job::MaterialKind::Steel);
         doc.job.layouts[0].stocks[0].material = Some(steel);
-        doc.job.machines.insert(
-            "MR-1".into(),
-            camcraft_session::builtin_machine("Langmuir MR-1").unwrap(),
-        );
-        doc.job.outputs[0].machine = "MR-1".into();
+        doc.job.machines[0].name = "MR-1".into();
+        doc.job.machines[0].spec = camcraft_session::spindle_presets().remove(0).1;
         let tool = doc.job.setups[0].operations[1].tool.clone().unwrap();
         let name = camcraft_session::library::presets::worked_name(&steel);
         doc.use_tool("top", 1, tool, Some(&name));
@@ -2795,7 +2803,7 @@ fn layouts_at_places() {
     let dir = output_dir().join("layouts-at-places");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 7
+        r#"version = 8
 tolerance = 0.05
 
 [tools.rough-6-flat]
@@ -2997,7 +3005,7 @@ fn a_model_turned_shows_at_once_and_the_camera_stays() {
     let dir = output_dir().join("model-turned");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 7
+        r#"version = 8
 tolerance = 0.05
 
 [[model]]
@@ -3407,7 +3415,7 @@ fn tool_manager() {
     // A 1/4 in four-flute carbide end mill with a preset worked out for mild
     // steel on the MR-1, while a job in mild steel on it is open: the preset
     // tagged, the line saying from what, and the way to work it out again.
-    let mr1 = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    let mr1 = camcraft_session::spindle_presets().remove(0).1;
     manager.work_for = crate::tools::editor::WorkFor {
         material: Some(camcraft_job::Material::of(
             camcraft_job::MaterialKind::Steel,
@@ -3492,7 +3500,7 @@ fn machine_library() {
         h.into_state()
     };
 
-    // Nothing of the person's yet: the System machines to copy from.
+    // Nothing of the person's yet.
     let mut manager = shoot_tabs(manager, &[("machines_empty", None)]);
 
     // A router of the person's: its nose a trim router's, roughly, measured
@@ -3520,41 +3528,38 @@ fn machine_library() {
         manager,
         &[
             ("machines_edit", None),
-            ("machines_edit_nose", Some("Nose")),
+            ("machines_edit_nose", Some("Tool holding")),
             ("machines_edit_spindle", Some("Spindle")),
             ("machines_edit_motion", Some("Motion")),
         ],
     );
     manager.measure = camcraft_ui::measure::Measure::Imperial;
-    let mut manager = shoot_tabs(manager, &[("machines_edit_nose_imperial", Some("Nose"))]);
-    manager.measure = camcraft_ui::measure::Measure::Metric;
-
-    // A System machine: read-only, with the way to copy it out.
-    manager.system_for_snapshot("80 mm ER20 spindle");
     let mut manager = shoot_tabs(
         manager,
-        &[
-            ("machines_system", None),
-            ("machines_system_nose", Some("Nose")),
-        ],
+        &[("machines_edit_nose_imperial", Some("Tool holding"))],
     );
+    manager.measure = camcraft_ui::measure::Measure::Metric;
 
     // A tool changer's body, drawn standing on a bit's holder.
-    manager.system_for_snapshot("4 HP ISO30 ATC spindle");
-    let mut manager = shoot_tabs(manager, &[("machines_system_atc_nose", Some("Nose"))]);
+    let atc = camcraft_session::holding_presets()
+        .into_iter()
+        .find(|(name, _)| name.contains("4 HP"))
+        .unwrap();
+    manager.show_for_snapshot("shop router", atc.1);
+    let mut manager = shoot_tabs(manager, &[("machines_atc_nose", Some("Tool holding"))]);
 
     // A mill with its maker's figures: its spindle, its torque from them,
     // and its fastest feed beside a motion it does not say.
-    manager.system_for_snapshot("Langmuir MR-1");
+    manager.show_for_snapshot("mill", camcraft_session::spindle_presets().remove(0).1);
     let mut manager = shoot_tabs(
         manager,
         &[
-            ("machines_system_spindle", Some("Spindle")),
-            ("machines_system_mill_motion", Some("Motion")),
+            ("machines_mill_spindle", Some("Spindle")),
+            ("machines_mill_motion", Some("Motion")),
         ],
     );
 
-    // The spindles to start from: the System mills.
+    // The spindles to start from.
     manager.show_for_snapshot("my router", Machine::default());
     let mut h = machine_window(manager, egui::vec2(1080.0, 720.0), None);
     h.get_by_label("Spindle").click();
@@ -3563,7 +3568,7 @@ fn machine_library() {
     h.run_steps(3);
     shoot(&mut h, "machines_spindle_start_from");
     // The menu's, drawn over the list, which names it too.
-    h.get_all_by_label("benchtop mill").last().unwrap().click();
+    h.get_all_by_label("Benchtop mill").last().unwrap().click();
     h.run_steps(3);
     shoot(&mut h, "machines_spindle_started");
     let mut manager = h.into_state();
@@ -3577,7 +3582,7 @@ fn machine_library() {
     // The noses to start from, grouped: collet spindles, then tool changers.
     manager.show_for_snapshot("my router", Machine::default());
     let mut h = machine_window(manager, egui::vec2(1080.0, 720.0), None);
-    h.get_by_label("Nose").click();
+    h.get_by_label("Tool holding").click();
     h.run_steps(3);
     h.get_by_label("Start from…").click();
     h.run_steps(3);
@@ -3608,7 +3613,7 @@ fn rail_jig_chips(dir: &Path) -> PathBuf {
              acceleration = [700.0, 700.0, 700.0], junction_deviation = 0.006 }\n",
         );
     assert!(
-        job.contains("flutes = 1") && job.contains("machine = \"router\""),
+        job.contains("flutes = 1") && job.contains("name = \"router\""),
         "{job}"
     );
     let path = dir.join("rail-jig-chips.camcraft");
@@ -4298,8 +4303,8 @@ fn tools_to_load() -> camcraft_session::library::Folder {
 
 /// A machine's Tools tab: its tool table filled, with a tool no longer in the
 /// tool library, at the window's ordinary size and at its least; two tools
-/// having swapped numbers; empty; empty where the controller uses no tool
-/// numbers; and a System machine's, read-only.
+/// having swapped numbers; empty; and empty where the controller uses no tool
+/// numbers.
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn machine_tools() {
@@ -4352,13 +4357,6 @@ fn machine_tools() {
             .post = "grbl".into();
         h.run_steps(3);
         shoot(&mut h, &format!("machine_tools_optional{suffix}"));
-
-        let mut manager = MachineManager::with_library(library.clone());
-        manager.system_for_snapshot("80 mm ER20 spindle");
-        let mut h = machine_window(manager, size, Some(tools.clone()));
-        h.get_by_label("Tools").click();
-        h.run_steps(3);
-        shoot(&mut h, &format!("machine_tools_system{suffix}"));
     }
 }
 
@@ -5870,7 +5868,7 @@ fn generating_as_it_goes() {
 #[test]
 #[ignore = "renders to PNG for looking at; run with --features ui-snapshots"]
 fn tree_panel() {
-    use camcraft_job::{NcProgram, OutputSetup};
+    use camcraft_job::{JobMachine, Program};
 
     let dir = output_dir().join("tree-panel");
     std::fs::create_dir_all(&dir).unwrap();
@@ -5885,12 +5883,14 @@ fn tree_panel() {
         job.setups.push(s);
     }
     for (name, post) in [("avid", "centroid-avid"), ("grbl", "grbl")] {
-        job.machines
-            .insert(name.into(), camcraft_job::Machine::posting(post));
-        job.outputs.push(NcProgram {
-            folder: Some(name.into()),
-            setups: vec![OutputSetup::new("top"), OutputSetup::new("side 2")],
-            ..NcProgram::new(name, name)
+        job.machines.push(JobMachine {
+            programs: ["top", "side 2"]
+                .map(|s| Program {
+                    folder: Some(name.into()),
+                    ..Program::new(s)
+                })
+                .into(),
+            ..JobMachine::new(name, camcraft_job::Machine::posting(post))
         });
     }
     let large = dir.join("large.camcraft");
@@ -7358,13 +7358,10 @@ fn what_is_shown() {
     // the first program's machine; then the other chosen, not yet generated
     // for it.
     let doc = h.state_mut().doc_for_snapshot().unwrap();
-    let router = doc.job.machines["router"].clone();
-    doc.job.machines.insert("bench".into(), router);
-    let mut b = doc.job.outputs[0].clone();
+    let mut b = doc.job.machines[0].clone();
     b.name = "bench".into();
-    b.machine = "bench".into();
-    b.setups[0].file = Some("top_bench".into());
-    doc.job.outputs.push(b);
+    b.programs[0].file = Some("top_bench".into());
+    doc.job.machines.push(b);
     select(&mut h, Selection::Setup("top".into()));
     both(&mut h, "run_on_two_machines");
     h.get_by(|n| {
@@ -8060,10 +8057,10 @@ fn group_by_tool() {
         setup.operations.push(op);
     }
     setup.group_by_tool = true;
-    job.outputs
-        .retain(|o| o.setups.iter().any(|e| e.name == "plate"));
-    for o in &mut job.outputs {
-        o.setups.retain(|e| e.name == "plate");
+    job.machines
+        .retain(|o| o.programs.iter().any(|e| e.setup == "plate"));
+    for o in &mut job.machines {
+        o.programs.retain(|e| e.setup == "plate");
     }
     let path = dir.join("group-by-tool.camcraft");
     camcraft_session::write_job(&path, &job).unwrap();

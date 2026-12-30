@@ -77,7 +77,7 @@ use crate::files::fs::job_dir;
 use crate::posting::post::frames::one_program_is_its_operations;
 
 use crate::{
-    BUILD_NAME, SetupRun, gate, load_models, models_of, output_profile, plan_posting, read_job,
+    BUILD_NAME, SetupRun, gate, load_models, machine_profile, models_of, plan_posting, read_job,
     run_setups,
 };
 
@@ -161,8 +161,8 @@ struct Posted {
     held: String,
 }
 
-/// Every program `job`'s NC programs post, by file name, its every setup run
-/// on `threads` for each machine its NC programs cut it on, its models loaded
+/// Every program `job`'s programs post, by file name, its every setup run
+/// on `threads` for each machine its programs cut it on, its models loaded
 /// and its sheets arranged on them too; and what each operation's tool met,
 /// read as each was cut, so the programs held are those of a run that reads
 /// it ([decision 0054]).
@@ -216,15 +216,15 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> Run {
     };
     // Each setup as one program is its operations' own programs, between
     // them the frame (decision 0074).
-    for output in &spec.outputs {
-        let profile = output_profile(&spec, output, &dir, None).unwrap();
-        for entry in &output.setups {
+    for output in &spec.machines {
+        let profile = machine_profile(output, &dir, None).unwrap();
+        for entry in &output.programs {
             let i = spec
                 .setups
                 .iter()
-                .position(|s| s.name == entry.name)
+                .position(|s| s.name == entry.setup)
                 .unwrap();
-            let ran = run_of(i, Some(&output.machine)).unwrap();
+            let ran = run_of(i, Some(&output.name)).unwrap();
             one_program_is_its_operations(
                 &entry.file_name(),
                 entry.wcs,
@@ -234,10 +234,10 @@ fn posted_job(spec: &Job, dir: &Path, threads: &Threads) -> Run {
             );
         }
     }
-    let outputs: Vec<_> = spec.outputs.iter().collect();
+    let written: Vec<_> = spec.programs().collect();
     let posting = plan_posting(
         &spec,
-        &outputs,
+        &written,
         &run_of,
         &dir,
         Some(Path::new("programs")),

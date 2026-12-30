@@ -2,7 +2,7 @@
 # different shapes and heights: cleared round them and cut round, its notch
 # drilled beside and its pocket's floor gone over with a V-bit that keeps
 # clear of the island.
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -29,9 +29,6 @@ angle = 118.0
 rpm = 3000
 flute_length = 20.0
 stickout = 30.0
-
-[machines.router]
-post = "masso"
 
 [[model]]
 name = "nook"
@@ -112,10 +109,12 @@ tool = "drill-4"
 selection = { edges = [{ model = "nook", index = 0, at = [41.7, 27.0, 11.0] }] }
 passes = { feed = 300.0 }
 
-[[output]]
-name = "held"
-machine = "router"
+[[machine]]
+name = "router"
 
-[[output.setup]]
-name = "top"
+[machine.spec]
+post = "masso"
+
+[[machine.program]]
+setup = "top"
 wcs = 54

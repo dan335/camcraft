@@ -35,14 +35,18 @@ fn job_in(dir: &Path) -> Job {
     let mut last = job.setups[0].operations[1].clone();
     last.name = "again".into();
     job.setups[0].operations.push(last);
-    job.outputs[0].setups[0].operations = Some(vec!["rough".into(), "finish".into()]);
+    job.machines[0].programs[0].operations = Some(vec!["rough".into(), "finish".into()]);
     job.validate().unwrap();
     job
 }
 
+/// `job`'s first program.
+fn first_of(job: &Job) -> ProgramOf<'_> {
+    job.programs().next().unwrap()
+}
+
 fn of(job: &Job, dir: &Path) -> String {
-    let output = &job.outputs[0];
-    fingerprint(job, output, &output.setups[0], dir).unwrap()
+    fingerprint(job, first_of(job), dir).unwrap()
 }
 
 /// A job unchanged has the same fingerprint after it is saved and read
@@ -75,7 +79,7 @@ fn an_unchanged_job_keeps_its_fingerprint() {
     // What it is, held, so a fingerprint taken another way, or on another
     // system, is caught.
     assert_eq!(
-        first, "d64dac22f74dd6b1cf920bf4b08886fe7ba33a79c2f7c05d0287912b418fc2bc",
+        first, "494ff4fa4e0b8299006c9ca1e88a3287aaab2c0ca2774b4bfb5987e0406259d7",
         "the fingerprint of the example job moved: if what goes into it changed on \
          purpose, change WHAT, so none recorded before reads as current"
     );
@@ -93,7 +97,7 @@ fn an_unchanged_job_keeps_its_fingerprint() {
 fn a_built_in_post_is_taken_with_its_revision() {
     let dir = scratch("revision");
     let mut job = job_in(&dir);
-    for m in job.machines.values_mut() {
+    for m in job.specs_mut() {
         "masso-inch".clone_into(&mut m.post);
     }
     let revised = Post::Revised {
@@ -120,7 +124,7 @@ fn a_built_in_post_is_taken_with_its_revision() {
     // `Builtin = "masso-inch"`: a fingerprint recorded then is not this one.
     assert_eq!(
         of(&job, &dir),
-        "3cadeadd4f23bcb1167d737769f21a30f75e017153a1fb335425215617af7fde",
+        "fb917de6e6b84e319fa5b8a85e1d39c50b2eade4f6e8b04abbb5f9eed90c5cd0",
         "the fingerprint of the example job posted in inches moved"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -187,7 +191,7 @@ fn what_is_written_decides_the_fingerprint() {
     assert_ne!(of(&changed, &dir), first, "an operation written");
 
     let mut changed = job.clone();
-    changed.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    changed.machines[0].programs[0].operations = Some(vec!["finish".into()]);
     let finish_only = of(&changed, &dir);
     assert_ne!(finish_only, first, "which operations are written");
     changed.setups[0].operations[0].passes.stepover = 2.5;
@@ -209,16 +213,16 @@ fn what_is_written_decides_the_fingerprint() {
 
     type Change<'a> = (&'a str, &'a dyn Fn(&mut Job));
     let changes: [Change<'_>; 7] = [
-        ("the work offset", &|j| j.outputs[0].setups[0].wcs = 55),
+        ("the work offset", &|j| j.machines[0].programs[0].wcs = 55),
         ("the file name", &|j| {
-            j.outputs[0].setups[0].file = Some("other".into());
+            j.machines[0].programs[0].file = Some("other".into());
         }),
         ("the post", &|j| {
-            let m = j.outputs[0].machine.clone();
-            j.machines.get_mut(&m).unwrap().post = "grbl".into();
+            let m = j.machines[0].name.clone();
+            j.spec_mut(&m).unwrap().post = "grbl".into();
         }),
         ("one file or several", &|j| {
-            j.outputs[0].files = camcraft_job::Files::PerSetup;
+            j.machines[0].files = camcraft_job::Files::PerSetup;
         }),
         ("the tolerance", &|j| j.tolerance = 0.04),
         ("the stock", &|j| {
@@ -238,33 +242,25 @@ fn what_is_written_decides_the_fingerprint() {
         assert_ne!(of(&changed, &dir), first, "{what}");
     }
 
-    // The machine: one that says nothing but its post is no machine, under
-    // whatever name, as an NC program that named none was (decision 0081);
-    // one that says more is taken by its name and what it is, but for its
-    // post, which is taken as the post.
+    // The machine: one that says nothing but its post is no machine (decision
+    // 0081); one that says more is taken as what it is, but for its post, which
+    // is taken as the post. What it is called decides nothing (decision 0136).
     let mut changed = job.clone();
-    changed.machines.insert("bare".into(), Default::default());
-    changed.outputs[0].machine = "bare".into();
-    assert_eq!(
-        of(&changed, &dir),
-        first,
-        "a machine that says only its post"
-    );
-    changed.machines.get_mut("bare").unwrap().fastest_feed = Some(5000.0);
+    changed.machines[0].name = "bare".into();
+    assert_eq!(of(&changed, &dir), first, "the machine's name");
+    changed.spec_mut("bare").unwrap().fastest_feed = Some(5000.0);
     let fast = of(&changed, &dir);
     assert_ne!(fast, first, "what the machine is");
     let mut renamed = changed.clone();
-    let it = renamed.machines.remove("bare").unwrap();
-    renamed.machines.insert("router 2".into(), it);
-    renamed.outputs[0].machine = "router 2".into();
-    assert_ne!(of(&renamed, &dir), fast, "the machine's name");
+    renamed.machines[0].name = "router 2".into();
+    assert_eq!(of(&renamed, &dir), fast, "renamed in the library");
     let mut posted_otherwise = changed.clone();
-    posted_otherwise.machines.get_mut("bare").unwrap().post = "grbl".into();
+    posted_otherwise.spec_mut("bare").unwrap().post = "grbl".into();
     assert_ne!(of(&posted_otherwise, &dir), fast, "the post of a machine");
 
     // Which library tool and machine each is: linked, a job is as it was
     // posted.
-    changed.machines.get_mut("bare").unwrap().id = Some("m-1".into());
+    changed.spec_mut("bare").unwrap().id = Some("m-1".into());
     let tool = changed.setups[0].operations[0].tool.clone().unwrap();
     changed.tools.get_mut(&tool).unwrap().id = Some("t-1".into());
     assert_eq!(of(&changed, &dir), fast, "linked to a library");
@@ -272,9 +268,9 @@ fn what_is_written_decides_the_fingerprint() {
     // Whether it is written of its own accord, or recorded as posted, is not
     // what is written.
     let mut changed = job.clone();
-    changed.outputs[0].auto = true;
-    changed.outputs[0].setups[0].posted = Some("anything".into());
-    changed.outputs[0].name = "renamed".into();
+    changed.machines[0].auto = true;
+    changed.machines[0].programs[0].posted = Some("anything".into());
+    changed.machines[0].name = "renamed".into();
     assert_eq!(of(&changed, &dir), first);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -288,13 +284,11 @@ fn what_is_written_decides_the_fingerprint() {
 fn a_tools_number_moves_only_the_programs_that_write_it() {
     let dir = scratch("tool-numbers");
     let mut job = job_in(&dir);
-    job.machines
-        .insert("mill".into(), job.machines["router"].clone());
-    let mut second = job.outputs[0].clone();
+    let mut second = job.machines[0].clone();
     second.name = "mill".into();
-    second.folder = Some("mill".into());
-    second.machine = "mill".into();
-    job.outputs.push(second);
+    second.programs[0].folder = Some("mill".into());
+    second.name = "mill".into();
+    job.machines.push(second);
     let spare = ToolSpec {
         diameter: 3.0,
         ..job.tools["rough-6-flat"].clone()
@@ -303,15 +297,14 @@ fn a_tools_number_moves_only_the_programs_that_write_it() {
     job.keep_tool_numbers();
     let both = |j: &Job| {
         j.validate().unwrap();
-        j.outputs
-            .iter()
-            .map(|o| fingerprint(j, o, &o.setups[0], &dir).unwrap())
+        j.programs()
+            .map(|of| fingerprint(j, of, &dir).unwrap())
             .collect::<Vec<_>>()
     };
     let first = both(&job);
     let with = |edit: &dyn Fn(&mut Machine, &Job)| {
         let mut j = job.clone();
-        edit(j.machines.get_mut("router").unwrap(), &job);
+        edit(j.spec_mut("router").unwrap(), &job);
         both(&j)
     };
     let typed = |tool: &'static str, n: u32| {
@@ -389,8 +382,7 @@ fn a_model_file_changed_changes_the_fingerprint() {
     std::fs::write(dir.join("part.stl"), PART).unwrap();
     assert_eq!(of(&job, &dir), first);
     std::fs::remove_file(dir.join("part.stl")).unwrap();
-    let output = &job.outputs[0];
-    assert!(fingerprint(&job, output, &output.setups[0], &dir).is_err());
+    assert!(fingerprint(&job, first_of(&job), &dir).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -429,15 +421,12 @@ fn a_setup_is_fingerprinted_with_the_setups_it_starts_from() {
         x: Axis::PosX,
     };
     job.setups.push(bottom);
-    let mut entry = job.outputs[0].setups[0].clone();
-    entry.name = "bottom".into();
+    let mut entry = job.machines[0].programs[0].clone();
+    entry.setup = "bottom".into();
     entry.wcs = 55;
-    job.outputs[0].setups.push(entry);
+    job.machines[0].programs.push(entry);
     job.validate().unwrap();
-    let bottom_of = |job: &Job| {
-        let output = &job.outputs[0];
-        fingerprint(job, output, &output.setups[1], &dir).unwrap()
-    };
+    let bottom_of = |job: &Job| fingerprint(job, job.programs().nth(1).unwrap(), &dir).unwrap();
     let top_change = |job: &Job| {
         let mut changed = job.clone();
         changed.setups[0].operations[0].passes.stepover = 2.5;
@@ -534,37 +523,37 @@ fn a_setup_is_fingerprinted_with_its_fixtures() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// An NC program is not output until it is recorded as posted, current
-/// while what it writes is unchanged, out of date when that changes, naming
-/// the setup, and current again when the change is undone.
+/// A program is not posted until it is recorded as posted, current while what
+/// it writes is unchanged, out of date when that changes, and current again
+/// when the change is undone.
 #[test]
-fn an_nc_program_stands_by_its_fingerprints() {
+fn a_program_stands_by_its_fingerprints() {
     let dir = scratch("standing");
     let mut job = job_in(&dir);
-    let stands = |job: &Job| standing(job, &job.outputs[0], &dir);
-    assert_eq!(stands(&job), Standing::NotOutput);
-    job.outputs[0].setups[0].posted = Some(of(&job, &dir));
+    let stands = |job: &Job| standing(job, first_of(job), &dir);
+    assert_eq!(stands(&job), Standing::NotPosted);
+    job.machines[0].programs[0].posted = Some(of(&job, &dir));
     assert_eq!(stands(&job), Standing::Current);
     let before = job.clone();
     job.setups[0].operations[1].passes.feed = 1000.0;
-    assert_eq!(stands(&job), Standing::OutOfDate(vec!["top".into()]));
+    assert_eq!(stands(&job), Standing::OutOfDate);
     job = before;
     assert_eq!(stands(&job), Standing::Current);
     std::fs::write(dir.join("part.stl"), b"solid other\nendsolid other\n").unwrap();
-    assert_eq!(stands(&job), Standing::OutOfDate(vec!["top".into()]));
+    assert_eq!(stands(&job), Standing::OutOfDate);
     // What its model file says not known, it cannot be read or it is given
     // by nothing: not known, which is not out of date.
     std::fs::remove_file(dir.join("part.stl")).unwrap();
-    assert_eq!(stands(&job), Standing::NotKnown(vec!["top".into()]));
+    assert_eq!(stands(&job), Standing::NotKnown);
     let none = HashMap::new();
     assert_eq!(
-        standing_with(&job, &job.outputs[0], &dir, &mut known(&none)),
-        Standing::NotKnown(vec!["top".into()])
+        standing_with(&job, first_of(&job), &dir, &mut known(&none)),
+        Standing::NotKnown
     );
     // Given as it was, without the file: current.
     let given = HashMap::from([(dir.join("part.stl"), content_of(PART))]);
     assert_eq!(
-        standing_with(&job, &job.outputs[0], &dir, &mut known(&given)),
+        standing_with(&job, first_of(&job), &dir, &mut known(&given)),
         Standing::Current
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -580,13 +569,13 @@ fn an_nc_program_stands_by_its_fingerprints() {
 fn which_operations_changed_is_told_from_the_job() {
     let dir = scratch("which");
     let mut job = job_in(&dir);
-    let entry = |job: &Job| job.outputs[0].setups[0].clone();
+    let entry = |job: &Job| job.machines[0].programs[0].clone();
     let recorded = operation_fingerprints(&job, &entry(&job)).unwrap();
     let names: Vec<&str> = recorded.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["rough", "finish"]);
     assert!(recorded.iter().all(|p| p.fingerprint.len() == 64));
-    job.outputs[0].setups[0].posted = Some(of(&job, &dir));
-    job.outputs[0].setups[0].posted_operations = recorded;
+    job.machines[0].programs[0].posted = Some(of(&job, &dir));
+    job.machines[0].programs[0].posted_operations = recorded;
     let posted = job.clone();
     let changed = |job: &Job| operations_changed(job, &entry(job));
     let ops = |changed: &[&str], added: &[&str], removed: &[&str], moved: &[&str]| {
@@ -607,7 +596,7 @@ fn which_operations_changed_is_told_from_the_job() {
     assert_eq!(changed(&finish), ops(&["finish"], &[], &[], &[]));
     assert_eq!(
         changed(&finish).said("top"),
-        "operation 'finish' of 'top' has changed since it was output"
+        "operation 'finish' of 'top' has changed since it was posted"
     );
 
     let mut tool = posted.clone();
@@ -622,15 +611,15 @@ fn which_operations_changed_is_told_from_the_job() {
     assert_eq!(changed(&tool), ops(&with_it, &[], &[], &[]));
 
     let mut added = posted.clone();
-    added.outputs[0].setups[0].operations = None;
+    added.machines[0].programs[0].operations = None;
     assert_eq!(changed(&added), ops(&[], &["again"], &[], &[]));
 
     let mut removed = posted.clone();
-    removed.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    removed.machines[0].programs[0].operations = Some(vec!["finish".into()]);
     assert_eq!(changed(&removed), ops(&[], &[], &["rough"], &[]));
     assert_eq!(
         changed(&removed).said("top"),
-        "operation 'rough' has been taken out of 'top' since it was output"
+        "operation 'rough' has been taken out of 'top' since it was posted"
     );
 
     let mut moved = posted.clone();
@@ -639,7 +628,7 @@ fn which_operations_changed_is_told_from_the_job() {
     assert_eq!(
         changed(&moved).said("top"),
         "operations 'finish', 'rough' of 'top' have been put in another order since it was \
-         output"
+         posted"
     );
 
     let mut tolerance = posted.clone();
@@ -648,23 +637,26 @@ fn which_operations_changed_is_told_from_the_job() {
     assert_eq!(changed(&tolerance), Changed::SomethingElse);
     let said = changed(&tolerance).said("top");
     assert!(
-        said.starts_with("setup 'top' has changed since it was output, but none of the"),
+        said.starts_with("setup 'top' has changed since it was posted, but none of the"),
         "{said}"
     );
 
     let mut before = finish.clone();
-    before.outputs[0].setups[0].posted_operations.clear();
+    before.machines[0].programs[0].posted_operations.clear();
     assert_eq!(changed(&before), Changed::NotRecorded);
     assert_eq!(
         changed(&before).said("top"),
-        "setup 'top' has changed since it was output"
+        "setup 'top' has changed since it was posted"
     );
 
     // Saved and read again, what was recorded is as it was.
     let path = dir.join("posted.camcraft");
     write_job(&path, &posted).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(text.contains("[[output.setup.posted_operation]]"), "{text}");
+    assert!(
+        text.contains("[[machine.program.posted_operation]]"),
+        "{text}"
+    );
     let again = read_job(&path).unwrap();
     assert_eq!(entry(&again), entry(&posted));
     let _ = std::fs::remove_dir_all(&dir);
@@ -797,11 +789,8 @@ fingerprint = "cab35b9f96c705b834c1707c09c4ec5ce31a9eefb62c599f465345fa1e87ccf5"
 fn a_setup_posted_before_format_seven_reads_as_changed_once() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut job = parse_job(POSTED_IN_FORMAT_FOUR, "posted").unwrap();
-    let entry = job.outputs[0].setups[0].clone();
-    assert_eq!(
-        standing(&job, &job.outputs[0], &dir),
-        Standing::OutOfDate(vec!["top".into()])
-    );
+    let entry = job.machines[0].programs[0].clone();
+    assert_eq!(standing(&job, first_of(&job), &dir), Standing::OutOfDate);
     assert_eq!(
         operations_changed(&job, &entry),
         Changed::Operations {
@@ -811,7 +800,6 @@ fn a_setup_posted_before_format_seven_reads_as_changed_once() {
             moved: Vec::new(),
         }
     );
-    job.outputs[0].setups[0].posted =
-        Some(fingerprint(&job, &job.outputs[0], &entry, &dir).unwrap());
-    assert_eq!(standing(&job, &job.outputs[0], &dir), Standing::Current);
+    job.machines[0].programs[0].posted = Some(of(&job, &dir));
+    assert_eq!(standing(&job, first_of(&job), &dir), Standing::Current);
 }

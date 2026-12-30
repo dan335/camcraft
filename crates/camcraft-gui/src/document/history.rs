@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use camcraft_job::settings::put;
-use camcraft_job::{Job, Layout, Operation, Setup};
+use camcraft_job::{Job, JobMachine, Layout, Operation, Setup};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use toml::{Table, Value};
@@ -174,24 +174,18 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }),
         });
     }
-    // The numbers a machine gives tools, edited in an NC program's panel: seen
-    // in the first NC program on the machine.
-    for (name, a) in &after.machines {
+    // The numbers a machine gives the job's tools, edited in its panel.
+    for a in &after.machines {
         if before
-            .machines
-            .get(name)
-            .is_some_and(|b| b.tool_numbers != a.tool_numbers)
+            .spec(&a.name)
+            .is_some_and(|b| b.tool_numbers != a.spec.tool_numbers)
         {
             found.push(Change {
-                what: format!("tool numbers of machine {name}"),
-                at: after
-                    .outputs
-                    .iter()
-                    .find(|o| o.machine == *name)
-                    .map(|o| Place {
-                        selection: Selection::Output(o.name.clone()),
-                        setting: None,
-                    }),
+                what: format!("tool numbers of machine {}", a.name),
+                at: Some(Place {
+                    selection: Selection::Machine(a.name.clone()),
+                    setting: None,
+                }),
             });
         }
     }
@@ -235,26 +229,49 @@ pub fn change(before: &Job, after: &Job) -> Change {
             }
         }
     }
-    // Its NC programs, where nothing else changed: a setup or an operation
-    // renamed or removed changes them with it, as part of it.
+    // Its machines and their programs, where nothing else changed: a setup or
+    // an operation renamed or removed changes them with it, as part of it.
     if found.is_empty() {
         found.extend(named_list(
-            "NC program",
-            &names(&before.outputs, |o| &o.name),
-            &names(&after.outputs, |o| &o.name),
-            |name| Some(Selection::Output(name.to_string())),
+            "machine",
+            &names(&before.machines, |m| &m.name),
+            &names(&after.machines, |m| &m.name),
+            |name| Some(Selection::Machine(name.to_string())),
         ));
     }
     if found.is_empty() {
-        for a in &after.outputs {
-            if let Some(b) = before.outputs.iter().find(|o| o.name == a.name) {
-                found.extend(settings_change(
-                    b,
-                    a,
-                    &format!("NC program {}", a.name),
-                    Some(Selection::Output(a.name.clone())),
-                    |path| path.ends_with(".posted"),
-                ));
+        for a in &after.machines {
+            let Some(b) = before.machine(&a.name) else {
+                continue;
+            };
+            // Which setups it cuts, then its own settings, then each program's.
+            found.extend(named_list(
+                &format!("program on {} of", a.name),
+                &names(&b.programs, |p| &p.setup),
+                &names(&a.programs, |p| &p.setup),
+                |setup| Some(Selection::Program(a.name.clone(), setup.to_string())),
+            ));
+            let alone = |m: &JobMachine| JobMachine {
+                programs: Vec::new(),
+                ..m.clone()
+            };
+            found.extend(settings_change(
+                &alone(b),
+                &alone(a),
+                &format!("machine {}", a.name),
+                Some(Selection::Machine(a.name.clone())),
+                |_| false,
+            ));
+            for p in &a.programs {
+                if let Some(was) = b.program(&p.setup) {
+                    found.extend(settings_change(
+                        was,
+                        p,
+                        &format!("program for {} on {}", p.setup, a.name),
+                        Some(Selection::Program(a.name.clone(), p.setup.clone())),
+                        |path| path.starts_with("posted"),
+                    ));
+                }
             }
         }
     }

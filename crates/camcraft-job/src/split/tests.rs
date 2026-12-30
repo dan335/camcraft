@@ -5,7 +5,7 @@ use crate::StockSpec;
 /// is also around, machined by one setup whose operation picks faces 2 and 9
 /// of it, one in a surface group.
 const HOUSE: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat6]

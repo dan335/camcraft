@@ -9,6 +9,7 @@ use camcraft_engine::setup::Prepared;
 use camcraft_geom::contour::Region;
 use camcraft_job::Job;
 use camcraft_session::runs::stage::SetupKeys;
+use camcraft_session::runs::store::renamed_keys;
 use camcraft_session::{Ran, SetupStore};
 use camcraft_toolpath::control::Control;
 use camcraft_toolpath::keep::{Keep, Key};
@@ -139,7 +140,7 @@ pub struct SetupView {
     pub picked: crate::analyze::Picked,
     /// The machine whose run is shown, where the setup is written for more
     /// than one and one was chosen ([`super::Document::shown_machine`]): a
-    /// choice of its own, which selecting an NC program does not change.
+    /// choice of its own, which selecting a machine does not change.
     pub run_on: Option<String>,
     /// The bounds of what was shown when it was last left for something
     /// else: shown again with other bounds, it is fitted again, keeping the
@@ -344,7 +345,7 @@ pub enum Halt {
 
 /// What a setup keeps of its runs for one machine: its last run, the one in
 /// flight, why it is left as it is, and its material. A setup is
-/// generated for each machine among the NC programs that write it
+/// generated for each machine that cuts it
 /// ([`camcraft_job::Job::machines_of`]); [`SetupState`] keeps the
 /// machine shown's in its own fields and the others' here.
 #[derive(Debug, Default)]
@@ -530,6 +531,48 @@ impl SetupState {
         let r = f(self);
         self.swap_to(shown.as_deref());
         r
+    }
+
+    /// Its runs for machine `from` kept as machine `to`'s: it was renamed. The
+    /// job each was made from calls it that too, and one in flight ends as
+    /// `to`'s.
+    pub(super) fn rename_machine(&mut self, from: &str, to: &str) {
+        let renamed = |name: &mut Option<String>| {
+            if name.as_deref() == Some(from) {
+                *name = Some(to.to_string());
+            }
+        };
+        let in_job = |job: &mut Job| {
+            if let Some(m) = job.machine_mut(from) {
+                m.name = to.to_string();
+            }
+        };
+        renamed(&mut self.machine);
+        renamed(&mut self.view.run_on);
+        for (name, _) in &mut self.others {
+            renamed(name);
+        }
+        self.store.rename_machine(from, to);
+        for run in self.runs_mut() {
+            renamed(&mut run.ran.machine);
+            renamed(&mut run.scene.machine);
+            in_job(&mut run.job);
+            run.keys = renamed_keys(&run.keys, from, to);
+        }
+        let others = self
+            .others
+            .iter_mut()
+            .map(|(_, r)| (&mut r.running, &mut r.halted));
+        let own = std::iter::once((&mut self.running, &mut self.halted));
+        for (running, halted) in own.chain(others) {
+            if let Some(running) = running {
+                in_job(&mut running.job);
+                running.keys = renamed_keys(&running.keys, from, to);
+            }
+            if let Some((keys, _)) = halted {
+                *keys = renamed_keys(keys, from, to);
+            }
+        }
     }
 
     /// Its runs for machine `machine`, to read.

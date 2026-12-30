@@ -1,8 +1,8 @@
 //! The job's tree: the Job itself, with its unit beside it; Variables;
 //! Models, the shapes; Layouts, each with its Stocks and its Models, each a
 //! model where the layout places it ([decision 0091]); Setups, each with its
-//! operations; and NC programs, the job's programs for its machines, each
-//! with the setups it writes.
+//! operations; and NC programs, the machines the job is cut on, each with its
+//! programs, one for each setup it cuts ([decision 0136]).
 //!
 //! Clicking selects, and the properties panel edits what is selected; the
 //! Job, the tree's title, or a click on the tree's empty space, selects the
@@ -12,30 +12,31 @@
 //! row, then opens its menu, which adds too, and copies, moves and removes.
 //! Each setup shows where it stands: not run, running, verified, with
 //! warnings, refused, or out of date since it ran, for whichever of its
-//! machines asks most to be looked at. Each NC program shows whether it has
-//! been output and is still what the job makes ([decision 0075]). How each
+//! machines asks most to be looked at. Each program shows whether it has
+//! been posted and is still what the job makes ([decision 0075]). How each
 //! row is drawn is [`look`]'s ([decision 0095]).
 //!
 //! [decision 0075]: ../../../docs/decisions/0075-nc-programs.md
 //! [decision 0091]: ../../../docs/decisions/0091-layouts.md
 //! [decision 0095]: ../../../docs/decisions/0095-how-the-tree-is-drawn.md
+//! [decision 0136]: ../../../docs/decisions/0136-machines-and-their-programs.md
 
 use std::cell::RefCell;
 
 use camcraft_job::{
-    ExpressionOf, LengthUnit, NcProgram, Operation, OutputSetup, Setup, Shape, StrategySpec,
+    ExpressionOf, JobMachine, LengthUnit, Operation, ProgramOf, Setup, Shape, StrategySpec,
 };
 use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
 use crate::document::{
-    Carry, Document, Level, ModelSlot, ModelsFor, NewFixture, OpStatus, Selection, Status,
-    nothing_to_generate,
+    Carry, Document, Level, ModelSlot, ModelsFor, NewFixture, OpStatus, ProgramId, Selection,
+    Status, nothing_to_generate,
 };
 use crate::machines::choice::{CHOOSE_A_MACHINE, MachineChoice, machine_items};
 use crate::progress;
-use crate::properties::{FixtureAdd, output_dot};
+use crate::properties::{CHANGE_MACHINE, FixtureAdd, program_dot};
 use camcraft_ui::file_manager;
 use camcraft_ui::help::{Help as _, topics};
 use camcraft_ui::measure::Measure;
@@ -76,14 +77,17 @@ pub enum BrowserAction {
     GenerateAll,
     /// Stop generating setup `name`.
     Stop(String),
-    /// Add an NC program on this machine.
+    /// Put this machine into the job.
     AddMachine(MachineChoice),
-    /// Write NC program `name`'s programs.
-    Post(String),
-    /// Write every NC program's programs.
+    /// Put a machine in the place of the job's machine of this name.
+    ChangeMachine(String, MachineChoice),
+    /// Write this program.
+    Post(ProgramId),
+    /// Write every program.
     PostAll,
-    /// Show NC program `name`'s folder in the system's file manager.
-    ShowFolder(String),
+    /// Show the folder this program is written into in the system's file
+    /// manager.
+    ShowFolder(ProgramId),
     /// Write a program that resumes setup `name` at the start of its
     /// operation at this place in the order cut, from 0
     /// ([`camcraft_session::resume`]).
@@ -182,15 +186,14 @@ enum Edit {
     /// A stock of a layout, by the layout's name and its.
     DuplicateStock(String, String),
     RemoveStock(String, String),
-    /// Put a setup on a machine: the NC program's name, the setup's.
-    WriteSetup(String, String),
+    /// Cut a setup on a machine: the machine's name, the setup's.
+    CutSetup(String, String),
     /// Take a setup off a machine, the setup staying in the job.
-    UnwriteSetup(String, String),
-    /// A new setup, on an NC program's machine.
+    UncutSetup(String, String),
+    /// A new setup, on a machine.
     AddSetupTo(String),
-    DuplicateOutput(String),
-    RemoveOutput(String),
-    MoveOutput(String, isize),
+    RemoveMachine(String),
+    MoveMachine(String, isize),
 }
 
 /// How a status reads.
@@ -472,7 +475,7 @@ fn section_selects(r: &egui::Response, selection: Selection, edits: &RefCell<Vec
 }
 
 /// The tree for `doc`, its variables' values shown in `m`, down to the foot
-/// of `ui`, the machines an NC program can be on `libraries`': what it asks
+/// of `ui`, the machines a job can be cut on `libraries`': what it asks
 /// the app to do.
 pub fn show(
     ui: &mut egui::Ui,
@@ -504,7 +507,7 @@ pub fn show(
     models(ui, d, &edits, &actions);
     layouts(ui, d, (&edits, &actions));
     setups(ui, d, (&edits, &actions), m);
-    outputs(ui, d, (&edits, &actions), libraries);
+    nc_programs(ui, d, (&edits, &actions), libraries);
     // The rest of the tree, empty, down to the foot of the column, or a row
     // and a half below the last where the rows scroll: clicked, the job
     // itself.
@@ -1538,10 +1541,10 @@ fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
     row.status(move |ui| status_dot(ui, status, about.as_deref()))
 }
 
-/// The NC programs group (the job's outputs, `[[output]]` in its file): each
-/// NC program as the machine it is for, where it stands, and the setups it
-/// writes; or, where there is none, a row to choose a machine from.
-fn outputs(
+/// The NC programs group: each machine the job is cut on, and under it its
+/// programs, one for each setup it cuts, and where each stands; or, where there
+/// is no machine, a row to choose one from.
+fn nc_programs(
     ui: &mut egui::Ui,
     d: &Document,
     (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
@@ -1554,189 +1557,199 @@ fn outputs(
     };
     let head = section(
         d,
-        "outputs",
+        "programs",
         "NC programs",
-        (&Selection::Outputs, d.job.outputs.len()),
+        (&Selection::Programs, d.job.machines.len()),
     )
-    .hover("the programs the machines are given")
+    .hover("the machines this job is cut on, and the programs each is given")
     .adds(Adds::Menu("add a machine", Box::new(machines)));
     let id = head.id;
     let drawn = look::row(ui, head);
-    section_selects(&drawn.row, Selection::Outputs, edits);
+    section_selects(&drawn.row, Selection::Programs, edits);
     drawn.row.context_menu(|ui| {
         ui.menu_button("Add a machine", machines);
-        if !d.job.outputs.is_empty() {
+        if !d.job.machines.is_empty() {
             item(ui, "Post all", actions, || BrowserAction::PostAll);
         }
     });
     look::body(ui, id, drawn.line, |ui| {
-        if d.job.outputs.is_empty() {
+        if d.job.machines.is_empty() {
             let row = Row::new(
                 Style::Item,
                 egui::Id::new(("tree choose machine", d.id)),
                 CHOOSE_A_MACHINE,
             )
-            .kind(Kind::NcProgram)
+            .kind(Kind::Machine)
             .hover("the machine this job is cut on, which you need before you can post");
             egui::Popup::menu(&look::row(ui, row).row).show(machines);
         }
-        for o in &d.job.outputs {
-            let name = o.name.clone();
-            let selection = Selection::Output(name.clone());
-            let state = d.output_state(&name);
-            let mut row = Row::new(
-                Style::Item,
-                egui::Id::new(("tree output", d.id, &name)),
-                &o.machine,
-            )
-            .kind(Kind::NcProgram)
-            .selected(d.is_selected(&selection));
-            // Named otherwise than its machine: an older job's, a second on
-            // the machine, or as the person named it.
-            if name != o.machine {
-                row = row.rank(
-                    Piece::new(Rank::Words(name.clone())).hover("the name of this NC program"),
-                );
-            }
-            let row = row
-                .status(move |ui| {
-                    output_dot(ui, &state);
-                    false
-                })
-                .adds(Adds::Menu(
-                    "add a setup to this machine",
-                    Box::new(|ui| setups_to_add(ui, d, o, edits)),
-                ))
-                .branch();
-            let id = row.id;
-            let drawn = look::row(ui, row);
-            selects(&drawn.row, selection, edits);
-            drawn.row.context_menu(|ui| {
-                ui.menu_button("Add a setup", |ui| setups_to_add(ui, d, o, edits));
-                ui.separator();
-                output_menu(ui, d, &name, edits, actions);
-            });
-            look::body(ui, id, drawn.line, |ui| {
-                for s in &o.setups {
-                    output_setup_row(ui, d, &name, s, edits);
-                }
-                if o.setups.is_empty() {
-                    look::row(
-                        ui,
-                        Row::new(
-                            Style::Note,
-                            egui::Id::new(("tree output none", d.id, &name)),
-                            "no setups yet. Add one with +",
-                        )
-                        .depth(1),
-                    );
-                }
-            });
+        for m in &d.job.machines {
+            machine_row(ui, d, m, (edits, actions), libraries);
         }
     });
 }
 
-/// Setup `s`'s row under the machine of NC program `output`: clicked, it is
-/// selected and its panel says how that machine cuts it. Its menu goes to the
-/// setup itself or takes it off the machine.
-fn output_setup_row(
+/// Machine `m`'s row, and its programs' under it. Its + and its menu add a
+/// setup to it; its menu changes it for another too.
+fn machine_row(
     ui: &mut egui::Ui,
     d: &Document,
-    output: &str,
-    s: &OutputSetup,
-    edits: &RefCell<Vec<Edit>>,
+    m: &JobMachine,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+    libraries: &Libraries<'_>,
 ) {
-    let selection = Selection::OutputSetup(output.to_string(), s.name.clone());
+    let selection = Selection::Machine(m.name.clone());
     let row = Row::new(
         Style::Item,
-        egui::Id::new(("tree output setup", d.id, output, &s.name)),
-        &s.name,
+        egui::Id::new(("tree machine", d.id, &m.name)),
+        &m.name,
     )
+    .kind(Kind::Machine)
+    .hover(format!("posts with {}", m.spec.post))
+    .selected(d.is_selected(&selection))
+    .adds(Adds::Menu(
+        "add a setup to this machine",
+        Box::new(|ui| setups_to_add(ui, d, m, edits)),
+    ))
+    .branch();
+    let id = row.id;
+    let drawn = look::row(ui, row);
+    selects(&drawn.row, selection, edits);
+    row_menu(&drawn.row, |ui| {
+        ui.menu_button("Add a setup", |ui| setups_to_add(ui, d, m, edits));
+        ui.menu_button(CHANGE_MACHINE, |ui| {
+            if let Some(choice) = machine_items(ui, &d.job, libraries) {
+                let change = BrowserAction::ChangeMachine(m.name.clone(), choice);
+                actions.borrow_mut().push(change);
+            }
+        });
+        ui.separator();
+        machine_menu(ui, d, &m.name, edits);
+    });
+    look::body(ui, id, drawn.line, |ui| {
+        for of in m.each() {
+            program_row(ui, d, of, (edits, actions));
+        }
+        if m.programs.is_empty() {
+            look::row(
+                ui,
+                Row::new(
+                    Style::Note,
+                    egui::Id::new(("tree machine none", d.id, &m.name)),
+                    "no setups yet. Add one with +",
+                )
+                .depth(1),
+            );
+        }
+    });
+}
+
+/// Program `of`'s row under its machine, called by the file it writes, which
+/// tells it from the setup itself: clicked, it is selected and its panel says
+/// how the machine cuts the setup, and its dot where it stands. Its menu posts
+/// it, shows its folder, goes to the setup itself or takes it off the machine.
+fn program_row(
+    ui: &mut egui::Ui,
+    d: &Document,
+    of: ProgramOf<'_>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+) {
+    let (machine, setup) = (of.machine.name.as_str(), of.program.setup.as_str());
+    let program: ProgramId = (machine.to_string(), setup.to_string());
+    let state = d.program_state(&program);
+    let (label, files) = d.label_of(of);
+    let mut about = format!("setup '{setup}' on {machine}");
+    if files.len() > 1 {
+        about.push_str(", which writes:");
+        for f in &files {
+            about.push('\n');
+            about.push_str(f);
+        }
+    }
+    let selection = Selection::Program(machine.to_string(), setup.to_string());
+    let row = Row::new(
+        Style::Item,
+        egui::Id::new(("tree program", d.id, machine, setup)),
+        &label,
+    )
+    .hover(about)
     .depth(1)
-    .kind(Kind::Setup)
+    .kind(Kind::NcProgram)
     .selected(d.is_selected(&selection))
     .rank(
-        Piece::new(Rank::Figure(format!("G{}", s.wcs))).hover("the work offset it is written at"),
-    );
+        Piece::new(Rank::Figure(format!("G{}", of.program.wcs)))
+            .hover("the work offset it is written at"),
+    )
+    .status(move |ui| {
+        program_dot(ui, &state);
+        false
+    });
     let drawn = look::row(ui, row);
     selects(&drawn.row, selection.clone(), edits);
     row_menu(&drawn.row, |ui| {
+        let why_not = d.program_blocker(&program);
+        if ui
+            .add_enabled(why_not.is_none(), egui::Button::new("Post"))
+            .on_hover_text("Writes this program into its folder.")
+            .on_disabled_hover_text(why_not.unwrap_or_default())
+            .clicked()
+        {
+            actions
+                .borrow_mut()
+                .push(BrowserAction::Post(program.clone()));
+            ui.close();
+        }
+        item(ui, file_manager::SHOW, actions, || {
+            BrowserAction::ShowFolder(program.clone())
+        });
+        ui.separator();
         item(ui, "Go to the setup", edits, || {
-            Edit::Select(Selection::Setup(s.name.clone()))
+            Edit::Select(Selection::Setup(setup.to_string()))
         });
         ui.separator();
         item(ui, "Remove from this machine", edits, || {
             alone_or_all(
                 d,
                 &selection,
-                || Edit::UnwriteSetup(output.to_string(), s.name.clone()),
+                || Edit::UncutSetup(machine.to_string(), setup.to_string()),
                 Edit::DeleteSelected,
             )
         });
     });
 }
 
-/// What NC program `o`'s + adds: each setup of the job it does not write yet,
-/// or a new one.
-fn setups_to_add(ui: &mut egui::Ui, d: &Document, o: &NcProgram, edits: &RefCell<Vec<Edit>>) {
+/// What machine `m`'s + adds: each setup of the job it does not cut yet, or a
+/// new one.
+fn setups_to_add(ui: &mut egui::Ui, d: &Document, m: &JobMachine, edits: &RefCell<Vec<Edit>>) {
     let mut any = false;
-    for s in d.job.setups.iter().filter(|s| !o.includes(&s.name)) {
+    for s in d.job.setups.iter().filter(|s| !m.cuts(&s.name)) {
         any = true;
         item(ui, &s.name, edits, || {
-            Edit::WriteSetup(o.name.clone(), s.name.clone())
+            Edit::CutSetup(m.name.clone(), s.name.clone())
         });
     }
     if any {
         ui.separator();
     }
-    item(ui, "New setup", edits, || Edit::AddSetupTo(o.name.clone()));
+    item(ui, "New setup", edits, || Edit::AddSetupTo(m.name.clone()));
 }
 
-/// An NC program's menu: post it, show its folder, duplicate, move or delete
-/// it.
-fn output_menu(
-    ui: &mut egui::Ui,
-    d: &Document,
-    name: &str,
-    edits: &RefCell<Vec<Edit>>,
-    actions: &RefCell<Vec<BrowserAction>>,
-) {
-    let why_not = d.output_blocker(name);
-    if ui
-        .add_enabled(why_not.is_none(), egui::Button::new("Post"))
-        .on_hover_text("Writes this NC program's files into its folder.")
-        .on_disabled_hover_text(why_not.unwrap_or_default())
-        .clicked()
-    {
-        actions
-            .borrow_mut()
-            .push(BrowserAction::Post(name.to_string()));
-        ui.close();
-    }
-    item(ui, file_manager::SHOW, actions, || {
-        BrowserAction::ShowFolder(name.to_string())
-    });
-    ui.separator();
-    let row = Selection::Output(name.to_string());
-    item(ui, "Duplicate", edits, || {
-        alone_or_all(
-            d,
-            &row,
-            || Edit::DuplicateOutput(name.to_string()),
-            Edit::DuplicateSelected,
-        )
-    });
+/// What a machine's menu ends with: move it, or take it out of the job. It
+/// stays in the machine library.
+fn machine_menu(ui: &mut egui::Ui, d: &Document, name: &str, edits: &RefCell<Vec<Edit>>) {
+    let row = Selection::Machine(name.to_string());
     item(ui, "Move up", edits, || {
-        Edit::MoveOutput(name.to_string(), -1)
+        Edit::MoveMachine(name.to_string(), -1)
     });
     item(ui, "Move down", edits, || {
-        Edit::MoveOutput(name.to_string(), 1)
+        Edit::MoveMachine(name.to_string(), 1)
     });
-    item(ui, "Delete", edits, || {
+    ui.separator();
+    item(ui, "Remove from this job", edits, || {
         alone_or_all(
             d,
             &row,
-            || Edit::RemoveOutput(name.to_string()),
+            || Edit::RemoveMachine(name.to_string()),
             Edit::DeleteSelected,
         )
     });
@@ -2346,11 +2359,11 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::AddFixture(s, new) => {
             doc.add_fixture(&s, &new);
         }
-        Edit::WriteSetup(o, s) => {
-            doc.write_setup(&o, &s, true);
-            doc.select(Selection::OutputSetup(o, s));
+        Edit::CutSetup(o, s) => {
+            doc.cut_setup(&o, &s, true);
+            doc.select(Selection::Program(o, s));
         }
-        Edit::UnwriteSetup(o, s) => doc.write_setup(&o, &s, false),
+        Edit::UncutSetup(o, s) => doc.cut_setup(&o, &s, false),
         Edit::AddSetupTo(o) => doc.add_setup_to(&o),
         Edit::DuplicateFixture(s, f) => {
             if let Some(copy) = doc.duplicate_fixture(&s, &f) {
@@ -2400,14 +2413,11 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::RemoveStock(l, n) => {
             doc.remove_stock(&l, &n);
         }
-        Edit::DuplicateOutput(n) => {
-            doc.duplicate_output(&n);
+        Edit::RemoveMachine(n) => {
+            doc.remove_machine(&n);
         }
-        Edit::RemoveOutput(n) => {
-            doc.remove_output(&n);
-        }
-        Edit::MoveOutput(n, by) => {
-            doc.move_output(&n, by);
+        Edit::MoveMachine(n, by) => {
+            doc.move_machine(&n, by);
         }
     }
 }
@@ -2432,10 +2442,10 @@ fn themed<S>(mut draw: impl FnMut(&mut egui::Ui, &mut S)) -> impl FnMut(&mut egu
 
 /// Every status a row of the tree shows, each on a row of its own drawn as
 /// the tree draws it and named by what it says on hovering: a setup's, an
-/// operation's and an NC program's. For the picture of them all at once.
+/// operation's and a program's. For the picture of them all at once.
 #[cfg(all(test, feature = "ui-snapshots"))]
 pub(crate) fn every_status(ui: &mut egui::Ui) {
-    use crate::document::{OpWork, OutputState};
+    use crate::document::{OpWork, ProgramState};
 
     ui.spacing_mut().item_spacing.y = 0.0;
     look::begin(ui);
@@ -2499,32 +2509,32 @@ pub(crate) fn every_status(ui: &mut egui::Ui) {
     }
     heading(ui, "NC programs");
     for (state, text) in [
-        (OutputState::Writing, "being written"),
-        (OutputState::NotOutput, "not output yet"),
-        (OutputState::Current, "output, still current"),
+        (ProgramState::Writing, "being written"),
+        (ProgramState::NotPosted, "not posted yet"),
+        (ProgramState::Current, "posted, still current"),
         (
-            OutputState::OutOfDate("the job changed".into()),
+            ProgramState::OutOfDate("the job changed".into()),
             "out of date",
         ),
         (
-            OutputState::NotKnown("a model loading".into()),
+            ProgramState::NotKnown("a model loading".into()),
             "not known yet",
         ),
         (
-            OutputState::NotOnDisk("the program top.nc is not in its folder".into()),
+            ProgramState::NotOnDisk("the program top.nc is not in its folder".into()),
             "not on disk",
         ),
         (
-            OutputState::ChangedOnDisk("the program top.nc is not the one this job wrote".into()),
+            ProgramState::ChangedOnDisk("the program top.nc is not the one this job wrote".into()),
             "changed on disk",
         ),
     ] {
         look::row(
             ui,
-            Row::new(Style::Item, egui::Id::new(("every output", text)), text)
+            Row::new(Style::Item, egui::Id::new(("every program", text)), text)
                 .kind(Kind::NcProgram)
                 .status(move |ui| {
-                    output_dot(ui, &state);
+                    program_dot(ui, &state);
                     false
                 }),
         );
@@ -2738,7 +2748,7 @@ mod tests {
             .unwrap()
             .rect()
             .center();
-        // The setup's row, not its NC program's line for it below.
+        // The setup's row, not its program's below.
         let onto = h
             .get_all_by_label("top copy")
             .next()

@@ -107,9 +107,12 @@ fn two_tools_on_one_number_are_refused() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft"),
     )
     .unwrap();
-    let typed = "[machines.router.tool_numbers]\nrough-6-flat = 4\nfinish-6-ball = 4\n\n";
+    let typed = "[machine.spec.tool_numbers]\nrough-6-flat = 4\nfinish-6-ball = 4\n\n";
     let clash = example
-        .replace("[machines.router]", &format!("{typed}[machines.router]"))
+        .replace(
+            "[[machine.program]]",
+            &format!("{typed}[[machine.program]]"),
+        )
         .replace(
             "path = \"../fixtures/step/sled_base.step\"",
             &format!("path = {:?}", fixture("hinge_jig.step")),

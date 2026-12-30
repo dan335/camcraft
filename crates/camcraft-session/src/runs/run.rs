@@ -25,7 +25,7 @@ use crate::{Models, SessionError, sheet_notes};
 #[derive(Debug, Clone)]
 pub struct Ran {
     /// The machine it was generated for, by name: none where it was for no
-    /// machine. Its programs are for the NC programs on this machine only.
+    /// machine. Its programs are for the programs on this machine only.
     pub machine: Option<String>,
     /// What the engine produced.
     pub result: SetupResult,
@@ -68,7 +68,7 @@ pub enum Underway {
 }
 
 /// The one engine path: setup `index` of `job`, with its models, on every
-/// core ([`Threads::all`]), generated for the machine of the first NC
+/// core ([`Threads::all`]), generated for the machine of the first
 /// program that writes it ([`Job::first_machine`]); [`run_setup_watched`]
 /// is told which. A setup that starts from what others left
 /// ([`Job::starts`]) runs after each of them, each run once for the machine
@@ -174,7 +174,7 @@ pub fn run_setup_planned(
 }
 
 /// The machine the run of setup `earlier` is for that a setup generated for
-/// `machine` starts from: `machine`, where an NC program writes `earlier`
+/// `machine` starts from: `machine`, where a machine cuts `earlier`
 /// on it ([`Job::machines_of`]), and otherwise the machine `earlier` is
 /// shown as generated for ([`Job::first_machine`]).
 pub fn start_machine<'a>(
@@ -361,7 +361,7 @@ pub fn run_setup_from(
     let result = run_prepared_from(
         &world,
         index,
-        job.machine(machine),
+        machine.and_then(|m| job.spec(m)),
         &lefts,
         plans,
         control,
@@ -519,7 +519,10 @@ fn read_off(
         &result,
         &worked,
         &cards,
-        (motion.map(|(name, _)| name), job.machine(machine)),
+        (
+            motion.map(|(name, _)| name),
+            machine.and_then(|m| job.spec(m)),
+        ),
     ));
 
     // What it started from, and from which machine's run of each.
@@ -647,7 +650,7 @@ pub fn reads_alone(job: &Job, index: usize, now: &SetupKeys, kept: &Ran) -> bool
     };
     let ops = &kept.result.operations;
     let count = setup.operations.len();
-    let machine = job.machine(kept.machine.as_deref());
+    let machine = kept.machine.as_deref().and_then(|m| job.spec(m));
     let pitch = kept.result.keyframes.first().map(|k| k.pitch());
     kept.finished
         && kept.machine.as_deref() == now.machine()

@@ -275,7 +275,7 @@ impl ReplaceTool {
             if let Some(other) = &n.clash {
                 let said = format!(
                     "'{other}' is also T{number} on {machine}. Give one of them another number \
-                     in the NC program, under Tools."
+                     on the machine, under Tools."
                 );
                 widgets::diagnostic(ui, Level::Err, &said, |_| {});
             }

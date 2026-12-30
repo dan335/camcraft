@@ -30,7 +30,8 @@ pub(super) enum Prompt {
     Quit,
     /// Job `doc` names models that are not where it says.
     Missing(DocId),
-    /// Post the planned programs? Something stands in the way: see `post_plan`.
+    /// Post the program rendered? Something stands in the way: see
+    /// `post_plans`.
     Post,
     /// Save a job over a file the file dialog did not ask about? See `replace`.
     Replace,
@@ -55,7 +56,7 @@ impl App {
     /// another question waited are asked about once it is answered.
     pub(super) fn prompts(&mut self, ctx: &egui::Context) {
         if self.prompt.is_none() {
-            if self.post_plan.is_some() {
+            if self.post_asked().is_some() {
                 self.prompt = Some(Prompt::Post);
             } else if self.replace.is_some() {
                 self.prompt = Some(Prompt::Replace);
@@ -94,11 +95,7 @@ impl App {
         } else if done || modal.should_close() {
             self.prompt = None;
             match prompt {
-                Prompt::Post => {
-                    if let Some((id, names, _)) = self.post_plan.take() {
-                        self.post_dropped(id, &names);
-                    }
-                }
+                Prompt::Post => self.post_answered(ctx, false),
                 Prompt::Replace => self.replace = None,
                 Prompt::Parts => self.parts_cancelled(),
                 Prompt::Opening => self.opening = None,
@@ -317,9 +314,9 @@ impl App {
         );
     }
 
-    /// Post NC programs although setups among them did not pass their
-    /// checks, or files where their programs go are not the job's own: each
-    /// such file named, with what it is, to replace or not.
+    /// Post a program although its setup did not pass its checks, or files where
+    /// it goes are not the job's own: each such file named, with what it is, to
+    /// replace or not.
     fn post_prompt(
         &mut self,
         ui: &mut egui::Ui,
@@ -327,35 +324,32 @@ impl App {
         then: &mut Option<Answer>,
         done: &mut bool,
     ) {
-        let Some((id, names, plan)) = self.post_plan.as_ref() else {
+        // Ticked in the body, read in the footer.
+        let anyway = std::cell::Cell::new(self.post_anyway);
+        let Some(super::post::Planned { plan, .. }) = self.post_asked() else {
             *done = true;
             return;
         };
-        let title = format!(
-            "Post {} program(s) of NC program {}?",
-            plan.programs.len(),
-            names
-                .iter()
-                .map(|n| format!("'{n}'"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        let title = match plan.programs.as_slice() {
+            [one] => format!(
+                "Post {}?",
+                one.path.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            all => format!("Post {} files?", all.len()),
+        };
         let go = if plan.refused.is_empty() {
             "Replace and post"
         } else {
             "Post anyway"
         };
-        let id = *id;
-        // Ticked in the body, read in the footer.
-        let anyway = std::cell::Cell::new(self.post_anyway);
         widgets::dialog(
             ui,
             &title,
             |ui| {
                 if !plan.refused.is_empty() {
                     ui.label(widgets::error_text(
-                        "These setups did NOT pass their checks. Their programs are \
-                         not safe to run as they stand:",
+                        "This setup did NOT pass its checks. Its program is not safe to \
+                         run as it stands:",
                     ));
                     egui::ScrollArea::vertical()
                         .id_salt("refused")
@@ -372,7 +366,7 @@ impl App {
                     choice::toggle(
                         ui,
                         &mut ticked,
-                        "I know why, and I want these programs anyway",
+                        "I know why, and I want this program anyway",
                     );
                     anyway.set(ticked);
                 }
@@ -394,8 +388,8 @@ impl App {
                             }
                         });
                     ui.label(
-                        "To keep a file, cancel and give the NC program another folder or \
-                         file name.",
+                        "To keep a file, cancel and give the program another folder or file \
+                         name.",
                     );
                 }
             },
@@ -407,9 +401,7 @@ impl App {
                 if go.clicked() {
                     let ctx = ctx.clone();
                     *then = Some(Box::new(move |app: &mut Self| {
-                        if let Some((_, names, plan)) = app.post_plan.take() {
-                            app.write_post(&ctx, id, (names, false), plan, true);
-                        }
+                        app.post_answered(&ctx, true);
                     }));
                 }
                 if answer(ui, Variant::Ghost, "Cancel").clicked() {

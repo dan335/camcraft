@@ -89,7 +89,7 @@ pub(super) fn tool(
     {
         let said = format!(
             "'{clash}' is also T{number} on {machine}. Give one of them another number \
-             in the NC program, under Tools."
+             on the machine, under Tools."
         );
         widgets::diagnostic(ui, widgets::Level::Err, &said, |_| {});
     }

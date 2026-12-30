@@ -45,7 +45,7 @@ fn app(name: &str) -> Harness<'static, App> {
     let mut doc = Document::opened(1, Some(dir.join("rail-jig.camcraft")), job);
     doc.asked_missing = true;
     doc.checkpoint();
-    doc.select(Selection::Output("masso".into()));
+    doc.select(Selection::Machine("router".into()));
     let app = h.state_mut();
     app.docs.push(doc);
     app.active = 0;
@@ -57,10 +57,10 @@ fn job(h: &Harness<'_, App>) -> Job {
     h.state().docs[0].job.clone()
 }
 
-/// The number of `tool` on the NC program's machine.
+/// The number of `tool` on the job's machine.
 fn number(h: &Harness<'_, App>, tool: &str) -> u32 {
     let job = job(h);
-    let machine = job.outputs[0].machine.as_str();
+    let machine = job.machines[0].name.as_str();
     job.tool_number_on(Some(machine), tool).unwrap().number
 }
 
@@ -234,7 +234,7 @@ fn replace_from_the_button_to_the_job_and_back() {
         "linked to the library"
     );
     // The old tool is still used, so it keeps its number.
-    let machine = after.outputs[0].machine.as_str();
+    let machine = after.machines[0].name.as_str();
     let new = after.tool_number_on(Some(machine), "1/4 upcut").unwrap();
     assert_eq!((new.number, new.from), (4, NumberFrom::Given));
     assert_eq!(numbers(&h), [1, 2, 3]);

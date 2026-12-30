@@ -1,8 +1,8 @@
 //! The files a job says it wrote, and how each is on disk now
 //! ([decision 0112]).
 //!
-//! When an NC program writes a setup's files, the job records each one: its
-//! name in the NC program's folder and the SHA-256 of the bytes written
+//! When a machine cuts a setup's files, the job records each one: its
+//! name in the program's folder and the SHA-256 of the bytes written
 //! (`posted_file`, [`camcraft_job::PostedFile`]). The hash is of the
 //! file as it was written, the line naming the build with it: what is asked
 //! of it is whether the file there is the one this job wrote, which any
@@ -12,7 +12,7 @@
 //!
 //! From that record:
 //!
-//! - where an NC program stands is true of the disk: a job that is as it
+//! - where a program stands is true of the disk: a job that is as it
 //!   was posted, but whose file is missing or is not what it wrote, is
 //!   [`Standing::NotAsPosted`], never current;
 //! - posting writes over a file without asking only where the record says
@@ -32,10 +32,10 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use camcraft_job::{Job, NcProgram};
+use camcraft_job::{Job, ProgramOf};
 
 use crate::posting::fingerprint::{Standing, content_of};
-use crate::posting::post::output_folder;
+use crate::posting::post::program_folder;
 
 /// How a file a job recorded writing is on disk now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,42 +89,34 @@ impl Seen {
 /// A file a job recorded writing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
-    /// The NC program that wrote it.
-    pub output: String,
+    /// The machine its program is of.
+    pub machine: String,
     /// The setup it is of.
     pub setup: String,
-    /// Where it is: in the NC program's folder, by the name recorded.
+    /// Where it is: in its setup's folder, by the name recorded.
     pub path: PathBuf,
     /// The SHA-256 of what was written, in hex.
     pub content: String,
 }
 
-/// Every file `job` records writing, where each is now, the NC programs'
+/// Every file `job` records writing, where each is now, the programs'
 /// folders found from `job_dir`. Reads nothing.
 pub fn recorded_files(job: &Job, job_dir: &Path) -> Vec<Recorded> {
-    job.outputs
-        .iter()
-        .flat_map(|o| recorded_by(o, job_dir))
+    job.programs()
+        .flat_map(|of| recorded_by(of, job_dir))
         .collect()
 }
 
-/// The files NC program `output` records writing ([`recorded_files`]).
-pub fn recorded_by(output: &NcProgram, job_dir: &Path) -> Vec<Recorded> {
-    let dir = output_folder(output, job_dir, None);
-    output
-        .setups
-        .iter()
-        .flat_map(|e| {
-            e.posted_files
-                .iter()
-                .flatten()
-                .map(|f| (e.name.clone(), f.name.clone(), f.content.clone()))
-        })
-        .map(|(setup, name, content)| Recorded {
-            output: output.name.clone(),
-            setup,
-            path: dir.join(name),
-            content,
+/// The files program `of` records writing ([`recorded_files`]).
+pub fn recorded_by(of: ProgramOf<'_>, job_dir: &Path) -> Vec<Recorded> {
+    let dir = program_folder(of.program, job_dir, None);
+    let files = of.program.posted_files.iter().flatten();
+    files
+        .map(|f| Recorded {
+            machine: of.machine.name.clone(),
+            setup: of.program.setup.clone(),
+            path: dir.join(&f.name),
+            content: f.content.clone(),
         })
         .collect()
 }
@@ -167,11 +159,11 @@ pub fn look(path: &Path, content: &str, seen: Option<&Seen>) -> Seen {
     }
 }
 
-/// The files NC program `output` of a job records writing that are not as
-/// it wrote them, each with how it is, its folder found from `job_dir`.
-/// Reads each file.
-pub fn not_as_written(output: &NcProgram, job_dir: &Path) -> Vec<(PathBuf, FileNow)> {
-    recorded_by(output, job_dir)
+/// The files program `of` of a job records writing that are not as it wrote
+/// them, each with how it is, its folder found from `job_dir`. Reads each
+/// file.
+pub fn not_as_written(of: ProgramOf<'_>, job_dir: &Path) -> Vec<(PathBuf, FileNow)> {
+    recorded_by(of, job_dir)
         .into_iter()
         .map(|r| {
             let now = look(&r.path, &r.content, None).now;
@@ -183,9 +175,9 @@ pub fn not_as_written(output: &NcProgram, job_dir: &Path) -> Vec<(PathBuf, FileN
 
 impl Standing {
     /// This standing, of the job, made true of the disk: one that says
-    /// every setup is as it was written says so only where every file
+    /// it is as it was posted says so only where every file
     /// recorded is as written too; with `files`, those that are not, it is
-    /// [`Standing::NotAsPosted`]. Any other is left: an NC program out of
+    /// [`Standing::NotAsPosted`]. Any other is left: a program out of
     /// date is posted again whatever its files hold, and posting says what
     /// is in the way.
     #[must_use]

@@ -94,7 +94,7 @@ fn job(
     setup.operations.retain(|o| keep.contains(&o.name.as_str()));
     let last = setup.operations.last_mut().unwrap();
     last.strategy = finish(&last.strategy);
-    for machine in job.machines.values_mut() {
+    for machine in job.specs_mut() {
         machine.motion = Some(toml::from_str(MOTION).unwrap());
     }
     job

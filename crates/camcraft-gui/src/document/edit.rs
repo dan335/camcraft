@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_job::{
-    Job, LayoutPart, LayoutPlace, LengthUnit, Machine, MadeFor, Material, ModelDef, Operation,
-    Origin, OutputSetup, Setup, Shape, StrategySpec, ToolNumber, ToolSpec, Transform, starting,
+    Job, LayoutPart, LayoutPlace, LengthUnit, MadeFor, Material, ModelDef, Operation, Origin,
+    Program, Setup, Shape, StrategySpec, ToolNumber, ToolSpec, Transform, starting,
 };
 use camcraft_session::files::fs::relative_path;
 use camcraft_session::library::presets::{self, ForMachine};
@@ -634,7 +634,8 @@ impl Document {
             setup.places = vec![LayoutPlace::of(layout)];
         }
         self.job.setups.push(setup);
-        write_new_setup(&mut self.job, &name);
+        let job_name = self.job_name();
+        write_new_setup(&mut self.job, job_name.as_deref(), &name);
         self.select(Selection::Setup(name.clone()));
         name
     }
@@ -658,17 +659,29 @@ impl Document {
             copy.starts_from = None;
         }
         // Written wherever the original is, as it is, its files named after it.
-        for o in &mut self.job.outputs {
-            if let Some(entry) = o.setup(name) {
-                let entry = OutputSetup {
-                    name: new.clone(),
-                    file: None,
+        let job_name = self.job_name();
+        for k in 0..self.job.machines.len() {
+            let Some(o) = self.job.machines.get(k) else {
+                continue;
+            };
+            if let Some(entry) = o.program(name) {
+                let file = super::programs::free_file(
+                    &self.job,
+                    job_name.as_deref(),
+                    (&o.name, &new),
+                    entry.folder.as_deref(),
+                );
+                let entry = Program {
+                    setup: new.clone(),
+                    file,
                     posted: None,
                     posted_operations: Vec::new(),
                     posted_files: None,
                     ..entry.clone()
                 };
-                o.setups.push(entry);
+                if let Some(o) = self.job.machines.get_mut(k) {
+                    o.programs.push(entry);
+                }
             }
         }
         self.select(Selection::Setup(new.clone()));
@@ -686,6 +699,17 @@ impl Document {
         };
         s.name.clone_from(&to);
         self.job.rename_setup_refs(from, &to);
+        // Its files named for it in this job, as the app names them, still are.
+        // One that says no name is named after the setup as it is.
+        let job_name = self.job_name();
+        let job_name = job_name.as_deref();
+        super::programs::follow_names(
+            &mut self.job,
+            (job_name, Some(from)),
+            (job_name, Some(&to)),
+            |s| s.setup == to && s.file.is_some(),
+        );
+        self.setup_called(from, &to);
         if let Some(state) = self.setups.remove(from) {
             self.setups.insert(to.clone(), state);
         }
@@ -700,7 +724,7 @@ impl Document {
             Selection::Setup(s) if s == from => Selection::Setup(to),
             Selection::Operation(s, i) if s == from => Selection::Operation(to, *i),
             Selection::Fixture(s, f) if s == from => Selection::Fixture(to, f.clone()),
-            Selection::OutputSetup(o, s) if s == from => Selection::OutputSetup(o.clone(), to),
+            Selection::Program(o, s) if s == from => Selection::Program(o.clone(), to),
             other => other.clone(),
         };
         Ok(())
@@ -899,22 +923,6 @@ impl Document {
         adopt_tool(&mut self.job.tools, hint, spec)
     }
 
-    // ---- machines -------------------------------------------------------------
-
-    /// Use `machine`, from the machine library or the System machines as
-    /// `hint`, for an NC program, as [`Document::adopt_tool`] uses a tool: the
-    /// job's own copy of it, by its id, where it has one, or one identical to
-    /// it; otherwise a new copy under a free name, so a machine of the job's
-    /// of that name is never written over. Returns the name in the job.
-    pub fn adopt_machine(&mut self, hint: &str, machine: &Machine) -> String {
-        adopt(&mut self.job.machines, hint, machine, |m| {
-            match &machine.id {
-                Some(id) => m.id.as_ref() == Some(id),
-                None => m == machine,
-            }
-        })
-    }
-
     /// What operation `index` of `setup` would be, new, with its tool and the
     /// preset it names: its strategy's own settings as a fresh one of it has
     /// them, fitted to the stock's metal where it is one
@@ -993,7 +1001,7 @@ impl Document {
         self.job.tool_number_on(Some(&machine), tool)
     }
 
-    /// Another cutter the NC programs on machine `machine` write under the
+    /// Another cutter the programs on machine `machine` cut with under the
     /// same number as tool `tool`, where they write that too: the machine
     /// would load one and cut with the other's program, so the job is refused
     /// (its `DuplicateToolNumberOn`). Its name in the job, and the number.
@@ -1026,13 +1034,13 @@ pub fn made_in<'a>(job: &'a Job, setup: &str) -> (Option<Material>, ForMachine<'
         .map_or((None, None), |i| presets::made_in(job, i))
 }
 
-/// Another cutter the NC programs of `job` on machine `machine` write under
+/// Another cutter the programs of `job` on machine `machine` cut with under
 /// the number of `tool`, and the number ([`Document::number_clash`]).
 pub(super) fn number_clash_of(job: &Job, machine: &str, tool: &str) -> Option<(String, u32)> {
     let written: Vec<&str> = job
-        .outputs
+        .machines
         .iter()
-        .filter(|o| o.machine == machine)
+        .filter(|o| o.name == machine)
         .flat_map(|o| job.tools_written_by(o))
         .collect();
     if !written.contains(&tool) {
@@ -1136,10 +1144,10 @@ pub(crate) fn fresh_setup(name: &str) -> Setup {
     setup
 }
 
-/// Setup `name`, new to `job`, written by every NC program that writes every
-/// other setup of it, and by no other: one that writes some of them was
+/// Setup `name`, new to `job`, saved as `job_name`, cut on every machine that cuts
+/// every other setup of it, and on no other: one that cuts some of them was
 /// chosen for those.
-pub(super) fn write_new_setup(job: &mut Job, name: &str) {
+pub(super) fn write_new_setup(job: &mut Job, job_name: Option<&str>, name: &str) {
     let others: Vec<String> = job
         .setups
         .iter()
@@ -1147,13 +1155,13 @@ pub(super) fn write_new_setup(job: &mut Job, name: &str) {
         .map(|s| s.name.clone())
         .collect();
     let to: Vec<String> = job
-        .outputs
+        .machines
         .iter()
-        .filter(|o| others.iter().all(|s| o.includes(s)))
+        .filter(|o| others.iter().all(|s| o.cuts(s)))
         .map(|o| o.name.clone())
         .collect();
-    for output in to {
-        super::outputs::write_in(job, &output, name);
+    for machine in to {
+        super::programs::cut_on(job, job_name, &machine, name);
     }
 }
 

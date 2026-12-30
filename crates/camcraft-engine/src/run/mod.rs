@@ -282,8 +282,8 @@ fn run_setup_controlled(
     job.check_common()?;
     job.check_setup(index)?;
     let prepared = threads.install(|| crate::setup::prepare(job, index, bodies))?;
-    // For the machine of the first NC program that writes it, as the app shows it.
-    let machine = job.machine(job.first_machine(index));
+    // For the first machine that cuts it, as the app shows it.
+    let machine = job.first_machine(index).and_then(|m| job.spec(m));
     let result = run_prepared_planned(
         &World::alone(job, &prepared, bodies),
         index,
@@ -420,8 +420,8 @@ const PLANNING: f64 = 0.85;
 /// laid out in its frame, on `machine`, where it is cut on one: its spindle
 /// nose holds a tool that has no holder of its own, and how fast it moves
 /// caps feeds worked out from the cut. A setup is generated for a machine,
-/// not with one of its own: what is a machine's is an NC program's
-/// ([`camcraft_job::NcProgram`]).
+/// not with one of its own: what is a machine's is said on that machine
+/// ([`camcraft_job::JobMachine`]).
 ///
 /// It tells `progress` what it starts on and each operation as it is made
 /// ([`Progress`]), and `control` how far each has got.

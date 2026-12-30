@@ -3,7 +3,7 @@ use crate::orientation::{Axis, Orientation};
 use crate::tool_shape::{Cutter, ToolProfile};
 
 const SAMPLE: &str = r#"
-version = 7
+version = 8
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -53,15 +53,12 @@ tool = "finish-4-ball"
 angle = 90.0
 passes = { stepover = 0.4, feed = 2400.0 }
 
-[[output]]
+[[machine]]
 name = "masso"
-machine = "masso"
 
-[[output.setup]]
-name = "top"
+[[machine.program]]
+setup = "top"
 wcs = 54
-
-[machines.masso]
 "#;
 
 fn sample() -> Job {
@@ -134,15 +131,13 @@ fn a_job_round_trips() {
     j.setups[0].origin = Origin::ModelOrigin {
         offset: [1.0, 2.0, 3.0],
     };
-    j.machines
-        .insert("router".into(), Machine::posting("profiles/mine.toml"));
-    j.outputs.push(NcProgram {
-        folder: Some("nc/mine".into()),
+    j.machines.push(JobMachine {
         files: Files::PerSetup,
         auto: true,
-        setups: vec![OutputSetup {
-            name: "bottom".into(),
+        programs: vec![Program {
+            setup: "bottom".into(),
             wcs: 55,
+            folder: Some("nc/mine".into()),
             file: Some("bottom-side".into()),
             operations: Some(vec!["finish".into()]),
             posted: Some("9f2c".into()),
@@ -155,7 +150,7 @@ fn a_job_round_trips() {
                 content: "c41b".into(),
             }]),
         }],
-        ..NcProgram::new("mine", "router")
+        ..JobMachine::new("mine", Machine::posting("profiles/mine.toml"))
     });
 
     let text = toml::to_string(&j).unwrap();
@@ -165,18 +160,18 @@ fn a_job_round_trips() {
     // Written and no file made is kept apart from never written with files
     // recorded: an empty list is written, and read back as one.
     let mut none = j.clone();
-    let mine = none.outputs.len() - 1;
-    none.outputs[mine].setups[0].posted_files = Some(Vec::new());
+    let mine = none.machines.len() - 1;
+    none.machines[mine].programs[0].posted_files = Some(Vec::new());
     let text = toml::to_string(&none).unwrap();
     assert!(text.contains("posted_file = []"), "{text}");
     let again: Job = toml::from_str(&text).unwrap();
     assert_eq!(again, none, "{text}");
-    none.outputs[mine].setups[0].posted_files = None;
+    none.machines[mine].programs[0].posted_files = None;
     let text = toml::to_string(&none).unwrap();
     assert!(!text.contains("posted_file"), "{text}");
     assert!(text.contains("starts_from = \"top\""), "{text}");
     assert!(
-        text.contains("[[output.setup.posted_operation]]\nname = \"finish\""),
+        text.contains("[[machine.program.posted_operation]]\nname = \"finish\""),
         "{text}"
     );
     assert!(text.contains("post = \"profiles/mine.toml\""), "{text}");
@@ -196,41 +191,35 @@ fn a_job_round_trips() {
         !plain.contains("wcs") && !plain.contains("post ="),
         "{plain}"
     );
-    assert!(plain.contains("[[output.setup]]"), "{plain}");
+    assert!(plain.contains("[[machine.program]]"), "{plain}");
 }
 
-/// An NC program that says nothing but its name and its machine, and a setup
-/// it writes that says nothing but its name: into the job's folder, one file
-/// for each operation, not of its own accord; the setup at G54, its files
-/// named after it, every operation of it, not posted yet. One that names no
-/// machine is refused: its post is its machine's. A machine that says nothing
-/// posts for Masso.
+/// A machine that says nothing but its name posts for Masso, one file for each
+/// operation, not of its own accord; and a program that says nothing but its
+/// setup goes into the job's folder, at G54, its files named after the setup,
+/// every operation of it, not posted yet.
 #[test]
-fn an_nc_program_has_defaults() {
-    let o: NcProgram =
-        toml::from_str("name = \"n\"\nmachine = \"m\"\n[[setup]]\nname = \"top\"\n").unwrap();
-    assert_eq!((o.machine.as_str(), &o.folder), ("m", &None));
-    assert_eq!(o.files, Files::PerOperation);
-    assert!(!o.auto);
-    let s = &o.setups[0];
+fn a_machine_and_its_program_have_defaults() {
+    let m: JobMachine = toml::from_str("name = \"m\"\n[[program]]\nsetup = \"top\"\n").unwrap();
+    assert_eq!(m.files, Files::PerOperation);
+    assert!(!m.auto);
+    assert_eq!(m.spec.post, "masso");
+    assert!(m.spec.says_only_its_post());
+    let p = &m.programs[0];
     assert_eq!(
-        (s.wcs, s.file_name(), s.posted.as_deref()),
-        (54, "top".to_string(), None)
+        (p.wcs, p.file_name(), &p.folder, p.posted.as_deref()),
+        (54, "top".to_string(), &None, None)
     );
-    assert!(s.takes("anything"));
-    assert_eq!(
-        toml::to_string(&o).unwrap(),
-        "name = \"n\"\nmachine = \"m\"\n\n[[setup]]\nname = \"top\"\n"
-    );
-    let none = toml::from_str::<NcProgram>("name = \"n\"\n").unwrap_err();
-    assert!(none.to_string().contains("machine"), "{none}");
-    let m: Machine = toml::from_str("").unwrap();
-    assert_eq!(m.post, "masso");
-    assert!(m.says_only_its_post());
-    assert_eq!(toml::to_string(&m).unwrap(), "");
+    assert!(p.takes("anything"));
+    let text = toml::to_string(&m).unwrap();
+    assert_eq!(toml::from_str::<JobMachine>(&text).unwrap(), m, "{text}");
+    for key in ["files", "auto", "post", "wcs", "folder"] {
+        assert!(!text.contains(key), "{key}: {text}");
+    }
+    assert_eq!(toml::to_string(&Machine::default()).unwrap(), "");
 }
 
-/// The three ways an NC program's files are written, each by its name in a
+/// The three ways a machine's files are written, each by its name in a
 /// job file.
 #[test]
 fn files_are_named_in_a_job_file() {
@@ -239,8 +228,8 @@ fn files_are_named_in_a_job_file() {
         (Files::PerSetup, "per-setup"),
         (Files::PerTool, "per-tool"),
     ] {
-        let text = format!("name = \"n\"\nmachine = \"m\"\nfiles = \"{name}\"\n");
-        let o: NcProgram = toml::from_str(&text).unwrap();
+        let text = format!("name = \"n\"\nfiles = \"{name}\"\n");
+        let o: JobMachine = toml::from_str(&text).unwrap();
         assert_eq!(o.files, files, "{name}");
         let written = toml::to_string(&o).unwrap();
         assert_eq!(
@@ -251,12 +240,12 @@ fn files_are_named_in_a_job_file() {
     }
 }
 
-/// What an NC program writes is checked: its setups and their operations
+/// What a machine cuts is checked: its programs' setups and their operations
 /// are the job's, each once; its work offsets are G54 to G59; a file name of
-/// its own is one as it is; two setups' files are not named alike in one
-/// folder; and its machine is the job's.
+/// its own is one as it is; and two programs' files are not named alike in one
+/// folder.
 #[test]
-fn an_nc_program_writes_what_the_job_has() {
+fn a_machine_cuts_what_the_job_has() {
     fn refused(change: impl Fn(&mut Job), what: &str) {
         let mut bad = sample();
         change(&mut bad);
@@ -266,107 +255,105 @@ fn an_nc_program_writes_what_the_job_has() {
     let j = sample();
     j.validate().unwrap();
     refused(
-        |j| j.outputs[0].setups[0].name = "side".into(),
-        "writes setup 'side'",
+        |j| j.machines[0].programs[0].setup = "side".into(),
+        "cuts setup 'side'",
     );
     refused(
-        |j| j.outputs[0].setups[0].operations = Some(vec!["polish".into()]),
+        |j| j.machines[0].programs[0].operations = Some(vec!["polish".into()]),
         "operation 'polish'",
     );
     refused(
-        |j| j.outputs[0].setups[0].operations = Some(vec!["rough".into(), "rough".into()]),
+        |j| j.machines[0].programs[0].operations = Some(vec!["rough".into(), "rough".into()]),
         "operation 'rough'",
     );
-    refused(|j| j.outputs[0].setups[0].wcs = 53, "work offset 53");
+    refused(|j| j.machines[0].programs[0].wcs = 53, "work offset 53");
     refused(
-        |j| j.outputs[0].setups[0].file = Some("top side".into()),
+        |j| j.machines[0].programs[0].file = Some("top side".into()),
         "'top side'",
     );
-    refused(|j| j.outputs[0].setups[0].file = Some(String::new()), "''");
     refused(
-        |j| {
-            let again = j.outputs[0].setups[0].clone();
-            j.outputs[0].setups.push(again);
-        },
-        "writes setup 'top' twice",
+        |j| j.machines[0].programs[0].file = Some(String::new()),
+        "''",
     );
     refused(
         |j| {
-            let mut other = j.outputs[0].clone();
+            let again = j.machines[0].programs[0].clone();
+            j.machines[0].programs.push(again);
+        },
+        "cuts setup 'top' twice",
+    );
+    refused(
+        |j| {
+            let mut other = j.machines[0].clone();
             other.name = "other".into();
-            other.setups[0].file = Some("TOP".into());
-            j.outputs.push(other);
+            other.programs[0].file = Some("TOP".into());
+            j.machines.push(other);
         },
         "name their files 'top'",
     );
     refused(
         |j| {
-            let other = j.outputs[0].clone();
-            j.outputs.push(other);
+            let other = j.machines[0].clone();
+            j.machines.push(other);
         },
-        "two NC programs called 'masso'",
-    );
-    refused(
-        |j| j.outputs[0].machine = "router".into(),
-        "NC program 'masso' is cut on machine 'router'",
+        "two machines called 'masso'",
     );
     // A name typed may have `_`, which a setup's name made into one never does.
     let mut typed = j.clone();
-    typed.outputs[0].setups[0].file = Some("top_side-2".into());
+    typed.machines[0].programs[0].file = Some("top_side-2".into());
     typed.validate().unwrap();
-    assert_eq!(typed.outputs[0].setups[0].file_name(), "top_side-2");
+    assert_eq!(typed.machines[0].programs[0].file_name(), "top_side-2");
     let mut named = j.clone();
-    named.outputs[0].setups[0].file = None;
+    named.machines[0].programs[0].file = None;
     named.setups[0].name = "top side_1".into();
-    named.outputs[0].setups[0].name = "top side_1".into();
-    assert_eq!(named.outputs[0].setups[0].file_name(), "top-side-1");
+    named.machines[0].programs[0].setup = "top side_1".into();
+    assert_eq!(named.machines[0].programs[0].file_name(), "top-side-1");
     // In another folder, the same name is another file.
     let mut ok = j.clone();
-    let mut other = ok.outputs[0].clone();
+    let mut other = ok.machines[0].clone();
     other.name = "other".into();
-    other.folder = Some("other".into());
-    ok.outputs.push(other);
+    other.programs[0].folder = Some("other".into());
+    ok.machines.push(other);
     ok.validate().unwrap();
 }
 
-/// What names a setup or an operation is carried through the NC programs
-/// when it is renamed, and taken out when it is removed; the machines a
-/// setup is generated for are those of the NC programs that write it, each
-/// once, or none.
+/// What names a setup or an operation is carried through the programs when it
+/// is renamed, and taken out when it is removed; the machines a setup is
+/// generated for are those that cut it, or none.
 #[test]
-fn nc_programs_follow_their_setups() {
+fn programs_follow_their_setups() {
     let mut j = sample();
-    j.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    j.machines[0].programs[0].operations = Some(vec!["finish".into()]);
     j.setups[0].name = "upper".into();
     j.rename_setup_refs("top", "upper");
     j.rename_operation_refs("upper", "finish", "smooth");
-    assert_eq!(j.outputs[0].setups[0].name, "upper");
+    assert_eq!(j.machines[0].programs[0].setup, "upper");
     assert_eq!(
-        j.outputs[0].setups[0].operations.as_deref(),
+        j.machines[0].programs[0].operations.as_deref(),
         Some(&["smooth".to_string()][..])
     );
     j.remove_operation_refs("upper", "smooth");
-    assert_eq!(j.outputs[0].setups[0].operations.as_deref(), Some(&[][..]));
+    assert_eq!(
+        j.machines[0].programs[0].operations.as_deref(),
+        Some(&[][..])
+    );
     assert_eq!(j.remove_setup("upper"), Some(Vec::new()));
     assert!(j.setups.is_empty());
-    assert!(j.outputs[0].setups.is_empty());
+    assert!(j.machines[0].programs.is_empty());
     assert_eq!(j.remove_setup("upper"), None);
 
     let mut j = sample();
     assert_eq!(j.machines_of(0), [Some("masso")]);
     assert_eq!(j.first_machine(0), Some("masso"));
-    for (name, machine) in [("a", "router"), ("b", "masso"), ("c", "router")] {
-        let mut o = j.outputs[0].clone();
-        o.name = name.into();
-        o.folder = Some(name.into());
-        o.machine = machine.into();
-        j.outputs.push(o);
-    }
+    let mut router = j.machines[0].clone();
+    router.name = "router".into();
+    router.programs[0].folder = Some("router".into());
+    j.machines.push(router);
     assert_eq!(j.machines_of(0), [Some("masso"), Some("router")]);
-    j.outputs.remove(0);
+    j.machines.swap(0, 1);
     assert_eq!(j.machines_of(0), [Some("router"), Some("masso")]);
     assert_eq!(j.first_machine(0), Some("router"));
-    j.outputs.clear();
+    j.machines.clear();
     assert_eq!(j.machines_of(0), [None]);
     assert!(j.machines_of(1).is_empty());
 }
@@ -395,7 +382,7 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 7\n", "version = 7\nunits = \"mm\"\n");
+    refused("version = 8\n", "version = 8\nunits = \"mm\"\n");
     // A model is a shape: where it stands is a part's.
     refused(
         "path = \"part.step\"\n",
@@ -414,11 +401,8 @@ fn unknown_settings_are_refused() {
         "name = \"top\"\norientation = { z = \"-z\" }\n",
     );
     refused("wcs = 54\n", "wcs = 54\npost = \"masso\"\n");
-    // An NC program's post is its machine's.
-    refused(
-        "machine = \"masso\"\n",
-        "machine = \"masso\"\npost = \"masso\"\n",
-    );
+    // A machine's post is of what it is.
+    refused("name = \"masso\"\n", "name = \"masso\"\npost = \"masso\"\n");
     refused("rpm = 16000\n", "rpm = 16000\nflute = 2\n");
     // A tool's number is a machine's to say.
     refused("rpm = 16000\n", "rpm = 16000\nnumber = 2\n");
@@ -4473,7 +4457,10 @@ fn a_setup_is_cut_on_a_machine_the_job_has() {
     let text = format!(
         "{SAMPLE}\n{}",
         r#"
-[machines."80 mm ER20 spindle"]
+[[machine]]
+name = "80 mm ER20 spindle"
+
+[machine.spec]
 spindle = "ER20"
 nose = [
   { length = 19.5, diameter = 35.0 },
@@ -4483,23 +4470,17 @@ nose = [
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.outputs[0].machine = "80 mm ER20 spindle".into();
+    j.machines.remove(0);
     j.setups[0].operations[0].passes.holder.mode = HolderMode::Trim;
     j.validate().unwrap();
-    let m = j.machine(j.first_machine(0)).unwrap();
-    assert_eq!(m.nose.len(), 3);
-    assert!(!m.nose[2].is_cylinder());
+    let m = j.machine("80 mm ER20 spindle").unwrap();
+    assert_eq!(m.spec.nose.len(), 3);
+    assert!(!m.spec.nose[2].is_cylinder());
     let back: Job = toml::from_str(&toml::to_string(&j).unwrap()).unwrap();
     assert_eq!(back, j);
 
-    let mut unknown = j.clone();
-    unknown.outputs[0].machine = "router".into();
-    assert!(matches!(
-        unknown.validate(),
-        Err(JobError::UnknownMachine { .. })
-    ));
     let mut bad = j;
-    if let Some(m) = bad.machines.get_mut("80 mm ER20 spindle") {
+    if let Some(m) = bad.spec_mut("80 mm ER20 spindle") {
         m.nose[1].lower_diameter = 0.0;
     }
     assert!(matches!(
@@ -4518,19 +4499,22 @@ fn a_machine_says_how_it_moves() {
     let text = format!(
         "{SAMPLE}\n{}",
         r#"
-[machines.router]
+[[machine]]
+name = "router"
+
+[machine.spec]
 description = "a router"
 
-[machines.router.motion]
+[machine.spec.motion]
 top_speed = [15000.0, 15000.0, 7500.0]
 acceleration = [600.0, 600.0, 400.0]
 junction_deviation = 0.01
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.outputs[0].machine = "router".into();
+    j.machines.remove(0);
     j.validate().unwrap();
-    let motion = j.machine(j.first_machine(0)).unwrap().motion.unwrap();
+    let motion = j.machine("router").unwrap().spec.motion.unwrap();
     assert_eq!(motion.top_speed, [15000.0, 15000.0, 7500.0]);
     assert_eq!(motion.acceleration, [600.0, 600.0, 400.0]);
     assert_eq!(motion.junction_deviation, 0.01);
@@ -4539,11 +4523,7 @@ junction_deviation = 0.01
 
     let refused = |f: &dyn Fn(&mut Motion)| {
         let mut bad = j.clone();
-        if let Some(m) = bad
-            .machines
-            .get_mut("router")
-            .and_then(|m| m.motion.as_mut())
-        {
+        if let Some(m) = bad.spec_mut("router").and_then(|m| m.motion.as_mut()) {
             f(m);
         }
         bad.validate().unwrap_err().to_string()
@@ -4631,7 +4611,10 @@ fn a_machine_says_what_its_spindle_does() {
     let text = format!(
         "{SAMPLE}\n{}",
         r#"
-[machines.mill]
+[[machine]]
+name = "mill"
+
+[machine.spec]
 spindle = "ER20"
 min_rpm = 0
 max_rpm = 8000
@@ -4643,9 +4626,9 @@ rough_conventional = true
 "#
     );
     let mut j: Job = toml::from_str(&text).unwrap();
-    j.outputs[0].machine = "mill".into();
+    j.machines.remove(0);
     j.validate().unwrap();
-    let mill = &j.machines["mill"];
+    let mill = &j.spec("mill").unwrap();
     assert_eq!((mill.min_rpm, mill.max_rpm), (Some(0), Some(8000)));
     assert_eq!((mill.power, mill.rated_rpm), (Some(2.5), Some(5030)));
     assert_eq!(mill.reverses, Some(false));
@@ -4673,7 +4656,7 @@ rough_conventional = true
 
     let refused = |f: &dyn Fn(&mut Machine)| {
         let mut bad = j.clone();
-        f(bad.machines.get_mut("mill").unwrap());
+        f(bad.spec_mut("mill").unwrap());
         bad.validate().unwrap_err().to_string()
     };
     assert_eq!(
@@ -4840,4 +4823,56 @@ fn a_model_may_be_a_shape() {
         let e = j.validate().unwrap_err().to_string();
         assert!(e.contains(says), "{model:?}: {e}");
     }
+}
+
+/// Format 7 had the machines apart from the NC programs that named them. Each
+/// NC program becomes its machine, holding what it is and the setups as its
+/// programs, each in the folder the NC program said. A second NC program on
+/// one machine is on a copy of it, so each posts what it did, and a machine
+/// none named goes.
+#[test]
+fn a_format_seven_job_has_its_programs_under_machines() {
+    let text = r#"
+version = 7
+machines = { router = { post = "grbl" }, spare = {} }
+[[setup]]
+name = "top"
+[[setup]]
+name = "bottom"
+[[output]]
+name = "a"
+machine = "router"
+folder = "nc"
+files = "per-tool"
+setup = [{ name = "top" }, { name = "bottom", wcs = 55 }]
+[[output]]
+name = "b"
+machine = "router"
+setup = [{ name = "top" }]
+"#;
+    let mut file: toml::Table = toml::from_str(text).unwrap();
+    let mut notes = Vec::new();
+    let from = crate::migrate::migrate(&mut file, &mut notes);
+    assert_eq!((from, notes.len()), (Ok(Some(7)), 0));
+    let read: Job = toml::Value::Table(file).try_into().unwrap();
+    let names: Vec<&String> = read.machine_names().collect();
+    assert_eq!(names, ["router", "router (2)"]);
+    assert!(read.specs().all(|m| m.post == "grbl"));
+    let first = &read.machines[0];
+    assert_eq!(first.files, Files::PerTool);
+    let programs: Vec<_> = first
+        .programs
+        .iter()
+        .map(|p| (p.setup.as_str(), p.wcs, p.folder.as_deref()))
+        .collect();
+    assert_eq!(
+        programs,
+        [("top", 54, Some("nc")), ("bottom", 55, Some("nc"))]
+    );
+    assert_eq!(read.machines[1].programs[0].folder, None);
+
+    let mut none: toml::Table =
+        toml::from_str("version = 7\n[[output]]\nname = \"a\"\nmachine = \"gone\"\n").unwrap();
+    let refused = crate::migrate::migrate(&mut none, &mut Vec::new());
+    assert!(refused.is_err(), "{refused:?}");
 }

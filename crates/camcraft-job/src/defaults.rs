@@ -48,7 +48,7 @@ use super::{
 };
 use crate::orientation::Axis;
 use crate::stand::{Corner, Direction};
-use crate::{Along, BoxOf, Files, NcProgram, Origin, OutputSetup};
+use crate::{Along, BoxOf, Files, JobMachine, Origin, Program};
 
 /// Set, the test records the code's defaults for this build's format instead
 /// of holding them to the record.
@@ -214,7 +214,8 @@ fn every_variant<T: DeserializeOwned + Debug>(
 fn record() -> Record {
     let mut r = Record::default();
 
-    r.text += "# A job's own settings, and its models, layouts, setups, NC programs, tools and machines\n\n";
+    r.text +=
+        "# A job's own settings, and its models, layouts, setups, machines, programs and tools\n\n";
     r.probe::<Job>("A job", &format!("version = {JOB_VERSION}"));
     r.probe::<ModelDef>("A model", "name = \"m\"\npath = \"m.step\"");
     // A shape has no defaults: each kind is probed with its sizes, so a kind
@@ -334,8 +335,8 @@ fn record() -> Record {
     r.probe::<ToolSpec>("A tool", "kind = \"flat\"\ndiameter = 6.0");
     r.probe::<Holder>("A tool's holder, given empty", "");
     r.probe::<Preset>("A tool's preset", "name = \"p\"");
-    r.probe::<NcProgram>("An NC program", "name = \"n\"\nmachine = \"m\"");
-    r.probe::<OutputSetup>("A setup an NC program writes", "name = \"s\"");
+    r.probe::<JobMachine>("A machine of a job", "name = \"n\"");
+    r.probe::<Program>("A program", "setup = \"s\"");
     r.probe::<Machine>("A machine, given empty", "");
     // All of it or none: a machine moves as it is said to, or is not said to.
     r.probe::<Motion>(

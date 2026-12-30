@@ -438,9 +438,9 @@ impl Status {
 
 impl Document {
     /// The machine setup `index` is shown as generated for, by name: the one
-    /// chosen for it ([`Document::run_on`]), where an NC program writing it
-    /// is still for that machine, else the first NC program's that writes it
-    /// ([`Job::first_machine`]). Selecting an NC program does not change it.
+    /// chosen for it ([`Document::run_on`]), where that machine
+    /// still cuts it, else the first that does
+    /// ([`Job::first_machine`]). Selecting a machine does not change it.
     pub fn shown_machine(&self, index: usize) -> Option<&str> {
         let setup = self.job.setups.get(index)?;
         let chosen = self
@@ -1008,7 +1008,10 @@ impl Document {
                 return;
             };
             match result {
-                Ok((ran, scene)) => {
+                Ok((mut ran, mut scene)) => {
+                    // As the job calls its machine now, renamed since or not.
+                    ran.machine.clone_from(&machine);
+                    scene.machine.clone_from(&machine);
                     log.extend(ran.notes.iter().map(|n| (Level::Info, n.clone())));
                     log.extend(ran.warnings.iter().map(|w| (Level::Warn, w.clone())));
                     log.push(if ran.passed() {

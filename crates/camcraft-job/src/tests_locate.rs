@@ -8,7 +8,7 @@ use super::*;
 /// located on pins; the first cuts with `tools`, each a flat end mill of
 /// that diameter named by it, one operation each.
 fn pinned(tools: &[f64]) -> Job {
-    let mut text = String::from("version = 7\n");
+    let mut text = String::from("version = 8\n");
     for d in tools {
         text += &format!("\n[tools.\"flat {d:?}\"]\nkind = \"flat\"\ndiameter = {d:?}\n");
     }
@@ -58,8 +58,9 @@ name = "finish"
 strategy = "parallel"
 "#;
     text += &format!(
-        "tool = \"flat {first:?}\"\n\n[machines.router]\npost = \"masso\"\n\n[[output]]\nname = \"router\"\nmachine = \"router\"\n\n[[output.setup]]\n\
-         name = \"top\"\noperations = [\"rough {first:?}\"]\n\n[[output.setup]]\nname = \"bottom\"\n"
+        "tool = \"flat {first:?}\"\n\n[[machine]]\nname = \"router\"\n\n[machine.spec]\npost = \"masso\"\n\n\
+         [[machine.program]]\nsetup = \"top\"\noperations = [\"rough {first:?}\"]\n\n\
+         [[machine.program]]\nsetup = \"bottom\"\n"
     );
     let mut job: Job = toml::from_str(&text).unwrap();
     job.keep_pin_holes();
@@ -112,7 +113,7 @@ fn the_holes_are_added_first_with_the_widest_tool_that_can_bore_them() {
     assert_eq!(op.tool.as_deref(), Some("flat 6.0"));
     assert!(op.selection.is_empty());
     assert_eq!(
-        job.outputs[0].setups[0].operations.as_deref(),
+        job.machines[0].programs[0].operations.as_deref(),
         Some(&["Pin holes".to_string(), "rough 3.0".to_string()][..])
     );
     job.validate().unwrap();
@@ -176,7 +177,7 @@ fn the_holes_follow_the_setup_located_on_them() {
     assert!(job.keep_pin_holes());
     assert!(job.setups[0].operations.iter().all(|o| o.locates.is_none()));
     assert_eq!(
-        job.outputs[0].setups[0].operations.as_deref(),
+        job.machines[0].programs[0].operations.as_deref(),
         Some(&["rough 6.0".to_string()][..])
     );
     job.validate().unwrap();
@@ -297,7 +298,7 @@ fn each_setup_says_what_it_has_to_do_with_the_pins() {
     assert_eq!(job.pin_role(1), Some(PinRole::On { from: "top".into() }));
     assert_eq!(job.pinned_offsets(1, None), Some((54, 54)));
     assert_eq!(job.pinned_offsets(0, None), None);
-    job.outputs[0].setups[1].wcs = 55;
+    job.machines[0].programs[1].wcs = 55;
     assert_eq!(job.pinned_offsets(1, Some("router")), Some((55, 54)));
     assert_eq!(job.pinned_offsets(1, Some("another")), None);
     // Located by the edges, neither has anything to do with pins.

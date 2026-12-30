@@ -12,7 +12,7 @@ use camcraft_job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::follow::{Libraries, Place, links_by_name};
 
 use crate::document::{At, Document, Level, NewTool};
-use crate::machines::{MachineManager, Which};
+use crate::machines::MachineManager;
 use crate::tools::manager::ToolManager;
 
 /// The libraries as they stand, for jobs to follow.
@@ -20,7 +20,6 @@ pub fn libraries<'a>(tools: &'a ToolManager, machines: &'a MachineManager) -> Li
     Libraries {
         tools: tools.followed(),
         machines: machines.followed(),
-        system_machines: machines.system(),
     }
 }
 
@@ -45,7 +44,6 @@ pub fn link_opened(doc: &mut Document, tools: &mut ToolManager, machines: &mut M
         let id = id.or_else(|| match &place {
             Place::Tool(folder, n) => tools.give_id(folder, n),
             Place::Machine(n) => machines.give_id(n),
-            Place::SystemMachine(_) => None,
         });
         match id {
             Some(id) => {
@@ -150,16 +148,24 @@ pub fn machines_with_tools(
         .collect()
 }
 
-/// Use machine `which` of the machine library or the System ones for `doc`:
-/// given an id where it has none, so the job's copy follows it. Its name in
-/// the job; none where there is no such machine.
-pub fn adopt_machine(
+/// Put the person's machine `name` into `doc`, or in the place of its machine
+/// `instead`, given an id where it has none, so the job's copy follows it. Its
+/// name in the job; or why not.
+pub fn use_machine(
     doc: &mut Document,
     machines: &mut MachineManager,
-    which: &Which,
-) -> Option<String> {
-    let (name, machine) = to_follow(machines, which)?;
-    Some(doc.adopt_machine(&name, &machine))
+    name: &str,
+    instead: Option<&str>,
+) -> Result<String, String> {
+    let Some(machine) = to_follow(machines, name) else {
+        return Err(format!(
+            "There is no machine '{name}' in the machine library."
+        ));
+    };
+    match instead {
+        Some(from) => doc.change_machine(from, (name, &machine)),
+        None => Ok(doc.add_machine(name, &machine)),
+    }
 }
 
 /// The machine a new job starts on, and its name: the person's, where they
@@ -169,27 +175,17 @@ pub fn only_machine(machines: &mut MachineManager) -> Option<(String, Machine)> 
     let (Some(name), None) = (names.next().cloned(), names.next()) else {
         return None;
     };
-    to_follow(machines, &Which::Mine(name))
+    let machine = to_follow(machines, &name)?;
+    Some((name, machine))
 }
 
-/// Machine `which` of the machine library or the System ones, and its name,
-/// as a job takes it: with an id to follow it by, given it where it has none.
-fn to_follow(machines: &mut MachineManager, which: &Which) -> Option<(String, Machine)> {
-    let (name, mut machine) = match which {
-        Which::Mine(n) => (n, machines.followed()?.get(n)?.clone()),
-        Which::System(n) => (
-            n,
-            machines
-                .system()
-                .iter()
-                .find_map(|(s, m)| (s == n).then(|| m.clone()))?,
-        ),
-    };
-    if let Which::Mine(n) = which {
-        machine.id = machines.give_id(n).or(machine.id);
-        machines.save_library();
-    }
-    Some((name.clone(), machine))
+/// The person's machine `name` as a job takes it: with an id to follow it by,
+/// given it where it has none.
+fn to_follow(machines: &mut MachineManager, name: &str) -> Option<Machine> {
+    let mut machine = machines.followed()?.get(name)?.clone();
+    machine.id = machines.give_id(name).or(machine.id);
+    machines.save_library();
+    Some(machine)
 }
 
 /// Open the tool library on `doc`'s tool `tool`, where it follows one there.
@@ -202,7 +198,7 @@ pub fn show_tool(doc: &Document, tools: &mut ToolManager, tool: &str) {
 /// Open the machine library on `doc`'s machine `name`, where it follows one
 /// there.
 pub fn show_machine(doc: &Document, machines: &mut MachineManager, name: &str) {
-    if let Some(id) = doc.job.machines.get(name).and_then(|m| m.id.as_deref()) {
+    if let Some(id) = doc.job.spec(name).and_then(|m| m.id.as_deref()) {
         machines.show_id(id);
     }
 }

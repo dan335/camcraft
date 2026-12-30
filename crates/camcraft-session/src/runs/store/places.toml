@@ -4,7 +4,7 @@
 # machines; then the pair is turned over, both at once, and its ledges cut. The
 # last operation of each later setup reads the machine it is held in, or the
 # second machine would be handed what the first made.
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -14,13 +14,6 @@ rpm = 18000
 flutes = 2
 flute_length = 22.0
 stickout = 30.0
-
-[machines.router]
-post = "masso"
-
-[machines.mill]
-post = "masso"
-nose = [{ length = 30.0, diameter = 34.0 }]
 
 [[model]]
 name = "plate"
@@ -126,35 +119,42 @@ tool = "flat-6"
 passes = { stepdown = 3.0, feed = 1300.0, holder = { mode = "pull-away", holder_clearance = 1.0 } }
 heights = { bottom = { ref = "model-top", offset = -6.0 } }
 
-[[output]]
+[[machine]]
 name = "router"
-machine = "router"
 
-[[output.setup]]
-name = "pair"
+[machine.spec]
+post = "masso"
+
+[[machine.program]]
+setup = "pair"
 wcs = 54
 
-[[output.setup]]
-name = "alone"
+[[machine.program]]
+setup = "alone"
 wcs = 55
 
-[[output.setup]]
-name = "under"
+[[machine.program]]
+setup = "under"
 wcs = 56
 
-[[output]]
+[[machine]]
 name = "mill"
-machine = "mill"
-folder = "mill"
 
-[[output.setup]]
-name = "pair"
+[machine.spec]
+post = "masso"
+nose = [{ length = 30.0, diameter = 34.0 }]
+
+[[machine.program]]
+setup = "pair"
+folder = "mill"
 wcs = 54
 
-[[output.setup]]
-name = "alone"
+[[machine.program]]
+setup = "alone"
+folder = "mill"
 wcs = 55
 
-[[output.setup]]
-name = "under"
+[[machine.program]]
+setup = "under"
+folder = "mill"
 wcs = 56

@@ -491,27 +491,27 @@ fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
 #[test]
 fn a_new_setup_is_one_program_and_a_file_keeps_its_own() {
     let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
-    assert_eq!(doc.job.outputs.len(), 1);
-    assert_eq!(doc.job.outputs[0].files, Files::PerSetup);
-    assert!(doc.job.outputs[0].includes("Setup 1"));
+    assert_eq!(doc.job.machines.len(), 1);
+    assert_eq!(doc.job.machines[0].files, Files::PerSetup);
+    assert!(doc.job.machines[0].cuts("Setup 1"));
     let added = doc.add_setup();
-    assert!(doc.job.outputs[0].includes(&added));
-    doc.job.outputs[0].setups[0].wcs = 56;
+    assert!(doc.job.machines[0].cuts(&added));
+    doc.job.machines[0].programs[0].wcs = 56;
     let copy = doc.duplicate_setup("Setup 1").unwrap();
-    assert_eq!(doc.job.outputs[0].setup(&copy).unwrap().wcs, 56);
+    assert_eq!(doc.job.machines[0].program(&copy).unwrap().wcs, 56);
     let text = camcraft_session::job_text(&doc.job).unwrap();
     assert_eq!(text.matches("files = \"per-setup\"").count(), 1, "{text}");
-    assert_eq!(text.matches("[[output.setup]]").count(), 3, "{text}");
+    assert_eq!(text.matches("[[machine.program]]").count(), 3, "{text}");
     doc.rename_setup(&added, "renamed").unwrap();
-    assert!(doc.job.outputs[0].includes("renamed"));
+    assert!(doc.job.machines[0].cuts("renamed"));
     doc.remove_setup(&copy);
-    assert!(!doc.job.outputs[0].includes(&copy));
-    doc.job.check_outputs().unwrap();
+    assert!(!doc.job.machines[0].cuts(&copy));
+    doc.job.check_machines().unwrap();
 
     let read = example();
     assert!(
         read.job
-            .outputs
+            .machines
             .iter()
             .all(|o| o.files == Files::PerOperation)
     );
@@ -586,20 +586,23 @@ fn models_are_added_and_saved_relative() {
     // undo: undone, they still find their files.
     std::fs::create_dir_all(dir.join("jobs/machines")).unwrap();
     std::fs::write(dir.join("jobs/machines/mine.toml"), "").unwrap();
-    let machine = doc.job.outputs[0].machine.clone();
-    let post = |doc: &Document| doc.job.machines[&machine].post.clone();
+    let machine = doc.job.machines[0].name.clone();
+    let post = |doc: &Document| doc.job.spec(&machine).unwrap().post.clone();
     let set = |doc: &mut Document, post: &str| {
-        let m = doc.job.outputs[0].machine.clone();
-        doc.job.machines.get_mut(&m).unwrap().post = post.into();
+        let m = doc.job.machines[0].name.clone();
+        doc.job.spec_mut(&m).unwrap().post = post.into();
     };
     set(&mut doc, "../machines/mine.toml");
-    doc.job.outputs[0].folder = Some("../nc".into());
+    doc.job.machines[0].programs[0].folder = Some("../nc".into());
     doc.checkpoint();
     doc.job.setups[0].name = "renamed".into();
     doc.checkpoint();
     doc.save_to(&dir.join("jobs/third.camcraft")).unwrap();
     assert_eq!(post(&doc), "machines/mine.toml");
-    assert_eq!(doc.job.outputs[0].folder.as_deref(), Some("nc"));
+    assert_eq!(
+        doc.job.machines[0].programs[0].folder.as_deref(),
+        Some("nc")
+    );
     doc.undo();
     assert_eq!(post(&doc), "machines/mine.toml");
     doc.undo();
@@ -1350,10 +1353,10 @@ fn a_changed_operation_takes_its_toolpath_with_it() {
     doc.invalidate_changed_operations();
     assert_eq!(ops_of(&doc, "upper"), 2, "a renamed setup cuts the same");
     doc.rename_setup("upper", "top").unwrap();
-    doc.job.outputs[0].setups[0].wcs = 55;
+    doc.job.machines[0].programs[0].wcs = 55;
     doc.invalidate_changed_operations();
     assert_eq!(ops(&doc), 2, "a work offset changes no path");
-    doc.job.outputs[0].setups[0].wcs = 54;
+    doc.job.machines[0].programs[0].wcs = 54;
 
     // The finish changed: the roughing stands, the finish is gone, and what
     // the timeline marks goes with it.
@@ -1935,7 +1938,7 @@ fn a_new_operation_in_a_metal_starts_as_the_metal_wants() {
     for s in doc.job.layouts.iter_mut().flat_map(|l| &mut l.stocks) {
         s.material = Some(Material::of(MaterialKind::Steel));
     }
-    for m in doc.job.machines.values_mut() {
+    for m in doc.job.specs_mut() {
         m.rough_conventional = true;
     }
     let i = doc.add_operation("top", adaptive()).unwrap();
@@ -2123,38 +2126,6 @@ fn tools_are_adopted_as_copies() {
     );
 }
 
-/// A machine from the library or the System ones is put in as a tool is:
-/// chosen again, the job's copy of it, by its id, is used, as it follows the
-/// library's; one with no id is used where the job's is identical, and one
-/// that differs from the job's of the same name gets a free name, the job's
-/// own left as it was.
-#[test]
-fn machines_are_adopted_as_copies() {
-    let mut doc = example();
-    let (name, system) = camcraft_session::builtin_machines().remove(0);
-    assert_eq!(doc.adopt_machine(name, &system), name);
-    assert_eq!(doc.adopt_machine("anything", &system), name);
-    let timed = camcraft_job::Machine {
-        motion: Some(camcraft_session::motion_kinds()[0].motion),
-        ..system.clone()
-    };
-    assert_eq!(doc.adopt_machine("anything", &timed), name, "by its id");
-    let own = camcraft_job::Machine {
-        id: None,
-        ..timed.clone()
-    };
-    doc.job.machines.insert(name.into(), own.clone());
-    let unlinked = camcraft_job::Machine {
-        id: None,
-        ..system.clone()
-    };
-    let again = doc.adopt_machine(name, &unlinked);
-    assert_eq!(again, format!("{name}-2"));
-    assert_eq!(doc.job.machines[name], own);
-    assert_eq!(doc.job.machines[&again], unlinked);
-    assert_eq!(doc.adopt_machine("anything", &own), name, "identical");
-}
-
 /// Choosing a tool with a preset fills in the operation from it; choosing one
 /// without keeps the operation's values and forgets the preset.
 #[test]
@@ -2305,28 +2276,28 @@ fn results_know_when_they_are_out_of_date() {
     assert!(same(&doc));
     // The machine it is generated for matters, and what decides where the
     // part and stock sit, and a tool an operation names going missing.
-    let machine = doc.job.outputs[0].machine.clone();
-    doc.job.machines.insert("other".into(), Default::default());
-    doc.job.outputs[0].machine = "other".into();
+    let machine = doc.job.machines[0].name.clone();
+    doc.job.put_machine("other", Default::default());
+    doc.job.machines[0].name = "other".into();
     assert!(!same(&doc));
-    doc.job.outputs[0].machine.clone_from(&machine);
+    doc.job.machines[0].name.clone_from(&machine);
     assert!(same(&doc));
     // Its machine's post changes what its checks note, and so does how its
     // programs are written, one or several, which CC257 reads; its work
     // offset cuts nothing.
-    doc.job.machines.get_mut(&machine).unwrap().post = "grbl".into();
+    doc.job.spec_mut(&machine).unwrap().post = "grbl".into();
     assert!(!same(&doc));
-    doc.job.machines.get_mut(&machine).unwrap().post = "masso".into();
-    doc.job.outputs[0].setups[0].wcs = 55;
+    doc.job.spec_mut(&machine).unwrap().post = "masso".into();
+    doc.job.machines[0].programs[0].wcs = 55;
     assert!(same(&doc));
-    let files = doc.job.outputs[0].files;
-    doc.job.outputs[0].files = match files {
+    let files = doc.job.machines[0].files;
+    doc.job.machines[0].files = match files {
         Files::PerSetup => Files::PerOperation,
         Files::PerOperation | Files::PerTool => Files::PerSetup,
     };
     assert!(!same(&doc));
-    doc.job.outputs[0].setups[0].wcs = 54;
-    doc.job.outputs[0].files = files;
+    doc.job.machines[0].programs[0].wcs = 54;
+    doc.job.machines[0].files = files;
     doc.job.tolerance = 0.1;
     assert!(!same(&doc));
     doc.job.tolerance = 0.05;

@@ -152,18 +152,18 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     let _ = std::fs::remove_dir_all(&dir);
     // Its NC program writing into a folder of the test's own.
     let mut into = job.clone();
-    into.outputs[0].folder = Some(dir.display().to_string());
+    into.machines[0].programs[0].folder = Some(dir.display().to_string());
     worker.start(
         &ctx,
         7,
         Task::Post {
-            outputs: vec![job.outputs[0].name.clone()],
+            ticket: 1,
             auto: false,
         },
         Request::Post {
             job: Box::new(into.clone()),
-            outputs: into.outputs.clone(),
-            runs: vec![(0, ran.machine.clone(), ran.clone())],
+            program: (job.machines[0].name.clone(), job.setups[0].name.clone()),
+            ran: Box::new(ran.clone()),
             job_dir: job_dir(&path),
             models: contents,
         },
@@ -172,10 +172,10 @@ fn a_run_through_the_worker_matches_the_session_directly() {
         panic!("expected programs");
     };
     let plan = (*planned).unwrap();
-    let outputs: Vec<_> = into.outputs.iter().collect();
+    let programs: Vec<_> = into.programs().collect();
     let direct = camcraft_session::plan_posting(
         &into,
-        &outputs,
+        &programs,
         &|_, _| Some(&ran),
         &job_dir(&path),
         None,
@@ -199,10 +199,10 @@ fn a_run_through_the_worker_matches_the_session_directly() {
     assert!(!plan.posted.is_empty());
     assert_eq!(plan.posted, direct.posted);
     let task = Task::Write {
-        outputs: vec![into.outputs[0].name.clone()],
+        ticket: 1,
         auto: false,
-        refused: Vec::new(),
-        posted: plan.posted.clone(),
+        refused: false,
+        posted: plan.posted.first().cloned(),
     };
     worker.start(
         &ctx,

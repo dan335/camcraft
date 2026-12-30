@@ -2918,19 +2918,18 @@ fn the_shank_and_the_spindle_nose_are_checked() {
     let tool = held.tools.get_mut("rough").unwrap();
     tool.flute_length = Some(3.0);
     tool.stickout = Some(4.0);
-    held.machines.insert(
-        "router".into(),
+    let mut router = camcraft_job::JobMachine::new(
+        "router",
         Machine {
             spindle: "ER20".into(),
             nose: vec![HolderSegment::cylinder(35.0, 20.0)],
             ..Machine::default()
         },
     );
-    let mut output = camcraft_job::NcProgram::new("router", "router");
-    output
-        .setups
-        .push(camcraft_job::OutputSetup::new(held.setups[0].name.clone()));
-    held.outputs.push(output);
+    router
+        .programs
+        .push(camcraft_job::Program::new(held.setups[0].name.clone()));
+    held.machines.push(router);
     let held = rough(&held);
     assert!(
         held.contacts.iter().any(|c| c.piece == PieceKind::Nose),

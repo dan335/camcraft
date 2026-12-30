@@ -20,7 +20,7 @@ use crate::worker::{Reply, Request, execute};
 /// setup beside the job, as a new job's does; `SETUP` stands for the setup's
 /// name.
 const JOB: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.ball-6]
@@ -38,8 +38,6 @@ rpm = 18000
 flute_length = 35.0
 shank_diameter = 6.0
 stickout = 45.0
-
-[machines.router]
 
 [[model]]
 name = "wedge"
@@ -99,13 +97,12 @@ stepover = 1.0
 feed = 1700.0
 max_cut_step = 0.5
 
-[[output]]
-name = "masso"
-machine = "router"
+[[machine]]
+name = "router"
 files = "per-setup"
 
-[[output.setup]]
-name = "SETUP"
+[[machine.program]]
+setup = "SETUP"
 "#;
 
 /// The job, its setup named `setup`, its finish fed at `feed`.
@@ -175,12 +172,12 @@ fn generate_wanted(doc: &mut Document) {
 
 /// `doc`'s NC program rendered as the app renders it to post.
 fn rendered(doc: &Document) -> Posting {
-    let name = doc.job.outputs[0].name.clone();
-    assert_eq!(doc.output_blocker(&name), None);
+    let program = doc.programs().remove(0);
+    assert_eq!(doc.program_blocker(&program), None);
     let request = Request::Post {
         job: Box::new(doc.job.clone()),
-        outputs: vec![doc.job.outputs[0].clone()],
-        runs: doc.runs_for_output(&name),
+        ran: Box::new(doc.run_for_program(&program).unwrap().2),
+        program,
         job_dir: doc.dir(),
         models: doc.model_contents(),
     };
@@ -204,7 +201,7 @@ fn write(doc: &mut Document, plan: Posting, replace: bool) -> Result<Vec<PathBuf
         panic!("not written");
     };
     written.map_err(|e| e.to_string())?;
-    doc.record_posted(&posted);
+    crate::test_jobs::record(doc, &posted[0]);
     Ok(files)
 }
 
@@ -218,8 +215,8 @@ fn post(doc: &mut Document) -> Vec<PathBuf> {
 
 /// Where `doc`'s NC program stands, as its dot shows it once the worker has
 /// looked at the files the job recorded writing.
-fn dot(doc: &mut Document) -> OutputState {
-    let name = doc.job.outputs[0].name.clone();
+fn dot(doc: &mut Document) -> ProgramState {
+    let program = doc.programs().remove(0);
     doc.refresh_standings();
     let files = doc.wanted_file_looks();
     if !files.is_empty() {
@@ -230,7 +227,7 @@ fn dot(doc: &mut Document) -> OutputState {
         doc.files_looked_at(looked);
         doc.refresh_standings();
     }
-    doc.output_state(&name)
+    doc.program_state(&program)
 }
 
 /// Two jobs kept in one folder, each with a setup of the name every new job
@@ -251,7 +248,7 @@ fn two_jobs_in_one_folder_do_not_take_each_others_programs() {
     generate_wanted(&mut a);
     let files = post(&mut a);
     a.save_to(&bracket).unwrap();
-    assert_eq!(dot(&mut a), OutputState::Current);
+    assert_eq!(dot(&mut a), ProgramState::Current);
     let [file] = files.as_slice() else {
         panic!("one file: {files:?}");
     };
@@ -277,16 +274,16 @@ fn two_jobs_in_one_folder_do_not_take_each_others_programs() {
         brackets,
         "untouched"
     );
-    assert_eq!(dot(&mut b), OutputState::NotOutput);
+    assert_eq!(dot(&mut b), ProgramState::NotPosted);
 
     // The bracket opened again: its program is its own.
     let mut a = open_file(&bracket);
-    assert_eq!(dot(&mut a), OutputState::Current);
+    assert_eq!(dot(&mut a), ProgramState::Current);
 
     // The bowl posted with the person's word to replace the file.
     assert_eq!(write(&mut b, plan, true).unwrap(), files);
     b.save_to(&bowl).unwrap();
-    assert_eq!(dot(&mut b), OutputState::Current);
+    assert_eq!(dot(&mut b), ProgramState::Current);
     assert_ne!(std::fs::read_to_string(file).unwrap(), brackets);
 
     // The bracket, still open, once the window comes back to the front, and
@@ -295,10 +292,10 @@ fn two_jobs_in_one_folder_do_not_take_each_others_programs() {
     let shown = dot(&mut a);
     assert_eq!(
         shown,
-        OutputState::ChangedOnDisk("the program Setup-1.nc is not the one this job wrote".into())
+        ProgramState::ChangedOnDisk("the program Setup-1.nc is not the one this job wrote".into())
     );
     assert_eq!(dot(&mut open_file(&bracket)), shown);
-    assert!(a.outputs_to_post().is_empty());
+    assert!(a.programs_to_post().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -329,7 +326,7 @@ fn posted_from_changes_that_were_not_saved_is_not_shown_up_to_date() {
     frame(&mut doc);
     generate_wanted(&mut doc);
     assert_eq!(post(&mut doc), files);
-    assert_eq!(dot(&mut doc), OutputState::Current);
+    assert_eq!(dot(&mut doc), ProgramState::Current);
     assert!(doc.dirty() && doc.posted_since_saved());
     drop(doc);
     assert_ne!(std::fs::read_to_string(file).unwrap(), saved);
@@ -338,7 +335,7 @@ fn posted_from_changes_that_were_not_saved_is_not_shown_up_to_date() {
     let mut again = open_file(&path);
     assert_eq!(
         dot(&mut again),
-        OutputState::ChangedOnDisk("the program top.nc is not the one this job wrote".into())
+        ProgramState::ChangedOnDisk("the program top.nc is not the one this job wrote".into())
     );
     // Posting it finds the file changed, and asks.
     generate_wanted(&mut again);
@@ -349,14 +346,14 @@ fn posted_from_changes_that_were_not_saved_is_not_shown_up_to_date() {
     );
     assert_eq!(write(&mut again, plan, true).unwrap(), files);
     assert_eq!(std::fs::read_to_string(file).unwrap(), saved);
-    assert_eq!(dot(&mut again), OutputState::Current);
+    assert_eq!(dot(&mut again), ProgramState::Current);
 
     // Its program deleted while it is open.
     std::fs::remove_file(file).unwrap();
     again.look_at_files_again();
     assert_eq!(
         dot(&mut again),
-        OutputState::NotOnDisk("the program top.nc is not in its folder".into())
+        ProgramState::NotOnDisk("the program top.nc is not in its folder".into())
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -372,33 +369,34 @@ fn posting_by_itself_stops_at_a_file_in_the_way() {
     let anothers = dir.join("top.nc");
     std::fs::write(&anothers, "(top)\n(camcraft 0.24.0+307e750)\nG21\n").unwrap();
     let mut doc = opened(1, &path, job("top", 1700));
-    doc.job.outputs[0].auto = true;
+    doc.job.machines[0].auto = true;
+    let masso = doc.programs().remove(0);
     frame(&mut doc);
     generate_wanted(&mut doc);
     doc.refresh_standings();
-    assert_eq!(doc.outputs_to_post(), ["masso"]);
+    assert_eq!(doc.programs_to_post(), std::slice::from_ref(&masso));
 
     // As the app does where it is rendered and a file is in the way.
     let plan = rendered(&doc);
     assert!(plan.needs_confirming());
-    doc.hold_output("masso", format!("{}.", plan.in_the_way[0].said()));
-    assert!(doc.outputs_to_post().is_empty(), "held");
-    assert!(doc.output_held("masso").unwrap().contains("top.nc"));
+    doc.hold_program(&masso, format!("{}.", plan.in_the_way[0].said()));
+    assert!(doc.programs_to_post().is_empty(), "held");
+    assert!(doc.program_held(&masso).unwrap().contains("top.nc"));
     // Another edit of the job does not try it again.
     doc.operation_mut("top", 1).unwrap().passes.feed = 1800.0;
     frame(&mut doc);
     generate_wanted(&mut doc);
     doc.refresh_standings();
-    assert!(doc.outputs_to_post().is_empty(), "still held");
+    assert!(doc.programs_to_post().is_empty(), "still held");
 
     // Its files named otherwise, it is tried again, once the setup's checks
     // have been read again for the new names (they name its programs).
-    doc.job.outputs[0].setups[0].file = Some("wedge-top".into());
+    doc.job.machines[0].programs[0].file = Some("wedge-top".into());
     frame(&mut doc);
     generate_wanted(&mut doc);
     doc.refresh_standings();
-    assert_eq!(doc.output_held("masso"), None);
-    assert_eq!(doc.outputs_to_post(), ["masso"]);
+    assert_eq!(doc.program_held(&masso), None);
+    assert_eq!(doc.programs_to_post(), std::slice::from_ref(&masso));
     assert_eq!(
         std::fs::read_to_string(&anothers).unwrap(),
         "(top)\n(camcraft 0.24.0+307e750)\nG21\n",
@@ -407,13 +405,13 @@ fn posting_by_itself_stops_at_a_file_in_the_way() {
 
     // Named as before and posted by hand, with the person's word: no longer
     // held.
-    doc.job.outputs[0].setups[0].file = None;
+    doc.job.machines[0].programs[0].file = None;
     frame(&mut doc);
     generate_wanted(&mut doc);
     let plan = rendered(&doc);
     write(&mut doc, plan, true).unwrap();
-    assert_eq!(doc.output_held("masso"), None);
-    assert_eq!(dot(&mut doc), OutputState::Current);
+    assert_eq!(doc.program_held(&masso), None);
+    assert_eq!(dot(&mut doc), ProgramState::Current);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -430,18 +428,18 @@ fn a_job_saved_as_another_file_has_posted_nothing() {
     generate_wanted(&mut doc);
     post(&mut doc);
     doc.save_to(&first).unwrap();
-    assert_eq!(dot(&mut doc), OutputState::Current);
+    assert_eq!(dot(&mut doc), ProgramState::Current);
     // Saved to its own file again: as it was.
     doc.save_to(&first).unwrap();
-    assert_eq!(dot(&mut doc), OutputState::Current);
+    assert_eq!(dot(&mut doc), ProgramState::Current);
 
     doc.save_to(&second).unwrap();
     assert!(!doc.dirty());
-    assert_eq!(dot(&mut doc), OutputState::NotOutput);
-    assert!(doc.job.outputs[0].setups[0].posted.is_none());
-    assert!(doc.job.outputs[0].setups[0].posted_files.is_none());
+    assert_eq!(dot(&mut doc), ProgramState::NotPosted);
+    assert!(doc.job.machines[0].programs[0].posted.is_none());
+    assert!(doc.job.machines[0].programs[0].posted_files.is_none());
     let kept = open_file(&first);
-    assert!(kept.job.outputs[0].setups[0].posted_files.is_some());
+    assert!(kept.job.machines[0].programs[0].posted_files.is_some());
 
     // Changed, as a copy is, and posted: the first job's program is there.
     doc.operation_mut("Setup 1", 1).unwrap().passes.feed = 2500.0;

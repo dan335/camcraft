@@ -24,7 +24,7 @@ use camcraft_engine::run::{Plan, RunError, Stage};
 use camcraft_engine::setup::Prepared;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_geom::shadow::Shadow;
-use camcraft_job::{Job, ModelDef, NcProgram, Transform};
+use camcraft_job::{Job, ModelDef, Transform};
 use camcraft_session::posting::fingerprint::{file_content, known};
 use camcraft_session::{
     JobFile, LaidOut, Model, Posting, Ran, ResumeAt, ResumedProgram, SessionError, StepBody,
@@ -86,8 +86,8 @@ pub enum Task {
         /// What it is added for: the job, a setup's models or its fixtures.
         into: crate::document::ModelsFor,
     },
-    /// Reading a machine profile file an NC program posts with, by where it
-    /// is: for what it says, to tell whether the NC program is current.
+    /// Reading a machine profile file a machine posts with, by where it is: for
+    /// what it says, to tell whether its programs are current.
     ReadProfile {
         /// The file.
         path: PathBuf,
@@ -95,11 +95,11 @@ pub enum Task {
     /// Looking at the files the job records writing, for whether each is
     /// still as written.
     LookAtFiles,
-    /// Rendering NC programs' files, to write them or ask first.
+    /// Rendering a program's files, to write them or ask first.
     Post {
-        /// The NC programs, by name.
-        outputs: Vec<String>,
-        /// Whether they post by themselves, never asking.
+        /// Which posting it is ([`crate::document::Document::begin_writing`]).
+        ticket: crate::document::Ticket,
+        /// Whether it posts by itself, never asking.
         auto: bool,
     },
     /// Posting a setup's run, to show its program in the dock, writing
@@ -115,16 +115,16 @@ pub enum Task {
     Resume,
     /// Writing a program that resumes a setup partway.
     WriteResumed,
-    /// Writing NC programs' files rendered.
+    /// Writing a program's files rendered.
     Write {
-        /// The NC programs, by name.
-        outputs: Vec<String>,
-        /// Whether they post by themselves.
+        /// Which posting it is.
+        ticket: crate::document::Ticket,
+        /// Whether it posts by itself.
         auto: bool,
-        /// The setups among them that did not pass their checks.
-        refused: Vec<String>,
+        /// Whether its setup did not pass its checks.
+        refused: bool,
         /// What to record as posted, once written.
-        posted: Vec<camcraft_session::Posted>,
+        posted: Option<camcraft_session::Posted>,
     },
 }
 
@@ -215,15 +215,15 @@ pub enum Request {
         /// The setup, as laid out, shared with the window.
         prepared: Arc<Prepared>,
     },
-    /// Render the programs NC programs write, each into its own folder,
-    /// writing nothing, as [`plan_posting`] does.
+    /// Render a program's files, into its own folder, writing nothing, as
+    /// [`plan_posting`] does.
     Post {
         /// The job.
         job: Box<Job>,
-        /// The NC programs.
-        outputs: Vec<NcProgram>,
-        /// Each setup's run, by its place and the machine it ran for.
-        runs: Vec<(usize, Option<String>, Ran)>,
+        /// The program, by its machine and the setup it cuts.
+        program: crate::document::ProgramId,
+        /// Its setup's run for the machine.
+        ran: Box<Ran>,
         /// The job's folder: where a machine profile that is a file, and a
         /// folder that is not absolute, are found from.
         job_dir: PathBuf,
@@ -573,21 +573,16 @@ pub(crate) fn execute(request: Request, word: &mut dyn FnMut(Reply)) -> Reply {
         }
         Request::Post {
             job,
-            outputs,
-            runs,
+            program: (machine, setup),
+            ran,
             job_dir,
             models,
         } => {
-            let outputs: Vec<&NcProgram> = outputs.iter().collect();
-            let run_of = |i: usize, m: Option<&str>| {
-                runs.iter()
-                    .find(|(j, n, _)| *j == i && n.as_deref() == m)
-                    .map(|(.., ran)| ran)
-            };
+            let program: Vec<_> = job.program(&machine, &setup).into_iter().collect();
             Reply::Planned(Box::new(plan_posting_with(
                 &job,
-                &outputs,
-                &run_of,
+                &program,
+                &|_, _| Some(&*ran),
                 &job_dir,
                 (None, None),
                 &mut known(&models),

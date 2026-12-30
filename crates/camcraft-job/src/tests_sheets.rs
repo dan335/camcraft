@@ -7,7 +7,7 @@ use crate::stand::{Corner, Direction};
 /// A job of a layout whose sheet lays `bracket` and `side`, and a setup
 /// holding it.
 const SHEET: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat6]

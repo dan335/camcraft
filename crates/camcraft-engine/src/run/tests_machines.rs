@@ -5,7 +5,7 @@ use super::*;
 use camcraft_geom::synthetic;
 use camcraft_geom::topology::Body;
 use camcraft_job::testing::JOB;
-use camcraft_job::{HolderMode, HolderSegment, NcProgram, OutputSetup};
+use camcraft_job::{HolderMode, HolderSegment, Program};
 use camcraft_toolpath::cutter::assembly::PieceKind;
 
 /// The dome's job, its roughing tool held short, cut on two machines: one
@@ -16,19 +16,17 @@ fn on_two_machines() -> Job {
     let tool = job.tools.get_mut("rough").unwrap();
     tool.flute_length = Some(3.0);
     tool.stickout = Some(4.0);
-    job.machines.insert(
-        "wide".into(),
+    job.put_machine(
+        "wide",
         Machine {
             spindle: "ER20".into(),
             nose: vec![HolderSegment::cylinder(35.0, 20.0)],
             ..Machine::default()
         },
     );
-    job.machines.insert("bare".into(), Machine::default());
-    for name in ["wide", "bare"] {
-        let mut output = NcProgram::new(name, name);
-        output.setups.push(OutputSetup::new("top"));
-        job.outputs.push(output);
+    job.put_machine("bare", Machine::default());
+    for machine in &mut job.machines {
+        machine.programs.push(Program::new("top"));
     }
     job
 }
@@ -47,7 +45,7 @@ fn run_for(job: &Job, machine: &str, plans: &[Plan]) -> SetupResult {
     run_prepared_planned(
         &World::alone(job, &prepared, &bodies),
         0,
-        job.machine(Some(machine)),
+        job.spec(machine),
         plans,
         &control,
         &threads,

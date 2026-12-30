@@ -11,7 +11,6 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use camcraft_job::NcProgram;
 
 use crate::worker::{Reply, execute};
 
@@ -30,7 +29,7 @@ fn generate(doc: &mut Document, name: &str, machine: Option<&str>) {
 
 /// A wedge roughed and finished, the finish's stepover a formula.
 const JOB: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [variables]
@@ -51,8 +50,6 @@ rpm = 18000
 flute_length = 35.0
 shank_diameter = 6.0
 stickout = 45.0
-
-[machines.router]
 
 [[model]]
 name = "wedge"
@@ -112,13 +109,12 @@ max_cut_step = 0.5
 [setup.operation.expressions]
 "passes.stepover" = "so"
 
-[[output]]
-name = "masso"
-machine = "router"
+[[machine]]
+name = "router"
 files = "per-setup"
 
-[[output.setup]]
-name = "top"
+[[machine.program]]
+setup = "top"
 "#;
 
 /// A folder of the test's own holding the wedge as `part.stl`.
@@ -169,16 +165,20 @@ fn generate_wanted(doc: &mut Document) {
 /// The programs the app would write now for its first NC program: each
 /// file's name and text; or why it would not post.
 fn programs(doc: &Document) -> Result<Vec<(String, String)>, String> {
-    let name = doc.job.outputs[0].name.clone();
-    if let Some(why) = doc.output_blocker(&name) {
+    let program = doc.programs().remove(0);
+    if let Some(why) = doc.program_blocker(&program) {
         return Err(why);
     }
-    let runs = doc.runs_for_output(&name);
-    let outputs: Vec<&NcProgram> = doc.job.outputs.iter().collect();
+    let programs = doc.programs();
+    let runs: Vec<_> = programs
+        .iter()
+        .filter_map(|p| doc.run_for_program(p))
+        .collect();
+    let programs: Vec<_> = doc.job.programs().collect();
     let models = doc.model_contents();
     let plan = camcraft_session::plan_posting_with(
         &doc.job,
-        &outputs,
+        &programs,
         &|i, m| {
             runs.iter()
                 .find(|(j, n, _)| *j == i && n.as_deref() == m)
@@ -293,18 +293,18 @@ const EDITS: &[(&str, &str, &str)] = &[
     ),
     (
         "the machine numbers a tool",
-        "[machines.router]\n",
-        "[machines.router]\n\n[machines.router.tool_numbers]\nball-6 = 9\n",
+        "[[machine]]\nname = \"router\"\n",
+        "[[machine]]\nname = \"router\"\n\n[machine.spec.tool_numbers]\nball-6 = 9\n",
     ),
     (
         "the machine's post",
-        "[machines.router]\n",
-        "[machines.router]\npost = \"centroid-avid\"\n",
+        "[[machine]]\nname = \"router\"\n",
+        "[[machine]]\nname = \"router\"\nspec = { post = \"centroid-avid\" }\n",
     ),
     (
         "work offset",
-        "[[output.setup]]\nname = \"top\"\n",
-        "[[output.setup]]\nname = \"top\"\nwcs = 55\n",
+        "[[machine.program]]\nsetup = \"top\"\n",
+        "[[machine.program]]\nsetup = \"top\"\nwcs = 55\n",
     ),
     (
         "a file for each operation",

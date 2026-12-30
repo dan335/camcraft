@@ -3,9 +3,12 @@
 //! has it follows.
 //!
 //! The fields are on tabs, as a tool's are: what it is, the tools loaded in it
-//! ([`super::tool_table`]), its nose with a drawing of it holding a bit, what
+//! ([`super::tool_table`]), what holds a tool, with a drawing of it holding a bit, what
 //! its spindle does, and how it moves. A tab with something wrong on it
-//! carries a red dot.
+//! carries a red dot. Tool holding, Spindle and Motion each have a **Start
+//! from…**, which copies the settings of a spindle or a machine camcraft has
+//! figures for ([`camcraft_session::holding_presets`]): the person's to change
+//! from then on.
 
 use camcraft_job::entries::Range;
 use camcraft_job::limits::machine as limits;
@@ -28,7 +31,7 @@ use camcraft_ui::widgets::{self, Icon, Size, Tab, Variant, form, hint};
 /// The tabs, in order.
 const GENERAL: usize = 0;
 const TOOLS: usize = 1;
-const NOSE: usize = 2;
+const HOLDING: usize = 2;
 const SPINDLE: usize = 3;
 const MOTION: usize = 4;
 
@@ -45,16 +48,13 @@ pub struct Asked {
 const PICTURE: f32 = 280.0;
 
 /// Every field of `machine`, on tabs, edited in place, lengths shown in `m`
-/// and kept in millimetres. `system` are the machines whose noses a nose can
-/// start from, and `tools` the tool library its tool table is filled from,
-/// none where that could not be read. A machine that is not `editable` shows
-/// its fields greyed, its tabs still to look through.
+/// and kept in millimetres. `tools` is the tool library its tool table is
+/// filled from, none where that could not be read.
 pub fn machine_fields(
     ui: &mut egui::Ui,
     machine: &mut Machine,
-    (system, tools): (&[(&str, Machine)], Option<&Folder>),
+    tools: Option<&Folder>,
     m: Measure,
-    editable: bool,
 ) -> Asked {
     let mut asked = Asked::default();
     let fault = machine.fault();
@@ -63,7 +63,7 @@ pub fn machine_fields(
         Tab::new("Tools")
             .count(machine.tool_table.len())
             .flagged(matches!(fault, Some(MachineFault::ToolZero))),
-        Tab::new("Nose")
+        Tab::new("Tool holding")
             .count(machine.nose.len())
             .flagged(matches!(fault, Some(MachineFault::Nose(_)))),
         Tab::new("Spindle").flagged(matches!(fault, Some(MachineFault::Spindle(_)))),
@@ -78,15 +78,15 @@ pub fn machine_fields(
         ui.add_space(theme::SPACE_3);
     }
     if page == TOOLS {
-        asked.tools = tool_table::show(ui, machine, tools, m, editable);
+        asked.tools = tool_table::show(ui, machine, tools, m);
         return asked;
     }
-    ui.add_enabled_ui(editable, |ui| match page {
-        NOSE => nose(ui, machine, system, m),
-        SPINDLE => spindle(ui, machine, system),
+    match page {
+        HOLDING => holding(ui, machine, m),
+        SPINDLE => spindle(ui, machine),
         MOTION => motion(ui, machine, m),
         _ => asked.profile = general(ui, machine),
-    });
+    }
     asked
 }
 
@@ -99,7 +99,9 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
                 .map(str::to_string)
                 .collect();
             let file = !camcraft_session::is_builtin_post(&machine.post);
-            choice::select(ui, "post", &mut machine.post, &builtin, String::clone);
+            choice::select(ui, "post", &mut machine.post, &builtin, |p| {
+                super::post_label(p)
+            });
             if widgets::button(ui, Variant::Secondary, Size::Sm, None, "File…")
                 .on_hover_text("load a machine profile from a file")
                 .clicked()
@@ -107,7 +109,11 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
                 profile = true;
             }
             if file {
-                ui.label(widgets::mono(&machine.post, theme::TEXT_SM));
+                ui.label(widgets::mono(
+                    super::post_label(&machine.post),
+                    theme::TEXT_SM,
+                ))
+                .on_hover_text(&machine.post);
             }
         });
         widgets::row(ui, &topics::DESCRIPTION, |ui| {
@@ -117,30 +123,23 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
                     .width(360.0),
             );
         });
-        widgets::row(ui, &topics::HOLDERS, |ui| {
-            choice::toggle(
-                ui,
-                &mut machine.holders,
-                "each tool sits in its own holder, as on a tool changer",
-            );
-        });
     });
     ui.add_space(theme::SPACE_5);
     hint(
         ui,
         "Changes here apply to every job that uses this machine. Jobs that are open \
-         change at once, and other jobs change when you next open them. NC programs \
-         already made for this machine need to be generated again.",
+         change at once, and other jobs change when you next open them. Programs \
+         already posted for this machine may need to be posted again.",
     );
     profile
 }
 
-/// What the spindle takes a tool in and what it does: the speeds it turns
+/// What the spindle does: the speeds it turns
 /// at, its power and the speed it has all of it from, with the torque they
 /// give, whether it reverses; and the machine's coolant, and whether it
 /// roughs conventional. Each may be left out, and is then not checked. A
-/// System mill's figures can be started from.
-fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)]) {
+/// mill's figures can be started from.
+fn spindle(ui: &mut egui::Ui, machine: &mut Machine) {
     // Each speed held to its own rule, and the slowest and the speed it
     // has all its power from to no more than the fastest, as its check has
     // them.
@@ -164,13 +163,6 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         }
     };
     form(ui, "machine-spindle", |ui| {
-        widgets::row(ui, &topics::SPINDLE, |ui| {
-            ui.add(
-                field::text(&mut machine.spindle)
-                    .hint("e.g. ER20")
-                    .width(160.0),
-            );
-        });
         widgets::row(ui, &topics::SLOWEST, |ui| {
             let field = rpm("min_rpm", limits::LEAST_RPM, (None, fastest));
             choice::optional(ui, &mut machine.min_rpm, 0, NOT_SET, field);
@@ -237,7 +229,7 @@ fn spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)])
         );
         ui.add_space(theme::SPACE_2);
     }
-    start_spindle(ui, machine, system);
+    start_spindle(ui, machine);
     ui.add_space(theme::SPACE_4);
     hint(
         ui,
@@ -266,21 +258,13 @@ pub(super) fn torque_said(machine: &Machine) -> Option<String> {
     })
 }
 
-/// A menu of the System machines that say what their spindle does, one
-/// chosen put in place of every figure on the tab but what the spindle takes
-/// a tool in, each saying on hover what it is.
-fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)]) {
-    let says: Vec<&(&str, Machine)> = system
-        .iter()
-        .filter(|(_, m)| m.max_rpm.is_some() || m.power.is_some())
-        .collect();
-    if says.is_empty() {
-        return;
-    }
+/// A menu of the mills camcraft has spindle figures for, one chosen put in place
+/// of every figure on the tab, each saying on hover what it is.
+fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine) {
     ui.menu_button("Start from…", |ui| {
         ui.set_min_width(240.0);
-        for (name, from) in says {
-            if ui.button(*name).on_hover_text(&from.description).clicked() {
+        for (name, from) in camcraft_session::spindle_presets() {
+            if ui.button(name).on_hover_text(&from.description).clicked() {
                 *machine = Machine {
                     min_rpm: from.min_rpm,
                     max_rpm: from.max_rpm,
@@ -296,13 +280,34 @@ fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
         }
     })
     .response
-    .on_hover_text("copy a System mill's spindle settings, then change what is different on yours");
+    .on_hover_text("copy a mill's spindle settings, then change what is different on yours");
 }
 
-/// The nose: a drawing of it holding a bit, beside its sections where the
-/// window is wide enough for both, and above them where it is not, so the
-/// sections' table and the words under it are never cut off.
-fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m: Measure) {
+/// What holds a tool: what the spindle takes it in, whether each sits in a
+/// holder of its own, and the nose, a drawing of it holding a bit beside its
+/// sections where the window is wide enough for both, and above them where it
+/// is not, so the sections' table and the words under it are never cut off.
+/// **Start from…** puts a common spindle's in place of all of it.
+fn holding(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
+    start_holding(ui, machine);
+    ui.add_space(theme::SPACE_4);
+    form(ui, "machine-holding", |ui| {
+        widgets::row(ui, &topics::SPINDLE, |ui| {
+            ui.add(
+                field::text(&mut machine.spindle)
+                    .hint("e.g. ER20")
+                    .width(160.0),
+            );
+        });
+        widgets::row(ui, &topics::HOLDERS, |ui| {
+            choice::toggle(
+                ui,
+                &mut machine.holders,
+                "each tool sits in its own holder, as on a tool changer",
+            );
+        });
+    });
+    ui.add_space(theme::SPACE_5);
     // What the nose is, before anything about this one.
     hint(
         ui,
@@ -315,12 +320,12 @@ fn nose(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m:
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| nose_picture(ui, machine, m));
             ui.add_space(theme::SPACE_6);
-            ui.vertical(|ui| nose_sections(ui, machine, system, m));
+            ui.vertical(|ui| nose_sections(ui, machine, m));
         });
     } else {
         ui.vertical(|ui| nose_picture(ui, machine, m));
         ui.add_space(theme::SPACE_5);
-        nose_sections(ui, machine, system, m);
+        nose_sections(ui, machine, m);
     }
 }
 
@@ -343,14 +348,14 @@ fn nose_picture(ui: &mut egui::Ui, machine: &Machine, m: Measure) {
 
 /// The nose's sections, and under them what to enter and where to measure
 /// from.
-fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Machine)], m: Measure) {
+fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     segments(
         ui,
         ("nose-segments", "Nose sections", &topics::NOSE_SECTION),
         ("nose", limits::NOSE),
         &mut machine.nose,
         m,
-        |ui, nose| start_nose(ui, nose, system),
+        |_, _| {},
     );
     ui.add_space(theme::SPACE_4);
     hint(
@@ -358,7 +363,7 @@ fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
         match (machine.holders, machine.nose.is_empty()) {
             (true, true) => {
                 "You have not entered a nose yet, so camcraft checks only each tool's \
-                 holder. Choose Start from… to copy a common spindle's nose. Or add the \
+                 holder. Choose Start from… above to copy a common spindle's. Or add the \
                  sections yourself, measured upward from where the holder meets the spindle."
             }
             (true, false) => {
@@ -367,8 +372,8 @@ fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
             }
             (false, true) => {
                 "You have not entered a nose yet, so camcraft checks only the bit, its shank \
-                 and the tool's holder if it has one. Choose Start from… to copy a common \
-                 spindle's nose. Or add the sections yourself, measured upward from the face \
+                 and the tool's holder if it has one. Choose Start from… above to copy a \
+                 common spindle's. Or add the sections yourself, measured upward from the face \
                  of the collet nut."
             }
             (false, false) => {
@@ -379,42 +384,21 @@ fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, system: &[(&str, Mach
     );
 }
 
-/// A menu of the System machines' noses, one chosen put in place of `nose`:
-/// the spindles that hold the bit in their own collet, then the tool changers,
-/// in the order the System machines are kept, by diameter and by taper, each
-/// saying on hover what it is and where its figures are from.
-fn start_nose(
-    ui: &mut egui::Ui,
-    nose: &mut Vec<camcraft_job::HolderSegment>,
-    system: &[(&str, Machine)],
-) {
-    let with = |holders: bool| -> Vec<&(&str, Machine)> {
-        system
-            .iter()
-            .filter(|(_, m)| !m.nose.is_empty() && m.holders == holders)
-            .collect()
-    };
-    let groups = [
-        ("Collet spindles", with(false)),
-        ("Tool changers", with(true)),
-    ];
-    if groups.iter().all(|(_, g)| g.is_empty()) {
-        return;
-    }
+/// A menu of common spindles, one chosen put in place of what the tab says: the
+/// spindles that hold the bit in their own collet, then the tool changers, by
+/// diameter and by taper, each saying on hover what it is and where its figures
+/// are from.
+fn start_holding(ui: &mut egui::Ui, machine: &mut Machine) {
+    let presets = camcraft_session::holding_presets();
     ui.menu_button("Start from…", |ui| {
         ui.set_min_width(240.0);
-        for (heading, machines) in &groups {
-            if machines.is_empty() {
-                continue;
-            }
+        for (heading, holders) in [("Collet spindles", false), ("Tool changers", true)] {
             ui.label(widgets::section_label(heading));
-            for (name, machine) in machines {
-                if ui
-                    .button(*name)
-                    .on_hover_text(&machine.description)
-                    .clicked()
-                {
-                    nose.clone_from(&machine.nose);
+            for (name, from) in presets.iter().filter(|(_, p)| p.holders == holders) {
+                if ui.button(*name).on_hover_text(&from.description).clicked() {
+                    machine.spindle.clone_from(&from.spindle);
+                    machine.holders = from.holders;
+                    machine.nose.clone_from(&from.nose);
                     ui.close();
                 }
             }
@@ -422,7 +406,7 @@ fn start_nose(
         }
     })
     .response
-    .on_hover_text("copy a common spindle's nose, then change what is different on yours");
+    .on_hover_text("copy a common spindle, then change what is different on yours");
 }
 
 /// The bit a nose is drawn holding, for scale, and what the drawing says of it:
@@ -834,7 +818,7 @@ mod tests {
                     }
                     let id = ui.id().with("machine-page");
                     ui.data_mut(|d| d.insert_temp(id, MOTION));
-                    machine_fields(ui, machine, (&[], None), Measure::Metric, true);
+                    machine_fields(ui, machine, None, Measure::Metric);
                 },
                 machine,
             );

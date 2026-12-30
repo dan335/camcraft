@@ -23,14 +23,13 @@ impl Job {
             return Err(JobError::NoSetups);
         }
         (0..self.setups.len()).try_for_each(|i| self.check_setup(i))?;
-        self.check_outputs()
+        self.check_machines()
     }
 
     /// Check machine `name` is one of the job's, and one a machine can be:
-    /// what a setup is generated for, and what an NC program names. `owner`
-    /// says who named it.
+    /// what a setup is generated for. `owner` says who named it.
     pub fn check_machine(&self, owner: &str, name: &str) -> Result<&Machine, JobError> {
-        let Some(m) = self.machines.get(name) else {
+        let Some(m) = self.spec(name) else {
             return Err(JobError::UnknownMachine {
                 owner: owner.to_string(),
                 machine: name.to_string(),
@@ -57,35 +56,35 @@ impl Job {
         }
     }
 
-    /// Check its NC programs can be written: each named, and once; each
-    /// naming a machine of the job's, and setups of the job's, each
-    /// once, with their operations and a work offset of `G54` to `G59`; and
-    /// no two of its setups' files named alike in one folder, as a file
+    /// Check its programs can be written: each machine named, and once, and
+    /// one a machine can be; each program of a setup of the job's, which its
+    /// machine cuts once, with its operations and a work offset of `G54` to
+    /// `G59`; and no two programs' files named alike in one folder, as a file
     /// system that ignores case sees them. Whether a setup can be generated
     /// is the setup's to check.
-    pub fn check_outputs(&self) -> Result<(), JobError> {
-        unique("NC program", self.outputs.iter().map(|o| o.name.as_str()))?;
-        // Each name a setup's files are named after, by folder, and whose.
+    pub fn check_machines(&self) -> Result<(), JobError> {
+        unique("machine", self.machines.iter().map(|m| m.name.as_str()))?;
+        // Each name a program's files are named after, by folder, and whose.
         let mut files: BTreeMap<(String, String), String> = BTreeMap::new();
-        for o in &self.outputs {
-            let owner = format!("NC program '{}'", o.name);
-            self.check_machine(&owner, &o.machine)?;
-            for (k, s) in o.setups.iter().enumerate() {
-                let Some(setup) = self.setups.iter().find(|x| x.name == s.name) else {
-                    return Err(JobError::UnknownOutputSetup {
-                        output: o.name.clone(),
-                        setup: s.name.clone(),
+        for o in &self.machines {
+            let owner = format!("machine '{}'", o.name);
+            self.check_machine(&owner, &o.name)?;
+            for (k, s) in o.programs.iter().enumerate() {
+                let Some(setup) = self.setups.iter().find(|x| x.name == s.setup) else {
+                    return Err(JobError::UnknownProgramSetup {
+                        machine: o.name.clone(),
+                        setup: s.setup.clone(),
                     });
                 };
-                if o.setups.iter().take(k).any(|x| x.name == s.name) {
+                if o.programs.iter().take(k).any(|x| x.setup == s.setup) {
                     return Err(JobError::SetupTwice {
-                        output: o.name.clone(),
-                        setup: s.name.clone(),
+                        machine: o.name.clone(),
+                        setup: s.setup.clone(),
                     });
                 }
                 if !(54..=59).contains(&s.wcs) {
                     return Err(JobError::BadWorkOffset {
-                        owner: format!("{owner}, setup '{}'", s.name),
+                        owner: format!("{owner}, setup '{}'", s.setup),
                         wcs: s.wcs,
                     });
                 }
@@ -93,9 +92,9 @@ impl Job {
                     let mut seen = BTreeSet::new();
                     for op in ops {
                         if !setup.operations.iter().any(|x| x.name == *op) || !seen.insert(op) {
-                            return Err(JobError::UnknownOutputOperation {
-                                output: o.name.clone(),
-                                setup: s.name.clone(),
+                            return Err(JobError::UnknownProgramOperation {
+                                machine: o.name.clone(),
+                                setup: s.setup.clone(),
                                 operation: op.clone(),
                             });
                         }
@@ -105,14 +104,14 @@ impl Job {
                     && !super::is_file_name(file)
                 {
                     return Err(JobError::BadFileName {
-                        output: o.name.clone(),
-                        setup: s.name.clone(),
+                        machine: o.name.clone(),
+                        setup: s.setup.clone(),
                         file: file.clone(),
                     });
                 }
-                let folder = o.folder.clone().unwrap_or_default();
+                let folder = s.folder.clone().unwrap_or_default();
                 let file = s.file_name().to_lowercase();
-                let whose = format!("{owner}, setup '{}'", s.name);
+                let whose = format!("{owner}, setup '{}'", s.setup);
                 if let Some(first) = files.insert((folder, file.clone()), whose.clone()) {
                     return Err(JobError::SameFileName {
                         file,
@@ -370,15 +369,15 @@ impl Job {
 
     /// Check the numbers tools are posted under: those a job types for a
     /// machine name tools of the job; none it types or keeps is nought; and on
-    /// each machine an NC program posts for, no two cutters its NC
-    /// programs write have one number ([`Job::tool_number_on`]).
+    /// each machine, no two cutters its programs write have one number ([`Job::tool_number_on`]).
     ///
-    /// Only the tools a machine's NC programs write reach it, so only they
+    /// Only the tools a machine's programs write reach it, so only they
     /// must not share a number, across every setup: the job may keep a spare
     /// with any number it likes. Two copies of one cutter may
     /// ([`Job::one_cutter`]).
     pub fn check_tool_numbers(&self) -> Result<(), JobError> {
-        for (machine, m) in &self.machines {
+        for m in &self.machines {
+            let (machine, m) = (&m.name, &m.spec);
             // One given to a tool since taken out of the job numbers nothing.
             if let Some(tool) = m.tool_numbers.keys().find(|t| !self.tools.contains_key(*t)) {
                 return Err(JobError::UnknownNumberedTool {
@@ -387,7 +386,7 @@ impl Job {
                 });
             }
             for (tool, &number) in m.tool_numbers.iter().chain(&m.given_numbers) {
-                if !limits::output::TOOL_NUMBER.holds(f64::from(number)) {
+                if !limits::program::TOOL_NUMBER.holds(f64::from(number)) {
                     return Err(JobError::ZeroToolNumberOn {
                         machine: machine.clone(),
                         tool: tool.clone(),
@@ -395,22 +394,10 @@ impl Job {
                 }
             }
         }
-        // On each machine, the tools its NC programs write, as it numbers them.
-        let mut machines: Vec<&str> = Vec::new();
-        for o in &self.outputs {
-            if !machines.contains(&o.machine.as_str()) {
-                machines.push(&o.machine);
-            }
-        }
-        for machine in machines {
-            let mut written: Vec<&str> = Vec::new();
-            for o in self.outputs.iter().filter(|o| o.machine == machine) {
-                for t in self.tools_written_by(o) {
-                    if !written.contains(&t) {
-                        written.push(t);
-                    }
-                }
-            }
+        // On each machine, the tools its programs write, as it numbers them.
+        for m in &self.machines {
+            let machine = m.name.as_str();
+            let written = self.tools_written_by(m);
             let numbers = self.tool_numbers_on(Some(machine));
             let on = |t: &str| numbers.get(t).map_or(0, |n| n.number);
             for (j, &second) in written.iter().enumerate() {

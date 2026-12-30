@@ -16,10 +16,10 @@ use glam::{DVec3, dvec3};
 /// control changes tools inside a program, otherwise one for each tool.
 fn posting_with(post: &str) -> (Job, PathBuf, Ran) {
     let (mut job, dir, ran) = example();
-    let m = job.outputs[0].machine.clone();
-    job.machines.get_mut(&m).unwrap().post = post.into();
+    let m = job.machines[0].name.clone();
+    job.spec_mut(&m).unwrap().post = post.into();
     let profile = load_profile(post, None).unwrap();
-    job.outputs[0].files = if profile.changes_tools_in_program() {
+    job.machines[0].files = if profile.changes_tools_in_program() {
         Files::PerSetup
     } else {
         Files::PerTool
@@ -332,7 +332,7 @@ fn cut(
 fn the_rest_cuts_what_the_whole_program_cuts() {
     for (files, op) in [(Files::PerSetup, 1), (Files::PerOperation, 0)] {
         let (mut job, dir, ran) = example();
-        job.outputs[0].files = files;
+        job.machines[0].files = files;
         let r = resumed_at(&job, &dir, &ran, op, mid_cut(&ran, op));
         let full = full_of(&job, &dir, &ran, &r);
         let tool = cutting_tool(&job, &job.setups[0].operations[op]).unwrap();
@@ -422,7 +422,7 @@ fn a_resumed_program_is_written_over_only_its_own() {
     let dir = scratch("resume-write");
     let (job, job_dir, ran) = posting_with("masso");
     let mut job = job;
-    job.outputs[0].folder = Some(dir.display().to_string());
+    job.machines[0].programs[0].folder = Some(dir.display().to_string());
     let r = resumed_at(&job, &job_dir, &ran, 1, 3);
     assert_eq!(r.path.parent(), Some(dir.as_path()));
     write_resumed(&r, false).unwrap();

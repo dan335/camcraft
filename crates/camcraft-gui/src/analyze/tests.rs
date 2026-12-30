@@ -30,8 +30,6 @@ fn repo(path: &str) -> std::path::PathBuf {
 const JOB: &str = r#"
 version = 3
 tolerance = 0.1
-[machines.router]
-motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
 [tools.flat]
 kind = "flat"
 diameter = 4.0
@@ -63,6 +61,8 @@ name = "finish"
 strategy = "parallel"
 tool = "ball"
 passes = { stepover = 2.0, feed = 2000.0 }
+[machines.router]
+motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
 [[output]]
 name = "router"
 machine = "router"
@@ -105,7 +105,7 @@ fn the_figures_agree_with_the_runs_report() {
         job.first_machine(0),
         (&ran.result, &ran.prepared.fixtures),
     );
-    let motion = job.machines["router"].motion.unwrap();
+    let motion = job.spec("router").unwrap().motion.unwrap();
     let ops = &ran.result.operations;
     let planned: Vec<Planned> = ops.iter().map(|o| plan(&o.path, &motion)).collect();
 
@@ -1168,7 +1168,7 @@ fn the_power_agrees_with_the_runs_report() {
     use camcraft_job::{Material, MaterialKind};
     let mut job: Job = crate::test_jobs::read(JOB).unwrap();
     job.layouts[0].stocks[0].material = Some(Material::of(MaterialKind::Steel));
-    let router = job.machines.get_mut("router").unwrap();
+    let router = job.spec_mut("router").unwrap();
     router.max_rpm = Some(24_000);
     router.power = Some(2.5);
     router.rated_rpm = Some(5030);

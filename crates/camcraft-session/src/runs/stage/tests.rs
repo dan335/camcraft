@@ -45,7 +45,8 @@ pub(super) fn keys_of(job: &Job, index: usize) -> SetupKeys {
         .map(|e| keys_of(job, e))
         .collect();
     let starts: Vec<&SetupKeys> = starts.iter().collect();
-    keys(job, index, Some("router"), &models, &starts).unwrap()
+    let machine = job.machines[0].name.as_str();
+    keys(job, index, Some(machine), &models, &starts).unwrap()
 }
 
 /// The names of the keys that differ between `a` and `b`, in a fixed order.
@@ -169,7 +170,7 @@ fn table() -> Vec<(&'static str, Edit, Moves)> {
         job.tools.get_mut("rough-6-flat").unwrap()
     }
     fn router(job: &mut Job) -> &mut Machine {
-        job.machines.get_mut("router").unwrap()
+        job.spec_mut("router").unwrap()
     }
     vec![
         // ToolSpec, each field, on the rough tool.
@@ -589,7 +590,7 @@ fn table() -> Vec<(&'static str, Edit, Moves)> {
         ),
         (
             "NC program's work offset",
-            |j| j.outputs[0].setups[0].wcs = 55,
+            |j| j.machines[0].programs[0].wcs = 55,
             NOTHING,
         ),
         // Where the keys differ from the comparisons before them, on

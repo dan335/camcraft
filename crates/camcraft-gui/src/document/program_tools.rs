@@ -1,5 +1,5 @@
-//! The tools an NC program writes, as its panel lists them: the number each
-//! has on the program's machine, what uses it, and whether the machine has it
+//! The tools a machine's programs cut with, as its panel lists them: the number
+//! each has on the machine, what uses it, and whether the machine has it
 //! loaded under that number ([decision 0132]); and the number typed for one,
 //! which is the job's and never the machine's.
 //!
@@ -9,7 +9,7 @@ use camcraft_job::{NotAsLoaded, ToolNumber};
 
 use super::Document;
 
-/// How a tool an NC program writes stands in its machine's tool table.
+/// How a tool stands in its machine's tool table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Loaded {
     /// Nothing to say: the table is empty, or the controller uses no numbers.
@@ -20,7 +20,7 @@ pub enum Loaded {
     Not(NotAsLoaded),
 }
 
-/// A tool an NC program writes.
+/// A tool a machine's programs cut with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProgramTool {
     /// Its name in the job.
@@ -40,13 +40,12 @@ pub struct ProgramTool {
 }
 
 impl Document {
-    /// The tools NC program `output` writes, in the order of their numbers,
-    /// as the program lists them at its top. None where its machine is not
-    /// the job's.
-    pub fn program_tools(&self, output: &str) -> Option<Vec<ProgramTool>> {
-        let o = self.output(output)?;
-        let machine = self.job.machines.get(&o.machine)?;
-        let numbers = self.job.tool_numbers_on(Some(&o.machine));
+    /// The tools the programs of machine `name` cut with, in the order of their
+    /// numbers. None where the job has no such machine.
+    pub fn program_tools(&self, name: &str) -> Option<Vec<ProgramTool>> {
+        let o = self.machine(name)?;
+        let machine = &o.spec;
+        let numbers = self.job.tool_numbers_on(Some(&o.name));
         // A controller not known yet, its file still to be read, is taken to
         // use them.
         let uses = camcraft_session::uses_tool_numbers(&machine.post, self.profile_content(o));
@@ -64,10 +63,10 @@ impl Document {
                     Some(why) => Loaded::Not(why),
                 };
                 let used_by = o
-                    .setups
+                    .programs
                     .iter()
                     .filter_map(|entry| {
-                        let setup = self.setup(&entry.name)?;
+                        let setup = self.setup(&entry.setup)?;
                         let ops: Vec<String> = entry
                             .taken(setup)
                             .into_iter()
@@ -75,7 +74,7 @@ impl Document {
                             .filter(|op| op.tool.as_deref() == Some(tool))
                             .map(|op| op.name.clone())
                             .collect();
-                        (!ops.is_empty()).then(|| (entry.name.clone(), ops))
+                        (!ops.is_empty()).then(|| (entry.setup.clone(), ops))
                     })
                     .collect();
                 Some(ProgramTool {
@@ -87,7 +86,7 @@ impl Document {
                         .tool_table
                         .get(&number.number)
                         .and_then(|held| held.id.clone()),
-                    clash: self.number_clash(&o.machine, tool).map(|(other, _)| other),
+                    clash: self.number_clash(&o.name, tool).map(|(other, _)| other),
                 })
             })
             .collect();
@@ -95,14 +94,10 @@ impl Document {
         Some(out)
     }
 
-    /// Type `number` for tool `tool` on the machine NC program `output` is
-    /// for, for this job only, or, for none, take back what was typed: the
+    /// Type `number` for tool `tool` on machine `machine`, for this job only, or, for none, take back what was typed: the
     /// machine's tool table, or else the job, numbers it again.
-    pub fn type_tool_number(&mut self, output: &str, tool: &str, number: Option<u32>) {
-        let Some(machine) = self.output(output).map(|o| o.machine.clone()) else {
-            return;
-        };
-        if let Some(m) = self.job.machines.get_mut(&machine) {
+    pub fn type_tool_number(&mut self, machine: &str, tool: &str, number: Option<u32>) {
+        if let Some(m) = self.job.spec_mut(machine) {
             match number {
                 Some(n) => m.tool_numbers.insert(tool.to_string(), n),
                 None => m.tool_numbers.remove(tool),

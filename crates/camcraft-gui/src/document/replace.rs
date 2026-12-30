@@ -139,8 +139,8 @@ impl Document {
         job.keep_pin_holes();
         job.keep_tool_numbers();
         let mut machines: Vec<&str> = Vec::new();
-        for o in &job.outputs {
-            let machine = o.machine.as_str();
+        for o in &job.machines {
+            let machine = o.name.as_str();
             if !machines.contains(&machine) && writes(&job, machine, &name) {
                 machines.push(machine);
             }
@@ -280,9 +280,9 @@ fn replace(
     Some((name, out))
 }
 
-/// Whether an NC program of `job` for machine `machine` writes tool `tool`.
+/// Whether a program of `job` on machine `machine` cuts with tool `tool`.
 fn writes(job: &Job, machine: &str, tool: &str) -> bool {
-    let mut there = job.outputs.iter().filter(|o| o.machine == machine);
+    let mut there = job.machines.iter().filter(|o| o.name == machine);
     there.any(|o| job.tools_written_by(o).contains(&tool))
 }
 
@@ -306,9 +306,9 @@ fn pin_hole(job: &Job, op: &Operation) -> Option<f64> {
 /// writes the old tool now, and no other cutter would then share the number.
 fn take_numbers(job: &mut Job, before: &Job, old: &str, new: &str) {
     let numbered = !users_of(before, new).is_empty();
-    let machines: Vec<String> = job.machines.keys().cloned().collect();
+    let machines: Vec<String> = job.machine_names().cloned().collect();
     for name in machines {
-        let (Some(m), Some(spec)) = (job.machines.get(&name), job.tools.get(new)) else {
+        let (Some(m), Some(spec)) = (job.spec(&name), job.tools.get(new)) else {
             continue;
         };
         if let Some(loaded) = m.loaded_as(new, spec) {
@@ -318,7 +318,7 @@ fn take_numbers(job: &mut Job, before: &Job, old: &str, new: &str) {
             if typed
                 && !m.tool_numbers.contains_key(new)
                 && !job.one_cutter(old, new)
-                && let Some(m) = job.machines.get_mut(&name)
+                && let Some(m) = job.spec_mut(&name)
             {
                 m.tool_numbers.remove(old);
             }
@@ -341,7 +341,7 @@ fn take_numbers(job: &mut Job, before: &Job, old: &str, new: &str) {
                 && !job.one_cutter(other, new)
                 && !users_of(job, other).is_empty()
         });
-        if !shared && let Some(m) = job.machines.get_mut(&name) {
+        if !shared && let Some(m) = job.spec_mut(&name) {
             m.tool_numbers.remove(old);
             m.tool_numbers.insert(new.to_string(), number);
         }

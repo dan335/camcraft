@@ -26,15 +26,13 @@ name = "top"
 models = ["part"]
 stocks = ["block"]
 
+[machines.mill]
+rough_conventional = true
 [[output]]
 name = "mill"
 machine = "mill"
-
 [[output.setup]]
 name = "top"
-
-[machines.mill]
-rough_conventional = true
 "#;
 
 fn job() -> Job {
@@ -97,7 +95,7 @@ fn a_new_operation_in_steel_starts_as_steel_wants() {
 
     // On a machine that does not say, roughing climbs as in wood.
     let mut climbs = job.clone();
-    climbs.machines.get_mut("mill").unwrap().rough_conventional = false;
+    climbs.spec_mut("mill").unwrap().rough_conventional = false;
     let adaptive = fresh(&climbs, "adaptive");
     let wood = Operation::fresh(
         "o",

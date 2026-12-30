@@ -17,7 +17,7 @@ use crate::setup::pins::{LEAST_APART, PIN_CLEARANCE, PIN_WALL};
 /// From the top: faced, and the hole cut through. Turned over about X and
 /// located on 6 mm pins: faced again.
 const PINNED: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]

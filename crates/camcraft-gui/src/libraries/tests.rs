@@ -6,14 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use camcraft_job::{Job, Machine, Motion, ToolSpec};
-use camcraft_session::Posted;
 use camcraft_session::library::Library;
 use camcraft_session::library::follow::{Place, Standing};
 use camcraft_session::library::machines::MachineLibrary;
 use camcraft_toolpath::control::Control;
 
 use super::*;
-use crate::document::{Document, OpStatus, OutputState};
+use crate::document::{Document, OpStatus, ProgramState};
 
 /// A folder of the test's own, emptied.
 fn scratch(name: &str) -> PathBuf {
@@ -206,31 +205,12 @@ fn linking_alone_changes_nothing() {
     generate(&mut doc, &examples);
     assert!(doc.op_statuses("top").iter().all(done));
     // Posted as it is.
-    let posted: Vec<Posted> = {
-        let o = doc.output("masso").unwrap();
-        o.setups
-            .iter()
-            .map(|s| Posted {
-                output: o.name.clone(),
-                setup: s.name.clone(),
-                fingerprint: camcraft_session::posting::fingerprint::fingerprint(
-                    &doc.job,
-                    o,
-                    s,
-                    &doc.dir(),
-                )
-                .unwrap(),
-                operations: camcraft_session::posting::fingerprint::operation_fingerprints(
-                    &doc.job, s,
-                )
-                .unwrap(),
-                files: Vec::new(),
-            })
-            .collect()
-    };
-    doc.record_posted(&posted);
+    for (machine, setup) in doc.programs() {
+        let posted = crate::test_jobs::would_record(&doc, (&machine, &setup));
+        crate::test_jobs::record(&mut doc, &posted);
+    }
     doc.refresh_standings();
-    assert_eq!(doc.output_state("masso"), OutputState::Current);
+    assert_eq!(doc.program_state(&doc.programs()[0]), ProgramState::Current);
 
     link_opened(&mut doc, &mut tools, &mut machines);
     doc.follow_libraries(&libraries(&tools, &machines));
@@ -243,8 +223,8 @@ fn linking_alone_changes_nothing() {
     );
     doc.refresh_standings();
     assert_eq!(
-        doc.output_state("masso"),
-        OutputState::Current,
+        doc.program_state(&doc.programs()[0]),
+        ProgramState::Current,
         "still green"
     );
     assert!(
@@ -313,9 +293,8 @@ fn a_tool_renamed_or_moved_is_still_followed() {
 }
 
 /// Machines follow as tools do: one of the person's, changed in the library,
-/// is changed in the job; a job's machine of no library machine is added to
-/// the library, and follows it; one made before ids is linked to the System
-/// machine of its name.
+/// is changed in the job, and renamed there, is renamed in the job, its
+/// programs with it; one of no library machine is the job's own.
 #[test]
 fn machines_follow_their_library() {
     let motion = Motion {
@@ -327,11 +306,9 @@ fn machines_follow_their_library() {
     let (mut doc, _) = quick_example();
     let mut tools = library_of(&doc.job, &dir);
     let mut machines = machines_in(&dir, &[("router", Machine::default())]);
-    let system = machines.system()[0].0.to_string();
-    doc.job.machines.insert("router".into(), Machine::default());
-    doc.job.machines.insert(system.clone(), Machine::default());
-    doc.job.machines.insert(
-        "shop".into(),
+    doc.job.put_machine("router", Machine::default());
+    doc.job.put_machine(
+        "shop",
         Machine {
             description: "the job's own".into(),
             ..Machine::default()
@@ -340,31 +317,37 @@ fn machines_follow_their_library() {
     link_opened(&mut doc, &mut tools, &mut machines);
     let libs = libraries(&tools, &machines);
     doc.follow_libraries(&libs);
-    assert!(doc.job.machines["router"].id.is_some());
-    let followed = &doc.job.machines[&system];
+    assert!(doc.job.spec("router").unwrap().id.is_some());
     assert_eq!(
-        *followed,
-        Machine {
-            given_numbers: followed.given_numbers.clone(),
-            ..machines.system()[0].1.clone()
-        },
-        "the System one's, but for the numbers the job gave its tools"
-    );
-    assert_eq!(
-        libs.machine_standing(&doc.job.machines["shop"]),
+        libs.machine_standing(doc.job.spec("shop").unwrap()),
         Standing::NotLinked
     );
 
     machines.edit_for_test(|lib| lib.get_mut("router").unwrap().motion = Some(motion));
     doc.follow_libraries(&libraries(&tools, &machines));
-    assert_eq!(doc.job.machines["router"].motion, Some(motion));
+    assert_eq!(doc.job.spec("router").unwrap().motion, Some(motion));
 
-    // Chosen from the library for an NC program: the job's copy of it.
+    // Renamed there, its programs and the row selected with it.
+    doc.cut_setup("router", "top", true);
+    doc.select(crate::document::Selection::Machine("router".into()));
+    machines.edit_for_test(|lib| {
+        let router = lib.remove("router").unwrap();
+        lib.insert("shop router".into(), router);
+    });
+    doc.follow_libraries(&libraries(&tools, &machines));
+    assert!(doc.machine("router").is_none());
+    assert!(doc.machine("shop router").unwrap().cuts("top"));
+    assert_eq!(
+        doc.selection,
+        crate::document::Selection::Machine("shop router".into())
+    );
+
+    // Chosen from the library: the job's copy of it.
     let other = scratch("machines-choose");
     let mut fresh = Document::opened(2, None, Job::default());
     let mut machines = machines_in(&other, &[("router", Machine::default())]);
-    let name = adopt_machine(&mut fresh, &mut machines, &Which::Mine("router".into())).unwrap();
-    let id = fresh.job.machines[&name].id.clone().unwrap();
+    let name = use_machine(&mut fresh, &mut machines, "router", None).unwrap();
+    let id = fresh.job.spec(&name).unwrap().id.clone().unwrap();
     assert_eq!(
         MachineLibrary::load(&other.join("machines.toml"))
             .unwrap()
@@ -396,15 +379,14 @@ fn a_loaded_tool_is_found_by_its_id() {
 
     // The job cut on that machine has its table, the tool called what the
     // library calls it now.
-    let which = Which::Mine("my router".into());
-    let name = adopt_machine(&mut doc, &mut machines, &which).unwrap();
+    let name = use_machine(&mut doc, &mut machines, "my router", Some("router")).unwrap();
     tools.edit_for_test(|lib| {
         let tools = &mut lib.at_mut(&router).unwrap().tools;
         let tool = tools.remove("rough-6-flat").unwrap();
         tools.insert("upcut".into(), tool);
     });
     doc.follow_libraries(&libraries(&tools, &machines));
-    assert_eq!(doc.job.machines[&name].tool_table[&3].name, "upcut");
+    assert_eq!(doc.job.spec(&name).unwrap().tool_table[&3].name, "upcut");
     let shown = machines_with_tools(&tools, &machines);
     assert_eq!(shown[0].1.tool_table[&3].name, "upcut");
 
@@ -414,7 +396,7 @@ fn a_loaded_tool_is_found_by_its_id() {
     });
     doc.follow_libraries(&libraries(&tools, &machines));
     assert_eq!(table(&machines)[&3].id, id, "it stays");
-    assert!(doc.job.machines[&name].tool_table.contains_key(&3));
+    assert!(doc.job.spec(&name).unwrap().tool_table.contains_key(&3));
 }
 
 /// Nothing done in a job writes the machine library: each control of a job
@@ -432,8 +414,7 @@ fn no_control_of_a_job_writes_the_machine_library() {
     let at = ((router.as_slice(), "rough-6-flat"), rough);
     load_tool(&mut machines, &mut tools, ("my router", Some(3)), at);
     // An id for the job to follow the machine by is the one thing given it.
-    let which = Which::Mine("my router".into());
-    let name = adopt_machine(&mut doc, &mut machines, &which).unwrap();
+    let name = use_machine(&mut doc, &mut machines, "my router", Some("router")).unwrap();
     let file = dir.join("machines.toml");
     let was = std::fs::read_to_string(&file).unwrap();
     assert!(was.contains("tool_table.3"), "{was}");
@@ -442,23 +423,21 @@ fn no_control_of_a_job_writes_the_machine_library() {
     let mut check = |what: &str, doc: &mut Document, tools: &ToolManager| {
         doc.checkpoint();
         // The job's copy too, before following the library puts it right.
-        let copy = &doc.job.machines[&name];
+        let copy = &doc.job.spec(&name).unwrap();
         assert_eq!(copy.tool_table, held["my router"].tool_table, "{what}");
         doc.follow_libraries(&libraries(tools, &machines));
         machines.settle();
         machines.save_library();
         assert_eq!(*machines.followed().unwrap(), held, "{what}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), was, "{what}");
-        let copy = &doc.job.machines[&name];
+        let copy = &doc.job.spec(&name).unwrap();
         assert_eq!(copy.tool_table, held["my router"].tool_table, "{what}");
     };
-    // Its NC program's machine chosen.
-    doc.set_output_machine("masso", &name);
     check("the machine chosen", &mut doc, &tools);
     // A number typed in its Tools list, and taken back.
-    doc.type_tool_number("masso", "finish-6-ball", Some(3));
+    doc.type_tool_number(&name, "finish-6-ball", Some(3));
     check("a number typed", &mut doc, &tools);
-    doc.type_tool_number("masso", "finish-6-ball", None);
+    doc.type_tool_number(&name, "finish-6-ball", None);
     check("a number taken back", &mut doc, &tools);
     // An operation's Select tool.
     let picked = adopt_tool(&mut doc, &mut tools, (&router, "rough-6-flat"), rough);

@@ -43,12 +43,12 @@ fn both() -> Vec<At> {
 }
 
 fn machine(doc: &mut Document) -> &mut Machine {
-    let name = doc.job.outputs[0].machine.clone();
-    doc.job.machines.get_mut(&name).unwrap()
+    let name = doc.job.machines[0].name.clone();
+    doc.job.spec_mut(&name).unwrap()
 }
 
 fn number(doc: &Document, tool: &str) -> (u32, NumberFrom) {
-    let machine = doc.job.outputs[0].machine.clone();
+    let machine = doc.job.machines[0].name.clone();
     let n = doc.job.tool_number_on(Some(&machine), tool).unwrap();
     (n.number, n.from)
 }
@@ -66,10 +66,8 @@ fn sound(doc: &Document) {
 #[test]
 fn a_tool_is_replaced_everywhere_in_one_edit() {
     let mut doc = example();
-    doc.job
-        .machines
-        .insert("second".into(), Machine::posting("masso"));
-    doc.type_tool_number("masso", OLD, Some(4));
+    doc.job.put_machine("second", Machine::posting("masso"));
+    doc.type_tool_number("router", OLD, Some(4));
     doc.checkpoint();
     let was = doc.job.clone();
     let steps = doc.undo_name();
@@ -110,7 +108,7 @@ fn a_tool_is_replaced_everywhere_in_one_edit() {
 #[test]
 fn a_tool_replaced_in_part_keeps_its_number() {
     let mut doc = example();
-    doc.type_tool_number("masso", OLD, Some(4));
+    doc.type_tool_number("router", OLD, Some(4));
     let new = library("flat-8", flat("a", 8.0, vec![]));
     let shown = doc.replacing(OLD, &new, &both()[..1]).unwrap().numbers;
     doc.replace_tool(OLD, &new, &both()[..1]).unwrap();
@@ -132,7 +130,7 @@ fn a_loaded_tool_keeps_the_machines_number() {
         let had = number(&doc, OLD).0;
         let at = if typed { 3 } else { had };
         if typed {
-            doc.type_tool_number("masso", OLD, Some(at));
+            doc.type_tool_number("router", OLD, Some(at));
         }
         let new = library("flat-8", spec.clone());
         let held = TableTool::of("flat-8", &spec);

@@ -1,12 +1,13 @@
-//! The machine library's tests: what its edits do to it, that the System
-//! machines stay as they are, and that the library saves itself.
+//! The machine library's tests: what its edits do to it, what making a machine
+//! asks for, and that the library saves itself.
 
 use std::path::PathBuf;
 
 use camcraft_job::{HolderSegment, Machine, TableTool, ToolSpec};
 
+use super::new::NewMachine;
 use super::tool_table::{loaded_on, renumber};
-use super::{MachineManager, Which};
+use super::{MachineManager, MadeFor};
 use camcraft_ui::widgets::Level;
 
 /// A path no other test writes to, its file not there yet.
@@ -17,40 +18,84 @@ fn fresh(name: &str) -> PathBuf {
     path
 }
 
-fn mine(name: &str) -> Which {
-    Which::Mine(name.into())
+/// Make a machine called `name` in `m`, posting for Masso, as the dialog does.
+fn make(m: &mut MachineManager, name: &str) {
+    m.make(NewMachine {
+        name: name.into(),
+        post: Some("masso".into()),
+        ..NewMachine::default()
+    });
 }
 
-/// A new library has no machines of the person's, the System ones beside it,
-/// and nothing to save.
+/// A new library has no machines, and nothing to save.
 #[test]
-fn a_new_library_has_only_the_system_machines() {
+fn a_new_library_is_empty() {
     let path = fresh("new");
     let mut m = MachineManager::with_library(path.clone());
     assert!(m.library.edited.is_empty());
-    assert_eq!(m.system.len(), camcraft_session::builtin_machines().len());
     m.save_library();
     assert!(!path.exists(), "nothing edited, nothing written");
 }
 
+/// A machine is made only once it has a name of its own and a post processor,
+/// neither taken for granted; it is then saved, selected, and left for the job
+/// it was made for.
+#[test]
+fn a_machine_is_made_of_a_name_and_a_post_processor() {
+    let path = fresh("made");
+    let mut m = MachineManager::with_library(path.clone());
+    let made_for = MadeFor {
+        doc: 7,
+        instead: None,
+    };
+    m.ask_for_new(Some(made_for.clone()));
+    let mut new = m.making.take().unwrap();
+    assert_eq!((new.name.as_str(), &new.post), ("", &None));
+    assert_eq!(
+        m.not_made_yet(&new).as_deref(),
+        Some("Give the machine a name.")
+    );
+    new.name = " shop router ".into();
+    assert_eq!(
+        m.not_made_yet(&new).as_deref(),
+        Some("Choose a post processor.")
+    );
+    m.make(new.clone());
+    assert!(m.library.edited.is_empty() && m.made.is_none());
+
+    new.post = Some("grbl".into());
+    assert_eq!(m.not_made_yet(&new), None);
+    m.make(new.clone());
+    let machine = &m.library.edited["shop router"];
+    assert!(machine.post == "grbl" && machine.id.is_some());
+    assert_eq!(m.selected.as_deref(), Some("shop router"));
+    assert_eq!(m.made, Some(("shop router".into(), made_for)));
+    assert!(!m.dirty() && path.exists(), "saved");
+    assert!(
+        m.not_made_yet(&new).is_some_and(|w| w.contains("already")),
+        "its name is taken"
+    );
+    m.undo();
+    assert!(m.library.edited.is_empty(), "one step to undo");
+}
+
 /// A machine edited is written as soon as it is kept, with nothing to press,
-/// and read back as it was; the System machines are never written.
+/// and read back as it was.
 #[test]
 fn the_library_saves_itself() {
     let path = fresh("save");
     let mut m = MachineManager::with_library(path.clone());
-    m.new_machine();
-    assert_eq!(m.selected, Some(mine("machine")));
+    make(&mut m, "machine");
     m.library.edit().get_mut("machine").unwrap().spindle = "ER11".into();
     m.save_library();
     assert!(!m.dirty());
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        !text.contains("ISO30"),
-        "no System machine is saved: {text}"
-    );
     let again = MachineManager::with_library(path);
     assert_eq!(again.library.edited["machine"].spindle, "ER11");
+}
+
+/// The mill whose spindle's figures camcraft has, for these tests.
+fn mill() -> Machine {
+    camcraft_session::spindle_presets().remove(0).1
 }
 
 /// A machine's spindle figures are saved with it and read back as they were,
@@ -60,7 +105,7 @@ fn the_library_saves_itself() {
 fn the_spindle_is_saved_with_the_machine() {
     let path = fresh("spindle");
     let mut m = MachineManager::with_library(path.clone());
-    let mill = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    let mill = mill();
     let mine = Machine { id: None, ..mill };
     m.library.edit().insert("mill".into(), mine.clone());
     m.save_library();
@@ -90,7 +135,7 @@ fn the_spindle_is_saved_with_the_machine() {
 /// where that is its fastest; nothing where it says no power.
 #[test]
 fn the_spindle_tab_says_its_torque() {
-    let mill = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    let mill = mill();
     assert_eq!(
         super::editor::torque_said(&mill).as_deref(),
         Some(
@@ -140,7 +185,9 @@ fn an_unreadable_library_is_not_written_over() {
     std::fs::write(&path, "this is not toml [").unwrap();
     let mut m = MachineManager::with_library(path.clone());
     assert!(m.library_error.is_some());
-    m.new_machine();
+    make(&mut m, "router");
+    assert!(m.library.edited.is_empty(), "nothing can be made in it");
+    m.library.edit().insert("router".into(), Machine::default());
     m.save_library();
     assert!(m.dirty());
     assert_eq!(
@@ -149,29 +196,19 @@ fn an_unreadable_library_is_not_written_over() {
     );
 }
 
-/// A System machine cannot be deleted, renamed or changed; copied out, it is
-/// the person's to change, under its own name, and selected, another machine
-/// with an id of its own.
+/// A copy of a machine is another machine, with an id of its own, and selected.
 #[test]
-fn a_system_machine_is_copied_out_not_changed() {
-    let mut m = MachineManager::with_library(fresh("system"));
-    let (name, machine) = m.system[0].clone();
-    let which = Which::System(name.to_string());
-    m.delete(&which);
-    assert!(
-        m.message.as_ref().is_some_and(|s| s.level == Level::Err),
-        "{:?}",
-        m.message
+fn a_copy_is_another_machine() {
+    let mut m = MachineManager::with_library(fresh("copy"));
+    make(&mut m, "router");
+    m.duplicate("router");
+    assert_eq!(m.selected.as_deref(), Some("router-copy"));
+    let (was, copy) = (
+        &m.library.edited["router"],
+        &m.library.edited["router-copy"],
     );
-    m.duplicate(&which);
-    assert_eq!(m.selected, Some(mine(name)));
-    let copy = &m.library.edited[name];
-    assert!(copy.same_but_id(&machine));
-    assert!(copy.id.is_some() && copy.id != machine.id, "{:?}", copy.id);
-    m.duplicate(&which);
-    let again = &m.library.edited[&format!("{name}-2")];
-    assert!(again.id.is_some() && again.id != m.library.edited[name].id);
-    assert_eq!(m.system[0].1, machine, "the System machine is as it was");
+    assert!(copy.same_but_id(was));
+    assert!(copy.id.is_some() && copy.id != was.id, "{:?}", copy.id);
 }
 
 /// A rename onto a taken name or none is refused, the machine keeping its
@@ -179,17 +216,17 @@ fn a_system_machine_is_copied_out_not_changed() {
 #[test]
 fn a_machine_is_renamed_only_to_a_free_name() {
     let mut m = MachineManager::with_library(fresh("rename"));
-    m.new_machine();
-    m.new_machine();
+    make(&mut m, "machine");
+    make(&mut m, "machine-2");
     assert_eq!(m.library.edited.len(), 2);
     assert!(m.rename("machine-2", "machine").is_err());
     assert!(m.library.edited.contains_key("machine-2"));
-    assert_eq!(m.selected, Some(mine("machine-2")));
+    assert_eq!(m.selected.as_deref(), Some("machine-2"));
     assert!(m.rename("machine-2", "   ").is_err());
     assert!(m.library.edited.contains_key("machine-2"));
     m.rename("machine-2", " my router ").unwrap();
     assert!(m.library.edited.contains_key("my router"));
-    assert_eq!(m.selected, Some(mine("my router")));
+    assert_eq!(m.selected.as_deref(), Some("my router"));
 }
 
 /// A machine deleted comes back on undo, and goes again on redo; the machine
@@ -197,17 +234,17 @@ fn a_machine_is_renamed_only_to_a_free_name() {
 #[test]
 fn a_deleted_machine_comes_back_on_undo() {
     let mut m = MachineManager::with_library(fresh("undo"));
-    m.new_machine();
+    make(&mut m, "machine");
     m.library.checkpoint();
-    m.duplicate(&mine("machine"));
+    m.duplicate("machine");
     m.library.checkpoint();
-    assert_eq!(m.selected, Some(mine("machine-copy")));
-    m.delete(&mine("machine-copy"));
+    assert_eq!(m.selected.as_deref(), Some("machine-copy"));
+    m.delete("machine-copy");
     m.library.checkpoint();
     assert_eq!(m.selected, None);
     m.undo();
     assert!(m.library.edited.contains_key("machine-copy"));
-    m.select(Some(mine("machine-copy")));
+    m.select(Some("machine-copy".into()));
     m.redo();
     assert!(!m.library.edited.contains_key("machine-copy"));
     assert_eq!(m.selected, None, "let go with the machine");
@@ -231,7 +268,7 @@ fn cutter(id: &str, diameter: f64) -> ToolSpec {
 /// `rougher` as T3 and `finisher` as T5.
 fn loaded(name: &str) -> MachineManager {
     let mut m = MachineManager::with_library(fresh(name));
-    m.new_machine();
+    make(&mut m, "machine");
     m.rename("machine", "router").unwrap();
     m.library.checkpoint();
     for (n, name, id, d) in [(3, "rougher", "a", 6.0), (5, "finisher", "b", 3.0)] {

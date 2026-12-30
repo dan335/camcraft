@@ -33,7 +33,7 @@ pub fn scene_of(
     let setup: &Setup = &cut;
     let fixtures = Fixtures::of(fixtures);
     let timed = timing::motion_of(job, machine);
-    let machine = job.machine(machine);
+    let machine = machine.and_then(|m| job.spec(m));
     let stock = chips::Stock::of(job, setup, &result.places, &result.stocks);
     let material = stock.material;
     let mut scene = Scene {

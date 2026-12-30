@@ -1,5 +1,8 @@
 # 0055 — A library of machines
 
+> **Amended 2026-12-29** by [decision 0136](0136-machines-and-their-programs.md):
+> The built-in System machines are gone, and a machine is made of a name and a post processor.
+
 **Status:** decided, 2026-11-26 · **Milestone:** 0.14.0
 
 > **Amended by [decision 0075](0075-nc-programs.md).** A machine is chosen for

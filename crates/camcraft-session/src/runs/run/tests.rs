@@ -1177,9 +1177,9 @@ fn two_machines_timed() {
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rail-jig.camcraft");
     let mut job = read_job(&path).unwrap();
-    job.machines.insert("bare".into(), Machine::default());
-    job.machines.insert(
-        "nose".into(),
+    job.put_machine("bare", Machine::default());
+    job.put_machine(
+        "nose",
         Machine {
             spindle: "ER20".into(),
             nose: vec![HolderSegment::cylinder(40.0, 30.0)],
@@ -1189,11 +1189,11 @@ fn two_machines_timed() {
     let rough = job.tools.get_mut("rough-6-flat").unwrap();
     rough.flute_length = Some(8.0);
     rough.stickout = Some(10.0);
-    job.outputs[0].machine = "bare".into();
-    let mut other = job.outputs[0].clone();
+    job.machines[0].name = "bare".into();
+    let mut other = job.machines[0].clone();
     other.name = "other".into();
-    other.machine = "nose".into();
-    job.outputs.push(other);
+    other.name = "nose".into();
+    job.machines.push(other);
     let loaded = load_models(&job, &job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);
     let threads = Threads::all().unwrap();

@@ -17,10 +17,11 @@
 //!
 //! [decision 0091]: ../../../docs/decisions/0091-layouts.md
 //!
-//! And its **NC programs** ([`NcProgram`]): everything of a particular machine,
-//! its post, the machine itself, the work offset each setup is cut at there, and
-//! where the files go, each listing the setups and operations it writes. A setup
-//! can be cut on any machine; what it makes is of the setup and a machine.
+//! And its **machines** ([`JobMachine`]), each with its **programs**
+//! ([`Program`]): what the machine is, its post among it, and one program for each
+//! setup cut on it, with the work offset it is cut at there and where its files
+//! go. A setup can be cut on any machine; what it makes is of the setup and a
+//! machine.
 //!
 //! An operation has four parts, **Geometry, Heights, Passes, Linking**, a
 //! factoring that maps one-to-one onto the provisions this project was built
@@ -132,9 +133,9 @@ mod model;
 pub mod must;
 mod operation;
 pub mod orientation;
-mod output;
 mod passes;
 mod pick;
+mod program;
 pub mod quantity;
 mod resolve;
 pub mod say;
@@ -244,15 +245,15 @@ pub use model::{
 pub use operation::{
     METAL_STOCK_TO_LEAVE, MadeFor, Operation, chamfer_reach, engrave_flank, full_width,
 };
-pub use output::{
-    DEFAULT_WCS, Files, NcProgram, OutputSetup, PostedFile, PostedOperation, file_safe,
-    is_file_name,
-};
 pub use passes::{
     FeedOptimization, FeedOptimizationSizes, Finishing, FinishingSizes, HolderClearance,
     HolderMode, Passes, StockToLeave, total_tolerance,
 };
 pub use pick::{FeatureRef, PointRef, Snap};
+pub use program::{
+    DEFAULT_WCS, Files, JobMachine, PostedFile, PostedOperation, Program, ProgramOf, file_safe,
+    is_file_name,
+};
 pub use resolve::{
     BoreDown, Bound, Centre, ENGRAVE_DEPTH, FINISHING_FEED, FINISHING_PASSES, FINISHING_STEPOVER,
     Feeds, HeightsUsed, LEAD_SIZE, LinkingUsed, MachineSpeeds, Own, PASS_EXTENSION, PassesUsed,
@@ -279,7 +280,7 @@ pub use uses::{
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 7;
+pub const JOB_VERSION: u32 = 8;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///
@@ -343,9 +344,6 @@ pub struct Job {
     /// still cuts what was verified after the library changes.
     #[serde(default)]
     pub tools: BTreeMap<String, ToolSpec>,
-    /// The machines its NC programs cut on, by name: copies, as its tools are.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub machines: BTreeMap<String, Machine>,
     /// The shapes machined: design files, and boxes.
     #[serde(default, rename = "model")]
     pub models: Vec<ModelDef>,
@@ -355,9 +353,9 @@ pub struct Job {
     /// Setups, in the order they are machined.
     #[serde(default, rename = "setup")]
     pub setups: Vec<Setup>,
-    /// Its NC programs: what is written for each machine, and how.
-    #[serde(default, rename = "output", skip_serializing_if = "Vec::is_empty")]
-    pub outputs: Vec<NcProgram>,
+    /// The machines it is cut on, each with its programs.
+    #[serde(default, rename = "machine", skip_serializing_if = "Vec::is_empty")]
+    pub machines: Vec<JobMachine>,
 }
 
 impl Default for Job {
@@ -370,11 +368,10 @@ impl Default for Job {
             unit: LengthUnit::Mm,
             variables: BTreeMap::new(),
             tools: BTreeMap::new(),
-            machines: BTreeMap::new(),
             models: Vec::new(),
             layouts: Vec::new(),
             setups: Vec::new(),
-            outputs: Vec::new(),
+            machines: Vec::new(),
         }
     }
 }
@@ -595,18 +592,71 @@ impl Job {
         op.tool.as_deref().and_then(|t| self.tools.get(t))
     }
 
-    /// The machine called `name`, where a name is given and the job has it.
-    pub fn machine(&self, name: Option<&str>) -> Option<&Machine> {
-        name.and_then(|m| self.machines.get(m))
+    /// The machine called `name`.
+    pub fn machine(&self, name: &str) -> Option<&JobMachine> {
+        self.machines.iter().find(|m| m.name == name)
     }
 
-    /// The tools NC program `output` writes programs with, by name, each
-    /// once, in the order they are first cut: those of the operations it
-    /// takes of each setup it writes, that the job has.
-    pub fn tools_written_by<'a>(&'a self, output: &NcProgram) -> Vec<&'a str> {
+    /// The machine called `name`, to change.
+    pub fn machine_mut(&mut self, name: &str) -> Option<&mut JobMachine> {
+        self.machines.iter_mut().find(|m| m.name == name)
+    }
+
+    /// What the machine called `name` is.
+    pub fn spec(&self, name: &str) -> Option<&Machine> {
+        self.machine(name).map(|m| &m.spec)
+    }
+
+    /// What the machine called `name` is, to change.
+    pub fn spec_mut(&mut self, name: &str) -> Option<&mut Machine> {
+        self.machine_mut(name).map(|m| &mut m.spec)
+    }
+
+    /// What each of its machines is.
+    pub fn specs(&self) -> impl Iterator<Item = &Machine> {
+        self.machines.iter().map(|m| &m.spec)
+    }
+
+    /// What each of its machines is, to change.
+    pub fn specs_mut(&mut self) -> impl Iterator<Item = &mut Machine> {
+        self.machines.iter_mut().map(|m| &mut m.spec)
+    }
+
+    /// The names of its machines.
+    pub fn machine_names(&self) -> impl Iterator<Item = &String> {
+        self.machines.iter().map(|m| &m.name)
+    }
+
+    /// `name`, for a machine of the job other than `except`, or `name (2)` and
+    /// on where another is called that: no two share one.
+    pub fn free_machine_name(&self, name: &str, except: Option<&str>) -> String {
+        let is_free = |n: &String| {
+            !self
+                .machine_names()
+                .any(|taken| taken == n && Some(taken.as_str()) != except)
+        };
+        std::iter::once(name.to_string())
+            .chain((2..).map(|k| format!("{name} ({k})")))
+            .find(is_free)
+            .unwrap_or_else(|| name.to_string())
+    }
+
+    /// Have the machine called `name` be `spec`: the one there is, its
+    /// programs kept, or one more, with none.
+    pub fn put_machine(&mut self, name: &str, spec: Machine) {
+        match self.spec_mut(name) {
+            Some(it) => *it = spec,
+            None => self.machines.push(JobMachine::new(name, spec)),
+        }
+    }
+
+    /// The tools machine `machine`'s programs are written with, by name, each
+    /// once, in the order they are first cut: those of the operations each
+    /// takes of its setup, that the job has.
+    pub fn tools_written_by<'a>(&'a self, machine: &JobMachine) -> Vec<&'a str> {
         let mut out: Vec<&str> = Vec::new();
-        for entry in &output.setups {
-            let Some(setup) = self.setups.iter().find(|s| s.name == entry.name) else {
+        for entry in &machine.programs {
+            let Some(setup) = self.setups.iter().find(|s| s.name == entry.setup) else {
                 continue;
             };
             for i in entry.taken(setup) {
@@ -628,43 +678,34 @@ impl Job {
         self.tools.get_key_value(name).map(|(k, _)| k.as_str())
     }
 
-    /// The post processor NC program `output` is written with: its
-    /// machine's. An error where the job has no such machine.
-    pub fn post_of(&self, output: &NcProgram) -> Result<&str, JobError> {
-        self.machines
-            .get(&output.machine)
-            .map(|m| m.post.as_str())
-            .ok_or_else(|| JobError::UnknownMachine {
-                owner: format!("NC program '{}'", output.name),
-                machine: output.machine.clone(),
-            })
+    /// Every program of the job, machine by machine.
+    pub fn programs(&self) -> impl Iterator<Item = ProgramOf<'_>> {
+        self.machines.iter().flat_map(JobMachine::each)
     }
 
-    /// The NC program called `name`.
-    pub fn output(&self, name: &str) -> Option<&NcProgram> {
-        self.outputs.iter().find(|o| o.name == name)
+    /// The program of setup `setup` on the machine called `machine`.
+    pub fn program(&self, machine: &str, setup: &str) -> Option<ProgramOf<'_>> {
+        let machine = self.machine(machine)?;
+        let program = machine.program(setup)?;
+        Some(ProgramOf { machine, program })
     }
 
-    /// The NC programs that write setup `name`, in the job's order.
-    pub fn outputs_of<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a NcProgram> {
-        self.outputs.iter().filter(move |o| o.includes(name))
+    /// The machines that cut setup `setup`, in the job's order.
+    pub fn machines_cutting<'a>(&'a self, setup: &'a str) -> impl Iterator<Item = &'a JobMachine> {
+        self.machines.iter().filter(move |m| m.cuts(setup))
     }
 
-    /// Each machine setup `index` is generated for: one for each machine among
-    /// the NC programs that write it, by name, each once, in the order of the
-    /// first to name it. A setup no NC program writes is generated once, for
-    /// no machine (`None`).
+    /// Each machine setup `index` is generated for: each that cuts
+    /// it, by name, in the job's order. A setup no machine cuts is generated
+    /// once, for none (`None`).
     pub fn machines_of(&self, index: usize) -> Vec<Option<&str>> {
         let Some(setup) = self.setups.get(index) else {
             return Vec::new();
         };
-        let mut out: Vec<Option<&str>> = Vec::new();
-        for o in self.outputs_of(&setup.name) {
-            let m = Some(o.machine.as_str());
-            if !out.contains(&m) {
-                out.push(m);
-            }
-        }
+        let mut out: Vec<Option<&str>> = self
+            .machines_cutting(&setup.name)
+            .map(|m| Some(m.name.as_str()))
+            .collect();
         if out.is_empty() {
             out.push(None);
         }
@@ -672,20 +713,20 @@ impl Job {
     }
 
     /// The machine setup `index` is shown as generated for where only one is:
-    /// that of the first NC program that writes it, if one does.
+    /// the first that cuts it, if one does.
     pub fn first_machine(&self, index: usize) -> Option<&str> {
         let setup = self.setups.get(index)?;
-        Some(self.outputs_of(&setup.name).next()?.machine.as_str())
+        Some(self.machines_cutting(&setup.name).next()?.name.as_str())
     }
 
     /// Everything that names setup `from` names setup `to` instead, for when
-    /// a setup is renamed: each NC program's entry for it, each setup
+    /// a setup is renamed: each program of it, each setup
     /// that starts from it, and the operation boring the pin holes it is
     /// located on.
     pub fn rename_setup_refs(&mut self, from: &str, to: &str) {
-        for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
-            if s.name == from {
-                s.name = to.to_string();
+        for s in self.machines.iter_mut().flat_map(|o| &mut o.programs) {
+            if s.setup == from {
+                s.setup = to.to_string();
             }
         }
         for s in &mut self.setups {
@@ -701,15 +742,15 @@ impl Job {
     }
 
     /// Remove setup `name`, and take it out of everything that names it: every
-    /// NC program, and every setup that starts from it, which starts from
+    /// machine, and every setup that starts from it, which starts from
     /// fresh blocks instead, located by its edges, and the pin holes bored for
     /// it. The setups that started from it, or `None` where
     /// the job has no such setup.
     pub fn remove_setup(&mut self, name: &str) -> Option<Vec<String>> {
         let i = self.setups.iter().position(|s| s.name == name)?;
         self.setups.remove(i);
-        for o in &mut self.outputs {
-            o.setups.retain(|s| s.name != name);
+        for o in &mut self.machines {
+            o.programs.retain(|s| s.setup != name);
         }
         let started = self
             .setups
@@ -728,10 +769,10 @@ impl Job {
     }
 
     /// Everything that names operation `from` of setup `setup` names `to`
-    /// instead, for when it is renamed: the NC programs that list it.
+    /// instead, for when it is renamed: the programs that list it.
     pub fn rename_operation_refs(&mut self, setup: &str, from: &str, to: &str) {
-        for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
-            if s.name == setup
+        for s in self.machines.iter_mut().flat_map(|o| &mut o.programs) {
+            if s.setup == setup
                 && let Some(ops) = &mut s.operations
             {
                 for op in ops.iter_mut().filter(|o| *o == from) {
@@ -741,11 +782,11 @@ impl Job {
         }
     }
 
-    /// Take operation `name` of setup `setup` out of the NC programs that
+    /// Take operation `name` of setup `setup` out of the programs that
     /// list it, for when it is removed.
     pub fn remove_operation_refs(&mut self, setup: &str, name: &str) {
-        for s in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
-            if s.name == setup
+        for s in self.machines.iter_mut().flat_map(|o| &mut o.programs) {
+            if s.setup == setup
                 && let Some(ops) = &mut s.operations
             {
                 ops.retain(|o| o != name);

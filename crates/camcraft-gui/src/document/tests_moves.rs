@@ -292,7 +292,7 @@ fn an_operation_is_moved_or_copied() {
     ];
     doc.duplicate_setup(&setup);
     let other = doc.job.setups[1].name.clone();
-    doc.job.outputs[0].setups[0].operations = Some(vec!["rough".into(), "finish".into()]);
+    doc.job.machines[0].programs[0].operations = Some(vec!["rough".into(), "finish".into()]);
     doc.checkpoint();
     let names = |doc: &Document, i: usize| -> Vec<String> {
         doc.job.setups[i]
@@ -316,7 +316,7 @@ fn an_operation_is_moved_or_copied() {
     assert_eq!(names(&doc, 0), ["finish"]);
     assert_eq!(names(&doc, 1), ["rough", "finish", "rough 2"]);
     assert_eq!(
-        doc.job.outputs[0].setups[0].operations,
+        doc.job.machines[0].programs[0].operations,
         Some(vec!["finish".into()])
     );
     assert_eq!(doc.selection, Selection::Operation(other.clone(), 2));

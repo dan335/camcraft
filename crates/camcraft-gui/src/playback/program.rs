@@ -61,13 +61,13 @@ struct File {
 impl Rows {
     /// `listing`'s programs in rows.
     pub fn of(listing: Listing) -> Self {
-        let said = match &listing.output {
-            Some(output) => format!(
-                "As NC program '{output}' posts it, for {}. Read only: it is posted again whenever the setup is generated.",
+        let said = match &listing.machine {
+            Some(machine) => format!(
+                "As it is posted for machine '{machine}', with {}. Read only: it is posted again whenever the setup is generated.",
                 listing.profile
             ),
             None => format!(
-                "No NC program writes this setup for this machine, so this is how the default post, {}, writes it. Read only.",
+                "No machine cuts this setup, so this is how the default post, {}, writes it. Read only.",
                 listing.profile
             ),
         };

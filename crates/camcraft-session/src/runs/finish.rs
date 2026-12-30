@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use camcraft_job::{
-    DEFAULT_POST, Height, HeightRef, Heights, Job, Layout, LayoutPart, Linking, Machine, ModelDef,
-    NcProgram, Operation, OutputSetup, Passes, Setup, StockDef, StockSpec, StockToLeave,
+    DEFAULT_POST, Height, HeightRef, Heights, Job, JobMachine, Layout, LayoutPart, Linking,
+    Machine, ModelDef, Operation, Passes, Program, Setup, StockDef, StockSpec, StockToLeave,
     StrategySpec, ToolKind, ToolSpec,
 };
 
@@ -51,7 +51,7 @@ pub struct FinishSpec {
 /// The block is the model's own bounding box. The tool arrives and leaves
 /// `clearance` above the model's top, and between cuts lifts only clear of the
 /// material. Retracts run at the cutting feed and plunges at a quarter of it.
-/// Its one setup is called `finish`, written by one NC program, `finish`, at
+/// Its one setup is called `finish`, cut by one machine at
 /// work offset `wcs`, on a machine named after its post that says nothing but
 /// that it posts with [`DEFAULT_POST`] and the tool's number.
 pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
@@ -134,20 +134,19 @@ pub fn single_operation(spec: &FinishSpec, model: ModelDef) -> Job {
         models: vec![model],
         layouts: vec![layout],
         setups: vec![setup],
-        outputs: vec![NcProgram {
-            setups: vec![OutputSetup {
+        machines: vec![JobMachine {
+            programs: vec![Program {
                 wcs: spec.wcs,
-                ..OutputSetup::new("finish")
+                ..Program::new("finish")
             }],
-            ..NcProgram::new("finish", DEFAULT_POST)
+            ..JobMachine::new(
+                DEFAULT_POST,
+                Machine {
+                    tool_numbers: BTreeMap::from([(TOOL.to_string(), spec.number)]),
+                    ..Machine::default()
+                },
+            )
         }],
-        machines: BTreeMap::from([(
-            DEFAULT_POST.to_string(),
-            Machine {
-                tool_numbers: BTreeMap::from([(TOOL.to_string(), spec.number)]),
-                ..Machine::default()
-            },
-        )]),
         ..Job::default()
     }
 }

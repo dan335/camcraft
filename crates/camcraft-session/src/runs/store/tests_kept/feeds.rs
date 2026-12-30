@@ -48,10 +48,10 @@ const CHANGES: [Change; 6] = [
             .insert("passes.feed".into(), "617 * 2".into());
     }),
     ("the machine's fastest feed", true, |job| {
-        job.machines.get_mut(FED_ON).unwrap().fastest_feed = Some(1900.0);
+        job.spec_mut(FED_ON).unwrap().fastest_feed = Some(1900.0);
     }),
     ("the machine's top speeds", true, |job| {
-        let motion = job.machines.get_mut(FED_ON).unwrap().motion.as_mut();
+        let motion = job.spec_mut(FED_ON).unwrap().motion.as_mut();
         motion.unwrap().top_speed = [2300.0, 1700.0, 900.0];
     }),
 ];

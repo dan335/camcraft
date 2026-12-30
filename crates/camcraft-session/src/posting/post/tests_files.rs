@@ -19,6 +19,11 @@ fn post(job: &mut Job, ran: &Ran, job_dir: &Path) -> Result<Written, SessionErro
     Ok(written)
 }
 
+/// Where `job`'s first program stands.
+fn stands(job: &Job, job_dir: &Path) -> Standing {
+    standing(job, job.programs().next().unwrap(), job_dir)
+}
+
 /// The names of the files in `dir`, sorted.
 fn files_in(dir: &Path) -> Vec<String> {
     let mut found: Vec<String> = std::fs::read_dir(dir)
@@ -34,9 +39,50 @@ fn files_in(dir: &Path) -> Vec<String> {
 /// are named as the first's and say something else.
 fn another(job: &Job) -> Job {
     let mut other = job.clone();
-    other.outputs[0].setups[0].wcs = 56;
-    other.outputs[0].setups[0].forget_posted();
+    other.machines[0].programs[0].wcs = 56;
+    other.machines[0].programs[0].forget_posted();
     other
+}
+
+/// A program posted by itself is refused where another program of the job is to
+/// write a file of the same name into the same folder: neither takes the
+/// other's place, whichever is posted first.
+#[test]
+fn a_program_does_not_take_anothers_file() {
+    let (job, job_dir, ran) = example();
+    let dir = scratch("one-file-two-programs");
+    let mut job = into(job, &dir);
+    let mut second = job.machines[0].clone();
+    second.name = "second".into();
+    // The same folder, said another way, as the job's own check cannot tell.
+    second.programs[0].folder = Some(dir.join(".").display().to_string());
+    job.machines.push(second);
+    let second_ran = Ran {
+        machine: Some("second".into()),
+        ..ran.clone()
+    };
+    let run_of = |_: usize, m: Option<&str>| {
+        Some(if m == Some("second") {
+            &second_ran
+        } else {
+            &ran
+        })
+    };
+    let plan = |job: &Job, i: usize| {
+        let of = job.programs().nth(i).unwrap();
+        plan_posting(job, &[of], &run_of, &job_dir, None, None)
+    };
+    for i in 0..2 {
+        assert!(
+            matches!(plan(&job, i), Err(SessionError::SameProgram { .. })),
+            "program {i}"
+        );
+    }
+    // Under another name, each is posted.
+    job.machines[1].programs[0].file = Some("top-second".into());
+    for i in 0..2 {
+        plan(&job, i).unwrap();
+    }
 }
 
 /// Two jobs in one folder whose setups share a name, one writing a file for
@@ -49,9 +95,9 @@ fn another_jobs_programs_are_not_removed() {
     let first = 1;
     let dir = scratch("two-jobs-removed");
     let mut bracket = into(job, &dir);
-    bracket.outputs[0].files = Files::PerTool;
+    bracket.machines[0].files = Files::PerTool;
     let mut bowl = another(&bracket);
-    bowl.outputs[0].files = Files::PerSetup;
+    bowl.machines[0].files = Files::PerSetup;
 
     post(&mut bracket, &ran, &job_dir).unwrap();
     let brackets = [
@@ -75,14 +121,8 @@ fn another_jobs_programs_are_not_removed() {
             "top.nc".to_string()
         ]
     );
-    assert_eq!(
-        standing(&bracket, &bracket.outputs[0], &job_dir),
-        Standing::Current
-    );
-    assert_eq!(
-        standing(&bowl, &bowl.outputs[0], &job_dir),
-        Standing::Current
-    );
+    assert_eq!(stands(&bracket, &job_dir), Standing::Current);
+    assert_eq!(stands(&bowl, &job_dir), Standing::Current);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -96,7 +136,7 @@ fn another_jobs_program_is_not_written_over_unasked() {
     let (job, job_dir, ran) = example();
     let dir = scratch("two-jobs-over");
     let mut bracket = into(job, &dir);
-    bracket.outputs[0].files = Files::PerSetup;
+    bracket.machines[0].files = Files::PerSetup;
     let mut bowl = another(&bracket);
 
     post(&mut bracket, &ran, &job_dir).unwrap();
@@ -109,7 +149,8 @@ fn another_jobs_program_is_not_written_over_unasked() {
         p.in_the_way,
         [InTheWay {
             path: file.clone(),
-            output: "masso".into(),
+            machine: "router".into(),
+            setup: "top".into(),
             what: NotOurs::AnotherProgram,
         }]
     );
@@ -125,21 +166,15 @@ fn another_jobs_program_is_not_written_over_unasked() {
         brackets,
         "untouched"
     );
-    assert_eq!(
-        standing(&bracket, &bracket.outputs[0], &job_dir),
-        Standing::Current
-    );
+    assert_eq!(stands(&bracket, &job_dir), Standing::Current);
 
     // Told to replace it.
     assert_eq!(write_posting(&p, true).unwrap().programs, 1);
     p.record(&mut bowl);
     assert_ne!(std::fs::read_to_string(&file).unwrap(), brackets);
+    assert_eq!(stands(&bowl, &job_dir), Standing::Current);
     assert_eq!(
-        standing(&bowl, &bowl.outputs[0], &job_dir),
-        Standing::Current
-    );
-    assert_eq!(
-        standing(&bracket, &bracket.outputs[0], &job_dir),
+        stands(&bracket, &job_dir),
         Standing::NotAsPosted(vec![(file.clone(), FileNow::Changed)])
     );
 
@@ -161,30 +196,24 @@ fn a_job_whose_file_is_not_what_it_wrote_is_not_current() {
     let (job, job_dir, ran) = example();
     let dir = scratch("not-saved");
     let mut saved = into(job, &dir);
-    saved.outputs[0].files = Files::PerSetup;
+    saved.machines[0].files = Files::PerSetup;
     post(&mut saved, &ran, &job_dir).unwrap();
-    assert_eq!(
-        standing(&saved, &saved.outputs[0], &job_dir),
-        Standing::Current
-    );
+    assert_eq!(stands(&saved, &job_dir), Standing::Current);
 
     // Changed, posted again and recorded, in memory only.
     let mut unsaved = saved.clone();
-    unsaved.outputs[0].setups[0].wcs = 57;
+    unsaved.machines[0].programs[0].wcs = 57;
     post(&mut unsaved, &ran, &job_dir).unwrap();
-    assert_eq!(
-        standing(&unsaved, &unsaved.outputs[0], &job_dir),
-        Standing::Current
-    );
+    assert_eq!(stands(&unsaved, &job_dir), Standing::Current);
 
     let file = dir.join("top.nc");
     assert_eq!(
-        standing(&saved, &saved.outputs[0], &job_dir),
+        stands(&saved, &job_dir),
         Standing::NotAsPosted(vec![(file.clone(), FileNow::Changed)])
     );
     std::fs::remove_file(&file).unwrap();
     assert_eq!(
-        standing(&saved, &saved.outputs[0], &job_dir),
+        stands(&saved, &job_dir),
         Standing::NotAsPosted(vec![(file, FileNow::Missing)])
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -201,7 +230,7 @@ fn only_files_recorded_and_still_as_written_are_removed() {
     let t = |n: u32| format!("top-02-T{n}.nc");
     let dir = scratch("recorded-removed");
     let mut job = into(job, &dir);
-    job.outputs[0].files = Files::PerTool;
+    job.machines[0].files = Files::PerTool;
     post(&mut job, &ran, &job_dir).unwrap();
 
     // Another job's program, named as this setup's are, and this job's
@@ -227,7 +256,11 @@ fn only_files_recorded_and_still_as_written_are_removed() {
     let written = post(&mut job, &ran, &job_dir).unwrap();
     assert_eq!(
         written.removed,
-        [("masso".to_string(), dir.join(t(first + 2)))]
+        [Removed {
+            machine: "router".into(),
+            setup: "top".into(),
+            path: dir.join(t(first + 2)),
+        }]
     );
     assert!(written.warnings.is_empty(), "{:?}", written.warnings);
     assert_eq!(
@@ -239,7 +272,7 @@ fn only_files_recorded_and_still_as_written_are_removed() {
             anothers.to_string()
         ]
     );
-    let recorded: Vec<&str> = job.outputs[0].setups[0]
+    let recorded: Vec<&str> = job.machines[0].programs[0]
         .posted_files
         .as_deref()
         .unwrap()
@@ -260,31 +293,28 @@ fn a_job_posted_before_files_were_recorded_is_asked_nothing() {
     let dir = scratch("before-records");
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = into(job, &dir);
-    job.outputs[0].files = Files::PerSetup;
-    job.outputs[0].setups[0].posted = Some("as 0.24.0 recorded it".into());
+    job.machines[0].files = Files::PerSetup;
+    job.machines[0].programs[0].posted = Some("as 0.24.0 recorded it".into());
     let file = dir.join("top.nc");
     std::fs::write(&file, "(top)\n(camcraft 0.24.0+307e750)\nG21\n").unwrap();
 
     // Nothing is known of its file: it stands by the job alone.
-    assert_eq!(
-        standing(&job, &job.outputs[0], &job_dir),
-        Standing::OutOfDate(vec!["top".into()])
-    );
+    assert_eq!(stands(&job, &job_dir), Standing::OutOfDate);
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert!(!p.needs_confirming(), "{:?}", p.in_the_way);
     write_posting(&p, false).unwrap();
     p.record(&mut job);
-    let recorded = job.outputs[0].setups[0].posted_files.clone().unwrap();
+    let recorded = job.machines[0].programs[0].posted_files.clone().unwrap();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].name, "top.nc");
     assert_eq!(
         recorded[0].content,
         crate::posting::fingerprint::file_content(&file).unwrap()
     );
-    assert_eq!(standing(&job, &job.outputs[0], &job_dir), Standing::Current);
+    assert_eq!(stands(&job, &job_dir), Standing::Current);
 
     // A file camcraft did not write is never taken for its own.
-    job.outputs[0].setups[0].posted_files = None;
+    job.machines[0].programs[0].posted_files = None;
     std::fs::write(&file, "(my own program)\nG0 X0\n").unwrap();
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert_eq!(
@@ -301,14 +331,14 @@ fn a_file_that_holds_what_would_be_written_is_not_in_the_way() {
     let (job, job_dir, ran) = example();
     let dir = scratch("same-content");
     let mut job = into(job, &dir);
-    job.outputs[0].files = Files::PerSetup;
+    job.machines[0].files = Files::PerSetup;
     let mut copy = job.clone();
     post(&mut copy, &ran, &job_dir).unwrap();
     // The job with nothing recorded, as its file was before it was posted.
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert!(!p.needs_confirming(), "{:?}", p.in_the_way);
     post(&mut job, &ran, &job_dir).unwrap();
-    assert_eq!(standing(&job, &job.outputs[0], &job_dir), Standing::Current);
+    assert_eq!(stands(&job, &job_dir), Standing::Current);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -321,7 +351,7 @@ fn a_file_in_the_way_since_rendering_refuses_the_posting() {
     let dir = scratch("since-rendering");
     std::fs::create_dir_all(&dir).unwrap();
     let mut job = into(job, &dir);
-    job.outputs[0].files = Files::PerSetup;
+    job.machines[0].files = Files::PerSetup;
     let p = plan(&job, &ran, &job_dir).unwrap();
     assert!(p.in_the_way.is_empty());
     let file = dir.join("top.nc");
@@ -343,12 +373,12 @@ fn into_another_folder_nothing_is_asked_and_nothing_removed() {
     let first = 1;
     let out = scratch("another-folder");
     let mut job = job;
-    job.outputs[0].files = Files::PerTool;
+    job.machines[0].files = Files::PerTool;
     let post = |job: &Job, ran: &Ran| {
         let machine = ran.machine.as_deref();
         let p = plan_posting(
             job,
-            &[&job.outputs[0]],
+            &[job.programs().next().unwrap()],
             &|i, m| (i == 0 && m == machine).then_some(ran),
             &job_dir,
             Some(&out),
@@ -360,7 +390,7 @@ fn into_another_folder_nothing_is_asked_and_nothing_removed() {
         write_posting(&p, false).unwrap()
     };
     post(&job, &ran);
-    job.outputs[0].setups[0].wcs = 55;
+    job.machines[0].programs[0].wcs = 55;
     type_number(&mut job, "finish-6-ball", first + 2);
     let written = post(&job, &ran);
     assert_eq!(
@@ -391,8 +421,8 @@ fn a_file_in_the_way_is_found_before_the_run() {
     let bowl = another(&bracket);
     post(&mut bracket, &ran, &job_dir).unwrap();
     let found = |job: &Job| {
-        let outputs: Vec<&NcProgram> = job.outputs.iter().collect();
-        expected_in_the_way(job, &outputs, &job_dir, None).unwrap()
+        let programs: Vec<_> = job.programs().collect();
+        expected_in_the_way(job, &programs, &job_dir, None).unwrap()
     };
     assert_eq!(found(&bracket), []);
     let theirs = found(&bowl);

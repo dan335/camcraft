@@ -338,7 +338,7 @@ pub fn tick(ctx: &egui::Context, state: &mut SetupState, on: bool) {
 /// ([`crate::document::Document::run_on`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunOn {
-    /// Each machine, in the order the NC programs writing it name them.
+    /// Each machine, that cuts it, in the job's order.
     pub machines: Vec<String>,
     /// The one shown.
     pub chosen: String,

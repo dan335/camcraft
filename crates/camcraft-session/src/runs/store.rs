@@ -123,6 +123,15 @@ impl Held {
     }
 }
 
+/// `keys`, for machine `to` where they are for machine `from`: it was renamed.
+pub fn renamed_keys(keys: &Arc<SetupKeys>, from: &str, to: &str) -> Arc<SetupKeys> {
+    if keys.machine() == Some(from) {
+        Arc::new(keys.called(to))
+    } else {
+        Arc::clone(keys)
+    }
+}
+
 impl Last {
     /// Operation `i` as the run made it, where it made paths.
     fn made(&self, i: usize) -> Option<&Kept> {
@@ -265,6 +274,18 @@ impl SetupStore {
             keys: Arc::clone(keys),
             made,
         });
+    }
+
+    /// What is kept for machine `from` kept as machine `to`'s: it was renamed.
+    pub fn rename_machine(&mut self, from: &str, to: &str) {
+        for held in &mut self.machines {
+            if held.machine.as_deref() == Some(from) {
+                held.machine = Some(to.to_string());
+                if let Some(last) = &mut held.last {
+                    last.keys = renamed_keys(&last.keys, from, to);
+                }
+            }
+        }
     }
 
     /// Keep only the first `kept` operations of the last run for machine

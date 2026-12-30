@@ -183,17 +183,14 @@ fn machining_time_is_the_machines_where_it_says_how_it_moves() {
         acceleration: [500.0; 3],
         junction_deviation: 0.01,
     };
-    job.machines.insert(
-        "router".into(),
-        Machine {
-            motion: Some(motion),
-            ..Machine::default()
-        },
-    );
-    job.outputs.push(camcraft_job::NcProgram {
-        setups: vec![camcraft_job::OutputSetup::new("top")],
-        ..camcraft_job::NcProgram::new("router", "router")
-    });
+    let router = Machine {
+        motion: Some(motion),
+        ..Machine::default()
+    };
+    job.machines = vec![camcraft_job::JobMachine {
+        programs: vec![camcraft_job::Program::new("top")],
+        ..camcraft_job::JobMachine::new("router", router)
+    }];
     let timed = scene_of(&job, &job.setups[0], job.first_machine(0), (&result, &[]));
     assert_eq!(timed.segments.len(), plain.segments.len());
     assert_eq!(timed.machine.as_deref(), Some("router"));
@@ -229,11 +226,13 @@ tolerance = 0.05
 [machines.router]
 post = "masso"
 motion = {{ top_speed = [5000.0, 5000.0, 5000.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }}
+
 [[output]]
 name = "router"
 machine = "router"
 [[output.setup]]
 name = "top"
+
 [tools.drill]
 kind = "drill"
 diameter = 6.0
@@ -355,8 +354,6 @@ fn a_drillings_pause_is_spent_at_each_holes_bottom() {
 const JOB_CHIPS: &str = r#"
 version = 3
 tolerance = 0.1
-[machines.router]
-motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
 [tools.flat]
 kind = "flat"
 diameter = 4.0
@@ -388,6 +385,8 @@ name = "finish"
 strategy = "parallel"
 tool = "ball"
 passes = { stepover = 2.0, feed = 2000.0 }
+[machines.router]
+motion = { top_speed = [15000.0, 15000.0, 7500.0], acceleration = [500.0, 500.0, 500.0], junction_deviation = 0.01 }
 [[output]]
 name = "router"
 machine = "router"
@@ -428,7 +427,7 @@ fn each_move_keeps_its_chips_as_the_report_says_them() {
         job.first_machine(0),
         (&ran.result, &ran.prepared.fixtures),
     );
-    let motion = job.machines["router"].motion.unwrap();
+    let motion = job.spec("router").unwrap().motion.unwrap();
     for (i, op) in ran.result.operations.iter().enumerate() {
         let span = &scene.ops[i];
         let moves = &scene.segments[span.first..span.first + span.count];

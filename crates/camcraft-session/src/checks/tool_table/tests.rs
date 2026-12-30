@@ -6,10 +6,10 @@ use camcraft_job::{Files, Machine, TableTool, ToolSpec};
 /// its machine as `edit` leaves it, and what CC264 says of them.
 fn said_with(uses_numbers: bool, edit: impl Fn(&mut Job, &mut Machine)) -> Vec<String> {
     let (mut job, _, mut ran) = example();
-    let name = job.outputs[0].machine.clone();
-    let mut machine = job.machines[&name].clone();
+    let name = job.machines[0].name.clone();
+    let mut machine = job.spec(&name).unwrap().clone();
     edit(&mut job, &mut machine);
-    job.machines.insert(name, machine);
+    job.put_machine(&name, machine);
     check_programs(&mut ran, &job, 0, uses_numbers);
     assert!(ran.checks.passed(), "a warning, never a failure");
     let said = |ran: &Ran| -> Vec<String> {
@@ -106,7 +106,7 @@ fn nothing_is_said_where_no_table_or_number_is_used() {
     assert_eq!(said_with(false, other), none, "no use of numbers");
     let one = said_with(true, |job, m| {
         other(job, m);
-        job.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+        job.machines[0].programs[0].operations = Some(vec!["finish".into()]);
     });
     assert_eq!(one.len(), 1, "{one:?}");
     assert!(one[0].contains("finish-6-ball"), "{one:?}");
@@ -118,7 +118,7 @@ fn a_tool_is_said_once() {
     let said = said_with(true, |job, m| {
         m.tool_table.insert(1, upcut());
         job.setups[0].operations[1].tool = Some("rough-6-flat".into());
-        job.outputs[0].files = Files::PerTool;
+        job.machines[0].files = Files::PerTool;
     });
     assert_eq!(said.len(), 1, "{said:?}");
 }

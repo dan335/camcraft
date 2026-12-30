@@ -86,8 +86,8 @@ fn place(title: &str) -> Option<Option<(Scope, Vec<&'static str>, String)>> {
         | "A tool"
         | "A tool's holder, given empty"
         | "A tool's preset"
-        | "An NC program"
-        | "A setup an NC program writes"
+        | "A machine of a job"
+        | "A program"
         | "A machine, given empty"
         | "A machine's motion" => None,
         // A model's origin is chosen, a point of its box or a corner

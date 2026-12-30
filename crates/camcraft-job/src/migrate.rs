@@ -91,10 +91,11 @@ const STEPS: &[Step] = &[
     scallop_cut_both_ways,
     tabs_to_layouts,
     tools_lose_their_numbers,
+    outputs_to_machines,
 ];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
-/// into NC programs ([`super::NcProgram`]).
+/// into NC programs.
 ///
 /// A format-1 setup said its post (`masso` where left out), its work offset
 /// (54), how its programs were written (`programs`, one per operation where
@@ -1045,6 +1046,64 @@ fn tools_lose_their_numbers(file: &mut toml::Table, notes: &mut Vec<String>) -> 
     Ok(())
 }
 
+/// Format 7 to 8: each `[[output]]` and the machine it named are one
+/// `[[machine]]`, what it is under `spec`, and each `[[output.setup]]` is one of
+/// its programs, which says the folder its files go into ([decision 0136]).
+///
+/// A second `[[output]]` on a machine is on a copy of it, `router (2)`, so that
+/// each posts what it posted. A machine no `[[output]]` named cut nothing, and is
+/// left out.
+///
+/// [decision 0136]: ../../../docs/decisions/0136-machines-and-their-programs.md
+fn outputs_to_machines(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
+    let specs = file.remove("machines");
+    let specs = specs.as_ref().and_then(toml::Value::as_table);
+    let mut machines: Vec<toml::Value> = Vec::new();
+    let mut named: BTreeSet<String> = BTreeSet::new();
+    let mut outputs = file.remove("output");
+    for output in tables_mut(outputs.as_mut()) {
+        let on = match output.remove("machine") {
+            Some(toml::Value::String(on)) => on,
+            _ => return Err("an NC program names no machine".into()),
+        };
+        let spec = specs.and_then(|s| s.get(&on)).ok_or_else(|| {
+            format!("an NC program is on machine '{on}', which is not in the job")
+        })?;
+        let mut name = on.clone();
+        let mut k = 2;
+        while !named.insert(name.clone()) {
+            name = format!("{on} ({k})");
+            k += 1;
+        }
+        let folder = output.remove("folder");
+        let mut machine = toml::Table::new();
+        machine.insert("name".into(), name.into());
+        for key in ["files", "auto"] {
+            if let Some(v) = output.remove(key) {
+                machine.insert(key.into(), v);
+            }
+        }
+        machine.insert("spec".into(), spec.clone());
+        let mut programs = output.remove("setup");
+        for program in tables_mut(programs.as_mut()) {
+            if let Some(setup) = program.remove("name") {
+                program.insert("setup".into(), setup);
+            }
+            if let Some(folder) = &folder {
+                program.insert("folder".into(), folder.clone());
+            }
+        }
+        if let Some(programs) = programs {
+            machine.insert("program".into(), programs);
+        }
+        machines.push(machine.into());
+    }
+    if !machines.is_empty() {
+        file.insert("machine".into(), machines.into());
+    }
+    Ok(())
+}
+
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
 pub const FORMATS: Formats<'static> = Formats {
     oldest: 1,
@@ -1455,19 +1514,16 @@ strategy = \"pencil\"
         // each holding a layout, by the one after.
         posts_to_machines(&mut f).unwrap();
         to_layouts(&mut f, &mut Vec::new()).unwrap();
+        outputs_to_machines(&mut f, &mut Vec::new()).unwrap();
         f.insert("version".into(), i64::from(JOB_VERSION).into());
         let job: crate::Job = toml::Value::Table(f).try_into().unwrap();
-        job.check_outputs().unwrap();
-        assert_eq!(job.outputs.len(), 4);
-        assert_eq!(job.outputs[0].setups[0].wcs, 55);
-        assert_eq!(job.outputs[0].setups[0].file_name(), "top");
-        assert_eq!(job.outputs[1].files, crate::Files::PerSetup);
-        assert_eq!(job.outputs[1].setups[0].wcs, 54);
-        let posts: Vec<&str> = job
-            .outputs
-            .iter()
-            .map(|o| job.post_of(o).unwrap())
-            .collect();
+        job.check_machines().unwrap();
+        assert_eq!(job.machines.len(), 4);
+        assert_eq!(job.machines[0].programs[0].wcs, 55);
+        assert_eq!(job.machines[0].programs[0].file_name(), "top");
+        assert_eq!(job.machines[1].files, crate::Files::PerSetup);
+        assert_eq!(job.machines[1].programs[0].wcs, 54);
+        let posts: Vec<&str> = job.machines.iter().map(|m| m.spec.post.as_str()).collect();
         assert_eq!(posts, ["masso", "masso", "masso", "machines/my-mill.toml"]);
 
         // A job with no setups has no NC programs; one that is not text is
@@ -1488,8 +1544,17 @@ strategy = \"pencil\"
         steps: &[setups_to_nc_programs],
     };
 
+    /// `f` read as format 7, the last whose NC programs named their machines.
+    fn to_seven(f: &mut toml::Table) -> Result<Option<u32>, JobError> {
+        let formats = Formats {
+            oldest: 1,
+            steps: &STEPS[..6],
+        };
+        migrate_by(f, &formats, &mut Vec::new())
+    }
+
     /// Each NC program's machine, and what that machine is in the file, of a
-    /// file read as format 3.
+    /// file read as format 7.
     fn machines_named(f: &toml::Table) -> Vec<(String, String, toml::Table)> {
         let machines = f.get("machines").and_then(toml::Value::as_table);
         f["output"]
@@ -1530,8 +1595,8 @@ strategy = \"pencil\"
              [[output]]\nname = \"e\"\npost = \"masso\"\n\
              [[output]]\nname = \"g\"\nmachine = \"router\"\npost = \"grbl\"\n",
         );
-        assert_eq!(migrate(&mut f, &mut Vec::new()), Ok(Some(2)));
-        assert_eq!(f["version"].as_integer(), Some(i64::from(JOB_VERSION)));
+        assert_eq!(to_seven(&mut f), Ok(Some(2)));
+        assert_eq!(f["version"].as_integer(), Some(7));
         let named = machines_named(&f);
         let said =
             |t: &toml::Table, k: &str| t.get(k).and_then(toml::Value::as_str).map(str::to_string);
@@ -1562,13 +1627,10 @@ strategy = \"pencil\"
         assert!(outputs.iter().all(|o| o.get("post").is_none()));
         // And it reads as a job of this format, each NC program posting with
         // the post it said.
+        migrate(&mut f, &mut Vec::new()).unwrap();
         let job: crate::Job = toml::Value::Table(f).try_into().unwrap();
-        job.check_outputs().unwrap();
-        let posts: Vec<&str> = job
-            .outputs
-            .iter()
-            .map(|o| job.post_of(o).unwrap())
-            .collect();
+        job.check_machines().unwrap();
+        let posts: Vec<&str> = job.machines.iter().map(|m| m.spec.post.as_str()).collect();
         assert_eq!(
             posts,
             [
@@ -1580,9 +1642,9 @@ strategy = \"pencil\"
                 "grbl"
             ]
         );
-        assert!(job.machines["masso 2"].says_only_its_post());
-        assert!(job.machines["my-mill"].says_only_its_post());
-        assert!(!job.machines["masso"].says_only_its_post());
+        assert!(job.spec("masso 2").unwrap().says_only_its_post());
+        assert!(job.spec("my-mill").unwrap().says_only_its_post());
+        assert!(job.spec("masso").is_none(), "no NC program was on it");
     }
 
     /// A machine whose first NC program posts with another post than the
@@ -1596,15 +1658,16 @@ strategy = \"pencil\"
              [[output]]\nname = \"a\"\nmachine = \"router\"\npost = \"centroid-avid\"\n\
              [[output]]\nname = \"b\"\nmachine = \"router\"\n",
         );
-        migrate(&mut f, &mut Vec::new()).unwrap();
+        to_seven(&mut f).unwrap();
         let named = machines_named(&f);
         let ids: Vec<(&str, Option<&str>)> = named
             .iter()
             .map(|(_, m, t)| (m.as_str(), t.get("id").and_then(toml::Value::as_str)))
             .collect();
         assert_eq!(ids, [("router", None), ("router (masso)", Some("r1"))]);
+        migrate(&mut f, &mut Vec::new()).unwrap();
         let job: crate::Job = toml::Value::Table(f).try_into().unwrap();
-        job.check_outputs().unwrap();
+        job.check_machines().unwrap();
     }
 
     /// An NC program naming a machine the job does not have is refused, never

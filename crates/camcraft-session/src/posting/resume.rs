@@ -2,9 +2,9 @@
 //! power went or the job was stopped, a program of the setup that starts at
 //! an operation, or at a move of it, and does the rest.
 //!
-//! It is the program the app's *Program* tab shows, as the NC program
+//! It is the program the app's *Program* tab shows, as the program
 //! posts it for the machine the setup was generated for ([`crate::listing`]):
-//! of the files that NC program writes of the setup, the one that holds the
+//! of the files that program writes of the setup, the one that holds the
 //! operation, from the move asked, and the files after it, which posting
 //! writes unchanged, to run after it. The move it starts at is moved back
 //! where starting there would not be safe ([`camcraft_post::resume::start`]):
@@ -36,7 +36,7 @@ use glam::dvec3;
 
 use crate::files::fs;
 use crate::posting::post::{
-    one_program_of, output_folder, posted, program_spec, setup_programs, shown, work_zero_at,
+    one_program_of, posted, program_folder, program_spec, setup_programs, shown, work_zero_at,
 };
 use crate::{Ran, SessionError};
 
@@ -68,9 +68,9 @@ pub struct ResumedProgram {
     /// Where it resumes: where it was asked, or moved back to where a hole,
     /// or a plunge, ramp or helix, began.
     pub from: ResumeAt,
-    /// The NC program it is of: none where none writes the setup on the
+    /// The program it is of: none where none writes the setup on the
     /// machine, and it is of the one program the default post writes.
-    pub output: Option<String>,
+    pub machine: Option<String>,
     /// The machine profile it is rendered for.
     pub profile: Profile,
     /// The file it resumes, as posting names it.
@@ -79,8 +79,8 @@ pub struct ResumedProgram {
     /// files of the setup after the one it resumes, where there is more than
     /// one, as for a control that takes a file for each tool.
     pub then: Vec<String>,
-    /// Where it is written: in the NC program's folder, or the job's where
-    /// no NC program writes the setup, named for where it resumes
+    /// Where it is written: in the program's folder, or the job's where
+    /// no machine cuts the setup, named for where it resumes
     /// ([`resumed_name`]).
     pub path: PathBuf,
     /// What it says.
@@ -121,11 +121,11 @@ pub fn resumed_name(program: &str, op: usize, at: usize) -> String {
 const CUTS_NOTHING: f64 = 1.0e-3;
 
 /// The program that resumes `ran`, a run of `setup` of `job`, at `asked`:
-/// posted for the machine the run is for, as NC program `output` posts it
+/// posted for the machine the run is for, as program `output` posts it
 /// when named, which must write the setup there, else as the first that
 /// does, or the default post where none does ([`crate::listing`]); and
 /// checked. Nothing is written ([`write_resumed`]). `into`, when given, is
-/// the folder it goes in instead of the NC program's own. A profile that is
+/// the folder it goes in instead of the program's own. A profile that is
 /// a file is found from `job_dir`.
 ///
 /// Refused where the operation is in no program of the setup, the move is
@@ -135,7 +135,7 @@ const CUTS_NOTHING: f64 = 1.0e-3;
 pub fn resume(
     (job, setup, ran): (&Job, &Setup, &Ran),
     job_dir: &Path,
-    (output, into): (Option<&str>, Option<&Path>),
+    (machine, into): (Option<&str>, Option<&Path>),
     asked: ResumeAt,
 ) -> Result<ResumedProgram, SessionError> {
     // Its operations in the order cut, as `asked` counts them (decision
@@ -153,7 +153,7 @@ pub fn resume(
         ),
         why,
     };
-    let shown = shown(job, setup, ran, job_dir, output)?;
+    let shown = shown(job, setup, ran, job_dir, machine)?;
     let programs = setup_programs(shown.files, setup, &shown.entry, &shown.made);
     let Some((n, (name, _, ops, places))) = programs
         .iter()
@@ -161,7 +161,7 @@ pub fn resume(
         .find(|(_, (_, _, _, places))| places.contains(&asked.op))
     else {
         return Err(refuse(
-            "it is in no program of the setup: it is turned off, left out of the NC program, or \
+            "it is in no program of the setup: it is turned off, left out of the program, or \
              makes no path"
                 .into(),
         ));
@@ -182,7 +182,7 @@ pub fn resume(
         .tool_for(spec_op)
         .ok_or_else(|| refuse("it names no tool the job has".into()))?;
     let plunge = spec_op
-        .resolve(tool, job, job.machine(ran.machine.as_deref()))
+        .resolve(tool, job, ran.machine.as_deref().and_then(|m| job.spec(m)))
         .feeds
         .plunge;
     let r =
@@ -231,8 +231,8 @@ pub fn resume(
             }
         });
     }
-    let dir = match shown.output {
-        Some(o) => output_folder(o, job_dir, into),
+    let dir = match shown.of {
+        Some(of) => program_folder(of.program, job_dir, into),
         None => into.map_or_else(|| job_dir.to_path_buf(), Path::to_path_buf),
     };
     let file = |name: &str| format!("{name}.{}", profile.extension);
@@ -244,7 +244,7 @@ pub fn resume(
             op: asked.op,
             at: s,
         },
-        output: shown.output.map(|o| o.name.clone()),
+        machine: shown.of.map(|of| of.machine.name.clone()),
         of: file(name),
         then: programs
             .iter()

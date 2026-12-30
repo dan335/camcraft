@@ -151,11 +151,11 @@ fn job(file: &Path, finish: &str, on: bool, feed: f64) -> Job {
     last.passes.against_grain_feed = feed;
     // A job made for no machine is cut on one, so that it is timed.
     if job.machines.is_empty() {
-        job.machines.entry("router".into()).or_default();
+        job.put_machine("router", Default::default());
     }
-    let name = job.machines.keys().next().cloned().unwrap();
+    let name = job.machine_names().next().cloned().unwrap();
     cut_on(&mut job, &name);
-    for machine in job.machines.values_mut() {
+    for machine in job.specs_mut() {
         machine.motion = Some(toml::from_str(MOTION).unwrap());
     }
     job

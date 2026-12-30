@@ -5,7 +5,7 @@
 # The machine changes the second operation alone, by its nose: the first is
 # before it, the third reads nothing of it but goes over what it left, and the
 # fourth clears what the ones before it left.
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -41,9 +41,6 @@ rpm = 18000
 flutes = 2
 flute_length = 9.0
 stickout = 16.0
-
-[machines.router]
-post = "masso"
 
 [[model]]
 name = "nook"
@@ -105,10 +102,12 @@ boundary = { kind = "selection", containment = "center" }
 passes = { stepover = 1.2, stepdown = 3.5, feed = 1000.0, stock_to_leave = { radial = 0.1, axial = 0.0 } }
 heights = { clearance = { ref = "stock-top", offset = 5.0 }, bottom = { ref = "model-bottom", offset = 5.0 } }
 
-[[output]]
-name = "nook"
-machine = "router"
+[[machine]]
+name = "router"
 
-[[output.setup]]
-name = "top"
+[machine.spec]
+post = "masso"
+
+[[machine.program]]
+setup = "top"
 wcs = 54

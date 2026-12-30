@@ -1,6 +1,6 @@
-//! Posting: NC programs' files named, rendered and written.
+//! Posting: programs' files named, rendered and written.
 //!
-//! An NC program ([`NcProgram`]) says everything of one machine: the machine,
+//! A program ([`JobMachine`]) says everything of one machine: the machine,
 //! whose post it is written with, the work offset each setup is cut at, its
 //! folder and how its files are named. Each setup it writes is posted from the
 //! setup's run for its machine.
@@ -14,7 +14,7 @@
 //! same names.
 //!
 //! **Whose a file is** ([decision 0112]). A job records each file it writes,
-//! by name and content ([`crate::posting::on_disk`]). An NC program writes over a file
+//! by name and content ([`crate::posting::on_disk`]). A program writes over a file
 //! without asking only where that record says the job wrote it and it is
 //! still as written, or where it already holds what would be written; any
 //! other file where a program goes is in the way ([`InTheWay`]), and nothing
@@ -22,7 +22,7 @@
 //! files so recorded and still as written. A setup posted by a build before
 //! files were recorded is taken, once, to have written the programs camcraft
 //! wrote that are named as it names its own, and its next posting records
-//! them. Written into another folder than the NC programs' own, nothing is
+//! them. Written into another folder than the programs' own, nothing is
 //! recorded, so nothing is asked and nothing removed.
 //!
 //! [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
@@ -32,8 +32,8 @@ use std::path::{Path, PathBuf};
 use camcraft_engine::run::{OperationResult, SetupResult, StrategyDetail, TopStands};
 use camcraft_geom::mesh::Aabb;
 use camcraft_job::{
-    DEFAULT_POST, DEFAULT_WCS, Files, Job, NcProgram, OutputSetup, PinRole, PostedFile,
-    PostedOperation, Setup, file_safe,
+    DEFAULT_POST, DEFAULT_WCS, Files, Job, JobMachine, PinRole, PostedFile, PostedOperation,
+    Program, ProgramOf, Setup, file_safe,
 };
 use camcraft_post::op::{DrillCycles, ProgramSpec, Source, lower_traced};
 use camcraft_post::profile::{Profile, ProfileError};
@@ -63,34 +63,29 @@ pub fn load_profile(name: &str, job_dir: Option<&Path>) -> Result<Profile, Sessi
     })
 }
 
-/// The machine profile NC program `output` of `job` posts with: `profile`
-/// when given, or its machine's post, named from `job_dir`.
-pub fn output_profile(
-    job: &Job,
-    output: &NcProgram,
+/// The profile machine `machine` of a job posts with: `profile` when given, or
+/// its post, found from `job_dir`.
+pub fn machine_profile(
+    machine: &JobMachine,
     job_dir: &Path,
     profile: Option<&str>,
 ) -> Result<Profile, SessionError> {
-    read_output_profile(job, output, job_dir, profile).map(|(p, _)| p)
+    read_machine_profile(machine, job_dir, profile).map(|(p, _)| p)
 }
 
 /// A machine profile file read: where from, and its content as the
 /// fingerprint takes it ([`content_of`]).
 pub type ProfileRead = (PathBuf, String);
 
-/// [`output_profile`], and, where it is a file, where it was read from and its
+/// [`machine_profile`], and, where it is a file, where it was read from and its
 /// content, taken from the bytes it was read from: so what is recorded as
 /// posted is of the profile the programs were rendered with, read once.
-fn read_output_profile(
-    job: &Job,
-    output: &NcProgram,
+fn read_machine_profile(
+    machine: &JobMachine,
     job_dir: &Path,
     profile: Option<&str>,
 ) -> Result<(Profile, Option<ProfileRead>), SessionError> {
-    let name = match profile {
-        Some(p) => p,
-        None => job.post_of(output)?,
-    };
+    let name = profile.unwrap_or(&machine.spec.post);
     let read = match Profile::builtin(name) {
         Some(p) => p.map(|p| (p, None)).map_err(SessionError::from),
         None => {
@@ -111,16 +106,15 @@ fn read_output_profile(
                 .map_err(SessionError::from)
         }
     };
-    read.map_err(|source| SessionError::InOutput {
-        output: output.name.clone(),
+    read.map_err(|source| SessionError::OnMachine {
+        machine: machine.name.clone(),
         source: Box::new(source),
     })
 }
 
 /// How setup `index` of `job`, generated for `machine`, is posted where only
-/// one way is wanted: the machine's post and the work offset of the first NC
-/// program that writes it on that machine, or the defaults, [`DEFAULT_POST`]
-/// at [`DEFAULT_WCS`], where none does. Its post's profile is loaded, found
+/// one way is wanted: the machine's post and its program's work offset, where the
+/// machine cuts it, or the defaults, [`DEFAULT_POST`] at [`DEFAULT_WCS`]. Its post's profile is loaded, found
 /// from `job_dir`.
 pub fn setup_post(
     job: &Job,
@@ -129,13 +123,9 @@ pub fn setup_post(
     job_dir: &Path,
 ) -> Result<(Profile, u8), SessionError> {
     let setup = job.setups.get(index);
-    let first = setup.and_then(|s| {
-        job.outputs_of(&s.name)
-            .filter(|o| Some(o.machine.as_str()) == machine)
-            .find_map(|o| Some((o, o.setup(&s.name)?)))
-    });
+    let first = machine.and_then(|m| job.program(m, &setup?.name));
     match first {
-        Some((output, entry)) => Ok((output_profile(job, output, job_dir, None)?, entry.wcs)),
+        Some(of) => Ok((machine_profile(of.machine, job_dir, None)?, of.program.wcs)),
         None => Ok((load_profile(DEFAULT_POST, Some(job_dir))?, DEFAULT_WCS)),
     }
 }
@@ -234,15 +224,15 @@ fn work_zero_of(job: &Job, setup: &Setup, r: &SetupResult, first: usize) -> Work
 
 /// What `setup` of `job` has to do with dowel pins, as its programs say it
 /// (decision 0125): the work offset of the setup that bored the holes taken
-/// from NC program `output` where one is given, else from the first that
-/// writes both setups.
-fn on_pins(job: &Job, setup: &Setup, output: Option<&str>) -> Option<OnPins> {
+/// from machine `machine` where one is given, else from the first that cuts
+/// both setups.
+fn on_pins(job: &Job, setup: &Setup, machine: Option<&str>) -> Option<OnPins> {
     let index = job.setups.iter().position(|s| s.name == setup.name)?;
     Some(match job.pin_role(index)? {
         PinRole::Bores { located } => OnPins::Bores { located },
         PinRole::On { from } => OnPins::On {
             from,
-            offset: job.pinned_offsets(index, output).map(|(_, from)| from),
+            offset: job.pinned_offsets(index, machine).map(|(_, from)| from),
         },
     })
 }
@@ -263,25 +253,23 @@ pub(crate) fn cut_zero(
     let machine = machine?;
     let numbered = numbered_on(job, Some(machine), setup, &result.operations);
     let mut programs: Vec<String> = Vec::new();
-    for output in job.outputs.iter().filter(|o| o.machine == machine) {
-        if output.files == Files::PerSetup {
+    let of = job.program(machine, &setup.name)?;
+    let files = of.machine.files;
+    if files == Files::PerSetup {
+        return None;
+    }
+    for (name, _, _, places) in setup_programs(files, setup, of.program, &numbered) {
+        let first = places.first().copied().unwrap_or(0);
+        let zero = work_zero_of(job, setup, result, first);
+        let Some(stock) = zero.stock else {
             continue;
-        }
-        for entry in output.setups.iter().filter(|e| e.name == setup.name) {
-            for (name, _, _, places) in setup_programs(output.files, setup, entry, &numbered) {
-                let first = places.first().copied().unwrap_or(0);
-                let zero = work_zero_of(job, setup, result, first);
-                let Some(stock) = zero.stock else {
-                    continue;
-                };
-                let near = |mm: f64| mm.abs() <= stock.tolerance;
-                let cut = stock
-                    .earlier
-                    .is_some_and(|e| near(e.top) && !near(stock.min.z) && e.face != Face::Whole);
-                if cut && !programs.contains(&name) {
-                    programs.push(name);
-                }
-            }
+        };
+        let near = |mm: f64| mm.abs() <= stock.tolerance;
+        let cut = stock
+            .earlier
+            .is_some_and(|e| near(e.top) && !near(stock.min.z) && e.face != Face::Whole);
+        if cut && !programs.contains(&name) {
+            programs.push(name);
         }
     }
     if programs.is_empty() {
@@ -567,13 +555,13 @@ pub(crate) fn one_program_of(
 
 /// One program, rendered.
 #[derive(Debug, Clone)]
-pub struct Program {
+pub struct ProgramFile {
     /// Where it goes.
     pub path: PathBuf,
     /// What it says.
     pub text: String,
-    /// The NC program it is of.
-    pub output: String,
+    /// The machine its program is of.
+    pub machine: String,
     /// The setup it cuts.
     pub setup: String,
     /// The operations it cuts, in order: one, or for one program of
@@ -588,29 +576,29 @@ pub struct Program {
 /// What posting would write, and what stands in the way.
 #[derive(Debug, Clone)]
 pub struct Posting {
-    /// Every program, in NC program, setup and operation order.
-    pub programs: Vec<Program>,
+    /// Every program's files, in the order of the programs and what they cut.
+    pub programs: Vec<ProgramFile>,
     /// Setups that did not pass their checks, each with what failed.
     pub refused: Vec<(String, Vec<String>)>,
-    /// Each setup of each NC program written, with its fingerprint
+    /// Each setup of each program written, with its fingerprint
     /// ([`crate::posting::fingerprint`]): what is recorded as posted once it is
-    /// written. Empty where the programs are not the NC programs' own: written
+    /// written. Empty where the programs are not the programs' own: written
     /// with another profile, or into another folder.
     pub posted: Vec<Posted>,
     /// Each machine profile file the programs were rendered with, where it
     /// was read from and its content: what a front end that does not read
-    /// files to say where an NC program stands knows it as from then on.
+    /// files to say where a program stands knows it as from then on.
     pub profiles: Vec<ProfileRead>,
-    /// How each setup of each NC program written names its files, and the
+    /// How each setup of each program written names its files, and the
     /// profile they are written with: where the files an earlier posting of
     /// it wrote and this one does not are looked for once it is written
     /// ([`write_posting`]).
     pub names: Vec<(Naming, Profile)>,
-    /// How every setup of every NC program of the job names its files: a
+    /// How every setup of every program of the job names its files: a
     /// file another one's could be is never taken for one of
     /// [`Posting::names`]'.
     pub claims: Vec<Naming>,
-    /// Every file the job records writing, wherever its NC programs' own
+    /// Every file the job records writing, wherever its programs' own
     /// folders are ([`recorded_files`]): a file among them, holding what is
     /// recorded, is the job's own.
     pub recorded: Vec<Recorded>,
@@ -626,8 +614,10 @@ pub struct Posting {
 pub struct InTheWay {
     /// The file.
     pub path: PathBuf,
-    /// The NC program whose program goes there.
-    pub output: String,
+    /// The machine its program is of.
+    pub machine: String,
+    /// The setup it is of.
+    pub setup: String,
     /// What it is.
     pub what: NotOurs,
 }
@@ -674,7 +664,7 @@ impl InTheWay {
     }
 }
 
-/// What an NC program's entry for a setup says of the files it wrote, as a
+/// What a program's entry for a setup says of the files it wrote, as a
 /// posting takes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wrote {
@@ -686,21 +676,21 @@ pub enum Wrote {
     BeforeRecords,
     /// Nothing: it has not been posted.
     Nothing,
-    /// Not known: the posting writes into another folder than the NC
+    /// Not known: the posting writes into another folder than the
     /// program's own, where the job records nothing.
     Elsewhere,
 }
 
-/// How an NC program names the files of one setup, and where they go.
+/// How a program names the files of one setup, and where they go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Naming {
-    /// The NC program.
-    pub output: String,
+    /// The machine its program is of.
+    pub machine: String,
     /// The setup.
     pub setup: String,
     /// The folder its files go into.
     pub dir: PathBuf,
-    /// What they are named after ([`OutputSetup::file_name`]).
+    /// What they are named after ([`Program::file_name`]).
     pub file: String,
     /// What it says it wrote there.
     pub wrote: Wrote,
@@ -726,14 +716,25 @@ impl Naming {
     }
 }
 
+/// A file an earlier posting of a program wrote that the next did not, removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Removed {
+    /// The machine its program is of.
+    pub machine: String,
+    /// The setup.
+    pub setup: String,
+    /// The file.
+    pub path: PathBuf,
+}
+
 /// What writing a posting did besides writing its programs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Written {
     /// How many programs were written.
     pub programs: usize,
-    /// The files an earlier posting of an NC program wrote that this one did
-    /// not, removed: each with the NC program's name.
-    pub removed: Vec<(String, PathBuf)>,
+    /// The files an earlier posting of a program wrote that this one did not,
+    /// removed.
+    pub removed: Vec<Removed>,
     /// What was left or could not be done, each in words: a file an earlier
     /// posting wrote that is no longer as written, one named as a program
     /// of this posting's would be that the job has no record of, or one
@@ -741,11 +742,11 @@ pub struct Written {
     pub warnings: Vec<String>,
 }
 
-/// A setup of an NC program, as posted.
+/// A setup of a program, as posted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Posted {
-    /// The NC program.
-    pub output: String,
+    /// The machine its program is of.
+    pub machine: String,
     /// The setup.
     pub setup: String,
     /// Its fingerprint.
@@ -759,10 +760,10 @@ pub struct Posted {
 }
 
 impl Posted {
-    /// Record it in NC program entry `entry`, the entry for its setup: the
+    /// Record it in program entry `entry`, the entry for its setup: the
     /// setup's fingerprint, each operation's, and the files written.
     /// Whether anything changed.
-    pub fn record_in(&self, entry: &mut OutputSetup) -> bool {
+    pub fn record_in(&self, entry: &mut Program) -> bool {
         let changed = entry.posted.as_deref() != Some(self.fingerprint.as_str())
             || entry.posted_operations != self.operations
             || entry.posted_files.as_deref() != Some(self.files.as_slice());
@@ -775,16 +776,33 @@ impl Posted {
 
 /// The key a file is known by among those a posting writes and a job
 /// records: its folder as the file system has it, where it is there, its
-/// name, and no case, as a file system that ignores case sees it.
+/// name, and no case, as a file system that ignores case sees it. A folder not
+/// there yet is known by its path without its `.` and `..`, from the nearest
+/// folder that is there: `nc` and `./nc` are one folder before either is made.
 fn file_key(path: &Path) -> String {
-    let dir = path
-        .parent()
-        .map(|d| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()));
-    let at = match (dir, path.file_name()) {
-        (Some(dir), Some(name)) => dir.join(name),
-        _ => path.to_path_buf(),
-    };
-    at.display().to_string().to_lowercase()
+    use std::path::Component;
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir
+                if matches!(plain.components().next_back(), Some(Component::Normal(_))) =>
+            {
+                plain.pop();
+            }
+            part => plain.push(part),
+        }
+    }
+    let there = plain.ancestors().skip(1).find_map(|folder| {
+        let from = if folder.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            folder
+        };
+        let whole = std::fs::canonicalize(from).ok()?;
+        Some(whole.join(plain.strip_prefix(folder).ok()?))
+    });
+    there.unwrap_or(plain).display().to_string().to_lowercase()
 }
 
 /// What the file at `path` is, where a program of a setup that says it
@@ -794,7 +812,7 @@ fn file_key(path: &Path) -> String {
 /// what it holds now; where it holds `would`, what is to be written, when
 /// that is known; and, for a setup posted before files were recorded, where
 /// it begins as a program camcraft wrote under its name. Nothing is in the
-/// way in another folder than the NC program's own. Reads the file.
+/// way in another folder than the program's own. Reads the file.
 fn not_ours(
     path: &Path,
     would: Option<&str>,
@@ -835,10 +853,10 @@ fn not_ours(
     }
 }
 
-/// What NC program entry `entry` says it wrote where a posting writes
-/// ([`Wrote`]): into `into`, another folder than the NC program's own,
+/// What program entry `entry` says it wrote where a posting writes
+/// ([`Wrote`]): into `into`, another folder than the program's own,
 /// nothing is known.
-fn wrote_of(entry: &OutputSetup, into: Option<&Path>) -> Wrote {
+fn wrote_of(entry: &Program, into: Option<&Path>) -> Wrote {
     match (&entry.posted_files, into) {
         (_, Some(_)) => Wrote::Elsewhere,
         (Some(files), None) => Wrote::Files(files.clone()),
@@ -847,7 +865,7 @@ fn wrote_of(entry: &OutputSetup, into: Option<&Path>) -> Wrote {
     }
 }
 
-/// The files that are in the way of the programs NC programs `outputs` of
+/// The files in the way of those programs `programs` of
 /// `job` are expected to write into their own folders, found before
 /// anything is run, so that a file in the way does not cost a whole run:
 /// each program named as posting names it, of the operations each setup
@@ -859,44 +877,29 @@ fn wrote_of(entry: &OutputSetup, into: Option<&Path>) -> Wrote {
 /// never fewer.
 pub fn expected_in_the_way(
     job: &Job,
-    outputs: &[&NcProgram],
+    programs: &[ProgramOf<'_>],
     job_dir: &Path,
     profile: Option<&str>,
 ) -> Result<Vec<InTheWay>, SessionError> {
     let recorded = recorded_files(job, job_dir);
     let mut found = Vec::new();
-    for output in outputs {
-        let (loaded, _) = read_output_profile(job, output, job_dir, profile)?;
-        let dir = output_folder(output, job_dir, None);
-        for entry in &output.setups {
-            let Some(setup) = job.setups.iter().find(|s| s.name == entry.name) else {
-                continue;
-            };
-            let made: Vec<Made<'_>> = setup
-                .operations
-                .iter()
-                .enumerate()
-                .filter(|(_, op)| op.enabled && entry.takes(&op.name))
-                .map(|(place, op)| Made {
-                    place,
-                    name: op.name.as_str(),
-                    tool: op
-                        .tool
-                        .as_deref()
-                        .and_then(|t| job.tool_number_on(Some(&output.machine), t))
-                        .map_or(0, |n| n.number),
-                })
-                .collect();
-            let wrote = wrote_of(entry, None);
-            for (name, _) in program_names(output.files, entry, &made) {
-                let path = dir.join(format!("{name}.{}", loaded.extension));
-                if let Some(what) = not_ours(&path, None, &recorded, &wrote, &loaded) {
-                    found.push(InTheWay {
-                        path,
-                        output: output.name.clone(),
-                        what,
-                    });
-                }
+    for of in programs {
+        let (on, entry) = (of.machine, of.program);
+        let loaded = machine_profile(on, job_dir, profile)?;
+        let dir = program_folder(entry, job_dir, None);
+        let Some(setup) = job.setups.iter().find(|s| s.name == entry.setup) else {
+            continue;
+        };
+        let wrote = wrote_of(entry, None);
+        for name in expected_names(job, setup, *of) {
+            let path = dir.join(format!("{name}.{}", loaded.extension));
+            if let Some(what) = not_ours(&path, None, &recorded, &wrote, &loaded) {
+                found.push(InTheWay {
+                    path,
+                    machine: on.name.clone(),
+                    setup: entry.setup.clone(),
+                    what,
+                });
             }
         }
     }
@@ -917,7 +920,7 @@ impl Posting {
     /// what would be written is not in the way either. For a setup posted
     /// by a build before files were recorded, a program camcraft wrote under
     /// that name is taken as its own. None where the posting writes into
-    /// another folder than the NC programs' own. Reads each file there is.
+    /// another folder than the programs' own. Reads each file there is.
     ///
     /// [decision 0112]: ../../../../docs/decisions/0112-a-job-knows-the-files-it-wrote.md
     pub fn files_in_the_way(&self) -> Vec<InTheWay> {
@@ -926,7 +929,7 @@ impl Posting {
             let Some((naming, profile)) = self
                 .names
                 .iter()
-                .find(|(n, _)| n.output == p.output && n.setup == p.setup)
+                .find(|(n, _)| n.machine == p.machine && n.setup == p.setup)
             else {
                 continue;
             };
@@ -934,7 +937,8 @@ impl Posting {
             if let Some(what) = not_ours(&p.path, would, &self.recorded, &naming.wrote, profile) {
                 found.push(InTheWay {
                     path: p.path.clone(),
-                    output: p.output.clone(),
+                    machine: p.machine.clone(),
+                    setup: p.setup.clone(),
                     what,
                 });
             }
@@ -942,19 +946,15 @@ impl Posting {
         found
     }
 
-    /// Record in `job` that its setups were posted as this says: each NC
+    /// Record in `job` that its setups were posted as this says: each
     /// program's entry for each setup given the fingerprint it was posted
     /// at, and its operations' ([`Posted::record_in`]). Whether anything
     /// changed.
     pub fn record(&self, job: &mut Job) -> bool {
         let mut changed = false;
         for p in &self.posted {
-            if let Some(entry) = job
-                .outputs
-                .iter_mut()
-                .find(|o| o.name == p.output)
-                .and_then(|o| o.setup_mut(&p.setup))
-            {
+            let machine = job.machine_mut(&p.machine);
+            if let Some(entry) = machine.and_then(|m| m.program_mut(&p.setup)) {
                 changed |= p.record_in(entry);
             }
         }
@@ -962,27 +962,110 @@ impl Posting {
     }
 }
 
-/// Where the files of NC program `output` go: `into` for every NC program
-/// when given, or its own folder, found from `job_dir`, or the job's own.
-pub fn output_folder(output: &NcProgram, job_dir: &Path, into: Option<&Path>) -> PathBuf {
-    match (into, &output.folder) {
+/// What the files of program `of`, for setup `setup` of `job`, are expected
+/// to be called, but for their extension: of the operations it takes that are
+/// turned on. One that cuts nothing writes none, which only its run can tell.
+fn expected_names(job: &Job, setup: &Setup, of: ProgramOf<'_>) -> Vec<String> {
+    let (on, entry) = (of.machine, of.program);
+    let made: Vec<Made<'_>> = setup
+        .operations
+        .iter()
+        .enumerate()
+        .filter(|(_, op)| op.enabled && entry.takes(&op.name))
+        .map(|(place, op)| Made {
+            place,
+            name: op.name.as_str(),
+            tool: op
+                .tool
+                .as_deref()
+                .and_then(|t| job.tool_number_on(Some(&on.name), t))
+                .map_or(0, |n| n.number),
+        })
+        .collect();
+    program_names(on.files, entry, &made)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Refuse program `of` of `job` where a file it writes, among `written`, is
+/// one another program of the job is to write into its own folder: posted by
+/// itself, it would otherwise take that one's place without a word. One whose
+/// machine profile cannot be read is refused when it is posted itself.
+fn not_anothers(
+    job: &Job,
+    of: ProgramOf<'_>,
+    job_dir: &Path,
+    written: &[ProgramFile],
+) -> Result<(), SessionError> {
+    let is = |p: &ProgramFile, of: ProgramOf<'_>| {
+        p.machine == of.machine.name && p.setup == of.program.setup
+    };
+    let mine: Vec<(String, &ProgramFile)> = written
+        .iter()
+        .filter(|p| is(p, of))
+        .map(|p| (file_key(&p.path), p))
+        .collect();
+    for other in job.programs() {
+        if other.machine.name == of.machine.name && other.program.setup == of.program.setup {
+            continue;
+        }
+        let Some(setup) = job.setups.iter().find(|s| s.name == other.program.setup) else {
+            continue;
+        };
+        let dir = program_folder(other.program, job_dir, None);
+        let names = expected_names(job, setup, other);
+        // Its extension is read only where a name is the same.
+        let same = |name: &String, p: &ProgramFile| {
+            p.path
+                .file_stem()
+                .is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(name))
+        };
+        if !names.iter().any(|n| mine.iter().any(|(_, p)| same(n, p))) {
+            continue;
+        }
+        let Ok(profile) = machine_profile(other.machine, job_dir, None) else {
+            continue;
+        };
+        for name in names {
+            let path = dir.join(format!("{name}.{}", profile.extension));
+            let key = file_key(&path);
+            if let Some((_, p)) = mine.iter().find(|(k, _)| *k == key) {
+                let whose = |of: ProgramOf<'_>| {
+                    format!("machine '{}' setup '{}'", of.machine.name, of.program.setup)
+                };
+                return Err(SessionError::SameProgram {
+                    path: p.path.display().to_string(),
+                    first: whose(of),
+                    second: whose(other),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where the files of program `entry` go: `into` when given, or its own
+/// folder, found from `job_dir`, or the job's own.
+pub fn program_folder(entry: &Program, job_dir: &Path, into: Option<&Path>) -> PathBuf {
+    match (into, &entry.folder) {
         (Some(dir), _) => dir.to_path_buf(),
         (None, Some(folder)) => fs::resolve(job_dir, folder),
         (None, None) => job_dir.to_path_buf(),
     }
 }
 
-/// Render every program NC programs `outputs` of `job` write, writing
-/// nothing: for each, each setup it writes, from its run for the NC
+/// Render every program programs `outputs` of `job` write, writing
+/// nothing: for each, each setup it writes, from its run for the
 /// program's machine, `runs(setup index, machine)`; one file for each setup
 /// or for each operation, as it says, of the operations it takes; with its
 /// post and each setup's work offset; named after the setup's file name, in
 /// its folder.
 ///
-/// An NC program's machine's post names a builtin profile or a file, found
+/// An machine's post names a builtin profile or a file, found
 /// from `job_dir`; `profile`, when given, is used for every one instead. `into`,
 /// when given, is the folder every one is written into instead of its own.
-/// With either, what is written is not the NC programs' own, and nothing is
+/// With either, what is written is not the programs' own, and nothing is
 /// to be recorded as posted.
 ///
 /// What is recorded as posted takes each model's content as its file is now
@@ -990,7 +1073,7 @@ pub fn output_folder(output: &NcProgram, job_dir: &Path, into: Option<&Path>) ->
 /// the models were loaded.
 pub fn plan_posting<'r>(
     job: &Job,
-    outputs: &[&NcProgram],
+    programs: &[ProgramOf<'_>],
     runs: &dyn Fn(usize, Option<&str>) -> Option<&'r Ran>,
     job_dir: &Path,
     into: Option<&Path>,
@@ -998,7 +1081,7 @@ pub fn plan_posting<'r>(
 ) -> Result<Posting, SessionError> {
     plan_posting_with(
         job,
-        outputs,
+        programs,
         runs,
         job_dir,
         (into, profile),
@@ -1015,156 +1098,146 @@ pub fn plan_posting<'r>(
 /// [`plan_posting`] takes them.
 pub fn plan_posting_with<'r>(
     job: &Job,
-    outputs: &[&NcProgram],
+    programs: &[ProgramOf<'_>],
     runs: &dyn Fn(usize, Option<&str>) -> Option<&'r Ran>,
     job_dir: &Path,
     (into, profile): (Option<&Path>, Option<&str>),
     models: &mut Contents<'_>,
 ) -> Result<Posting, SessionError> {
-    job.check_outputs()?;
+    job.check_machines()?;
     let mut out = Posting {
         programs: Vec::new(),
         refused: Vec::new(),
         posted: Vec::new(),
         profiles: Vec::new(),
         names: Vec::new(),
-        claims: job
-            .outputs
-            .iter()
-            .flat_map(|o| {
-                let dir = output_folder(o, job_dir, into);
-                o.setups.iter().map(move |e| Naming {
-                    output: o.name.clone(),
-                    setup: e.name.clone(),
-                    dir: dir.clone(),
-                    file: e.file_name(),
-                    wrote: wrote_of(e, into),
-                })
-            })
-            .collect(),
+        claims: job.programs().map(|of| naming(of, job_dir, into)).collect(),
         recorded: recorded_files(job, job_dir),
         in_the_way: Vec::new(),
     };
     // Each program's file, by what a file system that ignores case sees, and
     // whose it is: two names can come to one file.
     let mut taken: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    for output in outputs {
-        let in_output = |source| SessionError::InOutput {
-            output: output.name.clone(),
-            source: Box::new(source),
+    // Each machine's profile, read once however many of its programs are posted.
+    let mut profiles: std::collections::HashMap<&str, (Profile, Option<ProfileRead>)> =
+        std::collections::HashMap::new();
+    for &of in programs {
+        let (on, entry) = (of.machine, of.program);
+        if !profiles.contains_key(on.name.as_str()) {
+            let read = read_machine_profile(on, job_dir, profile)?;
+            profiles.insert(&on.name, read);
+        }
+        let Some((loaded, read)) = profiles.get(on.name.as_str()) else {
+            continue;
         };
-        let (loaded, read) = read_output_profile(job, output, job_dir, profile)?;
-        if let Some(read) = &read
+        if let Some(read) = read
             && !out.profiles.contains(read)
         {
             out.profiles.push(read.clone());
         }
         // Each file's content as read for this posting: the profile as it
         // was read to render with, each model as `models` has it.
-        let mut contents = |path: &Path| match &read {
+        let mut contents = |path: &Path| match read {
             Some((at, content)) if at == path => Ok(content.clone()),
             _ => models(path),
         };
-        let dir = output_folder(output, job_dir, into);
-        let machine = Some(output.machine.as_str());
-        for entry in &output.setups {
-            let in_setup = |source| {
-                in_output(SessionError::InSetup {
-                    setup: entry.name.clone(),
-                    source: Box::new(source),
-                })
-            };
-            let Some((index, setup)) = job
-                .setups
-                .iter()
-                .enumerate()
-                .find(|(_, s)| s.name == entry.name)
-            else {
-                continue;
-            };
-            let not_generated = || SessionError::NotGenerated {
-                output: output.name.clone(),
+        let machine = Some(on.name.as_str());
+        let failed = |source| SessionError::OnMachine {
+            machine: on.name.clone(),
+            source: Box::new(SessionError::InSetup {
+                setup: entry.setup.clone(),
+                source: Box::new(source),
+            }),
+        };
+        let Some((index, setup)) = job
+            .setups
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.name == entry.setup)
+        else {
+            continue;
+        };
+        let ran = runs(index, machine)
+            .filter(|ran| ran.machine.as_deref() == machine)
+            .ok_or_else(|| SessionError::NotGenerated {
                 setup: setup.name.clone(),
-                machine: format!("for machine '{}'", output.machine),
-            };
-            let ran = runs(index, machine).ok_or_else(not_generated)?;
-            if ran.machine.as_deref() != machine {
-                return Err(not_generated());
+                machine: on.name.clone(),
+            })?;
+        if !ran.passed() && !out.refused.iter().any(|(n, _)| *n == setup.name) {
+            let mut why = ran.checks.failure_lines();
+            if why.is_empty() {
+                why.push("the simulator did not verify it".into());
             }
-            if !ran.passed() && !out.refused.iter().any(|(n, _)| *n == setup.name) {
-                let mut why = ran.checks.failure_lines();
-                if why.is_empty() {
-                    why.push("the simulator did not verify it".into());
-                }
-                out.refused.push((setup.name.clone(), why));
-            }
-            // Its operations in the order cut (decision 0122).
-            let cut = ran.result.cut_setup(setup);
-            let setup: &Setup = &cut;
-            let numbered = numbered_on(job, machine, setup, &ran.result.operations);
-            let mut files: Vec<PostedFile> = Vec::new();
-            for (name, whose, ops, places) in setup_programs(output.files, setup, entry, &numbered)
-            {
-                let (text, report, _) = one_of_setup(
-                    (job, setup, ran),
-                    (output.files, entry.wcs, &loaded, Some(&output.name)),
-                    (&name, &ops, &places),
-                )
-                .map_err(in_setup)?;
-                let file = format!("{name}.{}", loaded.extension);
-                let path = dir.join(&file);
-                // As it is written: these bytes ([`write_programs`]).
-                files.push(PostedFile {
-                    name: file,
-                    content: content_of(text.as_bytes()),
-                });
-                let whose = format!("NC program '{}' {whose}", output.name);
-                let key = path.display().to_string().to_lowercase();
-                if let Some(first) = taken.insert(key, whose.clone()) {
-                    return Err(SessionError::SameProgram {
-                        path: path.display().to_string(),
-                        first,
-                        second: whose,
-                    });
-                }
-                out.programs.push(Program {
-                    path,
-                    text,
-                    output: output.name.clone(),
-                    setup: setup.name.clone(),
-                    ops: ops.iter().map(|op| op.name.clone()).collect(),
-                    profile: loaded.name.clone(),
-                    report,
+            out.refused.push((setup.name.clone(), why));
+        }
+        // Its operations in the order cut (decision 0122).
+        let cut = ran.result.cut_setup(setup);
+        let setup: &Setup = &cut;
+        let numbered = numbered_on(job, machine, setup, &ran.result.operations);
+        let naming = naming(of, job_dir, into);
+        let mut files: Vec<PostedFile> = Vec::new();
+        for (name, whose, ops, places) in setup_programs(on.files, setup, entry, &numbered) {
+            let (text, report, _) = one_of_setup(
+                (job, setup, ran),
+                (on.files, entry.wcs, loaded, machine),
+                (&name, &ops, &places),
+            )
+            .map_err(failed)?;
+            let file = format!("{name}.{}", loaded.extension);
+            let path = naming.dir.join(&file);
+            // As it is written: these bytes ([`write_programs`]).
+            files.push(PostedFile {
+                name: file,
+                content: content_of(text.as_bytes()),
+            });
+            let whose = format!("machine '{}' {whose}", on.name);
+            if let Some(first) = taken.insert(file_key(&path), whose.clone()) {
+                return Err(SessionError::SameProgram {
+                    path: path.display().to_string(),
+                    first,
+                    second: whose,
                 });
             }
-            out.names.push((
-                Naming {
-                    output: output.name.clone(),
-                    setup: setup.name.clone(),
-                    dir: dir.clone(),
-                    file: entry.file_name(),
-                    wrote: wrote_of(entry, into),
-                },
-                loaded.clone(),
-            ));
-            if into.is_none() && profile.is_none() {
-                out.posted.push(Posted {
-                    output: output.name.clone(),
-                    setup: setup.name.clone(),
-                    fingerprint: fingerprint_with(job, output, entry, job_dir, &mut contents)
-                        .map_err(in_setup)?,
-                    operations: operation_fingerprints(job, entry).map_err(in_setup)?,
-                    files,
-                });
-            }
+            out.programs.push(ProgramFile {
+                path,
+                text,
+                machine: on.name.clone(),
+                setup: setup.name.clone(),
+                ops: ops.iter().map(|op| op.name.clone()).collect(),
+                profile: loaded.name.clone(),
+                report,
+            });
+        }
+        out.names.push((naming, loaded.clone()));
+        if into.is_none() && profile.is_none() {
+            not_anothers(job, of, job_dir, &out.programs)?;
+            out.posted.push(Posted {
+                machine: on.name.clone(),
+                setup: setup.name.clone(),
+                fingerprint: fingerprint_with(job, of, job_dir, &mut contents).map_err(failed)?,
+                operations: operation_fingerprints(job, entry).map_err(failed)?,
+                files,
+            });
         }
     }
     out.in_the_way = out.files_in_the_way();
     Ok(out)
 }
 
-/// The programs `files` asks for of `setup`, as NC program entry `entry`
-/// writes it from `made`, the operations of its run as the NC program's
+/// How program `of` names its files, and where they go: into `into` when
+/// given, or its own folder, found from `job_dir`.
+fn naming(of: ProgramOf<'_>, job_dir: &Path, into: Option<&Path>) -> Naming {
+    Naming {
+        machine: of.machine.name.clone(),
+        setup: of.program.setup.clone(),
+        dir: program_folder(of.program, job_dir, into),
+        file: of.program.file_name(),
+        wrote: wrote_of(of.program, into),
+    }
+}
+
+/// The programs `files` asks for of `setup`, as program entry `entry`
+/// writes it from `made`, the operations of its run as the program's
 /// machine numbers their tools ([`numbered_on`]): each one's name, whose it
 /// is, its operations, and the place in the setup of its first. Only the
 /// operations it takes; one turned off or left out of the run has no
@@ -1173,7 +1246,7 @@ pub fn plan_posting_with<'r>(
 pub(crate) fn setup_programs<'r>(
     files: Files,
     setup: &Setup,
-    entry: &OutputSetup,
+    entry: &Program,
     made: &'r [Numbered<'r>],
 ) -> Vec<(String, String, Vec<&'r Numbered<'r>>, Vec<usize>)> {
     let taken = entry.taken(setup);
@@ -1220,7 +1293,7 @@ pub(crate) fn setup_programs<'r>(
 
 /// One program of setup `setup` as `ran` made it, named `name`, of its
 /// operations `ops` at their `places` in the setup, posted for `profile` at
-/// work offset `wcs` as NC program `output` (none: as the app shows it)
+/// work offset `wcs` as program `output` (none: as the app shows it)
 /// writing `files` posts it, with each line's source, its operation by its
 /// place in the setup: zeroed against the stock as it stands when its first
 /// starts. A program of one operation
@@ -1228,12 +1301,12 @@ pub(crate) fn setup_programs<'r>(
 /// is held to what one program of several is held to whatever it holds.
 fn one_of_setup(
     (job, setup, ran): (&Job, &Setup, &Ran),
-    (files, wcs, profile, output): (Files, u8, &Profile, Option<&str>),
+    (files, wcs, profile, machine): (Files, u8, &Profile, Option<&str>),
     (name, ops, places): (&str, &[&Numbered<'_>], &[usize]),
 ) -> Result<(String, RenderReport, Vec<Option<Source>>), SessionError> {
     let first = places.first().copied().unwrap_or(0);
     let zero = WorkZero {
-        pins: on_pins(job, setup, output),
+        pins: on_pins(job, setup, machine),
         ..work_zero_at(job, setup, ran, first)
     };
     let (text, report, mut lines) = match ops {
@@ -1267,10 +1340,9 @@ pub struct Listed {
 /// for ([`listing`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listing {
-    /// The NC program they are posted as: none where none writes the setup
-    /// on that machine, and they are posted as one program with
+    /// The machine they are posted for: none where it does not cut the setup, and they are posted as one program with
     /// [`DEFAULT_POST`] at [`DEFAULT_WCS`], as [`setup_post`] has it.
-    pub output: Option<String>,
+    pub machine: Option<String>,
     /// The machine profile they are rendered for, by its name.
     pub profile: String,
     /// Each file, in the order they are cut: none where nothing is made.
@@ -1278,7 +1350,7 @@ pub struct Listing {
 }
 
 /// The programs `ran`, a run of `setup` of `job`, is posted as, each line
-/// with the move it does: as the first NC program that writes the setup on
+/// with the move it does: as the first machine that cuts the setup on
 /// the run's machine posts them, every file of the setup it writes, named,
 /// numbered and zeroed as [`plan_posting`] posts them, the same text; or,
 /// where none writes it there, as one program for [`DEFAULT_POST`] at
@@ -1302,7 +1374,7 @@ pub fn listing(
                 shown.files,
                 shown.entry.wcs,
                 &shown.profile,
-                shown.output.map(|o| o.name.as_str()),
+                shown.of.map(|of| of.machine.name.as_str()),
             ),
             (&name, &ops, &places),
         )?;
@@ -1313,7 +1385,7 @@ pub fn listing(
         });
     }
     Ok(Listing {
-        output: shown.output.map(|o| o.name.clone()),
+        machine: shown.of.map(|of| of.machine.name.clone()),
         profile: shown.profile.name.clone(),
         programs,
     })
@@ -1322,13 +1394,13 @@ pub fn listing(
 /// How a setup's programs are posted where one way of posting them is
 /// shown ([`shown`]).
 pub(crate) struct Shown<'j, 'r> {
-    /// The NC program they are posted as: none where none writes the setup
-    /// on the run's machine.
-    pub output: Option<&'j NcProgram>,
+    /// The program they are posted as: none where the run's machine does not
+    /// cut the setup.
+    pub of: Option<ProgramOf<'j>>,
     /// The machine profile they are rendered for.
     pub profile: Profile,
-    /// The NC program's entry for the setup, or the default's.
-    pub entry: OutputSetup,
+    /// The program's entry for the setup, or the default's.
+    pub entry: Program,
     /// How it writes the setup's files.
     pub files: Files,
     /// The run's operations, each tool numbered as the machine numbers it
@@ -1337,8 +1409,8 @@ pub(crate) struct Shown<'j, 'r> {
 }
 
 /// How the programs of `ran`, a run of `setup` of `job`, are posted where
-/// one way is shown: as NC program `output` posts them, when named, which
-/// must write the setup on the run's machine; else as the first NC program
+/// one way is shown: as program `output` posts them, when named, which
+/// must write the setup on the run's machine; else as the first program
 /// that writes the setup on the run's machine; or, where none does, as one
 /// program for [`DEFAULT_POST`] at [`DEFAULT_WCS`]. A profile that is a file
 /// is found from `job_dir`.
@@ -1347,51 +1419,44 @@ pub(crate) fn shown<'j, 'r>(
     setup: &'j Setup,
     ran: &'r Ran,
     job_dir: &Path,
-    output: Option<&str>,
+    machine: Option<&str>,
 ) -> Result<Shown<'j, 'r>, SessionError> {
-    let machine = ran.machine.as_deref();
-    let first = match output {
-        Some(name) => {
-            let o = job
-                .output(name)
-                .ok_or_else(|| SessionError::NoOutput(name.to_string()))?;
-            let entry = o
-                .setup(&setup.name)
-                .ok_or_else(|| SessionError::NotWritten {
-                    output: name.to_string(),
-                    setup: setup.name.clone(),
-                })?;
-            if Some(o.machine.as_str()) != machine {
-                return Err(SessionError::NotGenerated {
-                    output: name.to_string(),
-                    setup: setup.name.clone(),
-                    machine: format!("for machine '{}'", o.machine),
-                });
-            }
-            Some((o, entry))
+    let on = ran.machine.as_deref();
+    if let Some(name) = machine {
+        let not_cut = || SessionError::NotWritten {
+            machine: name.to_string(),
+            setup: setup.name.clone(),
+        };
+        job.machine(name)
+            .ok_or_else(|| SessionError::NoMachine(name.to_string()))?
+            .program(&setup.name)
+            .ok_or_else(not_cut)?;
+        if on != Some(name) {
+            return Err(SessionError::NotGenerated {
+                machine: name.to_string(),
+                setup: setup.name.clone(),
+            });
         }
-        None => job
-            .outputs_of(&setup.name)
-            .filter(|o| Some(o.machine.as_str()) == machine)
-            .find_map(|o| Some((o, o.setup(&setup.name)?))),
-    };
-    Ok(match first {
-        Some((o, entry)) => Shown {
-            output: Some(o),
-            profile: output_profile(job, o, job_dir, None)?,
-            entry: entry.clone(),
-            files: o.files,
-            made: numbered_on(job, machine, setup, &ran.result.operations),
+    }
+    let made = numbered_on(job, on, setup, &ran.result.operations);
+    let of = on.and_then(|m| job.program(m, &setup.name));
+    Ok(match of {
+        Some(ProgramOf { machine, program }) => Shown {
+            of,
+            profile: machine_profile(machine, job_dir, None)?,
+            entry: program.clone(),
+            files: machine.files,
+            made,
         },
         None => Shown {
-            output: None,
+            of,
             profile: load_profile(DEFAULT_POST, Some(job_dir))?,
-            entry: OutputSetup {
+            entry: Program {
                 wcs: DEFAULT_WCS,
-                ..OutputSetup::new(setup.name.clone())
+                ..Program::new(setup.name.clone())
             },
             files: Files::PerSetup,
-            made: numbered_on(job, machine, setup, &ran.result.operations),
+            made,
         },
     })
 }
@@ -1404,12 +1469,12 @@ pub struct Made<'a> {
     pub place: usize,
     /// Its name.
     pub name: &'a str,
-    /// The number of the tool it cuts with, as the NC program's machine
+    /// The number of the tool it cuts with, as its machine
     /// numbers it ([`Job::tool_number_on`]).
     pub tool: u32,
 }
 
-/// The names of the programs `files` asks for of a setup as NC program entry
+/// The names of the programs `files` asks for of a setup as program entry
 /// `entry` writes it, `made` the operations written that make paths, in the
 /// setup's order: each program's name, without its extension, and the places
 /// of its operations. One for the setup, named after its file name; one for
@@ -1420,7 +1485,7 @@ pub struct Made<'a> {
 /// before they are written.
 pub fn program_names(
     files: Files,
-    entry: &OutputSetup,
+    entry: &Program,
     made: &[Made<'_>],
 ) -> Vec<(String, Vec<usize>)> {
     let file = entry.file_name();
@@ -1543,14 +1608,14 @@ pub fn write_posting(posting: &Posting, replace: bool) -> Result<Written, Sessio
 ///   job records too is that one's.
 /// - **posted before files were recorded** (0.24.0 or earlier): each file
 ///   in the folder that is not one of this posting's programs; is named as
-///   the NC program names that setup's programs, `<file>.<ext>` or
+///   the program names that setup's programs, `<file>.<ext>` or
 ///   `<file>-NN-<anything>.<ext>`, with its own `<file>` and its profile's
 ///   extension, and as no other setup of the job's in that folder names its
 ///   own; and begins as a program camcraft wrote under that name
 ///   ([`written_by_camcraft`], only its head read). One named so that does
 ///   not begin so is left, and said so.
 /// - **never posted**: nothing.
-/// - **written into another folder than the NC program's own**: nothing,
+/// - **written into another folder than the program's own**: nothing,
 ///   since nothing says the job wrote what is there; each file the rule
 ///   before would have removed is said to have been left.
 ///
@@ -1562,11 +1627,16 @@ fn remove_stale(posting: &Posting, written: &mut Written) {
     let ours: std::collections::HashSet<String> =
         posting.programs.iter().map(|p| file_key(&p.path)).collect();
     let remove =
-        |written: &mut Written, output: &str, path: PathBuf| match std::fs::remove_file(&path) {
-            Ok(()) => written.removed.push((output.to_string(), path)),
+        |written: &mut Written, naming: &Naming, path: PathBuf| match std::fs::remove_file(&path) {
+            Ok(()) => written.removed.push(Removed {
+                machine: naming.machine.clone(),
+                setup: naming.setup.clone(),
+                path,
+            }),
             Err(e) => written.warnings.push(format!(
-                "{}, which NC program '{output}' no longer writes, could not be removed: {e}",
+                "{}, which machine '{}' no longer writes, could not be removed: {e}",
                 path.display(),
+                naming.machine
             )),
         };
     for (naming, profile) in &posting.names {
@@ -1577,55 +1647,55 @@ fn remove_stale(posting: &Posting, written: &mut Written) {
                     let path = naming.dir.join(&f.name);
                     let key = file_key(&path);
                     let anothers = posting.recorded.iter().any(|r| {
-                        (&r.output, &r.setup) != (&naming.output, &naming.setup)
+                        (&r.machine, &r.setup) != (&naming.machine, &naming.setup)
                             && file_key(&r.path) == key
                     });
                     if ours.contains(&key)
                         || anothers
-                        || written.removed.iter().any(|(_, p)| *p == path)
+                        || written.removed.iter().any(|r| r.path == path)
                     {
                         continue;
                     }
                     match look(&path, &f.content, None).now {
-                        FileNow::AsWritten => remove(written, &naming.output, path),
+                        FileNow::AsWritten => remove(written, naming, path),
                         FileNow::Missing => {}
                         FileNow::Changed => written.warnings.push(format!(
-                            "{}, which NC program '{}' no longer writes, was left: it is not \
+                            "{}, which machine '{}' no longer writes, was left: it is not \
                              the file this job wrote",
                             path.display(),
-                            naming.output
+                            naming.machine
                         )),
                         FileNow::Unreadable(why) => written.warnings.push(format!(
-                            "{}, which NC program '{}' no longer writes, was left: it cannot \
+                            "{}, which machine '{}' no longer writes, was left: it cannot \
                              be read ({why})",
                             path.display(),
-                            naming.output
+                            naming.machine
                         )),
                     }
                 }
             }
             Wrote::BeforeRecords | Wrote::Elsewhere => {
                 for (path, camcrafts) in named_as(posting, naming, profile, &ours) {
-                    if written.removed.iter().any(|(_, p)| *p == path) {
+                    if written.removed.iter().any(|r| r.path == path) {
                         continue;
                     }
                     match (&naming.wrote, camcrafts) {
-                        (Wrote::BeforeRecords, true) => remove(written, &naming.output, path),
+                        (Wrote::BeforeRecords, true) => remove(written, naming, path),
                         (Wrote::BeforeRecords, false) => written.warnings.push(format!(
-                            "{} is not this posting's and was left: it is named as NC program \
-                             '{}' names setup '{}''s programs, but does not begin as a program \
+                            "{} is not this posting's and was left: it is named as machine '{}' \
+                             names setup '{}''s programs, but does not begin as a program \
                              camcraft wrote",
                             path.display(),
-                            naming.output,
+                            naming.machine,
                             naming.setup
                         )),
                         (_, true) => written.warnings.push(format!(
-                            "{} is not this posting's and was left: it is named as NC program \
-                             '{}' names setup '{}''s programs, and the job keeps no record of \
-                             what it writes into a folder other than the NC program's own. \
+                            "{} is not this posting's and was left: it is named as machine '{}' \
+                             names setup '{}''s programs, and the job keeps no record of \
+                             what it writes into a folder other than the program's own. \
                              Remove it if it is an old program of this job",
                             path.display(),
-                            naming.output,
+                            naming.machine,
                             naming.setup
                         )),
                         (_, false) => {}
@@ -1657,7 +1727,7 @@ fn named_as(
     let others: Vec<&Naming> = posting
         .claims
         .iter()
-        .filter(|c| (&c.output, &c.setup) != (&naming.output, &naming.setup))
+        .filter(|c| (&c.machine, &c.setup) != (&naming.machine, &naming.setup))
         .filter(|c| same(&c.dir, &naming.dir))
         .collect();
     let mut found: Vec<PathBuf> = entries

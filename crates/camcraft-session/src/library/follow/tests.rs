@@ -30,13 +30,8 @@ fn library() -> Folder {
 fn libs<'a>(
     tools: Option<&'a Folder>,
     machines: Option<&'a BTreeMap<String, Machine>>,
-    system: &'a [(&'static str, Machine)],
 ) -> Libraries<'a> {
-    Libraries {
-        tools,
-        machines,
-        system_machines: system,
-    }
+    Libraries { tools, machines }
 }
 
 /// A job's tool of a library tool is made equal to it, every field, and what
@@ -52,13 +47,14 @@ fn a_tool_follows_its_library() {
     job.tools.insert("own".into(), flat(None, 5.0, 25.0));
     let before = job.clone();
 
-    let read = libs(Some(&root), Some(&none), &[]);
+    let read = libs(Some(&root), Some(&none));
     let followed = follow(&mut job, &read);
     assert_eq!(
         followed,
         [Followed {
             what: "tool",
             name: "mine".into(),
+            was: None,
             changes: vec![
                 "library_name none → \"flat-6\"".into(),
                 "stickout 25.0 → 30.0".into()
@@ -91,7 +87,7 @@ fn a_tool_follows_its_library() {
     assert_eq!(read.tool_standing(&job.tools["own"]), Standing::NotLinked);
 
     let mut unread = before.clone();
-    let not_read = libs(None, Some(&none), &[]);
+    let not_read = libs(None, Some(&none));
     assert!(follow(&mut unread, &not_read).is_empty());
     assert_eq!(unread, before);
     assert_eq!(
@@ -117,7 +113,7 @@ fn a_tool_renamed_or_moved_is_still_followed() {
         .tools
         .insert("six".into(), ToolSpec { rpm: 9000, ..tool });
     let none = BTreeMap::new();
-    let read = libs(Some(&root), Some(&none), &[]);
+    let read = libs(Some(&root), Some(&none));
     let mut job = Job::default();
     job.tools.insert("mine".into(), flat(Some("t6"), 6.0, 30.0));
     let followed = follow(&mut job, &read);
@@ -133,8 +129,7 @@ fn a_tool_renamed_or_moved_is_still_followed() {
     );
 }
 
-/// A machine follows the person's machine, or a built-in one, as a tool
-/// does.
+/// A machine follows the person's machine as a tool does, its name too.
 #[test]
 fn a_machine_follows_its_library() {
     let motion = Motion {
@@ -151,42 +146,47 @@ fn a_machine_follows_its_library() {
             ..Machine::default()
         },
     );
-    let system = crate::builtin_machines();
-    let read = libs(None, Some(&machines), &system);
+    let read = libs(None, Some(&machines));
     let mut job = Job::default();
-    job.machines.insert(
-        "mine".into(),
+    job.put_machine(
+        "mine",
         Machine {
             id: Some("m1".into()),
             ..Machine::default()
         },
     );
-    let (name, builtin) = system[0].clone();
-    job.machines.insert(
-        "spindle".into(),
-        Machine {
-            description: "changed by hand".into(),
-            ..builtin.clone()
-        },
-    );
+    let own = Machine {
+        id: Some("elsewhere".into()),
+        description: "of another library".into(),
+        ..Machine::default()
+    };
+    job.put_machine("own", own.clone());
     let followed = follow(&mut job, &read);
-    assert_eq!(followed.len(), 2);
-    assert_eq!(job.machines["mine"].motion, Some(motion));
-    assert_eq!(job.machines["spindle"], builtin);
-    assert_eq!(
-        read.machine_standing(&job.machines["spindle"]),
-        Standing::Follows(Place::SystemMachine(name.into()))
+    assert_eq!(followed.len(), 1);
+    // Called what the library calls it, where alone it is renamed.
+    assert_eq!(followed[0].was.as_deref(), Some("mine"));
+    assert!(
+        followed[0]
+            .line()
+            .starts_with("machine 'router' follows the machine library: name 'mine' → 'router', "),
+        "{}",
+        followed[0].line()
     );
-    let unread = libs(None, None, &system);
+    assert_eq!(job.spec("mine"), None);
+    assert_eq!(job.spec("router").unwrap().motion, Some(motion));
+    assert_eq!(job.spec("own"), Some(&own), "in no library: left");
+    assert_eq!(read.machine_standing(&own), Standing::NotInLibrary);
+    assert!(follow(&mut job, &read).is_empty(), "as it is there");
+    let unread = libs(None, None);
     assert_eq!(
-        unread.machine_standing(&job.machines["spindle"]),
+        unread.machine_standing(job.spec("router").unwrap()),
         Standing::NotRead
     );
 }
 
 /// A job made before ids is linked by name: to the one tool of its name;
 /// among several, to the one with its shape; to none where none, or more
-/// than one, has it; the person's library before the System one.
+/// than one, has it.
 #[test]
 fn a_job_made_before_ids_is_linked_by_name() {
     let mut root = library();
@@ -197,7 +197,7 @@ fn a_job_made_before_ids_is_linked_by_name() {
         .tools
         .insert("flat-6".into(), flat(None, 6.35, 30.0));
     let none = BTreeMap::new();
-    let read = libs(Some(&root), Some(&none), &[]);
+    let read = libs(Some(&root), Some(&none));
     let mut job = Job::default();
     job.tools.insert("flat-3".into(), flat(None, 3.2, 20.0));
     job.tools.insert("flat-6".into(), flat(None, 6.35, 25.0));
@@ -240,7 +240,7 @@ fn a_job_made_before_ids_is_linked_by_name() {
     // Two of its name and its shape: none, and said.
     let mut twins = root.clone();
     twins.tools.insert("flat-6".into(), flat(None, 6.35, 40.0));
-    let read = libs(Some(&twins), Some(&none), &[]);
+    let read = libs(Some(&twins), Some(&none));
     let link = links_by_name(&job, &read)
         .into_iter()
         .find(|l| l.name == "flat-6")
@@ -251,42 +251,60 @@ fn a_job_made_before_ids_is_linked_by_name() {
     );
 
     // The library not read: nothing is linked.
-    assert!(links_by_name(&job, &libs(None, None, &[])).is_empty());
+    assert!(links_by_name(&job, &libs(None, None)).is_empty());
 }
 
-/// A machine made before ids is linked to the person's of its name, or the
-/// built-in one.
+/// A machine made before ids is linked to the library's of its name.
 #[test]
 fn a_machine_made_before_ids_is_linked_by_name() {
     let mut machines = BTreeMap::new();
     machines.insert("router".to_string(), Machine::default());
-    let system = crate::builtin_machines();
-    let (spindle, builtin) = system[0].clone();
     let mut job = Job::default();
-    job.machines.insert("router".into(), Machine::default());
-    job.machines.insert(spindle.into(), Machine::default());
-    job.machines.insert("other".into(), Machine::default());
+    job.put_machine("router", Machine::default());
+    job.put_machine("other", Machine::default());
     // Given its post by a format-2 job's step to format 3, which the library's
     // of its name does not have (decision 0081).
-    job.machines.insert("grbl".into(), Machine::posting("grbl"));
+    job.put_machine("grbl", Machine::posting("grbl"));
     machines.insert("grbl".to_string(), Machine::default());
-    let read = libs(None, Some(&machines), &system);
+    let read = libs(None, Some(&machines));
     let links: BTreeMap<String, Result<(Place, Option<String>), String>> =
         links_by_name(&job, &read)
             .into_iter()
             .map(|l| (l.name, l.to))
             .collect();
     assert_eq!(links["router"], Ok((Place::Machine("router".into()), None)));
-    assert_eq!(
-        links[spindle],
-        Ok((Place::SystemMachine(spindle.into()), builtin.id))
-    );
     assert!(links["other"].is_err());
     assert_eq!(
         links["grbl"],
         Err("the machine library's 'grbl' posts with 'masso', and the job's with 'grbl'".into()),
         "never linked to one that posts otherwise"
     );
+}
+
+/// A second machine of one library machine, and one whose name another of the
+/// job has, are told apart by a number, which stays as it is; and each takes
+/// the library's name once it is free.
+#[test]
+fn two_machines_of_one_name_are_told_apart() {
+    let of = |id: &str| Machine {
+        id: Some(id.into()),
+        ..Machine::default()
+    };
+    let machines = BTreeMap::from([("router".to_string(), of("m1"))]);
+    let read = libs(None, Some(&machines));
+    let mut job = Job::default();
+    job.put_machine("a", of("m1"));
+    job.put_machine("b", of("m1"));
+    let names = |job: &Job| job.machine_names().cloned().collect::<Vec<_>>();
+    assert_eq!(follow(&mut job, &read).len(), 2);
+    assert_eq!(names(&job), ["router", "router (2)"]);
+    assert!(follow(&mut job, &read).is_empty(), "as they are");
+    job.machines.remove(0);
+    assert_eq!(
+        follow(&mut job, &read)[0].was.as_deref(),
+        Some("router (2)")
+    );
+    assert_eq!(names(&job), ["router"]);
 }
 
 /// A tool followed from its library leaves the job's formulas and variables
@@ -317,7 +335,7 @@ fn a_tool_followed_leaves_formulas_alone() {
     assert!(job.work_out_expressions().is_empty());
     let before = job.clone();
 
-    let followed = follow(&mut job, &libs(Some(&root), Some(&none), &[]));
+    let followed = follow(&mut job, &libs(Some(&root), Some(&none)));
     assert_eq!(followed.len(), 1);
     assert_eq!(job.variables, before.variables);
     let (now, was) = (
@@ -365,32 +383,35 @@ fn a_machines_tool_table_follows() {
         given_numbers: BTreeMap::from([("b".into(), 6)]),
         ..Machine::default()
     };
-    job.machines.insert("mine".into(), ours.clone());
+    job.put_machine("mine", ours.clone());
 
-    let followed = follow(&mut job, &libs(Some(&root), Some(&machines), &[]));
+    let followed = follow(&mut job, &libs(Some(&root), Some(&machines)));
     assert_eq!(followed.len(), 1);
     assert_eq!(
-        job.machines["mine"].tool_table,
+        job.spec("router").unwrap().tool_table,
         library["router"].tool_table
     );
-    assert_eq!(job.machines["mine"].tool_numbers, ours.tool_numbers);
-    assert_eq!(job.machines["mine"].given_numbers, ours.given_numbers);
-    assert!(follow(&mut job, &libs(Some(&root), Some(&machines), &[])).is_empty());
+    assert_eq!(job.spec("router").unwrap().tool_numbers, ours.tool_numbers);
+    assert_eq!(
+        job.spec("router").unwrap().given_numbers,
+        ours.given_numbers
+    );
+    assert!(follow(&mut job, &libs(Some(&root), Some(&machines))).is_empty());
 
     // The tool renamed and ground down in the library: the same tool.
     let m = root.at_mut(&["machine_01".into()]).unwrap();
     let mut six = m.tools.remove("flat-6").unwrap();
     six.diameter = 5.9;
     m.tools.insert("reground".into(), six);
-    follow(&mut job, &libs(Some(&root), Some(&machines), &[]));
+    follow(&mut job, &libs(Some(&root), Some(&machines)));
     assert_eq!(
-        job.machines["mine"].tool_table,
+        job.spec("router").unwrap().tool_table,
         BTreeMap::from([
             (3, held("reground", "t6", 5.9)),
             (4, held("sold", "x9", 4.0))
         ])
     );
-    let unread = libs(None, Some(&machines), &[]);
+    let unread = libs(None, Some(&machines));
     assert_eq!(
         unread.tool_table(&library["router"]),
         library["router"].tool_table
@@ -399,9 +420,9 @@ fn a_machines_tool_table_follows() {
     // Another tool loaded as T3 in the library.
     let router = machines.get_mut("router").unwrap();
     router.tool_table.insert(3, held("flat-3", "t3", 3.0));
-    follow(&mut job, &libs(Some(&root), Some(&machines), &[]));
+    follow(&mut job, &libs(Some(&root), Some(&machines)));
     assert_eq!(
-        job.machines["mine"].tool_table[&3],
+        job.spec("router").unwrap().tool_table[&3],
         held("flat-3", "t3", 3.0)
     );
 }

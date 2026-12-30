@@ -187,7 +187,8 @@ matters.
   folder.** Posting now asks instead of writing over, but two new jobs in a
   folder still both want `Setup-1.nc`. Naming a new job's files after the
   job, or a folder for each job, would end it; either changes names people
-  already have.
+  already have. (New setups are, since
+  [decision 0136](0136-machines-and-their-programs.md).)
 - **An NC program whose folder changes** leaves its old files where they
   were: they are looked for in the folder it has now, so it shows *Not on
   disk*, which is true, and the old ones are not removed.

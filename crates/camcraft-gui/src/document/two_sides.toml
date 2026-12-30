@@ -2,7 +2,7 @@
 # cleared round and its walls cut from the top; then turned over, faced, its
 # ledge cleared and its walls cut, and cut out. The bottom starts from what the
 # top left.
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -12,9 +12,6 @@ rpm = 18000
 flute_length = 26.0
 shank_diameter = 6.0
 stickout = 40.0
-
-[machines.router]
-post = "masso"
 
 [[model]]
 name = "plate"
@@ -106,14 +103,16 @@ strategy = "profile"
 tool = "flat-6"
 passes = { stepdown = 3.0, feed = 1200.0 }
 
-[[output]]
-name = "masso"
-machine = "router"
+[[machine]]
+name = "router"
 
-[[output.setup]]
-name = "top"
+[machine.spec]
+post = "masso"
+
+[[machine.program]]
+setup = "top"
 wcs = 54
 
-[[output.setup]]
-name = "bottom"
+[[machine.program]]
+setup = "bottom"
 wcs = 55

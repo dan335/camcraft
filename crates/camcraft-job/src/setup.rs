@@ -1,7 +1,7 @@
 //! A setup: the layouts it holds on the machine, each at a place, where its
 //! work zero is, and what it machines. What is a particular machine's, its
-//! post, work offset and the machine itself, is an NC program's
-//! ([`super::NcProgram`]).
+//! post, work offset and the machine itself, is a machine's
+//! ([`super::JobMachine`]).
 
 use std::collections::BTreeMap;
 

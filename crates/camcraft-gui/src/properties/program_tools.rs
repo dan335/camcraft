@@ -1,4 +1,4 @@
-//! The Tools list of an NC program's panel: each tool it writes, with the
+//! The Tools list of a machine's panel: each tool its programs cut with, with the
 //! number it is called by, the operations that use it, and whether the machine
 //! has it loaded under that number ([decision 0132]). A number can be typed
 //! for this job, and taken back. Nothing here changes the machine.
@@ -8,7 +8,7 @@
 //!
 //! [decision 0132]: ../../../../docs/decisions/0132-tool-numbers-are-the-machines.md
 
-use camcraft_job::limits::output as limits;
+use camcraft_job::limits::program as limits;
 use camcraft_job::quantity::Quantity;
 use camcraft_job::{NotAsLoaded, NumberFrom};
 use camcraft_session::library::follow::Libraries;
@@ -17,11 +17,11 @@ use eframe::egui;
 use crate::document::{Loaded, ProgramTool};
 use camcraft_ui::field;
 use camcraft_ui::help::Help as _;
-use camcraft_ui::help::topics::output as topics;
+use camcraft_ui::help::topics::program as topics;
 use camcraft_ui::theme;
 use camcraft_ui::widgets::{self, Level, Size, Variant, hint};
 
-/// What Replace does, on its hover: in an NC program's Tools list and on an
+/// What Replace does, on its hover: in a machine's Tools list and on an
 /// operation's Tool tab.
 pub(super) const REPLACE_SAID: &str =
     "Use another tool instead, in every operation of this job that uses this one.";
@@ -37,7 +37,7 @@ pub(super) enum Done {
     Replace(String, Option<String>),
 }
 
-/// The card listing `tools`, those an NC program writes for `machine`: what
+/// The card listing `tools`, those cut with on `machine`: what
 /// was done in it, in order. The tool library, of `libraries`, is where the
 /// tool a machine now has instead is offered from.
 pub(super) fn show(
@@ -53,7 +53,7 @@ pub(super) fn show(
         |_| {},
         |ui| {
             if tools.is_empty() {
-                hint(ui, "This NC program has no tools yet.");
+                hint(ui, "No tools yet.");
             }
             for (i, tool) in tools.iter().enumerate() {
                 if i > 0 {

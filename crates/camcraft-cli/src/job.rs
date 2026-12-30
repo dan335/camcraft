@@ -1,16 +1,16 @@
 //! `camcraft job`: a job file's setups run, checked and, asked, written.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use camcraft_job::{Job as JobSpec, NcProgram};
+use camcraft_job::{Job as JobSpec, JobMachine, ProgramOf};
 use camcraft_session::files::fs::job_dir;
 use camcraft_session::posting::fingerprint::{known, standing_with};
 use camcraft_session::posting::on_disk::{self, not_as_written};
 use camcraft_session::runs::report::{self, Document, ResumedReport};
 use camcraft_session::{
-    InTheWay, Program, ResumeAt, SessionError, SetupRun, Store, expected_in_the_way, load_models,
-    models_of, output_profile, plan_posting_with, resume, run_setups, write_job, write_posting,
-    write_resumed,
+    InTheWay, ProgramFile, Removed, ResumeAt, SessionError, SetupRun, Store, expected_in_the_way,
+    load_models, machine_profile, models_of, plan_posting_with, resume, run_setups, write_job,
+    write_posting, write_resumed,
 };
 use camcraft_toolpath::threads::Threads;
 
@@ -20,32 +20,32 @@ use crate::{
     operation_named, read_job_saying, report_checks, report_program, setup_named,
 };
 
-/// Run the setups of the job `args` name, check each, and write its NC
+/// Run the setups of the job `args` name, check each, and write its
 /// programs where they ask.
 pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fallible<usize> {
     let mut job = read_job_saying(&args.job)?;
     let job_dir = job_dir(&args.job);
-    job.check_outputs()?;
+    job.check_machines()?;
 
-    // The NC programs it keeps to.
-    let outputs: Vec<&NcProgram> = match &args.output {
+    // The machines it keeps to.
+    let machines: Vec<&JobMachine> = match &args.machine {
         Some(name) => vec![
-            job.output(name)
-                .ok_or_else(|| SessionError::NoOutput(name.clone()))?,
+            job.machine(name)
+                .ok_or_else(|| SessionError::NoMachine(name.clone()))?,
         ],
-        None => job.outputs.iter().collect(),
+        None => job.machines.iter().collect(),
     };
     let chosen: Vec<usize> = if !args.setups.is_empty() {
         args.setups
             .iter()
             .map(|name| setup_named(&job, Some(name)))
             .collect::<Result<_, _>>()?
-    } else if args.output.is_some() {
+    } else if args.machine.is_some() {
         (0..job.setups.len())
             .filter(|&i| {
                 job.setups
                     .get(i)
-                    .is_some_and(|s| outputs.iter().any(|o| o.includes(&s.name)))
+                    .is_some_and(|s| machines.iter().any(|m| m.cuts(&s.name)))
             })
             .collect()
     } else {
@@ -72,60 +72,46 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     };
     // Where a program this job recorded writing is not the file on disk,
     // said before anything else: what is there is not this job's program.
-    for o in &outputs {
-        for (path, now) in not_as_written(o, &job_dir) {
+    for of in machines.iter().flat_map(|m| m.each()) {
+        for (path, now) in not_as_written(of, &job_dir) {
             tracing::warn!(
-                "NC program '{}': {}. What is in its folder is not this job's program: post it again",
-                o.name,
+                "{}: {}. What is in its folder is not this job's program: post it again",
+                program_said(of),
                 on_disk::said(&path, &now)
             );
         }
     }
-    // Each NC program kept to, with the names of the setups chosen it writes;
-    // and what is written: each of them that writes one, kept to those.
-    let kept: Vec<(NcProgram, Vec<String>)> = outputs
+    // The programs of the setups chosen, by machine and setup.
+    let is_chosen = |name: &str| {
+        chosen
+            .iter()
+            .filter_map(|&i| job.setups.get(i))
+            .any(|s| s.name == name)
+    };
+    let kept: Vec<(String, String)> = machines
         .iter()
-        .map(|o| {
-            let names = o
-                .setups
-                .iter()
-                .filter(|s| {
-                    chosen
-                        .iter()
-                        .filter_map(|&i| job.setups.get(i))
-                        .any(|x| x.name == s.name)
-                })
-                .map(|s| s.name.clone())
-                .collect();
-            ((*o).clone(), names)
-        })
+        .flat_map(|m| m.each())
+        .filter(|of| is_chosen(&of.program.setup))
+        .map(|of| (of.machine.name.clone(), of.program.setup.clone()))
         .collect();
+    let on: Vec<String> = machines.iter().map(|m| m.name.clone()).collect();
     let writing = args.post || args.out.is_some();
-    let written: Vec<NcProgram> = kept
-        .iter()
-        .filter(|(_, names)| !names.is_empty())
-        .map(|(o, names)| {
-            let mut o = o.clone();
-            o.setups.retain(|s| names.contains(&s.name));
-            o
-        })
-        .collect();
-    if writing && written.is_empty() && resuming.is_none() {
-        return Err("no NC program writes the setups chosen: nothing to write".into());
+    if writing && kept.is_empty() && resuming.is_none() {
+        return Err("no machine cuts the setups chosen: nothing to write".into());
     }
 
     // The machine profiles first, when writing: a wrong one should not cost a
     // whole run.
     if writing {
-        for o in &written {
-            output_profile(&job, o, &job_dir, args.profile.as_deref())?;
+        for of in programs_of(&job, &kept) {
+            machine_profile(of.machine, &job_dir, args.profile.as_deref())?;
         }
     }
     // Nor should a file in the way of a program: one this job did not write,
     // found before the run where its name can be told.
     if args.post && !args.replace && resuming.is_none() {
-        let refs: Vec<&NcProgram> = written.iter().collect();
-        let found = expected_in_the_way(&job, &refs, &job_dir, args.profile.as_deref())?;
+        let programs = programs_of(&job, &kept);
+        let found = expected_in_the_way(&job, &programs, &job_dir, args.profile.as_deref())?;
         if !found.is_empty() {
             return Err(in_the_way_said(&found).into());
         }
@@ -145,24 +131,22 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     }
     let models = models_of(&loaded);
 
-    // Each setup once for each machine among the NC programs kept to that
-    // write it, or once for no machine where none does; each after every
-    // setup it starts from, which runs too, but is written only if chosen.
+    // Each setup once for each machine kept to that cuts it, or once for no
+    // machine where none does; each after every setup it starts from, which
+    // runs too, but is written only if chosen.
     let machines = |i: usize| -> Vec<Option<String>> {
         let Some(name) = job.setups.get(i).map(|s| s.name.as_str()) else {
             return Vec::new();
         };
-        let mut machines: Vec<Option<String>> = Vec::new();
-        for o in outputs.iter().filter(|o| o.includes(name)) {
-            let m = Some(o.machine.clone());
-            if !machines.contains(&m) {
-                machines.push(m);
-            }
+        let mut cut_on: Vec<Option<String>> = job
+            .machines_cutting(name)
+            .filter(|m| on.contains(&m.name))
+            .map(|m| Some(m.name.clone()))
+            .collect();
+        if cut_on.is_empty() {
+            cut_on.push(None);
         }
-        if machines.is_empty() {
-            machines.push(None);
-        }
-        machines
+        cut_on
     };
     let mut runs: Vec<SetupRun> = run_setups(
         &job,
@@ -192,15 +176,15 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         }
     }
 
-    let mut programs: Vec<Program> = Vec::new();
-    let mut removed: Vec<(String, PathBuf)> = Vec::new();
+    let mut programs: Vec<ProgramFile> = Vec::new();
+    let mut removed: Vec<Removed> = Vec::new();
     let posted = if let Some(at) = resuming {
         resume_setup(&args, (&job, &job_dir), &runs, at, doc)
     } else if writing {
         write_programs(
             &args,
             (&mut job, &job_dir),
-            (&written, &runs),
+            (&kept, &runs),
             &loaded,
             (&mut programs, &mut removed),
         )
@@ -208,12 +192,11 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         Ok(())
     };
     if let Some(doc) = doc.as_mut() {
-        let reason = |names: &[String]| match &posted {
-            _ if names.is_empty() => Some("it writes none of the setups run".to_string()),
+        let reason = match &posted {
             Err(e) => Some(e.to_string()),
             Ok(()) if resuming.is_some() => Some(
                 "--from-operation was given: one program resuming the setup is written in \
-                 place of the NC programs"
+                 place of the machine's programs"
                     .to_string(),
             ),
             Ok(()) if !writing => {
@@ -224,18 +207,14 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
         // Where each stands now, what was written recorded: by the job, its
         // models as they were loaded to run, and by the files it wrote.
         let contents = loaded.contents(&job, &job_dir);
-        for (o, names) in &kept {
-            let why = reason(names);
-            let now = job.output(&o.name).unwrap_or(o);
-            let stands = standing_with(&job, now, &job_dir, &mut known(&contents))
-                .on_disk(not_as_written(now, &job_dir));
+        for of in programs_of(&job, &kept) {
+            let stands = standing_with(&job, of, &job_dir, &mut known(&contents))
+                .on_disk(not_as_written(of, &job_dir));
             doc.programs.push(report::program_report(
-                &job,
-                o,
-                names.clone(),
+                of,
                 (&programs, &removed),
                 &job_dir,
-                why,
+                reason.clone(),
                 args.profile.as_deref(),
                 &stands,
             ));
@@ -251,6 +230,22 @@ pub fn job(args: JobArgs, threads: &Threads, doc: &mut Option<Document>) -> Fall
     Ok(runs.iter().map(|(_, r)| r.warnings.len()).sum::<usize>() + failed)
 }
 
+/// The programs of `job` that `named` names, each by its machine and its setup.
+fn programs_of<'a>(job: &'a JobSpec, named: &[(String, String)]) -> Vec<ProgramOf<'a>> {
+    named
+        .iter()
+        .filter_map(|(machine, setup)| job.program(machine, setup))
+        .collect()
+}
+
+/// Program `of`, as it is said: its setup and its machine.
+fn program_said(of: ProgramOf<'_>) -> String {
+    format!(
+        "the program of setup '{}' on machine '{}'",
+        of.program.setup, of.machine.name
+    )
+}
+
 /// Why nothing is written while the files `found` are where programs go:
 /// each file and what it is, and what to do about it.
 fn in_the_way_said(found: &[InTheWay]) -> String {
@@ -260,7 +255,7 @@ fn in_the_way_said(found: &[InTheWay]) -> String {
     };
     let files: String = found.iter().map(|f| format!("\n  {}.", f.said())).collect();
     format!(
-        "nothing was written. {these} in the way of this job's programs:{files}\nGive the NC \
+        "nothing was written. {these} in the way of this job's programs:{files}\nGive the \
          program another folder or file name, or pass --replace to write over {them}"
     )
 }
@@ -285,8 +280,8 @@ fn operation_said(setup: &camcraft_job::Setup, said: &str) -> Fallible<usize> {
 
 /// Write the program that resumes setup `index` of `job`, read from
 /// `job_dir`, at move `at` of its operation at place `op`, from its run among
-/// `runs` for the machine of the NC program it is of: `--output`, or the
-/// first that writes the setup; none where none does. Refused where the
+/// `runs` for its machine: `--machine`, or the first that cuts the
+/// setup; none where none does. Refused where the
 /// setup did not pass its checks, unless `--force`. Said, and put in the
 /// document where one is asked for.
 fn resume_setup(
@@ -297,23 +292,18 @@ fn resume_setup(
     doc: &mut Option<Document>,
 ) -> Fallible<()> {
     let setup = job.setups.get(index).ok_or("the job has no such setup")?;
-    let machine = match &args.output {
-        Some(name) => job.output(name).map(|o| o.machine.clone()),
+    let machine = match &args.machine {
+        Some(name) => job.machine(name).map(|m| m.name.clone()),
         None => job
-            .outputs_of(&setup.name)
+            .machines_cutting(&setup.name)
             .next()
-            .map(|o| o.machine.clone()),
+            .map(|o| o.name.clone()),
     };
     let ran = runs
         .iter()
         .find(|((i, m), _)| *i == index && *m == machine)
         .map(|(_, ran)| ran)
-        .ok_or_else(|| {
-            format!(
-                "setup '{}' was not run for its NC program's machine",
-                setup.name
-            )
-        })?;
+        .ok_or_else(|| format!("setup '{}' was not run for its machine", setup.name))?;
     check_gate(
         ran,
         args.force,
@@ -322,7 +312,7 @@ fn resume_setup(
     let r = resume(
         (job, setup, ran),
         job_dir,
-        (args.output.as_deref(), args.out.as_deref()),
+        (args.machine.as_deref(), args.out.as_deref()),
         // Counted in the order cut, which grouping by tool may change
         // (decision 0122).
         ResumeAt {
@@ -356,7 +346,7 @@ fn resume_setup(
     if let Some(doc) = doc.as_mut() {
         doc.resumed = Some(ResumedReport {
             setup: r.setup.clone(),
-            output: r.output.clone(),
+            machine: r.machine.clone(),
             operation: r.op_name.clone(),
             operation_number: r.from.op + 1,
             asked_move: r.asked.at,
@@ -370,18 +360,18 @@ fn resume_setup(
     Ok(())
 }
 
-/// Write the NC programs `written` of `job`, read from `job_dir`, from the
+/// Write the programs `kept` of `job`, read from `job_dir`, from the
 /// setups' `runs`, with the models as `loaded` to run them, as `args` say:
 /// every setup written passes, or nothing is; each program written is added
 /// to `programs`, and each file an earlier posting wrote that this one did
-/// not, removed, to `removed` with its NC program's name; and with `--post`
+/// not, removed, to `removed` with its program; and with `--post`
 /// what was written is recorded in the job file.
 fn write_programs(
     args: &JobArgs,
     (job, job_dir): (&mut JobSpec, &Path),
-    (written, runs): (&[NcProgram], &[SetupRun]),
+    (kept, runs): (&[(String, String)], &[SetupRun]),
     loaded: &camcraft_session::Loaded,
-    (programs, removed): (&mut Vec<Program>, &mut Vec<(String, PathBuf)>),
+    (programs, removed): (&mut Vec<ProgramFile>, &mut Vec<Removed>),
 ) -> Fallible<()> {
     // Every setup written passes, or no program is written: half a job's
     // programs are a trap on the machine.
@@ -389,9 +379,9 @@ fn write_programs(
         let Some(name) = job.setups.get(*i).map(|s| s.name.as_str()) else {
             continue;
         };
-        if written
+        if kept
             .iter()
-            .any(|o| o.includes(name) && Some(&o.machine) == machine.as_ref())
+            .any(|(m, s)| s == name && Some(m) == machine.as_ref())
         {
             check_gate(
                 ran,
@@ -401,7 +391,6 @@ fn write_programs(
         }
     }
     // Everything is rendered before anything is written.
-    let refs: Vec<&NcProgram> = written.iter().collect();
     let run_of = |i: usize, m: Option<&str>| {
         runs.iter()
             .find(|((j, n), _)| *j == i && n.as_deref() == m)
@@ -411,7 +400,7 @@ fn write_programs(
     let contents = loaded.contents(job, job_dir);
     let posting = plan_posting_with(
         job,
-        &refs,
+        &programs_of(job, kept),
         &run_of,
         job_dir,
         (args.out.as_deref(), args.profile.as_deref()),
@@ -423,25 +412,24 @@ fn write_programs(
     let done = write_posting(&posting, args.replace)?;
     posting.programs.iter().for_each(report_program);
     programs.extend(posting.programs.iter().cloned());
-    for (output, path) in &done.removed {
+    for r in &done.removed {
         tracing::info!(
-            "removed {}, which NC program '{output}' no longer writes",
-            path.display()
+            "removed {}, which machine '{}' no longer writes",
+            r.path.display(),
+            r.machine
         );
     }
     for warning in &done.warnings {
         tracing::warn!("{warning}");
     }
     removed.extend(done.removed);
-    // What was written, recorded where it was the NC programs' own.
+    // What was written, recorded where it was the programs' own.
     if args.post {
         if posting.record(job) {
             write_job(&args.job, job)?;
             tracing::info!("recorded what was posted in {}", args.job.display());
         } else if args.profile.is_some() {
-            tracing::info!(
-                "written with --profile, not each NC program's machine's post: nothing recorded"
-            );
+            tracing::info!("written with --profile, not each machine's own post: nothing recorded");
         }
     }
     Ok(())

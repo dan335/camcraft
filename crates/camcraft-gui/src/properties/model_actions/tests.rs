@@ -23,7 +23,6 @@ fn no_machines() -> Libraries<'static> {
     Libraries {
         tools: None,
         machines: Some(&NONE),
-        system_machines: &[],
     }
 }
 

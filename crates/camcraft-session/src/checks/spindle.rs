@@ -262,7 +262,7 @@ mod tests {
     /// The small job cut on machine 'mill', `def`.
     fn on(def: Machine) -> Job {
         let mut job = small_job();
-        job.machines.insert("mill".into(), def);
+        job.put_machine("mill", def);
         crate::test_support::cut_on(&mut job, "mill");
         job
     }

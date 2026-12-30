@@ -105,7 +105,7 @@ the desktop's file chooser on Linux, the open and save panels on macOS
 lists recent files, and is modal to the window, which keeps drawing behind it.
 Each kind of file starts in the folder that kind was last picked from,
 remembered between runs: jobs, models, machine profiles, imported tool
-libraries, the folder last chosen for an NC program's programs, and the tool
+libraries, the folder last chosen for a setup's programs, and the tool
 library's folder. Save As starts at the
 job's own file, and finding a missing model starts where it was. Models,
 profiles and tool libraries can be picked from *All files* too, and `.STEP` is
@@ -185,7 +185,7 @@ variable's sliders, a named number to change; a box for a model, wherever it sta
 stock; panels for a layout; three axes with arrowheads for a setup; for an operation its
 family's, layers for clearing, a mountain for a finish over the surface, a
 curve for one along an outline in 2D, a drill for holes; and a page
-of code for an NC program; and a pin for a fixture, a thing holding the
+of code for a program, and a factory for its machine; and a pin for a fixture, a thing holding the
 work down. An operation's place stands quiet before its
 name.
 
@@ -202,8 +202,8 @@ box*, *Add cylinder*, *Add tube*, *Add cone*, *Add sphere*, *Add dome* and
 *Add wedge*, a layout's Models' the job's models it does not lay and *Add model
 files…*, a setup's Operations the groups of operations, its Fixtures'
 *Box*, *Cylinder*, the models that can be a fixture and *Model from a
-file…*, as the Fixtures tab's **Add** offers, and NC programs' the machines
-one can be on, with *New machine…*, and each machine's the setups it does not
+file…*, as the Fixtures tab's **Add** offers, and NC programs' your
+machines, with *New machine…*, and each machine's the setups it does not
 cut yet, with *New setup*.
 In a narrow tree the name wins: the second-rank words give way, the
 leftmost first, and what gave way is said on hovering the row; only then is
@@ -225,8 +225,9 @@ from, and Models, each where it sits on its stocks
 [decision 0094](decisions/0094-tree-groups-and-drag-and-drop.md)); Setups, each setup with two
 groups under it, Operations, in the order they cut, and Fixtures, the
 clamps, screws, vises and jigs on the table, a row each; and
-NC programs, the job's programs for its machines (its outputs, `[[output]]`
-in the job file), each shown as the machine it is for, with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
+NC programs, the machines the job is cut on (`[[machine]]` in the job file),
+each with its programs under it, one for each setup it cuts, and the work offset
+of each ([decision 0136](decisions/0136-machines-and-their-programs.md)). A
 layout's and a setup's two groups are small quiet lines, lighter than a
 heading and with no picture; one holding nothing says *none*, keeps its +, and still takes
 what is dropped on it. Each is a heading that only folds: a click anywhere
@@ -267,8 +268,8 @@ Each setup and each operation has its status in one place, a dot in the
 status column at the right end of its row, just before the +: hollow and
 grey not generated, a spinner while generating, filled green generated and
 passing its checks, filled amber with warnings, filled red refused, hollow
-amber out of date, hollow red failed, a dash turned off; an NC program's
-says whether it has been output and is still what the job makes. What a
+amber out of date, hollow red failed, a dash turned off; a program's
+says whether it has been posted and is still what the job makes. What a
 dot means is said on hovering it. Where it is red or amber because of what
 the checks found, the hover says the first thing found, in its own words,
 and how many more there are; a click selects the row and opens the Checks
@@ -279,7 +280,7 @@ nothing yet measures it. Where the job has more than one layout, a setup's
 second rank says which it cuts, with the layout's picture (*board*, or
 *board ×2, lid* for several places); it is the first word to give way in a
 narrow tree. A setup cut on
-more than one machine (its NC programs name more than one) is generated for
+more than one machine is generated for
 each, one machine at a time, the one shown first: what a machine cannot change
 is worked out once, and each other machine's run keeps it and reads it anew,
 the rest of the tool against the stock, the times and the chips on that
@@ -372,36 +373,42 @@ by the keyboard: Shift+F10 opens the menu of the row that has the keyboard,
 and its *Move to*, *Copy to*, *Lay in*, *Place in*, *Move up* and *Move
 down* do the same; the arrows and Enter go through it.
 
-NC programs holds machines, and each machine its setups: a job can have
-several machines, each several setups, and one setup can be on several
-machines. Choosing a machine that is there already selects it. A setup under a
-machine is a row like any other: clicked, its panel says how that machine cuts
-it (work offset, file name, operations), and its menu goes to the setup itself
-or takes it off the machine, which leaves the setup in the job. A second
-machine starts with the setups no other machine cuts yet; its + adds more. Two
-machines writing one setup into one folder write it under two file names.
+NC programs holds machines, and each machine its programs. A machine is what
+you cut on, and its post processor decides what language its programs are written
+in. A program is one setup cut on that machine, and is what you post. A job can
+have several machines, each with several setups, and one setup can be cut on
+several machines ([decision 0136](decisions/0136-machines-and-their-programs.md)).
 
-An NC program's row says its machine, and beside it, quietly, its own name
-where that is another: a job of an earlier camcraft's, a second one on the
-same machine, or one renamed. Where the job has none, a row says **Choose a
-machine…**: it opens the list the + opens, your machines, the System ones and
-**New machine…**, which opens the machine library on a new machine; closing
-that window puts the job on it, under the name it then has. Until a machine is
-chosen the job can be designed, generated and simulated, but nothing can be
-posted and its tools show no T number, as a number is a machine's
-([decision 0135](decisions/0135-an-nc-program-is-added-by-its-machine.md)).
+A job has a machine once: choosing one that is there already selects it. A second
+machine starts with the setups no other machine cuts yet; its + adds more. A
+program is a row like any other: clicked, its panel says where it stands and how
+the machine cuts the setup (work offset, folder, file name, operations), and its
+menu posts it, shows its folder, goes to the setup itself or takes it off the
+machine, which leaves the setup in the job. The row is called by the file it
+writes, `bowl-Setup-1.nc`, or, where it writes several, by what they all start
+with, `bowl-Setup-1`; hovering says which setup it is and lists them. Two
+machines cutting one setup into one folder write it under two file names. A
+program added to a machine whose others all go into one folder goes there too.
 
-Each NC program has a dot of its own: filled in the Ok colour when it has
-been output, the job still makes what was written and the files in its
+A machine's row says its name, which is changed in the machine library and not
+here: renamed there, it is renamed in the job. Where the job has no machine, a
+row says **Choose a machine…**. It opens the list the + opens: your machines, and
+**New machine…**, which asks for a name and a post processor and puts the job on
+the machine made ([Machine library](#machine-library)). Until a machine is chosen
+the job can be designed, generated and simulated, but nothing can be posted and
+its tools show no T number, as a number is a machine's.
+
+Each program has a dot of its own: filled in the Ok colour when it has
+been posted, the job still makes what was written and the files in its
 folder are the ones it wrote; hollow in the Warn colour when the job has
 changed since; hollow in the error colour when the job has not changed but a
 file it wrote is missing or is no longer the file it wrote; hollow in the
-border's colour when it has not been output yet; hollow in a faint grey while
+border's colour when it has not been posted yet; hollow in a faint grey while
 whether it is current is not known yet; and a spinner while its files are
 written. Under the pointer it says which in the words its panel uses (*Up to
 date*, *Out of date*, *Not on disk*, *Changed on disk*, *Not posted yet*,
 *Not known yet*), and, out of date, what changed where that can be
-told (*Operation 'finish' of 'top' has changed since it was output.*), after
+told (*Operation 'finish' of 'top' has changed since it was posted.*), after
 the job is opened again too, from what was recorded of each operation when it
 was posted. It is about
 the job as it is loaded and the programs it wrote, and is kept in the job
@@ -415,22 +422,21 @@ network drive never holds the window up. A model file replaced on disk while
 its job is open changes no dot until the job is opened again, when the model
 is loaded again and its toolpaths follow it. Until a model it is made from
 has loaded, or where one failed to load, the dot is grey: not known.
-Right-click an NC
-program to post it, show its folder, duplicate it, move it up or down, or
-delete it; right-click NC programs to add a machine or post them all. Renaming or
-deleting a setup or an operation carries through the NC programs that write
-it, as part of the same edit.
+Right-click a program to post it or show its folder; right-click a machine to
+add a setup, change it for another machine, move it up or down, or remove it from
+the job, which leaves it in the machine library; right-click NC programs to add a
+machine or post them all. Renaming or deleting a setup or an operation carries
+through the programs that cut it, as part of the same edit.
 
 Which machine's run of a setup the view, the checks and the dock show
 is a choice of its own, kept with the setup's view
-([decision 0093](decisions/0093-what-is-shown.md)): where NC programs write
-the setup for more than one machine, *as run on*, at the right of the dock
-under the view, chooses which, and it starts on the first NC program's
-machine. Selecting an NC program changes nothing of it; the panel of each
-setup under it has *See it run on …*, which selects the setup and
-chooses that program's machine. A machine chosen that no longer writes the
-setup gives way to the first NC program's again. Changing one NC program's
-machine leaves another machine's results as they were.
+([decision 0093](decisions/0093-what-is-shown.md)): where the setup
+is cut on more than one machine, *as run on*, at the right of the dock under the
+view, chooses which, and it starts on the first. Selecting a machine or a program
+changes nothing of it; the panel of each program has *See it run on …*, which
+selects the setup and chooses that machine. A machine chosen that no longer cuts
+the setup gives way to the first again. Changing one machine for another leaves
+the other machines' results as they were.
 
 A model added is laid in a layout. In a job with no layout it makes one,
 *Layout 1* (or the next number free), holding it, with a block around its
@@ -508,15 +514,15 @@ takes its toolpath with it, and every operation after it, since each cuts what
 the ones before left: the run is cut back to the operations before it, still
 drawn and ready to be kept, and the playhead comes back to their end. A change
 to the part, stock or tolerance takes the whole run. A new setup name, or
-another post for the machine of the NC program that writes it, changes no path, so the paths
+another post for the machine that cuts it, changes no path, so the paths
 stay; the setup is out of date until it is generated again, since its checks
-depend on those. Another machine for that NC program, or its machine changed,
-is generated again, since the checks and times depend on it: what the machine
+depend on those. Another machine in its place, or the machine changed, is
+generated again, since the checks and times depend on it: what the machine
 cannot change is kept and read anew, and an operation it can change (one that
 keeps the shank and holder clear, or feeds from the cut), and every one after
-it, is worked out again. Its work offset and how its programs are
-written (its NC program's) change nothing it cut and leave it up to date: Post
-writes them as the NC program says now.
+it, is worked out again. A machine renamed keeps every path. Its work offset and
+how its programs are made into files change nothing it cut and leave it up to
+date: Post writes them as the machine and the program say now.
 
 An arranged sheet is laid out again, off the window's thread, whenever one of
 its settings or models changes, or one of its models loads or is turned or scaled;
@@ -897,45 +903,28 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     and to touch off only Z; the setup that bores them says to leave the
     spoilboard in place.
 
-  Above the tabs, a line names the NC programs that write it, each a link to
-  its panel, or says that none does, with a link to NC programs; and, where
-  it is cut on more than one machine, which machine's run the view shows,
+  Above the tabs, a line names the machines it is cut on, each a link to its
+  panel, or says that there is none, with a link to NC programs; and, where it is
+  cut on more than one machine, which machine's run the view shows,
   chosen with *as run on* at the right of the dock's line. Above that line,
   at the panel's top, is where the setup stands, as its dot says it
   (*passed its checks, with warnings*), with **Checks** beside it.
-- **NC program**: everything of one machine
-  ([decision 0075](decisions/0075-nc-programs.md)), read top to bottom as
-  what it writes, for which machine, where, and whether that is current.
-  Its name. Then where it stands, a dot and a sentence saying why where the
-  app knows (not posted yet; up to date; out of date, and what changed;
-  not on disk or changed on disk, and which file; not known yet, and what it
-  waits for), with **Post**, which writes its
-  programs into its folder, and **Show in folder**; where Post cannot write
-  them, it is greyed, with the reason under the pointer, and, where there is
-  something to write (it is not up to date), said under it too (a setup not
-  generated for its machine, or out of date; a job not saved, whose folder is
-  found from it). Under that four cards:
-  - *Machine*: the *Machine*, whose spindle nose holds a tool without a
-    holder of its own and whose post its programs are written with
-    ([decision 0081](decisions/0081-the-post-is-the-machines.md)); its list
-    has, under a heading each, the job's own machines, the person's machine
-    library and the System machines; one from the library or the System ones
-    is put into the job when chosen, and the job's copy follows it from then
-    on, as a tool's does (see [Machine library](#machine-library)); an NC
-    program always has one, and a long name is cut short, whole on hover.
-    Its *Post processor*, the machine's, is shown read-only, set on the
-    machine in the machine library. The machine is chosen here, not edited:
-    under them a line says whether it follows the machine library's, with
-    **Show in machine library**, where it is edited, its post processor and
-    how it moves too; or, for a machine of the job's own or one no longer in
-    the library, **Open machine library**, where a machine is made: chosen
-    here afterwards, the job follows it
+- **Machine**, a row under NC programs: what holds for every program on one
+  machine. Its name, which the machine library changes, and under it four cards:
+  - *Machine*: its *Post processor*, which its programs are written with
+    ([decision 0081](decisions/0081-the-post-is-the-machines.md)), shown
+    read-only, as it is set on the machine in the machine library. Under it a
+    line says whether the machine follows the library's, with **Show in machine
+    library**, where it is edited; or, for a machine of the job's own or one no
+    longer in the library, **Open machine library**. **Change machine…** cuts the
+    same setups on another of your machines, or a new one, in its place, keeping
+    what the programs say; not one the job has already
     ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)).
-  - *Tools*, where the machine is the job's: each tool the NC program writes,
+  - *Tools*: each tool its programs cut with,
     in the order of their numbers, with the operations that use it. Its number
     is the machine's tool table's where the machine has the tool loaded, and
     otherwise one the job gives it and keeps. A number typed here, or
-    set by **Replace…**, is for this job only, in every NC program on the
+    set by **Replace…**, is for this job only, in every program on the
     machine: a line under it says so, *T5 is set for this job only*, and ↺ takes
     it back. The number is typed, not dragged or stepped, as one passed on the
     way may be another tool's. Nothing here changes the machine library. Something other
@@ -951,38 +940,44 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     ([Replacing a tool](#replacing-a-tool)). Where the machine now has another
     tool under the number, and that tool is in the tool library, **Replace with
     it…** does so with that tool. camcraft never changes a tool by itself.
-  - *Files*: the *Folder*, beside the job file unless **Choose…** puts it
-    elsewhere, shown cut in the middle where it is long, whole on hover, with
-    **Beside the job** to put it back; its *Programs*, one for each setup
+  - *Files*: its *Programs*, one file for each setup
     (every operation in one file with the tool changed inside it), one for
     each operation, or one for each tool (a file for each run of operations
     with one tool, in the setup's order, `top-01-T1`, `top-02-T2`, for a
-    machine whose tools are changed and zeroed by hand between programs);
-    *Writes*, the names of the files Post writes, named as posting names
-    them, the first four and how many more; and *Post automatically*. Where
-    the machine's post cannot change tools inside a program (`grbl`, whose
-    control takes no jog while stopped for a tool, and `cutcontrol`, which
-    has no tool change) and one file for each setup would hold more than one
-    tool, Post is greyed and the panel says *You cannot post yet* and why:
-    write one file for each tool. An NC program on such a machine starts
-    with one file for each tool; put on another machine, its *Programs*
-    follow that machine's start while you have not changed them.
-  - *Setups*: each setup of the job, ticked where it writes it. Each ticked one is a
-    row under the machine in the tree.
+    machine whose tools are changed and zeroed by hand between files);
+    and *Post automatically*. Where the machine's post cannot change tools
+    inside a program (`grbl`, whose control takes no jog while stopped for a
+    tool, and `cutcontrol`, which has no tool change) and one file for each
+    setup would hold more than one tool, Post is greyed and the program's panel
+    says *You cannot post yet* and why: write one file for each tool. Such a
+    machine starts with one file for each tool; changed for another, its
+    *Programs* follow that machine's start while you have not changed them.
+  - *Setups*: each setup of the job, ticked where the machine cuts it. Each ticked
+    one is a program under the machine in the tree.
 
   A job made new in the app starts on your machine where the machine library
-  has one and no more: it has one NC program on it, beside the job. With none
-  or several it has no NC program until you choose a machine. An NC program is
-  named after the machine it is added on and writes the files that machine
-  starts with; put on another machine, one still named after its machine takes
-  the new one's name. The machine's list has **New machine…** too. A setup added is ticked in every NC
-  program that writes every other setup, and in none else.
-- **Setup on a machine**, a setup's row under a machine: the *Work offset* it
-  is cut at on this machine, its *File name* (letters, digits, `-` and `_`;
-  left empty, the setup's own name) and its *Operations*: *All*, those added
-  later too, with **Choose…** to tick them one by one, the list shown wherever
-  not all are written. **Go to …** selects the setup itself, and **See it run
-  on …** also shows its run on this machine.
+  has one and no more. With none or several it has no machine until you choose
+  one. A setup added is cut on every machine that cuts every other setup, and on
+  none else.
+- **NC program**, a row under a machine, headed by the file it writes.
+  First where it stands, a dot and a sentence saying why where the
+  app knows (not posted yet; up to date; out of date, and what changed;
+  not on disk or changed on disk, and which file; not known yet, and what it
+  waits for), with **Post**, which writes it into its folder, and **Show in
+  folder**; where Post cannot write it, it is greyed, with the reason under the
+  pointer, and, where there is something to write (it is not up to date), said
+  under it too (the setup not generated for the machine, or out of date; a job
+  not saved, whose folder is found from it). Then the *Work offset* the setup
+  is cut at on this machine, the *Folder* its files go into, beside the job
+  file unless **Choose…** puts it elsewhere, shown cut in the middle where it
+  is long, whole on hover, with **Beside the job** to put it back; its *File name* (letters, digits, `-` and `_`;
+  a new one is the job's name and the setup's, `bowl-Setup-1`, from when the job
+  is first saved, and follows either as it is renamed until you type another or
+  post it; left empty, the setup's own name); *Writes*, the names of the files
+  Post writes, named as posting names them, the first four and how many more; and
+  its *Operations*: *All*, those added later too, with **Choose…** to tick them
+  one by one, the list shown wherever not all are written. **Go to …** selects the
+  setup itself, and **See it run on …** also shows its run on this machine.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,
   or picked faces and edges; *Tool position* against it; an additional
@@ -1483,14 +1478,16 @@ under the flags in the dock opened, each with *show me*, and work the same way.
 
 ## Posting
 
-Programs are written by NC program, from the NC programs group: an NC program's
-**Post** (on its panel or its right-click menu), or **Post all** on NC programs.
-Each writes the same programs, under the same names, into its own folder, as
-`camcraft job --post` does, from each setup's run for its machine, which must be
-generated and up to date: all of an NC program's setups or none. A
+Each program is posted by itself: **Post** on its panel
+or its right-click menu, or **Post all** on NC programs for every one. One that
+cannot be posted says why, in the log, and does not stop the others; where
+several need your word, you are asked about each in turn.
+Each writes the same files, under the same names, into its own folder, as
+`camcraft job --post` does, from its setup's run for its machine, which must be
+generated and up to date. A
 setup that failed a check is posted
 only after ticking "I know why" and pressing Post anyway. What was written is
-recorded in the job (each setup's `posted`, and each file it wrote), which
+recorded in the job (each program's `posted`, and each file it wrote), which
 turns its dot green: the job
 then wants saving, but recording is no edit to undo, and no result goes out of
 date. An edit undone back to what was posted is green again. What is recorded
@@ -1499,7 +1496,7 @@ file read again, and the machine profile as it was read to write them.
 
 **A job knows the files it wrote**
 ([decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
-[Whose a file is](jobs.md#whose-a-file-is)). An NC program replaces its own
+[Whose a file is](jobs.md#whose-a-file-is)). A program replaces its own
 files without asking, and deletes those of its own it no longer writes, as
 after a tool or an order changed, each said in the log. A file is its own
 where the job recorded writing it and it is still as written. Where a
@@ -1507,9 +1504,10 @@ program would replace any other file, Post asks first. It names each file
 and says what it is: a program this job has no record of writing (another
 job's, most likely), a file that has changed since this job wrote it, or a
 file camcraft did not write. *Replace and post* writes over them; *Cancel*
-writes nothing, and you can give the NC program another folder or file name.
-Two jobs saved in one folder meet this: each new job's first setup is
-`Setup 1`, and both would write `Setup-1.nc`.
+writes nothing, and you can give the program another folder or file name.
+Two older jobs in one folder can meet this, as both may write `Setup-1.nc`. A
+new setup's files are named after the job as well. A file another program of the
+same job is to write is never taken: give one of the two another name.
 
 The dot follows the files too. *Not on disk* says a program this job wrote
 is no longer in its folder. *Changed on disk* says the file there is not the
@@ -1521,20 +1519,20 @@ never while the window is drawn; until they have been, the dot is *Not known
 yet*.
 
 A job saved under another name (*Save as*) is another job, which has posted
-nothing: its NC programs show *Not posted yet*, and the job it was copied
+nothing: its programs show *Not posted yet*, and the job it was copied
 from keeps its record. Closing a job that has posted since it was last saved
 says so in the question it asks: closed without saving, it will show its
 programs as changed on disk when it is opened again. A job saved by 0.24.0
 or earlier is asked nothing about its own programs: its next posting takes
 the programs camcraft wrote under its names as its own, and records them.
 
-An NC program with *Post automatically* ticked writes itself as soon as every
-setup it writes has been generated for its machine and passed its checks, and
+On a machine with *Post automatically* ticked, each program writes itself as soon
+as its setup has been generated for the machine and passed its checks, and
 the job has changed since it was last written, or it never was; the log says
 so. It never writes where a check failed, nor while whether it is current is
 not known, and never asks: one that would need asking, or whose writing
 failed, waits until the job changes. It never replaces a file that is not the
-job's own: that NC program stops, the log and its panel say which file is in
+job's own: that program stops, the log and its panel say which file is in
 the way, and it is not tried again by itself until you post it by hand or
 change its folder or file names. One whose files are missing or changed,
 while the job is as it was posted, is not written by itself either.
@@ -1546,7 +1544,7 @@ selected that has a shape ([decision 0093](decisions/0093-what-is-shown.md)).
 A model, a layout and a setup have one: selecting one shows it, a stock or a
 model of a layout shows the layout, and an operation its setup, that operation's
 toolpaths alone. Selecting anything else, the job, a variable, a group's
-heading or an NC program, changes the panel on the right and leaves the
+heading, a machine or a program, changes the panel on the right and leaves the
 view as it was, its toolpaths too. A caption in the view's top left corner
 names what is shown, *Setup top › 2. finish*, *Layout block*, *Model
 sled_base*; a click on it selects that again. A setup, or one of its
@@ -1757,7 +1755,7 @@ step a move (Shift: a hundred); Up and Down go to the previous and next
 operation; Home and End; `[` and `]` change the speed.
 
 Machining time is length over feed, rapids at an assumed 5000 mm/min, unless
-the machine its run is generated for, its NC program's, says how it moves
+the machine its run is generated for says how it moves
 ([jobs.md](jobs.md#how-a-machine-moves)): then every time shown, in the
 tree and on the clock, is the machine's, speeding up and slowing down as it
 does, and its hover gives the time at the set feeds beside it. A
@@ -1927,10 +1925,9 @@ with what is round it.
 The dock opened, its *Program* tab shows the setup's program as posting
 writes it for the machine the dock shows the run of (*as run on*), read
 only ([decision 0121](decisions/0121-the-program-in-the-app.md)): the
-first NC program that writes the setup on that machine, every file it
-writes of it, each under its name where there are several, with the same
-text as the files posted; or, where no NC program writes the setup there,
-one program for the default post at `G54`. A line over the text says
+every file the setup's program there writes, each under its name where there
+are several, with the same text as the files posted; or, where no machine cuts
+the setup, one program for the default post at `G54`. A line over the text says
 which. It is posted again whenever the setup is generated, and never
 edited here. Posting it takes a moment for a long program, and the tab
 says *Posting the program* meanwhile; where it cannot be posted, it says
@@ -1977,8 +1974,8 @@ against the setup's fixtures; a way down that would cut, or come within a
 fixture's clearance, is refused, saying so.
 
 The app then says what it will write and where, where it starts, and,
-where the NC program writes a file for each tool or each operation, which
-of the files to run after it. **Write the program** writes it into the NC
+where the program is a file for each tool or each operation, which
+of the files to run after it. **Write the program** writes it into the
 program's folder, named for where it starts: `top-from-02-418.nc` is setup
 `top`'s program from move 418 of its second operation. It is not recorded
 in the job, and posting leaves it alone. A file of that name that camcraft
@@ -2129,20 +2126,23 @@ As the tool library is, it is never written over a file another computer
 changed since it was read here (**Read again** on its status line takes
 theirs), and it is read again, where nothing is unsaved, as its window opens
 and, with a shared folder, as the app comes to the front.
-The machines are listed on the left, the person's own under *My machines* and
-the built-in ones under *System*, read-only; **Copy to my machines** copies one
-out to change. **New machine** starts one with nothing said; a right-click on
-one of the person's renames, duplicates or deletes it. The one selected is
-edited on the right, on tabs:
+Your machines are listed on the left; a right-click on one renames, duplicates or
+deletes it. A job that has a machine follows its new name, and one whose machine
+is deleted here keeps its copy. **New machine** asks for a name and a *Post
+processor*, both, and nothing more: *Create* is greyed until they are given, and
+none is taken for granted, as a program written for another controller can move a
+machine otherwise than it was checked. The same dialog opens from **New
+machine…** wherever a job's machine is chosen, and the job then has the machine
+made. Everything else can be filled in later, or never. *Tool holding*,
+*Spindle* and *Motion* each have a **Start from…**, which copies in what camcraft
+knows of common spindles and machines, for you to change
+([decision 0136](decisions/0136-machines-and-their-programs.md)). The one
+selected is edited on the right, on tabs:
 
-- *General*: its *Post*, the controller that drives it, which every NC
-  program on it writes its programs with: a built-in profile, or **File…**
-  for a profile of your own, best kept in the library's folder, where it is
-  found from wherever the library is moved; its description, and whether
-  each tool sits in its own holder, as on a tool changer. The System
-  machines post for Masso, a spindle or a kind of mill saying nothing of the
-  controller of the machine it is on, but for the Langmuir MR-1, sold with
-  one control, which posts `cutcontrol`.
+- *General*: its *Post processor*, for the controller that drives it, which every
+  program on it is written with: a built-in one, or **File…** for a profile of
+  your own, best kept in the library's folder, where it is found from wherever
+  the library is moved; and its description.
 - *Tools*: the machine's tool table, which says which tool is loaded in it
   under each T number. Jobs cut on the machine use those numbers. Fill it once
   with **Add tool…**, which takes a tool from the tool library and puts it one
@@ -2156,7 +2156,11 @@ edited on the right, on tabs:
   job then numbers its own tools. Each change is one edit to undo. The tool
   library shows where a tool is loaded, *T3 on My router*
   ([decision 0132](decisions/0132-tool-numbers-are-the-machines.md)).
-- *Nose*: first a line saying what the nose is (the end of the spindle that
+- *Tool holding*: what the spindle *Takes tools in* (ER20, ISO30), and whether each
+  tool sits in its own holder, as on a tool changer. **Start from…** puts a common
+  spindle's in place of all this tab says, the collet spindles listed first by
+  diameter, then the tool changers by taper, each saying on hover what it is
+  and where its figures are from. Then a line saying what the nose is (the end of the spindle that
   reaches down around the tool, and the body above it) and that camcraft
   checks it never hits the stock or a fixture; then its *Nose sections*.
   For a bit held in the spindle's own collet they run from the face of the
@@ -2164,19 +2168,17 @@ edited on the right, on tabs:
   are; on a tool changer, the spindle's nose and body from where a tool's
   holder meets the spindle (its gauge line) up, checked above each tool's
   holder. With none entered, a line under them says what alone is checked
-  and how to start. **Start from…** puts a System machine's nose in its place, the collet spindles listed first by
-  diameter, then the tool changers by taper, each saying on hover what it is
-  and where its figures are from. Beside them, or above them where the window
+  and how to start. Beside them, or above them where the window
   is too narrow for both, it is drawn with a bit (6 mm,
   sticking out 25 mm; 1/4 in, sticking out 1 in, in inches), on a tool changer in a built-in
   holder of its taper, for scale.
-- *Spindle*: what it *Takes tools in* (ER20, ISO30), and what it does, each
+- *Spindle*: what it does, each
   figure left *not set* until given and unchecked while it is: its
   *Slowest speed* and *Fastest speed*, its *Power* and the speed it has
   *Full power from* (left out, its fastest), with a line saying the torque
   they give, whether it *Reverses* (*Not sure* leaves it unchecked), the *Coolant* the machine has (flood,
   mist, or neither), and whether it should *Rough conventional*, its screws
-  having play. **Start from…** puts a System mill's figures in their place:
+  having play. **Start from…** puts a mill's figures in their place:
   the Langmuir MR-1's, or a benchtop mill's or a machining centre's, which
   are starting points. A program asking a speed it does not turn at, or to
   turn backwards where it cannot, fails its checks (CC118, CC119); coolant it
@@ -2201,8 +2203,8 @@ edited on the right, on tabs:
   speeds. Adaptive clearing reads it only where the machine says how it
   moves; a preset worked out for a metal holds its feed to it too.
 
-An NC program puts the machine it is cut on into its job, and the job's copy
-follows the library's from then on, every field, as a tool's does (see
+Choosing a machine puts a copy of it into the job, and the job's copy
+follows the library's from then on, its name and every field, as a tool's does (see
 [What a job follows](#what-a-job-follows)): this window is the one place a
 machine is edited. Machines are few, so they are in no folders.
 
@@ -2216,23 +2218,23 @@ the item changes in the tool or machine library, once the edit is finished,
 or a library is read again or kept in another folder, every open job's copy is
 made the same, every field, a tool's presets and a machine's tool table too, and a job opened
 later takes the item as it is then. The operations that use a tool changed so
-are out of date and generated again as any change makes them, and the NC
-programs that write them go amber. Following is no edit to undo, and no undo
+are out of date and generated again as any change makes them, and the
+programs that cut them go amber. Following is no edit to undo, and no undo
 brings back an older copy; the job wants saving, and its log says, item by
 item, what changed. Each library item has an `id` the copy keeps, so a tool
 renamed or moved to another folder is still followed; the job keeps its own
-name for it. A copy whose item is no longer in the library stays as it is, and
+name for a tool, and calls a machine what the library calls it. A copy whose item is no longer in the library stays as it is, and
 its panel says so; while a library cannot be read, nothing follows it, and the
 log says so once.
 
 A job made before ids has each tool and machine linked as it is opened to the
-library item of its name, the person's library before the System one; of
+library item of its name; of
 several of the person's tools of that name, to the one with the same cutting
 geometry where exactly one has it, and otherwise to none, the log saying why.
-Linking changes nothing cut or posted: no operation goes out of date, and an
-NC program posted before stays green.
+Linking changes nothing cut or posted: no operation goes out of date, and a
+program posted before stays green.
 
-An operation's Tool tab and an NC program's panel say what their tool or
+An operation's Tool tab and a machine's panel say what their tool or
 machine follows, with **Show in tool library** or **Show in machine library**.
 A job's copy never changes the library: the numbers typed for a job's tools stay
 in the job. What an operation copied from a tool's preset stays the operation's.
@@ -2241,7 +2243,7 @@ in the job. What an operation copied from a tool's preset stays the operation's.
 
 An operation's Tool tab has **Select tool…**, which changes the tool of that
 operation alone, and **Replace tool…**, which changes it wherever the job uses
-it, as **Replace…** does in an NC program's *Tools*. Choose the new tool, from
+it, as **Replace…** does in a machine's *Tools*. Choose the new tool, from
 the job or the tool library, then **Continue…**. A window then shows what will
 happen, and nothing has changed until **Replace** is pressed:
 
@@ -2258,7 +2260,7 @@ happen, and nothing has changed until **Replace** is pressed:
   Values you set yourself are kept either way, and listed.
 - *Tool number*, for each machine that cuts with the new tool. A tool the
   machine has loaded has the machine's number. Otherwise the new tool takes the
-  old one's number, for this job only, where no NC program on that machine uses
+  old one's number, for this job only, where no program on that machine uses
   the old tool any more. Where one still does, the new tool gets a number of its
   own.
 

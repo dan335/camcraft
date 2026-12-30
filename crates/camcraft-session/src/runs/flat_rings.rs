@@ -51,7 +51,7 @@ junction_deviation = 0.006";
 /// by a 6 mm flat end mill turning `spindle`.
 fn on_ops_2d(spindle: &str) -> String {
     format!(
-        r#"version = 7
+        r#"version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -95,15 +95,14 @@ strategy = "flat"
 tool = "flat-6"
 passes = {{ stepover = 2.4, feed = 1500.0 }}
 
-[machines.router]
+[[machine]]
+name = "router"
+
+[machine.spec]
 post = "masso"
 
-[[output]]
-name = "masso"
-machine = "router"
-
-[[output.setup]]
-name = "top"
+[[machine.program]]
+setup = "top"
 "#
     )
 }
@@ -151,10 +150,9 @@ fn job(case: &Case) -> Job {
         .unwrap();
     setup.operations.truncate(k + 1);
     if job.machines.is_empty() {
-        job.machines
-            .insert("router".into(), toml::from_str("post = \"masso\"").unwrap());
+        job.put_machine("router", toml::from_str("post = \"masso\"").unwrap());
     }
-    for machine in job.machines.values_mut() {
+    for machine in job.specs_mut() {
         machine.motion = Some(toml::from_str(MOTION).unwrap());
     }
     job

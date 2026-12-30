@@ -192,7 +192,7 @@ impl Job {
     /// Without a machine, or one the job does not have, every number is
     /// worked out.
     pub fn tool_numbers_on(&self, machine: Option<&str>) -> BTreeMap<&str, ToolNumber> {
-        let machine = self.machine(machine);
+        let machine = machine.and_then(|m| self.spec(m));
         let mut out: BTreeMap<&str, ToolNumber> = BTreeMap::new();
         let mut rest = Vec::new();
         for (name, tool) in self.tools_as_used() {
@@ -256,8 +256,7 @@ impl Job {
     /// machine's tool table. Whether that changed the job.
     pub fn keep_tool_numbers(&mut self) -> bool {
         let given: Vec<(String, BTreeMap<String, u32>)> = self
-            .machines
-            .keys()
+            .machine_names()
             .map(|machine| {
                 let given = self
                     .tool_numbers_on(Some(machine))
@@ -270,7 +269,7 @@ impl Job {
             .collect();
         let mut changed = false;
         for (name, given) in given {
-            if let Some(m) = self.machines.get_mut(&name)
+            if let Some(m) = self.spec_mut(&name)
                 && m.given_numbers != given
             {
                 m.given_numbers = given;

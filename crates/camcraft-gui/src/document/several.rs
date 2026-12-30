@@ -27,9 +27,9 @@ enum Group {
     Setups,
     Layouts,
     Variables,
-    Outputs,
-    /// The setups an NC program writes.
-    Written(String),
+    Machines,
+    /// The programs on a machine.
+    Programs(String),
 }
 
 impl Group {
@@ -44,28 +44,28 @@ impl Group {
             Selection::Setup(_) => Self::Setups,
             Selection::Layout(_) => Self::Layouts,
             Selection::Variable(_) => Self::Variables,
-            Selection::Output(_) => Self::Outputs,
-            Selection::OutputSetup(o, _) => Self::Written(o.clone()),
+            Selection::Machine(_) => Self::Machines,
+            Selection::Program(o, _) => Self::Programs(o.clone()),
             Selection::Job
             | Selection::Variables
             | Selection::Models
             | Selection::Layouts
             | Selection::Setups
-            | Selection::Outputs => return None,
+            | Selection::Programs => return None,
         })
     }
 
-    /// What `n` of its rows are called: *models*, *NC programs*.
+    /// What `n` of its rows are called: *models*, *machines*.
     fn plural(&self, n: usize) -> &'static str {
         let (one, many) = match self {
             Self::Models | Self::Laid(_) => ("model", "models"),
             Self::Stocks(_) => ("stock", "stocks"),
             Self::Operations(_) => ("operation", "operations"),
             Self::Fixtures(_) => ("fixture", "fixtures"),
-            Self::Setups | Self::Written(_) => ("setup", "setups"),
+            Self::Setups | Self::Programs(_) => ("setup", "setups"),
             Self::Layouts => ("layout", "layouts"),
             Self::Variables => ("variable", "variables"),
-            Self::Outputs => ("NC program", "NC programs"),
+            Self::Machines => ("machine", "machines"),
         };
         if n == 1 { one } else { many }
     }
@@ -131,15 +131,15 @@ impl Document {
                 .keys()
                 .map(|n| Selection::Variable(n.clone()))
                 .collect(),
-            Group::Outputs => job
-                .outputs
+            Group::Machines => job
+                .machines
                 .iter()
-                .map(|o| Selection::Output(o.name.clone()))
+                .map(|o| Selection::Machine(o.name.clone()))
                 .collect(),
-            Group::Written(o) => self.output(o).map_or_else(Vec::new, |x| {
-                x.setups
+            Group::Programs(o) => self.machine(o).map_or_else(Vec::new, |x| {
+                x.programs
                     .iter()
-                    .map(|s| Selection::OutputSetup(o.clone(), s.name.clone()))
+                    .map(|s| Selection::Program(o.clone(), s.setup.clone()))
                     .collect()
             }),
         }
@@ -325,8 +325,8 @@ impl Document {
         if done > 0 {
             let what = match &group {
                 Group::Laid(l) => format!("remove {done} {} from layout {l}", group.plural(done)),
-                Group::Written(o) => {
-                    format!("remove {done} {} from NC program {o}", group.plural(done))
+                Group::Programs(o) => {
+                    format!("remove {done} {} from machine {o}", group.plural(done))
                 }
                 _ => format!("delete {done} {}", group.plural(done)),
             };
@@ -374,14 +374,14 @@ impl Document {
                 }
                 self.delete_variable(n);
             }
-            Selection::Output(n) => self.remove_output(n),
-            Selection::OutputSetup(o, s) => self.write_setup(o, s, false),
+            Selection::Machine(n) => self.remove_machine(n),
+            Selection::Program(o, s) => self.cut_setup(o, s, false),
             Selection::Job
             | Selection::Variables
             | Selection::Models
             | Selection::Layouts
             | Selection::Setups
-            | Selection::Outputs => {}
+            | Selection::Programs => {}
         }
         Ok(())
     }
@@ -442,9 +442,6 @@ impl Document {
             }
             Selection::Layout(n) => {
                 self.duplicate_layout(n);
-            }
-            Selection::Output(n) => {
-                self.duplicate_output(n);
             }
             _ => return None,
         }

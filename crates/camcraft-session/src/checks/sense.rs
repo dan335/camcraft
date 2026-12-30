@@ -34,7 +34,7 @@ pub fn asked(spec: &Operation, spindle: SpindleDirection) -> Asked {
 
 /// The smallest step the programs of setup `index` of `job`, generated for
 /// `machine`, state, in millimetres: a unit of the last place of the
-/// machine's post's profile, millimetres or inches, where an NC program
+/// machine's post's profile, millimetres or inches, where a program
 /// writes the setup on that machine. `None` where none does, or the post is
 /// not one built in, as a profile file of the job's own is found from the
 /// job's folder, which the checks are not told.
@@ -42,9 +42,9 @@ pub fn resolution_of(job: &camcraft_job::Job, index: usize, machine: Option<&str
     use camcraft_post::profile::{Profile, ProgramUnits};
     let setup = job.setups.get(index)?;
     let output = job
-        .outputs_of(&setup.name)
-        .find(|o| Some(o.machine.as_str()) == machine)?;
-    let p = Profile::builtin(job.post_of(output).ok()?)?.ok()?;
+        .machines_cutting(&setup.name)
+        .find(|o| Some(o.name.as_str()) == machine)?;
+    let p = Profile::builtin(&output.spec.post)?.ok()?;
     Some(match p.units {
         ProgramUnits::Mm => 10f64.powi(-i32::from(p.format.axis_decimals)),
         ProgramUnits::Inch => 25.4 * 10f64.powi(-i32::from(p.format.inch_axis_decimals)),

@@ -20,7 +20,7 @@ pub const WELL_UNDER: f64 = 0.8;
 /// and the job says how it moves.
 pub fn motion_of<'a>(job: &'a Job, machine: Option<&'a str>) -> Option<(&'a str, &'a Motion)> {
     let name = machine?;
-    let motion = job.machines.get(name)?.motion.as_ref()?;
+    let motion = job.spec(name)?.motion.as_ref()?;
     Some((name, motion))
 }
 
@@ -114,8 +114,8 @@ mod tests {
     /// The small job cut on a machine that moves as `motion` says.
     fn on(motion: Motion) -> Job {
         let mut job = small_job();
-        job.machines.insert(
-            "router".into(),
+        job.put_machine(
+            "router",
             Machine {
                 motion: Some(motion),
                 ..Machine::default()
@@ -158,7 +158,7 @@ mod tests {
         assert!(codes(&on(quick)).is_empty());
         assert!(codes(&small_job()).is_empty());
         let mut unsaid = on(quick);
-        unsaid.machines.get_mut("router").unwrap().motion = None;
+        unsaid.spec_mut("router").unwrap().motion = None;
         assert!(codes(&unsaid).is_empty());
         assert_eq!(motion_of(&unsaid, Some("router")), None);
         // What CC236 says: the share of the feed reached, and of the length

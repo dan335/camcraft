@@ -17,13 +17,13 @@ fn example() -> Document {
 
 /// The machine of `doc`'s NC program, to change as its library would.
 fn machine(doc: &mut Document) -> &mut Machine {
-    let name = doc.job.outputs[0].machine.clone();
-    doc.job.machines.get_mut(&name).unwrap()
+    let name = doc.job.machines[0].name.clone();
+    doc.job.spec_mut(&name).unwrap()
 }
 
 /// Each tool listed: its name, its number and how it is loaded.
 fn listed(doc: &Document) -> Vec<(String, u32, Loaded)> {
-    let tools = doc.program_tools("masso").unwrap();
+    let tools = doc.program_tools("router").unwrap();
     tools
         .into_iter()
         .map(|t| (t.tool, t.number.number, t.loaded))
@@ -42,7 +42,7 @@ fn the_tools_of_an_nc_program_are_listed_as_its_machine_has_them() {
     const ROUGH: &str = "rough-6-flat";
     const FINISH: &str = "finish-6-ball";
     let mut doc = example();
-    let tools = doc.program_tools("masso").unwrap();
+    let tools = doc.program_tools("router").unwrap();
     assert_eq!(tools[0].used_by, [("top".into(), vec!["rough".into()])]);
     assert_eq!(tools[0].number.from, NumberFrom::Given);
     assert_eq!(
@@ -71,17 +71,17 @@ fn the_tools_of_an_nc_program_are_listed_as_its_machine_has_them() {
 
     // Numbers typed for the job: the table is not changed by them.
     let table = machine(&mut doc).tool_table.clone();
-    doc.type_tool_number("masso", ROUGH, Some(5));
+    doc.type_tool_number("router", ROUGH, Some(5));
     assert!(listed(&doc).contains(&row(ROUGH, 5, not(NotAsLoaded::LoadedAs(4)))));
-    doc.type_tool_number("masso", ROUGH, Some(9));
+    doc.type_tool_number("router", ROUGH, Some(9));
     let held = NotAsLoaded::AnotherCutter("3 mm downcut".into());
     assert!(listed(&doc).contains(&row(ROUGH, 9, not(held))));
     assert_eq!(
-        doc.program_tools("masso").unwrap()[1].number.from,
+        doc.program_tools("router").unwrap()[1].number.from,
         NumberFrom::Typed,
         "listed by number"
     );
-    doc.type_tool_number("masso", ROUGH, None);
+    doc.type_tool_number("router", ROUGH, None);
     assert!(
         listed(&doc).contains(&row(ROUGH, 4, Loaded::AsUsed)),
         "back"
@@ -97,10 +97,10 @@ fn the_tools_of_an_nc_program_are_listed_as_its_machine_has_them() {
 #[test]
 fn a_clash_of_numbers_names_both_tools() {
     let mut doc = example();
-    doc.type_tool_number("masso", "rough-6-flat", Some(2));
-    doc.type_tool_number("masso", "finish-6-ball", Some(2));
+    doc.type_tool_number("router", "rough-6-flat", Some(2));
+    doc.type_tool_number("router", "finish-6-ball", Some(2));
     let clashes: Vec<Option<String>> = doc
-        .program_tools("masso")
+        .program_tools("router")
         .unwrap()
         .into_iter()
         .map(|t| t.clash)

@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use super::entries::Range;
 use super::limits::machine as limits;
-use super::limits::output::TOOL_NUMBER;
+use super::limits::program::TOOL_NUMBER;
 use super::tool_numbers::by_number;
 use super::{Coolant, HolderSegment, TableTool, is_default};
 
@@ -171,7 +171,7 @@ impl Default for Machine {
 
 impl Machine {
     /// A machine that says nothing but its post, `post`: one a run reads as
-    /// it read no machine at all, as an NC program was before it had to name
+    /// it read no machine at all, as a setup cut on none is, from before every program had
     /// one.
     pub fn posting(post: impl Into<String>) -> Self {
         Self {

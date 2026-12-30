@@ -1,13 +1,13 @@
-//! The document's NC programs: their edits, undo and the renames carried
-//! through them; whether each is output and current; posting recorded; posting
-//! by itself; and a setup generated for each machine its NC programs cut it on.
+//! The document's machines and programs: their edits, undo and the renames carried
+//! through them; whether each is posted and current; posting recorded; posting
+//! by itself; and a setup generated for each machine that cuts it.
 
 use std::path::Path;
 
 use super::*;
 use camcraft_engine::run::{Made, Plan};
-use camcraft_job::{HolderMode, HolderSegment, Machine, NcProgram, OutputSetup};
-use camcraft_session::{LaidOut, Posted, Ran, load_models, models_of, run_setup_watched};
+use camcraft_job::{Files, HolderMode, HolderSegment, JobMachine, Machine, Program};
+use camcraft_session::{LaidOut, Ran, load_models, models_of, run_setup_watched};
 use camcraft_toolpath::control::Control;
 use camcraft_toolpath::threads::Threads;
 
@@ -55,34 +55,42 @@ fn generate(doc: &mut Document, dir: &Path, name: &str, machine: Option<&str>) {
     doc.finished(seq, Ok((ran, scene)));
 }
 
-/// What NC program `output` of `doc` would record, posted now: each setup it
-/// writes at its fingerprint as the job has it.
-fn posted(doc: &Document, output: &str) -> Vec<Posted> {
-    let o = doc.output(output).unwrap();
-    o.setups
-        .iter()
-        .map(|s| Posted {
-            output: o.name.clone(),
-            setup: s.name.clone(),
-            fingerprint: camcraft_session::posting::fingerprint::fingerprint(
-                &doc.job,
-                o,
-                s,
-                &doc.dir(),
-            )
-            .unwrap(),
-            operations: camcraft_session::posting::fingerprint::operation_fingerprints(&doc.job, s)
-                .unwrap(),
-            files: Vec::new(),
-        })
-        .collect()
+/// Each program of machine `machine` of `doc` recorded as posted now.
+fn record_all(doc: &mut Document, machine: &str) {
+    for p in doc.machine(machine).unwrap().programs.clone() {
+        let posted = crate::test_jobs::would_record(doc, (machine, &p.setup));
+        crate::test_jobs::record(doc, &posted);
+    }
 }
 
-/// Where NC program `output` of `doc` stands, worked out again where the job
+/// The files the programs of machine `machine` of `doc` write.
+fn files_on(doc: &Document, machine: &str) -> Vec<String> {
+    let of = doc.job.programs().filter(|of| of.machine.name == machine);
+    of.flat_map(|of| doc.label_of(of).1).collect()
+}
+
+/// `doc`'s copy of a machine as the library has it, renamed there to `to`.
+fn renamed(doc: &mut Document, from: &str, to: &str) {
+    let kept = doc.history.steps_mut().map(|step| &mut step.job);
+    for job in [&mut doc.job, &mut doc.checkpoint].into_iter().chain(kept) {
+        if let Some(m) = job.machine_mut(from) {
+            m.name = to.into();
+        }
+    }
+    doc.machine_renamed(from, to);
+}
+
+/// The first program of NC program `output` of `doc`.
+fn first_of(doc: &Document, output: &str) -> ProgramId {
+    let o = doc.machine(output).unwrap();
+    (output.to_string(), o.programs[0].setup.clone())
+}
+
+/// Where the first program of NC program `output` of `doc` stands, worked out again where the job
 /// or what is loaded has changed.
-fn state(doc: &mut Document, output: &str) -> OutputState {
+fn state(doc: &mut Document, output: &str) -> ProgramState {
     doc.refresh_standings();
-    doc.output_state(output)
+    doc.program_state(&first_of(doc, output))
 }
 
 /// `doc`'s models loaded as the app loads them, each file read once by
@@ -129,19 +137,19 @@ fn opened(job: &Job, dir: &Path) -> Document {
 fn the_files_an_nc_program_writes_are_named() {
     let (mut doc, _) = quick_example();
     assert_eq!(
-        doc.output_files("masso"),
+        files_on(&doc, "router"),
         ["top-01-rough.nc", "top-02-finish.nc"]
     );
     doc.operation_mut("top", 0).unwrap().enabled = false;
-    assert_eq!(doc.output_files("masso"), ["top-02-finish.nc"]);
-    let o = doc.output_mut("masso").unwrap();
+    assert_eq!(files_on(&doc, "router"), ["top-02-finish.nc"]);
+    let o = doc.machine_mut("router").unwrap();
     o.files = camcraft_job::Files::PerSetup;
-    o.setups[0].file = Some("jig_top".into());
-    assert_eq!(doc.output_files("masso"), ["jig_top.nc"]);
-    let o = doc.output_mut("masso").unwrap();
-    o.setups[0].operations = Some(vec!["rough".into()]);
-    assert!(doc.output_files("masso").is_empty(), "its one turned off");
-    assert!(doc.output_files("none").is_empty());
+    o.programs[0].file = Some("jig_top".into());
+    assert_eq!(files_on(&doc, "router"), ["jig_top.nc"]);
+    let o = doc.machine_mut("router").unwrap();
+    o.programs[0].operations = Some(vec!["rough".into()]);
+    assert!(files_on(&doc, "router").is_empty(), "its one turned off");
+    assert!(files_on(&doc, "none").is_empty());
 }
 
 /// One file for each tool: a file for each run of operations with one tool,
@@ -157,52 +165,52 @@ fn files_for_each_tool_are_named_and_one_file_is_refused_without_a_tool_change()
     let mut again = doc.job.setups[0].operations[0].clone();
     again.name = "rough again".into();
     doc.job.setups[0].operations.push(again);
-    let o = doc.output_mut("masso").unwrap();
+    let o = doc.machine_mut("router").unwrap();
     o.files = camcraft_job::Files::PerTool;
     assert_eq!(
-        doc.output_files("masso"),
+        files_on(&doc, "router"),
         ["top-01-T1.nc", "top-02-T2.nc", "top-03-T1.nc"]
     );
     doc.operation_mut("top", 1).unwrap().enabled = false;
     assert_eq!(
-        doc.output_files("masso"),
+        files_on(&doc, "router"),
         ["top-01-T1.nc"],
         "the rough and the rough again, one after the other once the finish is off"
     );
     doc.operation_mut("top", 1).unwrap().enabled = true;
 
-    let machine = doc.job.outputs[0].machine.clone();
+    let machine = doc.job.machines[0].name.clone();
     let blocked = |doc: &Document| {
-        doc.output_blocker("masso")
+        doc.program_blocker(&first_of(doc, "router"))
             .is_some_and(|w| w.contains("cannot change tools inside a program"))
     };
     for post in ["cutcontrol", "grbl"] {
-        doc.job.machines.get_mut(&machine).unwrap().post = post.into();
-        doc.output_mut("masso").unwrap().setups[0].operations = None;
+        doc.job.spec_mut(&machine).unwrap().post = post.into();
+        doc.machine_mut("router").unwrap().programs[0].operations = None;
         for (files, refused) in [
             (camcraft_job::Files::PerSetup, true),
             (camcraft_job::Files::PerTool, false),
             (camcraft_job::Files::PerOperation, false),
         ] {
-            doc.output_mut("masso").unwrap().files = files;
+            doc.machine_mut("router").unwrap().files = files;
             assert_eq!(blocked(&doc), refused, "{post} {files:?}");
         }
         // One tool in the setup: one file of it can be posted.
-        doc.output_mut("masso").unwrap().files = camcraft_job::Files::PerSetup;
-        doc.output_mut("masso").unwrap().setups[0].operations =
+        doc.machine_mut("router").unwrap().files = camcraft_job::Files::PerSetup;
+        doc.machine_mut("router").unwrap().programs[0].operations =
             Some(vec!["rough".into(), "rough again".into()]);
         assert!(!blocked(&doc), "{post}");
     }
     // A post that changes tools by M6 posts one file of two tools.
-    doc.job.machines.get_mut(&machine).unwrap().post = "masso".into();
-    doc.output_mut("masso").unwrap().setups[0].operations = None;
+    doc.job.spec_mut(&machine).unwrap().post = "masso".into();
+    doc.machine_mut("router").unwrap().programs[0].operations = None;
     assert!(!blocked(&doc));
 }
 
 /// The numbers the machine of `doc`'s first NC program gives tools.
 fn numbers(doc: &mut Document) -> &mut std::collections::BTreeMap<String, u32> {
-    let machine = doc.job.outputs[0].machine.clone();
-    &mut doc.job.machines.get_mut(&machine).unwrap().tool_numbers
+    let machine = doc.job.machines[0].name.clone();
+    &mut doc.job.spec_mut(&machine).unwrap().tool_numbers
 }
 
 /// The numbers an NC program's machine gives tools: the files named for a
@@ -213,11 +221,11 @@ fn numbers(doc: &mut Document) -> &mut std::collections::BTreeMap<String, u32> {
 #[test]
 fn a_machines_tool_numbers_name_files_and_are_undone() {
     let (mut doc, _) = quick_example();
-    doc.output_mut("masso").unwrap().files = camcraft_job::Files::PerTool;
+    doc.machine_mut("router").unwrap().files = camcraft_job::Files::PerTool;
     doc.checkpoint();
-    let machine = doc.job.outputs[0].machine.clone();
+    let machine = doc.job.machines[0].name.clone();
     numbers(&mut doc).insert("finish-6-ball".into(), 12);
-    assert_eq!(doc.output_files("masso"), ["top-01-T1.nc", "top-02-T12.nc"]);
+    assert_eq!(files_on(&doc, "router"), ["top-01-T1.nc", "top-02-T12.nc"]);
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
@@ -228,7 +236,7 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
     assert!(numbers(&mut doc).is_empty(), "undone");
     assert_eq!(
         doc.selection,
-        Selection::Output("masso".into()),
+        Selection::Machine("router".into()),
         "and shown"
     );
     doc.redo();
@@ -249,10 +257,10 @@ fn a_machines_tool_numbers_name_files_and_are_undone() {
     doc.save_to(&dir.join("job.camcraft")).unwrap();
     let saved = camcraft_session::read_job(&dir.join("job.camcraft")).unwrap();
     assert!(
-        saved.machines[&machine].tool_numbers.is_empty(),
+        saved.spec(&machine).unwrap().tool_numbers.is_empty(),
         "the finish is gone"
     );
-    let given = &saved.machines[&machine].given_numbers;
+    let given = &saved.spec(&machine).unwrap().given_numbers;
     assert_eq!(given.keys().collect::<Vec<_>>(), ["rough-6-flat"]);
     saved.validate().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
@@ -269,15 +277,14 @@ fn where_an_nc_program_stands_reads_nothing() {
     let (job, dir) = job_beside("standing", "dish.stl");
     let mut doc = Document::opened(1, Some(dir.join("job.camcraft")), job);
     // Recorded as the command line records it, from the file read now.
-    let p = posted(&doc, "masso");
-    doc.record_posted(&p);
+    record_all(&mut doc, "router");
     let posted_job = doc.job.clone();
-    match state(&mut doc, "masso") {
-        OutputState::NotKnown(why) => assert!(why.contains("is still loading"), "{why}"),
+    match state(&mut doc, "router") {
+        ProgramState::NotKnown(why) => assert!(why.contains("is still loading"), "{why}"),
         other => panic!("not loaded yet: {other:?}"),
     }
     load(&mut doc);
-    assert_eq!(state(&mut doc, "masso"), OutputState::Current, "loaded");
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current, "loaded");
 
     // The file changed on disk, then gone: worked out again each time the job
     // changes, it is as it was, and nothing is said.
@@ -291,19 +298,19 @@ fn where_an_nc_program_stands_reads_nothing() {
             std::fs::remove_file(dir.join("part.stl")).unwrap();
         }
         assert_eq!(
-            state(&mut doc, "masso"),
-            OutputState::Current,
+            state(&mut doc, "router"),
+            ProgramState::Current,
             "gone: {gone}"
         );
         doc.operation_mut("top", 1).unwrap().passes.stepover = stepover + 0.25;
         assert!(matches!(
-            state(&mut doc, "masso"),
-            OutputState::OutOfDate(_)
+            state(&mut doc, "router"),
+            ProgramState::OutOfDate(_)
         ));
         doc.operation_mut("top", 1).unwrap().passes.stepover = stepover;
         assert_eq!(
-            state(&mut doc, "masso"),
-            OutputState::Current,
+            state(&mut doc, "router"),
+            ProgramState::Current,
             "gone: {gone}"
         );
     }
@@ -313,103 +320,130 @@ fn where_an_nc_program_stands_reads_nothing() {
     std::fs::copy(&other, dir.join("part.stl")).unwrap();
     let mut again = opened(&posted_job, &dir);
     assert!(matches!(
-        state(&mut again, "masso"),
-        OutputState::OutOfDate(_)
+        state(&mut again, "router"),
+        ProgramState::OutOfDate(_)
     ));
     std::fs::remove_file(dir.join("part.stl")).unwrap();
     let mut gone = opened(&posted_job, &dir);
-    match state(&mut gone, "masso") {
-        OutputState::NotKnown(why) => assert!(why.contains("could not be loaded"), "{why}"),
+    match state(&mut gone, "router") {
+        ProgramState::NotKnown(why) => assert!(why.contains("could not be loaded"), "{why}"),
         other => panic!("failed to load: {other:?}"),
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// NC programs are added, copied, renamed, moved and removed, each one undo
-/// named as the other edits are, and a setting of one named for it.
+/// Machines are added, moved and removed, each one undo named as the other
+/// edits are, and a setting of one, or of a program on it, named for it.
 #[test]
-fn nc_programs_are_edited_and_undone() {
+fn machines_are_edited_and_undone() {
     let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.checkpoint();
-    let added = doc.add_output(crate::test_jobs::MACHINE);
-    assert_eq!(added, "My machine 2");
-    assert_eq!(doc.selection, Selection::Output(added.clone()));
-    doc.write_setup(&added, "Setup 1", true);
-    assert!(doc.output(&added).unwrap().includes("Setup 1"));
+    let added = doc.add_machine("router", &Machine::posting("grbl"));
+    assert_eq!(added, "router");
+    assert_eq!(doc.selection, Selection::Machine(added));
+    doc.checkpoint();
+    assert_eq!(doc.undo_name().as_deref(), Some("add machine router"));
+    doc.cut_setup("router", "Setup 1", true);
+    assert!(doc.machine("router").unwrap().cuts("Setup 1"));
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
-        Some("add NC program My machine 2")
+        Some("add program on router of Setup 1")
     );
-
-    let copy = doc.duplicate_output(&added).unwrap();
-    assert_eq!(copy, "My machine 2 copy");
+    doc.machine_mut("router").unwrap().auto = true;
     doc.checkpoint();
-    doc.rename_output(&copy, "router").unwrap();
+    assert_eq!(doc.undo_name().as_deref(), Some("auto of machine router"));
+    doc.machine_mut("router").unwrap().programs[0].wcs = 55;
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
-        Some("rename NC program My machine 2 copy to router")
+        Some("wcs of program for Setup 1 on router")
     );
-    assert!(doc.rename_output("router", "My machine").is_err(), "taken");
-    doc.output_mut("router").unwrap().auto = true;
+    doc.move_machine("router", -1);
     doc.checkpoint();
-    assert_eq!(
-        doc.undo_name().as_deref(),
-        Some("auto of NC program router")
-    );
-    doc.move_output("router", -1);
+    let order: Vec<&str> = doc.job.machines.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(order, ["router", "My machine"]);
+    assert_eq!(doc.undo_name().as_deref(), Some("reorder machines"));
+    doc.remove_machine("router");
     doc.checkpoint();
-    let order: Vec<&str> = doc.job.outputs.iter().map(|o| o.name.as_str()).collect();
-    assert_eq!(order, ["My machine", "router", "My machine 2"]);
-    assert_eq!(doc.undo_name().as_deref(), Some("reorder NC programs"));
-    doc.remove_output("router");
-    doc.checkpoint();
-    assert_eq!(doc.undo_name().as_deref(), Some("delete NC program router"));
-    assert_eq!(doc.selection, Selection::Outputs);
+    assert_eq!(doc.undo_name().as_deref(), Some("delete machine router"));
+    assert_eq!(doc.selection, Selection::Programs);
     doc.undo();
-    assert!(doc.output("router").is_some(), "undone, it is back");
+    assert!(doc.machine("router").is_some(), "undone, it is back");
     assert_eq!(
         doc.selection,
-        Selection::Output("router".into()),
+        Selection::Machine("router".into()),
         "and shown"
     );
 }
 
-/// An NC program removed takes what the app kept of it by name with it: put
-/// back by an undo, it is not shown as being written by a writing that was
-/// left behind. Renamed while it is written, the writing ends under the name
-/// it was started with, and leaves nothing behind under either.
+/// A machine removed while a program on it is posted, and put back by an undo:
+/// the program is still being posted, until its posting ends, and then it is
+/// not, whatever its machine is called by then.
 #[test]
-fn what_is_kept_of_an_nc_program_goes_with_it() {
+fn a_posting_ends_whatever_its_program_is_called() {
     let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.checkpoint();
-    doc.writing_output(crate::test_jobs::MACHINE, true);
-    assert_eq!(
-        doc.output_state(crate::test_jobs::MACHINE),
-        OutputState::Writing
-    );
-    doc.remove_output(crate::test_jobs::MACHINE);
+    let first = first_of(&doc, crate::test_jobs::MACHINE);
+    let ticket = doc.begin_writing(&first);
+    assert_eq!(doc.program_state(&first), ProgramState::Writing);
+    doc.remove_machine(crate::test_jobs::MACHINE);
     doc.checkpoint();
     doc.undo();
-    assert!(
-        doc.output(crate::test_jobs::MACHINE).is_some(),
-        "undone, it is back"
-    );
-    assert_ne!(
-        doc.output_state(crate::test_jobs::MACHINE),
-        OutputState::Writing
-    );
+    assert!(doc.machine(crate::test_jobs::MACHINE).is_some(), "back");
+    doc.end_writing(ticket);
+    assert_ne!(doc.program_state(&first), ProgramState::Writing);
 
-    doc.writing_output(crate::test_jobs::MACHINE, true);
-    doc.rename_output(crate::test_jobs::MACHINE, "router")
-        .unwrap();
-    doc.writing_output(crate::test_jobs::MACHINE, false);
-    assert_ne!(doc.output_state("router"), OutputState::Writing);
-    assert_ne!(
-        doc.output_state(crate::test_jobs::MACHINE),
-        OutputState::Writing
-    );
+    let ticket = doc.begin_writing(&first);
+    renamed(&mut doc, crate::test_jobs::MACHINE, "router");
+    let now = first_of(&doc, "router");
+    assert_eq!(doc.program_state(&now), ProgramState::Writing);
+    doc.end_writing(ticket);
+    assert_ne!(doc.program_state(&now), ProgramState::Writing);
+}
+
+/// A setup renamed while its program is posted: what was written is recorded
+/// on the program under its new name, so its files are still known as the
+/// job's own; and undone back to the old name, there too. The same where its
+/// machine is renamed in the library.
+#[test]
+fn a_program_renamed_while_it_posts_keeps_its_files() {
+    let (mut doc, _) = quick_example();
+    load(&mut doc);
+    doc.checkpoint();
+    let mut posted = crate::test_jobs::would_record(&doc, ("router", "top"));
+    posted.files = vec![camcraft_job::PostedFile {
+        name: "top.nc".into(),
+        content: "abc".into(),
+    }];
+    let ticket = doc.begin_writing(&first_of(&doc, "router"));
+    doc.rename_setup("top", "upper").unwrap();
+    doc.checkpoint();
+    renamed(&mut doc, "router", "shop");
+    let writing = doc.writing(ticket).unwrap();
+    assert_eq!(writing.now, ("shop".to_string(), "upper".to_string()));
+    doc.end_writing(ticket);
+    doc.record_posted(&writing, &posted);
+    let kept = |doc: &Document| {
+        let of = doc.job.programs().next().unwrap();
+        (of.program.setup.clone(), of.program.posted_files.clone())
+    };
+    assert_eq!(kept(&doc), ("upper".into(), Some(posted.files.clone())));
+    doc.undo();
+    assert_eq!(kept(&doc), ("top".into(), Some(posted.files)));
+}
+
+/// The library calls a machine something else: its programs' runs, and where
+/// each stands, are kept under the new name, with nothing generated again but
+/// what names the machine.
+#[test]
+fn a_machine_renamed_keeps_where_its_programs_stand() {
+    let (mut doc, _) = quick_example();
+    load(&mut doc);
+    record_all(&mut doc, "router");
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current);
+    renamed(&mut doc, "router", "shop router");
+    assert_eq!(state(&mut doc, "shop router"), ProgramState::Current);
 }
 
 /// A setup or an operation renamed or removed is carried through the NC
@@ -417,12 +451,12 @@ fn what_is_kept_of_an_nc_program_goes_with_it() {
 #[test]
 fn renames_are_carried_through_nc_programs() {
     let (mut doc, _) = quick_example();
-    doc.job.outputs[0].setups[0].operations = Some(vec!["finish".into()]);
+    doc.job.machines[0].programs[0].operations = Some(vec!["finish".into()]);
     doc.checkpoint();
     doc.rename_operation("top", 1, "smooth").unwrap();
     doc.checkpoint();
     assert_eq!(
-        doc.job.outputs[0].setups[0].operations.as_deref(),
+        doc.job.machines[0].programs[0].operations.as_deref(),
         Some(&["smooth".to_string()][..])
     );
     assert_eq!(
@@ -431,7 +465,7 @@ fn renames_are_carried_through_nc_programs() {
     );
     doc.rename_setup("top", "upper").unwrap();
     doc.checkpoint();
-    assert_eq!(doc.job.outputs[0].setups[0].name, "upper");
+    assert_eq!(doc.job.machines[0].programs[0].setup, "upper");
     assert_eq!(
         doc.undo_name().as_deref(),
         Some("rename setup top to upper")
@@ -439,88 +473,99 @@ fn renames_are_carried_through_nc_programs() {
     doc.remove_operation("upper", 1);
     doc.checkpoint();
     assert_eq!(
-        doc.job.outputs[0].setups[0].operations.as_deref(),
+        doc.job.machines[0].programs[0].operations.as_deref(),
         Some(&[][..])
     );
     doc.remove_setup("upper");
     doc.checkpoint();
-    assert!(doc.job.outputs[0].setups.is_empty());
+    assert!(doc.job.machines[0].programs.is_empty());
     assert_eq!(doc.undo_name().as_deref(), Some("delete setup upper"));
     doc.undo();
     doc.undo();
     doc.undo();
-    assert_eq!(doc.job.outputs[0].setups[0].name, "top");
+    assert_eq!(doc.job.machines[0].programs[0].setup, "top");
     assert_eq!(
-        doc.job.outputs[0].setups[0].operations.as_deref(),
+        doc.job.machines[0].programs[0].operations.as_deref(),
         Some(&["smooth".to_string()][..])
     );
-    doc.job.check_outputs().unwrap();
+    doc.job.check_machines().unwrap();
 }
 
-/// A new job started on a machine is written by one NC program, named after
-/// it, beside the job, and has nothing to save or undo; a setup added is ticked in every NC program that writes
-/// every setup, and in no other.
+/// A new job started on a machine has one program on it, written beside the
+/// job, and nothing to save or undo; a setup added is cut on every machine that
+/// cuts every setup, and on no other.
 #[test]
 fn a_new_setup_is_written_where_every_setup_is() {
     let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
-    assert_eq!(doc.job.outputs.len(), 1);
-    let o = &doc.job.outputs[0];
-    assert_eq!(
-        (o.name.as_str(), o.machine.as_str(), &o.folder),
-        (crate::test_jobs::MACHINE, crate::test_jobs::MACHINE, &None)
-    );
     assert_eq!(doc.job.machines.len(), 1);
+    let m = &doc.job.machines[0];
+    assert_eq!(m.name, crate::test_jobs::MACHINE);
+    assert_eq!(m.programs[0].folder, None);
     assert_eq!(doc.undo_name(), None);
-    doc.job.check_outputs().unwrap();
+    doc.job.check_machines().unwrap();
     let second = doc.add_setup();
-    assert!(doc.job.outputs[0].includes(&second));
+    assert!(doc.job.machines[0].cuts(&second));
     // One that writes only the first.
-    doc.job.outputs.push(NcProgram {
-        setups: vec![OutputSetup::new("Setup 1")],
-        ..NcProgram::new("first only", crate::test_jobs::MACHINE)
+    doc.job.machines.push(JobMachine {
+        programs: vec![Program::new("Setup 1")],
+        ..JobMachine::new("first only", Machine::default())
     });
     let third = doc.add_setup();
-    assert!(doc.job.outputs[0].includes(&third));
-    assert!(!doc.output("first only").unwrap().includes(&third));
+    assert!(doc.job.machines[0].cuts(&third));
+    assert!(!doc.machine("first only").unwrap().cuts(&third));
     // A copy is written wherever the original is.
     let copy = doc.duplicate_setup("Setup 1").unwrap();
-    assert!(doc.output("first only").unwrap().includes(&copy));
+    assert!(doc.machine("first only").unwrap().cuts(&copy));
 }
 
-/// A new job with no machine to start on has no NC program and shows no
-/// tool's number, and one is added by choosing a machine: named after it,
-/// writing every setup. Put on another machine, a program named after its
-/// machine takes the new one's name; one named otherwise keeps its own.
+/// A new job with no machine to start on has no program and shows no tool's
+/// number, until a machine is put in it: called what the library calls it, and
+/// cutting every setup. A job has a machine once: chosen again, it is selected.
+/// Two of one name are told apart. Changed for another, its programs are cut on
+/// that one, which may not be one the job has.
 #[test]
-fn an_nc_program_is_added_by_its_machine() {
+fn a_machine_is_put_in_a_job_once() {
+    let machine = |id: &str| Machine {
+        id: Some(id.into()),
+        ..Machine::posting("grbl")
+    };
+    let (router, mill) = (machine("r"), machine("m"));
     let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm, None);
-    assert!(doc.job.outputs.is_empty() && doc.job.machines.is_empty());
-    doc.job.check_outputs().unwrap();
+    assert!(doc.job.machines.is_empty());
+    doc.job.check_machines().unwrap();
     doc.job.tools.insert("t".into(), Default::default());
     assert_eq!(doc.tool_number("Setup 1", "t"), None);
 
-    for name in ["router", "mill"] {
-        doc.job
-            .machines
-            .insert(name.into(), Machine::posting("grbl"));
-    }
-    assert_eq!(doc.add_output("router"), "router");
-    let o = doc.output("router").unwrap();
-    assert!(o.machine == "router" && o.includes("Setup 1"));
+    assert_eq!(doc.add_machine("router", &router), "router");
+    assert!(doc.machine("router").unwrap().cuts("Setup 1"));
     assert_eq!(doc.tool_number("Setup 1", "t").unwrap().number, 1);
-    assert_eq!(doc.add_output("router"), "router 2", "a second on it");
-    let second = doc.output("router 2").unwrap();
-    assert!(second.setups.is_empty(), "Setup 1 is on a machine already");
-    doc.job.check_outputs().unwrap();
+    doc.select(Selection::Job);
+    assert_eq!(doc.add_machine("router", &router), "router");
+    assert_eq!(doc.job.machines.len(), 1);
+    assert_eq!(doc.selection, Selection::Machine("router".into()));
+    assert_eq!(doc.add_machine("router", &machine("s")), "router (2)");
+    let second = doc.machine("router (2)").unwrap();
+    assert!(
+        second.programs.is_empty(),
+        "Setup 1 is on a machine already"
+    );
+    doc.job.check_machines().unwrap();
 
-    doc.select(Selection::Output("router".into()));
-    doc.set_output_machine("router", "router");
-    assert!(doc.output("router").is_some(), "the same machine");
-    doc.set_output_machine("router", "mill");
-    assert_eq!(doc.output("mill").unwrap().machine, "mill");
-    assert_eq!(doc.selection, Selection::Output("mill".into()));
-    doc.set_output_machine("router 2", "mill");
-    assert_eq!(doc.output("router 2").unwrap().machine, "mill");
+    doc.select(Selection::Machine("router".into()));
+    assert_eq!(
+        doc.change_machine("router", ("router", &router)).unwrap(),
+        "router",
+        "the same machine"
+    );
+    assert_eq!(
+        doc.change_machine("router", ("mill", &mill)).unwrap(),
+        "mill"
+    );
+    let now = doc.machine("mill").unwrap();
+    assert!(now.cuts("Setup 1") && now.spec == mill);
+    assert_eq!(doc.selection, Selection::Machine("mill".into()));
+    assert!(doc.change_machine("router (2)", ("mill", &mill)).is_err());
+    assert!(doc.machine("router (2)").is_some(), "left as it was");
 }
 
 /// Two machines, each with setups of its own and one they share, whose files
@@ -530,77 +575,198 @@ fn an_nc_program_is_added_by_its_machine() {
 fn several_machines_cut_several_setups() {
     let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let first = crate::test_jobs::MACHINE;
-    doc.job
-        .machines
-        .insert("mill".into(), Machine::posting("grbl"));
-    doc.add_output("mill");
-    doc.write_setup("mill", "Setup 1", true);
+    doc.add_machine("mill", &Machine::posting("grbl"));
+    doc.cut_setup("mill", "Setup 1", true);
     doc.add_setup_to("mill");
     let on = |doc: &Document, o: &str| -> Vec<(String, String)> {
-        let setups = doc.output(o).unwrap().setups.iter();
-        setups.map(|s| (s.name.clone(), s.file_name())).collect()
+        let setups = doc.machine(o).unwrap().programs.iter();
+        setups.map(|s| (s.setup.clone(), s.file_name())).collect()
     };
     let pair = |s: &str, f: &str| (s.to_string(), f.to_string());
     let shared = on(&doc, "mill");
     assert_eq!(shared.len(), 2);
     assert_eq!(on(&doc, first).len(), 2, "both wrote every setup there was");
     assert_ne!(shared[0].1, on(&doc, first)[0].1);
-    doc.job.check_outputs().unwrap();
+    doc.job.check_machines().unwrap();
 
-    let row = Selection::OutputSetup(first.into(), "Setup 2".into());
+    let row = Selection::Program(first.into(), "Setup 2".into());
     doc.select(row.clone());
-    doc.rename_output(first, "router").unwrap();
+    renamed(&mut doc, first, "router");
     assert_eq!(
         doc.selection,
-        Selection::OutputSetup("router".into(), "Setup 2".into())
+        Selection::Program("router".into(), "Setup 2".into())
     );
     doc.rename_setup("Setup 2", "back").unwrap();
     assert_eq!(
         doc.selection,
-        Selection::OutputSetup("router".into(), "back".into())
+        Selection::Program("router".into(), "back".into())
     );
     doc.delete_selected();
-    assert_eq!(doc.selection, Selection::Output("router".into()));
+    assert_eq!(doc.selection, Selection::Machine("router".into()));
     assert_eq!(on(&doc, "router"), [pair("Setup 1", "Setup-1")]);
     assert!(doc.setup("back").is_some(), "still in the job");
-    assert!(doc.output("mill").unwrap().includes("back"));
+    assert!(doc.machine("mill").unwrap().cuts("back"));
 }
 
-/// The files an NC program gets as the app makes one follow its machine's
-/// post (decision 0111): one for each setup on a machine that changes tools
-/// inside a program, one for each tool on one that cannot, GRBL's or
-/// CutControl's. Put on another machine, it follows that one's while its
-/// files are still the last machine's; chosen otherwise, they are kept.
+/// A new setup's files are named after the job and the setup: once the job is
+/// saved, under its name, and again under another; as the setup is renamed;
+/// and two jobs in one folder want two files. A name typed, one already posted
+/// and one an older job leaves out are left alone.
 #[test]
-fn a_new_nc_program_for_a_machine_that_cannot_change_tools_writes_a_file_for_each_tool() {
-    use camcraft_job::Files;
+fn new_files_are_named_after_the_job() {
+    let dir = std::env::temp_dir().join(format!("camcraft-names-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
     let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
-    assert_eq!(doc.job.outputs[0].files, Files::PerSetup, "on Masso");
-    doc.job
-        .machines
-        .insert("router".into(), Machine::posting("grbl"));
-    doc.job
-        .machines
-        .insert("mill".into(), Machine::posting("cutcontrol"));
-    doc.rename_output(crate::test_jobs::MACHINE, "first")
-        .unwrap();
-    let first = "first".to_string();
-    let files = |doc: &Document, name: &str| doc.output(name).unwrap().files;
+    let names = |doc: &Document| -> Vec<String> {
+        let setups = doc.job.machines[0].programs.iter();
+        setups.map(|s| s.file_name()).collect()
+    };
+    assert_eq!(names(&doc), ["Setup-1"]);
+    doc.job.unit = camcraft_job::LengthUnit::Inch;
+    doc.checkpoint();
+    doc.save_to(&dir.join("fruit bowl.camcraft")).unwrap();
+    assert_eq!(names(&doc), ["fruit-bowl-Setup-1"]);
+    assert!(!doc.dirty());
+    doc.undo();
+    assert_eq!(names(&doc), ["fruit-bowl-Setup-1"], "undone past the save");
+    doc.redo();
 
-    doc.set_output_machine(&first, "router");
-    assert_eq!(doc.job.outputs[0].machine, "router");
-    assert_eq!(files(&doc, &first), Files::PerTool, "on GRBL");
-    let added = doc.add_output("router");
-    assert_eq!(doc.output(&added).unwrap().machine, "router");
-    assert_eq!(files(&doc, &added), Files::PerTool, "added on GRBL");
-    doc.set_output_machine(&first, "mill");
-    assert_eq!(files(&doc, &first), Files::PerTool, "on CutControl");
-    doc.set_output_machine(&first, crate::test_jobs::MACHINE);
-    assert_eq!(files(&doc, &first), Files::PerSetup, "back on Masso");
+    doc.add_setup();
+    doc.rename_setup("Setup 2", "back").unwrap();
+    assert_eq!(names(&doc), ["fruit-bowl-Setup-1", "fruit-bowl-back"]);
+    let copy = doc.duplicate_setup("back").unwrap();
+    assert_eq!(
+        names(&doc)[2],
+        format!("fruit-bowl-{}", copy.replace(' ', "-"))
+    );
+    doc.add_machine("mill", &Machine::posting("grbl"));
+    doc.cut_setup("mill", "back", true);
+    let mill = |doc: &Document| doc.machine("mill").unwrap().programs[0].file_name();
+    assert_eq!(mill(&doc), "fruit-bowl-back-mill");
 
-    doc.output_mut(&first).unwrap().files = Files::PerOperation;
-    doc.set_output_machine(&first, "router");
-    assert_eq!(files(&doc, &first), Files::PerOperation, "as chosen");
+    doc.job.machines[0].programs[2].file = Some("mine".into());
+    doc.job.machines[0].programs[1].file = None;
+    doc.save_to(&dir.join("plate.camcraft")).unwrap();
+    assert_eq!(names(&doc), ["plate-Setup-1", "back", "mine"]);
+    assert_eq!(mill(&doc), "plate-back-mill");
+    doc.job.machines[0].programs[0].posted = Some("posted".into());
+    doc.save_to(&dir.join("plate.camcraft")).unwrap();
+    assert_eq!(names(&doc)[0], "plate-Setup-1");
+    doc.job.check_machines().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The tree calls a setup under a machine by its file, or, of several, by
+/// what they all start with, and lists them.
+#[test]
+fn a_setup_under_a_machine_is_called_by_its_file() {
+    let (mut doc, _) = quick_example();
+    let label = |doc: &Document| doc.label_of(doc.job.programs().next().unwrap());
+    doc.job.machines[0].files = Files::PerSetup;
+    assert_eq!(label(&doc), ("top.nc".into(), vec!["top.nc".into()]));
+    doc.job.machines[0].files = Files::PerOperation;
+    let (name, files) = label(&doc);
+    assert_eq!(name, "top");
+    assert!(files.len() > 1 && files.iter().all(|f| f.starts_with("top-")));
+    doc.job.machines[0].files = Files::PerSetup;
+    doc.job.machines[0].programs[0].operations = Some(Vec::new());
+    assert_eq!(label(&doc), ("top.nc".into(), Vec::new()));
+}
+
+/// Each setup on a machine has a folder of its own. One put on the machine
+/// later goes beside the others where they share one, and beside the job where
+/// they do not; the same name in two folders is two files.
+#[test]
+fn each_setup_has_its_folder() {
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
+    let first = crate::test_jobs::MACHINE;
+    let folder = |doc: &Document, o: &str, s: &str| {
+        doc.machine(o).unwrap().program(s).unwrap().folder.clone()
+    };
+    let folders = |doc: &Document| {
+        let of = doc.programs().into_iter();
+        of.map(|p| doc.program_folder(&p))
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+    };
+    doc.job.machines[0].programs[0].folder = Some("nc".into());
+    let second = doc.add_setup();
+    assert_eq!(folder(&doc, first, &second).as_deref(), Some("nc"));
+    assert_eq!(folders(&doc), 1);
+    doc.job.machines[0].programs[1].folder = Some("other".into());
+    let third = doc.add_setup();
+    assert_eq!(folder(&doc, first, &third), None);
+    assert_eq!(folders(&doc), 3);
+
+    doc.add_machine("mill", &Machine::posting("grbl"));
+    doc.cut_setup("mill", "Setup 1", true);
+    let entry = doc.machine("mill").unwrap().program("Setup 1").unwrap();
+    assert_eq!(entry.file, None, "no other of the name beside the job");
+    doc.job.check_machines().unwrap();
+}
+
+/// Two setups on one machine are two programs: each is written, stands and is
+/// posted by itself, so one changed or never written says nothing of the other.
+#[test]
+fn each_program_stands_by_itself() {
+    let (mut doc, _) = quick_example();
+    load(&mut doc);
+    let back = doc.duplicate_setup("top").unwrap();
+    let (top, back) = (
+        ("router".to_string(), "top".to_string()),
+        ("router".into(), back),
+    );
+    assert_eq!(doc.programs(), [top.clone(), back.clone()]);
+    let first = crate::test_jobs::would_record(&doc, ("router", "top"));
+    crate::test_jobs::record(&mut doc, &first);
+    doc.refresh_standings();
+    assert_eq!(doc.program_state(&top), ProgramState::Current);
+    assert_eq!(doc.program_state(&back), ProgramState::NotPosted);
+    record_all(&mut doc, "router");
+    doc.operation_mut("top", 1).unwrap().passes.stepover = 1.0;
+    doc.refresh_standings();
+    assert!(matches!(
+        doc.program_state(&top),
+        ProgramState::OutOfDate(_)
+    ));
+    assert_eq!(doc.program_state(&back), ProgramState::Current);
+    doc.begin_writing(&back);
+    assert_ne!(doc.program_state(&top), ProgramState::Writing);
+}
+
+/// The files a machine gets as the app puts it in a job follow its post
+/// (decision 0111): one for each setup where it changes tools inside a program,
+/// one for each tool where it cannot, GRBL's or CutControl's. Changed for
+/// another machine, they follow that one's post while they are still as the last
+/// one's has them; chosen otherwise, they are kept.
+#[test]
+fn a_machine_that_cannot_change_tools_writes_a_file_for_each_tool() {
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
+    assert_eq!(doc.job.machines[0].files, Files::PerSetup, "on Masso");
+    let (router, mill) = (Machine::posting("grbl"), Machine::posting("cutcontrol"));
+    let files = |doc: &Document| doc.job.machines[0].files;
+    let change = |doc: &mut Document, name: &str, spec: &Machine| {
+        let from = doc.job.machines[0].name.clone();
+        doc.change_machine(&from, (name, spec)).unwrap();
+        assert_eq!(doc.job.machines[0].name, name);
+    };
+    change(&mut doc, "router", &router);
+    assert_eq!(files(&doc), Files::PerTool, "on GRBL");
+    change(&mut doc, "mill", &mill);
+    assert_eq!(files(&doc), Files::PerTool, "on CutControl");
+    let added = doc.add_machine("router", &router);
+    assert_eq!(
+        doc.machine(&added).unwrap().files,
+        Files::PerTool,
+        "added on GRBL"
+    );
+    doc.remove_machine(&added);
+    change(&mut doc, "atc", &Machine::posting("masso"));
+    assert_eq!(files(&doc), Files::PerSetup, "back on Masso");
+
+    doc.job.machines[0].files = Files::PerOperation;
+    change(&mut doc, "router", &router);
+    assert_eq!(files(&doc), Files::PerOperation, "as chosen");
 }
 
 /// A post changed on a machine puts out of date the NC programs on that
@@ -610,33 +776,28 @@ fn a_new_nc_program_for_a_machine_that_cannot_change_tools_writes_a_file_for_eac
 fn a_machines_post_changed_puts_only_its_programs_out_of_date() {
     let (mut doc, _) = quick_example();
     load(&mut doc);
-    let mut other = doc.job.outputs[0].clone();
+    let mut other = doc.job.machines[0].clone();
     other.name = "other".into();
-    other.machine = "other machine".into();
-    other.folder = Some("other".into());
-    doc.job
-        .machines
-        .insert("other machine".into(), Machine::default());
-    doc.job.outputs.push(other);
-    for o in ["masso", "other"] {
-        let p = posted(&doc, o);
-        doc.record_posted(&p);
+    other.programs[0].folder = Some("other".into());
+    doc.job.machines.push(other);
+    for o in ["router", "other"] {
+        record_all(&mut doc, o);
     }
-    assert_eq!(state(&mut doc, "masso"), OutputState::Current);
-    assert_eq!(state(&mut doc, "other"), OutputState::Current);
-    let first = doc.job.outputs[0].machine.clone();
-    doc.job.machines.get_mut(&first).unwrap().post = "grbl".into();
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current);
+    assert_eq!(state(&mut doc, "other"), ProgramState::Current);
+    let first = doc.job.machines[0].name.clone();
+    doc.job.spec_mut(&first).unwrap().post = "grbl".into();
     assert!(matches!(
-        state(&mut doc, "masso"),
-        OutputState::OutOfDate(_)
+        state(&mut doc, "router"),
+        ProgramState::OutOfDate(_)
     ));
     assert_eq!(
         state(&mut doc, "other"),
-        OutputState::Current,
+        ProgramState::Current,
         "another machine's"
     );
-    doc.job.machines.get_mut(&first).unwrap().post = "masso".into();
-    assert_eq!(state(&mut doc, "masso"), OutputState::Current, "back");
+    doc.job.spec_mut(&first).unwrap().post = "masso".into();
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current, "back");
 }
 
 /// Not output; output and current once recorded; out of date, saying what
@@ -646,44 +807,44 @@ fn a_machines_post_changed_puts_only_its_programs_out_of_date() {
 fn an_nc_program_stands_by_what_it_wrote() {
     let (mut doc, _) = quick_example();
     load(&mut doc);
-    assert_eq!(state(&mut doc, "masso"), OutputState::NotOutput);
+    assert_eq!(state(&mut doc, "router"), ProgramState::NotPosted);
     let undo = doc.undo_name();
-    let p = posted(&doc, "masso");
-    doc.record_posted(&p);
-    assert_eq!(state(&mut doc, "masso"), OutputState::Current);
+    record_all(&mut doc, "router");
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current);
     assert_eq!(doc.undo_name(), undo, "no edit to undo");
     assert!(doc.dirty(), "recorded, the job wants saving");
 
     doc.operation_mut("top", 1).unwrap().passes.stepover = 1.0;
     doc.checkpoint();
-    match state(&mut doc, "masso") {
-        OutputState::OutOfDate(why) => {
+    match state(&mut doc, "router") {
+        ProgramState::OutOfDate(why) => {
             assert!(why.contains("operation 'finish' of 'top'"), "{why}");
         }
         other => panic!("{other:?}"),
     }
     doc.undo();
-    assert_eq!(state(&mut doc, "masso"), OutputState::Current, "undone");
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current, "undone");
     // Opened again, with nothing kept of this session but the job: the
     // operation changed is still named, from what was recorded of each.
     let mut again = Document::opened(1, doc.path.clone(), doc.job.clone());
     load(&mut again);
-    assert_eq!(state(&mut again, "masso"), OutputState::Current);
+    assert_eq!(state(&mut again, "router"), ProgramState::Current);
     again.operation_mut("top", 1).unwrap().passes.stepover = 1.0;
     again.checkpoint();
-    match state(&mut again, "masso") {
-        OutputState::OutOfDate(why) => {
+    match state(&mut again, "router") {
+        ProgramState::OutOfDate(why) => {
             assert_eq!(
                 why,
-                "operation 'finish' of 'top' has changed since it was output"
+                "operation 'finish' of 'top' has changed since it was posted"
             );
         }
         other => panic!("{other:?}"),
     }
     // While its files are written, a spinner.
-    doc.writing_output("masso", true);
-    assert_eq!(doc.output_state("masso"), OutputState::Writing);
-    doc.writing_output("masso", false);
+    let masso = first_of(&doc, "router");
+    let ticket = doc.begin_writing(&masso);
+    assert_eq!(doc.program_state(&masso), ProgramState::Writing);
+    doc.end_writing(ticket);
 }
 
 /// Posting from the app records what was posted, of the models as they were
@@ -696,9 +857,9 @@ fn an_nc_program_stands_by_what_it_wrote() {
 fn posting_records_and_posts_by_itself_once() {
     let (mut doc, dir) = quick_example();
     load(&mut doc);
-    doc.job.outputs[0].auto = true;
-    assert!(doc.outputs_to_post().is_empty(), "not generated");
-    let machine = doc.job.outputs[0].machine.clone();
+    doc.job.machines[0].auto = true;
+    assert!(doc.programs_to_post().is_empty(), "not generated");
+    let machine = doc.job.machines[0].name.clone();
     generate(&mut doc, &dir, "top", Some(&machine));
     let status = doc.status("top");
     assert!(
@@ -706,45 +867,39 @@ fn posting_records_and_posts_by_itself_once() {
         "{status:?}"
     );
     doc.refresh_standings();
-    assert_eq!(doc.outputs_to_post(), ["masso"]);
+    assert_eq!(doc.programs_to_post(), [first_of(&doc, "router")]);
 
     // Written as the app writes it, into a folder of the test's own.
     let out = std::env::temp_dir().join(format!("camcraft-doc-post-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
-    doc.job.outputs[0].folder = Some(out.display().to_string());
+    doc.job.machines[0].programs[0].folder = Some(out.display().to_string());
     doc.checkpoint();
-    let runs = doc.runs_for_output("masso");
-    let outputs: Vec<&NcProgram> = doc.job.outputs.iter().collect();
+    let (.., ran) = doc.run_for_program(&first_of(&doc, "router")).unwrap();
+    let programs: Vec<_> = doc.job.programs().collect();
     let models = doc.model_contents();
     let plan = camcraft_session::plan_posting_with(
         &doc.job,
-        &outputs,
-        &|i, m| {
-            runs.iter()
-                .find(|(j, n, _)| *j == i && n.as_deref() == m)
-                .map(|(.., r)| r)
-        },
+        &programs,
+        &|_, _| Some(&ran),
         &doc.dir(),
         (None, None),
         &mut camcraft_session::posting::fingerprint::known(&models),
     )
     .unwrap();
     // The panel names the files as the posting does.
-    let named = |plan: &camcraft_session::Posting| -> Vec<String> {
-        plan.programs
-            .iter()
-            .filter(|p| p.output == "masso")
-            .map(|p| p.path.file_name().unwrap().to_string_lossy().into_owned())
-            .collect()
-    };
-    assert_eq!(doc.output_files("masso"), named(&plan));
+    let named: Vec<String> = plan
+        .programs
+        .iter()
+        .map(|p| p.path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(files_on(&doc, "router"), named);
     camcraft_session::write_posting(&plan, false).unwrap();
     let undo = doc.undo_name();
-    doc.record_posted(&plan.posted);
+    crate::test_jobs::record(&mut doc, &plan.posted[0]);
     assert_eq!(doc.undo_name(), undo);
     assert_eq!(doc.status("top"), status, "the result stands");
-    assert_eq!(state(&mut doc, "masso"), OutputState::Current);
-    assert!(doc.outputs_to_post().is_empty(), "written once");
+    assert_eq!(state(&mut doc, "router"), ProgramState::Current);
+    assert!(doc.programs_to_post().is_empty(), "written once");
     let _ = std::fs::remove_dir_all(&out);
 
     // Its model loading again: not known, and not posted by itself, though
@@ -756,8 +911,11 @@ fn posting_records_and_posts_by_itself_once() {
         .models
         .insert(model.clone(), ModelSlot::Loading(key))
         .unwrap();
-    doc.job.outputs[0].setups[0].posted = Some("another".into());
-    assert!(matches!(state(&mut doc, "masso"), OutputState::NotKnown(_)));
+    doc.job.machines[0].programs[0].posted = Some("another".into());
+    assert!(matches!(
+        state(&mut doc, "router"),
+        ProgramState::NotKnown(_)
+    ));
     // What its file says is not known while it loads, so neither is whether
     // the run made from it stands (decision 0086): it reads out of date, and
     // is not generated while the model loads.
@@ -766,14 +924,18 @@ fn posting_records_and_posts_by_itself_once() {
         doc.cannot_generate("top", None),
         Some(format!("'{model}' is loading"))
     );
-    assert!(doc.outputs_to_post().is_empty(), "not known");
+    assert!(doc.programs_to_post().is_empty(), "not known");
     doc.models.insert(model, kept);
     assert!(matches!(
-        state(&mut doc, "masso"),
-        OutputState::OutOfDate(_)
+        state(&mut doc, "router"),
+        ProgramState::OutOfDate(_)
     ));
-    assert_eq!(doc.outputs_to_post(), ["masso"], "known, and out of date");
-    doc.job.outputs[0].setups[0].posted = Some(plan.posted[0].fingerprint.clone());
+    assert_eq!(
+        doc.programs_to_post(),
+        [first_of(&doc, "router")],
+        "known, and out of date"
+    );
+    doc.job.machines[0].programs[0].posted = Some(plan.posted[0].fingerprint.clone());
 
     // Changed and generated again, but a check failed: not posted by itself.
     doc.operation_mut("top", 1).unwrap().passes.stepover = 1.25;
@@ -784,7 +946,7 @@ fn posting_records_and_posts_by_itself_once() {
     ran.checks.groups[1].findings[0].level = camcraft_session::checks::Level::Fail;
     assert_eq!(doc.status("top"), Status::Refused);
     doc.refresh_standings();
-    assert!(doc.outputs_to_post().is_empty(), "a check failed");
+    assert!(doc.programs_to_post().is_empty(), "a check failed");
 }
 
 /// A setup written by NC programs on two machines is generated once for
@@ -795,20 +957,13 @@ fn posting_records_and_posts_by_itself_once() {
 #[ignore = "slow: the full run runs it (scripts/check.sh --all)"]
 fn a_setup_is_generated_for_each_machine() {
     let (mut doc, dir) = quick_example();
-    doc.job.machines.insert("bare".into(), Machine::default());
-    doc.job.machines.insert(
-        "nose".into(),
-        Machine {
-            nose: vec![HolderSegment::cylinder(30.0, 30.0)],
-            ..Machine::default()
-        },
-    );
-    doc.job.outputs[0].machine = "bare".into();
-    let mut b = doc.job.outputs[0].clone();
-    b.name = "other".into();
-    b.machine = "nose".into();
-    b.setups[0].file = Some("top_nose".into());
-    doc.job.outputs.push(b);
+    doc.job.machines[0].name = "bare".into();
+    doc.job.machines[0].spec = Machine::default();
+    let mut b = doc.job.machines[0].clone();
+    b.name = "nose".into();
+    b.spec.nose = vec![HolderSegment::cylinder(30.0, 30.0)];
+    b.programs[0].file = Some("top_nose".into());
+    doc.job.machines.push(b);
     assert_eq!(doc.job.machines_of(0), [Some("bare"), Some("nose")]);
     assert_eq!(doc.shown_machine(0), Some("bare"), "the first's");
 
@@ -820,7 +975,7 @@ fn a_setup_is_generated_for_each_machine() {
         "the worse of the two"
     );
     assert!(
-        doc.output_blocker("other")
+        doc.program_blocker(&first_of(&doc, "nose"))
             .is_some_and(|w| w.contains("machine 'nose'"))
     );
     generate(&mut doc, &dir, "top", Some("nose"));
@@ -831,25 +986,28 @@ fn a_setup_is_generated_for_each_machine() {
             "{m}: {s:?}"
         );
     }
-    let runs: Vec<Ran> = ["masso", "other"]
+    let runs: Vec<Ran> = ["bare", "nose"]
         .iter()
-        .map(|o| doc.runs_for_output(o).remove(0).2)
+        .map(|o| doc.run_for_program(&first_of(&doc, o)).unwrap().2)
         .collect();
     assert_eq!(runs[0].machine.as_deref(), Some("bare"));
     assert_eq!(runs[1].machine.as_deref(), Some("nose"));
-    assert!(doc.output_blocker("masso").is_none() && doc.output_blocker("other").is_none());
+    assert!(
+        doc.program_blocker(&first_of(&doc, "bare")).is_none()
+            && doc.program_blocker(&first_of(&doc, "nose")).is_none()
+    );
 
     // Which machine's run is shown is a choice of its own (decision 0093):
-    // selecting an NC program changes nothing; choosing the machine does,
+    // selecting a machine changes nothing; choosing the machine does,
     // and it is kept through other selections.
     doc.follow_shown_machines();
     assert_eq!(doc.setups["top"].machine.as_deref(), Some("bare"));
-    doc.select(Selection::Output("other".into()));
+    doc.select(Selection::Machine("nose".into()));
     doc.follow_shown_machines();
     assert_eq!(doc.setups["top"].machine.as_deref(), Some("bare"));
     doc.run_on("top", "nose");
     assert_eq!(doc.shown_machine(0), Some("nose"));
-    doc.select(Selection::Output("masso".into()));
+    doc.select(Selection::Machine("bare".into()));
     doc.follow_shown_machines();
     assert_eq!(doc.setups["top"].machine.as_deref(), Some("nose"));
     assert_eq!(
@@ -863,10 +1021,11 @@ fn a_setup_is_generated_for_each_machine() {
         Some("nose")
     );
 
-    // The other NC program put on another machine: the first's result stands.
+    // The other machine changed for another: the first's result stands.
     let before = doc.status_for("top", Some("bare"));
-    doc.job.machines.insert("third".into(), Machine::default());
-    doc.output_mut("other").unwrap().machine = "third".into();
+    let mut third = Machine::posting("grbl");
+    third.id = Some("third".into());
+    doc.change_machine("nose", ("third", &third)).unwrap();
     assert_eq!(
         doc.shown_machine(0),
         Some("bare"),
@@ -889,29 +1048,22 @@ fn findings(ran: &Ran) -> Vec<String> {
 /// `doc`'s example on two machines: one that says nothing of its spindle's
 /// nose, and one whose nose is wide; the roughing tool held short, so the
 /// wide nose comes down onto the block; and the finish trimmed as
-/// `trimmed` says. An NC program on each.
+/// `trimmed` says. A program on each.
 fn on_two_machines(doc: &mut Document, trimmed: bool) {
-    doc.job.machines.insert("bare".into(), Machine::default());
-    doc.job.machines.insert(
-        "nose".into(),
-        Machine {
-            spindle: "ER20".into(),
-            nose: vec![HolderSegment::cylinder(40.0, 30.0)],
-            ..Machine::default()
-        },
-    );
     let rough = doc.job.tools.get_mut("rough-6-flat").unwrap();
     rough.flute_length = Some(8.0);
     rough.stickout = Some(10.0);
     if !trimmed {
         doc.job.setups[0].operations[1].passes.holder.mode = HolderMode::Off;
     }
-    doc.job.outputs[0].machine = "bare".into();
-    let mut b = doc.job.outputs[0].clone();
-    b.name = "other".into();
-    b.machine = "nose".into();
-    b.setups[0].file = Some("top_nose".into());
-    doc.job.outputs.push(b);
+    doc.job.machines[0].name = "bare".into();
+    doc.job.machines[0].spec = Machine::default();
+    let mut b = doc.job.machines[0].clone();
+    b.name = "nose".into();
+    b.spec.spindle = "ER20".into();
+    b.spec.nose = vec![HolderSegment::cylinder(40.0, 30.0)];
+    b.programs[0].file = Some("top_nose".into());
+    doc.job.machines.push(b);
 }
 
 /// The run of setup `top` of `doc`'s job for `machine`, every operation
@@ -970,9 +1122,9 @@ fn a_setup_on_two_machines_is_worked_out_once() {
         "{plans:?}"
     );
     generate(&mut doc, &dir, "top", Some("nose"));
-    let runs: Vec<Ran> = ["masso", "other"]
+    let runs: Vec<Ran> = ["bare", "nose"]
         .iter()
-        .map(|o| doc.runs_for_output(o).remove(0).2)
+        .map(|o| doc.run_for_program(&first_of(&doc, o)).unwrap().2)
         .collect();
     assert!(
         runs[1]
@@ -988,7 +1140,7 @@ fn a_setup_on_two_machines_is_worked_out_once() {
 
     // The wide nose made narrower: out of date, and its run made again
     // keeps every path, to read them anew; the other machine's stands.
-    doc.job.machines.get_mut("nose").unwrap().nose = vec![HolderSegment::cylinder(20.0, 30.0)];
+    doc.job.spec_mut("nose").unwrap().nose = vec![HolderSegment::cylinder(20.0, 30.0)];
     doc.invalidate_changed_operations();
     assert_eq!(doc.status_for("top", Some("nose")), Status::Stale);
     assert!(matches!(
@@ -1012,7 +1164,7 @@ fn a_setup_on_two_machines_is_worked_out_once() {
         "{plans:?}"
     );
     generate(&mut doc, &dir, "top", Some("nose"));
-    let nose = doc.runs_for_output("other").remove(0).2;
+    let nose = doc.run_for_program(&first_of(&doc, "nose")).unwrap().2;
     assert_eq!(nose.result.operations[0].made, Made::Kept);
     assert_eq!(nose.result.operations[1].made, Made::Generated);
     same_run(&nose, &afresh(&doc, &dir, "nose"));

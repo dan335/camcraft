@@ -54,24 +54,30 @@ fn run_all(job: &Job, dir: &Path, machine: &str) -> Vec<Ran> {
     ran
 }
 
-/// Each program `job`'s NC program on `machine` writes of `ran`, by file
+/// Each file `job`'s programs on `machine` write of `ran`, by file
 /// name, with its text.
 fn posted(job: &Job, dir: &Path, machine: &str, ran: &[Ran]) -> Vec<(String, String)> {
-    let outputs: Vec<_> = job
-        .outputs
-        .iter()
-        .filter(|o| o.machine == machine)
+    let programs: Vec<_> = job
+        .programs()
+        .filter(|of| of.machine.name == machine)
         .collect();
     let runs = |i: usize, _: Option<&str>| ran.get(i);
-    plan_posting(job, &outputs, &runs, dir, Some(Path::new("programs")), None)
-        .unwrap()
-        .programs
-        .into_iter()
-        .map(|p| {
-            let name = p.path.file_name().unwrap().to_string_lossy().into_owned();
-            (name, p.text)
-        })
-        .collect()
+    plan_posting(
+        job,
+        &programs,
+        &runs,
+        dir,
+        Some(Path::new("programs")),
+        None,
+    )
+    .unwrap()
+    .programs
+    .into_iter()
+    .map(|p| {
+        let name = p.path.file_name().unwrap().to_string_lossy().into_owned();
+        (name, p.text)
+    })
+    .collect()
 }
 
 /// Every Z a line of `program` moves to, in its own coordinates: the

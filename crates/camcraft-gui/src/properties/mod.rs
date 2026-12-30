@@ -17,10 +17,10 @@
 //! will find it, so a pick that is gone says so here first.
 
 mod fixtures;
+mod machine;
 mod material;
 mod model_actions;
 mod operation;
-mod output;
 mod parts;
 mod program_tools;
 mod setup;
@@ -31,8 +31,8 @@ mod variables;
 mod work_zero;
 
 pub(crate) use fixtures::{FixtureAdd, add_menu as add_fixture_menu};
+pub use machine::{CHANGE_MACHINE, program_dot};
 pub use operation::{HeightPlanes, OperationTab, show_tab_of};
-pub use output::output_dot;
 pub(crate) use parts::size_text;
 /// Where a sheet's chosen part is kept: the snapshots choose one.
 #[cfg(all(test, feature = "ui-snapshots"))]
@@ -43,7 +43,7 @@ use camcraft_job::LengthUnit;
 use camcraft_job::limits;
 use eframe::egui;
 
-use crate::document::{Document, Level, Selection, UnitRefused};
+use crate::document::{Document, Level, ProgramId, Selection, UnitRefused};
 use crate::machines::choice::{CHOOSE_A_MACHINE, MachineChoice, machine_items};
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
@@ -65,14 +65,16 @@ pub enum PropAction {
     AddModels(crate::document::ModelsFor),
     /// Find model `name`'s file.
     Locate(String),
-    /// Pick the folder NC program `name` writes its programs into.
-    OutputFolder(String),
-    /// Write NC program `name`'s programs.
-    PostOutput(String),
-    /// Write every NC program's programs.
+    /// Pick the folder a program is written into: its machine, and the setup it
+    /// cuts.
+    ProgramFolder(String, String),
+    /// Write this program.
+    Post(ProgramId),
+    /// Write every program.
     PostAll,
-    /// Show NC program `name`'s folder in the system's file manager.
-    ShowOutputFolder(String),
+    /// Show the folder this program is written into in the system's file
+    /// manager.
+    ShowFolder(ProgramId),
     /// Pick a tool for operation `index` of setup `setup`.
     PickTool(String, usize),
     /// Replace the job's tool `tool` in the operations that use it: with the
@@ -86,7 +88,7 @@ pub enum PropAction {
         /// The tool to use instead, where that is known.
         with: Option<String>,
     },
-    /// Put NC program `0` on machine `1`, or, for none, add one on it.
+    /// Put a machine into the job, or, for one of the job's, in its place.
     UseMachine(Option<String>, MachineChoice),
     /// Open the machine library, where a machine is made.
     OpenMachines,
@@ -141,7 +143,7 @@ pub struct Panel {
 }
 
 /// The panel for `doc`'s selection; its tools and machines follow
-/// `libraries`, from which an NC program's machine is chosen too; `open`
+/// `libraries`, from which a job's machine is chosen too; `open`
 /// lights the buttons of the windows it opens.
 pub fn show(
     ui: &mut egui::Ui,
@@ -263,17 +265,17 @@ pub fn show(
                 &mut actions,
             );
         }
-        Selection::Outputs => {
+        Selection::Programs => {
             group(
                 ui,
                 "NC programs",
-                "An NC program is the G-code the job writes for one machine: which machine, \
-                 the folder it goes in, and which setups it writes. \
-                 The + on this row in the tree adds a machine.",
+                "An NC program is the G-code that cuts one setup on one machine. Add the \
+                 machine you cut on with the + on this row in the tree. Its programs are \
+                 under it, one for each setup.",
                 None,
                 || {},
             );
-            if doc.job.outputs.is_empty() {
+            if doc.job.machines.is_empty() {
                 let detail = "Choose the machine this job is cut on, or create one. \
                               You need one before you can post.";
                 widgets::empty_state(ui, Icon::NcProgram, "No machine yet", detail, |ui| {
@@ -288,15 +290,17 @@ pub fn show(
             } else {
                 ui.add_space(theme::SPACE_3);
                 if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Post all")
-                    .on_hover_text("writes the G-code of every NC program into its folder")
+                    .on_hover_text("Writes every program into its folder. One that can't be posted doesn't stop the others.")
                     .clicked()
                 {
                     actions.push(PropAction::PostAll);
                 }
             }
         }
-        Selection::Output(name) => output::show(ui, doc, &name, libraries, &mut actions),
-        Selection::OutputSetup(output, setup) => output::show_setup(ui, doc, &output, &setup),
+        Selection::Machine(name) => machine::show(ui, doc, &name, libraries, &mut actions),
+        Selection::Program(machine, setup) => {
+            machine::show_program(ui, doc, (&machine, &setup), &mut actions);
+        }
     }
     // Variables made from a field's menu, put in with the formula that
     // reads them: one step to undo.
@@ -517,7 +521,6 @@ fn rename(doc: &mut Document, what: &Selection, to: &str) -> Result<(), String> 
         Selection::Stock(layout, name) => doc.rename_stock(layout, name, to),
         Selection::Setup(name) => doc.rename_setup(name, to),
         Selection::Operation(setup, index) => doc.rename_operation(setup, *index, to),
-        Selection::Output(name) => doc.rename_output(name, to),
         _ => Err("it has no name to change".into()),
     }
 }
@@ -815,7 +818,7 @@ mod tests {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable as _;
 
-    /// No tools nor machines of the person's nor System ones to follow or
+    /// No tools nor machines of the person's to follow or
     /// choose from: these tests are not about them.
     fn no_machines() -> Libraries<'static> {
         static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
@@ -823,7 +826,6 @@ mod tests {
         Libraries {
             tools: None,
             machines: Some(&NONE),
-            system_machines: &[],
         }
     }
 
@@ -1250,11 +1252,11 @@ mod tests {
             ("setup's fixtures", Selection::Setup(setup.clone()), Some(1)),
             ("setup's position", Selection::Setup(setup.clone()), Some(2)),
             (
-                "NC program",
-                Selection::Output(crate::test_jobs::MACHINE.into()),
+                "machine",
+                Selection::Machine(crate::test_jobs::MACHINE.into()),
                 None,
             ),
-            ("NC programs", Selection::Outputs, None),
+            ("NC programs", Selection::Programs, None),
             ("layout", Selection::Layout("Layout 1".into()), None),
             (
                 "stock",
@@ -1273,18 +1275,18 @@ mod tests {
             h.run();
             assert_eq!(resets(&h), 0, "{what}: changed as new");
         }
-        // An NC program writing two setups, one of them some of its
+        // A machine cutting two setups, one of them some of its
         // operations ticked one by one, at another work offset under a name
         // of its own: every row a setting, and those changed shown so.
         {
             let doc = h.state_mut();
             let second = doc.add_setup();
-            let o = doc.output_mut(crate::test_jobs::MACHINE).unwrap();
-            assert!(o.includes(&second), "a new setup, where every setup is");
-            o.setups[0].operations = Some(Vec::new());
-            o.setups[1].wcs = 55;
-            o.setups[1].file = Some("second_side".into());
-            doc.select(Selection::Output(crate::test_jobs::MACHINE.into()));
+            let o = doc.machine_mut(crate::test_jobs::MACHINE).unwrap();
+            assert!(o.cuts(&second), "a new setup, where every setup is");
+            o.programs[0].operations = Some(Vec::new());
+            o.programs[1].wcs = 55;
+            o.programs[1].file = Some("second_side".into());
+            doc.select(Selection::Machine(crate::test_jobs::MACHINE.into()));
         }
         ASKED.with(|a| a.borrow_mut().clear());
         h.run();
@@ -1295,22 +1297,14 @@ mod tests {
         // Fewer operations than it could write: no setting of a new one's.
         for (which, changed) in [(first, 0), (second, 2)] {
             let program = crate::test_jobs::MACHINE.to_string();
-            h.state_mut().select(Selection::OutputSetup(program, which));
+            h.state_mut().select(Selection::Program(program, which));
             h.run();
             h.run();
             assert_eq!(resets(&h), changed, "its work offset and file name");
         }
         let asked: Vec<String> =
             ASKED.with(|a| a.borrow().iter().map(|(_, p, _)| p.clone()).collect());
-        for path in [
-            "machine",
-            "folder",
-            "files",
-            "auto",
-            "setup.1.wcs",
-            "setup.1.file",
-            "setup.0.operations",
-        ] {
+        for path in ["files", "auto", "wcs", "folder", "file", "operations"] {
             assert!(
                 asked.iter().any(|p| p == path),
                 "{path} not drawn: {asked:?}"

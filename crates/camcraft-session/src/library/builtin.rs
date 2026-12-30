@@ -1,52 +1,36 @@
-//! The machines and holders camcraft knows without being told ([decision 0021]):
-//! a spindle that holds the bit in its own collet, with its nose measured from
-//! the maker's drawing, and ATC spindles whose tools sit in holders of their
-//! own; mills, one by name with its maker's figures and two kinds of mill to
-//! start from; and holders from makers' tables.
+//! What a machine's settings can start from, and the holders camcraft knows
+//! without being told ([decision 0021]): what holds the tool, a spindle that
+//! holds the bit in its own collet, with its nose measured from the maker's
+//! drawing, and spindles whose tools sit in holders of their own; what a
+//! spindle does, one mill's by name with its maker's figures and two kinds of
+//! mill; how a kind of machine moves; and holders from makers' tables. Each is
+//! copied into a machine of the person's, which is theirs from then on
+//! ([decision 0136]).
 //!
 //! Only what has been measured or read off a maker's drawing or sheet is here,
-//! and, in the two mills to start from, figures typical of their kind. A holder
+//! and, in the two kinds of mill, figures typical of their kind. A holder
 //! whose flange is wider than its nose and whose flange length is not known
 //! (BT30 ER16 and ER20, ISO20) is left out until it is, rather than drawn
 //! smaller than it is; ISO30's flange is drawn, from a maker's drawing.
 //!
 //! [decision 0021]: ../../../../docs/decisions/0021-shank-and-holder.md
+//! [decision 0136]: ../../../../docs/decisions/0136-machines-and-their-programs.md
 
-use camcraft_job::{Coolant, DEFAULT_POST, Holder, HolderSegment, Machine, Motion};
+use camcraft_job::{Coolant, Holder, HolderSegment, Machine, Motion};
 
-/// The built-in machines, by name: spindles that hold the bit in their own
-/// collet, by diameter, then tool changers, by taper, then mills. Each
-/// spindle is named for what it is, and its description gives the spindle its
-/// figures are from as an example; a mill is named for the machine its
-/// figures are from, or, where they are a kind's, for the kind, and says it is
-/// a starting point. Each has a fixed id made from its name
-/// ([`crate::library::system_id`]), so a job that took one follows it. Each
-/// posts with [`DEFAULT_POST`] but the MR-1, which is sold with one control
-/// and posts for it: a spindle, or a kind of mill, says nothing of the
-/// controller that drives the machine, whose post it is, so a machine copied
-/// out of one is given its own.
-pub fn builtin_machines() -> Vec<(&'static str, Machine)> {
-    let mut machines = spindles();
-    machines.extend(mills());
-    for (name, machine) in &mut machines {
-        machine.id = Some(crate::library::system_id(name));
-    }
-    machines
-}
-
-/// The built-in machines, as [`builtin_machines`] has them, but for their
-/// ids.
-fn spindles() -> Vec<(&'static str, Machine)> {
+/// What a machine's tool holding can start from, by name: spindles that hold
+/// the bit in their own collet, by diameter, then tool changers, by taper. Each
+/// says what the spindle takes a tool in, whether tools sit in holders, and
+/// its nose where that is known; its description gives the spindle its figures
+/// are from as an example.
+pub fn holding_presets() -> Vec<(&'static str, Machine)> {
     vec![
         (
             "80 mm ER20 spindle",
             Machine {
-                id: None,
                 description: "an 80 mm water-cooled ER20 spindle, its nut and body, such as \
                               the GDK80, from whose drawing these are"
                     .into(),
-                // A spindle, not a machine: its controller is the machine's.
-                post: DEFAULT_POST.into(),
                 spindle: "ER20".into(),
                 holders: false,
                 // From the GDK80's drawing: the nut's face is 26 mm below the
@@ -59,9 +43,6 @@ fn spindles() -> Vec<(&'static str, Machine)> {
                     HolderSegment::cylinder(78.0, 15.0),
                     HolderSegment::cylinder(80.0, 160.0),
                 ],
-                // A spindle, not a machine: how it moves is the machine's.
-                motion: None,
-                fastest_feed: None,
                 ..Machine::default()
             },
         ),
@@ -104,12 +85,10 @@ fn iso30_4hp() -> Machine {
         upper_diameter: upper,
     };
     Machine {
-        id: None,
         description: "a 4 HP fan-cooled tool changer taking ISO30 holders, its body drawn \
                       above the holder, such as Avid CNC's AV40S, from whose published \
                       model these are"
             .into(),
-        post: DEFAULT_POST.into(),
         spindle: "ISO30".into(),
         holders: true,
         nose: vec![
@@ -125,17 +104,15 @@ fn iso30_4hp() -> Machine {
             HolderSegment::cylinder(133.35, 9.58),
             HolderSegment::cylinder(132.6, 22.22),
         ],
-        // A spindle, not a machine: how it moves is the machine's.
-        motion: None,
-        fastest_feed: None,
         ..Machine::default()
     }
 }
 
-/// The built-in mills: what their spindles do, and how fast they feed where
-/// that is published. None says how it moves: no acceleration is published
-/// for any.
-fn mills() -> Vec<(&'static str, Machine)> {
+/// What a machine's spindle settings can start from, by name: the speeds it
+/// turns at, its power, whether it reverses, its coolant and how it roughs. One
+/// is named for the machine its figures are from; the others, a kind's, for the
+/// kind, and say they are a starting point.
+pub fn spindle_presets() -> Vec<(&'static str, Machine)> {
     vec![
         // A small gantry mill for steel, from its maker's brochure
         // (Langmuir Systems, "MR1_Brochure.pdf") and cutting guide
@@ -143,23 +120,16 @@ fn mills() -> Vec<(&'static str, Machine)> {
         // turning 0 to 8 000 rev/min under program control, 2.5 kW, 3.5 lb-ft
         // (4.7 N·m) at 500 rev/min and 2.2 lb-ft (3.0 N·m) at 8 000, so all
         // its power from 2.5 · 30 000 / (π · 4.745) = 5 030 rev/min; it
-        // cannot turn backwards; ER20; flood coolant, on M8 and off M9. X and
-        // Y feed to 100 in/min, 2 540 mm/min, and Z to 40, 1 016: with no
-        // acceleration published they are no motion, and the fastest feed
-        // asked of it is its X and Y's (Z's has nowhere to go). Its X and Y
+        // cannot turn backwards; flood coolant, on M8 and off M9. Its X and Y
         // are ball screws, the play at most 0.025 mm, and its maker's chart
-        // roughs steel climbing, so it does not rough conventional. It is
-        // sold with one control, so it posts for it: no tool change, a file
-        // for each tool.
+        // roughs steel climbing, so it does not rough conventional. No
+        // acceleration is published, so nothing is said of how it moves.
         (
             "Langmuir MR-1",
             Machine {
                 description: "Langmuir Systems' MR-1, a small gantry mill for steel, its \
                               figures from its maker's brochure"
                     .into(),
-                post: "cutcontrol".into(),
-                spindle: "ER20".into(),
-                fastest_feed: Some(2540.0),
                 min_rpm: Some(0),
                 max_rpm: Some(8000),
                 power: Some(2.5),
@@ -174,7 +144,7 @@ fn mills() -> Vec<(&'static str, Machine)> {
         // conventional, climbing only on light finishing passes. Neither
         // their power nor whether they reverse is said of the kind.
         (
-            "benchtop mill",
+            "Benchtop mill",
             Machine {
                 description: "a starting point, not a machine: a benchtop mill converted to \
                               CNC, its screws with play. Put in your own machine's figures."
@@ -189,12 +159,11 @@ fn mills() -> Vec<(&'static str, Machine)> {
         // to 10 000 rev/min. Its torque, about 30 N·m, is said of the kind
         // without the speed it holds it to, so no power is given.
         (
-            "machining centre",
+            "Machining centre",
             Machine {
-                description: "a starting point, not a machine: a small machining centre, its \
-                              tools in holders. Put in your own machine's figures."
+                description: "a starting point, not a machine: a small machining \
+                              centre. Put in your own machine's figures."
                     .into(),
-                holders: true,
                 max_rpm: Some(10000),
                 ..Machine::default()
             },
@@ -205,14 +174,9 @@ fn mills() -> Vec<(&'static str, Machine)> {
 /// A spindle whose tools sit in holders of their own.
 fn atc(spindle: &str) -> Machine {
     Machine {
-        id: None,
         description: format!("an automatic tool changer taking {spindle} holders"),
-        post: DEFAULT_POST.into(),
         spindle: spindle.into(),
         holders: true,
-        nose: Vec::new(),
-        motion: None,
-        fastest_feed: None,
         ..Machine::default()
     }
 }
@@ -313,13 +277,6 @@ pub fn motion_kinds() -> Vec<MotionKind> {
     ]
 }
 
-/// The built-in machine called `name`.
-pub fn builtin_machine(name: &str) -> Option<Machine> {
-    builtin_machines()
-        .into_iter()
-        .find_map(|(n, m)| (n == name).then_some(m))
-}
-
 /// The built-in holders.
 pub fn builtin_holders() -> Vec<Holder> {
     let one = |name: &str, d: f64, l: f64| Holder {
@@ -368,35 +325,34 @@ fn iso30(name: &str, nut: f64) -> Holder {
 mod tests {
     use super::*;
 
-    /// Every built-in machine is one a job takes, under a name of its own, and
-    /// says nothing of how it moves, a spindle being no machine and no mill's
-    /// acceleration published; every holder checks clean on a tool.
+    /// Every preset is under a name of its own, says what it is, checks clean
+    /// on a machine, and says nothing it is not for; every holder checks clean
+    /// on a tool.
     #[test]
     fn every_built_in_checks_clean() {
-        let machines = builtin_machines();
-        for (name, machine) in &machines {
-            assert_eq!(machine.fault(), None, "{name}");
-            assert_eq!(builtin_machine(name).as_ref(), Some(machine));
-            assert_eq!(machine.motion, None, "{name}");
-            assert!(!machine.description.is_empty(), "{name}");
-            let post = if *name == "Langmuir MR-1" {
-                "cutcontrol"
-            } else {
-                DEFAULT_POST
-            };
-            assert_eq!(machine.post, post, "{name}");
-            assert!(
-                camcraft_post::profile::Profile::builtin_names().any(|p| p == machine.post),
-                "{name} posts {}, which is no built-in profile",
-                machine.post
+        let (holding, spindles) = (holding_presets(), spindle_presets());
+        for (name, m) in holding.iter().chain(&spindles) {
+            assert_eq!(m.fault(), None, "{name}");
+            assert!(!m.description.is_empty(), "{name}");
+            assert_eq!((m.motion, m.fastest_feed), (None, None), "{name}");
+            assert_eq!(m.id, None, "{name}");
+        }
+        for (name, m) in &holding {
+            assert!(!m.spindle.is_empty(), "{name}");
+            assert_eq!(
+                (m.max_rpm, m.power, m.reverses, &m.coolant),
+                (None, None, None, &None),
+                "{name}"
             );
         }
-        let names: std::collections::BTreeSet<_> = machines.iter().map(|(n, _)| *n).collect();
-        assert_eq!(
-            names.len(),
-            machines.len(),
-            "two built-in machines share a name"
-        );
+        for (name, m) in &spindles {
+            assert!(m.max_rpm.is_some(), "{name}");
+            assert!(m.nose.is_empty() && m.spindle.is_empty(), "{name}");
+        }
+        for all in [&holding, &spindles] {
+            let names: std::collections::BTreeSet<_> = all.iter().map(|(n, _)| *n).collect();
+            assert_eq!(names.len(), all.len(), "two presets share a name");
+        }
         for holder in builtin_holders() {
             let tool = camcraft_job::ToolSpec {
                 holder: Some(holder.clone()),
@@ -448,42 +404,37 @@ mod tests {
         );
     }
 
+    /// Preset `name` of `presets`.
+    fn called(presets: Vec<(&'static str, Machine)>, name: &str) -> Machine {
+        let mut presets = presets.into_iter();
+        presets.find(|(n, _)| *n == name).unwrap().1
+    }
+
     /// The gantry mill has its maker's published figures, its torque at 500
-    /// and 8 000 rev/min the brochure's 4.7 and 3.0 N·m; the two kinds of
-    /// mill say they are starting points; and no spindle says anything of
-    /// its own spindle's speeds, power, reversing or coolant.
+    /// and 8 000 rev/min the brochure's 4.7 and 3.0 N·m; and the two kinds of
+    /// mill say they are starting points.
     #[test]
     fn the_mills_have_their_figures() {
-        let mill = builtin_machine("Langmuir MR-1").unwrap();
+        let mill = called(spindle_presets(), "Langmuir MR-1");
         assert_eq!((mill.min_rpm, mill.max_rpm), (Some(0), Some(8000)));
         assert_eq!(mill.power, Some(2.5));
         assert_eq!(format!("{:.1}", mill.torque_at(500.0).unwrap()), "4.7");
         assert_eq!(format!("{:.1}", mill.torque_at(8000.0).unwrap()), "3.0");
         assert_eq!(mill.reverses, Some(false));
         assert_eq!(mill.coolant, Some(vec![Coolant::Flood]));
-        assert_eq!(mill.spindle, "ER20");
-        assert_eq!(mill.fastest_feed, Some(2540.0));
         assert!(!mill.rough_conventional, "its maker roughs steel climbing");
-        for kind in ["benchtop mill", "machining centre"] {
-            let m = builtin_machine(kind).unwrap();
+        for kind in ["Benchtop mill", "Machining centre"] {
+            let m = called(spindle_presets(), kind);
             assert!(m.description.starts_with("a starting point"), "{kind}");
-            assert!(m.max_rpm.is_some(), "{kind}");
         }
-        assert!(builtin_machine("benchtop mill").unwrap().rough_conventional);
-        for (name, m) in spindles() {
-            assert_eq!(
-                (m.max_rpm, m.power, m.reverses, m.coolant),
-                (None, None, None, None),
-                "{name}"
-            );
-        }
+        assert!(called(spindle_presets(), "Benchtop mill").rough_conventional);
     }
 
     /// A tool changer's body drawn from its model stands on a tool's holder,
     /// from the holder's gauge line up.
     #[test]
     fn the_4_hp_iso30_spindle_stands_on_its_holder() {
-        let spindle = builtin_machine("4 HP ISO30 ATC spindle").unwrap();
+        let spindle = called(holding_presets(), "4 HP ISO30 ATC spindle");
         assert!(spindle.holders);
         let length: f64 = spindle.nose.iter().map(|s| s.length).sum();
         assert!((length - 348.8).abs() < 1e-9, "{length}");

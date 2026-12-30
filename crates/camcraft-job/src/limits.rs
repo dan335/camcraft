@@ -1,5 +1,5 @@
 //! The range the job's tolerance and each number of a model, a stock, a
-//! material, a fixture, an NC program, a tool and a machine is held to,
+//! material, a fixture, a program, a tool and a machine is held to,
 //! with the words it is said in: declared once, here, and read both by the
 //! checks that refuse what is
 //! outside it ([`Job::validate`](super::Job::validate) and what it calls,
@@ -155,8 +155,8 @@ pub mod fixture {
     pub const TOP_OFFSET: Range = Range::FINITE;
 }
 
-/// An NC program's.
-pub mod output {
+/// A program's.
+pub mod program {
     use super::*;
 
     /// The number a machine posts a tool under: most controllers read T0 as

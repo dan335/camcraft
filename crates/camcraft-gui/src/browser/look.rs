@@ -66,6 +66,8 @@ pub(crate) enum Kind {
     Outline,
     /// One that makes a hole.
     Holes,
+    /// A machine the job is cut on.
+    Machine,
     NcProgram,
     /// A fixture of a setup, holding the work down.
     Fixture,
@@ -74,7 +76,7 @@ pub(crate) enum Kind {
 impl Kind {
     /// Every kind.
     #[cfg(all(test, feature = "ui-snapshots"))]
-    pub const ALL: [Kind; 11] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Variable,
         Kind::Model,
         Kind::Stock,
@@ -84,6 +86,7 @@ impl Kind {
         Kind::Finishing,
         Kind::Outline,
         Kind::Holes,
+        Kind::Machine,
         Kind::NcProgram,
         Kind::Fixture,
     ];
@@ -100,6 +103,7 @@ impl Kind {
             Kind::Finishing => Icon::Finishing,
             Kind::Outline => Icon::Outline,
             Kind::Holes => Icon::Holes,
+            Kind::Machine => Icon::Machine,
             Kind::NcProgram => Icon::NcProgram,
             Kind::Fixture => Icon::Fixture,
         }

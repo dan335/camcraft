@@ -1,36 +1,38 @@
-//! NC programs: what is a machine's, kept apart from what is cut.
+//! The machines a job is cut on, and its programs.
 //!
 //! A setup says how the part sits and what is cut; it can be cut on any
-//! machine. An NC program says everything of one machine: the machine itself
-//! (its post processor, what holds a tool, how it moves), the work offset
-//! each setup is cut at there, and where its files go and how they are named.
-//! It is the job's, not a setup's, and lists the setups it writes, each with
-//! the operations it takes of it. Its post is its machine's
+//! machine. A machine of a job ([`JobMachine`]) is a copy of the person's, with
+//! what this job says of it: how its files are written, and its programs. A
+//! program ([`Program`]) is one setup cut on that machine: the work offset it
+//! is cut at there, the operations it takes, and where its files go and how
+//! they are named. It is what is posted. Its post is its machine's
 //! ([decision 0081]).
 //!
 //! ```toml
-//! [[output]]
-//! name = "Masso"
-//! machine = "ISO20 ATC spindle"
-//! folder = "nc"
+//! [[machine]]
+//! name = "My router"
 //! files = "per-setup"
 //!
-//! [[output.setup]]
-//! name = "bowl"
+//! [machine.spec]
+//! post = "grbl"
+//!
+//! [[machine.program]]
+//! setup = "bowl"
 //! wcs = 55
+//! folder = "nc"
 //! file = "bowl-top"
 //! operations = ["adaptive", "3d-spiral"]
 //! posted = "9f2c…"
 //!
-//! [[output.setup.posted_operation]]
+//! [[machine.program.posted_operation]]
 //! name = "adaptive"
 //! fingerprint = "41d0…"
 //!
-//! [[output.setup.posted_operation]]
+//! [[machine.program.posted_operation]]
 //! name = "3d-spiral"
 //! fingerprint = "7a3e…"
 //!
-//! [[output.setup.posted_file]]
+//! [[machine.program.posted_file]]
 //! name = "bowl-top.nc"
 //! content = "c41b…"
 //! ```
@@ -39,75 +41,92 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Setup, is_default};
+use super::{Machine, Setup, is_default};
 
-/// One machine's programs of a job: how and where they are written, and the
-/// setups and operations they cut.
+/// A machine of a job: what it is, and the programs cut on it.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct NcProgram {
-    /// Name, unique among the job's NC programs: "Masso".
+pub struct JobMachine {
+    /// Its name, unique among the job's machines: the machine library's, where
+    /// it follows one there.
     pub name: String,
-    /// The machine its setups are cut on, one of the job's, by name: the post
-    /// processor its programs are written with, what holds a tool that has no
-    /// holder of its own, and how it moves.
-    pub machine: String,
-    /// The folder its files are written into, relative to the job's or
-    /// absolute. Left out, the job file's own folder.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub folder: Option<String>,
     /// One file for each setup, for each operation, or for each run of
     /// operations with one tool.
     #[serde(default, skip_serializing_if = "is_default")]
     pub files: Files,
-    /// Whether it is written as soon as every setup it takes has been
+    /// Whether each of its programs is written as soon as its setup has been
     /// generated and passed its checks.
     #[serde(default, skip_serializing_if = "is_default")]
     pub auto: bool,
-    /// The setups it writes, in order.
-    #[serde(default, rename = "setup", skip_serializing_if = "Vec::is_empty")]
-    pub setups: Vec<OutputSetup>,
+    /// What it is: the post processor its programs are written with, what holds
+    /// a tool that has no holder of its own, how it moves. A copy of the
+    /// library's, never a link, as the job's tools are.
+    #[serde(default)]
+    pub spec: Machine,
+    /// Its programs, in the order of the setups.
+    #[serde(default, rename = "program", skip_serializing_if = "Vec::is_empty")]
+    pub programs: Vec<Program>,
 }
 
-impl NcProgram {
-    /// An NC program called `name`, cut on the job's machine `machine`,
-    /// writing no setup yet.
-    pub fn new(name: impl Into<String>, machine: impl Into<String>) -> Self {
+impl JobMachine {
+    /// Machine `spec`, called `name`, with no program yet.
+    pub fn new(name: impl Into<String>, spec: Machine) -> Self {
         Self {
             name: name.into(),
-            machine: machine.into(),
-            folder: None,
             files: Files::default(),
             auto: false,
-            setups: Vec::new(),
+            spec,
+            programs: Vec::new(),
         }
     }
 
-    /// Its entry for setup `name`, where it writes it.
-    pub fn setup(&self, name: &str) -> Option<&OutputSetup> {
-        self.setups.iter().find(|s| s.name == name)
+    /// Its program of setup `setup`, where it cuts it.
+    pub fn program(&self, setup: &str) -> Option<&Program> {
+        self.programs.iter().find(|p| p.setup == setup)
     }
 
-    /// Its entry for setup `name`, to change, where it writes it.
-    pub fn setup_mut(&mut self, name: &str) -> Option<&mut OutputSetup> {
-        self.setups.iter_mut().find(|s| s.name == name)
+    /// Its program of setup `setup`, to change, where it cuts it.
+    pub fn program_mut(&mut self, setup: &str) -> Option<&mut Program> {
+        self.programs.iter_mut().find(|p| p.setup == setup)
     }
 
-    /// Whether it writes setup `name`.
-    pub fn includes(&self, name: &str) -> bool {
-        self.setup(name).is_some()
+    /// Each of its programs, with it.
+    pub fn each(&self) -> impl Iterator<Item = ProgramOf<'_>> {
+        self.programs.iter().map(move |program| ProgramOf {
+            machine: self,
+            program,
+        })
+    }
+
+    /// Whether it cuts setup `setup`.
+    pub fn cuts(&self, setup: &str) -> bool {
+        self.program(setup).is_some()
     }
 }
 
-/// A setup as an NC program writes it.
+/// A program of a job and the machine it is of: what is posted, and where a
+/// program stands.
+#[derive(Debug, Clone, Copy)]
+pub struct ProgramOf<'a> {
+    /// The machine it is cut on.
+    pub machine: &'a JobMachine,
+    /// The program.
+    pub program: &'a Program,
+}
+
+/// One setup cut on a machine: a program, posted by itself.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct OutputSetup {
+pub struct Program {
     /// The setup, by name.
-    pub name: String,
+    pub setup: String,
     /// The work offset it is cut at on this machine, 54 for `G54`.
     #[serde(default = "default_wcs", skip_serializing_if = "is_default_wcs")]
     pub wcs: u8,
+    /// The folder its files are written into, relative to the job's or
+    /// absolute. Left out, the job file's own folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
     /// What its files are named after: its one file `<file>.<ext>`, each
     /// operation's `<file>-NN-<operation>.<ext>`, or each tool's run of
     /// operations `<file>-NN-T<tool>.<ext>`. Letters, digits, `-` and `_`
@@ -118,8 +137,8 @@ pub struct OutputSetup {
     /// order here. Left out, every operation, those added later too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operations: Option<Vec<String>>,
-    /// The fingerprint of what decided its files when they were last written
-    /// by this NC program: none where they have not been.
+    /// The fingerprint of what decided its files when they were last written:
+    /// none where they have not been.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posted: Option<String>,
     /// The fingerprint of each operation its files held when they were last
@@ -133,8 +152,8 @@ pub struct OutputSetup {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub posted_operations: Vec<PostedOperation>,
-    /// The files it wrote when its files were last written by this NC
-    /// program, each by its name in the NC program's folder and by its
+    /// The files it wrote when its files were last written, each
+    /// by its name in the setup's folder and by its
     /// content then ([decision 0112]): what says a file there is this job's
     /// own, to write over or remove, and whether it is still as written.
     /// Left out where they have not been written, or were by a build before
@@ -150,17 +169,17 @@ pub struct OutputSetup {
     pub posted_files: Option<Vec<PostedFile>>,
 }
 
-/// A file as an NC program last wrote it: its name and what it held.
+/// A file as a program last wrote it: its name and what it held.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PostedFile {
-    /// Its name, with its extension, in the NC program's folder.
+    /// Its name, with its extension, in the setup's folder.
     pub name: String,
     /// The SHA-256 of the bytes written, in hex.
     pub content: String,
 }
 
-/// An operation as an NC program last wrote it: its name and its own
+/// An operation as a program last wrote it: its name and its own
 /// fingerprint then.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -171,12 +190,13 @@ pub struct PostedOperation {
     pub fingerprint: String,
 }
 
-impl OutputSetup {
-    /// Setup `name`, all of it, at `G54`, its files named after it.
-    pub fn new(name: impl Into<String>) -> Self {
+impl Program {
+    /// Setup `setup`, all of it, at `G54`, its files named after it.
+    pub fn new(setup: impl Into<String>) -> Self {
         Self {
-            name: name.into(),
+            setup: setup.into(),
             wcs: default_wcs(),
+            folder: None,
             file: None,
             operations: None,
             posted: None,
@@ -186,7 +206,7 @@ impl OutputSetup {
     }
 
     /// Forget that it was ever written: no fingerprint, no operations and
-    /// no files recorded, as a setup an NC program has not written yet.
+    /// no files recorded, as a program not posted yet.
     pub fn forget_posted(&mut self) {
         self.posted = None;
         self.posted_operations.clear();
@@ -202,7 +222,7 @@ impl OutputSetup {
     /// What its files are named after: `file` as it is given, or the setup's
     /// name made [`file_safe`].
     pub fn file_name(&self) -> String {
-        self.file.clone().unwrap_or_else(|| file_safe(&self.name))
+        self.file.clone().unwrap_or_else(|| file_safe(&self.setup))
     }
 
     /// Whether it writes operation `name`.
@@ -225,12 +245,12 @@ impl OutputSetup {
     }
 }
 
-/// How an NC program's files are written.
+/// How a machine's files are written.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Files {
     /// One program per operation, each named for its setup and operation:
-    /// what an NC program that does not say gets.
+    /// what a machine that does not say gets.
     #[default]
     PerOperation,
     /// One program for the whole setup, named for it, holding every
@@ -277,7 +297,7 @@ pub fn file_safe(name: &str) -> String {
         .collect()
 }
 
-/// Whether `name` can be the name an NC program gives a setup's files: not
+/// Whether `name` can be the name a program gives its files: not
 /// empty, and nothing but ASCII letters, digits, `-` and `_`, which every
 /// system's files and every post's comments hold. A name typed may have `_`;
 /// one made from a setup's name ([`file_safe`]) never does, so the programs

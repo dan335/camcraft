@@ -665,7 +665,7 @@ impl App {
     }
 
     /// Make one of the showing setup's checks fail, as a rapid through the part
-    /// would, then post every NC program, each writing into `dir`: the HALT
+    /// would, then post every program, each writing into `dir`: the HALT
     /// banner, and the prompt that asks before posting anyway, once the
     /// worker has rendered the programs. Only the snapshot harness asks.
     pub fn fail_a_check_and_post_for_snapshot(&mut self, dir: &Path) {
@@ -694,7 +694,7 @@ impl App {
         self.post_for_snapshot(dir);
     }
 
-    /// Post every NC program of the showing job, each writing into `dir`,
+    /// Post every program of the showing job, each writing into `dir`,
     /// waiting for the worker to render them: the programs written, or the
     /// prompt that asks before posting a setup that did not pass its checks.
     /// Only the snapshot harness asks.
@@ -703,13 +703,13 @@ impl App {
         if let Some(id) = id {
             // The worker only wakes the window with it; the harness steps it.
             let ctx = egui::Context::default();
-            let names: Vec<String> = self.find(id).map_or_else(Vec::new, |d| {
-                for o in &mut d.job.outputs {
-                    o.folder = Some(dir.display().to_string());
+            let programs = self.find(id).map_or_else(Vec::new, |d| {
+                for s in d.job.machines.iter_mut().flat_map(|o| &mut o.programs) {
+                    s.folder = Some(dir.display().to_string());
                 }
-                d.job.outputs.iter().map(|o| o.name.clone()).collect()
+                d.programs()
             });
-            self.post_outputs(&ctx, id, &names, false);
+            self.post_programs(&ctx, id, programs, false);
             while !self.worker.idle() {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 for (id, task, reply) in self.worker.poll() {

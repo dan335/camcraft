@@ -48,7 +48,8 @@ fn findings(ran: &Ran, job: &Job, index: usize) -> Vec<Finding> {
     let Some((name, machine)) = ran
         .machine
         .as_deref()
-        .and_then(|name| job.machines.get_key_value(name))
+        .and_then(|name| job.machine(name))
+        .map(|m| (&m.name, &m.spec))
     else {
         return Vec::new();
     };
@@ -59,9 +60,9 @@ fn findings(ran: &Ran, job: &Job, index: usize) -> Vec<Finding> {
         return Vec::new();
     }
     let written = |op: &str| {
-        job.outputs_of(&setup.name)
-            .filter(|o| o.machine == *name)
-            .filter_map(|o| o.setup(&setup.name))
+        job.machines_cutting(&setup.name)
+            .filter(|o| o.name == *name)
+            .filter_map(|o| o.program(&setup.name))
             .any(|entry| entry.takes(op))
     };
     let mut seen: Vec<&str> = Vec::new();

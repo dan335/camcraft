@@ -236,7 +236,7 @@ mod tests {
             let file = open_job(&repo(path)).unwrap();
             assert_eq!(file.read_from, read_from, "{path}");
             file.job.validate().unwrap();
-            assert!(!file.job.outputs.is_empty(), "{path}");
+            assert!(!file.job.machines.is_empty(), "{path}");
             assert_eq!(
                 file.job.written_by.as_str(),
                 None,
@@ -397,6 +397,7 @@ mod tests {
             migrate::FORMATS.steps[3],
             migrate::FORMATS.steps[4],
             migrate::FORMATS.steps[5],
+            migrate::FORMATS.steps[6],
         ],
     };
 

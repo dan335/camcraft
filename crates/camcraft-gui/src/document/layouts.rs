@@ -158,7 +158,7 @@ impl Document {
             Selection::Setup(s)
             | Selection::Operation(s, _)
             | Selection::Fixture(s, _)
-            | Selection::OutputSetup(_, s) => Some(s.clone()),
+            | Selection::Program(_, s) => Some(s.clone()),
             _ => None,
         }
         .filter(exists)
@@ -214,7 +214,8 @@ impl Document {
                         let mut setup = edit::fresh_setup(&name);
                         setup.places = place;
                         self.job.setups.push(setup);
-                        edit::write_new_setup(&mut self.job, &name);
+                        let job_name = self.job_name();
+                        edit::write_new_setup(&mut self.job, job_name.as_deref(), &name);
                         made = Some(name.clone());
                         name
                     }

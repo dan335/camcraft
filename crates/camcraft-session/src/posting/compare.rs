@@ -425,7 +425,7 @@ pub fn compare(
             .max(r.deepest_rapid_contact_mm);
     }
 
-    // Posted as the first NC program that writes it on the machine it ran for.
+    // Posted as the first machine that cuts it on the machine it ran for.
     let (profile, wcs) = setup_post(job, setup, ran.machine.as_deref(), job_dir)?;
     let numbered = ran.numbered(job, s);
     let (text, _) = program(

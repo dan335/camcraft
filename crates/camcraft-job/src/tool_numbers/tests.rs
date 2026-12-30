@@ -3,7 +3,7 @@ use super::super::{JOB_VERSION, JobError, MachineFault};
 use super::*;
 
 /// Three tools, the first two used, the second one before the first; two
-/// machines, `router` and `mill`, an NC program for each writing it all.
+/// machines, `router` and `mill`, each cutting it all.
 const JOB: &str = r#"
 [tools.a-flat]
 kind = "flat"
@@ -16,10 +16,6 @@ diameter = 4.0
 [tools.c-spare]
 kind = "flat"
 diameter = 3.0
-
-[machines.router]
-
-[machines.mill]
 
 [[model]]
 name = "part"
@@ -50,16 +46,13 @@ strategy = "pocket-clearing"
 tool = "a-flat"
 passes = { stepdown = 2.0 }
 
-[[output]]
+[[machine]]
 name = "router"
-machine = "router"
-setup = [{ name = "top" }]
+program = [{ setup = "top" }]
 
-[[output]]
+[[machine]]
 name = "mill"
-machine = "mill"
-folder = "mill"
-setup = [{ name = "top" }]
+program = [{ setup = "top", folder = "mill" }]
 "#;
 
 fn job() -> Job {
@@ -67,7 +60,7 @@ fn job() -> Job {
 }
 
 fn router(j: &mut Job) -> &mut Machine {
-    j.machines.get_mut("router").unwrap()
+    j.spec_mut("router").unwrap()
 }
 
 /// Tool `tool` of `j` put in the router's table under `number`, as the
@@ -191,7 +184,7 @@ fn a_given_number_stays_until_the_table_has_the_tool() {
         BTreeMap::from([("a-first".to_string(), 8)])
     );
     assert_eq!(
-        j.machines["mill"].given_numbers.len(),
+        j.spec("mill").unwrap().given_numbers.len(),
         3,
         "the other machine's own"
     );
@@ -222,7 +215,9 @@ fn a_given_number_gives_way_to_the_jobs_own() {
     router(&mut j).tool_table.insert(1, other);
     assert_eq!(numbers(&j)[1], ("b-ball", 1, Given));
     assert_eq!(
-        j.machines["router"].not_as_loaded("b-ball", &j.tools["b-ball"], 1),
+        j.spec("router")
+            .unwrap()
+            .not_as_loaded("b-ball", &j.tools["b-ball"], 1),
         Some(NotAsLoaded::AnotherCutter("other".into()))
     );
 }
@@ -307,7 +302,7 @@ fn copies_of_one_cutter_share_its_number() {
 fn a_table_says_how_it_disagrees() {
     let mut j = job();
     let ball = j.tools["b-ball"].clone();
-    let says = |j: &Job, n| j.machines["router"].not_as_loaded("b-ball", &ball, n);
+    let says = |j: &Job, n| j.spec("router").unwrap().not_as_loaded("b-ball", &ball, n);
     assert_eq!(says(&j, 1), None, "an empty table is not in use");
     load(&mut j, 3, "a-flat");
     assert_eq!(says(&j, 4), Some(NotAsLoaded::NotInTable));
@@ -333,10 +328,10 @@ fn two_cutters_of_one_program_may_not_share_a_number() {
         "tools 'b-ball' and 'a-flat' are both T4 on machine 'router': the machine would load \
          one and cut with the other's program. Give one of them another number in this job"
     );
-    j.outputs[0].setups[0].operations = Some(vec!["one".into()]);
+    j.machines[0].programs[0].operations = Some(vec!["one".into()]);
     j.validate().unwrap();
     // A spare's number clashes with nothing.
-    j.outputs[0].setups[0].operations = None;
+    j.machines[0].programs[0].operations = None;
     router(&mut j).tool_numbers = BTreeMap::from([("c-spare".into(), 4), ("b-ball".into(), 4)]);
     j.validate().unwrap();
     // Both cutters an NC program writes, across its setups.
@@ -345,7 +340,7 @@ fn two_cutters_of_one_program_may_not_share_a_number() {
     j.setups[0].operations.truncate(1);
     other.operations.remove(0);
     j.setups.push(other);
-    j.outputs[0].setups.push(crate::OutputSetup::new("bottom"));
+    j.machines[0].programs.push(crate::Program::new("bottom"));
     router(&mut j).tool_numbers = BTreeMap::from([("a-flat".into(), 4), ("b-ball".into(), 4)]);
     assert!(matches!(
         j.validate(),
@@ -364,7 +359,7 @@ fn numbers_are_the_jobs_tools_from_one() {
         j.validate().unwrap_err().to_string(),
         "machine 'router' gives tool 'gone' a number, and the job has no such tool"
     );
-    j.outputs.remove(0);
+    j.machines[0].programs.clear();
     assert!(matches!(
         j.validate(),
         Err(JobError::UnknownNumberedTool { .. })
@@ -399,11 +394,11 @@ fn a_machines_table_and_numbers_round_trip() {
     router(&mut j).tool_numbers.insert("b-ball".into(), 7);
     let text = toml::to_string(&j).unwrap();
     assert!(
-        text.contains("[machines.router.tool_table.3]\nname = \"a-flat\"\n"),
+        text.contains("[machine.spec.tool_table.3]\nname = \"a-flat\"\n"),
         "{text}"
     );
     assert!(
-        text.contains("[machines.router.tool_numbers]\nb-ball = 7\n"),
+        text.contains("[machine.spec.tool_numbers]\nb-ball = 7\n"),
         "{text}"
     );
     assert_eq!(toml::from_str::<Job>(&text).unwrap(), j);
@@ -418,18 +413,43 @@ fn a_machines_table_and_numbers_round_trip() {
     );
 }
 
+/// [`JOB`] as format 6 wrote it, its machines apart from what they cut.
+fn in_format_six() -> String {
+    let machines = JOB.find("[[machine]]").unwrap();
+    format!(
+        "version = 6\n{}{}",
+        &JOB[..machines],
+        r#"
+[machines.router]
+
+[machines.mill]
+
+[[output]]
+name = "router"
+machine = "router"
+setup = [{ name = "top" }]
+
+[[output]]
+name = "mill"
+machine = "mill"
+folder = "mill"
+setup = [{ name = "top" }]
+"#
+    )
+}
+
 /// A file of format 6 opens with everything it had but its tools' own
 /// numbers, which are said to go; the numbers typed for a machine are kept.
 #[test]
 fn a_format_six_job_loses_only_its_tools_numbers() {
-    let old = JOB
+    let old = in_format_six()
         .replace("diameter = 6.0\n", "diameter = 6.0\nnumber = 14\n")
         .replace("diameter = 4.0\n", "diameter = 4.0\nnumber = 14\n")
         .replace(
             "[machines.router]\n",
             "[machines.router.tool_numbers]\na-flat = 9\n",
         );
-    let mut file: toml::Table = toml::from_str(&format!("version = 6\n{old}")).unwrap();
+    let mut file: toml::Table = toml::from_str(&old).unwrap();
     let mut notes = Vec::new();
     assert_eq!(migrate(&mut file, &mut notes), Ok(Some(6)));
     assert_eq!(notes.len(), 1, "{notes:?}");
@@ -441,7 +461,7 @@ fn a_format_six_job_loses_only_its_tools_numbers() {
     read.validate().unwrap();
 
     // One that says none says nothing of it.
-    let mut file: toml::Table = toml::from_str(&format!("version = 6\n{JOB}")).unwrap();
+    let mut file: toml::Table = toml::from_str(&in_format_six()).unwrap();
     let mut notes = Vec::new();
     migrate(&mut file, &mut notes).unwrap();
     assert!(notes.is_empty(), "{notes:?}");

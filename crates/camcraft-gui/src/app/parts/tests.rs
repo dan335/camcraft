@@ -173,7 +173,8 @@ fn escape_stops_a_face_up_waiting() {
     app.active = 0;
     h.run_steps(3);
     h.get_by_label("Face up…").focus();
-    h.run();
+    // Not until it is still: on a busy computer something may be working yet.
+    h.run_steps(2);
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
     assert!(h.state().picking.armed(id).is_some(), "waiting for a click");

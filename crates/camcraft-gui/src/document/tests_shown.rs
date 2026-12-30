@@ -38,8 +38,8 @@ fn selecting_a_thing_with_a_shape_shows_it_and_anything_else_leaves_the_view() {
         Selection::Models,
         Selection::Layouts,
         Selection::Setups,
-        Selection::Outputs,
-        Selection::Output(doc.job.outputs[0].name.clone()),
+        Selection::Programs,
+        Selection::Machine(doc.job.machines[0].name.clone()),
     ] {
         doc.select(other.clone());
         assert_eq!(

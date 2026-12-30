@@ -147,7 +147,8 @@ fn the_rail_jigs_document_holds_what_the_text_says() {
         assert!(op["load"]["in_material_s"].as_f64().unwrap() > 0.0, "{op}");
     }
     let program = &doc["programs"][0];
-    assert_eq!(program["name"], "masso");
+    assert_eq!(program["name"], "top");
+    assert_eq!(program["machine"], "router");
     assert_eq!(program["post"], "masso");
     assert_eq!(program["written"], false);
     assert!(program["reason"].as_str().unwrap().contains("--post"));
@@ -174,13 +175,18 @@ fn the_two_sided_jobs_document_holds_both_setups() {
         .collect();
     assert_eq!(names, ["top", "bottom"]);
     assert_eq!(doc["setups"][1]["started_from"][0], "top");
-    let program = &doc["programs"][0];
-    assert_eq!(program["written"], true, "{program}");
-    let files = program["files"].as_array().unwrap();
-    // A file for each operation, the job's NC program saying nothing
-    // otherwise: three on top, four on the bottom.
-    let of = |name: &str| files.iter().filter(|f| f["setup"] == name).count();
-    assert_eq!((of("top"), of("bottom")), (3, 4), "{program}");
+    // A program for each setup, a file for each operation, the job's machine
+    // saying nothing otherwise: three on top, four on the bottom.
+    let programs = doc["programs"].as_array().unwrap();
+    let mut files = Vec::new();
+    for (program, (setup, n)) in programs.iter().zip([("top", 3), ("bottom", 4)]) {
+        assert_eq!(program["written"], true, "{program}");
+        assert_eq!(program["setup"], setup, "{program}");
+        let its = program["files"].as_array().unwrap();
+        assert_eq!(its.len(), n, "{program}");
+        files.extend(its);
+    }
+    assert_eq!(files.len(), 7, "{programs:?}");
     for f in files {
         assert!(f["lines"].as_u64().unwrap() > 0, "{f}");
         let path = f["path"].as_str().unwrap();

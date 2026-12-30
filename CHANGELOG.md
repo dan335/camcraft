@@ -6,22 +6,45 @@ the same notes at more length.
 
 ## Unreleased
 
-**NC programs, then machines, then setups.** *NC programs* in the tree now
-holds machines, and each machine holds the setups it cuts. A job can have
-several of each. The + on a machine adds a setup to it. Click a setup there to
-set its work offset, file name and operations on that machine. These settings
-moved there from the machine's panel. Two machines can cut the same setup, and
-their files no longer clash.
+**NC programs, then machines, then programs.** *NC programs* in the tree now
+holds the machines you cut on, and each machine holds its programs. A program is
+one setup cut on that machine. A job can have several machines, each with several
+setups, and the same setup can be cut on two machines. The + on a machine adds a
+setup to it.
 
-**A job starts on your machine, or asks for one.** A new job is on your machine
-from the start if your machine library has just one. With none or several, the
-tree says **Choose a machine…**: pick one, or choose **New machine…**, set it
-up, and close the window to use it. Until then you can design and simulate, but
-not post, and tools show no T number.
+**Each program is posted by itself.** Post, Show in folder and the status dot are
+on each program. One that isn't ready no longer stops the others. **Post all**
+posts every one. Click a program to set its work offset, folder, file name and
+operations.
 
-New jobs no longer start on a blank *My machine*, which posted for Masso in
-millimetres and made up tool numbers. Your saved jobs keep the machine they
-have, and their programs are unchanged.
+**Files are named after the job.** A new program's file starts with the job's
+name, such as `bowl-Setup-1.nc`, so two jobs in one folder no longer want the same
+file. The tree shows that name. File names in jobs you already have stay as they
+are.
+
+**A job starts on your machine, or asks for one.** A new job is on your machine if
+your machine library has just one. Otherwise the tree says **Choose a machine…**.
+Until you choose, you can design and simulate, but not post. New jobs no longer
+start on a blank *My machine* that posted for Masso.
+
+**Making a machine is quick.** **New machine…** asks for a name and a post
+processor. You can fill in the rest later, or never. Without a tool changer you
+can leave the tool table empty: tools are numbered 1, 2, 3, and a controller that
+can't change tools, such as GRBL, gets one file for each tool.
+
+**No more System machines.** Instead, *Tool holding*, *Spindle* and *Motion* on
+your own machine each have **Start from…**, which copies in the settings of a
+common spindle or machine for you to change. Jobs that used a System machine keep
+their copy of it.
+
+**A machine is named in one place.** Rename it in the machine library and your
+jobs follow. It can't be renamed in a job.
+
+**Your saved jobs open as they were** and post the same G-code. Programs you posted
+before show *Out of date* once: post them again to clear it. This is job format 8,
+so older versions of camcraft can't open a job saved by this one. On the command
+line, `--machine` replaces `--output`, and each entry of `programs` in the JSON
+report is one program, with `setup` in place of `setups`.
 
 ## 0.28.0 — 2026-12-29
 

@@ -11,7 +11,7 @@ use crate::setup::Bodies;
 /// time, its layout given `tabs`, and its setup `setup`'s keys.
 fn plate(bottom: f64, tabs: &str, setup: &str) -> String {
     format!(
-        r#"version = 7
+        r#"version = 8
 tolerance = 0.05
 
 [tools.flat-6]

@@ -3,13 +3,13 @@
 
 topics! {
     NAME: "Name",
-        "The machine's name. If you rename it, every job that uses this machine keeps using it.";
-    POST: "Post",
-        "The controller that runs this machine. camcraft writes its programs in that controller's language. File… loads a machine profile you made.";
+        "The machine's name. If you rename it, the jobs that use it show the new name too.";
+    POST: "Post processor",
+        "It writes programs in your controller's language. Choose the one for your controller. File… loads a machine profile you made.";
     DESCRIPTION: "Description",
         "A note for you about this machine, such as its make, its size and its spindle.";
     SPINDLE: "Takes tools in",
-        "The collet or taper your spindle holds tools in, such as ER20 or ISO30. It is for your records, and it picks the holder drawn on the Nose tab.";
+        "The collet or taper your spindle holds tools in, such as ER20 or ISO30. It is for your records, and it picks the holder drawn below.";
     SLOWEST: "Slowest speed",
         "The slowest speed your spindle turns. A job that asks for a slower speed fails its checks. If you leave it empty, it is not checked.";
     FASTEST: "Fastest speed",

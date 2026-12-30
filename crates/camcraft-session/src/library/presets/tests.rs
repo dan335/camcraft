@@ -6,7 +6,7 @@
 use super::*;
 use camcraft_job::{Grade, Job, MaterialKind, Operation, StrategySpec};
 
-use crate::builtin_machine;
+use crate::spindle_presets;
 
 const INCH: f64 = 25.4;
 
@@ -33,8 +33,18 @@ fn end_mill(d: f64, flutes: u32) -> ToolSpec {
     }
 }
 
+/// The spindle preset called `name`, on a machine.
+fn preset(name: &str) -> Machine {
+    let mut presets = spindle_presets().into_iter();
+    presets.find(|(n, _)| *n == name).unwrap().1
+}
+
+/// The first mill, with the fastest feed its maker gives: 100 in/min.
 fn mr1() -> Machine {
-    builtin_machine("Langmuir MR-1").unwrap()
+    Machine {
+        fastest_feed: Some(2540.0),
+        ..preset("Langmuir MR-1")
+    }
 }
 
 /// One row of the first mill's maker's chart for roughing with coated
@@ -310,7 +320,7 @@ fn a_power_with_no_speed_to_rate_it_at_is_said() {
 /// inside its range and nothing holds it.
 #[test]
 fn on_the_benchtop_mill() {
-    let bench = builtin_machine("benchtop mill").unwrap();
+    let bench = preset("Benchtop mill");
     let w = work_out(
         &end_mill(INCH / 4.0, 2),
         aluminium(),
@@ -1060,7 +1070,7 @@ fn a_default_tool_on_the_mr1_in_steel_turns_as_it_can() {
     use crate::checks::Level;
     let mut job = crate::test_support::small_job();
     job.layouts[0].stocks[0].material = Some(steel());
-    job.machines.insert("MR-1".into(), mr1());
+    job.put_machine("MR-1", mr1());
     crate::test_support::cut_on(&mut job, "MR-1");
     let tool = ToolSpec::default();
     let (material, machine) = made_in(&job, 0);
@@ -1076,7 +1086,7 @@ fn a_default_tool_on_the_mr1_in_steel_turns_as_it_can() {
     let rpm = op.passes.rpm.unwrap_or(tool.rpm);
     assert_eq!(rpm, 1591);
     let mut ran = crate::test_support::run_small().result.operations[0].clone();
-    let def = &job.machines["MR-1"];
+    let def = &job.spec("MR-1").unwrap();
     let mut level = |rpm| {
         ran.rpm = rpm;
         crate::checks::spindle::findings("MR-1", def, &ran)

@@ -284,15 +284,15 @@ impl Job {
     }
 
     /// The work offsets setup `index`, set on pins, and the setup that
-    /// bores their holes are cut at, as `(here, from)`: in NC program
-    /// `output` where one is given, else in the first of the job's that
-    /// writes both. `None` where no NC program writes both.
-    pub fn pinned_offsets(&self, index: usize, output: Option<&str>) -> Option<(u8, u8)> {
+    /// bores their holes are cut at, as `(here, from)`: on
+    /// machine `machine` where one is given, else on the first of the job's that
+    /// cuts both. `None` where no machine cuts both.
+    pub fn pinned_offsets(&self, index: usize, machine: Option<&str>) -> Option<(u8, u8)> {
         let here = &self.setups.get(index)?.name;
         let from = &self.setups.get(self.pinned_from(index)?)?.name;
-        self.outputs_of(here)
-            .filter(|o| output.is_none_or(|n| o.name == n))
-            .find_map(|o| Some((o.setup(here)?.wcs, o.setup(from)?.wcs)))
+        self.machines_cutting(here)
+            .filter(|m| machine.is_none_or(|n| m.name == n))
+            .find_map(|m| Some((m.program(here)?.wcs, m.program(from)?.wcs)))
     }
 
     /// How far beside a model the tools of setups `drilled` and `located`
@@ -444,11 +444,11 @@ impl Job {
     /// has an operation boring them in the setup it starts from, first in
     /// its order, added where there is none; one boring them for a setup
     /// that is no longer located on pins, or no longer starts from its
-    /// setup, or is no longer, is deleted, and taken out of the NC programs
+    /// setup, or is no longer, is deleted, and taken out of the programs
     /// that list it. Each that is kept bores them with a tool that can
     /// ([`cannot_bore`]): its own, or else the widest that can of the tools
     /// its setup's other operations name, or none where none can, which the
-    /// job's check then says ([`Job::check_locate`]). An NC program that
+    /// job's check then says ([`Job::check_locate`]). A program that
     /// lists the setup's operations lists one added. Whether anything
     /// changed.
     pub fn keep_pin_holes(&mut self) -> bool {
@@ -510,8 +510,8 @@ impl Job {
                     }
                     None => continue,
                 };
-                for entry in self.outputs.iter_mut().flat_map(|o| &mut o.setups) {
-                    if entry.name == setup
+                for entry in self.machines.iter_mut().flat_map(|o| &mut o.programs) {
+                    if entry.setup == setup
                         && let Some(ops) = &mut entry.operations
                     {
                         ops.insert(0, op_name.clone());

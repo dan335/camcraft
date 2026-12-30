@@ -1,6 +1,5 @@
 //! What the machine library's edits do to it, drawn or not: saving it, and
-//! making, copying, renaming and removing machines, the System machines kept
-//! as they are.
+//! copying, renaming and removing machines.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,7 +9,7 @@ use camcraft_session::library::machines::{MachineLibrary, clear_repeated_ids};
 use camcraft_session::library::shared::Kept;
 use camcraft_session::library::{free_name, new_id};
 
-use super::{LOCKED, MachineManager, Said, Which, tool_table};
+use super::{MachineManager, Said, tool_table};
 use crate::undo::Edited;
 use camcraft_ui::widgets::Level;
 
@@ -236,112 +235,44 @@ impl MachineManager {
 
     /// Open the window on the machine whose id is `id`. Whether there is one.
     pub fn show_id(&mut self, id: &str) -> bool {
-        let mine = self
-            .library
-            .edited
-            .iter()
-            .find(|(_, m)| m.id.as_deref() == Some(id))
-            .map(|(n, _)| Which::Mine(n.clone()));
-        let which = mine.or_else(|| {
-            self.system
-                .iter()
-                .find(|(_, m)| m.id.as_deref() == Some(id))
-                .map(|(n, _)| Which::System((*n).to_string()))
-        });
-        let Some(which) = which else {
+        let mut all = self.library.edited.iter();
+        let Some((name, _)) = all.find(|(_, m)| m.id.as_deref() == Some(id)) else {
             return false;
         };
-        self.select(Some(which));
+        self.selected = Some(name.clone());
         self.open = true;
         true
     }
 
-    /// Open the window on a new machine, for a job to use once the window is
-    /// closed. Its id; none, and the window says why, where the library could
-    /// not be read.
-    pub fn make_for_a_job(&mut self) -> Option<String> {
-        self.open = true;
-        if self.library_error.is_some() {
-            return None;
-        }
-        self.new_machine();
-        self.message = Some(Said::ok(
-            "Set up this machine, then close this window. The job then uses it.".into(),
-        ));
-        let Some(Which::Mine(name)) = &self.selected else {
-            return None;
+    /// A copy of machine `name` beside it, to change.
+    pub(super) fn duplicate(&mut self, name: &str) {
+        let Some(machine) = self.library.edited.get(name) else {
+            return;
         };
-        self.library.edited.get(name)?.id.clone()
-    }
-
-    /// The name now of the person's machine whose id is `id`.
-    pub fn name_of(&self, id: &str) -> Option<String> {
-        let mut all = self.library.edited.iter();
-        all.find(|(_, m)| m.id.as_deref() == Some(id))
-            .map(|(n, _)| n.clone())
-    }
-
-    /// A new machine, with nothing said of it yet, to fill in.
-    pub(super) fn new_machine(&mut self) {
-        let name = free_name("machine", &self.library.edited);
-        let machine = Machine {
-            id: Some(new_id()),
-            ..Machine::default()
-        };
-        self.library.edit().insert(name.clone(), machine);
-        self.select(Some(Which::Mine(name)));
-        self.focus_name = true;
-    }
-
-    /// A copy of a machine to change: of one of the person's beside it, or of
-    /// a System machine into their library.
-    pub(super) fn duplicate(&mut self, which: &Which) {
-        let (machine, base) = match which {
-            Which::Mine(name) => match self.library.edited.get(name) {
-                Some(m) => (m.clone(), format!("{name}-copy")),
-                None => return,
-            },
-            Which::System(name) => match self.system_machine(name) {
-                Some(m) => (m.clone(), name.clone()),
-                None => return,
-            },
-        };
-        let as_name = free_name(&base, &self.library.edited);
         // Another machine: an id of its own.
         let machine = Machine {
             id: Some(new_id()),
-            ..machine
+            ..machine.clone()
         };
+        let as_name = free_name(&format!("{name}-copy"), &self.library.edited);
         self.library.edit().insert(as_name.clone(), machine);
-        if let Which::System(name) = which {
-            self.message = Some(Said::ok(if as_name == *name {
-                format!("copied '{name}' to your machines")
-            } else {
-                format!("copied '{name}' to your machines as '{as_name}'")
-            }));
-        }
-        self.select(Some(Which::Mine(as_name)));
+        self.select(Some(as_name));
     }
 
-    /// Take machine `which` out of the library; a System machine stays.
-    pub(super) fn delete(&mut self, which: &Which) {
-        match which {
-            Which::Mine(name) => {
-                self.library.edit().remove(name);
-                if self.selected.as_ref() == Some(which) {
-                    self.select(None);
-                }
-                self.message = Some(Said::ok(format!("deleted '{name}'")));
-            }
-            Which::System(_) => self.message = Some(Said::err(LOCKED.into())),
+    /// Take machine `name` out of the library. A job that has it keeps its
+    /// copy.
+    pub(super) fn delete(&mut self, name: &str) {
+        self.library.edit().remove(name);
+        if self.selected.as_deref() == Some(name) {
+            self.select(None);
         }
+        self.message = Some(Said::ok(format!("deleted '{name}'")));
     }
 
-    /// Rename the person's machine `from` to `to`, and keep it selected; or
-    /// say why not.
+    /// Rename machine `from` to `to`, and keep it selected; or say why not.
     pub(super) fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
         self.library.rename(from, to)?;
-        self.selected = Some(Which::Mine(to.trim().to_string()));
+        self.selected = Some(to.trim().to_string());
         Ok(())
     }
 }

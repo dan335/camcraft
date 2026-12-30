@@ -30,7 +30,7 @@ use camcraft_job::{Job as JobSpec, Setup};
 use camcraft_session::checks::{Checks, Level};
 use camcraft_session::files::fs::write_atomically;
 use camcraft_session::runs::report::{self, Document};
-use camcraft_session::{Model, Passed, Program, Ran, SessionError, gate, open_job};
+use camcraft_session::{Model, Passed, ProgramFile, Ran, SessionError, gate, open_job};
 use camcraft_toolpath::threads::Threads;
 use clap::Parser;
 
@@ -234,7 +234,7 @@ fn report_checks(title: &str, checks: &Checks) {
 }
 
 /// Say what was written.
-fn report_program(p: &Program) {
+fn report_program(p: &ProgramFile) {
     tracing::info!(
         "{}: {} lines, {} motion blocks for {} -> {}",
         p.ops.join(", "),

@@ -40,7 +40,7 @@ pub struct Document {
     /// Each setup run, once for each machine it was generated for, in the
     /// order they ran.
     pub setups: Vec<SetupReport>,
-    /// Each NC program the command kept to, and what it wrote.
+    /// Each program of the setups run, and what it wrote.
     pub programs: Vec<ProgramReport>,
     /// Each comparison `compare` made, in the order asked.
     pub compared: Vec<ComparedReport>,
@@ -854,9 +854,9 @@ pub struct Sides {
 pub struct ResumedReport {
     /// The setup.
     pub setup: String,
-    /// The NC program it is of: `null` where none writes the setup on the
-    /// machine, and it is of the one program the default post writes.
-    pub output: Option<String>,
+    /// The machine its program is of: `null` where the setup is cut on none,
+    /// and it is of the one program the default post writes.
+    pub machine: Option<String>,
     /// The operation it resumes, by name.
     pub operation: String,
     /// The operation's place in its setup, from 1.
@@ -878,19 +878,19 @@ pub struct ResumedReport {
     pub lines: u64,
 }
 
-/// One NC program and what it wrote.
+/// One program, a setup cut on a machine, and what it wrote.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProgramReport {
-    /// Its name.
+    /// What its files are named after.
     pub name: String,
+    /// The machine it is cut on, by name: `null` for `camcraft post`'s, which
+    /// is for none.
+    pub machine: Option<String>,
+    /// The setup it cuts.
+    pub setup: String,
     /// The post it is written with: a builtin profile's name or a profile
     /// file's path, as the job gives it.
     pub post: String,
-    /// The machine it is for, by name: an NC program always names one;
-    /// `null` for `camcraft post`'s, which is for none.
-    pub machine: Option<String>,
-    /// The setups it writes, of those run.
-    pub setups: Vec<String>,
     /// Whether its files were written.
     pub written: bool,
     /// Why not, in words: `null` where they were.
@@ -909,16 +909,15 @@ pub struct ProgramReport {
     pub not_as_posted: Vec<FileStanding>,
 }
 
-/// Where an NC program stands.
+/// Where a program stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Stands {
-    /// No setup it writes has been posted by it.
+    /// It has not been posted.
     NotPosted,
-    /// Every setup it writes is as it was posted, and each file recorded is
-    /// as written.
+    /// It is as it was posted, and each file recorded is as written.
     Current,
-    /// A setup it writes has changed since it was posted, or was not.
+    /// It has changed since it was posted.
     OutOfDate,
     /// The job is as it was posted, but a file recorded is missing, holds
     /// something else or cannot be read: see `not_as_posted`.

@@ -1,7 +1,7 @@
 # 0135 — An NC program is added by its machine
 
-**Status:** decided by the owner, 2026-12-29. No program a job already posts
-moves. · **Milestone:** unreleased
+**Status:** superseded the same day by
+[decision 0136](0136-machines-and-their-programs.md), 2026-12-29. · **Milestone:** unreleased
 
 Supersedes the part of [decision 0081](0081-the-post-is-the-machines.md) on
 what a new job starts with.

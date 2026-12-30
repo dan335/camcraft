@@ -64,55 +64,55 @@ pub enum JobError {
     /// A machine is named that the job does not have.
     #[error("{owner} is cut on machine '{machine}', which is not in the job")]
     UnknownMachine {
-        /// Who named it: an NC program, or a run.
+        /// Who named it: a run.
         owner: String,
         /// Which machine.
         machine: String,
     },
-    /// An NC program writes a setup the job does not have.
-    #[error("NC program '{output}' writes setup '{setup}', which is not in the job")]
-    UnknownOutputSetup {
-        /// Which NC program.
-        output: String,
+    /// A machine cuts a setup the job does not have.
+    #[error("machine '{machine}' cuts setup '{setup}', which is not in the job")]
+    UnknownProgramSetup {
+        /// Which machine.
+        machine: String,
         /// Which setup.
         setup: String,
     },
-    /// An NC program lists a setup twice.
-    #[error("NC program '{output}' writes setup '{setup}' twice")]
+    /// A machine cuts a setup twice.
+    #[error("machine '{machine}' cuts setup '{setup}' twice")]
     SetupTwice {
-        /// Which NC program.
-        output: String,
+        /// Which machine.
+        machine: String,
         /// Which setup.
         setup: String,
     },
-    /// An NC program writes an operation its setup does not have, or names
+    /// A program takes an operation its setup does not have, or names
     /// one twice.
     #[error(
-        "NC program '{output}' writes operation '{operation}' of setup '{setup}', which the \
+        "machine '{machine}' cuts operation '{operation}' of setup '{setup}', which the \
          setup does not have, or names it twice"
     )]
-    UnknownOutputOperation {
-        /// Which NC program.
-        output: String,
+    UnknownProgramOperation {
+        /// Which machine.
+        machine: String,
         /// Which setup.
         setup: String,
         /// Which operation.
         operation: String,
     },
-    /// A file name an NC program gives a setup that is not one as it is.
+    /// A file name a program gives its files that is not one as it is.
     #[error(
-        "NC program '{output}' names setup '{setup}''s files '{file}': a file name is letters, \
+        "machine '{machine}' names setup '{setup}''s files '{file}': a file name is letters, \
          digits, - and _ only"
     )]
     BadFileName {
-        /// Which NC program.
-        output: String,
+        /// Which machine.
+        machine: String,
         /// Which setup.
         setup: String,
         /// The name.
         file: String,
     },
-    /// Two setups' files named alike in one folder.
+    /// Two programs' files named alike in one folder.
     #[error("{first} and {second} name their files '{file}' in the same folder")]
     SameFileName {
         /// The name, as a file system that ignores case sees it.
@@ -428,7 +428,7 @@ pub enum JobError {
     /// A work offset outside the usual range.
     #[error("{owner}: work offset {wcs} is not in the range 54..=59")]
     BadWorkOffset {
-        /// Whose: an NC program's setup.
+        /// Whose: a machine's program of a setup.
         owner: String,
         /// The offset.
         wcs: u8,
@@ -578,7 +578,7 @@ pub enum JobError {
         /// The sheet that arranges it.
         stock: String,
     },
-    /// Two different cutters the NC programs on one machine write have one
+    /// Two different cutters the programs on one machine write have one
     /// number there ([`crate::Job::tool_number_on`]), as numbers typed
     /// for the job can make them.
     #[error(

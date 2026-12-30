@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use camcraft_job::limits::output::TOOL_NUMBER;
+use camcraft_job::limits::program::TOOL_NUMBER;
 use camcraft_job::quantity::Quantity;
 use camcraft_job::{Machine, TableTool, ToolSpec};
 use camcraft_session::library::{Folder, folder_label};
@@ -105,14 +105,12 @@ pub struct Edited {
 }
 
 /// The Tools tab of `machine`: its tool table, its tools named as the tool
-/// library `tools` names them now, none where that could not be read. A
-/// machine that is not `editable` shows its table and nothing to change it.
+/// library `tools` names them now, none where that could not be read.
 pub fn show(
     ui: &mut egui::Ui,
     machine: &mut Machine,
     tools: Option<&Folder>,
     m: Measure,
-    editable: bool,
 ) -> Edited {
     let mut out = Edited::default();
     let table = &mut machine.tool_table;
@@ -138,29 +136,20 @@ pub fn show(
              optional.",
         );
     }
-    if !editable {
-        ui.add_space(theme::SPACE_2);
-        hint(
-            ui,
-            "You can't change a System machine's tool table. Copy the machine to your \
-             machines, then add your tools to the copy.",
-        );
-    }
     ui.add_space(theme::SPACE_4);
     if !table.is_empty() {
-        rows(ui, table, tools, m, editable, &mut out);
+        rows(ui, table, tools, m, &mut out);
         ui.add_space(theme::SPACE_4);
     }
-    if editable
-        && widgets::button(
-            ui,
-            Variant::Secondary,
-            Size::Md,
-            Some(Icon::Plus),
-            "Add tool…",
-        )
-        .on_hover_text("choose a tool from the tool library")
-        .clicked()
+    if widgets::button(
+        ui,
+        Variant::Secondary,
+        Size::Md,
+        Some(Icon::Plus),
+        "Add tool…",
+    )
+    .on_hover_text("choose a tool from the tool library")
+    .clicked()
     {
         out.wanted = Some(None);
     }
@@ -184,7 +173,6 @@ fn rows(
     table: &mut Table,
     tools: Option<&Folder>,
     m: Measure,
-    editable: bool,
     out: &mut Edited,
 ) {
     let mut moved = None;
@@ -193,7 +181,7 @@ fn rows(
     // Room for the buttons at the end of each row, and the gaps between its
     // columns; the name has what is left.
     let [number, kind, size] = [84.0, 80.0, 60.0];
-    let actions = if editable { 112.0 } else { 0.0 };
+    let actions = 112.0;
     let left = ui.available_width() - number - kind - size - actions - 4.0 * gap;
     let name = left.clamp(MIN_NAME, MOST_NAME);
     let height = std::cell::Cell::new(theme::CONTROL_MD);
@@ -290,10 +278,6 @@ fn rows(
                 let missing = tools.is_some() && there.is_none();
                 let (called, tool) = (t.name, t.tool);
                 cell(ui, number, &mut |ui| {
-                    if !editable {
-                        ui.label(widgets::mono(format!("T{n}"), theme::TEXT_BASE));
-                        return;
-                    }
                     let mut to = *n;
                     let field = field::number(&mut to)
                         .of(Quantity::Count)
@@ -322,28 +306,26 @@ fn rows(
                 cell(ui, size, &mut |ui| {
                     ui.label(widgets::mono(m.number(tool.diameter, 2), theme::TEXT_SM));
                 });
-                if editable {
-                    cell(ui, actions, &mut |ui| {
-                        let named = egui::UiBuilder::new().id(row.with("buttons"));
-                        ui.scope_builder(named, |ui| {
-                            if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Change…")
-                                .on_hover_text(format!("choose another tool for T{n}"))
-                                .clicked()
-                            {
-                                out.wanted = Some(Some(*n));
-                            }
-                            if widgets::icon_button(
-                                ui,
-                                Icon::X,
-                                "Remove from this machine's tool table",
-                            )
+                cell(ui, actions, &mut |ui| {
+                    let named = egui::UiBuilder::new().id(row.with("buttons"));
+                    ui.scope_builder(named, |ui| {
+                        if widgets::button(ui, Variant::Ghost, Size::Sm, None, "Change…")
+                            .on_hover_text(format!("choose another tool for T{n}"))
                             .clicked()
-                            {
-                                taken = Some(*n);
-                            }
-                        });
+                        {
+                            out.wanted = Some(Some(*n));
+                        }
+                        if widgets::icon_button(
+                            ui,
+                            Icon::X,
+                            "Remove from this machine's tool table",
+                        )
+                        .clicked()
+                        {
+                            taken = Some(*n);
+                        }
                     });
-                }
+                });
                 ui.end_row();
                 if missing {
                     height.set(theme::CONTROL_SM);

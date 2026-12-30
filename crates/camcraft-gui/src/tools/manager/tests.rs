@@ -362,7 +362,7 @@ fn a_new_tool_in_a_steel_job_turns_as_steel_wants() {
         m.library.edited.at(&[]).unwrap().tools["tool"].rpm
     };
     assert_eq!(rpm(WorkFor::default()), 18000);
-    let mr1 = camcraft_session::builtin_machine("Langmuir MR-1").unwrap();
+    let mr1 = camcraft_session::spindle_presets().remove(0).1;
     assert_eq!(
         rpm(WorkFor {
             material: Some(Material::of(MaterialKind::Steel)),

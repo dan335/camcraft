@@ -10,7 +10,7 @@
 //! - the one engine path ([`run_setup`]),
 //! - the one set of checks ([`checks`]) and the one verification policy
 //!   ([`gate`]): no program from a setup with a failure among them,
-//! - and how an NC program's files are named, rendered and written
+//! - and how a program's files are named, rendered and written
 //!   ([`plan_posting`], [`program_name`], [`setup_program_name`],
 //!   [`tool_program_name`]), and whether
 //!   they are still what the job makes ([`posting::fingerprint`]).
@@ -51,15 +51,16 @@ pub use files::model::{
     units_of,
 };
 pub use library::builtin::{
-    MotionKind, builtin_holders, builtin_machine, builtin_machines, motion_kinds,
+    MotionKind, builtin_holders, holding_presets, motion_kinds, spindle_presets,
 };
 pub use posting::post::{
     InTheWay, Listed, Listing, Made, Naming, NotOurs, Numbered, Posted, Posting, ProfileRead,
-    Program, Written, Wrote, builtin_posts, changes_tools, expected_in_the_way, is_builtin_post,
-    listing, load_profile, operation_program_name, output_folder, output_profile, plan_posting,
-    plan_posting_with, program, program_extension, program_name, program_names, program_spec,
-    program_traced, setup_post, setup_program, setup_program_name, setup_program_traced,
-    tool_program_name, uses_tool_numbers, work_zero, work_zero_at, write_posting,
+    ProgramFile, Removed, Written, Wrote, builtin_posts, changes_tools, expected_in_the_way,
+    is_builtin_post, listing, load_profile, machine_profile, operation_program_name, plan_posting,
+    plan_posting_with, program, program_extension, program_folder, program_name, program_names,
+    program_spec, program_traced, setup_post, setup_program, setup_program_name,
+    setup_program_traced, tool_program_name, uses_tool_numbers, work_zero, work_zero_at,
+    write_posting,
 };
 pub use posting::resume::{ResumeAt, ResumedProgram, resume, resumed_name, write_resumed};
 pub use runs::finish::{FinishSpec, single_operation};

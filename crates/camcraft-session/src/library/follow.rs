@@ -22,7 +22,7 @@
 
 use std::collections::BTreeMap;
 
-use camcraft_job::{Job, Machine, TableTool, ToolSpec};
+use camcraft_job::{Job, JobMachine, Machine, TableTool, ToolSpec};
 use serde::Serialize;
 use toml::Value;
 
@@ -38,8 +38,6 @@ pub struct Libraries<'a> {
     /// The person's machines; `None` where they could not be read, when no
     /// machine follows.
     pub machines: Option<&'a BTreeMap<String, Machine>>,
-    /// The built-in machines.
-    pub system_machines: &'a [(&'static str, Machine)],
 }
 
 /// Where a library item is: a tool's folders and name, or a machine's name.
@@ -50,13 +48,10 @@ pub enum Place {
     Tool(FolderPath, String),
     /// One of the person's machines, by name.
     Machine(String),
-    /// A built-in machine, by name.
-    SystemMachine(String),
 }
 
 impl Place {
-    /// How a person reads where it is: `machine_01/flat-6`, `my router`,
-    /// `80 mm ER20 spindle (System)`.
+    /// How a person reads where it is: `machine_01/flat-6`, `my router`.
     pub fn label(&self) -> String {
         match self {
             Self::Tool(folder, name) => {
@@ -65,14 +60,13 @@ impl Place {
                 at.join("/")
             }
             Self::Machine(name) => name.clone(),
-            Self::SystemMachine(name) => format!("{name} (System)"),
         }
     }
 
     /// The name it has there.
     pub fn name(&self) -> &str {
         match self {
-            Self::Tool(_, name) | Self::Machine(name) | Self::SystemMachine(name) => name,
+            Self::Tool(_, name) | Self::Machine(name) => name,
         }
     }
 
@@ -81,7 +75,6 @@ impl Place {
         match self {
             Self::Tool(folder, _) => is_system(folder),
             Self::Machine(_) => false,
-            Self::SystemMachine(_) => true,
         }
     }
 }
@@ -108,17 +101,11 @@ impl Libraries<'_> {
         Some((Place::Tool(folder, name.to_string()), tool))
     }
 
-    /// The machine whose id is `id`, and where it is: the person's first,
-    /// then the built-in ones.
+    /// The machine whose id is `id`, and where it is.
     pub fn machine(&self, id: &str) -> Option<(Place, &Machine)> {
-        let machines = self.machines?;
-        if let Some((name, m)) = machines.iter().find(|(_, m)| m.id.as_deref() == Some(id)) {
-            return Some((Place::Machine(name.clone()), m));
-        }
-        self.system_machines
-            .iter()
-            .find(|(_, m)| m.id.as_deref() == Some(id))
-            .map(|(name, m)| (Place::SystemMachine((*name).to_string()), m))
+        let mut machines = self.machines?.iter();
+        let (name, m) = machines.find(|(_, m)| m.id.as_deref() == Some(id))?;
+        Some((Place::Machine(name.clone()), m))
     }
 
     /// The tool table of `machine` with each tool named and shaped as the
@@ -164,8 +151,11 @@ impl Libraries<'_> {
 pub struct Followed {
     /// `tool` or `machine`.
     pub what: &'static str,
-    /// Its name in the job.
+    /// Its name in the job, now.
     pub name: String,
+    /// What the job called it, where the library calls it something else now:
+    /// a machine only.
+    pub was: Option<String>,
     /// What changed, setting by setting: `stickout 30 → 40`.
     pub changes: Vec<String>,
 }
@@ -174,20 +164,40 @@ impl Followed {
     /// The log's line for it: `tool 'flat-6' follows the tool library:
     /// stickout 30 → 40`.
     pub fn line(&self) -> String {
+        let named = self
+            .was
+            .as_ref()
+            .map(|was| format!("name '{was}' → '{}'", self.name));
+        let changes: Vec<String> = named.into_iter().chain(self.changes.clone()).collect();
         format!(
             "{} '{}' follows the {} library: {}",
             self.what,
             self.name,
             self.what,
-            self.changes.join(", ")
+            changes.join(", ")
         )
     }
+}
+
+/// What the job is to call its machine `i`, which the library calls `there`:
+/// that, or, where another machine of the job has that name, that with a
+/// number after it, the one it has where it has one.
+fn called(job: &Job, i: usize, there: &str) -> Option<String> {
+    let now = job.machines.get(i)?.name.as_str();
+    let free = job.free_machine_name(there, Some(now));
+    let numbered = now
+        .strip_prefix(there)
+        .and_then(|rest| rest.strip_prefix(" (")?.strip_suffix(')'))
+        .is_some_and(|k| k.parse::<u32>().is_ok());
+    let keeps = now == free || (free != there && numbered);
+    (!keeps).then_some(free)
 }
 
 /// Make every tool and machine of `job` that is of a library item there
 /// equal to it, every field but a machine's `tool_numbers` and
 /// `given_numbers`, which are the job's, and a tool's `library_name`, which
-/// says what the library calls it; those of an item not there, or of a library not read, are left.
+/// says what the library calls it; and call each such machine what the library
+/// calls it, as it can be renamed there alone. Those of an item not there, or of a library not read, are left.
 /// What was changed, item by item.
 pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
     let mut out = Vec::new();
@@ -208,13 +218,27 @@ pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
             out.push(Followed {
                 what: "tool",
                 name: name.clone(),
+                was: None,
                 changes: differences(tool, &there),
             });
             *tool = there;
         }
     }
-    for (name, machine) in &mut job.machines {
-        let Some((_, there)) = machine.id.as_deref().and_then(|id| libs.machine(id)) else {
+    for i in 0..job.machines.len() {
+        let Some((at, there)) = job
+            .machines
+            .get(i)
+            .and_then(|m| libs.machine(m.spec.id.as_deref()?))
+        else {
+            continue;
+        };
+        let to = called(job, i, at.name());
+        let Some(JobMachine {
+            name,
+            spec: machine,
+            ..
+        }) = job.machines.get_mut(i)
+        else {
             continue;
         };
         // The numbers it gives the job's tools are the job's own: kept.
@@ -224,14 +248,17 @@ pub fn follow(job: &mut Job, libs: &Libraries<'_>) -> Vec<Followed> {
             given_numbers: machine.given_numbers.clone(),
             ..there.clone()
         };
-        if there != *machine {
-            out.push(Followed {
-                what: "machine",
-                name: name.clone(),
-                changes: differences(machine, &there),
-            });
-            *machine = there;
+        if to.is_none() && there == *machine {
+            continue;
         }
+        let was = to.map(|to| std::mem::replace(name, to));
+        out.push(Followed {
+            what: "machine",
+            name: name.clone(),
+            was,
+            changes: differences(machine, &there),
+        });
+        *machine = there;
     }
     out
 }
@@ -297,8 +324,8 @@ pub struct Link {
 }
 
 /// The library item each tool and machine of `job` that has no id is to be
-/// linked to, by its name: the person's library first, then the System one;
-/// where several tools there share the name, the one with the same cutting
+/// linked to, by its name: a tool to the person's library first, then the System
+/// one; where several tools there share the name, the one with the same cutting
 /// geometry ([`ToolSpec::shape`]) if exactly one has
 /// it; otherwise none, and why. A machine is linked only to one that posts
 /// as it does: followed, the job's would take the library's post, and a
@@ -319,15 +346,11 @@ pub fn links_by_name(job: &Job, libs: &Libraries<'_>) -> Vec<Link> {
         }
     }
     if let Some(machines) = libs.machines {
-        for (name, ours) in job.machines.iter().filter(|(_, m)| m.id.is_none()) {
-            let found = if let Some(m) = machines.get(name) {
-                Some((Place::Machine(name.clone()), m))
-            } else {
-                libs.system_machines
-                    .iter()
-                    .find(|(n, _)| *n == name)
-                    .map(|(n, m)| (Place::SystemMachine((*n).to_string()), m))
-            };
+        for m in job.machines.iter().filter(|m| m.spec.id.is_none()) {
+            let (name, ours) = (&m.name, &m.spec);
+            let found = machines
+                .get(name)
+                .map(|m| (Place::Machine(name.clone()), m));
             let to = match found {
                 None => Err(format!(
                     "no machine in the machine library is called '{name}'"

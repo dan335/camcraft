@@ -328,10 +328,10 @@ fn full() -> Document {
             operations: vec![operation],
         }],
         programs: vec![ProgramReport {
-            name: "masso".into(),
-            post: "masso".into(),
+            name: "top".into(),
             machine: Some("router".into()),
-            setups: vec!["top".into()],
+            setup: "top".into(),
+            post: "masso".into(),
             written: true,
             reason: Some("why".into()),
             files: vec![FileReport {
@@ -367,7 +367,7 @@ fn full() -> Document {
         }],
         resumed: Some(ResumedReport {
             setup: "top".into(),
-            output: Some("masso".into()),
+            machine: Some("router".into()),
             operation: "rough".into(),
             operation_number: 1,
             asked_move: 12,

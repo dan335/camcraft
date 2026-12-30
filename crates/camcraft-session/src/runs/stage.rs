@@ -53,7 +53,7 @@
 //!   (`starts`), as whether what it starts from passed is (CC116).
 //! - `read`: what is read of the run: `ready`, `starts`, what its stocks are
 //!   made of, the machine by name and as it cuts ([`Machine::as_cut`]), its
-//!   post as the checks read it, how its NC programs split it into programs
+//!   post as the checks read it, how its programs split it into programs
 //!   (CC257), whether the stock is held down from below (CC121), and every
 //!   operation with its tool.
 //!
@@ -334,32 +334,31 @@ struct StockMaterial<'a> {
     material: Option<&'a Material>,
 }
 
-/// The machine a run is for, by name, and as it cuts.
+/// The machine a run is for, as it cuts: not its name, which cuts nothing, so
+/// a machine renamed keeps its toolpaths.
 #[derive(Debug, Serialize)]
-struct MachineRead<'a> {
-    name: Option<&'a str>,
+struct MachineRead {
     machine: Option<Machine>,
 }
 
 /// The post the setup is written with on its machine, as the checks read it
 /// ([`crate::checks::sense::resolution_of`]): one built in, by name; a profile file,
-/// which they do not read, as that alone; none where no NC program writes
+/// which they do not read, as that alone; none where no machine cuts
 /// the setup on that machine.
 #[derive(Debug, Serialize)]
 struct PostRead<'a> {
     builtin: Option<&'a str>,
     file: bool,
-    /// How each NC program on the machine that writes the setup splits it
+    /// How the machine splits the setup
     /// into programs, which CC257 reads: one for the setup, one for each
     /// operation or one for each tool, its name and the operations it
     /// writes.
     programs: Vec<ProgramsRead<'a>>,
 }
 
-/// How an NC program splits a setup into programs, as CC257 reads it.
+/// How a program splits a setup into programs, as CC257 reads it.
 #[derive(Debug, Serialize)]
 struct ProgramsRead<'a> {
-    output: &'a str,
     files: Files,
     file: Option<&'a str>,
     operations: Option<&'a [String]>,
@@ -423,6 +422,10 @@ pub struct StageKeys {
 pub struct SetupKeys {
     /// The machine, by name, they are for: none for none.
     machine: Option<String>,
+    /// Which machine that is, to a setup that starts from this one: by the id
+    /// the library knows it by, which a rename keeps, or its name where it has
+    /// none.
+    which: Option<String>,
     ground: Key,
     ready: Key,
     starts: Key,
@@ -518,7 +521,7 @@ pub fn keys(
         let mut w = Writer::new(&format!("{WHAT} starts"));
         w.count(starts.len());
         for s in starts {
-            w.text(&s.machine).key(&s.read);
+            w.text(&s.which).key(&s.read);
         }
         w.done()
     };
@@ -527,7 +530,7 @@ pub fn keys(
         let mut w = Writer::new(&format!("{WHAT} from"));
         w.count(starts_from.len());
         for s in starts_from {
-            w.text(&s.machine).key(&s.left);
+            w.text(&s.which).key(&s.left);
         }
         w.done()
     };
@@ -546,15 +549,13 @@ pub fn keys(
         .done();
     let machine_key = Writer::new(&format!("{WHAT} machine"))
         .text(&MachineRead {
-            name: machine,
-            machine: job.machine(machine).map(Machine::as_cut),
+            machine: machine.and_then(|m| job.spec(m)).map(Machine::as_cut),
         })
         .done();
     // What of the machine reaches a strategy's own paths.
     let machine_shape = Writer::new(&format!("{WHAT} machine shape"))
         .text(&MachineRead {
-            name: None,
-            machine: job.machine(machine).map(Machine::as_shaping),
+            machine: machine.and_then(|m| job.spec(m)).map(Machine::as_shaping),
         })
         .done();
     let post = Writer::new(&format!("{WHAT} post"))
@@ -724,7 +725,12 @@ pub fn keys(
     for k in &each {
         w.key(k);
     }
-    let read = w.done();
+    // The checks and the report name the machine.
+    let left_read = w.done();
+    let read = Writer::new(&format!("{WHAT} read, named"))
+        .key(&left_read)
+        .text(&machine)
+        .done();
     let world = Writer::new(&format!("{WHAT} world"))
         .key(&shape)
         .key(&from)
@@ -733,7 +739,7 @@ pub fn keys(
     // operation, the machine and what it started from itself as they reach
     // the material it leaves. Cut tool by tool, all of it.
     let left = if setup.group_by_tool {
-        read
+        left_read
     } else {
         let mut w = Writer::new(&format!("{WHAT} left"));
         w.key(&ready).key(&from).key(&grid).key(&material);
@@ -750,6 +756,10 @@ pub fn keys(
     };
     Some(SetupKeys {
         machine: machine.map(str::to_string),
+        which: machine.map(|m| {
+            let id = job.spec(m).and_then(|spec| spec.id.as_deref());
+            id.unwrap_or(m).to_string()
+        }),
         ground,
         ready,
         starts,
@@ -853,17 +863,16 @@ fn given<'a>(job: &'a Job, index: usize, setup: &'a Setup, models: &Models<'_>) 
 
 /// The post `setup` of `job` is written with on machine `machine`, as the
 /// checks read it ([`PostRead`]).
-fn post_read<'a>(job: &'a Job, setup: &Setup, machine: Option<&str>) -> PostRead<'a> {
+fn post_read<'a>(job: &'a Job, setup: &'a Setup, machine: Option<&str>) -> PostRead<'a> {
     let programs = job
-        .outputs
+        .machines
         .iter()
-        .filter(|o| Some(o.machine.as_str()) == machine)
+        .filter(|o| Some(o.name.as_str()) == machine)
         .flat_map(|o| {
-            o.setups
+            o.programs
                 .iter()
-                .filter(|e| e.name == setup.name)
+                .filter(|e| e.setup == setup.name)
                 .map(move |e| ProgramsRead {
-                    output: &o.name,
                     files: o.files,
                     file: e.file.as_deref(),
                     operations: e.operations.as_deref(),
@@ -871,9 +880,9 @@ fn post_read<'a>(job: &'a Job, setup: &Setup, machine: Option<&str>) -> PostRead
         })
         .collect();
     let post = job
-        .outputs_of(&setup.name)
-        .find(|o| Some(o.machine.as_str()) == machine)
-        .and_then(|o| job.post_of(o).ok());
+        .machines_cutting(&setup.name)
+        .find(|o| Some(o.name.as_str()) == machine)
+        .map(|o| o.spec.post.as_str());
     match post {
         Some(name) if Profile::builtin(name).is_some() => PostRead {
             builtin: Some(name),
@@ -897,6 +906,14 @@ impl SetupKeys {
     /// The machine, by name, they are for.
     pub fn machine(&self) -> Option<&str> {
         self.machine.as_deref()
+    }
+
+    /// The same, for the machine called `name` now: it was renamed.
+    pub(super) fn called(&self, name: &str) -> Self {
+        Self {
+            machine: Some(name.to_string()),
+            ..self.clone()
+        }
     }
 
     /// How many operations the setup had.

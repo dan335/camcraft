@@ -39,12 +39,13 @@ pub struct MadeFor {
 impl MadeFor {
     /// What a new operation in setup `index` of `job` is made for: the
     /// metal of the setup's first stock, where it is one, and the
-    /// machine of the first NC program that writes the setup
+    /// first machine that cuts the setup
     /// ([`Job::first_machine`]).
     pub fn of(job: &Job, index: usize) -> Self {
         let metal = job.setups.get(index).and_then(|s| job.metal_of(s));
         let rough_conventional = job
-            .machine(job.first_machine(index))
+            .first_machine(index)
+            .and_then(|m| job.spec(m))
             .is_some_and(|m| m.rough_conventional);
         Self {
             metal,

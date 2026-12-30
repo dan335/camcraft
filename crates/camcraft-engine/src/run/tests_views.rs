@@ -93,7 +93,7 @@ fn programs(
     let result = run_prepared_planned(
         &world,
         0,
-        job.machine(Some(FED_ON)),
+        job.spec(FED_ON),
         &plans,
         &control,
         &threads,

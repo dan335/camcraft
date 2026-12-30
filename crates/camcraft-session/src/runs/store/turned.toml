@@ -1,7 +1,7 @@
 # The plate (crates/camcraft-geom/src/parts.rs), its hole bored and its
 # outside cut part way, then turned over on two pins, faced, its ledge cleared
 # and cut out, held by tabs. The second setup starts from what the first left.
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -19,9 +19,6 @@ rpm = 18000
 flutes = 2
 flute_length = 14.0
 stickout = 22.0
-
-[machines.router]
-post = "masso"
 
 [[model]]
 name = "plate"
@@ -105,14 +102,16 @@ strategy = "profile"
 tool = "flat-4"
 passes = { stepdown = 3.0, feed = 1200.0 }
 
-[[output]]
-name = "turned"
-machine = "router"
+[[machine]]
+name = "router"
 
-[[output.setup]]
-name = "top"
+[machine.spec]
+post = "masso"
+
+[[machine.program]]
+setup = "top"
 wcs = 54
 
-[[output.setup]]
-name = "bottom"
+[[machine.program]]
+setup = "bottom"
 wcs = 55

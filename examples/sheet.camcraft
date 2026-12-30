@@ -11,7 +11,7 @@
 # The app writes this file when you save; comments written by hand do not survive
 # a save from the app.
 
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.flat-6]
@@ -131,20 +131,18 @@ strategy = "profile"
 tool = "flat-6"
 passes = { stepdown = 5.0, feed = 1500.0 }
 
-# What the machine is told: one NC program, for the router below. It writes
-# the setup at work offset G54, a program for each operation, into this file's
-# folder.
-[[output]]
-name = "masso"
-machine = "router"
-
-[[output.setup]]
-name = "top"
-wcs = 54
-
-# The machine it is cut on, which says the post processor its programs are
+# The machine it is cut on. Its `spec` says the post processor its programs are
 # written with: Masso's. It says nothing of a spindle nose or how it moves, so
-# only the shank is checked against the material, and no time on the machine
-# is worked out.
-[machines.router]
+# only the shank is checked against the material, and no time on the machine is
+# worked out.
+[[machine]]
+name = "router"
+
+[machine.spec]
 post = "masso"
+
+# Its program: the setup, cut at work offset G54, a file for each operation,
+# written into this file's folder.
+[[machine.program]]
+setup = "top"
+wcs = 54

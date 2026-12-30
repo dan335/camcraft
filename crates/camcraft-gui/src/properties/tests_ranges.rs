@@ -264,22 +264,24 @@ fn every_fields_range_is_the_checks() {
     }
     h.state_mut().job.setups[0].fixtures.clear();
     every_panel(&mut h, (&setup, &boxed), &mut look);
-    // An NC program on a machine of the job's own, numbering the tool it
-    // writes.
+    // A machine of the job's own, numbering the tool its program cuts with.
     let doc = h.state_mut();
-    let output = doc.job.outputs[0].name.clone();
-    let machine = doc.job.outputs[0].machine.clone();
+    let machine = doc.job.machines[0].name.clone();
     let mut own = Machine::default();
     own.tool_numbers.insert("t".into(), 5);
-    doc.job.machines.insert(machine.clone(), own);
-    doc.select(Selection::Output(output));
-    look(&mut h, "NC program", &format!("machines.{machine}"));
+    doc.job.put_machine(&machine, own);
+    doc.select(Selection::Machine(machine));
+    look(&mut h, "machine", "machine.0.spec");
     assert!(
         drawn(&mut h)
             .iter()
             .any(|f| f.setting.as_deref() == Some("tool_numbers.t")),
-        "the NC program's tool number is drawn"
+        "the machine's tool number is drawn"
     );
+    let doc = h.state_mut();
+    let (machine, setup) = doc.programs().remove(0);
+    doc.select(Selection::Program(machine, setup));
+    look(&mut h, "program", "machine.0.program.0");
     wrong.dedup();
     assert!(
         wrong.is_empty(),
@@ -447,7 +449,7 @@ fn every_machine_fields_range_is_the_checks() {
                     }
                     let id = ui.id().with("machine-page");
                     ui.data_mut(|d| d.insert_temp(id, page));
-                    machine_fields(ui, machine, (&[], None), Measure::Metric, true);
+                    machine_fields(ui, machine, None, Measure::Metric);
                 },
                 machine.clone(),
             );

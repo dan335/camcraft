@@ -1,5 +1,8 @@
 # 0075 — NC programs: what is a machine's is kept apart from what is cut
 
+> **Amended 2026-12-29** by [decision 0136](0136-machines-and-their-programs.md):
+> What it calls an NC program is a machine, `[[machine]]`, and each setup on it a program posted by itself.
+
 **Status:** decided, 2026-12-02: the owner settled the model, the job format
 and the app's part of it. Done: the job format, the run, posting, the
 fingerprint and the command line, and the app's Outputs group, its panel,

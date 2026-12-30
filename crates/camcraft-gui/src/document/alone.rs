@@ -6,7 +6,7 @@
 //! What is shown is kept, not worked out from the selection each frame:
 //! selecting a thing with a shape shows it (a stock or a part its layout, an
 //! operation its setup), and selecting anything else (the job, a variable, a
-//! group, an NC program) leaves the view as it was. Every selection goes
+//! group, a machine) leaves the view as it was. Every selection goes
 //! through [`Document::select`], which settles both, so the panel and the
 //! view cannot come apart. A setup left is paused: nothing plays unseen.
 //!
@@ -84,7 +84,7 @@ impl Showing {
     /// the operation, for an operation.
     pub fn of(selection: &Selection) -> Option<(Self, Option<usize>)> {
         match selection {
-            Selection::Setup(s) | Selection::Fixture(s, _) | Selection::OutputSetup(_, s) => {
+            Selection::Setup(s) | Selection::Fixture(s, _) | Selection::Program(_, s) => {
                 Some((Self::Setup(s.clone()), None))
             }
             Selection::Operation(s, i) => Some((Self::Setup(s.clone()), Some(*i))),
@@ -98,8 +98,8 @@ impl Showing {
             | Selection::Models
             | Selection::Layouts
             | Selection::Setups
-            | Selection::Outputs
-            | Selection::Output(_) => None,
+            | Selection::Programs
+            | Selection::Machine(_) => None,
         }
     }
 }

@@ -172,22 +172,22 @@ fn what_the_checks_read_moves_what_is_read_alone() {
             ),
             (
                 "how it is split into programs",
-                |j| j.outputs[0].files = Files::PerSetup,
+                |j| j.machines[0].files = Files::PerSetup,
                 READ,
             ),
             (
-                "the program's name",
-                |j| j.outputs[0].name = "other".into(),
+                "the machine's name",
+                |j| j.machines[0].name = "other".into(),
                 READ,
             ),
             (
                 "its files' name",
-                |j| j.outputs[0].setups[0].file = Some("other".into()),
+                |j| j.machines[0].programs[0].file = Some("other".into()),
                 READ,
             ),
             (
                 "the operations written",
-                |j| j.outputs[0].setups[0].operations = Some(vec!["rough".into()]),
+                |j| j.machines[0].programs[0].operations = Some(vec!["rough".into()]),
                 READ,
             ),
         ],
@@ -347,14 +347,33 @@ fn a_setup_cut_tool_by_tool_is_kept_whole() {
     assert!(from(&was, &fed), "cut tool by tool, all of it is read");
 }
 
+/// A machine renamed in the library, which its id tells is the same one, moves
+/// only what is read: no toolpath is made again, of its setups or of one that
+/// starts from another.
+#[test]
+fn a_machine_renamed_keeps_its_toolpaths() {
+    let mut was = job();
+    was.machines[0].spec.id = Some("one".into());
+    was.setups[1].starts_from = Some("top".into());
+    let mut now = was.clone();
+    now.machines[0].name = "shop router".into();
+    let (a, b) = (keys_of(&was, 0), keys_of(&now, 0));
+    assert_eq!(moved(&a, &b), ["read"]);
+    let (a, b) = (keys_of(&was, 1), keys_of(&now, 1));
+    assert_eq!(a.from, b.from);
+    for i in 0..3 {
+        assert_eq!(a.linked(i), b.linked(i), "operation {i}");
+    }
+}
+
 /// A setup starts from the run made for one machine: the same setup run for
 /// another, however alike the machines, is another start, and what a run for
 /// one kept is found under that one's start alone.
 #[test]
 fn a_start_is_one_machines() {
     let mut j = job();
-    let twin = j.machines["router"].clone();
-    j.machines.insert("twin".into(), twin);
+    let twin = j.spec("router").unwrap().clone();
+    j.put_machine("twin", twin);
     j.setups[1].starts_from = Some("top".into());
     let models = Models::arranged(std::iter::empty(), Arrangement::none());
     let top = |machine| keys(&j, 0, Some(machine), &models, &[]).unwrap();

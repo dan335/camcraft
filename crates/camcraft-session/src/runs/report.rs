@@ -13,12 +13,12 @@
 //! or is a decision recorded with the test that holds the keys
 //! (`report/tests.rs`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use camcraft_engine::run::OperationResult;
 use camcraft_geom::measure::{Corners, Measures};
-use camcraft_job::{Job, NcProgram};
+use camcraft_job::{Job, ProgramOf};
 use camcraft_sim::stock::PackedStock;
 use camcraft_toolpath::fixtures::Fixtures;
 use camcraft_toolpath::load::sense::{Sense, seconds_of};
@@ -30,7 +30,7 @@ use crate::checks::{self, Level, power, sense, timing};
 use crate::posting::compare::{Compared, Figures};
 use crate::posting::fingerprint::Standing;
 use crate::posting::on_disk::FileNow;
-use crate::{Model, Program, Ran};
+use crate::{Model, ProgramFile, Ran, Removed};
 
 mod document;
 pub use document::*;
@@ -53,16 +53,6 @@ pub fn shown(path: &Path, dir: &Path) -> String {
         Ok(rest) if !dir.as_os_str().is_empty() => slashed(rest),
         _ => slashed(path.strip_prefix(".").unwrap_or(path)),
     }
-}
-
-/// The post NC program `output` of `job` is written with, as the job gives
-/// it, its machine's ([decision 0081]): the one place the document reads it
-/// from. Empty where the job has no machine of its name, which a job that
-/// was read never is.
-///
-/// [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
-pub fn post_of<'a>(job: &'a Job, output: &'a NcProgram) -> &'a str {
-    job.post_of(output).unwrap_or_default()
 }
 
 /// Setup `index` of `job`'s run `ran`, `asked` for or run only for another
@@ -272,7 +262,7 @@ fn operation_report(
         let power = match &worked.power {
             Some(Ok(p)) => Some(power_report(
                 p,
-                job.machine(machine),
+                machine.and_then(|m| job.spec(m)),
                 power::bend_limit_of(job, op.resolved.as_ref()),
             )),
             _ => None,
@@ -520,46 +510,42 @@ fn sense_report(s: &Sense) -> SenseReport {
     }
 }
 
-/// NC program `output` of `job` as it is reported: kept to the setups it
-/// writes that ran, `setups`; with the files of `written` that are its own,
-/// and those of `removed`, files an earlier posting wrote that this one did
-/// not, each named from `job_dir` ([`shown`]), or, where none were written,
+/// Program `of` as it is reported: with the files of `written` that are its
+/// own, and those of `removed`, files an earlier posting wrote that this one
+/// did not, each named from `job_dir` ([`shown`]), or, where none were written,
 /// `reason`; its post the `profile` it was written with where one was given
 /// in place of its machine's; and where it stands, `stands`.
-#[allow(clippy::too_many_arguments)]
 pub fn program_report(
-    job: &Job,
-    output: &NcProgram,
-    setups: Vec<String>,
-    (written, removed): (&[Program], &[(String, PathBuf)]),
+    of: ProgramOf<'_>,
+    (written, removed): (&[ProgramFile], &[Removed]),
     job_dir: &Path,
     reason: Option<String>,
     profile: Option<&str>,
     stands: &Standing,
 ) -> ProgramReport {
-    let files: Vec<FileReport> = written
-        .iter()
-        .filter(|p| p.output == output.name)
-        .map(|p| file_report(p, job_dir))
-        .collect();
+    let (machine, setup) = (&of.machine.name, &of.program.setup);
     ProgramReport {
-        name: output.name.clone(),
-        post: profile.map_or_else(|| post_of(job, output).to_string(), str::to_string),
-        machine: Some(output.machine.clone()),
-        setups,
+        name: of.program.file_name(),
+        machine: Some(machine.clone()),
+        setup: setup.clone(),
+        post: profile.unwrap_or(&of.machine.spec.post).to_string(),
         written: reason.is_none(),
         reason,
-        files,
+        files: written
+            .iter()
+            .filter(|p| (&p.machine, &p.setup) == (machine, setup))
+            .map(|p| file_report(p, job_dir))
+            .collect(),
         removed: removed
             .iter()
-            .filter(|(o, _)| *o == output.name)
-            .map(|(_, path)| shown(path, job_dir))
+            .filter(|r| (&r.machine, &r.setup) == (machine, setup))
+            .map(|r| shown(&r.path, job_dir))
             .collect(),
         standing: Some(match stands {
-            Standing::NotOutput => Stands::NotPosted,
+            Standing::NotPosted => Stands::NotPosted,
             Standing::Current => Stands::Current,
-            Standing::OutOfDate(_) => Stands::OutOfDate,
-            Standing::NotKnown(_) => Stands::NotKnown,
+            Standing::OutOfDate => Stands::OutOfDate,
+            Standing::NotKnown => Stands::NotKnown,
             Standing::NotAsPosted(_) => Stands::NotAsPosted,
         }),
         not_as_posted: match stands {
@@ -580,7 +566,7 @@ pub fn program_report(
 }
 
 /// Program `p` as written, its path named from `job_dir` ([`shown`]).
-pub fn file_report(p: &Program, job_dir: &Path) -> FileReport {
+pub fn file_report(p: &ProgramFile, job_dir: &Path) -> FileReport {
     FileReport {
         path: shown(&p.path, job_dir),
         setup: p.setup.clone(),

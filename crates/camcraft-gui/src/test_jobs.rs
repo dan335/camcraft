@@ -111,7 +111,7 @@ pub fn run_setup_after_its_starts(job: &Job, dir: &Path, index: usize) -> Ran {
     run_setup_on(job, index, &models_of(&loaded), &Threads::all().unwrap()).unwrap()
 }
 
-/// The machine [`untitled`]'s NC program is on.
+/// The machine [`untitled`]'s program is on.
 pub const MACHINE: &str = "My machine";
 
 /// A new job on a machine, [`MACHINE`], that says nothing but its post.
@@ -123,12 +123,39 @@ pub fn untitled(
     crate::document::Document::untitled(id, unit, Some((MACHINE, &machine)))
 }
 
-/// No machine of the person's and none of the System's.
+/// No tool and no machine of the person's.
 #[cfg(feature = "ui-snapshots")]
 pub fn no_libraries() -> camcraft_session::library::follow::Libraries<'static> {
     camcraft_session::library::follow::Libraries {
         tools: None,
         machines: None,
-        system_machines: &[],
     }
+}
+
+/// What program `program` of `doc` would record, posted now, of its files as
+/// the job has them on disk: none written.
+#[allow(clippy::unwrap_used)]
+pub fn would_record(
+    doc: &crate::document::Document,
+    (machine, setup): (&str, &str),
+) -> camcraft_session::Posted {
+    use camcraft_session::posting::fingerprint::{fingerprint, operation_fingerprints};
+    let of = doc.job.program(machine, setup).unwrap();
+    camcraft_session::Posted {
+        machine: machine.to_string(),
+        setup: setup.to_string(),
+        fingerprint: fingerprint(&doc.job, of, &doc.dir()).unwrap(),
+        operations: operation_fingerprints(&doc.job, of.program).unwrap(),
+        files: Vec::new(),
+    }
+}
+
+/// `posted` recorded in `doc` as the app records it, its posting begun and
+/// ended.
+#[allow(clippy::unwrap_used)]
+pub fn record(doc: &mut crate::document::Document, posted: &camcraft_session::Posted) {
+    let ticket = doc.begin_writing(&(posted.machine.clone(), posted.setup.clone()));
+    let writing = doc.writing(ticket).unwrap();
+    doc.end_writing(ticket);
+    doc.record_posted(&writing, posted);
 }

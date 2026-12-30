@@ -118,8 +118,8 @@ fn every_input_of_a_jobs_panels_is_a_field_naming_its_setting() {
     h.state_mut().select(Selection::Model(tube));
     look(&mut h, "tube", "");
     every_panel(&mut h, (&setup, &boxed), &mut look);
-    let output = h.state().job.outputs[0].name.clone();
-    h.state_mut().select(Selection::Output(output));
+    let output = h.state().job.machines[0].name.clone();
+    h.state_mut().select(Selection::Machine(output));
     look(&mut h, "NC program", "");
     wrong.sort();
     wrong.dedup();
@@ -183,7 +183,7 @@ fn every_input_of_the_libraries_is_a_field() {
         let mut h = drawing(machine.clone(), |ui, machine| {
             let id = ui.id().with("machine-page");
             ui.data_mut(|d| d.insert_temp(id, page));
-            machine_fields(ui, machine, (&[], None), Measure::Metric, true);
+            machine_fields(ui, machine, None, Measure::Metric);
         });
         seen += strays(&mut h, &format!("machine, tab {page}"), false, &mut wrong);
     }

@@ -58,7 +58,7 @@ pub(super) const STRATEGIES: [&str; 27] = [
 /// with a ball in parallel passes; traverses 6 mm over the stock. Its model is
 /// called `dome`. camcraft-engine's own test job.
 const JOB: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.rough]
@@ -109,7 +109,7 @@ heights = { clearance = { ref = "stock-top", offset = 6.0 } }
 /// The bowl grain finished with a 4 mm ball, its stock's grain along Y; a
 /// 6 mm flat beside it.
 const BOWL_JOB: &str = r#"
-version = 7
+version = 8
 tolerance = 0.05
 
 [tools.ball]
@@ -736,7 +736,7 @@ pub(super) fn with_feeds_read(mut job: Job, fitted: bool) -> Job {
          junction_deviation = 0.006\n",
     )
     .unwrap();
-    job.machines.insert(FED_ON.into(), machine);
+    job.put_machine(FED_ON, machine);
     // So that the chip is known, by which feeds are eased.
     for tool in job.tools.values_mut() {
         tool.flutes = Some(2);

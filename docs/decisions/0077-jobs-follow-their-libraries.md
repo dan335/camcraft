@@ -1,5 +1,8 @@
 # 0077 — A job's tools and machines follow their libraries
 
+> **Amended 2026-12-29** by [decision 0136](0136-machines-and-their-programs.md):
+> A job follows a machine's name too, and there are no System machines to follow.
+
 **Status:** decided, 2026-12-03: the owner chose to always follow the library,
 and that a machine is edited in the machine library only. Done: ids, following,
 linking a job made before ids, the panels. · **Milestone:** 0.16.0

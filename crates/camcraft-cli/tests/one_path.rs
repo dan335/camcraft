@@ -131,7 +131,7 @@ name = "top"
     );
     assert_eq!(std::fs::read_to_string(&program).unwrap(), firsts);
     assert!(
-        read_job(Path::new(second)).unwrap().outputs[0].setups[0]
+        read_job(Path::new(second)).unwrap().machines[0].programs[0]
             .posted
             .is_none(),
         "nothing recorded where nothing was written"
@@ -516,7 +516,7 @@ fn files_in(dir: &Path) -> Vec<String> {
 }
 
 /// `--post` writes each NC program into its own folder, as it says, and
-/// records in the job file what it wrote; `--output` keeps to one; `--out`
+/// records in the job file what it wrote; `--machine` keeps to one; `--out`
 /// writes them all into one folder and records nothing; and the two are not
 /// given together.
 #[test]
@@ -527,8 +527,8 @@ fn post_writes_each_nc_program_into_its_folder_and_records_it() {
     std::fs::write(&job, two_outputs()).unwrap();
     let path = job.to_str().unwrap();
 
-    camcraft(&["job", path, "--post", "--output", "far"]);
-    assert!(!dir.join("nc").exists(), "--output keeps to one");
+    camcraft(&["job", path, "--post", "--machine", "grbl"]);
+    assert!(!dir.join("nc").exists(), "--machine keeps to one");
     let grbl = camcraft_session::load_profile("grbl", None)
         .unwrap()
         .extension;
@@ -536,8 +536,8 @@ fn post_writes_each_nc_program_into_its_folder_and_records_it() {
     let far = std::fs::read_to_string(dir.join("far").join(format!("top.{grbl}"))).unwrap();
     assert!(far.contains("G55") && far.contains("(finish - ") && !far.contains("(rough - "));
     let read = read_job(&job).unwrap();
-    assert!(read.output("far").unwrap().setups[0].posted.is_some());
-    assert!(read.output("near").unwrap().setups[0].posted.is_none());
+    assert!(read.machine("grbl").unwrap().programs[0].posted.is_some());
+    assert!(read.machine("masso").unwrap().programs[0].posted.is_none());
 
     camcraft(&["job", path, "--post"]);
     assert_eq!(
@@ -554,17 +554,16 @@ fn post_writes_each_nc_program_into_its_folder_and_records_it() {
     }
     // What is recorded is each setup's fingerprint as the job has it now.
     let read = read_job(&job).unwrap();
-    for o in &read.outputs {
-        let entry = &o.setups[0];
+    for of in read.programs() {
         assert_eq!(
-            entry.posted.as_deref(),
+            of.program.posted.as_deref(),
             Some(
-                camcraft_session::posting::fingerprint::fingerprint(&read, o, entry, &dir)
+                camcraft_session::posting::fingerprint::fingerprint(&read, of, &dir)
                     .unwrap()
                     .as_str()
             ),
             "{}",
-            o.name
+            of.machine.name
         );
     }
 
@@ -584,7 +583,7 @@ fn post_writes_each_nc_program_into_its_folder_and_records_it() {
 
     let both = common::camcraft(&["job", path, "--post", "--out", out.to_str().unwrap()]);
     assert_eq!(both.status.code(), Some(2), "clap refuses the two together");
-    let none = common::camcraft(&["job", path, "--post", "--output", "nowhere"]);
+    let none = common::camcraft(&["job", path, "--post", "--machine", "nowhere"]);
     assert_eq!(none.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&none.stderr).contains("no NC program called 'nowhere'"));
+    assert!(String::from_utf8_lossy(&none.stderr).contains("no machine called 'nowhere'"));
 }

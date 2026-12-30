@@ -23,9 +23,9 @@ mod history;
 mod layouts;
 mod measures;
 mod moves;
-mod outputs;
 mod parts;
 mod program_tools;
+mod programs;
 pub mod progress;
 mod replace;
 mod run;
@@ -91,7 +91,10 @@ mod tests_moves;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
-mod tests_outputs;
+mod tests_posted_files;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+mod tests_program_tools;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -99,10 +102,7 @@ mod tests_outputs;
     clippy::indexing_slicing,
     clippy::float_cmp
 )]
-mod tests_posted_files;
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-mod tests_program_tools;
+mod tests_programs;
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -192,8 +192,8 @@ pub use measures::ModelMeasures;
 pub use moves::Carry;
 
 use crate::undo::History;
-pub use outputs::{FileToLook, OutputState};
 pub use program_tools::{Loaded, ProgramTool};
+pub use programs::{FileToLook, ProgramId, ProgramState, Ticket, default_file};
 pub use replace::{At, NewNumber, NewTool, Replaced, Replacing, Speeds, cut_settings};
 use run::waiting_for;
 pub use run::{OpStatus, Status, nothing_to_generate};
@@ -442,12 +442,11 @@ pub enum Selection {
     /// it, on the Fixtures tab.
     Fixture(String, String),
     /// The NC programs group.
-    Outputs,
-    /// One NC program, by name: a machine's row in the tree.
-    Output(String),
-    /// One setup as an NC program writes it: the NC program's name and the
-    /// setup's.
-    OutputSetup(String, String),
+    Programs,
+    /// One of the job's machines, by name.
+    Machine(String),
+    /// One program: its machine's name, and the setup it cuts.
+    Program(String, String),
 }
 
 /// How long the job stays as it is before editing counts as settled.
@@ -568,8 +567,8 @@ pub struct Document {
     /// runs and edits, is never saved in the job, and goes when the document
     /// closes or it is dropped.
     pub kept: Option<crate::analyze::Kept>,
-    /// What it keeps of its NC programs that is not in the job.
-    outputs: outputs::Outputs,
+    /// What it keeps of its machines' programs that is not in the job.
+    posting: programs::Kept,
     /// Whether its libraries' not being read has been said.
     unread: follow::Unread,
     /// A question waiting on an answer before an edit is made: deleting a
@@ -634,8 +633,8 @@ impl Document {
     /// A new, empty job: one layout with one stock around whatever models are
     /// added, and one setup holding it, its formulas' bare numbers in `unit`,
     /// the one the app shows; and, where it is given `machine`, a machine and
-    /// its name, one NC program writing the setup on it. Given none, the job
-    /// has no NC program until a machine is chosen for one.
+    /// its name, the setup cut on it. Given none, the job has no program until
+    /// a machine is chosen.
     pub fn untitled(id: DocId, unit: LengthUnit, machine: Option<(&str, &Machine)>) -> Self {
         let mut job = Job {
             unit,
@@ -648,11 +647,10 @@ impl Document {
         job.setups.push(setup);
         // In the job from the start, so a new job has nothing to save or undo.
         if let Some((name, machine)) = machine {
-            job.machines.insert(name.into(), machine.clone());
-            job.outputs.push(camcraft_job::NcProgram {
-                files: outputs::files_with(&machine.post, None),
-                setups: vec![camcraft_job::OutputSetup::new("Setup 1")],
-                ..camcraft_job::NcProgram::new(name, name)
+            job.machines.push(camcraft_job::JobMachine {
+                files: programs::files_with(&machine.post, None),
+                programs: vec![camcraft_job::Program::new("Setup 1")],
+                ..camcraft_job::JobMachine::new(name, machine.clone())
             });
         }
         let mut doc = Self::opened(id, None, job);
@@ -709,7 +707,7 @@ impl Document {
             arranging: None,
             outlines: Outlines::default(),
             kept: None,
-            outputs: outputs::Outputs::default(),
+            posting: programs::Kept::default(),
             unread: follow::Unread::default(),
             asking: None,
             stages: std::sync::Mutex::default(),
@@ -760,12 +758,14 @@ impl Document {
         })
     }
 
+    /// The name of its file, without the extension: none before it is saved.
+    pub fn job_name(&self) -> Option<String> {
+        self.path.as_deref().and_then(stem_of)
+    }
+
     /// The name on its tab.
     pub fn title(&self) -> String {
-        self.path
-            .as_ref()
-            .and_then(|p| p.file_stem())
-            .map_or_else(|| "Untitled".into(), |s| s.to_string_lossy().into_owned())
+        self.job_name().unwrap_or_else(|| "Untitled".into())
     }
 
     /// Whether it has changed since it was saved.
@@ -796,7 +796,7 @@ impl Document {
     /// Saved as another file than the one it was read from or last saved
     /// to, it is another job from then on, which has posted nothing
     /// ([decision 0112]): the file it was keeps its record of the programs
-    /// it wrote, and this one records none, so its NC programs are not
+    /// it wrote, and this one records none, so its programs are not
     /// posted yet, and posting them asks before a program of the job it was
     /// copied from is replaced.
     ///
@@ -810,20 +810,34 @@ impl Document {
         });
         let mut job = self.job.clone();
         if another {
-            for s in job.outputs.iter_mut().flat_map(|o| &mut o.setups) {
+            for s in job.machines.iter_mut().flat_map(|o| &mut o.programs) {
                 s.forget_posted();
             }
         }
         rebase(&mut job, &old_dir, &new_dir);
+        // Named for the job where they are named as the app names them, once
+        // it has a name, and again under another; not a file already posted.
+        let was = self.job_name();
+        let now = stem_of(&path);
+        if self.path.is_none() || another {
+            let (from, to) = ((was.as_deref(), None), (now.as_deref(), None));
+            programs::follow_names(&mut job, from, to, |s| s.posted.is_none());
+        }
         let used = self.used_tools();
         job.tools.retain(|name, _| used.contains(name));
-        for m in job.machines.values_mut() {
+        for m in job.specs_mut() {
             m.tool_numbers.retain(|name, _| used.contains(name));
             m.given_numbers.retain(|name, _| used.contains(name));
         }
         write_job(&path, &job)?;
         if another {
             self.forget_posted();
+        }
+        if self.path.is_none() || another {
+            for step in self.history.steps_mut() {
+                let (from, to) = ((was.as_deref(), None), (now.as_deref(), None));
+                programs::follow_names(&mut step.job, from, to, |s| s.posted.is_none());
+            }
         }
         // Everything kept from before finds its files from the new folder too:
         // the edits to undo and redo, and the jobs each setup ran from. What
@@ -999,7 +1013,7 @@ impl Document {
                 Selection::Setup(s) if *s == from => Selection::Setup(to),
                 Selection::Operation(s, i) if *s == from => Selection::Operation(to, *i),
                 Selection::Fixture(s, f) if *s == from => Selection::Fixture(to, f.clone()),
-                Selection::OutputSetup(o, s) if *s == from => Selection::OutputSetup(o.clone(), to),
+                Selection::Program(o, s) if *s == from => Selection::Program(o.clone(), to),
                 other => other.clone(),
             };
         }
@@ -1018,7 +1032,8 @@ impl Document {
             Selection::Fixture(s, f) => self
                 .setup(s)
                 .is_some_and(|s| s.fixtures.iter().any(|x| x.name == *f)),
-            Selection::OutputSetup(o, s) => self.output(o).is_some_and(|o| o.includes(s)),
+            Selection::Machine(m) => self.machine(m).is_some(),
+            Selection::Program(m, s) => self.job.program(m, s).is_some(),
             _ => true,
         };
         if !ok {
@@ -1033,19 +1048,24 @@ impl Document {
     }
 }
 
+/// The name of the file at `path`, without its extension.
+fn stem_of(path: &Path) -> Option<String> {
+    path.file_stem().map(|s| s.to_string_lossy().into_owned())
+}
+
 /// `job`'s paths, found from `from`, written from `to`: its models' files, its
 /// machines' profiles that are files rather than built in, found from the
-/// job's folder, and its NC programs' folders.
+/// job's folder, and the folders its programs are written into.
 fn rebase(job: &mut Job, from: &Path, to: &Path) {
     // A box or a shape has no file to find.
     for m in job.models.iter_mut().filter(|m| !m.is_made()) {
         m.path = moved(&m.path, from, to);
     }
-    for m in job.machines.values_mut() {
+    for m in job.specs_mut() {
         m.post = moved_post(&m.post, from, to);
     }
-    for o in &mut job.outputs {
-        if let Some(folder) = &mut o.folder {
+    for s in job.machines.iter_mut().flat_map(|o| &mut o.programs) {
+        if let Some(folder) = &mut s.folder {
             *folder = moved(folder, from, to);
         }
     }

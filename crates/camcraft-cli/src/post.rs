@@ -6,7 +6,7 @@ use std::path::Path;
 use camcraft_job::{Job as JobSpec, ModelDef, StrategySpec, ToolKind};
 use camcraft_session::runs::report::{self, Document};
 use camcraft_session::{
-    FinishSpec, Model, Models, Program, Store, load_model, load_profile, program, run_setups,
+    FinishSpec, Model, Models, ProgramFile, Store, load_model, load_profile, program, run_setups,
     single_operation, units_of,
 };
 use camcraft_toolpath::threads::Threads;
@@ -73,7 +73,7 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
         doc.setups.push(report::setup_report(&job, 0, &ran, true));
     }
     // Written, or why not.
-    let written = (|| -> Fallible<Program> {
+    let written = (|| -> Fallible<ProgramFile> {
         check_gate(
             &ran,
             args.force,
@@ -89,13 +89,13 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
         let zero = camcraft_session::work_zero(&job, setup, &ran);
         let (text, report) = program(op, args.wcs, &zero, &profile, &name)?;
         write_to(out, &text)?;
-        let written = Program {
+        let written = ProgramFile {
             path: out.clone(),
             text,
             ops: vec![op.name.clone()],
             profile: profile.name.clone(),
             report,
-            output: "post".into(),
+            machine: String::new(),
             setup: ran.result.setup.clone(),
         };
         report_program(&written);
@@ -107,7 +107,7 @@ pub fn post(args: PostArgs, threads: &Threads, doc: &mut Option<Document>) -> Fa
             name: "post".into(),
             post: args.profile.clone(),
             machine: None,
-            setups: vec![setup],
+            setup,
             written: written.is_ok(),
             reason: written.as_ref().err().map(ToString::to_string),
             files: written

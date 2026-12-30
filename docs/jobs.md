@@ -2,7 +2,7 @@
 
 ## A job file
 
-A job (`.camcraft`, TOML) has three groups, and its NC programs.
+A job (`.camcraft`, TOML) has three groups, and its machines with their programs.
 `examples/rail-jig.camcraft` is the reference job.
 
 - **Models**: shapes, each a design file, a box or another shape the job
@@ -146,15 +146,16 @@ A job (`.camcraft`, TOML) has three groups, and its NC programs.
   linker, simulator and post never see a rotation. With the default
   orientation and work zero, a run is bit-identical to before setups
   existed. A setup can be cut on
-  any machine: what is a particular machine's is an NC program's. A setup
+  any machine: what is a particular machine's is said on that machine. A setup
   starts from fresh blocks of its stocks, or from what another setup left of
   them (`starts_from`, [below](#where-a-setups-stock-starts)), and may
   list the clamps and vises standing on the table while it is cut
   ([Fixtures](#fixtures)).
-- **NC programs** (`[[output]]`, [NC programs](#nc-programs)): one for each
-  machine the job is cut on, each naming its machine, whose post its programs
-  are written with, the work offset each setup is cut at there, its folder
-  and how its files are named, and the setups and operations it writes.
+- **Machines** (`[[machine]]`, [Machines and programs](#machines-and-programs)):
+  each machine the job is cut on, whose post its programs are written with, and
+  under each its programs, one for each setup it cuts: the work offset the setup
+  is cut at there, the folder its files go into and how they are named, and the
+  operations it does.
 
 ```toml
 [[model]]
@@ -1463,7 +1464,7 @@ settings:
   fastest feed. Neither goes faster than the machine's `fastest_feed` (below,
   [How a machine moves](#how-a-machine-moves)) nor any axis past its top
   speed. **It needs a machine:** where the machine the setup is generated
-  for, its NC program's, does not say how it moves, or there is none, every
+  for does not say how it moves, or there is none, every
   feed is as set and the run says so. Moves at the load or
   wider, shallower cuts (depth does not thin the chip), entries, slots, the
   linker's links and moves the record cannot vouch for are at the feed as
@@ -1823,8 +1824,8 @@ taken from a library may carry `id`, which library item it is a copy of: the
 app makes the job's copy follow that item
 ([decision 0077](decisions/0077-jobs-follow-their-libraries.md),
 [app.md](app.md#what-a-job-follows)). It decides nothing cut or posted, and
-is left out of the NC programs' fingerprints; leaving it out means the copy is
-of no library item. The System library's bits and the built-in machines have
+is left out of the programs' fingerprints; leaving it out means the copy is
+of no library item. The System library's bits have
 `system:` and their name.
 
 ```toml
@@ -2071,7 +2072,7 @@ locates = "bottom"
 
 The app adds it when the setup is set on pins and keeps it so: it deletes it
 when the setup goes back to the edges, is deleted or starts from another,
-and takes it out of the NC programs then; it adds it to every NC program
+and takes it out of the programs then; it adds it to every program
 that lists that setup's operations. Deleting it in the app locates the
 setup by the edges. A file written by hand must have it; a setup on pins
 whose setup has none is refused, saying so. Its tool is one of that setup's
@@ -2183,7 +2184,7 @@ How a move is checked against a fixture (CC117): the tool is kept the
 fixture's clearance from it, all round, less the job's tolerance and the
 operation's smoothing tolerance, as the part check takes the tolerance off.
 The tool is the cutter and the rest of it above its flutes, its shank, its
-holder, and the spindle's nose where the NC program's machine gives one,
+holder, and the spindle's nose where the machine gives one,
 with the lengths the holder check assumes where the tool gives none (CC216
 says which were assumed, CC217 that nothing holds the tool to check). A box
 or a cylinder is a column from its top down to the table; a model is its
@@ -2279,8 +2280,8 @@ every number a job file holds; fixtures take no formulas yet. `x`, `y`,
 stands and how high.
 
 What else follows a fixture: a changed fixture puts the setup's run in the
-app and its NC programs out of date, as any change to the setup does, and a
-fixture's model file is among what an NC program's record of what it wrote
+app and its programs out of date, as any change to the setup does, and a
+fixture's model file is among what a program's record of what it wrote
 holds. A model renamed is renamed in its fixtures; removed, every fixture
 that is it goes with it, and the app's log says which. In the app they are
 listed on the setup's Parts tab, where a box or a cylinder can be placed by
@@ -2497,7 +2498,7 @@ them:
 
 ### Format
 
-A job file says which format it is written in, `version = 7`. What a file of a
+A job file says which format it is written in, `version = 8`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -2614,10 +2615,21 @@ said in a note, and its machines' `tool_numbers` are kept. Its programs cut as
 they did; the tool numbers in them may be others. A build that writes format 6
 does not read format 7.
 
+Format 8 put a job's machines and its NC programs together: a machine holds its
+programs ([decision 0136](decisions/0136-machines-and-their-programs.md)). Read
+as format 8, each format-7 `[[output]]` and the `[machines.*]` it names are one
+`[[machine]]`, what the machine is under `spec`, and each `[[output.setup]]` is one
+of its programs, with the `folder` its output had, so every file is written where
+it was. An NC program's own name is dropped, being in no file. A second one on a
+machine already read is on a copy of it, `router (2)`, and a machine none was cut
+on is left out. What was posted is kept, and reads as out of date once, as a
+fingerprint no longer takes the machine's name. Every program is posted again byte
+for byte. A build that writes format 7 does not read format 8.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 7
+version = 8
 written_by = "camcraft 0.28.0"
 ```
 
@@ -2939,12 +2951,15 @@ segments = [
 ```
 
 A tool without a holder is held by the spindle nose of the machine its setup is
-generated for: an NC program's machine ([NC programs](#nc-programs)). The job
+generated for ([Machines and programs](#machines-and-programs)). The job
 keeps its machines as it keeps its tools, a copy, which may carry the `id` of
 the library machine it follows:
 
 ```toml
-[machines."80 mm ER20 spindle"]
+[[machine]]
+name = "Shop router"
+
+[machine.spec]
 post = "grbl"
 spindle = "ER20"
 nose = [
@@ -2954,12 +2969,8 @@ nose = [
   { length = 160.0, diameter = 80.0 },
 ]
 
-[[output]]
-name = "ER20"
-machine = "80 mm ER20 spindle"
-
-[[output.setup]]
-name = "top"
+[[machine.program]]
+setup = "top"
 ```
 
 A machine's `description` is for the person reading it, and its `spindle`
@@ -2969,40 +2980,37 @@ is cut. Its `tool_table` says which cutter it holds under each number, and its
 posted, not what is cut
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)).
 
-A machine's `post` (`masso` where left out) is the post every NC program on it
-writes its programs with, its controller's ([Posts](#posts),
+A machine's `post` (`masso` where left out) is the post every program on it
+is written with, its controller's ([Posts](#posts),
 [decision 0081](decisions/0081-the-post-is-the-machines.md)). A machine that
-says nothing else, `[machines.masso]` with nothing under it, is no machine to a
+says nothing else is no machine to a
 run: nothing holds a tool but its own holder, and nothing says how it moves.
 
 `holders = true` marks a machine whose tools sit in holders of their own (ISO30,
 BT30, ISO20): its nose is then the spindle's nose and body from the holder's
 gauge line up, and stands on top of each tool's holder; a tool with no holder
 of its own is held by it as on any other machine. A tool changer that gives
-no nose has only each tool's holder checked, nothing above it. The built-in
-machines are an 80 mm ER20 spindle (its nose from the GDK80's drawing), a
-4 HP ISO30 ATC spindle (its body from the 3D model its seller publishes of
-the AV40S, the parts of the body that are not round drawn as wide as they
-reach), ISO20, ISO30 and BT30 ATC spindles with no nose, none having
-been read off a drawing, and three mills with no nose, which say what their
-spindles do ([What its spindle does](#what-its-spindle-does)); the built-in holders are the ER11 to ER32 nuts, the BT30 ER25 and
-ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm flange drawn from a
-maker's drawing. A spindle says nothing of the controller of the machine it
-is on, so every built-in machine but the MR-1 posts `masso`, and a machine
-copied out of one is given its own post; the MR-1, sold with one control,
-posts `cutcontrol`. What a tool
+no nose has only each tool's holder checked, nothing above it. The app
+has figures a machine can start from: an 80 mm ER20 spindle (its nose from the
+GDK80's drawing), a 4 HP ISO30 ATC spindle (its body from the 3D model its seller
+publishes of the AV40S, the parts of the body that are not round drawn as wide as
+they reach), ISO20, ISO30 and BT30 ATC spindles with no nose, none having been
+read off a drawing, and three mills' spindles
+([What its spindle does](#what-its-spindle-does)). They are copied into a machine
+of your own, never machines themselves, since a spindle says nothing of the
+controller of the machine it is on. The built-in holders are the ER11 to ER32
+nuts, the BT30 ER25 and ER32 holders, and ISO30 ER16 to ER32 holders, their 50 mm
+flange drawn from a maker's drawing. What a tool
 leaves out (flute length, stickout, shank diameter) is assumed and said
 (CC216).
 
-The person's own machines are kept in a machine library beside the tool
+A person's machines are kept in a machine library beside the tool
 library (`machines.toml` in the same app-data folder or the app's shared
-folder, or wherever `CAMCRAFT_MACHINE_LIBRARY` points), the same `[machines.<name>]` tables a job
-has, the built-in machines shown beside them as the System machines. The app
-puts the machine an NC program chooses into the job, from the library or the
-built-in ones, as it puts tools: the job's copy of the same machine, by its
-`id`, is used again; one of the same name that is another machine leaves the
-new one to go in under a free name (`router-2`). The job's copy follows the
-library's from then on, in the app
+folder, or wherever `CAMCRAFT_MACHINE_LIBRARY` points), a table `[machines.<name>]`
+for each, holding what a job's `[machine.spec]` holds. The app puts the machine
+chosen into the job, as it puts tools: a job has each machine once, by its `id`,
+and another of the same name goes in as `router (2)`. The job's copy follows the
+library's from then on, its name too, in the app
 ([decision 0077](decisions/0077-jobs-follow-their-libraries.md)); the command
 line reads the job file as it is, whatever the library holds.
 
@@ -3042,7 +3050,7 @@ a corner going round it without stopping, which decides how fast it takes
 one. All three or none:
 
 ```toml
-[machines.router.motion]
+[machine.spec.motion]
 top_speed = [15240.0, 15240.0, 7620.0]
 acceleration = [700.0, 700.0, 700.0]
 junction_deviation = 0.006
@@ -3081,7 +3089,7 @@ A machine may also say the fastest feed a program may ask of it outside
 rapids, `fastest_feed`, in mm/min, beside its motion:
 
 ```toml
-[machines.router]
+[machine.spec]
 fastest_feed = 7620.0
 ```
 
@@ -3137,7 +3145,7 @@ A machine may say what its spindle can do, each figure on its own, from its
 nameplate or its maker's sheet:
 
 ```toml
-[machines."Langmuir MR-1"]
+[machine.spec]
 spindle = "ER20"
 min_rpm = 0
 max_rpm = 8000
@@ -3184,16 +3192,15 @@ that asks more torque than the spindle has at its speed is noted (CC251,
 power not above zero, or a rated speed of nought or above `max_rpm` is
 refused, as a nose segment of no length is.
 
-The built-in machines have the Langmuir MR-1, a small gantry mill for steel,
-with the figures above from its maker's brochure, and its top feed across,
-2 540 mm/min, as its `fastest_feed`: no acceleration is published for it, so
-it says nothing of how it moves (its Z's top feed, 1 016 mm/min, has nowhere
-to go without one). It posts `cutcontrol`, for the control it is sold with
-([its profile](#posts) is not yet run on the machine). Two more are starting points, not machines: a
-*benchtop mill*, 80 to 5 000 rev/min, its screws with play
-(`rough_conventional`), and a *machining centre*, to 10 000 rev/min, its tools
-in holders. Each is to be given the machine's own figures. The app edits all
-of these on a machine's *Spindle* tab ([app.md](app.md#machine-library)).
+The app has three to start from. One is the Langmuir MR-1, a small gantry mill
+for steel, with the figures above from its maker's brochure, and its top feed
+across, 2 540 mm/min, as its `fastest_feed`: no acceleration is published for it,
+so it says nothing of how it moves (its Z's top feed, 1 016 mm/min, has nowhere
+to go without one). The other two are kinds of machine: a *benchtop mill*, 80 to
+5 000 rev/min, its screws with play (`rough_conventional`), and a *machining
+centre*, to 10 000 rev/min. Each is to be given the machine's own figures. The
+app edits all of these on a machine's *Spindle* tab
+([app.md](app.md#machine-library)).
 
 ### The chip each tooth takes
 
@@ -3892,8 +3899,8 @@ so it is not shown and not read, and its links and the check use the default,
 # Run and check every setup; nothing is written
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft
 
-# Then write its NC programs, each into its own folder, and record them in
-# the job file (the example's NC program names no folder, so its programs go
+# Then write its programs, each into its own folder, and record them in
+# the job file (the example's program names no folder, so its files go
 # beside it, and the file is written anew, without its comments)
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --post
 
@@ -3901,22 +3908,22 @@ cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --post
 cargo run --release -p camcraft-cli -- job examples/rail-jig.camcraft --out out
 ```
 
-`job` runs each setup once for each machine among the NC programs that write
-it, and once for no machine where none does, and checks each run. Options:
+`job` runs each setup once for each machine that cuts it, and once for no machine
+where none does, and checks each run. Options:
 
 - `--setup NAME` runs only that setup; give it more than once for several.
-- `--output NAME` keeps to that NC program: only the setups it writes are run,
-  for its machine, and only its files written.
-- `--profile P` posts every NC program with `P` (a builtin name, or a TOML
+- `--machine NAME` keeps to that machine: only the setups it cuts are run, for it,
+  and only its programs written.
+- `--profile P` posts every program with `P` (a builtin name, or a TOML
   profile's path) instead of its machine's post. Only with `--post` or
   `--out`: given without either, it is refused.
-- `--post` writes each NC program's files into its own folder, as it says
-  ([NC programs](#nc-programs)): one for each setup, `<file>.<ext>`, one for
+- `--post` writes each program's files into its own folder, as its machine says
+  ([Machines and programs](#machines-and-programs)): one for each setup, `<file>.<ext>`, one for
   each operation that was made, `<file>-NN-<operation>.<ext>`, or one for
   each run of operations with one tool, `<file>-NN-T<tool>.<ext>`, each with
   its machine's post and the setup's work offset there. It records in the job file what it
-  wrote (each setup's `posted`, and each file as `posted_file`), saving the
-  file in this build's format; a file written with `--profile` is not the NC
+  wrote (each program's `posted`, and each file as `posted_file`), saving the
+  file in this build's format; a file written with `--profile` is not the
   program's own, and nothing is recorded. It writes over a file only where
   the job recorded writing it and it is still as written
   ([Whose a file is](#whose-a-file-is)). Any other file where a program goes
@@ -3926,14 +3933,14 @@ it, and once for no machine where none does, and checks each run. Options:
 - `--replace` writes over those files. Only with `--post` or `--out`; with
   `--out`, which writes over what is there anyway, it matters only to a
   resumed program (`--from-operation`).
-- `-o, --out DIR` writes every NC program's files into `DIR` instead of each
-  one's own folder, and records nothing. It writes over what is there and
+- `-o, --out DIR` writes every program's files into `DIR` instead of its
+  own folder, and records nothing. It writes over what is there and
   removes nothing, since nothing says which files there are this job's. Not
   with `--post`.
 - `--force` writes even though a check failed, and says loudly that it did.
   Only with `--post` or `--out`, as `--profile`.
 - `--from-operation OP`, with `--setup` and `--post` or `--out`, writes in
-  place of the NC programs one program that resumes the setup at operation
+  place of the job's programs one program that resumes the setup at operation
   `OP` (its name, or its number from 1), at the move `--from-move N` gives
   (from 0; its start when not given), named for where it starts
   ([decision 0124](decisions/0124-resuming-a-program.md),
@@ -3958,9 +3965,9 @@ it, and once for no machine where none does, and checks each run. Options:
 
 With `--post` or `--out`, every setup written passes or nothing is written,
 and every program is rendered before any is written: half a job's programs are
-a trap on the machine. Two files of one name are refused before anything is
-written: two NC programs writing a setup into one folder must name its files
-apart (`file`).
+a trap on the machine. In the app each program is posted by itself. Two files of
+one name are refused before anything is written: two machines cutting a setup
+into one folder must name its files apart (`file`).
 
 `job` says first which camcraft saved the file, where it says, and, for a file
 of an older format, which it was read from; the file itself is left as it is
@@ -3985,7 +3992,7 @@ A part of one copy is named alone; a copy left out says why (*there is no room
 left for it*, or *it does not fit inside the border at any turn it may take*).
 A sheet that cannot be arranged stops the run, saying why.
 The app's Post goes through the same code (`camcraft_session::plan_posting`), so
-the two write the same files under the same names, each NC program into its own
+the two write the same files under the same names, each program into its own
 folder, and record what was written as `--post` does.
 
 `post` writes a single finishing operation described with flags (`camcraft post --help`):
@@ -4095,61 +4102,62 @@ small rounded corner made of few triangles can be missed. A pocket's depth
 is exact where its floor and rim are flat. Its width is measured on a grid of
 0.25 mm, and a very large model is measured on a coarser grid.
 
-## NC programs
+## Machines and programs
 
-An NC program says everything of one machine
-([decision 0075](decisions/0075-nc-programs.md)): the machine, which holds its
-post ([decision 0081](decisions/0081-the-post-is-the-machines.md)), the
-work offset each setup is cut at there, where its files go and how they are
-named, and the setups and operations it writes. A job has one for each
-machine it is cut on.
+A job has a `[[machine]]` for each machine it is cut on, and each holds its
+programs ([decision 0136](decisions/0136-machines-and-their-programs.md)). A
+program is one setup cut on that machine: the work offset it is cut at, where its
+files go and how they are named, and the operations it does. Its text is the
+machine's post's ([decision 0081](decisions/0081-the-post-is-the-machines.md)).
 
 ```toml
-[[output]]
-name = "Masso"
-machine = "80 mm ER20 spindle"
-folder = "nc"
+[[machine]]
+name = "Shop router"
 files = "per-setup"
 
-[[output.setup]]
-name = "top"
+[machine.spec]
+post = "masso"
+
+[[machine.program]]
+setup = "top"
 wcs = 54
+folder = "nc"
 file = "top"
 operations = ["rough", "finish"]
 posted = "9f2c…"
 ```
 
-- `name`, unique among the job's NC programs.
-- `machine`, required: one of the job's `[machines.*]`, by name, what its
-  setups are cut on and the post its programs are written with
+- `name`, unique among the job's machines. It decides nothing written.
+- `[machine.spec]`, what the machine is, as the machine library holds it: its
+  `post`, and its spindle, nose, motion and tool table
   ([Shank, holder and machine](#shank-holder-and-machine), [Posts](#posts)).
   A machine that says nothing but its `post` is, to a run, its checks and its
   programs, no machine at all; one that says nothing else but its
   `tool_table`, `tool_numbers` or `given_numbers` is no machine to a run and
   its checks, but for CC264, and its programs differ only in the numbers they
   post.
-- `folder`: where `camcraft job --post` writes its files, relative to the job
-  file or absolute; the job file's folder where left out.
 - `files` (`"per-operation"`): `"per-operation"`, a file for each operation
   that was made, `"per-setup"`, one for the whole setup, or `"per-tool"`, one
   for each run of operations with one tool
   ([One program per setup, per operation or per tool](#one-program-per-setup-per-operation-or-per-tool)).
-- `auto` (off): whether the app posts it as soon as every setup it writes has
-  been generated for its machine and passed its checks, and the job has
-  changed since it was written, or it never was. Never where a check failed.
-- `[[output.setup]]`, each setup it writes, in order:
-  - `name`, a setup of the job, listed once;
+- `auto` (off): whether the app posts each of its programs as soon as the
+  program's setup has been generated for the machine and passed its checks, and
+  the job has changed since it was written, or it never was. Never where a check failed.
+- `[[machine.program]]`, each of its programs, in order:
+  - `setup`, the setup it cuts, one of the job's, listed once;
   - `wcs` (54), the work offset it is cut at on this machine, 54 to 59;
+  - `folder`: where its files are written, relative to the job file or
+    absolute; the job file's folder where left out;
   - `file`, what its files are named after (letters, digits, `-` and `_`);
     the setup's name where left out, each character but a letter, a digit or
     `-` made `-`, so a program named after a setup is named as it always was.
-    Two setups' files may not be named alike in one folder;
+    Two programs' files may not be named alike in one folder;
   - `operations`, the operations it writes, by name, in the setup's order
     whatever the order here; every operation where left out, those added later
     too;
   - `posted`, written by `camcraft job --post` and the app's Post: the
     fingerprint of what decided its files when they were written;
-  - `[[output.setup.posted_operation]]`, written with `posted`: for each
+  - `[[machine.program.posted_operation]]`, written with `posted`: for each
     operation its files held then, in the setup's order, its `name` and its
     own `fingerprint`, of the operation alone and the tool it names (but for
     which library tool that is). Where the setup's fingerprint differs later,
@@ -4158,18 +4166,18 @@ posted = "9f2c…"
     too. A job posted before they were recorded has none, and says only that
     the setup changed. Added in 0.20.0, in format 3: 0.19.1 and the builds
     before it do not read a job that holds them.
-  - `[[output.setup.posted_file]]`, written with `posted`: each file written
-    then, its `name` in the NC program's folder and its `content`, the
+  - `[[machine.program.posted_file]]`, written with `posted`: each file written
+    then, its `name` in the program's folder and its `content`, the
     SHA-256 of the bytes written ([Whose a file is](#whose-a-file-is)).
     `posted_file = []` says a posting wrote no file. A job posted by 0.24.0
     or earlier has none. Added after 0.24.0, in format 5: 0.24.0 and the
     builds before it do not read a job that holds them.
 
-**What decides a setup's files** is fingerprinted, a SHA-256 over it written
+**What decides a program's files** is fingerprinted, a SHA-256 over it written
 out canonically: its machine's post (a built-in by its name and, above 1, its
 [revision](#posts); a profile file by its content), its
-machine (by name and as it is, but for its post, its tool table and its numbers; one
-that says nothing else but its post as no machine, whatever its name) and `files`; its entry for the setup, `wcs`,
+machine (as it is, but for its name, its post, its tool table and its numbers; one
+that says nothing else but its post as no machine) and `files`; its own `wcs`,
 `file` and `operations`; the job's tolerance; the setup with its operations up to the last
 one written (each one before it cuts the stock it cuts), the tools they
 name, each its programs write under its number on the machine
@@ -4179,21 +4187,20 @@ model it is made from or a fixture of it is, by its file's content as it was
 loaded, not its path or date, a box by its size; and each setup it starts
 from, with its operations, their tools, its layouts and models, and the
 machine its run is for. Not the camcraft that
-posted it. An NC program is current when every setup it writes has the
-fingerprint `posted` says and each file it recorded writing is still as
-written; out of date when any setup has another fingerprint; and not output
-when none says one. It needs no run: it is known once the job is read, its
+posted it. A program is current when it has the fingerprint `posted` says and
+each file it recorded writing is still as written; out of date when it has
+another; and not posted when it says none. It needs no run: it is known once the job is read, its
 models loaded and its files looked at, and while a model is not loaded, or
 failed to load, it is not known (`camcraft_session::posting::fingerprint`).
 
 ### Whose a file is
 
-A job records each file it writes: its name in the NC program's folder and
+A job records each file it writes: its name in the program's folder and
 the SHA-256 of the bytes written (`posted_file`,
 [decision 0112](decisions/0112-a-job-knows-the-files-it-wrote.md),
 `camcraft_session::posting::on_disk`). From that record:
 
-- **An NC program is up to date only where its files are the ones it
+- **A program is up to date only where its files are the ones it
   wrote.** Where the job is as it was posted and a recorded file is missing
   or holds something else, the app shows *Not on disk* or *Changed on disk*
   and names the file, and `camcraft job` warns of it and reports it
@@ -4206,13 +4213,14 @@ the SHA-256 of the bytes written (`posted_file`,
   other file where a program goes is in the way. The app asks, naming the
   file and what it is; `camcraft job --post` refuses, and `--replace`
   writes over it. *Post automatically* never replaces such a file and never
-  asks: that NC program stops, says why in the log and on its panel, and is
+  asks: that program stops, says why in the log and on its panel, and is
   not tried again by itself until it is posted by hand or its folder or file
-  names change.
+  name changes.
 - **Two jobs in one folder** whose setups share a name, as every new job's
   `Setup 1` does, both want `Setup-1.nc`. The second to post is told the
   file is the first job's, most likely, and replaces it only on your word.
-  Give each job a folder of its own, or name the files apart (`file`).
+  The app names a new setup's files after the job too (`file`), so this is
+  for older jobs: give each a folder of its own, or name the files apart.
 - **A job saved as another file has posted nothing.** The file it was
   copied from keeps its record.
 - **A job posted by 0.24.0 or earlier** has `posted` and no files recorded.
@@ -4225,8 +4233,7 @@ operation keeps its shank and holder off the part (its holder mode is not
 `off`) and where adaptive clearing feeds from the cut, and always the holder
 and nose check, the times, the chips and what is checked against its spindle
 (CC118, CC119, CC250, CC251). So a setup is generated once for each
-machine among the NC programs that write it, and once for no machine where
-none does; two NC programs on one machine share one run, and an NC program is
+machine that cuts it, and once for no machine where none does, and a program is
 posted only from a run for its own machine. Two machines that each say nothing
 but their post cut alike, but are two runs.
 
@@ -4238,18 +4245,18 @@ A tool is a cutter and has no number of its own. The number is the machine's:
 a machine say it:
 
 ```toml
-[machines."My router"]
+[machine.spec]
 post = "masso"
 
-[machines."My router".tool_table.3]
+[machine.spec.tool_table.3]
 id = "3f9a1c0e7b2d4a58"
 name = "1/4 upcut"
 shape = { kind = "flat", diameter = 6.35 }
 
-[machines."My router".tool_numbers]
+[machine.spec.tool_numbers]
 flat-6 = 5
 
-[machines."My router".given_numbers]
+[machine.spec.given_numbers]
 drill-6 = 6
 ```
 
@@ -4262,7 +4269,7 @@ drill-6 = 6
   a cutter that a library keeps for different materials all have its number, and
   a job posts the same with no library.
 - `tool_numbers`, **typed for this job**: the job's tool, by name, then its
-  number, on its NC program or by replacing a tool. The machine library has none,
+  number, on the machine's panel or by replacing a tool. The machine library has none,
   and following it keeps them.
 - `given_numbers`, **given by the app** to the tools that have neither, and kept
   so that they do not change. They are apart from the typed ones so that loading a
@@ -4282,11 +4289,11 @@ With no table and nothing typed, tools are therefore numbered from 1 in the orde
 they are used. `camcraft job` works out the last kind itself and writes nothing
 for it.
 
-Every NC program on the machine posts the tool under that number: its tool change
+Every program on the machine posts the tool under that number: its tool change
 and length offset (`T5 M6`, `H5`), the list of tools at its top, and a file named
 for the tool (`top-01-T5`). Nothing is generated again for a number: only what is
-posted differs. A setup's fingerprint takes the number of each tool its programs
-write, so an NC program goes out of date when one of those changes, or the cutter
+posted differs. A program's fingerprint takes the number of each tool it cuts
+with, so it goes out of date when one of those changes, or the cutter
 does, and not when something else in the table does.
 
 **A program lists its tools at its top**, each once, in the order of their
@@ -4309,7 +4316,7 @@ A job is refused where:
 - a machine's `tool_numbers` names a tool the job does not have;
 - a machine gives a tool the number 0, or has one under 0 in its table (T0 is no
   tool);
-- two cutters that its NC programs write on one machine have one number there, as
+- two cutters that programs on one machine cut with have one number there, as
   a typed number can make them: the machine would load one and cut with the
   other's program. Give one of them another number.
 
@@ -4323,7 +4330,7 @@ A machine's `post` names a builtin profile (`masso`, `masso-inch`, `grbl`,
 or a TOML profile file: in a job, found from the job's folder; in the machine
 library, from the library file's folder, where it is best kept, or by where it
 is on the computer. A machine taken from the library into a job names its
-profile file by where it is on the computer. An NC program posts with its
+profile file by where it is on the computer. A program is posted with its
 machine's. A profile is a dialect:
 header and footer (where `{name}` is the program's name and `{build}` the
 camcraft that posted it), word
@@ -4474,8 +4481,8 @@ cycle start
 ([decision 0111](decisions/0111-one-file-a-tool-where-a-tool-cannot-be-zeroed.md)).
 One file for a setup of two tools is refused before anything is written,
 saying to write one file for each tool (`files = "per-tool"`) or each
-operation, and an NC program made in the app on a machine posting `grbl`
-writes one file for each tool.
+operation, and a machine posting `grbl` put in a job in the app
+gets one file for each tool.
 
 **Home a GRBL or CutControl machine before running a program.** Their safe
 retract, at the start, between operations and at the end, is `G53 G0 Z0`:
@@ -4497,9 +4504,8 @@ what is not confirmed. What they do:
   starting: 6mm flat)`, and writes no `T`, `M6` or `M0`. A program holding
   more than one tool cannot be written: one file for a setup of two tools is
   refused before anything is written, saying to write one file for each tool
-  (`files = "per-tool"`) or each operation, and an NC program made in the
-  app on the MR-1 or another machine posting `cutcontrol` writes one file
-  for each tool. Read back, the first operation's
+  (`files = "per-tool"`) or each operation, and a machine posting
+  `cutcontrol` put in a job in the app gets one file for each tool. Read back, the first operation's
   tool is the one fitted, and a `T` or `M6` in the program is refused;
 - the machine must be homed before a program is run (above: its safe
   retract is `G53 G0 Z0`);
@@ -4528,26 +4534,23 @@ CutControl).
 
 ### One program per setup, per operation or per tool
 
-An NC program's `files` says how each setup's programs are written, each
-named after the setup's `file`, by default its name:
+A machine's `files` says how its programs are made into files, each
+named after the program's `file`, by default its name:
 
-- `"per-operation"`, what an NC program that does not say gets: one program per
+- `"per-operation"`, what a machine that does not say gets: one program per
   operation that was made, named `<file>-NN-<operation>`, numbered by its place
   in the setup, each as above.
 - `"per-setup"`: one program for the whole setup, named `<file>`, holding
   every operation that was made, in order, with the tool changes inside it.
-  A job made new in the app says this, and so does every NC program made in
-  the app on a machine whose post changes tools by `T<n> M6`. Only such a
+  A machine put in a job in the app says this where its post changes tools by `T<n> M6`. Only such a
   post can write a change of tool inside a program: for GRBL and CutControl,
   whose operator fits and zeroes each tool, one program of a setup of more
   than one tool is refused before anything is written.
 - `"per-tool"`: one program for each run of operations, one after another
   in the setup, that cut with one tool, named `<file>-NN-T<tool>`, numbered
   from `01` in the order they are cut: for a machine with no tool changer
-  whose operator changes and zeroes each tool between programs. An NC
-  program made in the app on a machine posting `grbl` or `cutcontrol` says
-  this, and follows the machine it is put on while it still says what the
-  last machine gave it. The
+  whose operator changes and zeroes each tool between programs. A machine
+  posting `grbl` or `cutcontrol` put in a job in the app says this. The
   operations are never put in another order to gather a tool's: five
   operations with tools 1, 1, 2, 3, 1 are four files, `top-01-T1` (the first
   two), `top-02-T2`, `top-03-T3` and `top-04-T1`. Each is whole by itself:
@@ -4572,9 +4575,9 @@ the log, and in the command line's `--json` report (`removed`).
 
 A setup posted by 0.24.0 or earlier has no files recorded. Its next posting
 removes as every posting did then: each file in the folder that is not one
-of this posting's; is named as the NC program names that setup's files,
+of this posting's; is named as the program names its files,
 `<file>.<ext>` or `<file>-NN-<anything>.<ext>` with its own `file` and its
-post's extension, and as no other setup's entry of the job in that folder
+post's extension, and as no other program of the job in that folder
 names its own; and begins as a program camcraft wrote, its first lines
 naming it and camcraft in the post's comment style. A file named so that
 does not begin so is left and said so. That posting records its files, and
@@ -4582,12 +4585,12 @@ the record decides from then on. Written with `--out`, nothing is removed:
 a file that rule would have removed is named in a warning instead.
 
 ```toml
-[[output]]
-name = "masso"
+[[machine]]
+name = "Shop router"
 files = "per-setup"
 
-[[output.setup]]
-name = "top"
+[[machine.program]]
+setup = "top"
 ```
 
 The one program is each operation's own program in order, the header, units,

@@ -93,7 +93,7 @@ impl<'a> Over<'a> {
     /// The machine itself, whose tool table numbers the library's tools.
     fn machine(&self) -> Option<&'a Machine> {
         match &self.numbers {
-            Numbers::Job(name) => self.job?.machine(name.as_deref()),
+            Numbers::Job(name) => self.job?.spec(name.as_deref()?),
             Numbers::Machine(m) => *m,
         }
     }

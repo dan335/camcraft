@@ -1,5 +1,5 @@
 use super::*;
-use camcraft_job::{OutputSetup, PostedFile};
+use camcraft_job::{PostedFile, Program};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("camcraft-on-disk-{}-{name}", std::process::id()));
@@ -66,14 +66,14 @@ fn a_file_unchanged_by_size_and_date_is_not_read_again() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The files a job records are found in each NC program's own folder, by
+/// The files a job records are found in each setup's own folder, by
 /// the names recorded; a setup with none recorded has none.
 #[test]
-fn recorded_files_are_in_the_nc_programs_folder() {
+fn recorded_files_are_in_their_setups_folder() {
     let mut job = Job::default();
-    let mut masso = NcProgram::new("masso", "router");
-    masso.folder = Some("nc".into());
-    let mut top = OutputSetup::new("top");
+    let mut masso = camcraft_job::JobMachine::new("masso", Default::default());
+    let mut top = Program::new("top");
+    top.folder = Some("nc".into());
     top.posted = Some("f".into());
     top.posted_files = Some(vec![
         PostedFile {
@@ -85,10 +85,10 @@ fn recorded_files_are_in_the_nc_programs_folder() {
             content: "b".into(),
         },
     ]);
-    let mut before = OutputSetup::new("bottom");
+    let mut before = Program::new("bottom");
     before.posted = Some("g".into());
-    masso.setups = vec![top, before];
-    job.outputs.push(masso);
+    masso.programs = vec![top, before];
+    job.machines.push(masso);
     let found = recorded_files(&job, Path::new("jobs"));
     let paths: Vec<PathBuf> = found.iter().map(|r| r.path.clone()).collect();
     assert_eq!(
@@ -101,7 +101,7 @@ fn recorded_files_are_in_the_nc_programs_folder() {
     assert!(
         found
             .iter()
-            .all(|r| r.output == "masso" && r.setup == "top")
+            .all(|r| r.machine == "masso" && r.setup == "top")
     );
 }
 
@@ -115,7 +115,7 @@ fn current_is_said_only_where_the_files_are_as_written() {
         Standing::Current.on_disk(gone.clone()),
         Standing::NotAsPosted(gone.clone())
     );
-    let stale = Standing::OutOfDate(vec!["top".into()]);
+    let stale = Standing::OutOfDate;
     assert_eq!(stale.clone().on_disk(gone.clone()), stale);
-    assert_eq!(Standing::NotOutput.on_disk(gone), Standing::NotOutput);
+    assert_eq!(Standing::NotPosted.on_disk(gone), Standing::NotPosted);
 }

@@ -1,7 +1,7 @@
 //! A job's tools and machines following their libraries ([decision 0077]).
 //!
 //! Each tool and machine of the job that is of a library item, by its id, is
-//! made equal to that item whenever the job or the library changes, as each
+//! made equal to that item, a machine's name too, whenever the job or the library changes, as each
 //! frame asks ([`Document::follow_libraries`]). That is no edit to undo: it
 //! is made in the jobs kept to undo and redo to as well, so no undo brings an
 //! old copy back, and it leaves the job wanting saving. A job made before
@@ -40,13 +40,17 @@ impl Document {
                 job.keep_tool_numbers();
             }
             for f in &followed {
+                // What the job keeps of a machine renamed goes with it.
+                if let Some(was) = &f.was {
+                    self.machine_renamed(was, &f.name);
+                }
                 self.note(Level::Info, f.line());
             }
         }
         let linked = |job: &Job| {
             (
                 job.tools.values().any(|t| t.id.is_some()),
-                job.machines.values().any(|m| m.id.is_some()),
+                job.specs().any(|m| m.id.is_some()),
             )
         };
         let (tools, machines) = linked(&self.job);
@@ -82,7 +86,7 @@ impl Document {
         fn slot<'a>(job: &'a mut Job, what: &str, name: &str) -> Option<&'a mut Option<String>> {
             match what {
                 "tool" => job.tools.get_mut(name).map(|t| &mut t.id),
-                _ => job.machines.get_mut(name).map(|m| &mut m.id),
+                _ => job.spec_mut(name).map(|m| &mut m.id),
             }
         }
         let was = slot(&mut self.job, what, name).and_then(|s| s.clone());

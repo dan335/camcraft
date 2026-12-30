@@ -359,34 +359,31 @@ fn tree_look() {
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Outputs);
+        doc.select(Selection::Programs);
     }
     h.run_steps(3);
     shoot(&mut h, "tree_look_no_machine_panel");
 
     // Two machines, each with setups under it.
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        for name in ["shop router", "small mill"] {
-            doc.job
-                .machines
-                .insert(name.into(), camcraft_job::Machine::posting("masso"));
-        }
         doc.add_setup();
-        doc.add_output("shop router");
-        doc.add_output("small mill");
-        doc.write_setup("small mill", "Setup 1", true);
-        if let Some(s) = doc.output_mut("small mill").unwrap().setup_mut("Setup 1") {
+        for (name, post) in [("shop router", "masso"), ("small mill", "grbl")] {
+            doc.add_machine(name, &camcraft_job::Machine::posting(post));
+        }
+        doc.cut_setup("small mill", "Setup 1", true);
+        if let Some(s) = doc
+            .machine_mut("small mill")
+            .unwrap()
+            .program_mut("Setup 1")
+        {
             s.wcs = 56;
         }
-        doc.select(Selection::OutputSetup(
-            "small mill".into(),
-            "Setup 1".into(),
-        ));
+        doc.select(Selection::Program("small mill".into(), "Setup 1".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "tree_look_machines");
     if let Some(doc) = h.state_mut().doc_for_snapshot() {
-        doc.select(Selection::Output("shop router".into()));
+        doc.select(Selection::Machine("shop router".into()));
     }
     h.run_steps(4);
     shoot(&mut h, "tree_look_machine_panel");

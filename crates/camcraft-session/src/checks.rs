@@ -277,7 +277,7 @@ pub fn check(
     let resolution = sense::resolution_of(job, setup, machine);
     // The machine as it is, whether or not it says how it moves: CC118,
     // CC119 and CC250, where it says what its spindle does.
-    let spindle = machine.and_then(|name| Some((name, job.machines.get(name)?)));
+    let spindle = machine.and_then(|name| Some((name, job.spec(name)?)));
     // The metal the setup's stock is, where it is one: CC254.
     let metal = job.setups.get(setup).and_then(|s| job.metal_of(s));
     // The machine where it says how it moves: its name.

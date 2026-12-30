@@ -28,7 +28,7 @@ topics! {
     SPEED: "Speed",
         "How much machining time plays in each second. The [ and ] keys change it.";
     RUN_ON: "As run on",
-        "Which machine's run of the setup is shown, when its NC programs write it for more than one machine. Each machine may cut it differently.";
+        "Which machine's run of the setup is shown, when it is cut on more than one machine. Each machine may cut it differently.";
     CAPTION: "What the view shows",
         "The name of what the view shows. Selecting the job or a group leaves the view as it is. Click the name to select it again.";
     SIMULATE: "Simulate",
@@ -60,7 +60,7 @@ topics! {
     READ_MOVE: "Move",
         "The kind of move under the playhead, in the colour its kind is drawn in.";
     READ_SPEED: "Speed",
-        "The fastest the machine reaches on this move, against the set feed, when the NC program's machine has its motion set. Otherwise, the set feed.";
+        "The fastest the machine reaches on this move, against the set feed, when the machine has its motion set. Otherwise, the set feed.";
     READ_CHIP: "Chip",
         "The thickest chip a tooth takes on this move, against the range its bit wants. The gauge shows where most of its cutting time falls.";
     READ_CUT: "Depth and width",
@@ -82,13 +82,13 @@ topics! {
     READ_FOUND: "Found",
         "What the checks found at this move, if anything. It matches the marks on the path and the flags.";
     READ_TIME: "Time",
-        "Where the playhead is in the program, out of the whole run time. The time uses the NC program's machine motion when it is set, or else the set feeds.";
+        "Where the playhead is in the program, out of the whole run time. The time uses the machine's motion when it is set, or else the set feeds.";
     ANALYZE: "Analyze",
         "What the tool does in the operations read: numbers, graphs under the timeline, the cutting time by chip thickness, and what the checks found.";
     AN_OPERATIONS: "Operations",
         "Which operations are read, end to end in machine order. An operation selected in the tree is read alone. Anything else selected reads the whole setup.";
     AN_TIME: "Time",
-        "How long the operations read take. It uses the NC program's machine motion when it is set, and shows the time at the set feeds too.";
+        "How long the operations read take. It uses the machine's motion when it is set, and shows the time at the set feeds too.";
     AN_FED: "Fed",
         "How far the tool moves at a feed, cutting and in air. Rapid moves are left out.";
     AN_MATERIAL: "Cutting",

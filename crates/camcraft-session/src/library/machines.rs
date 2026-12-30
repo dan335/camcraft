@@ -1,11 +1,10 @@
 //! The per-user machine library: the person's own machines, as the tool
 //! library holds their tools.
 //!
-//! A machine is the same [`Machine`] a job keeps, so choosing one for an NC
+//! A machine is the same [`Machine`] a job keeps, so choosing one for a
 //! program puts it into the job literally, and the job's copy follows it in
 //! the app from then on, as a tool's does ([decision 0077]): each machine has
-//! an `id`, given when it is made in the app or when a job first uses it, and
-//! the built-in ones a fixed one. Two machines with one id in a file edited
+//! an `id`, given when it is made in the app or when a job first uses it. Two machines with one id in a file edited
 //! by hand: the later ones are read as having none ([`clear_repeated_ids`]).
 //!
 //! The file is `[machines.<name>]`, a table for each machine, the same table a
@@ -24,9 +23,9 @@
 //! the machine finds it wherever the job is, and saved, one in the library's
 //! folder is written from there again, so the two move together.
 //!
-//! Beside the person's own the app shows the built-in machines
-//! ([`crate::builtin_machines`]) as the System machines, which cannot be
-//! changed, are copied out of to be changed, and are never saved here.
+//! Every machine is the person's own: camcraft has none built in, only what a
+//! machine's settings can start from ([`crate::holding_presets`],
+//! [`crate::spindle_presets`], [`crate::motion_kinds`]).
 //!
 //! [decision 0077]: ../../../../docs/decisions/0077-jobs-follow-their-libraries.md
 //! [decision 0081]: ../../../../docs/decisions/0081-the-post-is-the-machines.md
@@ -332,18 +331,15 @@ mod tests {
         );
     }
 
-    /// A library machine drops into a job's machines unchanged: one schema.
+    /// A library machine put into a job is saved with it and read back
+    /// unchanged: one schema.
     #[test]
     fn a_library_machine_is_a_job_machine() {
-        let path = temp("schema");
-        let mut lib = MachineLibrary::default();
-        lib.machines.insert("my router".into(), router());
-        lib.save(&path).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        let job: Job =
-            toml::from_str(&format!("version = {}\n{text}", camcraft_job::JOB_VERSION)).unwrap();
-        job.check_common().unwrap();
-        assert_eq!(job.machines["my router"], lib.machines["my router"]);
+        let mut job = Job::default();
+        job.put_machine("my router", router());
+        let text = crate::files::job_file::job_text(&job).unwrap();
+        let job = crate::parse_job(&text, "job").unwrap();
+        assert_eq!(job.spec("my router"), Some(&router()));
     }
 
     /// Two machines with one id, as a file edited by hand may have: the later

@@ -73,7 +73,7 @@ impl Page {
                  its values are copied into the operation.",
             ),
             Self::Post => Some(
-                "These settings go into the NC program for this tool: which way the \
+                "These settings go into the G-code for this tool: which way the \
                  spindle turns, and the coolant to turn on.",
             ),
         }

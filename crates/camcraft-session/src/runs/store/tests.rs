@@ -135,7 +135,7 @@ fn a_run_is_kept_linked_again_or_made_as_it_stands() {
 fn a_run_for_another_machine_is_kept_where_the_machine_changes_nothing() {
     let mut job = two_finishes();
     for name in ["a", "b"] {
-        job.machines.insert(name.into(), Machine::default());
+        job.put_machine(name, Machine::default());
     }
     let model = load_job_model(Path::new("."), &job.models[0], job.tolerance).unwrap();
     let models: Models<'_> = [("hinge", &model)].into_iter().collect();
@@ -596,7 +596,7 @@ pub(super) fn edits_hold_of(file: &str, job: &Job, models: &Models<'_>) {
     // Each machine's spindle nose made wide.
     let (changed, kept) = edited("a wide nose", &|job| {
         // Each its own: of two alike, the second is handed what the first made.
-        for (machine, wide) in job.machines.values_mut().zip([40.0, 42.0, 44.0]) {
+        for (machine, wide) in job.specs_mut().zip([40.0, 42.0, 44.0]) {
             machine.nose = vec![HolderSegment::cylinder(wide, 30.0)];
         }
     });
@@ -622,13 +622,13 @@ pub(super) fn edits_hold_of(file: &str, job: &Job, models: &Models<'_>) {
 
     // Each machine's spindle more powerful; each machine's post another.
     let (changed, kept) = edited("a spindle", &|job| {
-        for machine in job.machines.values_mut() {
+        for machine in job.specs_mut() {
             machine.power = Some(machine.power.unwrap_or(2.2) * 1.5);
         }
     });
     read_alone_as_run(&changed, models, (&before, &kept), "a spindle");
     let (changed, kept) = edited("a post", &|job| {
-        for machine in job.machines.values_mut() {
+        for machine in job.specs_mut() {
             let other = Profile::builtin_names()
                 .find(|&n| n != machine.post)
                 .unwrap();
@@ -1127,10 +1127,10 @@ fn a_link_setting_makes_the_paths_again_only_where_they_read_it() {
             .retain(|op| ops.contains(&op.name.as_str()));
         assert_eq!(setup.operations.len(), ops.len(), "{name}");
         job.setups = vec![setup];
-        for output in &mut job.outputs {
-            output.setups.retain(|s| s.name == name);
+        for output in &mut job.machines {
+            output.programs.retain(|s| s.setup == name);
         }
-        job.outputs.retain(|o| !o.setups.is_empty());
+        job.machines.retain(|o| !o.programs.is_empty());
         job.validate().unwrap();
         job
     };
@@ -1229,10 +1229,10 @@ fn what_is_left_cleared_alone_is_not_kept_for_the_whole_run() {
     first.passes.stock_to_leave.radial = 2.0;
     setup.operations = vec![first, clear];
     job.setups = vec![setup];
-    for output in &mut job.outputs {
-        output.setups.retain(|s| s.name == "pocket");
+    for output in &mut job.machines {
+        output.programs.retain(|s| s.setup == "pocket");
     }
-    job.outputs.retain(|o| !o.setups.is_empty());
+    job.machines.retain(|o| !o.programs.is_empty());
     job.validate().unwrap();
     let loaded = load_models(&job, &crate::files::fs::job_dir(&path), &[0]).unwrap();
     let models = models_of(&loaded);

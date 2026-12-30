@@ -39,7 +39,7 @@ use cases::{FED_ON, LATER, STRATEGIES, case, offered};
 
 /// The machine a case is run for: the one it is fed on, or none.
 fn machine(job: &Job) -> Option<&str> {
-    job.machines.contains_key(FED_ON).then_some(FED_ON)
+    job.machine(FED_ON).is_some().then_some(FED_ON)
 }
 
 /// Setup 0 of `job` run for its machine with `models`, as `plans` say, what

@@ -25,7 +25,7 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Option<(&'a Group, &'a Finding)> {
 /// cut round by a 6 mm end mill to `bottom` from the block's bottom.
 fn plate(bottom: f64, tabs: &str, (before, keys): (&str, &str)) -> String {
     format!(
-        r#"version = 7
+        r#"version = 8
 tolerance = 0.05
 
 [tools.flat-6]

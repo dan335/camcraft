@@ -187,7 +187,9 @@ fn as_measured(spec: &mut camcraft_job::Job) {
     if let Some(motion) = motion {
         let name = spec.first_machine(0).unwrap_or("proof").to_string();
         crate::test_support::cut_on(spec, &name);
-        let machine = spec.machines.entry(name).or_default();
+        let Some(machine) = spec.spec_mut(&name) else {
+            return;
+        };
         machine.motion = Some(motion);
         machine.fastest_feed = fastest.or(machine.fastest_feed);
     }

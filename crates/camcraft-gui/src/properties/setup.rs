@@ -1,7 +1,7 @@
 //! A setup's panel: which of its layouts' parts it machines (Models), what
 //! is on the table with them (Fixtures: in [`fixtures`]), and where it stands
 //! each layout, which way up, and where zero is (Position). Its stocks are its
-//! layouts' ([decision 0091]). What the machine is told is its NC programs'
+//! layouts' ([decision 0091]). What a machine is told of it is its program's
 //! ([decision 0075]): a line says which write it, each a way to it.
 //!
 //! [decision 0075]: ../../../../docs/decisions/0075-nc-programs.md
@@ -673,12 +673,16 @@ fn places(
     }
 }
 
-/// Which NC programs write setup `name`, each a link that selects it, and,
+/// Which machines cut setup `name`, each a link that selects it, and,
 /// where it is generated for more than one machine, which it is shown as
-/// generated for; or that none writes it, with a way to the NC programs
+/// generated for; or that none does, with a way to the NC programs
 /// group.
 fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
-    let writers: Vec<String> = doc.job.outputs_of(name).map(|o| o.name.clone()).collect();
+    let writers: Vec<String> = doc
+        .job
+        .machines_cutting(name)
+        .map(|o| o.name.clone())
+        .collect();
     let mut go = None;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -687,18 +691,18 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
                 "No machine cuts this setup yet. Add it to one under ",
             ));
             if ui.link("NC programs").clicked() {
-                go = Some(Selection::Outputs);
+                go = Some(Selection::Programs);
             }
             ui.label(widgets::hint_text("."));
             return;
         }
-        ui.label(widgets::hint_text("Written by "));
+        ui.label(widgets::hint_text("Cut on "));
         for (i, w) in writers.iter().enumerate() {
             if i > 0 {
                 ui.label(widgets::hint_text(", "));
             }
-            if ui.link(w).on_hover_text("its NC program").clicked() {
-                go = Some(Selection::Output(w.clone()));
+            if ui.link(w).on_hover_text("shows this machine").clicked() {
+                go = Some(Selection::Machine(w.clone()));
             }
         }
     });
@@ -711,7 +715,7 @@ fn written_by(ui: &mut egui::Ui, doc: &mut Document, name: &str) {
         hint(
             ui,
             &format!(
-                "Shown as run on {shown}. Its NC programs write it for more than one machine. \
+                "Shown as run on {shown}. It is cut on more than one machine. \
                  Choose which under the view, beside \"as run on\"."
             ),
         );

@@ -989,8 +989,8 @@ pub fn offered<'a>(
 }
 
 /// The material and the machine a new operation in setup `index` of `job`
-/// is made for: its first stock's material, and the machine of the first NC
-/// program that writes the setup.
+/// is made for: its first stock's material, and the machine of the first
+/// machine that cuts the setup.
 pub fn made_in(job: &Job, index: usize) -> (Option<Material>, ForMachine<'_>) {
     let Some(setup) = job.setups.get(index) else {
         return (None, None);
@@ -998,8 +998,8 @@ pub fn made_in(job: &Job, index: usize) -> (Option<Material>, ForMachine<'_>) {
     let material = job.first_stock(setup).and_then(|s| s.material);
     let machine = job
         .first_machine(index)
-        .and_then(|name| job.machines.get_key_value(name))
-        .map(|(n, m)| (n.as_str(), m));
+        .and_then(|name| job.machine(name))
+        .map(|m| (m.name.as_str(), &m.spec));
     (material, machine)
 }
 

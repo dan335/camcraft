@@ -61,7 +61,7 @@ pub(super) enum OnPins {
     Bores { located: String },
     /// Its block is set on the pins in the holes setup `from` bores, and
     /// keeps that setup's X and Y zero. `offsets` are the work offsets this
-    /// setup and that one are cut at, where an NC program writes both.
+    /// setup and that one are cut at, where a machine cuts both.
     On {
         from: String,
         offsets: Option<(u8, u8)>,

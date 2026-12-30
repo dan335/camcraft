@@ -1,15 +1,15 @@
-//! Has a setup been output by an NC program, and is it still what the job
+//! Has a program been posted, and is it still what the job
 //! makes?
 //!
-//! A setup's fingerprint in an NC program is a SHA-256 over everything that
-//! decides the files the NC program writes of it, written out canonically:
+//! A setup's fingerprint in a program is a SHA-256 over everything that
+//! decides the files the program writes of it, written out canonically:
 //!
-//! - of the NC program: its machine's post (a built-in by name and by its
+//! - of the program: its machine's post (a built-in by name and by its
 //!   revision where that is above 1, a profile file by its content, not its
-//!   path), its machine (by name, and the
-//!   machine itself but for its post, which is taken as the post; a machine
-//!   that says nothing but its post as no machine, as an NC program that
-//!   named none was before every NC program named one, decision 0081), and
+//!   path), its machine (but for its
+//!   name, which decides nothing written, and its post, which is taken as the post; a machine
+//!   that says nothing but its post as no machine, as a program that
+//!   named none was before every program named one, decision 0081), and
 //!   whether it writes a file for each setup, for each operation or for each
 //!   tool's run of operations;
 //! - of its entry for the setup: the work offset, the name its files are
@@ -20,10 +20,11 @@
 //!   below, which only the checks read, and its operations up to the last one
 //!   written, since each cuts the material the next one cuts and none after
 //!   it changes it; the tools those operations name, and the number each one
-//!   its programs write has on the NC program's machine
+//!   its programs write has on its machine
 //!   ([`Job::tool_number_on`]): that number alone, so nothing else in the
 //!   machine's tool table puts a program out of date (decision 0132); the
-//!   layouts the setup holds, whole, their parts where they stand and their stocks; and each model it is made from or a fixture of it is
+//!   layouts the setup holds, whole, their parts where they stand and their
+//!   stocks; and each model it is made from or a fixture of it is
 //!   ([`Job::models_for`]), by its file's content, not its path or the file's
 //!   date, a box by its size. Which
 //!   library tool or machine each is (its `id`) decides nothing written and
@@ -53,9 +54,9 @@
 //! by the lines saying where the work zero is (decision 0101), so a setup
 //! posted by a build before those reads as out of date. 0.19.0's drilling
 //! dwell came before revisions, and is not told. When a setup's files
-//! are written, its fingerprint is recorded in the NC program's entry for it
-//! (`posted`); the NC program is current when every setup it writes has the
-//! fingerprint recorded, out of date when any has another, and not output when
+//! are written, its fingerprint is recorded in the program's entry for it
+//! (`posted`); the program is current when every setup it writes has the
+//! fingerprint recorded, out of date when any has another, and not posted when
 //! none is recorded; where a fingerprint cannot be worked out, a model not
 //! loaded, it is not known. It needs no run: it is known as soon as the job
 //! is read and its models loaded.
@@ -74,8 +75,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use camcraft_job::{
-    Files, Job, Layout, Machine, ModelDef, NcProgram, Operation, OutputSetup, PostedOperation,
-    Setup, ToolSpec,
+    Files, Job, Layout, Machine, ModelDef, Operation, PostedOperation, Program, ProgramOf, Setup,
+    ToolSpec,
 };
 use camcraft_post::profile::Profile;
 use serde::Serialize;
@@ -90,7 +91,7 @@ struct Decides<'a> {
     /// What kind of fingerprint this is, so none other is ever taken for one.
     what: &'static str,
     post: Post<'a>,
-    machine: Option<Named<'a, Machine>>,
+    machine: Option<Machine>,
     files: Files,
     wcs: u8,
     file: &'a str,
@@ -123,16 +124,16 @@ struct Decides<'a> {
 /// the machine its run is for ([`crate::start_machine`]).
 #[derive(Serialize)]
 struct Earlier<'a> {
-    machine: Option<Named<'a, Machine>>,
+    machine: Option<Machine>,
     setup: Setup,
     tools: BTreeMap<&'a str, Tool>,
     layouts: Vec<&'a Layout>,
     models: Vec<ModelContent>,
 }
 
-/// A tool as it decides a program: the cutter, and its number on the NC
+/// A tool as it decides a program: the cutter, and its number on the
 /// program's machine where the setup's programs write it. None for a tool of
-/// an earlier setup, or of an operation the NC program does not write: what
+/// an earlier setup, or of an operation the program does not write: what
 /// it cut is the same under any number.
 #[derive(Serialize)]
 struct Tool {
@@ -176,20 +177,17 @@ struct ModelContent {
 /// does, so no fingerprint recorded before reads as current after.
 /// At 2 from layouts (decision 0091): a setup holds layouts, and a model is
 /// a shape alone. At 3 from tool tables (decision 0132): a tool has no number
-/// of its own, and one is written only for a tool the programs write.
-const WHAT: &str = "camcraft NC program setup, 3";
+/// of its own, and one is written only for a tool the programs write. At 4
+/// from machines that hold their programs (decision 0136): a machine's name
+/// decides nothing written, so one renamed in the library puts no program out
+/// of date.
+const WHAT: &str = "camcraft program, 4";
 
-/// The fingerprint of setup `entry` as NC program `output` of `job` writes
-/// it: the SHA-256, in hex, of everything that decides its files (see the
+/// The fingerprint of program `of` of `job`: the SHA-256, in hex, of everything that decides its files (see the
 /// module). Files are found from `job_dir`. An error where a model file or
 /// profile file cannot be read: what it says cannot be known.
-pub fn fingerprint(
-    job: &Job,
-    output: &NcProgram,
-    entry: &OutputSetup,
-    job_dir: &Path,
-) -> Result<String, SessionError> {
-    fingerprint_with(job, output, entry, job_dir, &mut file_content)
+pub fn fingerprint(job: &Job, of: ProgramOf<'_>, job_dir: &Path) -> Result<String, SessionError> {
+    fingerprint_with(job, of, job_dir, &mut file_content)
 }
 
 /// A file's content, as the fingerprint takes it: its SHA-256, in hex, or why
@@ -202,20 +200,23 @@ pub type Contents<'a> = dyn FnMut(&Path) -> Result<String, SessionError> + 'a;
 /// and reads nothing to answer.
 pub fn fingerprint_with(
     job: &Job,
-    output: &NcProgram,
-    entry: &OutputSetup,
+    of: ProgramOf<'_>,
     job_dir: &Path,
     contents: &mut Contents<'_>,
 ) -> Result<String, SessionError> {
+    let ProgramOf {
+        machine: on,
+        program: entry,
+    } = of;
     let Some((index, setup)) = job
         .setups
         .iter()
         .enumerate()
-        .find(|(_, s)| s.name == entry.name)
+        .find(|(_, s)| s.name == entry.setup)
     else {
-        return Err(camcraft_job::JobError::UnknownOutputSetup {
-            output: output.name.clone(),
-            setup: entry.name.clone(),
+        return Err(camcraft_job::JobError::UnknownProgramSetup {
+            machine: on.name.clone(),
+            setup: entry.setup.clone(),
         }
         .into());
     };
@@ -230,7 +231,7 @@ pub fn fingerprint_with(
     let (tools, layouts, models) = what_it_uses(
         job,
         (index, &setup),
-        Some((&output.machine, entry)),
+        Some((&on.name, entry)),
         job_dir,
         contents,
     )?;
@@ -241,9 +242,9 @@ pub fn fingerprint_with(
         .map(|(e, earlier)| {
             let (tools, layouts, models) =
                 what_it_uses(job, (e, earlier), None, job_dir, contents)?;
-            let machine = crate::start_machine(job, e, Some(&output.machine));
+            let machine = crate::start_machine(job, e, Some(&on.name));
             Ok(Earlier {
-                machine: named_machine(job, machine),
+                machine: cut_machine(job, machine),
                 setup: Setup {
                     held_from_below: false,
                     ..earlier.clone()
@@ -274,7 +275,7 @@ pub fn fingerprint_with(
         },
         _ => None,
     };
-    let post = job.post_of(output)?;
+    let post = on.spec.post.as_str();
     let post = match Profile::builtin(post) {
         Some(p) => match p.map_or(1, |p| p.revision) {
             1 => Post::Builtin(post),
@@ -285,13 +286,13 @@ pub fn fingerprint_with(
         },
         None => Post::File(contents(&fs::resolve(job_dir, post))?),
     };
-    let machine = named_machine(job, Some(&output.machine));
+    let machine = cut_machine(job, Some(&on.name));
     let file = entry.file_name();
     let decides = Decides {
         what: WHAT,
         post,
         machine,
-        files: output.files,
+        files: on.files,
         wcs: entry.wcs,
         file: &file,
         operations: entry.operations.as_deref(),
@@ -322,7 +323,7 @@ struct OperationDecides<'a> {
 /// tools without numbers (decision 0132).
 const OPERATION_WHAT: &str = "camcraft NC program operation, 2";
 
-/// The fingerprint of each operation NC program entry `entry` writes of
+/// The fingerprint of each operation program entry `entry` writes of
 /// `job`'s setup, by name, in the setup's order: of the operation alone and
 /// the tool it names, as [`ToolSpec::as_cut`] reads it, the SHA-256, in hex,
 /// of both written out canonically. Recorded with the setup's own when it is
@@ -331,9 +332,9 @@ const OPERATION_WHAT: &str = "camcraft NC program operation, 2";
 /// setup; an error where one cannot be written out.
 pub fn operation_fingerprints(
     job: &Job,
-    entry: &OutputSetup,
+    entry: &Program,
 ) -> Result<Vec<PostedOperation>, SessionError> {
-    let Some(setup) = job.setups.iter().find(|s| s.name == entry.name) else {
+    let Some(setup) = job.setups.iter().find(|s| s.name == entry.setup) else {
         return Ok(Vec::new());
     };
     entry
@@ -363,7 +364,7 @@ pub fn operation_fingerprints(
         .collect()
 }
 
-/// What changed of a setup an NC program wrote, since it was posted, as its
+/// What changed of a setup a program wrote, since it was posted, as its
 /// operations' own fingerprints tell it ([`operations_changed`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Changed {
@@ -382,7 +383,7 @@ pub enum Changed {
         moved: Vec<String>,
     },
     /// None of the operations it writes: something else, as the stock, a
-    /// model, the machine, a tool's number, the NC program's settings, the tolerance or
+    /// model, the machine, a tool's number, the program's settings, the tolerance or
     /// another operation of the setup that it does not write.
     SomethingElse,
     /// Not known: no operation's fingerprint was recorded when it was
@@ -391,8 +392,8 @@ pub enum Changed {
 }
 
 impl Changed {
-    /// Why NC program's setup `setup` is out of date, in words, as
-    /// "operation 'finish' of 'top' has changed since it was output".
+    /// Why program's setup `setup` is out of date, in words, as
+    /// "operation 'finish' of 'top' has changed since it was posted".
     pub fn said(&self, setup: &str) -> String {
         let named = |names: &[String]| {
             names
@@ -438,25 +439,25 @@ impl Changed {
                 .into_iter()
                 .flatten()
                 .collect();
-                format!("{} since it was output", said.join(", and "))
+                format!("{} since it was posted", said.join(", and "))
             }
             Self::SomethingElse => format!(
-                "setup '{setup}' has changed since it was output, but none of the operations it \
+                "setup '{setup}' has changed since it was posted, but none of the operations it \
                  writes: something else, as its stock, a model, the machine, a tool's number, the NC \
                  program's settings or the tolerance"
             ),
-            Self::NotRecorded => format!("setup '{setup}' has changed since it was output"),
+            Self::NotRecorded => format!("setup '{setup}' has changed since it was posted"),
         }
     }
 }
 
-/// What changed of the setup NC program entry `entry` of `job` writes,
+/// What changed of the setup program entry `entry` of `job` writes,
 /// since it was posted, by the fingerprints recorded of its operations then
 /// against theirs now ([`operation_fingerprints`]): which of them changed,
 /// were added, taken out or put in another order, or none of them. For an
 /// entry whose setup's own fingerprint differs from the one recorded: where
 /// it does not, nothing changed, and this says nothing of it.
-pub fn operations_changed(job: &Job, entry: &OutputSetup) -> Changed {
+pub fn operations_changed(job: &Job, entry: &Program) -> Changed {
     let then = &entry.posted_operations;
     if then.is_empty() {
         return Changed::NotRecorded;
@@ -514,32 +515,27 @@ pub fn operations_changed(job: &Job, entry: &OutputSetup) -> Changed {
     }
 }
 
-/// Machine `name` of `job`, with its name, as it decides a program: but for
-/// which library machine it is and its post, which is taken as the NC
-/// program's post. None where there is no machine, the job has none of that
-/// name, or it says nothing but its post: a run, its checks and its programs
-/// are with it what they are with none, as an NC program's were before every
-/// NC program named a machine, and its fingerprint is what it was then.
-fn named_machine<'a>(job: &'a Job, name: Option<&'a str>) -> Option<Named<'a, Machine>> {
-    let name = name?;
-    let it = job.machines.get(name)?;
-    (!it.says_only_its_post()).then(|| Named {
-        name,
-        it: it.as_cut(),
-    })
+/// Machine `name` of `job` as it decides a program: but for its name, which
+/// library machine it is, and its post, which is taken as the post. None where
+/// there is no machine, the job has none of that name, or it says nothing but
+/// its post: a run, its checks and its programs are with it what they are with
+/// none.
+fn cut_machine(job: &Job, name: Option<&str>) -> Option<Machine> {
+    let it = job.spec(name?)?;
+    (!it.says_only_its_post()).then(|| it.as_cut())
 }
 
 /// What setup `setup`, at `index` in `job`, uses as it decides a program:
 /// the tools its operations name, by name, each but for which library tool it
 /// is; its layouts; and its models, each by its file's content from
-/// `contents`. Where `written` gives the NC program's machine and its entry
+/// `contents`. Where `written` gives its machine and its entry
 /// for the setup, each tool the entry's programs write has its number there
 /// ([`Job::tool_number_on`]).
 #[allow(clippy::type_complexity)]
 fn what_it_uses<'a>(
     job: &'a Job,
     (index, setup): (usize, &Setup),
-    written: Option<(&str, &OutputSetup)>,
+    written: Option<(&str, &Program)>,
     job_dir: &Path,
     contents: &mut Contents<'_>,
 ) -> Result<(BTreeMap<&'a str, Tool>, Vec<&'a Layout>, Vec<ModelContent>), SessionError> {
@@ -640,69 +636,52 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// Where NC program `output` stands, by the fingerprints of the setups it
-/// writes against those recorded when it was last written.
+/// Where a program stands, by its fingerprint now against the one recorded
+/// when it was last posted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Standing {
-    /// No setup it writes has been written by it.
-    NotOutput,
-    /// Every setup it writes was written as the job has it now.
+    /// It has not been posted.
+    NotPosted,
+    /// It was posted as the job has it now.
     Current,
-    /// These setups it writes were written otherwise than the job has them
-    /// now, or not written, by name.
-    OutOfDate(Vec<String>),
-    /// None it writes is known to be out of date, but these, by name, cannot
-    /// be fingerprinted now: what a file of theirs says is not known, a model
-    /// not loaded yet or that failed to load, or a file that cannot be read.
-    NotKnown(Vec<String>),
-    /// Every setup it writes was written as the job has it now, but these
-    /// files it recorded writing are not as it wrote them, each with how it
-    /// is: missing, holding something else, or not readable
-    /// ([`crate::posting::on_disk`], decision 0112). What is on disk is not this
-    /// job's program.
+    /// It was posted otherwise than the job has it now.
+    OutOfDate,
+    /// It cannot be fingerprinted now: what a file it is made from says is not
+    /// known, a model not loaded yet or that failed to load, or a file that
+    /// cannot be read.
+    NotKnown,
+    /// It was posted as the job has it now, but these files it recorded
+    /// writing are not as it wrote them, each with how it is: missing, holding
+    /// something else, or not readable ([`crate::posting::on_disk`], decision
+    /// 0112). What is on disk is not this job's program.
     NotAsPosted(Vec<(PathBuf, crate::posting::on_disk::FileNow)>),
 }
 
-/// Where NC program `output` of `job` stands ([`Standing`]), files found from
+/// Where program `of` of `job` stands ([`Standing`]), files found from
 /// `job_dir`: by the job, each model and profile file read, and by the files
 /// it recorded writing, each read ([`crate::posting::on_disk::not_as_written`]).
-pub fn standing(job: &Job, output: &NcProgram, job_dir: &Path) -> Standing {
-    standing_with(job, output, job_dir, &mut file_content)
-        .on_disk(crate::posting::on_disk::not_as_written(output, job_dir))
+pub fn standing(job: &Job, of: ProgramOf<'_>, job_dir: &Path) -> Standing {
+    standing_with(job, of, job_dir, &mut file_content)
+        .on_disk(crate::posting::on_disk::not_as_written(of, job_dir))
 }
 
-/// Where NC program `output` of `job` stands by the job alone, each file's
-/// content taken from `contents` ([`fingerprint_with`]): nothing is read
-/// but through `contents`, and the files it wrote are not looked at
+/// Where program `of` of `job` stands by the job alone, each file's content
+/// taken from `contents` ([`fingerprint_with`]): nothing is read but through
+/// `contents`, and the files it wrote are not looked at
 /// ([`Standing::on_disk`] makes it true of them).
 pub fn standing_with(
     job: &Job,
-    output: &NcProgram,
+    of: ProgramOf<'_>,
     job_dir: &Path,
     contents: &mut Contents<'_>,
 ) -> Standing {
-    if output.setups.iter().all(|s| s.posted.is_none()) {
-        return Standing::NotOutput;
-    }
-    let mut stale = Vec::new();
-    let mut unknown = Vec::new();
-    for s in &output.setups {
-        let Some(posted) = s.posted.as_deref() else {
-            stale.push(s.name.clone());
-            continue;
-        };
-        match fingerprint_with(job, output, s, job_dir, contents) {
-            Ok(now) if now == posted => {}
-            Ok(_) => stale.push(s.name.clone()),
-            Err(_) => unknown.push(s.name.clone()),
-        }
-    }
-    if !stale.is_empty() {
-        Standing::OutOfDate(stale)
-    } else if !unknown.is_empty() {
-        Standing::NotKnown(unknown)
-    } else {
-        Standing::Current
+    let Some(posted) = of.program.posted.as_deref() else {
+        return Standing::NotPosted;
+    };
+    match fingerprint_with(job, of, job_dir, contents) {
+        Ok(now) if now == posted => Standing::Current,
+        Ok(_) => Standing::OutOfDate,
+        Err(_) => Standing::NotKnown,
     }
 }
 

@@ -14,14 +14,13 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use super::*;
 use camcraft_ui::measure::Measure;
 
-/// No tools nor machines of the person's nor System ones.
+/// No tools nor machines of the person's.
 fn no_machines() -> Libraries<'static> {
     static NONE: std::collections::BTreeMap<String, camcraft_job::Machine> =
         std::collections::BTreeMap::new();
     Libraries {
         tools: None,
         machines: Some(&NONE),
-        system_machines: &[],
     }
 }
 

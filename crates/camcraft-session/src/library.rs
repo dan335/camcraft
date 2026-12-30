@@ -339,8 +339,7 @@ pub fn new_id() -> String {
     format!("{:016x}", h.finish())
 }
 
-/// The fixed id of the System library's tool, or the built-in machine,
-/// called `name`: never written to a library file, the same in every build
+/// The fixed id of the System library's tool called `name`: never written to a library file, the same in every build
 /// that has it.
 pub fn system_id(name: &str) -> String {
     format!("system:{name}")

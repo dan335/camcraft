@@ -42,6 +42,9 @@ mod tests_job;
 )]
 mod tests_machines;
 #[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests_posting;
+#[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -63,17 +66,18 @@ mod tests_tree;
 
 use std::path::{Path, PathBuf};
 
-use camcraft_session::{Posting, SessionError};
+use camcraft_session::SessionError;
 use eframe::egui;
 
 use crate::browser::{self, BrowserAction};
 use crate::document::{
-    Document, Level, Load, ModelSlot, NewTool, Selection, Showing, Status, Wanted, next_key,
+    Document, Level, Load, ModelSlot, NewTool, Showing, Status, Wanted, next_key,
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
+use crate::machines::MachineManager;
+use crate::machines::MadeFor;
 use crate::machines::choice::MachineChoice;
-use crate::machines::{MachineManager, Which};
 use crate::picking::Picking;
 use crate::playback;
 use crate::playback::transport;
@@ -147,16 +151,6 @@ fn dialog_about(docs: &[Document], request: &FileRequest) -> Option<PathBuf> {
     }
 }
 
-/// A machine being made in the machine library for a job to use.
-struct Making {
-    /// The job.
-    doc: DocId,
-    /// The NC program to put on it, or, for none, one is added on it.
-    output: Option<String>,
-    /// The machine's id.
-    machine: String,
-}
-
 /// The app's state.
 pub struct App {
     docs: Vec<Document>,
@@ -182,8 +176,6 @@ pub struct App {
     tools: ToolManager,
     /// The machine library, in a window inside the app when open.
     machines: MachineManager,
-    /// A machine being made for a job, while the machine library is open on it.
-    making: Option<Making>,
     picker: Option<ToolPicker>,
     /// Replacing a tool of a job with the one picked, while it is asked about.
     replacing: Option<ReplaceTool>,
@@ -212,16 +204,16 @@ pub struct App {
     /// The job that could not be opened last, and why: one at a time, until
     /// the next attempt to open one ([`opening`]).
     opening: Option<opening::OpenFailed>,
-    /// NC programs' files rendered and waiting on [`Prompt::Post`], for job
-    /// `doc`: the NC programs, by name, and what would be written.
-    post_plan: Option<(DocId, Vec<String>, Posting)>,
+    /// Programs rendered and waiting on [`Prompt::Post`], each asked about in
+    /// turn.
+    post_plans: std::collections::VecDeque<post::Planned>,
     /// A program that resumes a setup of job `doc` partway, posted and
     /// waiting on [`Prompt::Resume`] to be written ([`resume`]).
     resume_plan: Option<(DocId, camcraft_session::ResumedProgram)>,
     /// Job `doc`, to be saved at a path the file dialog never asked about,
     /// waiting on [`Prompt::Replace`]: see [`file_dialog::SaveTo::AskFirst`].
     replace: Option<(DocId, PathBuf)>,
-    /// Whether posting setups that did not pass their checks has been confirmed.
+    /// Whether posting a setup that did not pass its checks has been confirmed.
     post_anyway: bool,
     /// Whether the window was at the front when last asked: coming back to
     /// it, the files each job recorded writing are looked at again.
@@ -271,7 +263,6 @@ impl App {
             tools: ToolManager::at(shared.places().tools.clone()),
             machines: MachineManager::at(shared.places().machines.clone()),
             picker: None,
-            making: None,
             replacing: None,
             settings,
             shared,
@@ -286,7 +277,7 @@ impl App {
             close_after_save: None,
             log: said,
             opening: None,
-            post_plan: None,
+            post_plans: std::collections::VecDeque::new(),
             resume_plan: None,
             replace: None,
             post_anyway: false,
@@ -338,67 +329,32 @@ impl App {
         self.active = self.docs.len() - 1;
     }
 
-    /// Put NC program `output` of job `id` on the machine `choice`, or, for
-    /// none, add an NC program on it, or select the one there is. A new machine is made in the machine
-    /// library first, and used once its window closes
-    /// ([`Self::use_made_machine`]).
-    fn use_machine(&mut self, id: DocId, output: Option<String>, choice: MachineChoice) {
-        // Only the last asked for: another chosen since is what is wanted.
-        self.making = None;
+    /// Put the machine `choice` into job `id`, or in the place of the job's
+    /// machine `instead`. A new one is made first, by the dialog that asks what
+    /// it is, and used once it is there ([`Self::use_made_machine`]).
+    fn use_machine(&mut self, id: DocId, instead: Option<String>, choice: MachineChoice) {
+        let name = match choice {
+            MachineChoice::Library(name) => name,
+            MachineChoice::New => {
+                return self
+                    .machines
+                    .ask_for_new(Some(MadeFor { doc: id, instead }));
+            }
+        };
         let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
             return;
         };
-        let machine = match choice {
-            MachineChoice::Job(name) => Some(name),
-            MachineChoice::Library(which) => {
-                libraries::adopt_machine(doc, &mut self.machines, &which)
-            }
-            MachineChoice::New => {
-                self.making = self.machines.make_for_a_job().map(|machine| Making {
-                    doc: id,
-                    output,
-                    machine,
-                });
-                return;
-            }
-        };
-        let Some(machine) = machine else {
-            return;
-        };
-        match output {
-            Some(output) => doc.set_output_machine(&output, &machine),
-            // One row for a machine: chosen again, it is the one there is.
-            None => match doc.job.outputs.iter().find(|o| o.machine == machine) {
-                Some(o) => doc.select(Selection::Output(o.name.clone())),
-                None => {
-                    doc.add_output(&machine);
-                }
-            },
+        let refused = libraries::use_machine(doc, &mut self.machines, &name, instead.as_deref());
+        if let Err(why) = refused {
+            doc.note(Level::Warn, why);
+            self.log_open = true;
         }
     }
 
-    /// Use the machine being made for a job, once the machine library's
-    /// window is closed and what was typed there is kept. One deleted again,
-    /// or not kept, is not used.
+    /// Use a machine just made, in the job it was made for.
     fn use_made_machine(&mut self) {
-        if self.machines.open {
-            return;
-        }
-        let Some(making) = self.making.take() else {
-            return;
-        };
-        let Some(name) = self.machines.name_of(&making.machine) else {
-            return;
-        };
-        let kept = self.machines.followed().is_some_and(|m| {
-            m.get(&name)
-                .is_some_and(|m| m.id.as_ref() == Some(&making.machine))
-        });
-        if kept {
-            let choice = MachineChoice::Library(Which::Mine(name));
-            self.use_machine(making.doc, making.output, choice);
-        } else {
-            self.making = Some(making);
+        if let Some((name, MadeFor { doc, instead })) = self.machines.made.take() {
+            self.use_machine(doc, instead, MachineChoice::Library(name));
         }
     }
 
@@ -510,15 +466,6 @@ impl App {
             seq,
         };
         self.worker.start(ctx, doc.id, task, request);
-    }
-
-    /// Write every NC program of job `id`, as asked.
-    fn post_all(&mut self, ctx: &egui::Context, id: DocId) {
-        let names: Vec<String> = self
-            .find(id)
-            .map(|d| d.job.outputs.iter().map(|o| o.name.clone()).collect())
-            .unwrap_or_default();
-        self.post_outputs(ctx, id, &names, false);
     }
 
     /// Generate setup `setup` of the showing job again, as asked, for every
@@ -744,8 +691,8 @@ impl App {
                     doc.arranged(seq, key, result, outlines);
                 }
             }
-            (Task::Post { outputs, auto }, Reply::Planned(planned)) => {
-                self.planned(ctx, id, (outputs, auto), *planned);
+            (Task::Post { ticket, auto }, Reply::Planned(planned)) => {
+                self.planned(ctx, id, (ticket, auto), *planned);
             }
             (Task::Resume, Reply::Resumed(resumed)) => self.resumed(id, *resumed),
             (Task::WriteResumed, Reply::ResumeWritten(written)) => {
@@ -768,14 +715,14 @@ impl App {
             }
             (
                 Task::Write {
-                    outputs,
+                    ticket,
                     auto,
                     refused,
                     posted,
                 },
                 Reply::Written(written),
             ) => {
-                self.written(id, (&outputs, auto), (&refused, &posted), written);
+                self.written(id, (ticket, auto), (refused, posted.as_ref()), written);
             }
             (task, Reply::Died(what)) => {
                 let text = format!(
@@ -806,10 +753,8 @@ impl App {
                                 Err("the engine stopped".into()),
                             );
                         }
-                        if let Task::Post { outputs, .. } | Task::Write { outputs, .. } = &task {
-                            for name in outputs {
-                                doc.writing_output(name, false);
-                            }
+                        if let Task::Post { ticket, .. } | Task::Write { ticket, .. } = &task {
+                            doc.end_writing(*ticket);
                         }
                         // A look at the posted files that gave no answer is
                         // not asked for again: they stay not known.
@@ -863,7 +808,7 @@ impl App {
                 self.worker
                     .start(ctx, doc.id, task, Request::Measure { model: loaded });
             }
-            // Each machine profile file its NC programs post with, read once,
+            // Each machine profile file its machines post with, read once,
             // off the window's thread: what it says decides whether they are
             // current.
             for path in doc.wanted_profile_reads() {
@@ -1047,9 +992,12 @@ impl App {
             BrowserAction::GenerateAll => self.generate_all(ctx),
             BrowserAction::Stop(name) => self.stop_generating(&name),
             BrowserAction::AddMachine(choice) => self.use_machine(id, None, choice),
-            BrowserAction::Post(name) => self.post_outputs(ctx, id, &[name], false),
+            BrowserAction::ChangeMachine(from, choice) => {
+                self.use_machine(id, Some(from), choice);
+            }
+            BrowserAction::Post(program) => self.post_programs(ctx, id, vec![program], false),
             BrowserAction::PostAll => self.post_all(ctx, id),
-            BrowserAction::ShowFolder(name) => self.show_output_folder(id, &name),
+            BrowserAction::ShowFolder(program) => self.show_program_folder(id, &program),
             BrowserAction::Resume(setup, op) => {
                 self.resume_from(ctx, id, &setup, camcraft_session::ResumeAt { op, at: 0 });
             }
@@ -1093,12 +1041,13 @@ impl App {
                 }
                 PropAction::AddModels(into) => self.dialog.open(FileRequest::AddModels(id, into)),
                 PropAction::Locate(name) => self.dialog.open(FileRequest::Locate(id, name)),
-                PropAction::OutputFolder(output) => {
-                    self.dialog.open(FileRequest::OutputFolder(id, output));
+                PropAction::ProgramFolder(machine, setup) => {
+                    self.dialog
+                        .open(FileRequest::ProgramFolder(id, machine, setup));
                 }
-                PropAction::PostOutput(output) => self.post_outputs(&ctx, id, &[output], false),
+                PropAction::Post(program) => self.post_programs(&ctx, id, vec![program], false),
                 PropAction::PostAll => self.post_all(&ctx, id),
-                PropAction::ShowOutputFolder(output) => self.show_output_folder(id, &output),
+                PropAction::ShowFolder(program) => self.show_program_folder(id, &program),
                 PropAction::PickTool(setup, op) => {
                     if let Some(doc) = self.find(id) {
                         let picker = ToolPicker::new(id, setup, op, &doc.job);
@@ -1113,7 +1062,7 @@ impl App {
                     machine,
                     with,
                 } => self.ask_to_replace(id, tool, machine, with.as_deref()),
-                PropAction::UseMachine(output, choice) => self.use_machine(id, output, choice),
+                PropAction::UseMachine(instead, choice) => self.use_machine(id, instead, choice),
                 PropAction::OpenMachines => self.machines.open = true,
                 PropAction::ShowMachine(name) => {
                     if let Some(doc) = self.docs.iter().find(|d| d.id == id) {
@@ -1282,7 +1231,7 @@ impl App {
                     doc.locate_model(&name, path);
                 }
             }
-            FileRequest::OutputFolder(id, output) => {
+            FileRequest::ProgramFolder(id, machine, setup) => {
                 if let (Some(doc), Some(path)) = (self.find(id), paths.first()) {
                     // Found from the job's folder where it is saved, so they
                     // move together.
@@ -1290,8 +1239,12 @@ impl App {
                         Some(_) => camcraft_session::files::fs::relative_path(&doc.dir(), path),
                         None => path.display().to_string(),
                     };
-                    if let Some(o) = doc.output_mut(&output) {
-                        o.folder = Some(folder);
+                    if let Some(s) = doc
+                        .job
+                        .machine_mut(&machine)
+                        .and_then(|m| m.program_mut(&setup))
+                    {
+                        s.folder = Some(folder);
                     }
                 }
             }
@@ -1310,7 +1263,7 @@ impl App {
             // its own folder where it is in it.
             FileRequest::Profile(machine) => {
                 if let Some(path) = paths.first() {
-                    self.machines.post_with_file(&machine, path);
+                    self.machines.post_with_file(machine.as_deref(), path);
                     for doc in &mut self.docs {
                         doc.read_profile_again(path);
                     }
@@ -1874,7 +1827,7 @@ impl eframe::App for App {
             doc.check_programs();
         }
         self.generate_wanted(&ctx, editing);
-        // What each NC program stands at, and those that post by themselves.
+        // Where each program stands, and those that post by themselves.
         self.post_wanted(&ctx);
         self.shortcuts(&ctx);
         if self.active >= self.docs.len() {
