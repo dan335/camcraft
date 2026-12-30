@@ -116,13 +116,6 @@ fn general(ui: &mut egui::Ui, machine: &mut Machine) -> bool {
                 .on_hover_text(&machine.post);
             }
         });
-        widgets::row(ui, &topics::DESCRIPTION, |ui| {
-            ui.add(
-                field::text(&mut machine.description)
-                    .hint("e.g. a 4 by 4 ft router, 80 mm spindle")
-                    .width(360.0),
-            );
-        });
     });
     ui.add_space(theme::SPACE_5);
     hint(
@@ -263,8 +256,13 @@ pub(super) fn torque_said(machine: &Machine) -> Option<String> {
 fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine) {
     ui.menu_button("Start from…", |ui| {
         ui.set_min_width(240.0);
-        for (name, from) in camcraft_session::spindle_presets() {
-            if ui.button(name).on_hover_text(&from.description).clicked() {
+        for preset in camcraft_session::spindle_presets() {
+            let from = &preset.machine;
+            if ui
+                .button(preset.name)
+                .on_hover_text(&preset.about)
+                .clicked()
+            {
                 *machine = Machine {
                     min_rpm: from.min_rpm,
                     max_rpm: from.max_rpm,
@@ -283,7 +281,7 @@ fn start_spindle(ui: &mut egui::Ui, machine: &mut Machine) {
     .on_hover_text("copy a mill's spindle settings, then change what is different on yours");
 }
 
-/// What holds a tool: what the spindle takes it in, whether each sits in a
+/// What holds a tool: whether each sits in a
 /// holder of its own, and the nose, a drawing of it holding a bit beside its
 /// sections where the window is wide enough for both, and above them where it
 /// is not, so the sections' table and the words under it are never cut off.
@@ -292,13 +290,6 @@ fn holding(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
     start_holding(ui, machine);
     ui.add_space(theme::SPACE_4);
     form(ui, "machine-holding", |ui| {
-        widgets::row(ui, &topics::SPINDLE, |ui| {
-            ui.add(
-                field::text(&mut machine.spindle)
-                    .hint("e.g. ER20")
-                    .width(160.0),
-            );
-        });
         widgets::row(ui, &topics::HOLDERS, |ui| {
             choice::toggle(
                 ui,
@@ -385,8 +376,7 @@ fn nose_sections(ui: &mut egui::Ui, machine: &mut Machine, m: Measure) {
 }
 
 /// A menu of common spindles, one chosen put in place of what the tab says: the
-/// spindles that hold the bit in their own collet, then the tool changers, by
-/// diameter and by taper, each saying on hover what it is and where its figures
+/// spindles that hold the bit in their own collet, then the tool changers, each saying on hover what it is and where its figures
 /// are from.
 fn start_holding(ui: &mut egui::Ui, machine: &mut Machine) {
     let presets = camcraft_session::holding_presets();
@@ -394,9 +384,13 @@ fn start_holding(ui: &mut egui::Ui, machine: &mut Machine) {
         ui.set_min_width(240.0);
         for (heading, holders) in [("Collet spindles", false), ("Tool changers", true)] {
             ui.label(widgets::section_label(heading));
-            for (name, from) in presets.iter().filter(|(_, p)| p.holders == holders) {
-                if ui.button(*name).on_hover_text(&from.description).clicked() {
-                    machine.spindle.clone_from(&from.spindle);
+            for preset in presets.iter().filter(|p| p.machine.holders == holders) {
+                let from = &preset.machine;
+                if ui
+                    .button(preset.name)
+                    .on_hover_text(&preset.about)
+                    .clicked()
+                {
                     machine.holders = from.holders;
                     machine.nose.clone_from(&from.nose);
                     ui.close();
@@ -411,28 +405,16 @@ fn start_holding(ui: &mut egui::Ui, machine: &mut Machine) {
 
 /// The bit a nose is drawn holding, for scale, and what the drawing says of it:
 /// a quarter-inch bit an inch out in inches, a 6 mm bit 25 mm out in
-/// millimetres. On a tool changer it is in the first built-in holder for its
-/// spindle's taper, where there is one.
+/// millimetres.
 fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
     let (diameter, stickout, bit) = match m {
         Measure::Metric => (6.0, 25.0, "a 6 mm bit sticking out 25 mm"),
         Measure::Imperial => (6.35, 25.4, "a 1/4 in bit sticking out 1 in"),
     };
-    let taper = format!("{} ", machine.spindle.trim());
-    let holder = machine
-        .holders
-        .then(|| {
-            camcraft_session::builtin_holders()
-                .into_iter()
-                .find(|h| h.name.starts_with(&taper))
-        })
-        .flatten();
-    let said = match (&holder, machine.holders) {
-        (Some(h), _) => format!("Shown with {bit} in holder {}, for scale.", h.name),
-        (None, true) => {
-            format!("Shown with {bit} and no holder, because no built-in holder fits this spindle.")
-        }
-        (None, false) => format!("Shown with {bit}, for scale."),
+    let said = if machine.holders {
+        format!("Shown with {bit} and no holder, for scale.")
+    } else {
+        format!("Shown with {bit}, for scale.")
     };
     let tool = ToolSpec {
         kind: ToolKind::Flat,
@@ -441,7 +423,6 @@ fn scale_bit(m: Measure, machine: &Machine) -> (ToolSpec, String) {
         shank_diameter: Some(diameter),
         stickout: Some(stickout),
         overall_length: Some(stickout + 25.0),
-        holder,
         ..ToolSpec::default()
     };
     (tool, said)

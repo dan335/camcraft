@@ -4,7 +4,7 @@
 # machines; then the pair is turned over, both at once, and its ledges cut. The
 # last operation of each later setup reads the machine it is held in, or the
 # second machine would be handed what the first made.
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.flat-6]

@@ -2498,7 +2498,7 @@ them:
 
 ### Format
 
-A job file says which format it is written in, `version = 8`. What a file of a
+A job file says which format it is written in, `version = 9`. What a file of a
 format means never changes: what it says and, for every setting it leaves out,
 the default that format gives it
 ([decision 0047](decisions/0047-a-saved-job-keeps-its-meaning.md)). Leaving a
@@ -2506,9 +2506,9 @@ setting out is how a job is written by hand, and how the app saves one, which
 writes a setting only when it is not its default; either way it means *this
 format's* default, never a later camcraft's.
 
-So the defaults are part of the format. Format 7's are recorded in
-`crates/camcraft-job/job-defaults/version-7.txt`, and those of formats 6 to
-1 are kept in `version-6.txt` to `version-1.txt`: what
+So the defaults are part of the format. Format 9's are recorded in
+`crates/camcraft-job/job-defaults/version-9.txt`, and those of formats 8 to
+1 are kept in `version-8.txt` to `version-1.txt`: what
 the least a file may say of each thing reads as, every setting of it, each
 strategy's own among them. A test holds the code to the record, so a default cannot change, nor a
 setting be added with one, without saying what files already written mean by
@@ -2626,10 +2626,15 @@ on is left out. What was posted is kept, and reads as out of date once, as a
 fingerprint no longer takes the machine's name. Every program is posted again byte
 for byte. A build that writes format 7 does not read format 8.
 
+Format 9 took away a machine's `description` and its `spindle`, which said what
+the spindle takes a tool in. Both were notes that nothing cut or posted read.
+Read as format 9, a format-8 machine's are dropped, as they are from a machine
+library that has them. A build that writes format 8 does not read format 9.
+
 A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
-version = 8
+version = 9
 written_by = "camcraft 0.28.0"
 ```
 
@@ -2961,7 +2966,6 @@ name = "Shop router"
 
 [machine.spec]
 post = "grbl"
-spindle = "ER20"
 nose = [
   { length = 19.5, diameter = 35.0 },
   { length = 6.5, diameter = 35.0 },
@@ -2973,9 +2977,7 @@ nose = [
 setup = "top"
 ```
 
-A machine's `description` is for the person reading it, and its `spindle`
-says what the spindle takes a tool in (`ER20`, `ISO30`); neither changes what
-is cut. Its `tool_table` says which cutter it holds under each number, and its
+A machine's `tool_table` says which cutter it holds under each number, and its
 `tool_numbers` and `given_numbers` number the job's tools; they change what is
 posted, not what is cut
 ([Tool numbers on each machine](#tool-numbers-on-each-machine)).
@@ -2994,8 +2996,7 @@ no nose has only each tool's holder checked, nothing above it. The app
 has figures a machine can start from: an 80 mm ER20 spindle (its nose from the
 GDK80's drawing), a 4 HP ISO30 ATC spindle (its body from the 3D model its seller
 publishes of the AV40S, the parts of the body that are not round drawn as wide as
-they reach), ISO20, ISO30 and BT30 ATC spindles with no nose, none having been
-read off a drawing, and three mills' spindles
+they reach), and three mills' spindles
 ([What its spindle does](#what-its-spindle-does)). They are copied into a machine
 of your own, never machines themselves, since a spindle says nothing of the
 controller of the machine it is on. The built-in holders are the ER11 to ER32
@@ -3146,7 +3147,6 @@ nameplate or its maker's sheet:
 
 ```toml
 [machine.spec]
-spindle = "ER20"
 min_rpm = 0
 max_rpm = 8000
 power = 2.5

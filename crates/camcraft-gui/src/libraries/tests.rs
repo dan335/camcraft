@@ -310,7 +310,7 @@ fn machines_follow_their_library() {
     doc.job.put_machine(
         "shop",
         Machine {
-            description: "the job's own".into(),
+            min_rpm: Some(6000),
             ..Machine::default()
         },
     );

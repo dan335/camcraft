@@ -1060,7 +1060,6 @@ fn on_two_machines(doc: &mut Document, trimmed: bool) {
     doc.job.machines[0].spec = Machine::default();
     let mut b = doc.job.machines[0].clone();
     b.name = "nose".into();
-    b.spec.spindle = "ER20".into();
     b.spec.nose = vec![HolderSegment::cylinder(40.0, 30.0)];
     b.programs[0].file = Some("top_nose".into());
     doc.job.machines.push(b);

@@ -22,7 +22,7 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Option<&'a Finding> {
         .find(|f| f.code == code)
 }
 
-const TOOLS: &str = r#"version = 8
+const TOOLS: &str = r#"version = 9
 tolerance = 0.05
 
 [tools.flat-12]

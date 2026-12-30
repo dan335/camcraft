@@ -398,6 +398,7 @@ mod tests {
             migrate::FORMATS.steps[4],
             migrate::FORMATS.steps[5],
             migrate::FORMATS.steps[6],
+            migrate::FORMATS.steps[7],
         ],
     };
 

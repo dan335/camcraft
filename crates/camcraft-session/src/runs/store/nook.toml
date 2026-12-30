@@ -5,7 +5,7 @@
 # The machine changes the second operation alone, by its nose: the first is
 # before it, the third reads nothing of it but goes over what it left, and the
 # fourth clears what the ones before it left.
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.flat-6]

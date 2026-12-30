@@ -19,7 +19,7 @@ fn fixture(j: &mut Job, i: usize) -> &mut FixtureDef {
 fn read(fixtures: &str) -> Result<Job, toml::de::Error> {
     let text = format!(
         r#"
-version = 8
+version = 9
 
 [tools.t]
 kind = "flat"

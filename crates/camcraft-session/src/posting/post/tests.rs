@@ -1281,7 +1281,7 @@ passes = {{ stepover = 2.0, feed = 2000.0, holder = {{ mode = "trim", shank_clea
         .map(|&(name, file)| {
             let spec = match name {
                 "nose" => "nose = [{ length = 30.0, diameter = 30.0 }]",
-                _ => "description = \"nothing said of it\"",
+                _ => "min_rpm = 1",
             };
             let mut machine = JobMachine::new(name, toml::from_str(spec).unwrap());
             let mut program = Program::new("top");

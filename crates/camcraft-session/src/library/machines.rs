@@ -129,12 +129,26 @@ fn folder_of(path: &Path) -> PathBuf {
     crate::files::fs::job_dir(path)
 }
 
+/// The library `text` says, each profile file as it names it. The notes
+/// a machine had before job format 9 are dropped, as a job's are.
+fn read(text: &str) -> Result<MachineLibrary, toml::de::Error> {
+    let mut file: toml::Table = toml::from_str(text)?;
+    if let Some(machines) = file.get_mut("machines").and_then(toml::Value::as_table_mut) {
+        for (_, machine) in machines.iter_mut() {
+            if let Some(machine) = machine.as_table_mut() {
+                camcraft_job::migrate::drop_notes(machine);
+            }
+        }
+    }
+    file.try_into()
+}
+
 /// The profile files the library `text` names from its own folder, as it
 /// names them: those that go with it when it is copied to another folder.
 /// Those named by where they are on the computer, and a text that is not a
 /// library, name none.
 pub(crate) fn files_named(text: &str) -> Vec<PathBuf> {
-    let Ok(lib) = toml::from_str::<MachineLibrary>(text) else {
+    let Ok(lib) = read(text) else {
         return Vec::new();
     };
     lib.machines
@@ -162,7 +176,7 @@ impl MachineLibrary {
     /// The library `text` read from a file at `path`, each profile file
     /// held as [`Self::load`] holds it.
     pub fn from_text(text: &str, path: &Path) -> Result<Self, MachineLibraryError> {
-        let mut lib: Self = toml::from_str(text).map_err(|source| MachineLibraryError::Parse {
+        let mut lib = read(text).map_err(|source| MachineLibraryError::Parse {
             path: path.display().to_string(),
             source,
         })?;
@@ -249,9 +263,7 @@ mod tests {
     fn router() -> Machine {
         Machine {
             id: Some("a1b2".into()),
-            description: "a router".into(),
             post: "grbl".into(),
-            spindle: "ER20".into(),
             holders: false,
             nose: vec![
                 HolderSegment::cylinder(35.0, 19.5),
@@ -293,6 +305,18 @@ mod tests {
         lib.machines.insert("bare".into(), Machine::default());
         lib.save(&path).unwrap();
         assert_eq!(MachineLibrary::load(&path).unwrap(), lib);
+    }
+
+    /// A library whose machines have the notes they had before job
+    /// format 9 is read without them, and names the same profile files.
+    #[test]
+    fn an_old_librarys_notes_are_dropped() {
+        let path = temp("described");
+        let text = "[machines.router]\ndescription = \"4 by 4 ft\"\nspindle = \"ER20\"\npost = \"mine.toml\"\n";
+        let lib = MachineLibrary::from_text(text, &path).unwrap();
+        let bare = text.replace("description = \"4 by 4 ft\"\nspindle = \"ER20\"\n", "");
+        assert_eq!(lib, MachineLibrary::from_text(&bare, &path).unwrap());
+        assert_eq!(files_named(text), [PathBuf::from("mine.toml")]);
     }
 
     /// A machine's profile file in the library's folder is written from

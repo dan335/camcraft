@@ -2,7 +2,7 @@
 # different shapes and heights: cleared round them and cut round, its notch
 # drilled beside and its pocket's floor gone over with a V-bit that keeps
 # clear of the island.
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.flat-6]

@@ -34,6 +34,11 @@ is written in; that holds for a machine with no tool changer too.
 - **This is job format 8.** An older file is read into it. A machine nothing was
   cut on is dropped; two NC programs that shared a machine become two machines,
   the second called `router (2)`.
+- **A machine has no description, and does not say what its spindle takes tools
+  in** (added 2026-12-30, job format 9). Both were notes that nothing cut or
+  posted read, and a machine's name already tells it from the others. Those in
+  an older job or library are dropped. The ISO20, ISO30 and BT30 starts, which
+  said nothing else but that tools sit in holders, went with them.
 - **A machine's name decides nothing written**, so it is in no fingerprint and
   moves no toolpath: only what is read of a run, which names it, is read again.
   A fingerprint is taken another way for this, so what was posted before reads as

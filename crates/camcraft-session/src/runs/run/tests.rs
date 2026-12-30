@@ -1181,7 +1181,6 @@ fn two_machines_timed() {
     job.put_machine(
         "nose",
         Machine {
-            spindle: "ER20".into(),
             nose: vec![HolderSegment::cylinder(40.0, 30.0)],
             ..Machine::default()
         },

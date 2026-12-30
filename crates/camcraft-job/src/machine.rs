@@ -1,6 +1,6 @@
 //! A machine, as far as a job needs to know it: the post processor its
-//! programs are written with ([decision 0081]), what its spindle holds a
-//! tool in ([decision 0021]), and how it moves ([decision 0053]). On a router
+//! programs are written with ([decision 0081]), what holds its tools
+//! ([decision 0021]), and how it moves ([decision 0053]). On a router
 //! that holds the bit in its own collet there is no holder: the collet nut and
 //! the spindle's nose are what reach down past the tool, the same for every
 //! tool, so the machine gives their shape, and a tool with no holder of its own
@@ -40,19 +40,12 @@ pub struct Machine {
     /// ([`super::ToolSpec::id`]). It decides nothing that is cut or posted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// What it is, for the person: "Avid PRO4848, 80 mm ER20 spindle".
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub description: String,
     /// The post processor its programs are written with: its controller's. A
     /// built-in name, or a profile file: in a job, relative to the job file's
     /// folder; in the machine library, relative to the library file's; or
     /// absolute. Left out, [`DEFAULT_POST`].
     #[serde(default = "default_post", skip_serializing_if = "is_default_post")]
     pub post: String,
-    /// What its spindle takes a tool in: "ER20", "ISO30". For the person, and
-    /// for which holders suit it.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub spindle: String,
     /// Whether its tools sit in holders of their own, changed with them, as
     /// an ATC spindle's do: then a tool's holder is checked, and the nose
     /// only above a tool that has none.
@@ -148,9 +141,7 @@ impl Default for Machine {
     fn default() -> Self {
         Self {
             id: None,
-            description: String::new(),
             post: default_post(),
-            spindle: String::new(),
             holders: false,
             nose: Vec::new(),
             motion: None,
@@ -232,9 +223,7 @@ impl Machine {
         // other, and in `as_cut` with it: a test holds the two to agree.
         let Self {
             id: _,
-            description,
             post: _,
-            spindle,
             holders,
             nose,
             motion,
@@ -250,9 +239,7 @@ impl Machine {
             tool_numbers: _,
             given_numbers: _,
         } = self;
-        *description == other.description
-            && *spindle == other.spindle
-            && *holders == other.holders
+        *holders == other.holders
             && *nose == other.nose
             && *motion == other.motion
             && *fastest_feed == other.fastest_feed

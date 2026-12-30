@@ -33,7 +33,7 @@ fn found<'a>(ran: &'a Ran, code: &str) -> Vec<(&'a Group, &'a Finding)> {
 /// 6 mm pins and faced again; `top` and `bottom` added to each setup.
 fn block(margin: f64, flutes: f64, (top, bottom): (&str, &str)) -> String {
     format!(
-        r#"version = 8
+        r#"version = 9
 tolerance = 0.05
 
 [tools.flat-6]

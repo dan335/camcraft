@@ -1,7 +1,7 @@
 # The plate (crates/camcraft-geom/src/parts.rs), its hole bored and its
 # outside cut part way, then turned over on two pins, faced, its ledge cleared
 # and cut out, held by tabs. The second setup starts from what the first left.
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.flat-6]

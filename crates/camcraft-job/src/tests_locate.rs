@@ -8,7 +8,7 @@ use super::*;
 /// located on pins; the first cuts with `tools`, each a flat end mill of
 /// that diameter named by it, one operation each.
 fn pinned(tools: &[f64]) -> Job {
-    let mut text = String::from("version = 8\n");
+    let mut text = String::from("version = 9\n");
     for d in tools {
         text += &format!("\n[tools.\"flat {d:?}\"]\nkind = \"flat\"\ndiameter = {d:?}\n");
     }

@@ -2081,7 +2081,7 @@ fn setup_panel() {
         "my router",
         camcraft_job::Machine {
             post: "masso".into(),
-            ..camcraft_session::holding_presets().remove(0).1
+            ..camcraft_session::holding_presets().remove(0).machine
         },
     );
     h.run_steps(2);
@@ -2147,7 +2147,7 @@ fn setup_panel() {
         let steel = camcraft_job::Material::of(camcraft_job::MaterialKind::Steel);
         doc.job.layouts[0].stocks[0].material = Some(steel);
         doc.job.machines[0].name = "MR-1".into();
-        doc.job.machines[0].spec = camcraft_session::spindle_presets().remove(0).1;
+        doc.job.machines[0].spec = camcraft_session::spindle_presets().remove(0).machine;
         let tool = doc.job.setups[0].operations[1].tool.clone().unwrap();
         let name = camcraft_session::library::presets::worked_name(&steel);
         doc.use_tool("top", 1, tool, Some(&name));
@@ -2803,7 +2803,7 @@ fn layouts_at_places() {
     let dir = output_dir().join("layouts-at-places");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 8
+        r#"version = 9
 tolerance = 0.05
 
 [tools.rough-6-flat]
@@ -3005,7 +3005,7 @@ fn a_model_turned_shows_at_once_and_the_camera_stays() {
     let dir = output_dir().join("model-turned");
     std::fs::create_dir_all(&dir).unwrap();
     let job = format!(
-        r#"version = 8
+        r#"version = 9
 tolerance = 0.05
 
 [[model]]
@@ -3415,7 +3415,7 @@ fn tool_manager() {
     // A 1/4 in four-flute carbide end mill with a preset worked out for mild
     // steel on the MR-1, while a job in mild steel on it is open: the preset
     // tagged, the line saying from what, and the way to work it out again.
-    let mr1 = camcraft_session::spindle_presets().remove(0).1;
+    let mr1 = camcraft_session::spindle_presets().remove(0).machine;
     manager.work_for = crate::tools::editor::WorkFor {
         material: Some(camcraft_job::Material::of(
             camcraft_job::MaterialKind::Steel,
@@ -3507,9 +3507,7 @@ fn machine_library() {
     // with a ruler, and its motion started from a kind of machine.
     let router = Machine {
         id: None,
-        description: "4 by 4 ft hobby router, 1.25 hp trim router".into(),
         post: "grbl".into(),
-        spindle: "1/4 in collet".into(),
         holders: false,
         nose: vec![
             HolderSegment::cylinder(22.0, 12.0),
@@ -3543,14 +3541,17 @@ fn machine_library() {
     // A tool changer's body, drawn standing on a bit's holder.
     let atc = camcraft_session::holding_presets()
         .into_iter()
-        .find(|(name, _)| name.contains("4 HP"))
+        .find(|p| p.name.contains("4 HP"))
         .unwrap();
-    manager.show_for_snapshot("shop router", atc.1);
+    manager.show_for_snapshot("shop router", atc.machine);
     let mut manager = shoot_tabs(manager, &[("machines_atc_nose", Some("Tool holding"))]);
 
     // A mill with its maker's figures: its spindle, its torque from them,
     // and its fastest feed beside a motion it does not say.
-    manager.show_for_snapshot("mill", camcraft_session::spindle_presets().remove(0).1);
+    manager.show_for_snapshot(
+        "mill",
+        camcraft_session::spindle_presets().remove(0).machine,
+    );
     let mut manager = shoot_tabs(
         manager,
         &[
@@ -4315,7 +4316,6 @@ fn machine_tools() {
     let _ = std::fs::remove_file(&library);
     let tools = tools_to_load();
     let mut router = Machine {
-        description: "4 by 4 ft router".into(),
         post: "masso".into(),
         ..Machine::default()
     };
@@ -4403,13 +4403,7 @@ fn machine_motion_kinds() {
     let library = output_dir().join("snapshot-motion-kinds.toml");
     let _ = std::fs::remove_file(&library);
     let mut manager = MachineManager::with_library(library);
-    manager.show_for_snapshot(
-        "my router",
-        Machine {
-            description: "4 by 4 ft router".into(),
-            ..Machine::default()
-        },
-    );
+    manager.show_for_snapshot("my router", Machine::default());
     let wide = egui::vec2(1080.0, 720.0);
     let mut h = machine_window(manager, wide, None);
     h.get_by_label("Motion").click();

@@ -3,7 +3,7 @@ use crate::orientation::{Axis, Orientation};
 use crate::tool_shape::{Cutter, ToolProfile};
 
 const SAMPLE: &str = r#"
-version = 8
+version = 9
 tolerance = 0.02
 
 [tools.rough-6-flat]
@@ -382,7 +382,7 @@ fn unknown_settings_are_refused() {
         "margin = [2.0, 2.0, 1.0]\n",
         "margin = [2.0, 2.0, 1.0]\nsize = 3.0\n",
     );
-    refused("version = 8\n", "version = 8\nunits = \"mm\"\n");
+    refused("version = 9\n", "version = 9\nunits = \"mm\"\n");
     // A model is a shape: where it stands is a part's.
     refused(
         "path = \"part.step\"\n",
@@ -1866,9 +1866,7 @@ fn tools_cut_alike_where_their_cut_copies_are_equal() {
 /// A machine that says everything a machine can.
 const FULL_MACHINE: &str = r#"
 id = "user:mill"
-description = "A small gantry mill"
 post = "grbl"
-spindle = "ER20"
 holders = true
 nose = [{ diameter = 32.0, length = 20.0 }, { lower_diameter = 40.0, upper_diameter = 30.0, length = 30.0 }]
 fastest_feed = 3000.0
@@ -1911,9 +1909,7 @@ fn machines_cut_alike_where_their_cut_copies_are_equal() {
         },
         |m| m.tool_table.clear(),
     ];
-    let decide: [Edit; 18] = [
-        |m| m.description.push('x'),
-        |m| m.spindle.push('x'),
+    let decide: [Edit; 16] = [
         |m| m.holders = false,
         |m| {
             m.nose.pop();
@@ -4461,7 +4457,6 @@ fn a_setup_is_cut_on_a_machine_the_job_has() {
 name = "80 mm ER20 spindle"
 
 [machine.spec]
-spindle = "ER20"
 nose = [
   { length = 19.5, diameter = 35.0 },
   { length = 6.5, diameter = 35.0 },
@@ -4502,9 +4497,6 @@ fn a_machine_says_how_it_moves() {
 [[machine]]
 name = "router"
 
-[machine.spec]
-description = "a router"
-
 [machine.spec.motion]
 top_speed = [15000.0, 15000.0, 7500.0]
 acceleration = [600.0, 600.0, 400.0]
@@ -4541,7 +4533,7 @@ junction_deviation = 0.01
         "machine 'router': its junction deviation must not be below zero"
     );
     // Without it, nothing: a machine says only what it is given.
-    let plain: Machine = toml::from_str("spindle = \"ER20\"").unwrap();
+    let plain: Machine = toml::from_str("holders = true").unwrap();
     assert_eq!(plain.motion, None);
     assert!(!toml::to_string(&plain).unwrap().contains("motion"));
 }
@@ -4615,7 +4607,6 @@ fn a_machine_says_what_its_spindle_does() {
 name = "mill"
 
 [machine.spec]
-spindle = "ER20"
 min_rpm = 0
 max_rpm = 8000
 power = 2.5
@@ -4645,8 +4636,8 @@ rough_conventional = true
     assert_eq!(toml::to_string(&alone).unwrap(), "coolant = []\n");
     assert_eq!(alone.has_coolant(Coolant::Mist), Some(false));
     assert_eq!(Machine::default().has_coolant(Coolant::Mist), None);
-    let plain: Machine = toml::from_str("spindle = \"ER20\"").unwrap();
-    assert_eq!(toml::to_string(&plain).unwrap(), "spindle = \"ER20\"\n");
+    let plain: Machine = toml::from_str("holders = true").unwrap();
+    assert_eq!(toml::to_string(&plain).unwrap(), "holders = true\n");
     assert_eq!(
         (plain.min_rpm, plain.max_rpm, plain.power, plain.rated_rpm),
         (None, None, None, None)

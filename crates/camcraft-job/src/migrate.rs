@@ -92,6 +92,7 @@ const STEPS: &[Step] = &[
     tabs_to_layouts,
     tools_lose_their_numbers,
     outputs_to_machines,
+    machines_lose_their_notes,
 ];
 
 /// Format 1 to 2: what was a particular machine's moved out of the setups
@@ -1104,6 +1105,28 @@ fn outputs_to_machines(file: &mut toml::Table, _: &mut Vec<String>) -> Result<()
     Ok(())
 }
 
+/// Format 8 to 9: a machine no longer says a `description`, or in `spindle` what
+/// its spindle takes a tool in ([decision 0136]). Both were notes for the person
+/// that decided nothing cut or posted, so each is dropped.
+///
+/// [decision 0136]: ../../../docs/decisions/0136-machines-and-their-programs.md
+fn machines_lose_their_notes(file: &mut toml::Table, _: &mut Vec<String>) -> Result<(), String> {
+    for machine in tables_mut(file.get_mut("machine")) {
+        if let Some(spec) = machine.get_mut("spec").and_then(toml::Value::as_table_mut) {
+            drop_notes(spec);
+        }
+    }
+    Ok(())
+}
+
+/// Take off the notes for the person that `machine`, a machine's own table, had
+/// before format 9: in a job file, and in a machine library, which says no format.
+pub fn drop_notes(machine: &mut toml::Table) {
+    for key in ["description", "spindle"] {
+        machine.remove(key);
+    }
+}
+
 /// Every format this build reads, from format 1 to [`JOB_VERSION`].
 pub const FORMATS: Formats<'static> = Formats {
     oldest: 1,
@@ -1645,6 +1668,30 @@ strategy = \"pencil\"
         assert!(job.spec("masso 2").unwrap().says_only_its_post());
         assert!(job.spec("my-mill").unwrap().says_only_its_post());
         assert!(job.spec("masso").is_none(), "no NC program was on it");
+    }
+
+    /// A format-8 machine's description and what its spindle takes a tool in are
+    /// dropped, and nothing else: its tools keep their own keys of those names.
+    #[test]
+    fn format_eight_machines_lose_their_notes() {
+        let mut f = file(
+            "version = 8\n\
+             [[machine]]\nname = \"router\"\n\
+             [machine.spec]\ndescription = \"4 by 4 ft\"\nspindle = \"ER20\"\n\
+             [machine.spec.tool_table.3]\nname = \"flat\"\n\
+             description = \"1/4 upcut\"\nspindle = \"counter-clockwise\"\n\
+             shape = { kind = \"flat\", diameter = 6.35 }\n\
+             [[machine]]\nname = \"bare\"\n",
+        );
+        let mut expected = f.clone();
+        expected.insert("version".into(), 9.into());
+        let spec = expected["machine"][0]["spec"].as_table_mut().unwrap();
+        spec.remove("description");
+        spec.remove("spindle");
+        let mut notes = Vec::new();
+        assert_eq!(migrate(&mut f, &mut notes), Ok(Some(8)));
+        assert_eq!(f, expected);
+        assert!(notes.is_empty());
     }
 
     /// A machine whose first NC program posts with another post than the

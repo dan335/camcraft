@@ -36,7 +36,7 @@ fn end_mill(d: f64, flutes: u32) -> ToolSpec {
 /// The spindle preset called `name`, on a machine.
 fn preset(name: &str) -> Machine {
     let mut presets = spindle_presets().into_iter();
-    presets.find(|(n, _)| *n == name).unwrap().1
+    presets.find(|p| p.name == name).unwrap().machine
 }
 
 /// The first mill, with the fastest feed its maker gives: 100 in/min.

@@ -280,7 +280,7 @@ pub use uses::{
 
 /// The job file format this build writes. It reads every one before it too,
 /// each as this one ([`migrate`]).
-pub const JOB_VERSION: u32 = 8;
+pub const JOB_VERSION: u32 = 9;
 
 /// Which camcraft saved a job file, as the file says: `"camcraft 0.11.0"`.
 ///

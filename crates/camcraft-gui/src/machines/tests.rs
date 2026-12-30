@@ -86,16 +86,16 @@ fn the_library_saves_itself() {
     let path = fresh("save");
     let mut m = MachineManager::with_library(path.clone());
     make(&mut m, "machine");
-    m.library.edit().get_mut("machine").unwrap().spindle = "ER11".into();
+    m.library.edit().get_mut("machine").unwrap().min_rpm = Some(6000);
     m.save_library();
     assert!(!m.dirty());
     let again = MachineManager::with_library(path);
-    assert_eq!(again.library.edited["machine"].spindle, "ER11");
+    assert_eq!(again.library.edited["machine"].min_rpm, Some(6000));
 }
 
 /// The mill whose spindle's figures camcraft has, for these tests.
 fn mill() -> Machine {
-    camcraft_session::spindle_presets().remove(0).1
+    camcraft_session::spindle_presets().remove(0).machine
 }
 
 /// A machine's spindle figures are saved with it and read back as they were,

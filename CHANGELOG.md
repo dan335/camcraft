@@ -38,10 +38,12 @@ common spindle or machine for you to change. Jobs that used a System machine kee
 their copy of it.
 
 **A machine is named in one place.** Rename it in the machine library and your
-jobs follow. It can't be renamed in a job.
+jobs follow. It can't be renamed in a job. A machine no longer has
+*Description* or *Takes tools in*: neither changed anything that was cut or
+checked.
 
 **Your saved jobs open as they were** and post the same G-code. Programs you posted
-before show *Out of date* once: post them again to clear it. This is job format 8,
+before show *Out of date* once: post them again to clear it. This is job format 9,
 so older versions of camcraft can't open a job saved by this one. On the command
 line, `--machine` replaces `--output`, and each entry of `programs` in the JSON
 report is one program, with `setup` in place of `setups`.

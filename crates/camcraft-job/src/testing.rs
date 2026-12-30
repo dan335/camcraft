@@ -19,7 +19,7 @@ pub const fn drilling(peck: Option<f64>) -> StrategySpec {
 /// a ball in parallel passes; traverses 6 mm over the stock. Its model is called
 /// `dome`, for the tests to supply.
 pub const JOB: &str = r#"
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.rough]

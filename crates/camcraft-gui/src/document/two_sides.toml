@@ -2,7 +2,7 @@
 # cleared round and its walls cut from the top; then turned over, faced, its
 # ledge cleared and its walls cut, and cut out. The bottom starts from what the
 # top left.
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.flat-6]

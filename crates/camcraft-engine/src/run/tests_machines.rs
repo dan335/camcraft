@@ -19,7 +19,6 @@ fn on_two_machines() -> Job {
     job.put_machine(
         "wide",
         Machine {
-            spindle: "ER20".into(),
             nose: vec![HolderSegment::cylinder(35.0, 20.0)],
             ..Machine::default()
         },

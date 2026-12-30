@@ -58,7 +58,7 @@ pub(super) const STRATEGIES: [&str; 27] = [
 /// with a ball in parallel passes; traverses 6 mm over the stock. Its model is
 /// called `dome`. camcraft-engine's own test job.
 const JOB: &str = r#"
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.rough]
@@ -109,7 +109,7 @@ heights = { clearance = { ref = "stock-top", offset = 6.0 } }
 /// The bowl grain finished with a 4 mm ball, its stock's grain along Y; a
 /// 6 mm flat beside it.
 const BOWL_JOB: &str = r#"
-version = 8
+version = 9
 tolerance = 0.05
 
 [tools.ball]

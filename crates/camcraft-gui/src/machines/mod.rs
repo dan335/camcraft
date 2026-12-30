@@ -491,8 +491,8 @@ impl MachineManager {
                     widgets::hint(ui, "No machines yet. Make one with New machine.");
                 });
         }
-        for (name, machine) in &self.library.edited {
-            machine_row(ui, name, machine, self.selected.as_ref(), &mut actions);
+        for name in self.library.edited.keys() {
+            machine_row(ui, name, self.selected.as_ref(), &mut actions);
         }
         for action in actions {
             match action {
@@ -539,7 +539,7 @@ impl MachineManager {
             self.select(None);
             return;
         };
-        // Its name, edited in place, beside what its spindle takes. A name
+        // Its name, edited in place. A name
         // another machine has, or none, is refused in the field, which says
         // why.
         ui.horizontal(|ui| {
@@ -556,10 +556,6 @@ impl MachineManager {
             .help(&topics::NAME);
             if std::mem::take(&mut self.focus_name) {
                 ui.memory_mut(|m| m.request_focus(id));
-            }
-            if !original.spindle.is_empty() {
-                widgets::tag(ui, &original.spindle)
-                    .on_hover_text("what its spindle holds tools in");
             }
         });
         ui.add_space(theme::SPACE_3);
@@ -605,12 +601,11 @@ fn group_heading(ui: &mut egui::Ui, title: &str) {
     ui.add_space(theme::SPACE_3);
 }
 
-/// One machine's row: its name and what its spindle takes, selected on a
-/// click, with what can be done to it on a right-click.
+/// One machine's row: its name, selected on a click, with what can be done to
+/// it on a right-click.
 fn machine_row(
     ui: &mut egui::Ui,
     name: &str,
-    machine: &Machine,
     selected: Option<&String>,
     actions: &mut Vec<ListAction>,
 ) {
@@ -627,29 +622,14 @@ fn machine_row(
     );
     row.spacing_mut().item_spacing.x = theme::SPACE_3;
     let color = if is { theme::text_1() } else { theme::text_2() };
-    // What the spindle takes on the right, drawn first so the name truncates
-    // before it.
-    row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.label(
-            widgets::mono(machine.spindle.as_str(), theme::TEXT_XS)
-                .color(theme::egui_color(theme::text_4())),
-        );
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.add(
-                egui::Label::new(egui::RichText::new(name).color(theme::egui_color(color)))
-                    .truncate()
-                    .selectable(false),
-            );
-        });
-    });
+    row.add(
+        egui::Label::new(egui::RichText::new(name).color(theme::egui_color(color)))
+            .truncate()
+            .selectable(false),
+    );
     if response.clicked() || response.secondary_clicked() {
         actions.push(ListAction::Select(name.to_string()));
     }
-    let response = if machine.description.is_empty() {
-        response
-    } else {
-        response.on_hover_text(&machine.description)
-    };
     response.context_menu(|ui| {
         if ui.button("Rename").clicked() {
             actions.push(ListAction::Rename(name.to_string()));

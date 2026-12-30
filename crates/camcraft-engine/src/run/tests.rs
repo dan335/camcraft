@@ -2921,7 +2921,6 @@ fn the_shank_and_the_spindle_nose_are_checked() {
     let mut router = camcraft_job::JobMachine::new(
         "router",
         Machine {
-            spindle: "ER20".into(),
             nose: vec![HolderSegment::cylinder(35.0, 20.0)],
             ..Machine::default()
         },

@@ -157,7 +157,7 @@ fn a_machine_follows_its_library() {
     );
     let own = Machine {
         id: Some("elsewhere".into()),
-        description: "of another library".into(),
+        min_rpm: Some(6000),
         ..Machine::default()
     };
     job.put_machine("own", own.clone());

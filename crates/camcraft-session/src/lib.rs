@@ -51,7 +51,7 @@ pub use files::model::{
     units_of,
 };
 pub use library::builtin::{
-    MotionKind, builtin_holders, holding_presets, motion_kinds, spindle_presets,
+    MachinePreset, MotionKind, builtin_holders, holding_presets, motion_kinds, spindle_presets,
 };
 pub use posting::post::{
     InTheWay, Listed, Listing, Made, Naming, NotOurs, Numbered, Posted, Posting, ProfileRead,

@@ -2142,7 +2142,7 @@ selected is edited on the right, on tabs:
 - *General*: its *Post processor*, for the controller that drives it, which every
   program on it is written with: a built-in one, or **File…** for a profile of
   your own, best kept in the library's folder, where it is found from wherever
-  the library is moved; and its description.
+  the library is moved.
 - *Tools*: the machine's tool table, which says which tool is loaded in it
   under each T number. Jobs cut on the machine use those numbers. Fill it once
   with **Add tool…**, which takes a tool from the tool library and puts it one
@@ -2156,10 +2156,9 @@ selected is edited on the right, on tabs:
   job then numbers its own tools. Each change is one edit to undo. The tool
   library shows where a tool is loaded, *T3 on My router*
   ([decision 0132](decisions/0132-tool-numbers-are-the-machines.md)).
-- *Tool holding*: what the spindle *Takes tools in* (ER20, ISO30), and whether each
-  tool sits in its own holder, as on a tool changer. **Start from…** puts a common
-  spindle's in place of all this tab says, the collet spindles listed first by
-  diameter, then the tool changers by taper, each saying on hover what it is
+- *Tool holding*: whether each tool sits in its own holder, as on a tool changer. **Start from…** puts a common
+  spindle's in place of all this tab says, the collet spindles listed first,
+  then the tool changers, each saying on hover what it is
   and where its figures are from. Then a line saying what the nose is (the end of the spindle that
   reaches down around the tool, and the body above it) and that camcraft
   checks it never hits the stock or a fixture; then its *Nose sections*.
@@ -2170,8 +2169,7 @@ selected is edited on the right, on tabs:
   holder. With none entered, a line under them says what alone is checked
   and how to start. Beside them, or above them where the window
   is too narrow for both, it is drawn with a bit (6 mm,
-  sticking out 25 mm; 1/4 in, sticking out 1 in, in inches), on a tool changer in a built-in
-  holder of its taper, for scale.
+  sticking out 25 mm; 1/4 in, sticking out 1 in, in inches), for scale.
 - *Spindle*: what it does, each
   figure left *not set* until given and unchecked while it is: its
   *Slowest speed* and *Fastest speed*, its *Power* and the speed it has

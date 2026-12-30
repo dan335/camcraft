@@ -363,11 +363,6 @@ fn table() -> Vec<(&'static str, Edit, Moves)> {
             NOTHING,
         ),
         (
-            "machine description",
-            |j| router(j).description = "other".into(),
-            MACHINE_FED,
-        ),
-        (
             "machine post, built in",
             |j| router(j).post = "grbl".into(),
             READ,
@@ -376,11 +371,6 @@ fn table() -> Vec<(&'static str, Edit, Moves)> {
             "machine post, a file",
             |j| router(j).post = "mine.toml".into(),
             READ,
-        ),
-        (
-            "machine spindle",
-            |j| router(j).spindle = "er20".into(),
-            MACHINE_FED,
         ),
         ("machine holders", |j| router(j).holders = true, MACHINE),
         (
