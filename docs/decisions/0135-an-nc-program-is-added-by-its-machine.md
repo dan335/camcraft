@@ -1,0 +1,39 @@
+# 0135 — An NC program is added by its machine
+
+**Status:** decided by the owner, 2026-12-29. No program a job already posts
+moves. · **Milestone:** unreleased
+
+Supersedes the part of [decision 0081](0081-the-post-is-the-machines.md) on
+what a new job starts with.
+
+## Question
+
+A new job started on a placeholder, *My machine*, which posted `masso` in
+millimetres and had no tool table, whatever was in the machine library. So its
+tools were numbered from T1 whatever numbers the person's machine had for them,
+and nothing said so: a machine without a tool table is never warned about.
+How does a job come to be on the machine it is really cut on?
+
+## Decision
+
+**The tree reads NC programs, machine, setups, and an NC program cannot be
+added without its machine.**
+
+- **The row is the machine.** An NC program's own name is said beside it only
+  where it is another. A level for the machine above the NC program was not
+  added: with one NC program to a machine it would say everything twice.
+- **A new job is on the library's machine where there is just one.** With
+  several none is taken, as a wrong guess is what this is to end.
+- **With no machine chosen, the job has no NC program**, and the tree asks for
+  one. The job format already allows that, so it does not change. The job can
+  still be generated; it cannot be posted, and its tools show no number.
+- **A machine can be made from the same list.** The machine library opens on
+  it, and the job takes it when that window closes, not before: a job keeps the
+  name a machine had when it was taken.
+- **An NC program is named after its machine**, and takes the new machine's
+  name with it while it still has the old one's. Its name is in no posted file.
+
+## What stays
+
+A saved job is on the machine it was, *My machine* among them. Moving it unasked
+could change its tool numbers and its units.

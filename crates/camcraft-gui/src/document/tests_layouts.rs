@@ -85,7 +85,7 @@ fn places_are_added_copied_and_removed() {
 /// not that something is to be put right.
 #[test]
 fn a_new_job_opens_on_models() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(
         doc.selection,
         Selection::Models,

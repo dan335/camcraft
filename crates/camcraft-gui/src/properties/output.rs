@@ -34,7 +34,7 @@ use eframe::egui;
 use super::program_tools::{self, Done};
 use super::{PropAction, header};
 use crate::document::{Document, OutputState, Selection};
-use crate::machines::choice::{MachineChoice, machine_select};
+use crate::machines::choice::machine_select;
 use camcraft_ui::field;
 use camcraft_ui::field::choice;
 use camcraft_ui::file_manager;
@@ -287,18 +287,10 @@ pub(super) fn show(
         }
     }
 
-    // A machine of the library or the System ones is put into the job by
-    // the app, which gives it an id to follow where it has none.
-    let machine = match chosen {
-        Some(MachineChoice::Job(own)) => Some(own),
-        Some(MachineChoice::Library(which)) => {
-            actions.push(PropAction::UseMachine(name.to_string(), which));
-            None
-        }
-        None => None,
-    };
-    if let Some(machine) = machine {
-        doc.set_output_machine(name, &machine);
+    // Put into the job by the app, which gives one of the library an id to
+    // follow where it has none.
+    if let Some(choice) = chosen {
+        actions.push(PropAction::UseMachine(Some(name.to_string()), choice));
     }
 }
 

@@ -527,5 +527,5 @@ fn the_bottom_plays_back_from_what_the_top_left() {
 
 /// The machine a new job's NC program is on, by name, as a run is for it.
 fn mine() -> Option<String> {
-    Some(super::NEW_MACHINE.to_string())
+    Some(crate::test_jobs::MACHINE.to_string())
 }

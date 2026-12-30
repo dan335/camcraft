@@ -4,6 +4,19 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
+## Unreleased
+
+**A job starts on your machine, or asks for one.** *NC programs* in the tree
+now shows each machine with the setups it cuts. A new job is on your machine
+from the start if your machine library has just one. With none or several, the
+tree says **Choose a machine…**: pick one, or choose **New machine…**, set it
+up, and close the window to use it. Until then you can design and simulate, but
+not post, and tools show no T number.
+
+New jobs no longer start on a blank *My machine*, which posted for Masso in
+millimetres and made up tool numbers. Your saved jobs keep the machine they
+have, and their programs are unchanged.
+
 ## 0.28.0 — 2026-12-29
 
 **Tools are easier to find.** The tool library, *Select tool* and a machine's

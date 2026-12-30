@@ -5,6 +5,10 @@ format (format 3), the run, posting, the fingerprint, the machine library, the
 command line and the app. No program a job already posts moves.
 · **Milestone:** 0.18.0
 
+*Superseded in part 2026-12-29* by
+[decision 0135](0135-an-nc-program-is-added-by-its-machine.md): a new job has no
+placeholder machine, and an NC program is named after its machine.
+
 Supersedes the part of [decision 0075](0075-nc-programs.md) that put the post
 processor on the NC program and let an NC program name no machine.
 

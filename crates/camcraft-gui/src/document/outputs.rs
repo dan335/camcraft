@@ -30,7 +30,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use camcraft_job::{DEFAULT_POST, Files, Job, Machine, NcProgram, OutputSetup};
+use camcraft_job::{Files, Job, NcProgram, OutputSetup};
 use camcraft_session::files::fs::resolve;
 use camcraft_session::posting::fingerprint::{Standing, known, operations_changed, standing_with};
 use camcraft_session::posting::on_disk::{FileNow, Recorded, Seen, recorded_files};
@@ -139,6 +139,15 @@ fn listed(paths: &[&Path]) -> String {
     }
 }
 
+/// The files an NC program whose machine posts with `post` is given
+/// ([`Document::files_for`]), a profile file's `content` where it is read.
+pub(super) fn files_with(post: &str, content: Option<&str>) -> Files {
+    match camcraft_session::changes_tools(post, content) {
+        Some(false) => Files::PerTool,
+        _ => Files::PerSetup,
+    }
+}
+
 impl Document {
     /// NC program `name`.
     pub fn output(&self, name: &str) -> Option<&NcProgram> {
@@ -167,15 +176,13 @@ impl Document {
                 Some(ProfileFile::Read(content)) => Some(content.as_str()),
                 _ => None,
             });
-        match camcraft_session::changes_tools(post, content) {
-            Some(false) => Files::PerTool,
-            _ => Files::PerSetup,
-        }
+        files_with(post, content)
     }
 
     /// Put NC program `output` on machine `machine`; its files follow the
     /// machine's ([`Self::files_for`]) where they were the last machine's,
-    /// and are kept where they were chosen otherwise.
+    /// and are kept where they were chosen otherwise. One named after the
+    /// machine it was on is named after the new one.
     pub fn set_output_machine(&mut self, output: &str, machine: &str) {
         let Some(o) = self.output(output) else {
             return;
@@ -184,43 +191,23 @@ impl Document {
         let Some(o) = self.output_mut(output) else {
             return;
         };
-        o.machine = machine.to_string();
+        let was = std::mem::replace(&mut o.machine, machine.to_string());
         if let Some(files) = follow {
             o.files = files;
         }
+        if output == was && machine != was {
+            let name = free(machine, self.job.outputs.iter().map(|o| o.name.as_str()));
+            // A free name is always taken.
+            let _ = self.rename_output(output, &name);
+        }
     }
 
-    /// Add an NC program writing every setup into the job's folder, its files
-    /// as its machine's are by default ([`Self::files_for`]), and select it.
-    /// It is cut on the machine of the job's first NC program, or where it
-    /// has none, the first of its machines; a job with no machine is given
-    /// one with it, [`NEW_MACHINE`], which says nothing but its post, for
-    /// another to be chosen. It is named after its machine's post.
-    ///
-    /// [`NEW_MACHINE`]: super::NEW_MACHINE
-    pub fn add_output(&mut self) -> String {
-        let machine = match self.job.outputs.first() {
-            Some(o) => o.machine.clone(),
-            None => match self.job.machines.keys().next() {
-                Some(m) => m.clone(),
-                None => {
-                    self.job
-                        .machines
-                        .insert(super::NEW_MACHINE.into(), Machine::default());
-                    super::NEW_MACHINE.into()
-                }
-            },
-        };
-        let post = self
-            .job
-            .machines
-            .get(&machine)
-            .map_or(DEFAULT_POST, |m| m.post.as_str());
-        let after = std::path::Path::new(post)
-            .file_stem()
-            .map_or_else(|| post.to_string(), |s| s.to_string_lossy().into_owned());
-        let name = free(&after, self.job.outputs.iter().map(|o| o.name.as_str()));
-        let files = self.files_for(&machine);
+    /// Add an NC program for the job's machine `machine`, named after it,
+    /// writing every setup into the job's folder, its files as the machine's
+    /// are by default ([`Self::files_for`]), and select it.
+    pub fn add_output(&mut self, machine: &str) -> String {
+        let name = free(machine, self.job.outputs.iter().map(|o| o.name.as_str()));
+        let files = self.files_for(machine);
         self.job.outputs.push(NcProgram {
             files,
             setups: self

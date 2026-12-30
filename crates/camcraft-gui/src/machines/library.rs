@@ -256,6 +256,31 @@ impl MachineManager {
         true
     }
 
+    /// Open the window on a new machine, for a job to use once the window is
+    /// closed. Its id; none, and the window says why, where the library could
+    /// not be read.
+    pub fn make_for_a_job(&mut self) -> Option<String> {
+        self.open = true;
+        if self.library_error.is_some() {
+            return None;
+        }
+        self.new_machine();
+        self.message = Some(Said::ok(
+            "Set up this machine, then close this window. The job then uses it.".into(),
+        ));
+        let Some(Which::Mine(name)) = &self.selected else {
+            return None;
+        };
+        self.library.edited.get(name)?.id.clone()
+    }
+
+    /// The name now of the person's machine whose id is `id`.
+    pub fn name_of(&self, id: &str) -> Option<String> {
+        let mut all = self.library.edited.iter();
+        all.find(|(_, m)| m.id.as_deref() == Some(id))
+            .map(|(n, _)| n.clone())
+    }
+
     /// A new machine, with nothing said of it yet, to fill in.
     pub(super) fn new_machine(&mut self) {
         let name = free_name("machine", &self.library.edited);

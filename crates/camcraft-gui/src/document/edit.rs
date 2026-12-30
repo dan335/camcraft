@@ -985,10 +985,11 @@ impl Document {
     }
 
     /// The number job tool `tool` has on the machine setup `setup` is shown
-    /// for ([`Document::shown_machine`]), as its programs there write it.
+    /// for ([`Document::shown_machine`]), as its programs there write it:
+    /// none where no machine is chosen, as a number is a machine's.
     pub fn tool_number(&self, setup: &str, tool: &str) -> Option<ToolNumber> {
-        self.job
-            .tool_number_on(self.shown_machine_of(setup).as_deref(), tool)
+        let machine = self.shown_machine_of(setup)?;
+        self.job.tool_number_on(Some(&machine), tool)
     }
 
     /// Another cutter the NC programs on machine `machine` write under the

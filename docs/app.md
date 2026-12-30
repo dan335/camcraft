@@ -196,13 +196,14 @@ programs. Every row's + always shows, so what can be added is in sight
 without hunting for it with the pointer, and Tab reaches it. Where the row
 adds one thing, the + adds
 it at once and says which on hovering (*Add variable*, *New layout*, *New
-stock*, *New setup*, *Add NC program*); otherwise it opens a menu of what it adds, in the
+stock*, *New setup*); otherwise it opens a menu of what it adds, in the
 same words as the row's right-click menu: Models' *Add models…*, *Add
 box*, *Add cylinder*, *Add tube*, *Add cone*, *Add sphere*, *Add dome* and
 *Add wedge*, a layout's Models' the job's models it does not lay and *Add model
 files…*, a setup's Operations the groups of operations, its Fixtures'
 *Box*, *Cylinder*, the models that can be a fixture and *Model from a
-file…*, as the Fixtures tab's **Add** offers.
+file…*, as the Fixtures tab's **Add** offers, and NC programs' the machines
+one can be on, with *New machine…*.
 In a narrow tree the name wins: the second-rank words give way, the
 leftmost first, and what gave way is said on hovering the row; only then is
 a long name shortened, and never under the +. From the keyboard, Space or
@@ -224,7 +225,7 @@ from, and Models, each where it sits on its stocks
 groups under it, Operations, in the order they cut, and Fixtures, the
 clamps, screws, vises and jigs on the table, a row each; and
 NC programs, the job's programs for its machines (its outputs, `[[output]]`
-in the job file), each with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
+in the job file), each shown as the machine it is for, with the setups it writes and the work offset of each ([decision 0075](decisions/0075-nc-programs.md)). A
 layout's and a setup's two groups are small quiet lines, lighter than a
 heading and with no picture; one holding nothing says *none*, keeps its +, and still takes
 what is dropped on it. Each is a heading that only folds: a click anywhere
@@ -370,6 +371,16 @@ by the keyboard: Shift+F10 opens the menu of the row that has the keyboard,
 and its *Move to*, *Copy to*, *Lay in*, *Place in*, *Move up* and *Move
 down* do the same; the arrows and Enter go through it.
 
+An NC program's row says its machine, and beside it, quietly, its own name
+where that is another: a job of an earlier camcraft's, a second one on the
+same machine, or one renamed. Where the job has none, a row says **Choose a
+machine…**: it opens the list the + opens, your machines, the System ones and
+**New machine…**, which opens the machine library on a new machine; closing
+that window puts the job on it, under the name it then has. Until a machine is
+chosen the job can be designed, generated and simulated, but nothing can be
+posted and its tools show no T number, as a number is a machine's
+([decision 0135](decisions/0135-an-nc-program-is-added-by-its-machine.md)).
+
 Each NC program has a dot of its own: filled in the Ok colour when it has
 been output, the job still makes what was written and the files in its
 folder are the ones it wrote; hollow in the Warn colour when the job has
@@ -396,7 +407,7 @@ is loaded again and its toolpaths follow it. Until a model it is made from
 has loaded, or where one failed to load, the dot is grey: not known.
 Right-click an NC
 program to post it, show its folder, duplicate it, move it up or down, or
-delete it; right-click NC programs to add one or post them all. Renaming or
+delete it; right-click NC programs to add a machine or post them all. Renaming or
 deleting a setup or an operation carries through the NC programs that write
 it, as part of the same edit.
 
@@ -954,12 +965,12 @@ operation takes it, unless the tolerance is finer, and the panel says so.
     *See it run on …*, which selects the setup and shows its run on this
     program's machine.
 
-  A job made new in the app has one machine, *My machine*, which says
-  nothing but that it posts for Masso, and one NC program on it, `masso`,
-  one program for each setup, beside the job; an NC program added is put on
-  the machine of the job's first NC program, or with none its first machine,
-  or, in a job with no machine, on a new *My machine*, named after its
-  post, and writes the files that machine starts with. A setup added is ticked in every NC
+  A job made new in the app starts on your machine where the machine library
+  has one and no more: it has one NC program on it, beside the job. With none
+  or several it has no NC program until you choose a machine. An NC program is
+  named after the machine it is added on and writes the files that machine
+  starts with; put on another machine, one still named after its machine takes
+  the new one's name. The machine's list has **New machine…** too. A setup added is ticked in every NC
   program that writes every other setup, and in none else.
 - **Operation**, on tabs: *Tool* (the tool and its feeds and speeds), *Geometry*
   (the machining boundary: the stock, the part's bounding box or silhouette,

@@ -34,7 +34,7 @@ const PLUSSES: [&str; 9] = [
     "New setup",
     "add an operation",
     "add a fixture",
-    "Add NC program",
+    "add a machine",
 ];
 
 /// What the tree has in sight in state `what`: its rows, its words and its
@@ -351,6 +351,18 @@ fn tree_look() {
     h.state_mut().new_job();
     h.run_steps(4);
     look(&mut h, "tree_look_new_job", &mut over);
+    // The machines it can be on, from the row that asks for one.
+    h.get_by_label(crate::machines::choice::CHOOSE_A_MACHINE)
+        .click();
+    h.run_steps(4);
+    shoot(&mut h, "tree_look_choose_machine");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    if let Some(doc) = h.state_mut().doc_for_snapshot() {
+        doc.select(Selection::Outputs);
+    }
+    h.run_steps(3);
+    shoot(&mut h, "tree_look_no_machine_panel");
 
     assert!(over.is_empty(), "{}", over.join("\n"));
 }

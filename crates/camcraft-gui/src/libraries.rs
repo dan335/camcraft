@@ -158,6 +158,23 @@ pub fn adopt_machine(
     machines: &mut MachineManager,
     which: &Which,
 ) -> Option<String> {
+    let (name, machine) = to_follow(machines, which)?;
+    Some(doc.adopt_machine(&name, &machine))
+}
+
+/// The machine a new job starts on, and its name: the person's, where they
+/// have one and no more. With none or several, it is for them to choose.
+pub fn only_machine(machines: &mut MachineManager) -> Option<(String, Machine)> {
+    let mut names = machines.followed()?.keys();
+    let (Some(name), None) = (names.next().cloned(), names.next()) else {
+        return None;
+    };
+    to_follow(machines, &Which::Mine(name))
+}
+
+/// Machine `which` of the machine library or the System ones, and its name,
+/// as a job takes it: with an id to follow it by, given it where it has none.
+fn to_follow(machines: &mut MachineManager, which: &Which) -> Option<(String, Machine)> {
     let (name, mut machine) = match which {
         Which::Mine(n) => (n, machines.followed()?.get(n)?.clone()),
         Which::System(n) => (
@@ -172,7 +189,7 @@ pub fn adopt_machine(
         machine.id = machines.give_id(n).or(machine.id);
         machines.save_library();
     }
-    Some(doc.adopt_machine(name, &machine))
+    Some((name.clone(), machine))
 }
 
 /// Open the tool library on `doc`'s tool `tool`, where it follows one there.

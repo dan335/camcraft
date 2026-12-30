@@ -173,8 +173,8 @@ use camcraft_engine::arrange::{Arrangement, Outlines};
 use camcraft_engine::setup::Bodies;
 use camcraft_geom::bvh::MeshBvh;
 use camcraft_job::{
-    ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, ModelDef, Shape, StockDef,
-    StockSpec, Transform,
+    ExpressionFault, ExpressionOf, Job, Layout, LayoutPlace, LengthUnit, Machine, ModelDef, Shape,
+    StockDef, StockSpec, Transform,
 };
 use camcraft_session::files::fs::{job_dir, named, relative_path, resolve};
 use camcraft_session::{Model, SessionError, write_job};
@@ -630,10 +630,10 @@ impl Document {
 
     /// A new, empty job: one layout with one stock around whatever models are
     /// added, and one setup holding it, its formulas' bare numbers in `unit`,
-    /// the one the app shows; and one NC program writing the setup, on the
-    /// job's one machine, [`NEW_MACHINE`], which says nothing but that it
-    /// posts with [`DEFAULT_POST`](camcraft_job::DEFAULT_POST).
-    pub fn untitled(id: DocId, unit: LengthUnit) -> Self {
+    /// the one the app shows; and, where it is given `machine`, a machine and
+    /// its name, one NC program writing the setup on it. Given none, the job
+    /// has no NC program until a machine is chosen for one.
+    pub fn untitled(id: DocId, unit: LengthUnit, machine: Option<(&str, &Machine)>) -> Self {
         let mut job = Job {
             unit,
             tolerance: camcraft_job::starting::TOLERANCE.of(unit),
@@ -643,15 +643,15 @@ impl Document {
         let mut setup = edit::fresh_setup("Setup 1");
         setup.places = vec![LayoutPlace::of("Layout 1")];
         job.setups.push(setup);
-        // One NC program, named after its machine's post, writing it beside
-        // the job, on a machine that says nothing but its post.
-        job.machines
-            .insert(NEW_MACHINE.into(), camcraft_job::Machine::default());
-        job.outputs.push(camcraft_job::NcProgram {
-            files: camcraft_job::Files::PerSetup,
-            setups: vec![camcraft_job::OutputSetup::new("Setup 1")],
-            ..camcraft_job::NcProgram::new(camcraft_job::DEFAULT_POST, NEW_MACHINE)
-        });
+        // In the job from the start, so a new job has nothing to save or undo.
+        if let Some((name, machine)) = machine {
+            job.machines.insert(name.into(), machine.clone());
+            job.outputs.push(camcraft_job::NcProgram {
+                files: outputs::files_with(&machine.post, None),
+                setups: vec![camcraft_job::OutputSetup::new("Setup 1")],
+                ..camcraft_job::NcProgram::new(name, name)
+            });
+        }
         let mut doc = Self::opened(id, None, job);
         // A new job's first step is a model: Models selected, its panel
         // says there are none yet and offers to add them.
@@ -1027,11 +1027,6 @@ impl Document {
         self.tidy_shown();
     }
 }
-
-/// The machine a new job's NC program is cut on, and one added with an NC
-/// program to a job that has none: it says nothing but its post, which a run
-/// reads as it reads no machine, until another is chosen.
-pub const NEW_MACHINE: &str = "My machine";
 
 /// `job`'s paths, found from `from`, written from `to`: its models' files, its
 /// machines' profiles that are files rather than built in, found from the

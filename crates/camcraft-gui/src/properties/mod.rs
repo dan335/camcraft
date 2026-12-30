@@ -44,7 +44,7 @@ use camcraft_job::limits;
 use eframe::egui;
 
 use crate::document::{Document, Level, Selection, UnitRefused};
-use crate::machines::Which;
+use crate::machines::choice::{CHOOSE_A_MACHINE, MachineChoice, machine_items};
 use crate::picking::slots::{PickList, Shown, Slot};
 use crate::tools::drawing::kind_name;
 use camcraft_session::library::follow::Libraries;
@@ -86,9 +86,8 @@ pub enum PropAction {
         /// The tool to use instead, where that is known.
         with: Option<String>,
     },
-    /// Use machine `which` of the machine library or the System ones for NC
-    /// program `name`: `(name, which)`.
-    UseMachine(String, Which),
+    /// Put NC program `0` on machine `1`, or, for none, add one on it.
+    UseMachine(Option<String>, MachineChoice),
     /// Open the machine library, where a machine is made.
     OpenMachines,
     /// Open the machine library on the job's machine `name`.
@@ -265,24 +264,28 @@ pub fn show(
             );
         }
         Selection::Outputs => {
-            let mut add = false;
             group(
                 ui,
                 "NC programs",
                 "An NC program is the G-code the job writes for one machine: which machine, \
                  the folder it goes in, and which setups it writes. \
-                 The + on this row in the tree adds one.",
-                doc.job.outputs.is_empty().then_some((
-                    Icon::Plus,
-                    "No NC programs yet",
-                    "Add NC program",
-                )),
-                || add = true,
+                 The + on this row in the tree adds a machine.",
+                None,
+                || {},
             );
-            if add {
-                doc.add_output();
-            }
-            if !doc.job.outputs.is_empty() {
+            if doc.job.outputs.is_empty() {
+                let detail = "Choose the machine this job is cut on, or create one. \
+                              You need one before you can post.";
+                widgets::empty_state(ui, Icon::NcProgram, "No machine yet", detail, |ui| {
+                    let r =
+                        widgets::button(ui, Variant::Secondary, Size::Sm, None, CHOOSE_A_MACHINE);
+                    egui::Popup::menu(&r).show(|ui| {
+                        if let Some(choice) = machine_items(ui, &doc.job, libraries) {
+                            actions.push(PropAction::UseMachine(None, choice));
+                        }
+                    });
+                });
+            } else {
                 ui.add_space(theme::SPACE_3);
                 if widgets::button(ui, Variant::Secondary, Size::Sm, None, "Post all")
                     .on_hover_text("writes the G-code of every NC program into its folder")
@@ -723,7 +726,10 @@ fn job(
         .as_deref()
         .or_else(|| doc.job.setups.first().map(|s| s.name.as_str()))
         .and_then(|s| doc.shown_machine_of(s));
-    let numbers = doc.job.tool_numbers_on(machine.as_deref());
+    let numbers = machine
+        .as_deref()
+        .map(|m| doc.job.tool_numbers_on(Some(m)))
+        .unwrap_or_default();
     widgets::card(
         ui,
         Some("Tools in this job"),
@@ -1242,7 +1248,11 @@ mod tests {
             ),
             ("setup's fixtures", Selection::Setup(setup.clone()), Some(1)),
             ("setup's position", Selection::Setup(setup.clone()), Some(2)),
-            ("NC program", Selection::Output("masso".into()), None),
+            (
+                "NC program",
+                Selection::Output(crate::test_jobs::MACHINE.into()),
+                None,
+            ),
             ("NC programs", Selection::Outputs, None),
             ("layout", Selection::Layout("Layout 1".into()), None),
             (
@@ -1268,12 +1278,12 @@ mod tests {
         {
             let doc = h.state_mut();
             let second = doc.add_setup();
-            let o = doc.output_mut("masso").unwrap();
+            let o = doc.output_mut(crate::test_jobs::MACHINE).unwrap();
             assert!(o.includes(&second), "a new setup, where every setup is");
             o.setups[0].operations = Some(Vec::new());
             o.setups[1].wcs = 55;
             o.setups[1].file = Some("second_side".into());
-            doc.select(Selection::Output("masso".into()));
+            doc.select(Selection::Output(crate::test_jobs::MACHINE.into()));
         }
         ASKED.with(|a| a.borrow_mut().clear());
         h.run();

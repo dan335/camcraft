@@ -6,7 +6,7 @@ use camcraft_geom::topology::{FaceKind, FaceSurface};
 use camcraft_session::StepBody;
 use glam::DVec3;
 
-use crate::document::{Document, Level, Selection, with_pins, with_plate};
+use crate::document::{Level, Selection, with_pins, with_plate};
 
 /// A body of `faces` faces named `name`, one millimetre each way.
 fn body(name: Option<&str>, faces: usize) -> StepBody {
@@ -255,7 +255,7 @@ fn a_turn_is_one_step_after_what_was_taken_before() {
     doc.undo();
     assert_eq!(
         doc.job.tolerance,
-        Document::untitled(1, camcraft_job::LengthUnit::Mm)
+        crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm)
             .job
             .tolerance
     );

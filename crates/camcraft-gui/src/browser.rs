@@ -23,6 +23,7 @@
 use std::cell::RefCell;
 
 use camcraft_job::{ExpressionOf, LengthUnit, Operation, Setup, Shape, StrategySpec};
+use camcraft_session::library::follow::Libraries;
 use eframe::egui;
 
 use crate::document::progress::{Doing, Part};
@@ -30,6 +31,7 @@ use crate::document::{
     Carry, Document, Level, ModelSlot, ModelsFor, NewFixture, OpStatus, Selection, Status,
     nothing_to_generate,
 };
+use crate::machines::choice::{CHOOSE_A_MACHINE, MachineChoice, machine_items};
 use crate::progress;
 use crate::properties::{FixtureAdd, output_dot};
 use camcraft_ui::file_manager;
@@ -72,6 +74,8 @@ pub enum BrowserAction {
     GenerateAll,
     /// Stop generating setup `name`.
     Stop(String),
+    /// Add an NC program on this machine.
+    AddMachine(MachineChoice),
     /// Write NC program `name`'s programs.
     Post(String),
     /// Write every NC program's programs.
@@ -176,7 +180,6 @@ enum Edit {
     /// A stock of a layout, by the layout's name and its.
     DuplicateStock(String, String),
     RemoveStock(String, String),
-    AddOutput,
     DuplicateOutput(String),
     RemoveOutput(String),
     MoveOutput(String, isize),
@@ -461,8 +464,14 @@ fn section_selects(r: &egui::Response, selection: Selection, edits: &RefCell<Vec
 }
 
 /// The tree for `doc`, its variables' values shown in `m`, down to the foot
-/// of `ui`: what it asks the app to do.
-pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAction> {
+/// of `ui`, the machines an NC program can be on `libraries`': what it asks
+/// the app to do.
+pub fn show(
+    ui: &mut egui::Ui,
+    doc: &mut Document,
+    m: Measure,
+    libraries: &Libraries<'_>,
+) -> Vec<BrowserAction> {
     // Both halves of each branch add to these, so they are shared, not borrowed.
     let actions = RefCell::new(Vec::new());
     let edits = RefCell::new(Vec::new());
@@ -487,7 +496,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Document, m: Measure) -> Vec<BrowserAct
     models(ui, d, &edits, &actions);
     layouts(ui, d, (&edits, &actions));
     setups(ui, d, (&edits, &actions), m);
-    outputs(ui, d, &edits, &actions);
+    outputs(ui, d, (&edits, &actions), libraries);
     // The rest of the tree, empty, down to the foot of the column, or a row
     // and a half below the last where the rows scroll: clicked, the job
     // itself.
@@ -1522,13 +1531,19 @@ fn setup_row<'a>(d: &Document, s: &Setup) -> Row<'a> {
 }
 
 /// The NC programs group (the job's outputs, `[[output]]` in its file): each
-/// NC program, where it stands, and the setups it writes.
+/// NC program as the machine it is for, where it stands, and the setups it
+/// writes; or, where there is none, a row to choose a machine from.
 fn outputs(
     ui: &mut egui::Ui,
     d: &Document,
-    edits: &RefCell<Vec<Edit>>,
-    actions: &RefCell<Vec<BrowserAction>>,
+    (edits, actions): (&RefCell<Vec<Edit>>, &RefCell<Vec<BrowserAction>>),
+    libraries: &Libraries<'_>,
 ) {
+    let machines = |ui: &mut egui::Ui| {
+        if let Some(choice) = machine_items(ui, &d.job, libraries) {
+            actions.borrow_mut().push(BrowserAction::AddMachine(choice));
+        }
+    };
     let head = section(
         d,
         "outputs",
@@ -1536,37 +1551,51 @@ fn outputs(
         (&Selection::Outputs, d.job.outputs.len()),
     )
     .hover("the programs the machines are given")
-    .adds(Adds::One(
-        "Add NC program",
-        Box::new(|| edits.borrow_mut().push(Edit::AddOutput)),
-    ));
+    .adds(Adds::Menu("add a machine", Box::new(machines)));
     let id = head.id;
     let drawn = look::row(ui, head);
     section_selects(&drawn.row, Selection::Outputs, edits);
     drawn.row.context_menu(|ui| {
-        item(ui, "Add NC program", edits, || Edit::AddOutput);
+        ui.menu_button("Add a machine", machines);
         if !d.job.outputs.is_empty() {
             item(ui, "Post all", actions, || BrowserAction::PostAll);
         }
     });
     look::body(ui, id, drawn.line, |ui| {
+        if d.job.outputs.is_empty() {
+            let row = Row::new(
+                Style::Item,
+                egui::Id::new(("tree choose machine", d.id)),
+                CHOOSE_A_MACHINE,
+            )
+            .kind(Kind::NcProgram)
+            .hover("the machine this job is cut on, which you need before you can post");
+            egui::Popup::menu(&look::row(ui, row).row).show(machines);
+        }
         for o in &d.job.outputs {
             let name = o.name.clone();
             let selection = Selection::Output(name.clone());
             let state = d.output_state(&name);
-            let row = Row::new(
+            let mut row = Row::new(
                 Style::Item,
                 egui::Id::new(("tree output", d.id, &name)),
-                &name,
+                &o.machine,
             )
             .kind(Kind::NcProgram)
-            .selected(d.is_selected(&selection))
-            .rank(Piece::new(Rank::Words(o.machine.clone())).hover("the machine it is for"))
-            .status(move |ui| {
-                output_dot(ui, &state);
-                false
-            })
-            .branch();
+            .selected(d.is_selected(&selection));
+            // Named otherwise than its machine: an older job's, a second on
+            // the machine, or as the person named it.
+            if name != o.machine {
+                row = row.rank(
+                    Piece::new(Rank::Words(name.clone())).hover("the name of this NC program"),
+                );
+            }
+            let row = row
+                .status(move |ui| {
+                    output_dot(ui, &state);
+                    false
+                })
+                .branch();
             let id = row.id;
             let drawn = look::row(ui, row);
             selects(&drawn.row, selection, edits);
@@ -2308,9 +2337,6 @@ fn apply(ctx: &egui::Context, doc: &mut Document, edit: Edit) {
         Edit::RemoveStock(l, n) => {
             doc.remove_stock(&l, &n);
         }
-        Edit::AddOutput => {
-            doc.add_output();
-        }
         Edit::DuplicateOutput(n) => {
             doc.duplicate_output(&n);
         }
@@ -2529,7 +2555,7 @@ mod tests {
         let doc = Document::opened(1, Some(path), job);
         let mut h = Harness::new_ui_state(
             themed(|ui, doc: &mut Document| {
-                show(ui, doc, Measure::Metric);
+                show(ui, doc, Measure::Metric, &crate::test_jobs::no_libraries());
             }),
             doc,
         );
@@ -2600,7 +2626,7 @@ mod tests {
         assert_eq!(names(&doc), ["rough", "finish", "finish copy"]);
         let mut h = Harness::new_ui_state(
             themed(|ui, doc: &mut Document| {
-                show(ui, doc, Measure::Metric);
+                show(ui, doc, Measure::Metric, &crate::test_jobs::no_libraries());
             }),
             doc,
         );

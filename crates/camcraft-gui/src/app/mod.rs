@@ -40,6 +40,14 @@ mod tests_job;
     clippy::panic,
     clippy::indexing_slicing
 )]
+mod tests_machines;
+#[cfg(all(test, feature = "ui-snapshots"))]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
 mod tests_tools;
 #[cfg(all(test, feature = "ui-snapshots"))]
 #[allow(
@@ -64,7 +72,8 @@ use crate::document::{
 };
 use crate::file_dialog::{self, AppFileDialog, FileRequest, Finished, SaveTo};
 use crate::libraries;
-use crate::machines::MachineManager;
+use crate::machines::choice::MachineChoice;
+use crate::machines::{MachineManager, Which};
 use crate::picking::Picking;
 use crate::playback;
 use crate::playback::transport;
@@ -138,6 +147,16 @@ fn dialog_about(docs: &[Document], request: &FileRequest) -> Option<PathBuf> {
     }
 }
 
+/// A machine being made in the machine library for a job to use.
+struct Making {
+    /// The job.
+    doc: DocId,
+    /// The NC program to put on it, or, for none, one is added on it.
+    output: Option<String>,
+    /// The machine's id.
+    machine: String,
+}
+
 /// The app's state.
 pub struct App {
     docs: Vec<Document>,
@@ -163,6 +182,8 @@ pub struct App {
     tools: ToolManager,
     /// The machine library, in a window inside the app when open.
     machines: MachineManager,
+    /// A machine being made for a job, while the machine library is open on it.
+    making: Option<Making>,
     picker: Option<ToolPicker>,
     /// Replacing a tool of a job with the one picked, while it is asked about.
     replacing: Option<ReplaceTool>,
@@ -250,6 +271,7 @@ impl App {
             tools: ToolManager::at(shared.places().tools.clone()),
             machines: MachineManager::at(shared.places().machines.clone()),
             picker: None,
+            making: None,
             replacing: None,
             settings,
             shared,
@@ -304,13 +326,76 @@ impl App {
 
     // ---- files ----------------------------------------------------------------
 
-    /// A new, empty job in its own tab.
+    /// A new, empty job in its own tab, on the person's machine where they
+    /// have only one ([`libraries::only_machine`]).
     pub fn new_job(&mut self) {
+        let machine = libraries::only_machine(&mut self.machines);
         self.docs.push(Document::untitled(
             next_key(),
             self.settings.measure.length_unit(),
+            machine.as_ref().map(|(name, m)| (name.as_str(), m)),
         ));
         self.active = self.docs.len() - 1;
+    }
+
+    /// Put NC program `output` of job `id` on the machine `choice`, or, for
+    /// none, add an NC program on it. A new machine is made in the machine
+    /// library first, and used once its window closes
+    /// ([`Self::use_made_machine`]).
+    fn use_machine(&mut self, id: DocId, output: Option<String>, choice: MachineChoice) {
+        // Only the last asked for: another chosen since is what is wanted.
+        self.making = None;
+        let Some(doc) = self.docs.iter_mut().find(|d| d.id == id) else {
+            return;
+        };
+        let machine = match choice {
+            MachineChoice::Job(name) => Some(name),
+            MachineChoice::Library(which) => {
+                libraries::adopt_machine(doc, &mut self.machines, &which)
+            }
+            MachineChoice::New => {
+                self.making = self.machines.make_for_a_job().map(|machine| Making {
+                    doc: id,
+                    output,
+                    machine,
+                });
+                return;
+            }
+        };
+        let Some(machine) = machine else {
+            return;
+        };
+        match output {
+            Some(output) => doc.set_output_machine(&output, &machine),
+            None => {
+                doc.add_output(&machine);
+            }
+        }
+    }
+
+    /// Use the machine being made for a job, once the machine library's
+    /// window is closed and what was typed there is kept. One deleted again,
+    /// or not kept, is not used.
+    fn use_made_machine(&mut self) {
+        if self.machines.open {
+            return;
+        }
+        let Some(making) = self.making.take() else {
+            return;
+        };
+        let Some(name) = self.machines.name_of(&making.machine) else {
+            return;
+        };
+        let kept = self.machines.followed().is_some_and(|m| {
+            m.get(&name)
+                .is_some_and(|m| m.id.as_ref() == Some(&making.machine))
+        });
+        if kept {
+            let choice = MachineChoice::Library(Which::Mine(name));
+            self.use_machine(making.doc, making.output, choice);
+        } else {
+            self.making = Some(making);
+        }
     }
 
     /// Open a job file in its own tab, or show its tab if it is open already:
@@ -909,10 +994,11 @@ impl App {
         };
         let id = doc.id;
         let was = doc.chosen();
+        let libs = libraries::libraries(&self.tools, &self.machines);
         let actions = egui::ScrollArea::vertical()
             .id_salt("browser")
             .auto_shrink([false, false])
-            .show(ui, |ui| browser::show(ui, doc, m))
+            .show(ui, |ui| browser::show(ui, doc, m, &libs))
             .inner;
         // Something else chosen while a field is typed into: the panel, and
         // the view, are drawn once more as they were, for the field to take
@@ -956,6 +1042,7 @@ impl App {
             BrowserAction::Generate(name) => self.generate(ctx, &name),
             BrowserAction::GenerateAll => self.generate_all(ctx),
             BrowserAction::Stop(name) => self.stop_generating(&name),
+            BrowserAction::AddMachine(choice) => self.use_machine(id, None, choice),
             BrowserAction::Post(name) => self.post_outputs(ctx, id, &[name], false),
             BrowserAction::PostAll => self.post_all(ctx, id),
             BrowserAction::ShowFolder(name) => self.show_output_folder(id, &name),
@@ -1022,14 +1109,7 @@ impl App {
                     machine,
                     with,
                 } => self.ask_to_replace(id, tool, machine, with.as_deref()),
-                PropAction::UseMachine(output, which) => {
-                    if let Some(doc) = self.docs.iter_mut().find(|d| d.id == id)
-                        && let Some(name) =
-                            libraries::adopt_machine(doc, &mut self.machines, &which)
-                    {
-                        doc.set_output_machine(&output, &name);
-                    }
-                }
+                PropAction::UseMachine(output, choice) => self.use_machine(id, output, choice),
                 PropAction::OpenMachines => self.machines.open = true,
                 PropAction::ShowMachine(name) => {
                     if let Some(doc) = self.docs.iter().find(|d| d.id == id) {
@@ -1830,6 +1910,7 @@ impl eframe::App for App {
         }
         self.tools.show(&ctx, under);
         self.machines.show(&ctx, under, self.tools.followed());
+        self.use_made_machine();
         if std::mem::take(&mut self.tools.import_requested) {
             self.dialog.open(FileRequest::ImportTools);
         }
@@ -1898,7 +1979,7 @@ impl eframe::App for App {
 #[cfg(test)]
 #[allow(clippy::indexing_slicing)]
 mod tests {
-    use super::{Document, remove_doc};
+    use super::remove_doc;
 
     /// A reading kept to compare with goes when its job closes: it is the
     /// job's own, and closing takes the job out with all it holds; the other
@@ -1918,7 +1999,10 @@ mod tests {
             )
         };
         let mm = camcraft_job::LengthUnit::Mm;
-        let mut docs = vec![Document::untitled(1, mm), Document::untitled(2, mm)];
+        let mut docs = vec![
+            crate::test_jobs::untitled(1, mm),
+            crate::test_jobs::untitled(2, mm),
+        ];
         for d in &mut docs {
             d.kept = Some(kept());
         }

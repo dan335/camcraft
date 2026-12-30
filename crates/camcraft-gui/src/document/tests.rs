@@ -92,7 +92,7 @@ pub(crate) fn two_sides(edit: impl FnOnce(&mut Job)) -> Document {
 /// A new job whose setup machines a plate with a hole, the one part of its
 /// layout, loaded as if from disk.
 pub(crate) fn with_plate() -> (Document, String) {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let def = ModelDef {
         expressions: Default::default(),
         box_size: None,
@@ -172,7 +172,7 @@ fn pins() -> std::path::PathBuf {
 /// A job of model `name`, body `body` of the pins' file (the whole of it for
 /// `None`), loaded as the app would load it, its one setup machining it.
 pub(crate) fn with_pins(name: &str, body: Option<u32>) -> Document {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let tolerance = 0.1;
     doc.job.tolerance = tolerance;
     let def = ModelDef {
@@ -445,7 +445,7 @@ fn a_stocks_grain_is_drawn_on_its_underside() {
 /// A new job is Layout 1 with Stock 1, and Setup 1 holding Layout 1.
 #[test]
 fn a_new_job_is_one_setup_holding_one_layout_of_one_stock() {
-    let doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.title(), "Untitled");
     assert!(!doc.dirty());
     assert_eq!(doc.job.setups.len(), 1);
@@ -472,7 +472,7 @@ fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
         z: Along::Min,
         offset: [0.0; 3],
     };
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.setups[0].origin, bed);
     let added = doc.add_setup();
     assert_eq!(doc.setup(&added).unwrap().origin, bed);
@@ -490,7 +490,7 @@ fn a_new_setup_is_zeroed_on_the_stocks_bottom() {
 /// not say is posted one program per operation, and saved without saying.
 #[test]
 fn a_new_setup_is_one_program_and_a_file_keeps_its_own() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     assert_eq!(doc.job.outputs[0].files, Files::PerSetup);
     assert!(doc.job.outputs[0].includes("Setup 1"));
@@ -537,7 +537,7 @@ fn a_job_is_saved_where_it_is_told() {
     let dir = std::env::temp_dir().join(format!("camcraft-doc-told-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let path = dir.join("rail.job");
     doc.save_to(&path).unwrap();
     assert_eq!(doc.path.as_deref(), Some(path.as_path()));
@@ -557,7 +557,7 @@ fn models_are_added_and_saved_relative() {
     let model = dir.join("models/part.step");
     std::fs::write(&model, "").unwrap();
 
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let names = doc.add_models(std::slice::from_ref(&model));
     assert_eq!(names, ["part"]);
     assert!(doc.job.layouts[0].holds("part"));
@@ -2556,7 +2556,7 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     doc.job.setups[0].operations[op].tool = Some("t".into());
     assert_eq!(
         doc.wanting_runs(),
-        vec![(setup.clone(), Some(super::NEW_MACHINE.to_string()))]
+        vec![(setup.clone(), Some(crate::test_jobs::MACHINE.to_string()))]
     );
 
     let seq = start(&mut doc, &setup);
@@ -2570,7 +2570,7 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     doc.job.setups[0].operations[op].passes.feed += 1.0;
     assert_eq!(
         doc.wanting_runs(),
-        vec![(setup.clone(), Some(super::NEW_MACHINE.to_string()))],
+        vec![(setup.clone(), Some(crate::test_jobs::MACHINE.to_string()))],
         "changed since"
     );
 
@@ -2581,7 +2581,7 @@ fn a_setup_wants_generating_until_it_runs_or_is_left_as_it_is() {
     doc.resume_generating(&setup);
     assert_eq!(
         doc.wanting_runs(),
-        vec![(setup, Some(super::NEW_MACHINE.to_string()))],
+        vec![(setup, Some(crate::test_jobs::MACHINE.to_string()))],
         "asked for again"
     );
 }
@@ -2774,7 +2774,7 @@ fn passes_show_as_they_are_found_until_their_operation_is_made() {
 /// and a job saved elsewhere leaves a box, which has no file, as it is.
 #[test]
 fn a_box_is_added_as_a_model_with_no_file() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let first = doc.add_box();
     let second = doc.add_box();
     assert_ne!(first, second);
@@ -2805,7 +2805,7 @@ fn a_box_is_added_as_a_model_with_no_file() {
 #[test]
 fn what_is_added_in_inches_starts_round() {
     use camcraft_job::{FixtureShape, LengthUnit, Shape};
-    let mut doc = Document::untitled(1, LengthUnit::Inch);
+    let mut doc = crate::test_jobs::untitled(1, LengthUnit::Inch);
     assert_eq!(doc.job.tolerance, 0.0508);
     let around = |doc: &Document, layout: usize| {
         let camcraft_job::StockSpec::AroundModels { margin, below, .. } =
@@ -2820,7 +2820,7 @@ fn what_is_added_in_inches_starts_round() {
     doc.add_stock(&layout).unwrap();
     assert_eq!(around(&doc, 1), ([25.4, 25.4, 2.032], 0.0));
     assert_eq!(
-        around(&Document::untitled(1, LengthUnit::Mm), 0),
+        around(&crate::test_jobs::untitled(1, LengthUnit::Mm), 0),
         ([25.0, 25.0, 2.0], 0.0)
     );
     let b = doc.add_box();
@@ -2863,7 +2863,7 @@ fn what_is_added_in_inches_starts_round() {
     assert_eq!(top.offset, 25.4);
     assert_eq!(fixture_default(f, LengthUnit::Inch), *f);
 
-    let mut mm = Document::untitled(1, LengthUnit::Mm);
+    let mut mm = crate::test_jobs::untitled(1, LengthUnit::Mm);
     assert_eq!(mm.job.tolerance, camcraft_job::NEW_JOB_TOLERANCE);
     let b = mm.add_box();
     let size = mm.job.models.iter().find(|m| m.name == b).unwrap().box_size;
@@ -2876,7 +2876,7 @@ fn what_is_added_in_inches_starts_round() {
 #[test]
 fn a_shape_is_added_as_a_box_is() {
     use camcraft_job::Shape;
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let names: Vec<String> = Shape::ALL.iter().map(|s| doc.add_shape(*s)).collect();
     assert_eq!(
         names,
@@ -2908,7 +2908,7 @@ fn a_shape_is_added_as_a_box_is() {
 #[test]
 fn a_model_added_goes_into_the_layout_in_hand() {
     use camcraft_job::StockSpec;
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.job.layouts.clear();
     doc.job.setups[0].places.clear();
     let first = doc.add_box();
@@ -2923,7 +2923,7 @@ fn a_model_added_goes_into_the_layout_in_hand() {
     assert_eq!(doc.job.setups[0].layout(), Some("Layout 1"));
 
     // A job with no setup and no layout gets both.
-    let mut bare = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut bare = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     bare.job.layouts.clear();
     bare.job.setups.clear();
     bare.active = None;
@@ -2963,7 +2963,7 @@ fn a_model_added_goes_into_the_layout_in_hand() {
 /// machines them all names the rest.
 #[test]
 fn the_last_part_machined_cannot_be_taken_out() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     let a = doc.add_box();
     let b = doc.add_box();
     let setup = doc.job.setups[0].name.clone();

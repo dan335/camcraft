@@ -24,7 +24,7 @@ fn tree() -> Harness<'static, Document> {
         .with_size(egui::vec2(360.0, 900.0))
         .build_ui_state(
             themed(|ui, doc: &mut Document| {
-                show(ui, doc, Measure::Metric);
+                show(ui, doc, Measure::Metric, &crate::test_jobs::no_libraries());
             }),
             doc,
         );

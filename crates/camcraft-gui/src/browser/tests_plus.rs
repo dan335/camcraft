@@ -18,7 +18,12 @@ fn tree(width: f32) -> Harness<'static, (Document, Vec<BrowserAction>)> {
         .with_size(egui::vec2(width, 700.0))
         .build_ui_state(
             themed(|ui, (doc, actions): &mut (Document, Vec<BrowserAction>)| {
-                actions.extend(show(ui, doc, Measure::Metric));
+                actions.extend(show(
+                    ui,
+                    doc,
+                    Measure::Metric,
+                    &crate::test_jobs::no_libraries(),
+                ));
             }),
             (doc, Vec::new()),
         );
@@ -39,15 +44,10 @@ fn one_thing_is_added_at_once() {
     let mut h = tree(360.0);
     let before = |h: &Harness<'_, (Document, Vec<BrowserAction>)>| {
         let j = &h.state().0.job;
-        [
-            j.variables.len(),
-            j.layouts.len(),
-            j.setups.len(),
-            j.outputs.len(),
-        ]
+        [j.variables.len(), j.layouts.len(), j.setups.len()]
     };
     let was = before(&h);
-    for (k, label) in ["Add variable", "New layout", "New setup", "Add NC program"]
+    for (k, label) in ["Add variable", "New layout", "New setup"]
         .into_iter()
         .enumerate()
     {
@@ -287,7 +287,7 @@ fn the_plusses_line_up_and_stay_in_sight() {
             "New stock",
             "add a model",
             "New setup",
-            "Add NC program",
+            "add a machine",
         ]
         .into_iter()
         .map(|l| h.get_by_label(l).rect())

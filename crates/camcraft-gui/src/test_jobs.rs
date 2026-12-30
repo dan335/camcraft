@@ -110,3 +110,25 @@ pub fn run_setup_after_its_starts(job: &Job, dir: &Path, index: usize) -> Ran {
     let loaded = load_models(job, dir, &setups).unwrap();
     run_setup_on(job, index, &models_of(&loaded), &Threads::all().unwrap()).unwrap()
 }
+
+/// The machine [`untitled`]'s NC program is on.
+pub const MACHINE: &str = "My machine";
+
+/// A new job on a machine, [`MACHINE`], that says nothing but its post.
+pub fn untitled(
+    id: crate::worker::DocId,
+    unit: camcraft_job::LengthUnit,
+) -> crate::document::Document {
+    let machine = camcraft_job::Machine::default();
+    crate::document::Document::untitled(id, unit, Some((MACHINE, &machine)))
+}
+
+/// No machine of the person's and none of the System's.
+#[cfg(feature = "ui-snapshots")]
+pub fn no_libraries() -> camcraft_session::library::follow::Libraries<'static> {
+    camcraft_session::library::follow::Libraries {
+        tools: None,
+        machines: None,
+        system_machines: &[],
+    }
+}

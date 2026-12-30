@@ -329,28 +329,31 @@ fn where_an_nc_program_stands_reads_nothing() {
 /// named as the other edits are, and a setting of one named for it.
 #[test]
 fn nc_programs_are_edited_and_undone() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.checkpoint();
-    let added = doc.add_output();
-    assert_eq!(added, "masso 2");
+    let added = doc.add_output(crate::test_jobs::MACHINE);
+    assert_eq!(added, "My machine 2");
     assert_eq!(doc.selection, Selection::Output(added.clone()));
     assert!(
         doc.output(&added).unwrap().includes("Setup 1"),
         "every setup"
     );
     doc.checkpoint();
-    assert_eq!(doc.undo_name().as_deref(), Some("add NC program masso 2"));
+    assert_eq!(
+        doc.undo_name().as_deref(),
+        Some("add NC program My machine 2")
+    );
 
     let copy = doc.duplicate_output(&added).unwrap();
-    assert_eq!(copy, "masso 2 copy");
+    assert_eq!(copy, "My machine 2 copy");
     doc.checkpoint();
     doc.rename_output(&copy, "router").unwrap();
     doc.checkpoint();
     assert_eq!(
         doc.undo_name().as_deref(),
-        Some("rename NC program masso 2 copy to router")
+        Some("rename NC program My machine 2 copy to router")
     );
-    assert!(doc.rename_output("router", "masso").is_err(), "taken");
+    assert!(doc.rename_output("router", "My machine").is_err(), "taken");
     doc.output_mut("router").unwrap().auto = true;
     doc.checkpoint();
     assert_eq!(
@@ -360,7 +363,7 @@ fn nc_programs_are_edited_and_undone() {
     doc.move_output("router", -1);
     doc.checkpoint();
     let order: Vec<&str> = doc.job.outputs.iter().map(|o| o.name.as_str()).collect();
-    assert_eq!(order, ["masso", "router", "masso 2"]);
+    assert_eq!(order, ["My machine", "router", "My machine 2"]);
     assert_eq!(doc.undo_name().as_deref(), Some("reorder NC programs"));
     doc.remove_output("router");
     doc.checkpoint();
@@ -381,21 +384,34 @@ fn nc_programs_are_edited_and_undone() {
 /// it was started with, and leaves nothing behind under either.
 #[test]
 fn what_is_kept_of_an_nc_program_goes_with_it() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     doc.checkpoint();
-    doc.writing_output("masso", true);
-    assert_eq!(doc.output_state("masso"), OutputState::Writing);
-    doc.remove_output("masso");
+    doc.writing_output(crate::test_jobs::MACHINE, true);
+    assert_eq!(
+        doc.output_state(crate::test_jobs::MACHINE),
+        OutputState::Writing
+    );
+    doc.remove_output(crate::test_jobs::MACHINE);
     doc.checkpoint();
     doc.undo();
-    assert!(doc.output("masso").is_some(), "undone, it is back");
-    assert_ne!(doc.output_state("masso"), OutputState::Writing);
+    assert!(
+        doc.output(crate::test_jobs::MACHINE).is_some(),
+        "undone, it is back"
+    );
+    assert_ne!(
+        doc.output_state(crate::test_jobs::MACHINE),
+        OutputState::Writing
+    );
 
-    doc.writing_output("masso", true);
-    doc.rename_output("masso", "router").unwrap();
-    doc.writing_output("masso", false);
+    doc.writing_output(crate::test_jobs::MACHINE, true);
+    doc.rename_output(crate::test_jobs::MACHINE, "router")
+        .unwrap();
+    doc.writing_output(crate::test_jobs::MACHINE, false);
     assert_ne!(doc.output_state("router"), OutputState::Writing);
-    assert_ne!(doc.output_state("masso"), OutputState::Writing);
+    assert_ne!(
+        doc.output_state(crate::test_jobs::MACHINE),
+        OutputState::Writing
+    );
 }
 
 /// A setup or an operation renamed or removed is carried through the NC
@@ -443,30 +459,27 @@ fn renames_are_carried_through_nc_programs() {
     doc.job.check_outputs().unwrap();
 }
 
-/// A new job is written by one NC program, named after its machine's post,
-/// beside the job, on the job's one machine, which says nothing but its post
-/// (decision 0081); a setup added is ticked in every NC program that writes
+/// A new job started on a machine is written by one NC program, named after
+/// it, beside the job, and has nothing to save or undo; a setup added is ticked in every NC program that writes
 /// every setup, and in no other.
 #[test]
 fn a_new_setup_is_written_where_every_setup_is() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs.len(), 1);
     let o = &doc.job.outputs[0];
     assert_eq!(
         (o.name.as_str(), o.machine.as_str(), &o.folder),
-        ("masso", super::NEW_MACHINE, &None)
+        (crate::test_jobs::MACHINE, crate::test_jobs::MACHINE, &None)
     );
     assert_eq!(doc.job.machines.len(), 1);
-    let machine = &doc.job.machines[super::NEW_MACHINE];
-    assert!(machine.says_only_its_post());
-    assert_eq!(machine.post, camcraft_job::DEFAULT_POST);
+    assert_eq!(doc.undo_name(), None);
     doc.job.check_outputs().unwrap();
     let second = doc.add_setup();
     assert!(doc.job.outputs[0].includes(&second));
     // One that writes only the first.
     doc.job.outputs.push(NcProgram {
         setups: vec![OutputSetup::new("Setup 1")],
-        ..NcProgram::new("first only", super::NEW_MACHINE)
+        ..NcProgram::new("first only", crate::test_jobs::MACHINE)
     });
     let third = doc.add_setup();
     assert!(doc.job.outputs[0].includes(&third));
@@ -476,31 +489,39 @@ fn a_new_setup_is_written_where_every_setup_is() {
     assert!(doc.output("first only").unwrap().includes(&copy));
 }
 
-/// An NC program added is cut on the machine of the job's first, and named
-/// after its post; added to a job with no NC program and no machine, it is
-/// given a machine that says nothing but its post, for another to be chosen,
-/// so the job it leaves is one the job file takes.
+/// A new job with no machine to start on has no NC program and shows no
+/// tool's number, and one is added by choosing a machine: named after it,
+/// writing every setup. Put on another machine, a program named after its
+/// machine takes the new one's name; one named otherwise keeps its own.
 #[test]
-fn an_nc_program_added_has_a_machine() {
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
-    doc.job
-        .machines
-        .insert("router".into(), Machine::posting("grbl"));
-    doc.job.outputs[0].machine = "router".into();
-    let added = doc.add_output();
-    assert_eq!(added, "grbl");
-    assert_eq!(doc.output(&added).unwrap().machine, "router");
-    // Into the job's folder too: its files named apart to be taken.
-    doc.output_mut(&added).unwrap().folder = Some("grbl".into());
+fn an_nc_program_is_added_by_its_machine() {
+    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm, None);
+    assert!(doc.job.outputs.is_empty() && doc.job.machines.is_empty());
+    doc.job.check_outputs().unwrap();
+    doc.job.tools.insert("t".into(), Default::default());
+    assert_eq!(doc.tool_number("Setup 1", "t"), None);
+
+    for name in ["router", "mill"] {
+        doc.job
+            .machines
+            .insert(name.into(), Machine::posting("grbl"));
+    }
+    assert_eq!(doc.add_output("router"), "router");
+    let o = doc.output("router").unwrap();
+    assert!(o.machine == "router" && o.includes("Setup 1"));
+    assert_eq!(doc.tool_number("Setup 1", "t").unwrap().number, 1);
+    assert_eq!(doc.add_output("router"), "router 2", "a second on it");
+    doc.output_mut("router 2").unwrap().folder = Some("second".into());
     doc.job.check_outputs().unwrap();
 
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
-    doc.job.outputs.clear();
-    doc.job.machines.clear();
-    let added = doc.add_output();
-    assert_eq!(doc.output(&added).unwrap().machine, super::NEW_MACHINE);
-    assert!(doc.job.machines[super::NEW_MACHINE].says_only_its_post());
-    doc.job.check_outputs().unwrap();
+    doc.select(Selection::Output("router".into()));
+    doc.set_output_machine("router", "router");
+    assert!(doc.output("router").is_some(), "the same machine");
+    doc.set_output_machine("router", "mill");
+    assert_eq!(doc.output("mill").unwrap().machine, "mill");
+    assert_eq!(doc.selection, Selection::Output("mill".into()));
+    doc.set_output_machine("router 2", "mill");
+    assert_eq!(doc.output("router 2").unwrap().machine, "mill");
 }
 
 /// The files an NC program gets as the app makes one follow its machine's
@@ -511,7 +532,7 @@ fn an_nc_program_added_has_a_machine() {
 #[test]
 fn a_new_nc_program_for_a_machine_that_cannot_change_tools_writes_a_file_for_each_tool() {
     use camcraft_job::Files;
-    let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+    let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
     assert_eq!(doc.job.outputs[0].files, Files::PerSetup, "on Masso");
     doc.job
         .machines
@@ -519,18 +540,20 @@ fn a_new_nc_program_for_a_machine_that_cannot_change_tools_writes_a_file_for_eac
     doc.job
         .machines
         .insert("mill".into(), Machine::posting("cutcontrol"));
-    let first = doc.job.outputs[0].name.clone();
+    doc.rename_output(crate::test_jobs::MACHINE, "first")
+        .unwrap();
+    let first = "first".to_string();
     let files = |doc: &Document, name: &str| doc.output(name).unwrap().files;
 
     doc.set_output_machine(&first, "router");
     assert_eq!(doc.job.outputs[0].machine, "router");
     assert_eq!(files(&doc, &first), Files::PerTool, "on GRBL");
-    let added = doc.add_output();
+    let added = doc.add_output("router");
     assert_eq!(doc.output(&added).unwrap().machine, "router");
     assert_eq!(files(&doc, &added), Files::PerTool, "added on GRBL");
     doc.set_output_machine(&first, "mill");
     assert_eq!(files(&doc, &first), Files::PerTool, "on CutControl");
-    doc.set_output_machine(&first, super::NEW_MACHINE);
+    doc.set_output_machine(&first, crate::test_jobs::MACHINE);
     assert_eq!(files(&doc, &first), Files::PerSetup, "back on Masso");
 
     doc.output_mut(&first).unwrap().files = Files::PerOperation;

@@ -791,7 +791,7 @@ mod tests {
     /// heights once they are measured from its picks.
     #[test]
     fn picks_are_worked_out_again_only_for_what_draws_them() {
-        let mut doc = Document::untitled(1, camcraft_job::LengthUnit::Mm);
+        let mut doc = crate::test_jobs::untitled(1, camcraft_job::LengthUnit::Mm);
         let setup = doc.job.setups[0].name.clone();
         doc.add_operation(&setup, StrategySpec::Parallel { angle: 0.0 });
         doc.add_operation(

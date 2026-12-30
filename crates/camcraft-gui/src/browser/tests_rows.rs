@@ -20,7 +20,7 @@ fn tree() -> Harness<'static, Document> {
         .with_size(egui::vec2(360.0, 800.0))
         .build_ui_state(
             themed(|ui, doc: &mut Document| {
-                show(ui, doc, Measure::Metric);
+                show(ui, doc, Measure::Metric, &crate::test_jobs::no_libraries());
             }),
             doc,
         );
@@ -106,7 +106,7 @@ fn the_setup_shown_is_strong() {
     };
     click(&h, "top");
     h.run_steps(2);
-    for label in ["Job", "Variables", "masso"] {
+    for label in ["Job", "Variables", "router"] {
         click(&h, label);
         h.run_steps(2);
         assert_eq!(strong_ones(&h), ["top"], "{label} selected");

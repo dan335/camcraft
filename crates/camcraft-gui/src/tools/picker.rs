@@ -523,12 +523,16 @@ impl ToolPicker {
         }
     }
 
-    /// The job's tools, each with its number on the machine.
+    /// The job's tools, each with its number on the machine, where one is
+    /// chosen.
     fn of_job<'a>(over: &Over<'a>) -> Vec<Listed<'a>> {
         let Some(job) = over.job else {
             return Vec::new();
         };
-        let numbers = job.tool_numbers_on(over.in_job());
+        let machine = over.in_job();
+        let numbers = machine
+            .map(|m| job.tool_numbers_on(Some(m)))
+            .unwrap_or_default();
         job.tools
             .iter()
             .map(|(name, tool)| Listed {
