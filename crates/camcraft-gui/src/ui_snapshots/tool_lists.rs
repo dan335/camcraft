@@ -162,7 +162,16 @@ fn tool_lists() {
         let setup = h.state_mut().doc_for_snapshot().unwrap().job.setups[0]
             .name
             .clone();
+        // The machine the setup is cut on holds ten of them.
+        let loaded = router(&library()).tool_table;
+        let job = &mut h.state_mut().doc_for_snapshot().unwrap().job;
+        job.machines[0].spec.tool_table = loaded;
         h.state_mut().pick_tool_for_snapshot(Some((&setup, 0)));
+        h.run_steps(40);
+        h.get_by_label_contains("On router (").click();
+        h.run_steps(6);
+        shoot(&mut h, &format!("tool_list_picker_machine{suffix}"));
+        h.get_by_label_contains("In this job (").click();
         // Many frames: a window that grows a little each frame only shows
         // after a while.
         h.run_steps(60);

@@ -151,14 +151,21 @@ fn an_empty_folder_chosen_gets_this_computers() {
     assert_eq!(tools_in(&dir.join("one").join("tools.toml")), ["mine"]);
     assert_eq!(first.shared.line().1, folder.display().to_string());
 
-    // None chosen again: this computer's own, as it left them.
+    // None chosen again: this computer's own, with what the folder had, its
+    // own older one kept beside.
     first.settings.shared_folder = None;
     first.frame(false);
     assert_eq!(
         first.tools.path(),
         Some(dir.join("one").join("tools.toml").as_path())
     );
-    assert!(!first.has_tool("more"));
+    assert!(first.errors().is_empty(), "{:?}", first.said);
+    assert!(first.has_tool("more"));
+    let own = dir.join("one");
+    assert_eq!(tools_in(&own.join("tools.toml")), ["mine", "more"]);
+    assert_eq!(tools_in(&own.join("tools.old.toml")), ["mine"]);
+    first.add_tool("alone");
+    assert_eq!(tools_in(&folder.join("tools.toml")), ["mine", "more"]);
     assert_eq!(first.shared.themes(), Some(dir.join("one").join("themes")));
 }
 
@@ -338,4 +345,46 @@ fn a_library_that_cannot_be_saved_is_not_moved() {
     assert_eq!(b.settings.shared_folder.as_deref(), Some(folder.as_path()));
     assert_eq!(b.tools.path(), Some(folder.join("tools.toml").as_path()));
     assert!(!elsewhere.join("tools.toml").exists());
+}
+
+/// Camcraft's files moved to a folder of their own in the shared folder: this
+/// computer uses them there, and one still pointed at the first folder finds
+/// them as it comes to the front, and as it starts.
+#[test]
+fn files_moved_to_their_own_folder_are_found_by_every_computer() {
+    if variables_set() {
+        return;
+    }
+    let dir = scratch("separate");
+    let folder = dir.join("shared");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("part.step"), "model").unwrap();
+    let mut a = Computer::new(&dir.join("a"), Some(&folder));
+    let mut b = Computer::new(&dir.join("b"), Some(&folder));
+    assert!(a.shared.inside().others);
+    a.add_tool("shared one");
+    a.settings.drag = false;
+    let said = a
+        .shared
+        .separate(&mut a.settings, &mut a.tools, &mut a.machines);
+    a.said.extend(said);
+    assert!(a.errors().is_empty(), "{:?}", a.said);
+    let own = folder.join("camcraft");
+    assert_eq!(a.settings.shared_folder.as_deref(), Some(own.as_path()));
+    assert_eq!(a.tools.path(), Some(own.join("tools.toml").as_path()));
+    assert!(a.has_tool("shared one") && !a.settings.drag);
+    assert!(!a.shared.inside().others);
+    assert!(folder.join("part.step").is_file() && !folder.join("tools.toml").exists());
+    // Nothing more to do on the next frame.
+    a.said.clear();
+    a.frame(false);
+    assert!(a.said.is_empty(), "{:?}", a.said);
+
+    b.frame(true);
+    assert!(b.errors().is_empty(), "{:?}", b.said);
+    assert_eq!(b.tools.path(), Some(own.join("tools.toml").as_path()));
+    assert!(b.has_tool("shared one") && !b.settings.drag);
+    let c = Computer::new(&dir.join("c"), Some(&folder));
+    assert!(c.has_tool("shared one"));
+    assert!(!folder.join("tools.toml").exists());
 }

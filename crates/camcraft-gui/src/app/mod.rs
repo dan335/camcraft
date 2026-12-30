@@ -82,7 +82,7 @@ use crate::picking::Picking;
 use crate::playback;
 use crate::playback::transport;
 use crate::properties::{self, HeightPlanes, PropAction, ViewPicks};
-use crate::settings::Settings;
+use crate::settings::{FolderAsked, Settings};
 use crate::shared::{Said, Shared};
 use crate::tools::manager::ToolManager;
 use crate::tools::picker::{For, Numbers, Outcome, Over, Picked, ToolPicker};
@@ -1436,11 +1436,11 @@ impl App {
     ) {
         // As it is now, another computer's changes to a shared one included.
         self.tools.refresh();
-        let Some(doc) = self.docs.iter().find(|d| d.id == id) else {
+        if !self.docs.iter().any(|d| d.id == id) {
             return;
-        };
+        }
         let Some(with) = with else {
-            self.picker = Some(ToolPicker::to_replace(id, tool, machine, &doc.job));
+            self.picker = Some(ToolPicker::to_replace(id, tool, machine));
             return;
         };
         let found = self.tools.followed().and_then(|lib| lib.find_id(with));
@@ -1880,8 +1880,11 @@ impl eframe::App for App {
         }
         self.settings
             .show(&ctx, &mut self.settings_open, &self.shared, under);
-        if std::mem::take(&mut self.settings.choose_shared_folder) {
-            self.dialog.open(FileRequest::SharedFolder);
+        match self.settings.folder_asked.take() {
+            Some(FolderAsked::Choose) => self.dialog.open(FileRequest::SharedFolder),
+            Some(FolderAsked::Stop) => self.prompt = Some(Prompt::StopSharing),
+            Some(FolderAsked::Separate) => self.prompt = Some(Prompt::SeparateShared),
+            None => {}
         }
         self.keep_shared(&ctx, editing);
         self.themes.show(&ctx, &self.settings.theme);

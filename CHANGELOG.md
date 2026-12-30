@@ -42,6 +42,18 @@ jobs follow. It can't be renamed in a job. A machine no longer has
 *Description* or *Takes tools in*: neither changed anything that was cut or
 checked.
 
+**Your machine's bits come first.** *Select tool* opens on the tools loaded in
+the machine you're cutting on, by T number, when the operation can use one of
+them. Your job's tools and the tool library are below. This needs a tool table on
+the machine.
+
+**The shared folder is clearer.** Settings says which files camcraft keeps in it,
+and **Show in folder** opens it. **Stop sharing…** gives this computer its own
+copy of your tools and machines as they are now; before, going back brought up
+old ones. If the folder has other files in it, **Move to a folder of its own…**
+puts camcraft's files in a `camcraft` folder inside it. Your other computers find
+it by themselves once they have this version, so update them first.
+
 **Your saved jobs open as they were** and post the same G-code. Programs you posted
 before show *Out of date* once: post them again to clear it. This is job format 9,
 so older versions of camcraft can't open a job saved by this one. On the command

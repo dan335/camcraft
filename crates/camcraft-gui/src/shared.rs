@@ -15,15 +15,21 @@
 //!   changed here meanwhile stays in this computer's copies, never written
 //!   over them. There, a library or the preferences another computer changed
 //!   are read again, where nothing changed here waits to be saved.
+//! - Settings choosing no folder takes what is in it home first
+//!   ([`take_home`]), so the tools and machines stay as they were seen. A folder
+//!   that holds other files too can have camcraft's moved into a folder of
+//!   their own in it ([`Shared::separate`]).
 //! - A preference changed here is written to the folder once editing settles,
 //!   only over what was read; where another computer changed them since, its
 //!   are taken with this one's changes on top ([`Preferences::merge`]).
 //!
 //! [decision 0092]: ../../../docs/decisions/0092-the-shared-folder.md
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use camcraft_session::library::shared::{Kept, KeptError, Places, Reach, fill};
+use camcraft_session::library::shared::{
+    Contents, Kept, KeptError, Places, Reach, contents, fill, move_to_own, take_home,
+};
 
 use crate::document::Level;
 use crate::machines::MachineManager;
@@ -38,6 +44,8 @@ pub struct Shared {
     chosen: Option<PathBuf>,
     /// Whether it was there then.
     reach: Reach,
+    /// What the folder had in it when it was last looked at.
+    inside: Contents,
     /// Where each is kept.
     places: Places,
     /// Where each is kept on this computer.
@@ -59,6 +67,7 @@ impl Default for Shared {
         Self {
             chosen: None,
             reach: Reach::Unchosen,
+            inside: Contents::default(),
             places: Places::this_computers(),
             own: Places::this_computers(),
             file: None,
@@ -71,6 +80,23 @@ impl Default for Shared {
 
 /// Something to put in the app's Log.
 pub type Said = (Level, String);
+
+/// Save each library where it is kept now, before it is kept elsewhere:
+/// whether both could be, why not said.
+fn saved_first(
+    tools: &mut ToolManager,
+    machines: &mut MachineManager,
+    said: &mut Vec<Said>,
+) -> bool {
+    let mut saved = true;
+    for left in [tools.save_before_leaving(), machines.save_before_leaving()] {
+        if let Err(why) = left {
+            said.push((Level::Error, format!("nothing is moved: {why}")));
+            saved = false;
+        }
+    }
+    saved
+}
 
 impl Shared {
     /// As the app starts, with `settings` as this computer remembers them:
@@ -106,11 +132,65 @@ impl Shared {
             Some(f) if there => Reach::Reached(f),
             Some(f) => Reach::Unreached(f),
         };
+        let inside = Contents {
+            ours: ["tools.toml", "machines.toml", "settings.toml", "themes"]
+                .map(str::to_string)
+                .to_vec(),
+            others: true,
+        };
         Self {
             chosen: folder,
             reach,
+            inside,
             ..Self::default()
         }
+    }
+
+    /// The shared folder, where one is chosen and there.
+    pub fn folder(&self) -> Option<&Path> {
+        self.reach.reached()
+    }
+
+    /// What it had in it when it was last looked at.
+    pub fn inside(&self) -> &Contents {
+        &self.inside
+    }
+
+    /// Move camcraft's files in the folder into a folder of their own in it,
+    /// and use that ([`move_to_own`]). What came of it, to say; nothing is
+    /// moved where a library has an edit that cannot be saved first.
+    pub fn separate(
+        &mut self,
+        settings: &mut Settings,
+        tools: &mut ToolManager,
+        machines: &mut MachineManager,
+    ) -> Vec<Said> {
+        let mut said = Vec::from_iter(self.write_preferences(settings));
+        let Some(folder) = self.folder().map(Path::to_path_buf) else {
+            return said;
+        };
+        if !saved_first(tools, machines, &mut said) {
+            return said;
+        }
+        match move_to_own(&folder) {
+            Ok(own) => {
+                settings.shared_folder = Some(own.clone());
+                if self.move_to(
+                    settings,
+                    tools,
+                    machines,
+                    Reach::Reached(own.clone()),
+                    &mut said,
+                ) {
+                    said.push((
+                        Level::Info,
+                        format!("camcraft's files are now in {}", own.display()),
+                    ));
+                }
+            }
+            Err(why) => said.push((Level::Error, format!("nothing is moved: {why}"))),
+        }
+        said
     }
 
     /// Where each is kept now.
@@ -183,9 +263,10 @@ impl Shared {
             self.move_to(settings, tools, machines, reach, said);
             return;
         }
-        if self.reach.reached().is_none() {
+        let Some(folder) = self.reach.reached() else {
             return;
-        }
+        };
+        self.inside = contents(folder);
         tools.refresh();
         machines.refresh();
         let waiting = self.written.as_ref() != Some(&settings.preferences());
@@ -208,17 +289,20 @@ impl Shared {
         reach: Reach,
         said: &mut Vec<Said>,
     ) -> bool {
-        let mut unsaved = Vec::new();
-        for left in [tools.save_before_leaving(), machines.save_before_leaving()] {
-            if let Err(why) = left {
-                unsaved.push(why);
-            }
-        }
-        if !unsaved.is_empty() {
-            for why in unsaved {
-                said.push((Level::Error, format!("nothing is moved: {why}")));
-            }
+        if !saved_first(tools, machines, said) {
             return false;
+        }
+        if reach == Reach::Unchosen && self.reach.reached().is_some() {
+            let home = take_home(&self.own, &self.places);
+            if !home.failed.is_empty() {
+                for why in home.failed {
+                    said.push((
+                        Level::Error,
+                        format!("the shared folder is still used, as this was not copied: {why}"),
+                    ));
+                }
+                return false;
+            }
         }
         let came_back = matches!(self.reach, Reach::Unreached(_))
             && reach.reached().is_some()
@@ -295,6 +379,7 @@ impl Shared {
             self.read_preferences(settings, path, said);
         }
         self.places = places;
+        self.inside = self.reach.reached().map(contents).unwrap_or_default();
     }
 
     /// Take up the preferences in the file at `path`, or give it this

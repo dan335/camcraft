@@ -2025,6 +2025,13 @@ loaded. In a narrow window some columns are left out.
 
 A machine's tool table has the search and the filters once it holds eight tools.
 
+The tool picker opens on the tools loaded in the machine the operation is cut
+on, *On My router*, where its tool table holds one the operation can use, each
+under its T number. The operation's own tool is chosen there if it is loaded, and
+otherwise in *In this job*, where the picker opens then. A loaded tool that is no
+longer in the tool library is not listed, and a line says how many are not. Below
+the machine are the job's tools and the tool library's folders.
+
 The tool picker opens with the keyboard in its search. Enter or a double-click
 uses the tool, and Escape empties the search, then closes the picker. Tools with
 a number on the machine come first until another order is chosen, which is kept
@@ -2286,8 +2293,18 @@ own. With none chosen, everything is kept on this computer, as before.
 - **A folder that holds a file uses it**, so a second computer pointed at it
   has the first one's tools, machines, themes and settings.
 - **A folder without one gets this computer's copy**, and the Log lists what
-  was copied. This computer's own copies stay where they were; the arrow
-  beside the setting goes back to them, as they were left.
+  was copied. This computer's own copies stay where they were.
+- **Show in folder** opens it, and Settings says which files camcraft keeps
+  there.
+- **Stop sharing…** gives this computer its own copy of the folder's tools,
+  machines and themes, as they are then, and uses that from then on. A file of
+  this computer's own that differs is kept beside it, as `tools.old.toml`. The
+  folder is left as it is. While the folder cannot be reached, this computer
+  keeps the copies it is using.
+- **Move to a folder of its own…** is there where the folder has other files
+  too. It moves camcraft's files, and nothing else, to a folder `camcraft` in
+  it. A computer still pointed at the first folder finds them there, if its
+  camcraft is new enough to look, so update the others first.
 - **Nothing is written over a file another computer changed** since it was
   read here. The libraries say so and keep the edit unsaved until **Read
   again**; a setting changed on both computers keeps both changes, this

@@ -43,6 +43,10 @@ pub(super) enum Prompt {
     Opening,
     /// Write a program that resumes a setup partway? See `resume_plan`.
     Resume,
+    /// Stop using the shared folder?
+    StopSharing,
+    /// Move camcraft's files in the shared folder to a folder of their own?
+    SeparateShared,
 }
 
 /// A dialog's button, at the size its footer has them.
@@ -84,6 +88,8 @@ impl App {
                 Prompt::Parts => self.parts_prompt(ui, &mut then, &mut done),
                 Prompt::Opening => self.opening_prompt(ui, ctx, &mut then, &mut done),
                 Prompt::Resume => self.resume_prompt(ui, ctx, &mut then, &mut done),
+                Prompt::StopSharing => self.stop_sharing_prompt(ui, &mut then, &mut done),
+                Prompt::SeparateShared => self.separate_prompt(ui, &mut then, &mut done),
             }
         });
         if let Some(f) = then {
@@ -100,9 +106,84 @@ impl App {
                 Prompt::Parts => self.parts_cancelled(),
                 Prompt::Opening => self.opening = None,
                 Prompt::Resume => self.resume_plan = None,
-                Prompt::Close(_) | Prompt::Quit | Prompt::Missing(_) => {}
+                Prompt::Close(_)
+                | Prompt::Quit
+                | Prompt::Missing(_)
+                | Prompt::StopSharing
+                | Prompt::SeparateShared => {}
             }
         }
+    }
+
+    /// Stop using the shared folder on this computer: what it will use from
+    /// then on, and that the folder is left as it is.
+    fn stop_sharing_prompt(&self, ui: &mut egui::Ui, then: &mut Option<Answer>, done: &mut bool) {
+        let there = self.shared.folder().is_some();
+        widgets::dialog(
+            ui,
+            "Stop sharing?",
+            |ui| {
+                ui.label(if there {
+                    "This computer gets its own copy of your tools, machines, themes and \
+                     settings, as they are now. Changes made here will no longer reach your \
+                     other computers, and theirs will not reach this one."
+                } else {
+                    "The shared folder cannot be reached, so this computer keeps the copies it \
+                     is using now. They may be older than the ones in the folder."
+                });
+                ui.add_space(theme::SPACE_3);
+                ui.label("The shared folder is not changed.");
+            },
+            |ui| {
+                if answer(ui, Variant::Primary, "Stop sharing").clicked() {
+                    // The setting only: everything follows it, as it does one chosen.
+                    *then = Some(Box::new(|app: &mut Self| app.settings.shared_folder = None));
+                }
+                if answer(ui, Variant::Ghost, "Cancel").clicked() {
+                    *done = true;
+                }
+            },
+        );
+    }
+
+    /// Move camcraft's files in the shared folder to a folder of their own:
+    /// where to, and what happens on the other computers.
+    fn separate_prompt(&self, ui: &mut egui::Ui, then: &mut Option<Answer>, done: &mut bool) {
+        let Some(folder) = self.shared.folder() else {
+            *done = true;
+            return;
+        };
+        let own = folder.join(camcraft_session::library::shared::OWN);
+        widgets::dialog(
+            ui,
+            "Move to a folder of its own?",
+            |ui| {
+                ui.label(format!(
+                    "camcraft moves its files to {}. Your other files stay where they are.",
+                    own.display()
+                ));
+                ui.add_space(theme::SPACE_3);
+                ui.label(
+                    "Your other computers find the new folder by themselves, if they have this \
+                     version of camcraft. Update them first.",
+                );
+            },
+            |ui| {
+                if answer(ui, Variant::Primary, "Move").clicked() {
+                    *then = Some(Box::new(|app: &mut Self| {
+                        let said = app.shared.separate(
+                            &mut app.settings,
+                            &mut app.tools,
+                            &mut app.machines,
+                        );
+                        app.say(said);
+                    }));
+                }
+                if answer(ui, Variant::Ghost, "Cancel").clicked() {
+                    *done = true;
+                }
+            },
+        );
     }
 
     /// A job that could not be opened, said as the start screen says it

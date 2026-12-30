@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use camcraft_job::{Job, StrategySpec, ToolKind, ToolSpec};
+use camcraft_job::{Job, Machine, StrategySpec, TableTool, ToolKind, ToolSpec};
 use camcraft_session::library::Folder;
 use eframe::egui;
 use egui_kittest::Harness;
@@ -50,6 +50,16 @@ fn open_on(
     job: Option<Job>,
     library: Folder,
 ) -> (Harness<'static, ToolPicker>, Said) {
+    open_at(picker, job, library, None)
+}
+
+/// As [`open_on`], over the job's machine `machine`.
+fn open_at(
+    picker: ToolPicker,
+    job: Option<Job>,
+    library: Folder,
+    machine: Option<&'static str>,
+) -> (Harness<'static, ToolPicker>, Said) {
     let said: Said = Rc::new(RefCell::new(Outcome::Open));
     let says = said.clone();
     let mut h = Harness::builder()
@@ -62,7 +72,10 @@ fn open_on(
                 }
                 let over = Over {
                     job: job.as_ref(),
-                    numbers: Numbers::Machine(None),
+                    numbers: match machine {
+                        Some(name) => Numbers::Job(Some(name.into())),
+                        None => Numbers::Machine(None),
+                    },
                 };
                 let outcome = picker.show(&ctx, &over, &library, Measure::Metric);
                 if outcome != Outcome::Open {
@@ -208,4 +221,104 @@ fn tools_the_operation_cannot_use_are_left_out() {
     hide.click();
     h.run_steps(3);
     assert!(h.query_by_label("SRB4").is_some());
+}
+
+/// The example's job with no tools, facing, and on its machine, `router`: the
+/// library's SRF4 as T3, its ball as T5 and a tool since deleted as T9. The
+/// library, and a picker for the facing.
+fn on_a_router() -> (Job, Folder, ToolPicker) {
+    let mut library = library();
+    let folder = library.at_mut(&["router".to_string()]).unwrap();
+    for (name, tool) in &mut folder.tools {
+        tool.id = Some(format!("id-{name}"));
+    }
+    let mut machine = Machine::default();
+    for (n, name) in [(3, "SRF4"), (5, "SRB4")] {
+        let held = TableTool::of(name, &folder.tools[name]);
+        machine.tool_table.insert(n, held);
+    }
+    let mut gone = TableTool::of("gone", &tool(ToolKind::Flat, 20.0, ""));
+    gone.id = Some("id-gone".into());
+    machine.tool_table.insert(9, gone);
+    let mut job = camcraft_session::read_job(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/rail-jig.camcraft"
+    )))
+    .unwrap();
+    job.tools.clear();
+    *job.spec_mut("router").unwrap() = machine;
+    job.setups[0].operations[0].strategy = StrategySpec::named("face").unwrap();
+    job.setups[0].operations[0].tool = None;
+    let setup = job.setups[0].name.clone();
+    let picker = ToolPicker::new(crate::worker::DocId::default(), setup, 0, &job);
+    (job, library, picker)
+}
+
+/// Where the machine has a tool table the picker opens on what is loaded in it,
+/// each under its number; those the operation cannot use are left out, one the
+/// library no longer has is said, and one taken is the library's.
+#[test]
+fn it_opens_on_the_tools_loaded_in_the_machine() {
+    let (job, library, picker) = on_a_router();
+    let (mut h, said) = open_at(picker, Some(job), library, Some("router"));
+    assert!(h.query_by_label("On router (1)").is_some());
+    assert!(h.query_by_label("T3").is_some() && h.query_by_label("SRF4").is_some());
+    assert!(h.query_by_label("SRB4").is_none(), "a ball faces nothing");
+    assert!(h.query_by_label("1504").is_none(), "not loaded");
+    assert!(
+        h.query_by_label_contains("1 loaded tool is not listed")
+            .is_some()
+    );
+    press(&mut h, egui::Key::ArrowDown);
+    press(&mut h, egui::Key::Enter);
+    assert!(matches!(
+        &*said.borrow(),
+        Outcome::Chosen { tool: Picked::Library(folder, name, _), .. }
+            if *folder == ["router"] && name == "SRF4"
+    ));
+}
+
+/// The operation's own tool, loaded in the machine, is the one chosen there,
+/// and taking it again takes the job's, its preset kept. Not loaded, the picker
+/// opens on the job's tools instead.
+#[test]
+fn it_opens_on_the_operations_own_tool() {
+    let (mut job, library, _) = on_a_router();
+    let mine = library.at(&["router".to_string()]).unwrap().tools["SRF4"].clone();
+    job.tools.insert("my bit".into(), mine);
+    job.setups[0].operations[0].tool = Some("my bit".into());
+    let setup = job.setups[0].name.clone();
+    let open_it = |job: &Job| {
+        let picker = ToolPicker::new(crate::worker::DocId::default(), setup.clone(), 0, job);
+        open_at(picker, Some(job.clone()), library.clone(), Some("router"))
+    };
+    let (mut h, said) = open_it(&job);
+    assert!(h.query_by_label("SRF4").is_some(), "on the machine");
+    press(&mut h, egui::Key::Enter);
+    assert_eq!(taken(&said).as_deref(), Some("my bit"));
+
+    let machine = job.spec_mut("router").unwrap();
+    machine.tool_table.remove(&3);
+    let (h, _) = open_it(&job);
+    assert!(h.query_all_by_label("my bit").count() > 0, "in the job");
+    assert!(h.query_by_label("SRF4").is_none());
+}
+
+/// A machine with no tool the operation can use, or no tool table, is not
+/// opened on; the one with no table is not offered either.
+#[test]
+fn a_machine_with_nothing_to_use_is_not_opened_on() {
+    let (mut job, library, picker) = on_a_router();
+    job.spec_mut("router").unwrap().tool_table.remove(&3);
+    let (h, _) = open_at(
+        picker.clone(),
+        Some(job.clone()),
+        library.clone(),
+        Some("router"),
+    );
+    assert!(h.query_by_label("On router (0)").is_some());
+    assert!(h.query_by_label("SRF4").is_some(), "the library's");
+    job.spec_mut("router").unwrap().tool_table.clear();
+    let (h, _) = open_at(picker, Some(job), library, Some("router"));
+    assert!(h.query_by_label_contains("On router").is_none());
 }

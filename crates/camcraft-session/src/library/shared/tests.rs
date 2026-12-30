@@ -200,3 +200,113 @@ fn a_folder_with_them_keeps_its_own() {
     }
     assert!(!folder.join("themes").join("dawn.toml").exists());
 }
+
+/// A computer that stops sharing has what the folder has, its machine's
+/// profile file and its themes too; its own that differ are kept beside, one
+/// kept before never written over, and the folder is left as it is.
+#[test]
+fn the_folders_files_are_taken_home() {
+    let dir = scratch("home");
+    let own = own_in(&dir.join("own"));
+    let folder = dir.join("shared");
+    let reach = Reach::Reached(folder.clone());
+    let shared = Places::placed(&reach, own.clone(), |_| false);
+    std::fs::create_dir_all(folder.join(THEMES)).unwrap();
+    std::fs::write(folder.join(TOOLS), "theirs").unwrap();
+    let mut lib = MachineLibrary::default();
+    lib.machines.insert(
+        "router".into(),
+        Machine::posting(folder.join("mine.toml").display().to_string()),
+    );
+    lib.save(&folder.join(MACHINES)).unwrap();
+    std::fs::write(folder.join("mine.toml"), "profile").unwrap();
+    std::fs::write(folder.join(THEMES).join("dusk.toml"), "dusk").unwrap();
+    let home = dir.join("own");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join(TOOLS), "mine").unwrap();
+    std::fs::write(home.join("tools.old.toml"), "older").unwrap();
+
+    let filled = take_home(&own, &shared);
+    assert!(filled.failed.is_empty(), "{:?}", filled.failed);
+    let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
+    assert_eq!(read(home.join(TOOLS)), "theirs");
+    assert_eq!(read(home.join("tools.old.toml")), "older");
+    assert_eq!(read(home.join("tools.old-2.toml")), "mine");
+    assert_eq!(read(home.join("data").join("mine.toml")), "profile");
+    assert_eq!(
+        read(home.join("config").join(THEMES).join("dusk.toml")),
+        "dusk"
+    );
+    let mine = MachineLibrary::load(own.machines.as_ref().unwrap()).unwrap();
+    assert_eq!(
+        Path::new(&mine.machines["router"].post),
+        home.join("data").join("mine.toml")
+    );
+    assert_eq!(read(folder.join(TOOLS)), "theirs");
+
+    // Again, with nothing different, nothing is copied nor kept beside.
+    assert_eq!(take_home(&own, &shared), Filled::default());
+}
+
+/// Camcraft's files among others are moved into a folder of their own, the
+/// others left, and a computer that chose the first folder finds them there.
+#[test]
+fn camcrafts_files_are_moved_to_a_folder_of_their_own() {
+    let folder = scratch("own-folder");
+    std::fs::write(folder.join(".sync"), "").unwrap();
+    std::fs::write(folder.join(TOOLS), "tools").unwrap();
+    std::fs::write(folder.join(SETTINGS), "settings").unwrap();
+    std::fs::create_dir_all(folder.join(THEMES)).unwrap();
+    std::fs::create_dir_all(folder.join("posts")).unwrap();
+    std::fs::write(folder.join("posts").join("mine.toml"), "profile").unwrap();
+    std::fs::write(
+        folder.join(MACHINES),
+        "[machines.router]\npost = \"posts/mine.toml\"\n",
+    )
+    .unwrap();
+    let alone = contents(&folder);
+    assert_eq!(alone.ours, [TOOLS, MACHINES, SETTINGS, THEMES, "posts"]);
+    assert!(!alone.others, "a sync service's own file is not another");
+    std::fs::write(folder.join("part.step"), "model").unwrap();
+    assert!(contents(&folder).others);
+    assert_eq!(Reach::of(Some(&folder)), Reach::Reached(folder.clone()));
+
+    let own = move_to_own(&folder).unwrap();
+    assert_eq!(own, folder.join(OWN));
+    let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
+    assert_eq!(read(own.join(TOOLS)), "tools");
+    assert_eq!(read(own.join("posts").join("mine.toml")), "profile");
+    assert_eq!(contents(&own), alone);
+    assert_eq!(read(folder.join("part.step")), "model");
+    assert!(!folder.join(TOOLS).exists() && !folder.join(THEMES).exists());
+    // Another computer's settings, written there meanwhile, hide nothing.
+    std::fs::write(folder.join(SETTINGS), "late").unwrap();
+    assert_eq!(Reach::of(Some(&folder)), Reach::Reached(own));
+}
+
+/// A folder of that name with files in it, or a profile outside the folder,
+/// stops the move with everything where it was.
+#[test]
+fn a_move_that_cannot_be_done_moves_nothing() {
+    let folder = scratch("no-move");
+    std::fs::write(folder.join(TOOLS), "tools").unwrap();
+    std::fs::create_dir_all(folder.join(OWN)).unwrap();
+    std::fs::write(folder.join(OWN).join("notes.txt"), "").unwrap();
+    assert!(
+        move_to_own(&folder)
+            .unwrap_err()
+            .contains("already has files")
+    );
+    std::fs::remove_file(folder.join(OWN).join("notes.txt")).unwrap();
+    std::fs::write(
+        folder.join(MACHINES),
+        "[machines.router]\npost = \"../mine.toml\"\n",
+    )
+    .unwrap();
+    assert!(
+        move_to_own(&folder)
+            .unwrap_err()
+            .contains("outside the folder")
+    );
+    assert!(folder.join(TOOLS).is_file() && folder.join(MACHINES).is_file());
+}

@@ -1,5 +1,11 @@
-//! Choosing a tool: an operation's, from the tools the job already has or
-//! from a folder of the library, or one loaded in a machine, from the library.
+//! Choosing a tool: an operation's, from those loaded in the machine it is cut
+//! on, the tools the job already has or a folder of the library; or one to load
+//! in a machine, from the library.
+//!
+//! It opens on the machine's tools where the machine has a tool table and the
+//! operation can use one of them: those need no tool change by hand. A tool
+//! there is the library's, found from the table by its id, so choosing it is
+//! choosing it in the library.
 //!
 //! A library tool is put into the job when chosen, and the job's copy follows
 //! the library's tool from then on; a copy of it the job already holds is used
@@ -8,7 +14,7 @@
 //! metal ([`camcraft_session::library::presets`]), and its values are copied into the
 //! operation, where they stay the operation's.
 
-use camcraft_job::{Job, Machine, Material, Operation, ToolSpec};
+use camcraft_job::{Job, Machine, Material, Operation, TableTool, ToolSpec};
 use camcraft_session::library::presets::{self, ForMachine};
 use camcraft_session::library::system::SYSTEM;
 use camcraft_session::library::{Folder, FolderPath};
@@ -27,6 +33,8 @@ use camcraft_ui::widgets::{self, Icon, Size, Variant, hint_text};
 /// Where the table's tools come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Source {
+    /// Those loaded in the machine, by its tool table.
+    Machine,
     /// The job's own tools.
     Job,
     /// A folder of the library, and the folders inside it.
@@ -98,6 +106,13 @@ impl<'a> Over<'a> {
         }
     }
 
+    /// Its name, where tools are chosen from those loaded in it: a job's
+    /// machine with a tool table. One a tool is being loaded in offers none.
+    fn loaded(&self) -> Option<(&str, &'a Machine)> {
+        let machine = self.machine().filter(|m| !m.tool_table.is_empty())?;
+        Some((self.in_job()?, machine))
+    }
+
     /// Its name in the job.
     fn in_job(&self) -> Option<&str> {
         match &self.numbers {
@@ -112,7 +127,9 @@ impl<'a> Over<'a> {
 pub struct ToolPicker {
     /// What it is choosing for.
     pub target: For,
-    source: Source,
+    /// Where the tools listed are from: worked out as it is first drawn, when
+    /// the machine and the library are there to tell.
+    source: Option<Source>,
     filters: Filters,
     /// Tools the operation cannot cut with are left out.
     only_usable: bool,
@@ -137,11 +154,18 @@ enum Chosen {
 }
 
 impl Chosen {
-    /// Whether it is `row`, a tool of the job where `job`.
-    fn is(&self, row: &Listed<'_>, job: bool) -> bool {
-        match self {
-            Self::Job(name) => job && name == row.name,
-            Self::Library(folder, name) => !job && *folder == row.folder && name == row.name,
+    /// Whether it is `row` of the tools from `source`. A tool of `job` is also
+    /// the row of the machine's that is the library tool it follows.
+    fn is(&self, row: &Listed<'_>, source: &Source, job: Option<&Job>) -> bool {
+        match (self, source) {
+            (Self::Job(name), Source::Job) => name == row.name,
+            (Self::Job(name), Source::Machine) => job
+                .and_then(|j| j.tools.get(name))
+                .is_some_and(|t| t.id.is_some() && t.id == row.tool.id),
+            (Self::Library(folder, name), Source::Machine | Source::Library(_)) => {
+                *folder == row.folder && name == row.name
+            }
+            _ => false,
         }
     }
 }
@@ -162,8 +186,8 @@ const FOLDERS: f32 = 210.0;
 const ABOUT: f32 = 260.0;
 
 impl ToolPicker {
-    /// A picker for operation `op` of `setup` in job `doc`, opening on the job's
-    /// tools, with the operation's own chosen, when it has any.
+    /// A picker for operation `op` of `setup` in job `doc`, with the
+    /// operation's own tool chosen, when it has one.
     pub fn new(doc: DocId, setup: String, op: usize, job: &Job) -> Self {
         let operation = job
             .setups
@@ -176,11 +200,7 @@ impl ToolPicker {
         let preset = operation.and_then(|o| o.preset.clone());
         Self {
             target: For::Operation(doc, setup, op),
-            source: if job.tools.is_empty() {
-                Source::Library(Vec::new())
-            } else {
-                Source::Job
-            },
+            source: None,
             filters: Filters::default(),
             only_usable: true,
             chosen: current.map(Chosen::Job),
@@ -191,11 +211,11 @@ impl ToolPicker {
     }
 
     /// A picker for the tool table of machine `machine`, one of the person's,
-    /// under number `under` or the next, opening on the library.
+    /// under number `under` or the next.
     pub fn for_machine(machine: String, under: Option<u32>) -> Self {
         Self {
             target: For::Machine(machine, under),
-            source: Source::Library(Vec::new()),
+            source: None,
             filters: Filters::default(),
             only_usable: true,
             chosen: None,
@@ -205,23 +225,42 @@ impl ToolPicker {
         }
     }
 
-    /// A picker for the tool to use instead of tool `old` of `job`, `doc`, the
-    /// tools under their numbers on its machine `machine`: opening on the
-    /// job's tools where it has others.
-    pub fn to_replace(doc: DocId, old: String, machine: Option<String>, job: &Job) -> Self {
+    /// A picker for the tool to use instead of tool `old` of job `doc`, the
+    /// tools under their numbers on its machine `machine`.
+    pub fn to_replace(doc: DocId, old: String, machine: Option<String>) -> Self {
         Self {
             target: For::Replace(doc, old, machine),
-            source: if job.tools.len() > 1 {
-                Source::Job
-            } else {
-                Source::Library(Vec::new())
-            },
+            source: None,
             filters: Filters::default(),
             only_usable: true,
             chosen: None,
             preset: None,
             opening: true,
             to_search: true,
+        }
+    }
+
+    /// Where it opens: on the tool chosen, on the machine where that is loaded
+    /// and else in the job; with none chosen, on the machine where the
+    /// operation can use one of its tools, on the job where it has tools to
+    /// choose, and else on the library.
+    fn first_source(&self, over: &Over<'_>, library: &Folder) -> Source {
+        let op = self.operation(over.job);
+        let usable = |t: &ToolSpec| op.as_ref().is_none_or(|op| op.cannot_use(t).is_none());
+        let on_machine = Self::on_machine(over, library).0;
+        let least = usize::from(matches!(self.target, For::Replace(..)));
+        match &self.chosen {
+            Some(c)
+                if on_machine
+                    .iter()
+                    .any(|t| c.is(t, &Source::Machine, over.job)) =>
+            {
+                Source::Machine
+            }
+            Some(Chosen::Job(_)) => Source::Job,
+            _ if on_machine.iter().any(|t| usable(t.tool)) => Source::Machine,
+            _ if over.job.is_some_and(|j| j.tools.len() > least) => Source::Job,
+            _ => Source::Library(Vec::new()),
         }
     }
 
@@ -271,6 +310,9 @@ impl ToolPicker {
         library: &Folder,
         m: Measure,
     ) -> Outcome {
+        if self.source.is_none() {
+            self.source = Some(self.first_source(over, library));
+        }
         let mut outcome = Outcome::Open;
         let (title, answer) = self.words();
         let for_operation = matches!(self.target, For::Operation(..));
@@ -368,12 +410,16 @@ impl ToolPicker {
     ) -> bool {
         let op = self.operation(over.job);
         let cannot = |tool: &ToolSpec| op.as_ref().and_then(|op| op.cannot_use(tool));
+        let (on_machine, not_in_library) = Self::on_machine(over, library);
         let of_job = Self::of_job(over);
         let of_library = Self::of_library(over, library);
         let wanted = |t: &&Listed<'_>| {
             self.filters.wants(t) && !(self.only_usable && cannot(t.tool).is_some())
         };
         let in_job = of_job.iter().filter(wanted).count();
+        let machine = over
+            .loaded()
+            .map(|(name, _)| (name, on_machine.iter().filter(wanted).count()));
         let found: Vec<_> = of_library.iter().filter(wanted).cloned().collect();
         let counts = list::counts(&found);
 
@@ -389,7 +435,7 @@ impl ToolPicker {
                 .id_salt("picker-sources")
                 .max_height(body.y)
                 .show(ui, |ui| {
-                    self.sources(ui, over.job.map(|_| in_job), library, &counts);
+                    self.sources(ui, (machine, over.job.map(|_| in_job)), library, &counts);
                 });
         });
         ui.separator();
@@ -397,12 +443,14 @@ impl ToolPicker {
         let gaps = 2.0 * (6.0 + 2.0 * ui.spacing().item_spacing.x);
         column(ui, body.x - FOLDERS - ABOUT - gaps, &mut |ui| {
             let mut rows = match &self.source {
-                Source::Job => of_job.clone(),
-                Source::Library(path) => {
+                Some(Source::Machine) => on_machine.clone(),
+                Some(Source::Job) => of_job.clone(),
+                Some(Source::Library(path)) => {
                     let mut rows = of_library.clone();
                     rows.retain(|t| t.folder.starts_with(path));
                     rows
                 }
+                None => Vec::new(),
             };
             self.filters
                 .search(ui, search_field(), ui.available_width());
@@ -422,6 +470,16 @@ impl ToolPicker {
                 ui.set_min_height(theme::CONTROL_SM);
                 self.filters.tally(ui, rows.len(), all);
             });
+            if self.source == Some(Source::Machine) && not_in_library > 0 {
+                let text = match not_in_library {
+                    1 => "1 loaded tool is not listed, because it is not in the tool library."
+                        .to_string(),
+                    n => format!(
+                        "{n} loaded tools are not listed, because they are not in the tool library."
+                    ),
+                };
+                ui.label(hint_text(&text));
+            }
             if rows.is_empty() {
                 self.nothing(ui, all, found.len());
             } else {
@@ -490,23 +548,27 @@ impl ToolPicker {
         }
     }
 
-    /// Where the tools are: the job, with how many it has listed, where there
-    /// is one, and the library's folders, with how many each has.
+    /// Where the tools are: the machine, by name, and the job, each with how
+    /// many it has listed, where there is one, and the library's folders, with
+    /// how many each has.
     fn sources(
         &mut self,
         ui: &mut egui::Ui,
-        job: Option<usize>,
+        (machine, job): (Option<(&str, usize)>, Option<usize>),
         library: &Folder,
         counts: &std::collections::HashMap<FolderPath, usize>,
     ) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if let Some(n) = job
-            && source_row(ui, 0, "In this job", n, self.source == Source::Job)
-        {
-            self.source = Source::Job;
-            self.to_search = true;
+        let machine = machine.map(|(name, n)| (format!("On {name}"), n, Source::Machine));
+        let job = job.map(|n| ("In this job".to_string(), n, Source::Job));
+        let above = machine.is_some() || job.is_some();
+        for (name, n, source) in machine.into_iter().chain(job) {
+            if source_row(ui, 0, &name, n, self.source.as_ref() == Some(&source)) {
+                self.source = Some(source);
+                self.to_search = true;
+            }
         }
-        if job.is_some() {
+        if above {
             ui.add_space(theme::SPACE_3);
         }
         // The person's own folders, then the System library.
@@ -515,12 +577,44 @@ impl ToolPicker {
         for path in paths {
             let name = path.last().map_or("Tool library", String::as_str);
             let n = counts.get(&path).copied().unwrap_or(0);
-            let here = matches!(&self.source, Source::Library(at) if *at == path);
+            let here = matches!(&self.source, Some(Source::Library(at)) if *at == path);
             if source_row(ui, path.len(), name, n, here) {
-                self.source = Source::Library(path);
+                self.source = Some(Source::Library(path));
                 self.to_search = true;
             }
         }
+    }
+
+    /// The library's tools loaded in the job's machine, each with the number
+    /// its tool table has it under: the tool the entry is of by its id, or else
+    /// the first of its name and shape. And how many entries the library has no
+    /// tool for.
+    fn on_machine<'a>(over: &Over<'a>, library: &'a Folder) -> (Vec<Listed<'a>>, usize) {
+        let Some((_, machine)) = over.loaded() else {
+            return (Vec::new(), 0);
+        };
+        let every = library.walk();
+        let of = |held: &TableTool| {
+            let by_id = every
+                .iter()
+                .find(|(_, _, t)| held.id.is_some() && held.id == t.id);
+            by_id.or_else(|| every.iter().find(|(_, name, t)| held.holds(name, t)))
+        };
+        let listed: Vec<_> = machine
+            .tool_table
+            .iter()
+            .filter_map(|(number, held)| {
+                let (folder, name, tool) = of(held)?;
+                Some(Listed {
+                    folder: folder.clone(),
+                    name,
+                    tool,
+                    number: Some(*number),
+                })
+            })
+            .collect();
+        let missing = machine.tool_table.len() - listed.len();
+        (listed, missing)
     }
 
     /// The job's tools, each with its number on the machine, where one is
@@ -566,10 +660,14 @@ impl ToolPicker {
                 "Nothing matches",
                 "No tool here matches your search and filters.",
             ),
-            (Source::Job, _) => ("No tools in this job", "Choose one from the tool library."),
-            (Source::Library(_), _) => ("No tools here", "Add them in the Tools window."),
+            (Some(Source::Machine), _) => (
+                "No tools to use",
+                "This operation can't use any tool loaded in this machine.",
+            ),
+            (Some(Source::Job), _) => ("No tools in this job", "Choose one from the tool library."),
+            _ => ("No tools here", "Add them in the Tools window."),
         };
-        let whole = Source::Library(Vec::new());
+        let whole = Some(Source::Library(Vec::new()));
         let mut show = false;
         widgets::empty_state(ui, Icon::Search, title, detail, |ui| {
             if found > 0 && self.source != whole {
@@ -598,13 +696,18 @@ impl ToolPicker {
             bool,
         ),
     ) -> bool {
-        let job = self.source == Source::Job;
+        let Some(source) = self.source.clone() else {
+            return false;
+        };
         let was = ui
             .data(|d| d.get_temp::<Order>(kept_order()))
             .unwrap_or(Order::by(Column::Number));
         let mut order = was;
         order.sort(&mut rows);
-        let is = |t: &Listed<'_>| self.chosen.as_ref().is_some_and(|c| c.is(t, job));
+        let is = |t: &Listed<'_>| {
+            let chosen = self.chosen.as_ref();
+            chosen.is_some_and(|c| c.is(t, &source, over.job))
+        };
         let at = rows.iter().position(is);
         let to = key.and_then(|k| list::step(k, at, rows.len()));
         let mut clicked = to;
@@ -613,7 +716,9 @@ impl ToolPicker {
         // The columns there is room for, beside the name.
         let wide = ui.available_width() >= 480.0;
         let with_number = rows.iter().any(|t| t.number.is_some());
-        let with_folder = wide && rows.iter().any(|t| !t.folder.is_empty());
+        let with_folder = wide
+            && matches!(source, Source::Library(_))
+            && rows.iter().any(|t| !t.folder.is_empty());
         let right = egui::Layout::right_to_left(egui::Align::Center);
         let exact = egui_extras::Column::exact;
         let mut table = tool_table(ui, "picker-tools", egui::Sense::click()).auto_shrink(false);
@@ -718,16 +823,16 @@ impl ToolPicker {
         if order != was {
             ui.data_mut(|d| d.insert_temp(kept_order(), order));
         }
-        if let Some(t) = clicked.and_then(|i| rows.get(i)) {
+        if let Some((i, t)) = clicked.and_then(|i| Some((i, rows.get(i)?))) {
             self.to_search = true;
             let name = t.name.to_string();
-            let chosen = if job {
+            let chosen = if source == Source::Job {
                 Chosen::Job(name)
             } else {
                 Chosen::Library(t.folder.clone(), name)
             };
             // Chosen again, as by the second click of two, its preset stays.
-            if self.chosen.as_ref() != Some(&chosen) {
+            if at != Some(i) {
                 self.chosen = Some(chosen);
                 self.preset = match (&self.target, over.job) {
                     (For::Operation(_, setup, _), Some(job)) => {

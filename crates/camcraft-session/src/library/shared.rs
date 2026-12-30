@@ -23,6 +23,11 @@
 //!   over another's change would lose it. Whoever keeps a file open keeps the
 //!   text it last read or wrote, and asks what is there before writing.
 //!
+//! A folder that holds other things too can have camcraft's moved into a
+//! folder of their own in it ([`move_to_own`]), which every computer that chose
+//! the first then finds ([`Reach::of`]). A computer that stops using the folder
+//! takes what is in it home ([`take_home`]), its own older copies kept beside.
+//!
 //! `CAMCRAFT_TOOL_LIBRARY` and `CAMCRAFT_MACHINE_LIBRARY` are over the folder:
 //! the library one names is kept where it says, in a folder or not. A folder
 //! chosen that cannot be reached, as a drive not there, is said, and this
@@ -48,6 +53,8 @@ pub const MACHINES: &str = "machines.toml";
 pub const SETTINGS: &str = "settings.toml";
 /// The themes' folder in the folder.
 pub const THEMES: &str = "themes";
+/// The folder made in it for all of these, where it has other files too.
+pub const OWN: &str = "camcraft";
 
 /// A file not written, or not read.
 #[derive(Debug, thiserror::Error)]
@@ -185,10 +192,14 @@ pub enum Reach {
 }
 
 impl Reach {
-    /// Whether `folder`, if one is chosen, is there now.
+    /// Whether `folder`, if one is chosen, is there now. One whose libraries
+    /// were moved into a folder of their own in it ([`move_to_own`]), on this
+    /// computer or another, is that folder.
     pub fn of(folder: Option<&Path>) -> Self {
+        let has = |f: &Path| f.join(TOOLS).is_file() || f.join(MACHINES).is_file();
         match folder {
             None => Self::Unchosen,
+            Some(f) if !has(f) && has(&f.join(OWN)) => Self::Reached(f.join(OWN)),
             Some(f) if f.is_dir() => Self::Reached(f.to_path_buf()),
             Some(f) => Self::Unreached(f.to_path_buf()),
         }
@@ -306,9 +317,175 @@ pub fn fill(into: &Places, from: &Places) -> Filled {
         && !to.exists()
         && from.is_dir()
     {
-        copy_tree(from, to, &mut filled);
+        each_file(from, to, &mut filled, &copy_absent);
     }
     filled
+}
+
+/// Give this computer's places `own` what `shared` has, as it stops using the
+/// folder: both libraries, the machines' profile files and the themes, so that
+/// everything is as it was seen until then. A file of its own that differs is
+/// kept beside, as `tools.old.toml`. Nothing in `shared` changes.
+pub fn take_home(own: &Places, shared: &Places) -> Filled {
+    let mut filled = Filled::default();
+    if let (Some(to), Some(from)) = (&own.tools, &shared.tools) {
+        copy_over(from, to, &mut filled);
+    }
+    if let (Some(to), Some(from)) = (&own.machines, &shared.machines)
+        && to != from
+    {
+        if let Ok(Some(text)) = text_at(from) {
+            let (from_dir, to_dir) = (
+                crate::files::fs::job_dir(from),
+                crate::files::fs::job_dir(to),
+            );
+            for file in files_named(&text) {
+                copy_over(&from_dir.join(&file), &to_dir.join(&file), &mut filled);
+            }
+        }
+        copy_over(from, to, &mut filled);
+    }
+    if let (Some(to), Some(from)) = (&own.themes, &shared.themes)
+        && to != from
+        && from.is_dir()
+    {
+        each_file(from, to, &mut filled, &copy_over);
+    }
+    filled
+}
+
+/// Copy file `from` to `to`, where `from` is there. One at `to` that differs
+/// is kept beside it first ([`beside`]).
+fn copy_over(from: &Path, to: &Path, filled: &mut Filled) {
+    if from == to {
+        return;
+    }
+    let old = match (std::fs::read(from), std::fs::read(to)) {
+        (Err(e), _) if e.kind() == std::io::ErrorKind::NotFound => return,
+        (Err(e), _) => {
+            filled.failed.push(format!("{}: {e}", from.display()));
+            return;
+        }
+        (Ok(new), Ok(old)) if new == old => return,
+        (Ok(_), Ok(_)) => Some(beside(to)),
+        (Ok(_), Err(_)) => None,
+    };
+    if let Some(old) = old
+        && let Err(e) = std::fs::rename(to, &old)
+    {
+        filled.failed.push(format!("{}: {e}", to.display()));
+        return;
+    }
+    copy_absent(from, to, filled);
+}
+
+/// A name beside `path` that no file has: `tools.old.toml`, then
+/// `tools.old-2.toml`.
+fn beside(path: &Path) -> PathBuf {
+    let part = |p: Option<&std::ffi::OsStr>| {
+        p.map_or_else(String::new, |p| p.to_string_lossy().into_owned())
+    };
+    let (stem, ext) = (part(path.file_stem()), part(path.extension()));
+    let dot = if ext.is_empty() { "" } else { "." };
+    let mut name = path.with_file_name(format!("{stem}.old{dot}{ext}"));
+    let mut n = 2;
+    while name.exists() {
+        name = path.with_file_name(format!("{stem}.old-{n}{dot}{ext}"));
+        n += 1;
+    }
+    name
+}
+
+/// What a shared folder has in it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Contents {
+    /// Camcraft's files and folders, by name.
+    pub ours: Vec<String>,
+    /// Whether anything else is there, but what the desktop or a sync service
+    /// keeps for itself.
+    pub others: bool,
+}
+
+/// What is in the shared folder `folder` now.
+pub fn contents(folder: &Path) -> Contents {
+    let mut ours: Vec<String> = [TOOLS, MACHINES, SETTINGS, THEMES]
+        .into_iter()
+        .filter(|name| folder.join(name).exists())
+        .map(str::to_string)
+        .collect();
+    if let Ok(Some(text)) = text_at(&folder.join(MACHINES)) {
+        for file in files_named(&text) {
+            // A profile in a folder of its own is that folder, once.
+            if let Some(first) = file.components().next() {
+                let name = first.as_os_str().to_string_lossy().into_owned();
+                if folder.join(&name).exists() && !ours.contains(&name) {
+                    ours.push(name);
+                }
+            }
+        }
+    }
+    let system = |name: &str| {
+        name.starts_with('.')
+            || name.eq_ignore_ascii_case("desktop.ini")
+            || name.eq_ignore_ascii_case("thumbs.db")
+    };
+    let others = std::fs::read_dir(folder).is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            !system(&name) && !ours.contains(&name)
+        })
+    });
+    Contents { ours, others }
+}
+
+/// Move camcraft's files in the shared folder `folder` into a folder of their
+/// own in it, [`OWN`]: where that is. Each is renamed, never copied, so there
+/// is always one of it; where one cannot be, those moved are put back, and why
+/// is said.
+pub fn move_to_own(folder: &Path) -> Result<PathBuf, String> {
+    let own = folder.join(OWN);
+    if std::fs::read_dir(&own).is_ok_and(|mut e| e.next().is_some()) {
+        return Err(format!("{} already has files in it", own.display()));
+    }
+    let mut names: Vec<PathBuf> = [TOOLS, MACHINES, SETTINGS, THEMES]
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    let machines = text_at(&folder.join(MACHINES)).map_err(|e| e.to_string())?;
+    for file in machines.as_deref().map(files_named).unwrap_or_default() {
+        let inside = |c: std::path::Component<'_>| matches!(c, std::path::Component::Normal(_));
+        if !file.components().all(inside) {
+            return Err(format!(
+                "a machine uses the post processor file {}, which is outside the folder",
+                file.display()
+            ));
+        }
+        if !names.contains(&file) {
+            names.push(file);
+        }
+    }
+    names.retain(|name| folder.join(name).exists());
+    let mut moved: Vec<&PathBuf> = Vec::new();
+    for name in &names {
+        let to = own.join(name);
+        let done = to
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::rename(folder.join(name), &to));
+        if let Err(e) = done {
+            let mut why = format!("{}: {e}", folder.join(name).display());
+            for back in moved.into_iter().rev() {
+                if let Err(e) = std::fs::rename(own.join(back), folder.join(back)) {
+                    why = format!("{why}; {} is left there: {e}", own.join(back).display());
+                }
+            }
+            // Only where it is empty again.
+            let _ = std::fs::remove_dir(&own);
+            return Err(why);
+        }
+        moved.push(name);
+    }
+    Ok(own)
 }
 
 /// Copy file `from` to `to` where `to` is not there and `from` is.
@@ -335,9 +512,14 @@ fn copy_absent(from: &Path, to: &Path, filled: &mut Filled) {
     }
 }
 
-/// Copy every file in folder `from`, and in the folders in it, to the same
+/// `copy` every file in folder `from`, and in the folders in it, to the same
 /// place in `to`.
-fn copy_tree(from: &Path, to: &Path, filled: &mut Filled) {
+fn each_file(
+    from: &Path,
+    to: &Path,
+    filled: &mut Filled,
+    copy: &dyn Fn(&Path, &Path, &mut Filled),
+) {
     let entries = match std::fs::read_dir(from) {
         Ok(e) => e,
         Err(e) => {
@@ -352,9 +534,9 @@ fn copy_tree(from: &Path, to: &Path, filled: &mut Filled) {
             continue;
         };
         if path.is_dir() {
-            copy_tree(&path, &to.join(name), filled);
+            each_file(&path, &to.join(name), filled, copy);
         } else {
-            copy_absent(&path, &to.join(name), filled);
+            copy(&path, &to.join(name), filled);
         }
     }
 }

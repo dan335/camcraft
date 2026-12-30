@@ -1,5 +1,22 @@
 # 0092 — The shared folder
 
+> **Amended 2026-12-30.** Two things were hard to see: which files were
+> camcraft's in a folder that held others, and that the arrow beside the setting
+> went back to this computer's old tools.
+>
+> - **Stop sharing…** takes the arrow's place. It copies what the folder has to
+>   this computer first (`shared::take_home`), so the tools stay the ones last
+>   seen. This computer's own file, where it differs, is kept beside as
+>   `tools.old.toml`. If a copy fails, the folder is still used.
+> - **Settings lists camcraft's files** in the folder, with **Show in folder**.
+> - **Move to a folder of its own…**, offered where the folder has other files,
+>   moves camcraft's into `camcraft` inside it (`shared::move_to_own`). Each is
+>   renamed, not copied: two copies would drift apart. A chosen folder with
+>   neither library in it, whose `camcraft` has one, is read as that folder
+>   (`Reach::of`), so the other computers follow without being told. An older
+>   camcraft does not, and fills the first folder again from its own copies,
+>   which the question says to avoid by updating first.
+
 **Status:** decided, 2026-12-10, the design the owner approved that day;
 built, with what was left to the worker settled as its section says. No
 program moves: this is the app's settings only. · **Milestone:** 0.23.0

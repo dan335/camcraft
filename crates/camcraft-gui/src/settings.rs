@@ -46,9 +46,21 @@ pub struct Settings {
     /// kept the tool library in, which becomes the shared folder.
     #[serde(alias = "tool_library", skip_serializing_if = "Option::is_none")]
     pub shared_folder: Option<PathBuf>,
-    /// The person asked to choose that folder; the app opens the dialog.
+    /// What the person asked of that folder, for the app to do.
     #[serde(skip)]
-    pub choose_shared_folder: bool,
+    pub folder_asked: Option<FolderAsked>,
+}
+
+/// What the person asked of the shared folder in Settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderAsked {
+    /// Choose one, in the file dialog.
+    Choose,
+    /// Stop using it, once asked whether to.
+    Stop,
+    /// Move camcraft's files in it to a folder of their own, once asked
+    /// whether to.
+    Separate,
 }
 
 /// The settings that are the same on every computer that uses the shared
@@ -136,7 +148,7 @@ impl Default for Settings {
             generate: true,
             theme: Choice::default(),
             shared_folder: None,
-            choose_shared_folder: false,
+            folder_asked: None,
         }
     }
 }
@@ -243,11 +255,7 @@ impl Settings {
                     widgets::form_break(ui);
                     d.row(ui, &app::THEME, "theme", |ui| self.theme_choice(ui));
                     widgets::form_break(ui);
-                    d.row(ui, &app::SHARED_FOLDER, "shared_folder", |ui| {
-                        if ui.button("Choose folder…").clicked() {
-                            self.choose_shared_folder = true;
-                        }
-                    });
+                    widgets::row(ui, &app::SHARED_FOLDER, |ui| self.folder_buttons(ui, shared));
                     // Where it is, under the way to change it, then what it
                     // holds, in words that need no help.
                     ui.label("");
@@ -258,12 +266,27 @@ impl Settings {
                         ui.add(egui::Label::new(egui::RichText::new(text).color(level.color())).wrap());
                     }
                     ui.end_row();
-                    ui.label("");
-                    widgets::hint(
-                        ui,
-                        "Your tools, machines, themes and these settings: the same on every computer that uses this folder.",
-                    );
-                    ui.end_row();
+                    if shared.folder().is_some() {
+                        ui.label("");
+                        widgets::hint(
+                            ui,
+                            &format!(
+                                "camcraft keeps {} there: your tools, machines, themes and these settings, the same on every computer that uses this folder.",
+                                listed(&shared.inside().ours)
+                            ),
+                        );
+                        ui.end_row();
+                        if shared.inside().others {
+                            ui.label("");
+                            widgets::hint(ui, "The folder has other files in it too.");
+                            ui.end_row();
+                            ui.label("");
+                            if ui.button("Move to a folder of its own…").clicked() {
+                                self.folder_asked = Some(FolderAsked::Separate);
+                            }
+                            ui.end_row();
+                        }
+                    }
                     // A library its variable keeps elsewhere, said.
                     for env in [LIBRARY_ENV, MACHINE_LIBRARY_ENV] {
                         if let Some(at) = std::env::var_os(env) {
@@ -278,6 +301,23 @@ impl Settings {
                 });
                 d.apply(self);
             });
+    }
+
+    /// The Shared folder setting: choose one, and, where one is chosen, see it
+    /// or stop using it.
+    fn folder_buttons(&mut self, ui: &mut egui::Ui, shared: &Shared) {
+        if ui.button("Choose folder…").clicked() {
+            self.folder_asked = Some(FolderAsked::Choose);
+        }
+        if let Some(folder) = shared.folder()
+            && ui.button("Show in folder").clicked()
+        {
+            // Where it cannot be opened, its place is said under this.
+            let _ = camcraft_ui::file_manager::open(folder);
+        }
+        if self.shared_folder.is_some() && ui.button("Stop sharing…").clicked() {
+            self.folder_asked = Some(FolderAsked::Stop);
+        }
     }
 
     /// The Theme setting: the desktop's, the design system's, Omarchy's, and
@@ -310,6 +350,15 @@ impl Settings {
     }
 }
 
+/// `names` as a sentence lists them: `a, b and c`.
+fn listed(names: &[String]) -> String {
+    match names {
+        [] => "its files".into(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -328,7 +377,7 @@ mod tests {
             generate: false,
             theme: Choice::File("tokyo-night".into()),
             shared_folder: Some(PathBuf::from("/shared/camcraft")),
-            choose_shared_folder: false,
+            folder_asked: None,
         };
         let stored = toml::to_string(&imperial).unwrap();
         assert_eq!(toml::from_str::<Settings>(&stored).unwrap(), imperial);
