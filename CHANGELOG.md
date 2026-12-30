@@ -4,7 +4,7 @@ What changed in each release, newest first. Each release's page
 ([Releases](https://github.com/dan335/camcraft/releases)) has the downloads and
 the same notes at more length.
 
-## Unreleased
+## 0.29.0 — 2026-12-30
 
 **NC programs, then machines, then programs.** *NC programs* in the tree now
 holds the machines you cut on, and each machine holds its programs. A program is

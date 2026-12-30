@@ -1,7 +1,7 @@
 # 0135 — An NC program is added by its machine
 
 **Status:** superseded the same day by
-[decision 0136](0136-machines-and-their-programs.md), 2026-12-29. · **Milestone:** unreleased
+[decision 0136](0136-machines-and-their-programs.md), 2026-12-29. · **Milestone:** 0.29.0
 
 Supersedes the part of [decision 0081](0081-the-post-is-the-machines.md) on
 what a new job starts with.

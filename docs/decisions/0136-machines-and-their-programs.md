@@ -1,7 +1,7 @@
 # 0136 — A job's machines hold its programs
 
 **Status:** decided by the owner, 2026-12-29. No posted program changes, in its
-text or its name. · **Milestone:** unreleased
+text or its name. · **Milestone:** 0.29.0
 
 Supersedes [decision 0135](0135-an-nc-program-is-added-by-its-machine.md); the
 parts of [decision 0075](0075-nc-programs.md) that made an NC program a machine's

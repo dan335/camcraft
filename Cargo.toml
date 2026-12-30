@@ -6,7 +6,7 @@ members = ["crates/*","crates/camcraft-workspace-hack"]
 default-members = ["crates/camcraft-gui"]
 
 [workspace.package]
-version      = "0.28.0"
+version      = "0.29.0"
 edition      = "2024"
 rust-version = "1.98"
 license      = "MIT OR Apache-2.0"
@@ -15,22 +15,22 @@ authors      = ["dan335"]
 
 [workspace.dependencies]
 # internal — the dependency DAG is enforced per-crate, see README
-camcraft-geom   = { path = "crates/camcraft-geom",   version = "0.28.0" }
-camcraft-import = { path = "crates/camcraft-import", version = "0.28.0" }
+camcraft-geom   = { path = "crates/camcraft-geom",   version = "0.29.0" }
+camcraft-import = { path = "crates/camcraft-import", version = "0.29.0" }
 # Kept free of camcraft, for any STEP importer to use; see its crate docs.
-step-check      = { path = "crates/step-check",      version = "0.28.0" }
+step-check      = { path = "crates/step-check",      version = "0.29.0" }
 # Every crate depends on it so that each shared dependency is built one way
 # whichever crates are built (.config/hakari.toml, decision 0119).
 camcraft-workspace-hack = { path = "crates/camcraft-workspace-hack", version = "0.1.0" }
-camcraft-sim    = { path = "crates/camcraft-sim",    version = "0.28.0" }
-camcraft-job    = { path = "crates/camcraft-job",    version = "0.28.0" }
-camcraft-toolpath = { path = "crates/camcraft-toolpath", version = "0.28.0" }
-camcraft-strategy = { path = "crates/camcraft-strategy", version = "0.28.0" }
-camcraft-engine = { path = "crates/camcraft-engine", version = "0.28.0" }
-camcraft-post   = { path = "crates/camcraft-post",   version = "0.28.0" }
-camcraft-ui     = { path = "crates/camcraft-ui",     version = "0.28.0" }
-camcraft-view   = { path = "crates/camcraft-view",   version = "0.28.0" }
-camcraft-session = { path = "crates/camcraft-session", version = "0.28.0" }
+camcraft-sim    = { path = "crates/camcraft-sim",    version = "0.29.0" }
+camcraft-job    = { path = "crates/camcraft-job",    version = "0.29.0" }
+camcraft-toolpath = { path = "crates/camcraft-toolpath", version = "0.29.0" }
+camcraft-strategy = { path = "crates/camcraft-strategy", version = "0.29.0" }
+camcraft-engine = { path = "crates/camcraft-engine", version = "0.29.0" }
+camcraft-post   = { path = "crates/camcraft-post",   version = "0.29.0" }
+camcraft-ui     = { path = "crates/camcraft-ui",     version = "0.29.0" }
+camcraft-view   = { path = "crates/camcraft-view",   version = "0.29.0" }
+camcraft-session = { path = "crates/camcraft-session", version = "0.29.0" }
 
 # external
 bytemuck           = { version = "1", features = ["derive"] }

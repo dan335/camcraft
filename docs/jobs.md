@@ -2635,7 +2635,7 @@ A saved job says which camcraft wrote it, on the line after its format:
 
 ```toml
 version = 9
-written_by = "camcraft 0.28.0"
+written_by = "camcraft 0.29.0"
 ```
 
 It is for the person reading the file. Nothing reads it for meaning, and no
